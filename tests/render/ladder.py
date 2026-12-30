@@ -21,7 +21,7 @@ ENCODERS = {
 def score(made, reference, step=1, threads=4):
     log = made + ".json"
     begin = time.monotonic()
-    films.ffmpeg("-i", made, "-i", reference, "-lavfi", f"[0:v]setpts=N,settb=1/1[a];[1:v]setpts=N,settb=1/1[b];[a][b]libvmaf=n_threads={threads}:n_subsample={step}:log_fmt=json:log_path={log}", "-f", "null", "-")
+    films.ffmpeg("-i", made, "-i", reference, "-lavfi", f"[0:v]settb=1/1000,setpts=N[a];[1:v]settb=1/1000,setpts=N[b];[a][b]libvmaf=n_threads={threads}:n_subsample={step}:log_fmt=json:log_path={log}", "-f", "null", "-")
     spent = time.monotonic() - begin
     with open(log, encoding="utf-8") as file:
         return json.load(file)["pooled_metrics"]["vmaf"]["mean"], spent

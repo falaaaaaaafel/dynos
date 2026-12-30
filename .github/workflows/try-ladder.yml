@@ -1,8 +1,9 @@
-name: Test the export of video
+name: Try the ladder of presets
 on:
   workflow_dispatch:
   push:
     branches: [render]
+    paths: [tests/render/ladder.py, tests/render/films.py, .github/workflows/try-ladder.yml]
 permissions:
   contents: read
 jobs:
@@ -18,14 +19,3 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "ladder-${{ matrix.film }}", path: results }
-  crafts:
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          mkdir -p results
-          docker run --rm -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/render/crafts.sh /dynos/results
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: crafts-speed, path: results }
