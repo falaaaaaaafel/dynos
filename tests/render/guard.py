@@ -88,7 +88,7 @@ def vmaf(made, film, change="null", depth=8, step=2, first=None):
 
 def sync(path):
     """The time from the first flash of each second to its beep."""
-    said = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", "crop=iw/20:ih/12:iw/200:ih/200,format=gray,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-", "-an", "-fps_mode", "passthrough", "-f", "null", "-"], capture_output=True, text=True, check=True).stdout
+    said = subprocess.run(["ffmpeg", "-v", "error", "-noautorotate", "-i", path, "-vf", "crop=iw/20:ih/12:iw/200:ih/200,format=gray,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-", "-an", "-fps_mode", "passthrough", "-f", "null", "-"], capture_output=True, text=True, check=True).stdout
     flashes, now, bright = [], 0.0, False
     for line in said.splitlines():
         if "pts_time:" in line:

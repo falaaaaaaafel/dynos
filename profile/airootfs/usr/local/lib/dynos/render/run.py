@@ -104,28 +104,6 @@ def ffmpeg(arguments, folder, heard=None, patience=None):
         work.stop()
 
 
-def side_by_side(jobs, folder, at_once, heard=None):
-    """Runs several (list of (arguments, frames)) at the same time, the longest first. heard: pictures of all that are done."""
-    left, busy, wrote = sorted(range(len(jobs)), key=lambda i: -jobs[i][1]), {}, {}
-    try:
-        while left or busy:
-            while left and len(busy) < at_once:
-                i = left.pop(0)
-                busy[i] = Work(jobs[i][0], folder)
-            for i, work in list(busy.items()):
-                if work.process.poll() is not None:
-                    work.wait()
-                    wrote[i] = work.frames
-                    del busy[i]
-            if heard:
-                heard(sum(wrote.values()) + sum(work.frames for work in busy.values()))
-            time.sleep(0.05)
-    finally:
-        for work in busy.values():
-            work.stop()
-    return [wrote[i] for i in range(len(jobs))]
-
-
 def on_stop(folder):
     """Stopped from outside: ends what runs and leaves nothing behind."""
     def leave(number, _):

@@ -7,7 +7,6 @@
     4  The whole film is encoded with what was found.
     5  The finished file is measured where it was hardest to encode, and its pictures, colours and sound are checked. If something
        is wrong it is not handed over: it is made again, better."""
-import bisect
 import os
 import time
 from dataclasses import dataclass, field, replace
@@ -15,8 +14,8 @@ from fractions import Fraction
 
 from . import Missed, Poor, Trouble, judge
 from .film import HDR, HOLDS, SAFE, TEXTS, Film, holds
-from .machine import PATIENCE, Memory, darker, threads
-from .run import ffmpeg, side_by_side
+from .machine import PATIENCE, Memory, darker
+from .run import ffmpeg
 from .ways import ways
 
 SOFT = "flags=lanczos+accurate_rnd+full_chroma_int"
@@ -286,7 +285,8 @@ class Export:
         return how
 
     def whole(self, way, value, name):
-        """The film from beginning to end in one go."""
+        """The film from beginning to end: the seconds it took, and its pictures. In one go: these encoders keep all processors busy by
+        themselves, and several pieces of a film at once were not faster with any of them (docs/render.md)."""
         s = self.shape
         chain = ",".join(self.filters(way)) or "null"
         cut = (self.begin, self.length) if self.trimmed else (None, None)
@@ -294,41 +294,6 @@ class Export:
                                *way.encoder(value, s.depth, s.rate, self.wish.bits), "-fps_mode", "vfr", "-enc_time_base:v", "filter", *self.file(), name],
                               self.folder, lambda t: self.progress.tell(t / self.length), PATIENCE if way.hard else None)
         return spent, wrote
-
-    def in_pieces(self, way, value, name):
-        """Several pieces at once, each from a key frame of the film to the next, then joined without encoding."""
-        s, begin = self.shape, time.monotonic()
-        times = [t for t, _, _ in self.packets()]
-        total = len(times)
-        keys = sorted(t for t, key, _ in self.packets() if key)
-        order = sorted(times)
-        at_once = max(2, threads() // 2)
-        long = max(4.0, min(20.0, self.length / at_once / 2))
-        starts = [0]
-        for t in keys:
-            place = bisect.bisect_left(order, t)
-            if order[place] - order[starts[-1]] >= long and order[-1] - order[place] >= long / 2:
-                starts.append(place)
-        if len(starts) < 2:
-            return self.whole(way, value, name)
-        jobs, half = [], 0.5 / float(s.rate)
-        for i, first in enumerate(starts):
-            count = (starts[i + 1] if i + 1 < len(starts) else total) - first
-            seek = [] if first == 0 else ["-ss", f"{order[first] - self.film.start - half:.6f}"]
-            jobs.append(([*self.turned(), *seek, *SAFE, "-i", self.film.path, "-map", f"0:{self.film.video.index}", "-an", "-vf", ",".join(self.filters(way)), "-frames:v", count,
-                          *way.encoder(value, s.depth, s.rate), "-fps_mode", "vfr", "-enc_time_base:v", "filter", f"piece-{i:04}.mp4"], count))
-        wrote = side_by_side(jobs, self.folder, at_once, lambda n: self.progress.tell(n / total))
-        if [n for n, (_, count) in zip(wrote, jobs) if n != count]:
-            raise Missed("A piece has not the pictures it should have.")
-        with open(os.path.join(self.folder, "pieces.txt"), "w", encoding="ascii") as file:
-            for i, first in enumerate(starts):
-                after = order[starts[i + 1]] if i + 1 < len(starts) else None
-                file.write(f"file piece-{i:04}.mp4\n" + (f"duration {after - order[first]:.6f}\n" if after else ""))
-        turn = ["-display_rotation:v:0", str(self.film.video.turn)] if self.keeps_turn else []
-        ffmpeg([*turn, "-f", "concat", "-safe", "0", "-i", "pieces.txt", *SAFE, "-i", self.film.path, "-map", "0:v:0", "-c:v", "copy", *self.sound_and_words(1), *self.file(), name], self.folder)
-        for i in range(len(starts)):
-            os.remove(os.path.join(self.folder, f"piece-{i:04}.mp4"))
-        return time.monotonic() - begin, sum(wrote)
 
     def packets(self):
         if not hasattr(self, "_packets"):
@@ -437,7 +402,7 @@ class Export:
         fast = self.ending in ("mp4", "mov", "m4v")
         tag = ["-tag:v", "hvc1"] if self.film.video.codec == "hevc" and fast else []
         want, first = self.between_keys()
-        cut = ["-ss", f"{first - self.film.start + 0.001:.6f}"] if self.trimmed and self.begin > 0 else []
+        cut = ["-ss", f"{first - self.film.start + 0.000001:.6f}"] if self.trimmed and self.begin > 0 else []     # ffprobe rounds; a hair early would be the key frame before
         spent, _ = ffmpeg([*cut, *self.source(), "-map", f"0:{self.film.video.index}", "-c:v", "copy", *(["-t", f"{self.length:.6f}", "-frames:v", want] if self.trimmed else []),
                            *self.sound_and_words(0), *tag, *(["-movflags", "+faststart"] if fast else []), name], self.folder, lambda t: self.progress.tell(t / self.length))
         made, v = Film(os.path.join(self.folder, name)), self.film.video
@@ -484,12 +449,6 @@ class Export:
             small = min(f.get("bytes", 0) for f in found)
             yield from sorted(found, key=lambda f: (f.get("bytes", 0) > 1.5 * small, f.get("seconds", 0)))
 
-    def make(self, way, value, name):
-        """The whole export in one file: the seconds it took, and its pictures."""
-        v = self.film.video
-        split = way.splits and not self.trimmed and v.steady and self.shape.rate == v.rate and self.length > 12 and not self.wish.bits
-        return (self.in_pieces if split else self.whole)(way, value, name)
-
     def encode(self, name):
         """Tries the ways until one gives a file that is as good as asked."""
         for f in self.candidates():
@@ -497,7 +456,7 @@ class Export:
             self.progress.begin("Encoding", 0.80)
             for _ in range(3):
                 try:
-                    spent, wrote = self.make(way, value, name)
+                    spent, wrote = self.whole(way, value, name)
                     score, short = self.prove(name, self.check(name, wrote))
                 except Trouble as why:
                     self.log["tried"].append({"way": way.says(), "value": value, "why": str(why)})

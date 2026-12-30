@@ -7,9 +7,11 @@ from dataclasses import dataclass
 
 from .machine import card, threads
 
-# The presets are those that reach VMAF 95 in the least time on four threads without the file growing beyond reason
-# (tests/render/ladder.py; the table is in docs/render.md). `best` may take longer for a smaller file.
-PRESETS = {"h264": ("veryfast", "faster"), "hevc": ("superfast", "fast"), "av1": ("10", "8"), "vp9": ("5", "4")}
+# What reaches a quality in the least time without the file growing beyond reason, for "high" and for "best"; measured on four threads
+# (tests/render/tune.py; the numbers are in docs/render.md). x264 is told to move fewer bits from rich places to flat ones than it does by
+# itself: with its quick presets that costs up to three times the size for the same VMAF. A third of it is left, or skies get bands.
+# libvpx is ten times as fast in its "realtime" mode, and as good for the same quality.
+PRESETS = {"h264": ("superfast", "veryfast"), "hevc": ("superfast", "superfast"), "av1": ("10", "8"), "vp9": ("8", "6")}
 NAMES = {"h264": "H.264", "hevc": "HEVC", "av1": "AV1", "vp9": "VP9"}
 
 
@@ -24,7 +26,6 @@ class Way:
     whole: bool = True                                          # only whole numbers
     full: bool = False                                          # decoding and scaling stay on the graphics processor too
     preset: str = ""
-    splits: bool = False                                        # pieces side by side are faster than one after the other
     plain: bool = False                                         # without what this encoder refused
 
     @property
@@ -80,28 +81,25 @@ class Way:
             return how + (["-bf", 3] if self.codec != "vp9" and not self.plain else [])
         rated = ["-b:v", bits] if bits else ["-crf", value]
         if self.codec == "h264":
-            return ["-c:v", "libx264", "-preset", self.preset, *rated, "-g", often] + (["-maxrate", bits * 3 // 2, "-bufsize", bits * 3] if bits else [])
+            return ["-c:v", "libx264", "-preset", self.preset, "-aq-strength", 0.3, *rated, "-g", often] + (["-maxrate", bits * 3 // 2, "-bufsize", bits * 3] if bits else [])
         if self.codec == "hevc":
             return ["-c:v", "libx265", "-preset", self.preset, *rated, "-g", often, "-x265-params", "log-level=error:open-gop=0" + (":hdr10-opt=1" if ten else "")]
         if self.codec == "av1":
             return ["-c:v", "libsvtav1", "-preset", self.preset, *rated, "-g", often]
-        return ["-c:v", "libvpx-vp9", *rated, *([] if bits else ["-b:v", 0]), "-g", often, "-row-mt", 1, "-tile-columns", 2, "-threads", threads(), "-deadline", "good", "-cpu-used", self.preset]
+        return ["-c:v", "libvpx-vp9", *rated, *([] if bits else ["-b:v", 0]), "-g", often, "-row-mt", 1, "-tile-columns", 2, "-threads", threads(), "-deadline", "realtime", "-cpu-used", self.preset]
 
 
 def ways(codec, best, by, full):
     """All ways for this codec, in the order in which they are tried. full: the film can stay on the graphics processor from end to end."""
     slow = int(bool(best))
     preset = PRESETS[codec][slow]
-    cpu = {"h264": Way(codec, "cpu", 22, 1.3, 6, 40, False), "hevc": Way(codec, "cpu", 24, 1.3, 6, 40, False),
-           "av1": Way(codec, "cpu", 32, 0.6, 8, 60), "vp9": Way(codec, "cpu", 32, 0.6, 8, 60)}[codec]
-    cpu.preset, cpu.splits = preset, codec in SPLITS
+    cpu = {"h264": Way(codec, "cpu", 21, 0.9, 6, 40, False), "hevc": Way(codec, "cpu", 20, 0.9, 6, 40, False),
+           "av1": Way(codec, "cpu", 29, 0.4, 8, 60), "vp9": Way(codec, "cpu", 30, 0.4, 8, 60)}[codec]
+    cpu.preset = preset
     hard = []
-    if card() and codec in ("h264", "hevc", "vp9"):
+    if card() and codec in ("h264", "hevc"):
         sync, vaapi = "slow" if best else "medium", ""
         for whole in ([True] if full else []) + [False]:
             hard.append(Way(codec, "sync", 24, 1.3, full=whole, preset=sync))
             hard.append(Way(codec, "vaapi", 24, 1.3, full=whole, preset=vaapi))
     return {"gpu": hard, "cpu": [cpu]}.get(by, hard + [cpu])
-
-
-SPLITS = {"hevc", "av1", "vp9"}

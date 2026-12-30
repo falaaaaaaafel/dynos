@@ -101,7 +101,7 @@ class Graph(Export):
     def can_copy(self):
         return False                                            # what comes out is nowhere yet
 
-    def make(self, way, value, name):
+    def whole(self, way, value, name):
         """The film as the app wants it, and beside it, without loss, some seconds of what came out of its graph."""
         s, long, count = self.shape, 1.5, 3
         if self.whole_length < 2 * long * count:
