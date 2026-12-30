@@ -136,9 +136,10 @@ static int ask(sd_bus *bus, struct disk **out) {
 }
 
 static int begins(const char *text, const char *with) { return text && !strncmp(text, with, strlen(with)); }
-// The disks of the computer itself are its own business, unless someone has mounted one where the others are.
+// The disks of the computer itself are its own business, unless someone has mounted one where the others are. So is the disk that
+// dynOS was started from without being installed (iso_label in profiledef.sh).
 static int for_people(const struct disk *d) {
-    if (!d->files || d->hidden || !d->usage || strcmp(d->usage, "filesystem"))
+    if (!d->files || d->hidden || !d->usage || strcmp(d->usage, "filesystem") || begins(d->label, "DYNOS_"))
         return 0;
     return !d->own || begins(d->mount, "/run/media/") || begins(d->mount, "/media/") || begins(d->mount, "/mnt/");
 }

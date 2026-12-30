@@ -47,7 +47,7 @@ timeout 2400 qemu-system-x86_64 -machine q35 "${kvm[@]}" -m 7G -smp "$(nproc)" -
     -cdrom "$iso" -virtfs local,path="$b",mount_tag=test,security_model=none -nic user,model=virtio-net-pci \
     -smbios type=11,value=io.systemd.credential.binary:systemd.extra-unit.test.service="$(base64 -w0 "$work/test.service")" \
     -smbios type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target="$(base64 -w0 "$work/wants.conf")" \
-    -device qemu-xhci,id=usb -drive if=none,id=stick,format=raw,file="$work/stick.img" \
+    -device qemu-xhci,id=usb -blockdev driver=raw,node-name=stick,file.driver=file,file.filename="$work/stick.img" \
     -monitor unix:"$work/monitor",server,nowait -serial file:"$results/desktop.log" -serial file:"$results/desktop-boot.log" || echo "QEMU stopped with code $?"
 kill "$typist" 2>/dev/null || true
 cp -r "$b/results/." "$results/"; grep -aE '^(OK|FAILED|INFO) ' "$results/desktop.log" || true

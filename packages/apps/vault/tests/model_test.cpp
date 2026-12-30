@@ -158,6 +158,7 @@ class ModelTest : public QObject {
             {object("/b/sda1"), {{BLOCK, block("HOLIDAY", "filesystem", false, 32'000'000'000)}, {FILES, files({QByteArray("/run/media/u/HOLIDAY\0", 21)})}}},
             {object("/b/sda2"), {{BLOCK, block("", "filesystem", false, 8'000'000'000)}, {FILES, files({})}}},
             {object("/b/sda3"), {{BLOCK, block("swap", "other", false, 1)}}},
+            {object("/b/sdb1"), {{BLOCK, block("DYNOS_202612", "filesystem", false, 6'000'000'000)}, {FILES, files({QByteArray("/run/archiso/bootmnt\0", 21)})}}},
             {object("/b/nvme0n1p2"), {{BLOCK, block("root", "filesystem", true, 1)}, {FILES, files({QByteArray("/\0", 2)})}}},
         };
         const auto all = Drives::read(objects);

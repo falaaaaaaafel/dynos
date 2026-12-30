@@ -10,6 +10,7 @@ grub
 efibootmgr
 btrfs-progs
 pacman-contrib
+fakeroot
 diffutils
 dosfstools
 e2fsprogs

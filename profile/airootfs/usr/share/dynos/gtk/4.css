@@ -28,6 +28,7 @@ window.csd, window.solid-csd { margin: 0; padding: 0; border-radius: 0; outline:
 button, menubutton > button, splitbutton > button, dropdown > button { min-height: 20px; padding: 4px 12px; border-radius: 9999px; font-weight: 500; }
 button.image-button, menubutton > button.image-button { min-width: 20px; padding: 4px 6px; }
 button.flat, headerbar button.flat { border-radius: 9999px; }
+.math-buttons grid > button, .math-buttons grid > menubutton > button, .math-buttons grid > stack > button { padding: 2px 4px; border-radius: 12px; } /* keys of one width, in Calculator */
 .linked:not(.vertical) > button:not(:first-child):not(:last-child) { border-radius: 0; }
 .linked:not(.vertical) > button:first-child:not(:only-child) { border-radius: 9999px 0 0 9999px; }
 .linked:not(.vertical) > button:last-child:not(:only-child) { border-radius: 0 9999px 9999px 0; }
