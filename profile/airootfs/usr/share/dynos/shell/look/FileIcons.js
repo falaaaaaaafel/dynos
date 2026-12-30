@@ -42,7 +42,7 @@ function of(entry, size, home, dark) {
 function pile(entries, dark) {
     const first = of(entries[0], 64, "", dark)
     if (entries.length === 1) return first
-    const back = turn => "<path transform='rotate(" + turn + " 64 70)' d='M26 24c0-5 3-8 8-8h60c5 0 8 3 8 8v80c0 5-3 8-8 8H34c-5 0-8-3-8-8z' fill='" + (dark ? "#d2d2d8" : "#f4f4f7") + "' stroke='#000' stroke-opacity='.22' stroke-width='1.500'/>"
+    const back = turn => "<path transform='rotate(" + turn + " 64 63)' d='M22 18c0-6 4-10 10-10h64c6 0 10 4 10 10v90c0 6-4 10-10 10H32c-6 0-10-4-10-10z' fill='" + (dark ? "#d2d2d8" : "#f4f4f7") + "' stroke='#000' stroke-opacity='.22' stroke-width='1.500'/>"
     return url((entries.length > 2 ? back(9) : "") + back(-7) + first.slice(first.indexOf("'>") + 2, -6)
         + "<circle cx='104' cy='24' r='20' fill='#ff3b30'/><text x='104' y='32' font-family='Inter' font-size='" + (entries.length > 99 ? 17 : 22) + "' font-weight='700' text-anchor='middle' fill='#fff'>" + entries.length + "</text>")
 }

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Effects
 import "../kit"
 import "../look"
 import "../look/Corner.js" as Corner
@@ -100,15 +101,15 @@ Item {
     }
 
     // ---- how light the wallpaper is, where a name stands on it -------------------------------------
-    // The picture in 64 columns, each part of it as the light that comes from it (WCAG 2, relative luminance).
-    readonly property int across: 64
+    // The picture in 256 columns, each part of it as the light that comes from it (WCAG 2, relative luminance).
+    readonly property int across: 256
     readonly property int down: Math.max(1, Math.round(across * height / Math.max(1, width)))
     property var tones: null
     Image {
         id: small
         visible: false
         source: ground.wallpaper
-        sourceSize: Qt.size(ground.across * 2, ground.down * 2)
+        sourceSize: Qt.size(ground.across, ground.down)
         fillMode: Image.PreserveAspectCrop
         onStatusChanged: if (status === Image.Ready) sheet.take(); else ground.tones = null
     }
@@ -122,26 +123,37 @@ Item {
         function take() { if (available && small.status === Image.Ready) { if (isImageLoaded(small.source)) requestPaint(); else loadImage(small.source, small.sourceSize) } }
         onAvailableChanged: take()
         onImageLoaded: requestPaint()
+        // What is drawn is measured in points, what is read in dots of the screen: how many of them a point has, from a bar of 16.
+        function scaleOf(c) {
+            c.fillStyle = "#ffffff"
+            c.fillRect(0, 0, width, 1)
+            c.fillStyle = "#ff0000"
+            c.fillRect(0, 0, 16, 1)
+            const d = c.getImageData(0, 0, 128, 1).data
+            let red = 0
+            while (red < 128 && d[red * 4] > 128 && d[red * 4 + 1] < 128) ++red
+            return red ? red / 16 : 1
+        }
         onPaint: {
             if (small.status !== Image.Ready || !isImageLoaded(small.source)) return
-            const c = getContext("2d"), scale = Math.max(width / small.implicitWidth, height / small.implicitHeight), w = small.implicitWidth * scale, h = small.implicitHeight * scale
+            const c = getContext("2d"), dots = scaleOf(c), scale = Math.max(width / small.implicitWidth, height / small.implicitHeight), w = small.implicitWidth * scale, h = small.implicitHeight * scale
+            c.save()
+            c.scale(1 / dots, 1 / dots)
             c.drawImage(small, (width - w) / 2, (height - h) / 2, w, h)
+            c.restore()
             const d = c.getImageData(0, 0, width, height).data, linear = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4) }, tones = []
             for (let i = 0; i < d.length; i += 4) tones.push(0.2126 * linear(d[i]) + 0.7152 * linear(d[i + 1]) + 0.0722 * linear(d[i + 2]))
             ground.tones = tones
         }
     }
-    function dark(x, y, w, h) {           // whether dark letters can be read better there, even on the worst spot
-        if (!tones || tones.length !== across * down) return false
-        const k = across / width
-        let least = 1, most = 0
-        for (let r = Math.floor(y * k); r <= (y + h) * k; ++r) for (let c = Math.floor(x * k); c <= (x + w) * k; ++c) {
-            const l = tones[Math.max(0, Math.min(down - 1, r)) * across + Math.max(0, Math.min(across - 1, c))]
-            least = Math.min(least, l)
-            most = Math.max(most, l)
-        }
-        return (least + 0.05) / 0.05 > 1.05 / (most + 0.05)
+    function letters(x, y, w, h) {        // which letters can be read there: see Ground.letters
+        const k = across / width, lights = []
+        if (tones && tones.length === across * down)
+            for (let r = Math.floor(y * k); r <= (y + h) * k; ++r) for (let c = Math.floor(x * k); c <= (x + w) * k; ++c)
+                lights.push(tones[Math.max(0, Math.min(down - 1, r)) * across + Math.max(0, Math.min(across - 1, c))])
+        return Ground.letters(lights)
     }
+    function dark(x, y, w, h) { return letters(x, y, w, h).dark }
 
     // ---- beside the files --------------------------------------------------------------------------
     MouseArea {
@@ -232,14 +244,33 @@ Item {
                 text: one.name
                 font { family: ground.look.font; pixelSize: 12; weight: Font.Medium }
             }
-            // A glow of the other shade keeps the name readable where the wallpaper changes below it.
+            // A glow of the other shade around the letters, and where a bright line of the wallpaper crosses them as much of it as
+            // they need there.
             Repeater {
-                model: one.on || one.named ? 0 : [[0, 1], [0, -0.5], [0.8, 0.3], [-0.8, 0.3]]
+                model: one.on || one.named || words.veil ? 0 : [[0, 1], [0, -0.5], [0.8, 0.3], [-0.8, 0.3]]
                 Words { required property var modelData; x: words.x + modelData[0]; y: words.y + modelData[1]; color: words.dark ? Qt.rgba(1, 1, 1, 0.3) : Qt.rgba(0, 0, 0, 0.34) }
+            }
+            Loader {
+                active: words.veil > 0 && !one.on && !one.named
+                x: words.x
+                y: words.y
+                sourceComponent: Item {
+                    width: words.width
+                    height: words.height
+                    opacity: Math.min(1, words.veil * 1.15)     // the blur below takes a little of it
+                    layer.enabled: true
+                    layer.effect: MultiEffect { blurEnabled: true; blurMax: 6; blur: 1 }
+                    Repeater {
+                        model: 12                               // the letters, 2.5 px thicker all around
+                        Words { required property int index; x: 2.5 * Math.cos(index * Math.PI / 6); y: 2.5 * Math.sin(index * Math.PI / 6); color: words.dark ? "#ffffff" : "#000000" }
+                    }
+                }
             }
             Words {
                 id: words
-                readonly property bool dark: ground.dark(one.cell.x + 10, one.cell.y + y, Ground.WIDE - 20, 28)
+                readonly property var fit: ground.letters(one.cell.x + (one.width - contentWidth) / 2, one.cell.y + y, contentWidth, contentHeight)
+                readonly property bool dark: fit.dark
+                readonly property real veil: fit.veil
                 x: 3
                 y: Ground.ICON + 13
                 visible: !one.named

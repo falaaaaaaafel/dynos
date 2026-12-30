@@ -60,6 +60,20 @@ check("new names: free ones, whatever their case", run("[unused([],'New Folder')
 check("names that cannot be", run("['', '.', '..', 'a/b', '.a', 'a b'].map(wrongName)") == [True, True, True, True, False, False])
 check("a name that is changed: all but its ending is chosen", run("[stem('a.tar.gz',false),stem('Holiday.old',true),stem('.bashrc',false),stem('notes',false)]") == [5, 11, 7, 5])
 
+# Letters can be read on every spot of any wallpaper: 4.5 to 1 and more, once the veil lies on it.
+linear = lambda s: s / 12.92 if s <= 0.04045 else ((s + 0.055) / 1.055) ** 2.4
+shade = lambda l: 12.92 * l if l <= 0.0031308 else 1.055 * l ** (1 / 2.4) - 0.055
+lowest = 99
+for _ in range(400):
+    middle = random.random(); lights = [min(1, max(0, random.gauss(middle, random.choice([0.02, 0.1, 0.4])))) for _ in range(60)]
+    fit = run(f"letters({J(lights)})")
+    for l in lights:
+        under = linear(shade(l) * (1 - fit["veil"]) + (fit["veil"] if fit["dark"] else 0)); lowest = min(lowest, (under + 0.05) / 0.0552 if fit["dark"] else 1.05 / (under + 0.05))
+check(f"names can be read on any wallpaper ({lowest:.2f} to 1 at the worst)", lowest > 4.49)
+line = run(f"letters({J([0.01] * 95 + [1] * 5)})"); plain = run(f"[letters({J([0.01] * 9)}), letters({J([0.8] * 9)}), letters([])]")
+check("a bright line does not turn the letters over, it is veiled", line["dark"] is False and 0.5 < line["veil"] < 0.6)
+check("and nothing is where nothing is needed", plain == [{"dark": False, "veil": 0}, {"dark": True, "veil": 0}, {"dark": False, "veil": 0}])
+
 # The menu and the keys ask for nothing that Vault does not know, and Vault takes nothing that cannot be taken back.
 lying = (root / "profile/airootfs/usr/share/dynos/shell/desktop/DesktopFiles.qml").read_text(); view = (root / "profile/airootfs/usr/share/dynos/shell/ground/GroundView.qml").read_text()
 bus = (root / "packages/apps/vault/model/Bus.cpp").read_text(); known = set(re.findall(r'"(\w+)"', re.search(r"known\{([^}]*)\}", bus)[1]))

@@ -65,3 +65,17 @@ function unused(names, wanted) {          // "New Folder", "New Folder 2", ...
 function wrongName(name) { return !name || name === "." || name === ".." || name.includes("/") || name.length > 255 }
 // How much of a name is chosen when it is to be changed: all but the ending.
 function stem(name, folder) { const dot = name.lastIndexOf("."); return folder || dot < 1 ? name.length : dot }
+
+// Letters on a wallpaper. `lights` is the light (relative luminance, 0..1) of every spot below them. What the eye tells
+// apart is the ratio (l + 0.05) / (m + 0.05), so dark letters are the better ones when the middle of ln(l + 0.05) is above
+// that of black and white. A bright line below light letters is veiled: `veil` is how much black (or white) has to cover
+// the worst spot until the ratio there is READABLE.
+const READABLE = 4.5, INK = 0.0052
+function shade(light) { return light <= 0.0031308 ? 12.92 * light : 1.055 * Math.pow(light, 1 / 2.4) - 0.055 }
+function letters(lights) {
+    let sum = 0, least = 1, most = 0
+    for (const l of lights) { sum += Math.log(l + 0.05); least = Math.min(least, l); most = Math.max(most, l) }
+    const dark = lights.length > 0 && sum / lights.length > Math.log(0.05 * 1.05) / 2
+    const goal = shade(dark ? (INK + 0.05) * READABLE - 0.05 : 1.05 / READABLE - 0.05), worst = shade(dark ? least : most)
+    return { dark, veil: lights.length ? Math.max(0, dark ? (goal - worst) / (1 - worst) : 1 - goal / worst) || 0 : 0 }
+}
