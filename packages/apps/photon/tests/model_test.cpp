@@ -458,6 +458,60 @@ class ModelTest : public QObject {
         p->go(32);
         QTRY_COMPARE(p->engine()->get("time-pos").toDouble(), 32.);
     }
+    void newFiltersKnowTheNumbers() {                          // the engine makes them anew for each film, each voice and each edit
+        Photon photon;
+        auto*  p = photon.make();
+        auto*  e = static_cast<Pretend*>(p->engine());
+        const auto bass  = [&](double v) { p->setSound("bands", QVariantList{v, 0., 0., 0., 0., 0., 0., 0., 0., 0.}); };
+        const auto given = [&] { return e->wanted["af"].toList().value(0).toMap()["params"].toMap()["graph"].toString().section("equalizer@b0=", 1).section(',', 0, 0); };
+        open(p, {ground.film("one.mp4"), ground.film("two.mp4")});
+        QTRY_VERIFY(!p->cutter()->facts().isEmpty());
+        bass(3);
+        QVERIFY(given().endsWith("g=3.00"));
+        bass(4);
+        QVERIFY(given().endsWith("g=3.00") && std::any_of(e->asked.begin(), e->asked.end(), [](const QVariantList& c) { return c.value(0) == "af-command" && c.contains("4.00"); })); // the one that runs is only told
+        p->pick(1);
+        QVERIFY2(given().endsWith("g=4.00"), qPrintable(given()));
+        bass(5);                                               // while it is being opened there is none that could be told
+        QVERIFY(given().endsWith("g=5.00"));
+        QTRY_VERIFY(p->open() && !p->cutter()->facts().isEmpty());
+        bass(6), p->useVoice(1);
+        QVERIFY(given().endsWith("g=6.00"));
+        bass(7);
+        QVERIFY(given().endsWith("g=6.00") && p->cutter()->removeRange(5, 10) && given().endsWith("g=7.00"));
+    }
+    void keepsWhatLiesBeside() {                               // music and subtitles of their own: the engine forgets them with every edit
+        Photon photon;
+        auto*  p = photon.make();
+        open(p, {ground.film("beside.mp4")});
+        QTRY_VERIFY(!p->cutter()->facts().isEmpty());
+        const auto music = ground.film("music.mp4", R"({"length": 200})"), words = ground.write("said.srt", "1\n00:00:02,000 --> 00:00:03,000\nEarly\n\n2\n00:00:20,000 --> 00:00:21,000\nLate\n");
+        p->addWords(words);
+        QTRY_COMPARE(p->words().size(), 1);
+        p->cutter()->replaceSound(music);
+        const auto heard = [&] { return p->voices().last().toMap(); };
+        for (int i = 0; i < 2; ++i) {                          // twice: from what is moved nothing is moved again
+            QVERIFY(p->cutter()->removeRange(5, 10));
+            QTest::qWait(50);                                  // it is opened anew
+            QTRY_VERIFY(p->words().size() == 1 && heard()["external"].toBool() && heard()["on"].toBool());
+            const auto w = p->words()[0].toMap();
+            QVERIFY(w["on"].toBool() && w["file"].toString() == words && w["name"].toString() == "said");
+            const auto shown = called(static_cast<Pretend*>(p->engine()), "sub-add").section(' ', 1, -2);
+            QVERIFY(shown != words);
+            QFile f(shown);
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            const auto text = f.readAll();
+            QVERIFY2(text.contains("00:00:02,000 --> 00:00:03,000\nEarly") && text.contains(i ? "00:00:10,000 --> 00:00:11,000\nLate" : "00:00:15,000 --> 00:00:16,000\nLate"), text.constData());
+        }
+        QCOMPARE(p->length(), 110.);                           // the first cut came before the music was known: it is still there
+        QCOMPARE(p->cutter()->film().sound, music);
+        p->useWord(0);                                         // and what was switched off stays so
+        p->cutter()->undo(), p->cutter()->undo(), p->cutter()->undo();
+        QTest::qWait(50);
+        QTRY_VERIFY(p->words().size() == 1 && p->length() == 120.);
+        QVERIFY(!p->words()[0].toMap()["on"].toBool());
+        QVERIFY(called(static_cast<Pretend*>(p->engine()), "sub-add").contains(words));
+    }
     void savesOverTheOriginal() {
         Photon     photon;
         auto*      p    = photon.make();

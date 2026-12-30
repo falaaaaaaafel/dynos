@@ -6,6 +6,8 @@
 #include "Lists.hpp"
 #include "Sound.hpp"
 #include <QElapsedTimer>
+#include <QHash>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QVariant>
 #include <qqmlregistration.h>
@@ -184,7 +186,7 @@ class Player : public QObject {
     void         over(const QString& why);
     void         tracks(const QVariantList& all);
     void         shape();                                      // m_natural
-    void         applySound();
+    void         applySound(bool whole = false);
     void         applyGain();
     void         applySpeed();
     void         applyPiece();
@@ -214,11 +216,16 @@ class Player : public QObject {
     QVariantList m_chapters, m_signs, m_voices, m_words;       // m_signs: the chapters as the file has them
     double       m_volume = 1, m_applied = -1;
     QVariantMap  m_sound, m_picture, m_lettering;
-    QString      m_chain;                                      // the shape of the filters that run
+    QString      m_chain, m_graph;                             // the shape of the filters that run, and all of what new ones are made from
     QString      m_crop, m_loaded, m_ownSound;                 // what the engine was told last
     int          m_direction = 1, m_failed = 0, m_choseVoice = -1, m_choseWord = -1;
     QStringList  m_shaders;
     QStringList  m_later;                                      // subtitles for the film that is being opened
+    QStringList  m_wordFiles;                                  // subtitles that lie beside the film: the engine forgets them with every edit
+    QString      m_wordFile;                                   // the one of them that is shown
+    QHash<QString, QString> m_moved;                           // with the times of the edited film -> the file they are from
+    std::unique_ptr<QTemporaryDir> m_scratch;
+    void         putWords(const QString& file, bool shown);
     bool         m_scrubbing = false;
     QTimer       m_scrub;
     double       m_late = -1;                                  // where it was sent while an edited film was being opened again: the engine hears nothing then

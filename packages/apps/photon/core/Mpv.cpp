@@ -150,11 +150,13 @@ Mpv::Mpv(QObject* parent) : Engine(parent) {
     // Nothing of the user's own mpv, no scripts, no downloader for sites, no playlist that a file brings along.
     for (const auto& [name, value] : std::initializer_list<std::pair<const char*, const char*>>{
              {"config", "no"}, {"load-scripts", "no"}, {"ytdl", "no"}, {"osc", "no"}, {"osd-level", "0"}, {"terminal", "no"}, {"input-default-bindings", "no"}, {"input-vo-keyboard", "no"},
-             {"load-unsafe-playlists", "no"}, {"autocreate-playlist", "no"}, {"access-references", "no"}, {"resume-playback", "no"}, {"save-position-on-quit", "no"},
+             {"load-unsafe-playlists", "no"}, {"autocreate-playlist", "no"}, {"access-references", "no"}, {"ordered-chapters", "no"}, {"resume-playback", "no"}, {"save-position-on-quit", "no"},
              {"vo", "libmpv"}, {"hwdec", "auto-safe"}, {"idle", "yes"}, {"keep-open", "yes"}, {"keep-open-pause", "yes"}, {"audio-client-name", "Photon"}, {"audio-pitch-correction", "yes"}, {"volume-max", "100"},
              {"sub-auto", "fuzzy"}, {"sub-file-paths", "Subs:subs:Subtitles:subtitles"}, {"audio-file-auto", "no"}, {"sub-font", "Inter"}, {"audio-display", "embedded-first"}, {"image-display-duration", "inf"},
              {"demuxer-max-bytes", "96MiB"}, {"demuxer-max-back-bytes", "32MiB"}, {"cache", "auto"}, {"hr-seek", "default"}, {"network-timeout", "20"}})
-        mpv_set_option_string(core->mpv, name, value);         // one that this version does not know is no reason to stop
+        if (const int e = mpv_set_option_string(core->mpv, name, value); e < 0) // one that this version does not know is no reason to stop
+            refuse(QStringLiteral("%1=%2").arg(name, value), mpv_error_string(e));
+    mpv_request_log_messages(core->mpv, "error");
     if (mpv_initialize(core->mpv) < 0)
         return;
     m_core         = std::move(core);
@@ -181,11 +183,11 @@ Mpv::~Mpv() {
 
 void Mpv::command(const QVariantList& words) {
     if (Node node{QVariant(words)}; m_core)
-        mpv_command_node_async(m_core->mpv, 0, &node.node);
+        mpv_command_node_async(m_core->mpv, ask(words.value(0).toString() + ' ' + words.value(1).toString()), &node.node);
 }
 void Mpv::set(const QString& name, const QVariant& value) {
     if (Node node{value}; m_core)
-        mpv_set_property_async(m_core->mpv, 0, name.toUtf8(), MPV_FORMAT_NODE, &node.node);
+        mpv_set_property_async(m_core->mpv, ask(name + '=' + value.toString()), name.toUtf8(), MPV_FORMAT_NODE, &node.node);
 }
 void Mpv::watch(const QStringList& names) {
     for (const auto& name : names)
@@ -214,6 +216,12 @@ std::shared_ptr<Engine::Canvas> Mpv::canvas(bool gl) {
     return c->begin(gl) ? c : nullptr;
 }
 
+void Mpv::refuse(const QString& what, const char* why) {
+    if (refusals.size() >= 100)
+        refusals.removeFirst();
+    refusals << what.left(300) + ": " + QString::fromUtf8(why).trimmed();
+}
+
 void Mpv::hear() {
     while (m_core) {
         const auto* e = mpv_wait_event(m_core->mpv, 0);
@@ -225,6 +233,12 @@ void Mpv::hear() {
             const auto  v    = p->format == MPV_FORMAT_NODE ? valueOf(*static_cast<const mpv_node*>(p->data)) : QVariant();
             m_known[name] = v;
             emit changed(name, v);
+        } else if (e->event_id == MPV_EVENT_COMMAND_REPLY || e->event_id == MPV_EVENT_SET_PROPERTY_REPLY) {
+            if (const auto what = m_asks.take(e->reply_userdata); e->error < 0)
+                refuse(what, mpv_error_string(e->error));
+        } else if (e->event_id == MPV_EVENT_LOG_MESSAGE) {
+            const auto* m = static_cast<const mpv_event_log_message*>(e->data);
+            refuse(QStringLiteral("log %1").arg(QString::fromUtf8(m->prefix)), m->text);
         } else if (e->event_id == MPV_EVENT_FILE_LOADED)
             emit opened();
         else if (e->event_id == MPV_EVENT_END_FILE) {

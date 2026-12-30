@@ -168,15 +168,17 @@ void Cutter::crop(double x, double y, double w, double h) {
 void Cutter::silence(bool on) { auto f = m_film; f.silent = on, put(f, on ? "Remove Sound" : "Keep Sound"); }
 void Cutter::replaceSound(const QString& given, double at) {
     const auto file = given.startsWith("file:") ? QUrl(given).toLocalFile() : given;
-    auto       f    = m_film;
-    f.soundAt = std::max(0., at);
     if (file.isEmpty()) {
+        auto f = m_film;
+        f.soundAt = std::max(0., at);
         f.sound.clear(), put(f, "Own Sound");
         return;
     }
-    learn(file, [this, f, file](const Facts& facts) mutable {
+    learn(file, [this, file, at](const Facts& facts) {
         if (!facts.first("audio"))
             return emit said(QStringLiteral("There is no sound in “%1”.").arg(Media::name(file)));
+        auto f = m_film;                                       // as it is now: it may have been cut meanwhile
+        f.soundAt = std::max(0., at);
         f.sound = file, f.silent = false;
         put(f, "Replace Sound");
     });

@@ -1,4 +1,5 @@
 #include "Player.hpp"
+#include "Bake.hpp"
 #include "Cutter.hpp"
 #include "Media.hpp"
 #include "Memory.hpp"
@@ -43,9 +44,15 @@ Player::Player(Memory* memory, QObject* parent) : QObject(parent), m_memory(memo
         for (const auto* name : {"duration", "track-list", "chapter-list", "video-params", "audio-params", "container-fps", "metadata"})
             heard(name, m_engine->get(name));                  // what is as in the file before is not said again
         applyGain();
+        m_again = false;
         for (const auto& w : std::exchange(m_later, {}))
             addWords(w);
-        m_again = false;
+        if (!fresh) {                                          // all that lies beside the film is new to the engine
+            if (!m_ownSound.isEmpty())
+                m_engine->command({"audio-add", m_ownSound, "select"});
+            for (const auto& w : std::as_const(m_wordFiles))
+                putWords(w, w == m_wordFile);
+        }
         if (m_late >= 0)                                       // after the engine has gone to where the film was
             QMetaObject::invokeMethod(this, [this] { if (m_late >= 0) go(m_late, !m_scrubbing); }, Qt::QueuedConnection);
         emit fileChanged();
@@ -171,6 +178,7 @@ void Player::begin() {
     m_ended = m_waiting = false;
     m_at = m_length = m_resumed = m_rate = 0;
     m_a = m_b = -1, m_goal = -1, m_piece = -1, m_late = -1, m_again = false;
+    m_wordFiles.clear(), m_wordFile.clear(), m_moved.clear();
     m_meta.clear(), m_video.clear(), m_audio.clear();
     m_voices.clear(), m_words.clear(), m_chapters.clear(), m_signs.clear();
     m_natural = {};
@@ -211,6 +219,7 @@ void Player::begin() {
         if (before.contains("word"))
             options["sid"] = before["word"].toInt() ? before["word"].toString() : QStringLiteral("no");
         m_engine->set("pause", !m_playNext);
+        applySound(true);
         m_engine->command({"loadfile", m_path, "replace", -1, options});
     }
 }
@@ -417,9 +426,9 @@ void Player::tracks(const QVariantList& all) {
             (t["albumart"].toBool() || t["image"].toBool() ? m_cover : m_film) = true;
             continue;
         }
-        const auto  lang = tongue(t["lang"].toString()), name = t["title"].toString();
+        const auto  lang = tongue(t["lang"].toString()), beside = t["external-filename"].toString(), file = m_moved.value(beside, beside), name = file == beside ? t["title"].toString() : QString();
         auto&       to   = type == "audio" ? m_voices : m_words;
-        const auto  what = !lang.isEmpty() ? lang : t["external"].toBool() ? Media::name(t["external-filename"].toString()) : !name.isEmpty() ? name : QStringLiteral("Track %1").arg(to.size() + 1);
+        const auto  what = !lang.isEmpty() ? lang : t["external"].toBool() ? Media::name(file) : !name.isEmpty() ? name : QStringLiteral("Track %1").arg(to.size() + 1);
         QStringList more;
         if (!lang.isEmpty() && !name.isEmpty() && name != lang)
             more << name;
@@ -429,7 +438,7 @@ void Player::tracks(const QVariantList& all) {
         if (t["forced"].toBool())
             more << "forced";
         more.removeAll(QString());
-        to << QVariantMap{{"id", t["id"].toInt()}, {"name", what}, {"detail", more.join(", ")}, {"on", t["selected"].toBool() && t.value("main-selection", 0).toInt() == 0}, {"external", t["external"].toBool()}, {"file", t["external-filename"]}, {"codec", t["codec"]}};
+        to << QVariantMap{{"id", t["id"].toInt()}, {"name", what}, {"detail", more.join(", ")}, {"on", t["selected"].toBool() && t.value("main-selection", 0).toInt() == 0}, {"external", t["external"].toBool()}, {"file", file}, {"codec", t["codec"]}};
         if (type == "sub" && t["selected"].toBool() && t.value("main-selection", 0).toInt() == 1)
             m_word2 = t["id"].toInt();
     }
@@ -649,11 +658,21 @@ void Player::reload() {
         m_since.start();
         m_scrubbing = false;
         m_piece     = -1;
-        m_again = true, m_late = -1;
-        m_engine->command({"loadfile", edl, "replace", -1, QVariantMap{{"start", QString::number(engineTime(std::max(0., m_at - 0.001)), 'f', 3)}}});
-        if (!f.sound.isEmpty())
-            m_engine->command({"audio-add", f.sound, "select"});
+        if (!std::exchange(m_again, true)) {                   // of an edit right after the last one nothing is known yet
+            for (const auto& v : std::as_const(m_words))
+                if (const auto w = v.toMap(); w["external"].toBool()) {
+                    if (const auto file = w["file"].toString(); !m_wordFiles.contains(file))
+                        m_wordFiles << file;
+                    if (const auto file = w["file"].toString(); w["on"].toBool() || file == m_wordFile)
+                        m_wordFile = w["on"].toBool() ? file : QString();
+                }
+        }
+        m_late = -1;
+        applySound(true);
+        // A film may not lead to other files. Our own list of pieces may: it is nothing else.
+        m_engine->command({"loadfile", edl, "replace", -1, QVariantMap{{"start", QString::number(engineTime(std::max(0., m_at - 0.001)), 'f', 3)}, {"access-references", edl == m_path ? "no" : "yes"}}});
     } else if (f.sound != m_ownSound) {
+        applySound(true);
         if (f.sound.isEmpty())
             m_engine->set("aid", 1);
         else
@@ -700,16 +719,18 @@ void Player::applyGain() {
     if (above)
         applySound();
 }
-void Player::applySound() {
+// A running filter is told its new numbers, which is not heard as a gap. But the engine builds new filters for each film and
+// each voice, from what it was given as a whole (`m_graph`): then that has to be right too.
+void Player::applySound(bool whole) {
     auto how    = m_sound;
     how["gain"] = std::max(1., m_applied);
     if (!how["even"].toBool())
         how["level"] = 0.;
     const auto chain = Sound::chain(how, m_audio.value("channel-count", 2).toInt());
-    if (chain.shape != m_chain) {
-        m_chain = chain.shape;
+    if (chain.shape != m_chain || ((whole || !m_open || m_loading || m_again) && chain.graph != m_graph)) {
+        m_chain = chain.shape, m_graph = chain.graph;
         m_engine->set("af", chain.graph.isEmpty() ? QVariantList() : QVariantList{QVariantMap{{"name", "lavfi"}, {"label", "photon"}, {"enabled", true}, {"params", QVariantMap{{"graph", chain.graph}}}}});
-    } else                                                     // only its numbers: that is not heard as a gap
+    } else if (!whole)
         for (const auto& w : chain.words)
             m_engine->command({"af-command", "photon", w.command, w.argument, w.target});
 }
@@ -748,7 +769,7 @@ QVariantList Player::bandNames() {
     return all;
 }
 
-void Player::useVoice(int id) { m_choseVoice = id, m_engine->set("aid", id > 0 ? QVariant(id) : QVariant("no")); }
+void Player::useVoice(int id) { m_choseVoice = id, applySound(true), m_engine->set("aid", id > 0 ? QVariant(id) : QVariant("no")); }
 void Player::useWord(int id) {
     m_choseWord = id;
     m_engine->set("sid", id > 0 ? QVariant(id) : QVariant("no"));
@@ -760,8 +781,39 @@ void Player::addWords(const QString& path) {
     const auto file = path.startsWith("file:") ? QUrl(path).toLocalFile() : path;
     if (!m_open || !QFileInfo(file).isReadable())
         return;
-    m_engine->command({"sub-add", file, "select"});
+    if (!m_wordFiles.contains(file))
+        m_wordFiles << file;
+    m_wordFile = file;
+    if (!m_again)
+        putWords(file, true);
     emit said(QStringLiteral("Subtitles: %1").arg(Media::name(file)));
+}
+// In an edited film they come at other times. The engine counts without the speed of the pieces: it plays them faster itself.
+void Player::putWords(const QString& file, bool shown) {
+    auto show = file;
+    if (m_loaded == m_path) {                                  // the engine finds those of the same name itself
+        for (const auto& w : std::as_const(m_words))
+            if (!shown && w.toMap()["file"] == file)
+                return;
+    } else {
+        QFile f(file);
+        if (QFileInfo(file).suffix().compare("srt", Qt::CaseInsensitive) || !f.open(QIODevice::ReadOnly)) {
+            if (!m_moved.contains(file))
+                m_moved[file] = file, emit said(QStringLiteral("“%1” is seen again when the film is saved.").arg(QFileInfo(file).fileName()));
+            return;
+        }
+        auto film = m_cutter->film();
+        for (auto& p : film.pieces)
+            p.speed = 1;
+        if (!m_scratch)
+            m_scratch = std::make_unique<QTemporaryDir>();
+        show = m_scratch->filePath(QStringLiteral("%1.srt").arg(m_wordFiles.indexOf(file)));
+        QFile to(show);
+        if (const auto moved = Bake::words(f.read(16 << 20), film, m_path); moved.isEmpty() || !to.open(QIODevice::WriteOnly) || to.write(moved) != moved.size())
+            return;
+        m_moved[show] = file;
+    }
+    m_engine->command({"sub-add", show, shown ? "cached" : "auto"}); // "cached": one that is there already is taken
 }
 
 // ---- picture ---------------------------------------------------------------------------------------------------------------

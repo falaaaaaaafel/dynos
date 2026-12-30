@@ -100,7 +100,13 @@ void Pretend::command(const QVariantList& words) {
             const auto later = std::exchange(m_later, {});
             if (later.isEmpty())
                 return;
-            load(later.value(1).toString());
+            const auto what = later.value(1).toString();
+            if (what.startsWith("edl://") && later.value(4).toMap()["access-references"] != "yes") { // a list of pieces leads to other files
+                m_loaded = false, m_timer.stop();
+                emit ended("unrecognized file format");
+                return;
+            }
+            load(what);
             if (const auto options = later.value(4).toMap(); m_loaded && options.contains("start"))
                 go(options["start"].toDouble());
         }, Qt::QueuedConnection);
@@ -108,23 +114,29 @@ void Pretend::command(const QVariantList& words) {
         m_loaded = false, m_timer.stop();
         say("idle-active", true);
         emit ended("stop");
+    } else if (!m_later.isEmpty() && name != "stop") {
+        return;                                                // while a film is being opened mpv refuses all these
     } else if (name == "seek") {
-        if (!m_later.isEmpty())                                // while a film is being opened mpv refuses it
-            return;
         const double by = words.value(1).toDouble();
         const auto   how = words.value(2).toString();
         go(how.contains("absolute-percent") ? by / 100 * m_length : how.contains("absolute") ? by : m_at + by);
     } else if (name == "frame-step" || name == "frame-back-step") {
         set("pause", true);
         go(m_at + (name == "frame-step" ? 1 : -1) / m_rate);
-    } else if (name == "sub-add") {
-        auto tracks = m_values["track-list"].toList();
-        int  id = 1;
-        for (const auto& t : std::as_const(tracks))
-            id += t.toMap()["type"] == "sub";
-        tracks << QVariantMap{{"id", id}, {"type", "sub"}, {"external", true}, {"external-filename", words.value(1)}, {"title", words.value(1).toString().section('/', -1)}, {"selected", false}};
+    } else if (name == "sub-add" || name == "audio-add") {
+        const auto type   = name.section('-', 0, 0);
+        auto       tracks = m_values["track-list"].toList();
+        int        id = 1;
+        for (const auto& v : std::as_const(tracks)) {
+            const auto t = v.toMap();
+            id += t["type"] == type;
+            if (words.value(2) == "cached" && t["external-filename"] == words.value(1))
+                return set("sid", t["id"]);
+        }
+        tracks << QVariantMap{{"id", id}, {"type", type}, {"external", true}, {"external-filename", words.value(1)}, {"title", words.value(1).toString().section('/', -1)}, {"selected", false}};
         say("track-list", tracks);
-        set("sid", id);
+        if (words.value(2) != "auto")
+            set(type == "sub" ? "sid" : "aid", id);
     }
 }
 

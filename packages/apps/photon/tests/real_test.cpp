@@ -420,6 +420,80 @@ class RealTest : public QObject {
         qInfo().noquote() << QStringLiteral("NUMBER loudness of 20 s: %1 ms").arg(clock.elapsed());
     }
 
+    void takesEveryWord() {                                    // every name and value that Photon tells mpv is one that it knows
+#ifndef HAVE_MPV
+        QSKIP("There is no libmpv.");
+#else
+        Mpv*                            engine = nullptr;
+        std::shared_ptr<Engine::Canvas> canvas;
+        Engine::maker = [&](QObject* parent) -> Engine* {
+            engine = new Mpv(parent);
+            engine->set("ao", "null");
+            canvas = engine->canvas(false);
+            connect(engine, &Engine::redraw, engine, [&] { if (canvas) canvas->paint(QSize(320, 180)); }, Qt::QueuedConnection);
+            return engine;
+        };
+        {
+            Player p;
+            QVERIFY(canvas);
+            const auto refused = [&](const QString& where) {   // all answers are in when the last question has one
+                QTest::qWait(250);
+                QStringList no, log;
+                for (const auto& r : std::exchange(engine->refusals, {}))
+                    (r.startsWith("log ") ? log : no) << r;
+                if (!log.isEmpty())
+                    qInfo().noquote() << where << "- mpv says:" << log.join(" | ");
+                return no.isEmpty() ? QString() : where + ": " + no.join(" | ");
+            };
+            p.ready(true);
+            QCOMPARE(refused("start"), QString());
+            p.load({at("a.mp4")});
+            QTRY_VERIFY_WITH_TIMEOUT(p.open() && p.at() > 0.3, 15000);
+            QCOMPARE(refused("open"), QString());
+            const QHash<QString, QVariantList> picture{{"brightness", {0.3, -1., 0.}}, {"contrast", {0.3, 0.}}, {"saturation", {-1., 0.}}, {"gamma", {0.2, 0.}}, {"hue", {-0.4, 0.}}, {"sharp", {1., -1., 0.}},
+                {"deinterlace", {"yes", "no", "auto"}}, {"aspect", {"16:9", "4:3", "2.39:1", "1:1", "9:16", ""}}, {"scaling", {"sharp", "exact", "fast"}}, {"tone", {"bt.2390", "hable", "mobius", "spline", "clip", "auto"}},
+                {"smooth", {true, false}}, {"fill", {true, false}}, {"bars", {QVariant(QVariantList{0., 0.1, 1., 0.8}), QVariant(QVariantList{})}}};
+            for (auto it = picture.begin(); it != picture.end(); ++it)
+                for (const auto& v : it.value())
+                    p.setPicture(it.key(), v);
+            QCOMPARE(refused("picture"), QString());
+            const QHash<QString, QVariantList> lettering{{"size", {1.5, 1.}}, {"place", {0., 1.}}, {"colour", {"#ffd60a", "#ffffff"}}, {"back", {"outline", "box", "shadow"}}, {"delay", {0.5, 0.}}, {"delay2", {-0.5, 0.}},
+                {"shown", {false, true}}, {"own", {true, false}}};
+            for (auto it = lettering.begin(); it != lettering.end(); ++it)
+                for (const auto& v : it.value())
+                    p.setLettering(it.key(), v);
+            QCOMPARE(refused("lettering"), QString());
+            for (const auto* preset : {"voice", "bass"}) {     // the second one changes only the numbers of the filters that run
+                p.setSound("preset", preset);
+                QTest::qWait(300);
+                QCOMPARE(refused(QStringLiteral("preset %1").arg(preset)), QString());
+            }
+            for (const auto* mix : {"mono", "left", "right", "swap", "voices", ""})
+                p.setSound("mix", mix), QTest::qWait(150);
+            p.setSound("night", true), QTest::qWait(150);
+            p.setSound("even", true), p.setSound("level", 4.), QTest::qWait(150);
+            p.setSound("level", -3.), p.setSound("delay", 0.1), p.setVolume(1.6), QTest::qWait(300);
+            p.setVolume(1.9), QTest::qWait(150);
+            p.setVolume(0.5), p.setMuted(true), p.setMuted(false);
+            QCOMPARE(refused("sound"), QString());
+            p.setSpeed(1.5), p.shuttle(-1), QTest::qWait(300), p.shuttle(0), p.setSpeed(1);
+            p.mark("a", 2), p.mark("b", 4), QTest::qWait(100), p.mark("");
+            p.setLoop("one"), p.setLoop("");
+            p.useVoice(0), p.useVoice(1), p.useWord(0), p.useWord2(0);
+            QCOMPARE(refused("playing"), QString());
+            p.play(false), p.frame(1), QTest::qWait(300), p.frame(-1), QTest::qWait(300);
+            QCOMPARE(refused("one picture"), QString());
+            QTRY_VERIFY(!p.cutter()->facts().isEmpty());
+            p.cutter()->rotate(90), p.cutter()->flip(true), QTest::qWait(200), p.cutter()->undo(), p.cutter()->undo();
+            QVERIFY(p.cutter()->removeRange(6, 12));
+            QTest::qWait(1000);
+            QCOMPARE(refused("cut"), QString());
+            p.close();
+            QCOMPARE(refused("close"), QString());
+        }
+        canvas.reset();
+#endif
+    }
     void plays() {
 #ifndef HAVE_MPV
         QSKIP("There is no libmpv.");
@@ -510,6 +584,23 @@ class RealTest : public QObject {
             QCOMPARE(p.at(), 10.);
             QTRY_VERIFY2_WITH_TIMEOUT(p.at() - 10 > 0.003 && p.at() - 10 < 1 / rate && std::abs(p.length() - 14) < 0.1, qPrintable(QStringLiteral("%1 of %2").arg(p.at()).arg(p.length())), 15000);
             QCOMPARE(shows(p, at("a.mp4"), 480, rate), QString()); // 16 s of the source
+            // With music and subtitles of their own it is cut once more: both are there still, and the words come when they are said.
+            QFile srt(at("said.srt"));
+            QVERIFY(srt.open(QIODevice::WriteOnly) && srt.write("1\n00:00:15,000 --> 00:00:18,000\nHello\n") > 0);
+            srt.close();
+            p.addWords(srt.fileName());
+            p.cutter()->replaceSound(at("tone.wav"));
+            const auto beside = [&](const QVariantList& all) { return !all.isEmpty() && all.last().toMap()["external"].toBool() && all.last().toMap()["on"].toBool(); };
+            QTRY_VERIFY_WITH_TIMEOUT(beside(p.words()) && beside(p.voices()), 15000);
+            QVERIFY(p.cutter()->removeRange(1, 3));
+            p.go(8);                                           // 16 s of the source
+            QTRY_VERIFY2_WITH_TIMEOUT(p.at() - 8 > 0.003 && p.at() - 8 < 1 / rate && std::abs(p.length() - 12) < 0.1, qPrintable(QStringLiteral("%1 of %2").arg(p.at()).arg(p.length())), 15000);
+            QTRY_VERIFY_WITH_TIMEOUT(beside(p.words()) && beside(p.voices()), 15000);
+            QCOMPARE(p.words().last().toMap()["file"].toString(), srt.fileName());
+            engine->watch({"sub-text"});
+            QTRY_COMPARE_WITH_TIMEOUT(engine->get("sub-text").toString(), QStringLiteral("Hello"), 15000);
+            QCOMPARE(shows(p, at("a.mp4"), 480, rate), QString());
+            QVERIFY2(p.open() && p.trouble().isEmpty(), qPrintable(p.trouble()));
             // The film with few pictures that stand by themselves, and how evenly it runs.
             p.load({minute()});
             QTRY_VERIFY_WITH_TIMEOUT(p.open() && std::abs(p.length() - 60) < 0.1 && p.natural() == QSize(1920, 1080), 15000);
