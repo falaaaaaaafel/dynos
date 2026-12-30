@@ -48,7 +48,8 @@ rm -f /usr/local/bin/dynos-installer; cp -r /run/test/new/. /; chmod 755 /usr/lo
 compgen -G '/run/test/packages/*.pkg.tar.zst' >/dev/null && { pacman -Udd --noconfirm /run/test/packages/*.pkg.tar.zst > "$r/pacman.log" 2>&1 && echo "OK     newer packages" || echo "FAILED newer packages"; }
 # The ISO may be older than Dynio, and than Firefox handing over its menus: what they need comes from the network.
 missing=$(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi dynio dynos-apps | sed -n 's/^Depends On *: //p')); note "fetched: ${missing//$'\n'/ }"
-pacman -Sy --noconfirm --needed $missing libdbusmenu-glib libdbusmenu-gtk3 kitty nautilus xdg-terminal-exec ripgrep imagemagick speedcrunch electron >> "$r/pacman.log" 2>&1 || echo "FAILED to fetch them"
+pacman -Sy --noconfirm --needed $missing libdbusmenu-glib libdbusmenu-gtk3 kitty nautilus xdg-terminal-exec ripgrep imagemagick speedcrunch electron python-fonttools python-brotli >> "$r/pacman.log" 2>&1 || echo "FAILED to fetch them"
+/usr/local/lib/dynos/sign-keys --all > "$r/fonts.log" 2>&1; /usr/local/lib/dynos/label-keys >> "$r/fonts.log" 2>&1; fc-cache -rsf; say "the fonts draw the keys of a Mac" grep -aq dyOS "$(fc-match -f '%{file}' Inter)"
 rm -rf "$H/.config/quickshell" "$H/.config/dynoshell" "$H/.config/hypr"
 systemctl daemon-reload; began=$(date '+%F %T'); systemctl start sddm
 wait_for "pgrep -u $U Hyprland" 60; wait_for "pgrep -u $U -f dynos-installer" 90; sleep 8; pkill -u $U -f dynos-installer; sleep 6
