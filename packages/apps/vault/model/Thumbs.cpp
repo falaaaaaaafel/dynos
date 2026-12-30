@@ -9,9 +9,13 @@
 #include <QImageReader>
 #include <QMimeDatabase>
 #include <QRegularExpression>
+#include <QTemporaryDir>
 #include <atomic>
 
 namespace {
+    // Apps for other systems carry their picture in them, and dynos-app knows where.
+    bool elsewhere(const QString& mime) { return mime == "application/vnd.microsoft.portable-executable" || mime == "application/x-ms-dos-executable" || mime == "application/x-msdownload" || mime == "application/x-ms-shortcut" || mime == "application/vnd.android.package-archive" || mime == "application/x-apple-app"; }
+    QString typeOf(const QString& path) { return path.endsWith(".app", Qt::CaseInsensitive) && QFileInfo(path).isDir() ? QStringLiteral("application/x-apple-app") : QMimeDatabase().mimeTypeForFile(path).name(); }
     QImage fitted(const QImage& image, const QSize& size) {
         return image.isNull() || !size.isValid() || (image.width() <= size.width() && image.height() <= size.height()) ? image : image.scaled(size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     }
@@ -36,8 +40,8 @@ Thumbs::Thumbs() {
 }
 
 QString Thumbs::url(const QString& kind, const QString& path, const QString& mime, qint64 modified) {
-    static const bool films = Tools::missing({"ffmpeg"}).isEmpty(), papers = Tools::missing({"pdftoppm"}).isEmpty();
-    if (!mime.startsWith("image/") && !(films && mime.startsWith("video/") && kind != "page") && !(papers && mime == "application/pdf"))
+    static const bool films = Tools::missing({"ffmpeg"}).isEmpty(), papers = Tools::missing({"pdftoppm"}).isEmpty(), apps = Tools::missing({"dynos-app"}).isEmpty();
+    if (!mime.startsWith("image/") && !(films && mime.startsWith("video/") && kind != "page") && !(papers && mime == "application/pdf") && !(apps && kind != "page" && elsewhere(mime)))
         return {};
     return QStringLiteral("image://file/%1/%2/%3").arg(kind, QString::fromLatin1(path.toUtf8().toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals))).arg(modified);
 }
@@ -48,7 +52,7 @@ QQuickImageResponse* Thumbs::requestImageResponse(const QString& id, const QSize
     m_pool.start([response, unwanted = response->unwanted, part, size] {
         if (!*unwanted) {
             const auto path = QString::fromUtf8(QByteArray::fromBase64(part.value(1).toLatin1(), QByteArray::Base64UrlEncoding));
-            const auto mime = QMimeDatabase().mimeTypeForFile(path).name();
+            const auto mime = typeOf(path);
             const int  wide = qMax(size.width(), size.height());
             response->image = part[0] == "page" ? page(path, part.value(3).toInt(), size.width() > 0 ? size.width() : 1000) : part[0] == "full" ? draw(path, mime, size) : small(path, mime, wide > 0 ? wide : 256);
         }
@@ -104,6 +108,10 @@ QImage Thumbs::draw(const QString& path, const QString& mime, const QSize& size)
         return page(path, 1, size.width() > 0 ? size.width() : 1000);
     const QString ending = QFileInfo(path).suffix().toLower().remove(QRegularExpression("[^a-z0-9]"));
     try {
+        if (elsewhere(mime)) {
+            const QTemporaryDir own;
+            return fitted(by({"dynos-app", {"icon", path, own.filePath("out.png")}}, own.filePath("out.png")), size);
+        }
         if (mime.startsWith("video/")) {
             const Tools::Alias alias(path, ending);
             const auto         out = alias.beside("out.png");

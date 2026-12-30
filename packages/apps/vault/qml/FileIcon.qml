@@ -34,7 +34,7 @@ Item {
         sourceSize: Qt.size(icon.wanted, icon.wanted)
         Rectangle {                       // a white photo on a white window still has an edge
             anchors.centerIn: parent
-            visible: icon.shows
+            visible: icon.shows && icon.entry.group !== "app"
             width: thumb.paintedWidth
             height: thumb.paintedHeight
             color: "transparent"

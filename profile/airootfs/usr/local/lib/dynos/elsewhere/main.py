@@ -81,6 +81,9 @@ def main(argv):
         words = part.remove_words(entry) if hasattr(part, "remove_words") else "It leaves dynOS. Your own files stay."
         desk.window(f"Remove “{entry['name']}”?", words, "Remove", lambda far: (far(None, "Removing"), done.update(how=part.remove(rest[0], far))), icon=entry["icon"] or part.HANDLER, app=part.HANDLER)
         show(done, as_json, lambda d: d.get("how", "kept"))
+    elif do == "icon" and len(rest) == 2:        # for Vault: the picture of an app that is only a file
+        data = module(kind_of(Path(rest[0]))).icon_of(Path(rest[0]))
+        return 0 if data and desk.draw(data, rest[1]) else 1
     elif do == "list":
         apps = [{"id": k, **v} for k, v in desk.entries().items() if not v["hidden"]]
         show(apps, as_json, lambda all_: "\n".join(f"{a['kind']:8} {a['id']:44} {a['name']}" for a in all_))

@@ -125,7 +125,9 @@ bool Vault::drag(QQuickItem* from, const QStringList& paths, QObject* picture) {
 void Vault::open(const QStringList& paths) {
     Recent::add(paths);
     for (const auto& path : paths)
-        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
+        if (path.endsWith(".app", Qt::CaseInsensitive) && QFileInfo(path).isDir())
+            QProcess::startDetached("dynos-app", {"open", path}); // others would open the folder that it is
+        else if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
             emit problem(QStringLiteral("No app can open “%1”.").arg(QFileInfo(path).fileName()));
 }
 QVariantList Vault::apps(const QString& mime) const { return Apps::forType(mime); }

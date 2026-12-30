@@ -122,6 +122,8 @@ def write(file, wanted):
     close()
     for key, values in wanted.items():
         if key.lower() in left:
+            while out and not out[-1]:
+                out.pop()
             out += ["", f"[{key.replace(chr(92), chr(92) * 2)}]"] + [row(n, v) for n, v in values.items() if v is not None]
     path.write_text("\n".join(out).rstrip("\n") + "\n", encoding="utf-8", errors="surrogateescape")
 
@@ -227,6 +229,13 @@ def outside(path):
     with contextlib.suppress(ValueError):
         return "C:\\" + str(path.relative_to(C.resolve())).replace("/", "\\")
     return "Z:" + str(path).replace("/", "\\")
+
+
+def icon_of(file):
+    """For Vault: the picture of a file that is not installed."""
+    if file.suffix.lower() == ".lnk":
+        file = inside(shortcut(file)[0])
+    return Exe(file).icon() if file else b""
 
 
 # ---- the entries of what was installed ---------------------------------------------------------------------------------------------

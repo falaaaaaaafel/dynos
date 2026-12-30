@@ -116,11 +116,17 @@ def picture(app, data):
         return ""
     ICONS.mkdir(parents=True, exist_ok=True)
     to = ICONS / f"{app}.png"
+    return str(to) if draw(data, to) else ""
+
+
+def draw(data, to):
+    if not shutil.which("magick"):
+        return False
     with tempfile.NamedTemporaryFile(suffix=".png" if data[:4] == b"\x89PNG" else ".ico") as f:
         f.write(data)
         f.flush()
         done = subprocess.run(["magick", f.name + "[0]", "-background", "none", "-filter", "Lanczos", "-resize", "256x256", "-gravity", "center", "-extent", "256x256", f"PNG32:{to}"], capture_output=True)
-    return str(to) if done.returncode == 0 and to.exists() else ""
+    return done.returncode == 0 and Path(to).exists()
 
 
 # ---- fetching ----------------------------------------------------------------------------------------------------------------
@@ -155,10 +161,13 @@ def fetch(url, to, far=lambda part, words=None: None, sha256=None, sha512=None, 
         time.sleep(2 ** go)
     for name, right in (("sha256", sha256), ("sha512", sha512)):
         if right:
+            sum_ = hashlib.new(name)
             with part.open("rb") as f:
-                if hashlib.file_digest(f, name).hexdigest() != right.lower():
-                    part.unlink()
-                    raise Problem(f"{what} is not what it should be, so it was thrown away. Try again later.")
+                while block := f.read(1 << 20):
+                    sum_.update(block)
+            if sum_.hexdigest() != right.lower():
+                part.unlink()
+                raise Problem(f"{what} is not what it should be, so it was thrown away. Try again later.")
     part.replace(to)
     return to
 

@@ -178,6 +178,14 @@ class ModelTest : public QObject {
         QCOMPARE(all[1].uri, "smb://nas/music/");
         QVERIFY(Network::known("smb://nas/music") && !Network::known("http://nas/") && !Network::known("smb://"));
     }
+    void macApps() {                                           // a folder of theirs is one thing here
+        g.write("mac/Great.app/Contents/Info.plist", "<plist/>");
+        g.write("mac/notes.app/text.txt", "only a folder with a strange name");
+        const auto great = Entries::of(g.path("mac/Great.app")), notes = Entries::of(g.path("mac/notes.app"));
+        QVERIFY(great && !great->folder && great->group == "app");
+        QCOMPARE(Say::kind(*great), "Mac app");
+        QVERIFY(notes && notes->folder);
+    }
     void apps() {
         g.write("../home/.local/share/applications/writer.desktop", "[Desktop Entry]\nName=Writer\nMimeType=text/plain;\nExec=writer %F\n[Desktop Action x]\nName=Wrong\n");
         g.write("../home/.local/share/applications/code.desktop", "[Desktop Entry]\nName=Code\nMimeType=text/x-c++src;text/plain;\n");

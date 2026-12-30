@@ -12,12 +12,13 @@ fetch() {  # The GitHub API limits anonymous requests, so the Actions token is u
 
 # 1. Syntax and disk rules
 n=0; while read -r f; do bash -n "$f" && n=$((n+1)) || fail "syntax $f"; done \
-    < <(grep -rlE '^#!.*bash$' build tests profile mac; ls packages/*/PKGBUILD tests/qemu/*.sh); ok "$n bash scripts have valid syntax"
+    < <(grep -rlE '^#!.*bash$' build tests profile mac; ls packages/*/PKGBUILD tests/qemu/*.sh tests/apps/*.sh); ok "$n bash scripts have valid syntax"
 n=0; while read -r f; do python3 -c 'import ast,sys; ast.parse(open(sys.argv[1],encoding="utf-8").read())' "$f" && n=$((n+1)) || fail "syntax $f"; done \
-    < <(grep -rlE '^#!.*python3$' profile; echo tests/test_space.py); ok "$n Python scripts have valid syntax"
+    < <(grep -rlE '^#!.*python3$' profile; ls tests/test_space.py profile/airootfs/usr/local/lib/dynos/elsewhere/*.py); ok "$n Python scripts have valid syntax"
 ruby -ryaml -e 'ARGV.each { |f| YAML.load(File.read(f)) or exit 1 }' .github/workflows/*.yml && jq -e . profile/airootfs/etc/firefox/policies/policies.json >/dev/null && ok "YAML and JSON are valid" || fail "YAML/JSON"
 python3 -B tests/test_space.py >"$t/space" 2>&1 && ok "disk rules: $(grep -oE 'Ran [0-9]+' "$t/space" | cut -d' ' -f2) tests passed" || { fail "disk rules"; cat "$t/space"; }
 python3 -B tests/name_apps_test.py >"$t/names" 2>&1 && python3 -B tests/label_keys_test.py >>"$t/names" 2>&1 && ok "app names, pictures and keys" || { fail "app names"; cat "$t/names"; }
+python3 -B tests/elsewhere_test.py >"$t/elsewhere" 2>&1 && ok "apps from elsewhere: $(grep -c ^OK "$t/elsewhere") tests passed" || { fail "apps from elsewhere"; grep -v "^OK" "$t/elsewhere"; }
 python3 -B tests/update_test.py >"$t/update" 2>&1 && ok "updates, and taking them back: $(grep -c ^OK "$t/update") tests passed" || { fail "updates"; grep -v "^OK" "$t/update"; }
 
 # 2. Repo data, fetched in parallel
