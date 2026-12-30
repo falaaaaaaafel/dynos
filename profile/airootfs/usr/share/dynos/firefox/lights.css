@@ -51,11 +51,12 @@
     background-color: rgba(128, 128, 128, 0.55) !important;
   }
 
-  /* Firefox: tabs are controls of 32 px, with as much room below them as above. */
+  /* Firefox: tabs are 28 px high, with as much room below them as above. 2 px of that are inside the app: the compositor goes
+     on with the app's first row up to the edge of the window, so nothing but the bar may be in it. */
   :root[customtitlebar]:not([inFullscreen]) {
     & #navigator-toolbox:not([tabs-hidden]) > #TabsToolbar {
-      --tab-min-height: 32px !important;
-      --tab-margin-block: 0px !important;
+      --tab-min-height: 28px !important;
+      --tab-margin-block: 2px !important;
       --tabstrip-min-height: 32px !important;
       padding-block: 0 10px !important;
     }

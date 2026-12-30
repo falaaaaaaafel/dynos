@@ -38,7 +38,7 @@ class WindowTest : public QObject {
     void everyEntryDoesSomething() {
         s.open(s.set("a", {"Box/", "a.txt", "b.zip"}), 3);
         const auto wrong = inside(R"JS((() => {
-            const wrong = [], keys = {}, w = { picks: 2, folder: "/a", entries: [{ tags: [] }], folders: true, archives: true, converts: true, formats: ["zip"], templates: [{ path: "/t", name: "t" }], colours: vault.colours(), terminal: true, tabs: 2, canPaste: true, search: true }
+            const wrong = [], keys = {}, w = { picks: 2, folder: "/a", entries: [{ tags: [] }], folders: true, archives: true, converts: true, formats: ["zip"], templates: [{ path: "/t", name: "t" }], colours: vault.colours(), terminal: true, airdrop: true, tabs: 2, canPaste: true, search: true }
             const walk = (items, bar) => { for (const i of items) {
                 if (i.items) walk(i.items, bar)
                 else if (i.line || i.heading) continue

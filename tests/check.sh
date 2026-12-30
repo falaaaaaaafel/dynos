@@ -22,16 +22,17 @@ python3 -B tests/update_test.py >"$t/update" 2>&1 && ok "updates, and taking the
 
 # 2. Repo data, fetched in parallel
 R=https://geo.mirror.pkgbuild.com
+api() { if [[ -n ${GH:-} ]]; then "$GH" api "$1"; else fetch "https://api.github.com/$1"; fi; } # GH: the GitHub CLI, for more than 60 questions an hour
 for x in core extra multilib; do ( fetch "$R/$x/os/x86_64/$x.db" | tar -tzf - | sed -n 's#/$##p' > "$t/$x" ) & done
-( fetch "https://api.github.com/repos/kaiT2en/KaiT2en-Arch/git/trees/gh-pages?recursive=1" | jq -r '.tree[].path' | sed -nE 's#^x86_64/(.*)-(x86_64|any)\.pkg\.tar\.zst$#\1#p' > "$t/kait2en" ) &
-( fetch https://api.github.com/repos/NoaHimesaka1873/arch-mact2-mirror/releases/tags/release | jq -r '.assets[].name' | sed -nE 's#-(x86_64|any)\.pkg\.tar\.zst$##p' > "$t/mact2" ) &
+( api "repos/kaiT2en/KaiT2en-Arch/git/trees/gh-pages?recursive=1" | jq -r '.tree[].path' | sed -nE 's#^x86_64/(.*)-(x86_64|any)\.pkg\.tar\.zst$#\1#p' > "$t/kait2en" ) &
+( api repos/NoaHimesaka1873/arch-mact2-mirror/releases/tags/release | jq -r '.assets[].name' | sed -nE 's#-(x86_64|any)\.pkg\.tar\.zst$##p' > "$t/mact2" ) &
 c=$(sed -n 's/^ARCHISO_T2=//p' build/build-iso.sh); v=$(sed -n 's/^DYNOSHELL=//p' build/build-iso.sh)
 ( fetch "https://raw.githubusercontent.com/t2linux/archiso-t2/$c/archiso/grub/grub.cfg" > "$t/grub" ) &
 ( fetch "https://raw.githubusercontent.com/falaaaaaaafel/dynoshell/$v/scripts/install.sh" > "$t/ds" ) &
 ( fetch "https://raw.githubusercontent.com/falaaaaaaafel/dynoshell/$v/components/data/ConfigSchema.js" > "$t/schema" ) &
 # Sources of the local packages: only make sure that the addresses exist.
-for f in packages/*/PKGBUILD; do ( bash -c '. "$1"; for s in "${source[@]}"; do s=${s##*::}; case $s in git+*) u=${s#git+}; echo "${u%%#*}/commit/${u##*commit=}";; *) echo "$s";; esac; done' _ "$f" |
-    while read -r u; do curl -sfIL -m 30 -A curl -o /dev/null "$u" && echo "found $u" || echo "MISSING $u"; done > "$t/src-$(basename "$(dirname "$f")")" ) & done
+for f in packages/*/PKGBUILD; do ( bash -c '. "$1"; for s in "${source[@]}"; do s=${s##*::}; case $s in git+*) u=${s#git+}; b=${u%%#*}; echo "${b%.git}/commit/${u##*commit=}";; *) echo "$s";; esac; done' _ "$f" |
+    while read -r u; do if [[ $u != *://* ]]; then [[ -f $(dirname "$f")/$u ]] && echo "found $u" || echo "MISSING $f: $u"; continue; fi; curl -sfIL -m 30 -A curl -o /dev/null "$u" && echo "found $u" || echo "MISSING $u"; done > "$t/src-$(basename "$(dirname "$f")")" ) & done
 wait
 for x in core extra multilib kait2en mact2 grub ds schema; do [[ -s $t/$x ]] || fail "could not fetch data: $x"; done
 if grep -h MISSING "$t"/src-*; then fail "local package sources"; else ok "$(cat "$t"/src-* | wc -l | tr -d ' ') local package sources are available"; fi

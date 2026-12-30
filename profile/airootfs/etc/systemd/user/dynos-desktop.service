@@ -4,6 +4,8 @@ PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
+# The session may be over while its last parts still stop: without a screen there is nothing to start, and nothing to try again.
+ExecCondition=/usr/bin/bash -c 'test -S "%t/$${WAYLAND_DISPLAY:-none}"'
 ExecStartPre=-/usr/bin/rm -f %t/dynos-menus.sock
 ExecStart=/usr/bin/qs -p /usr/share/dynos/shell --no-duplicate
 Restart=always
