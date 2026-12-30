@@ -6,6 +6,8 @@
 #include "../desktop/DesktopTypes.hpp"
 #include "../helpers/math/Math.hpp"
 
+#include <optional>
+
 class CWLSurfaceResource;
 
 namespace Dynos {
@@ -16,6 +18,10 @@ namespace Dynos {
     CBox     wholeOf(PHLWINDOW window);                            // the same with a bar above: where a person sees the window end
     Vector2D intoApp(PHLWINDOW window, const Vector2D& at);        // from the room to the nearest place of the app
     CRegion  withRoom(SP<CWLSurfaceResource> surface, CRegion damage); // an edge that changes, changes the room beside it
+
+    // A menu, a list or a hint of an old app (X11) is a window of its own, but nobody would call it one: it gets no glass, no
+    // room and no lights. How round it is: like every other menu if it fills its box, and as it is if it draws its own shape.
+    std::optional<double> menuOf(const Desktop::View::CWindow& window);
 
     void     startRoom();
     void     stopRoom();

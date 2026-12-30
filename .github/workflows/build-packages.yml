@@ -1,5 +1,5 @@
 name: Build the compositor
-# Compiles packages/hyprland. Skipped when neither its files nor the Arch libraries it is built with have changed.
+# Compiles packages/hyprland, and packages/quickshell for the desktop on it. Skipped when neither their files nor the Arch libraries they are built with have changed.
 on:
   workflow_dispatch:
   workflow_call:
@@ -18,11 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: key
-        name: Which libraries it would be built with
+        name: Which libraries they would be built with
         run: |
           docker pull -q archlinux:latest
-          libraries=$(docker run --rm archlinux:latest bash -c 'pacman -Sy >/dev/null && LC_ALL=C pacman -Si gcc hyprutils hyprlang hyprgraphics hyprcursor hyprwire aquamarine hyprwayland-scanner mesa libinput wayland lua re2 sdbus-cpp tomlplusplus muparser glslang libei lcms2 | grep -E "^(Name|Version)"' | sha256sum | cut -c1-16)
-          echo "key=compositor-$libraries-${{ hashFiles('packages/hyprland/**', 'profile/airootfs/usr/share/dynos/keys.conf') }}" >> "$GITHUB_OUTPUT"
+          libraries=$(docker run --rm archlinux:latest bash -c 'pacman -Sy >/dev/null && LC_ALL=C pacman -Si gcc hyprutils hyprlang hyprgraphics hyprcursor hyprwire aquamarine hyprwayland-scanner mesa libinput wayland lua re2 sdbus-cpp tomlplusplus muparser glslang libei lcms2 qt6-base qt6-declarative qt6-svg qt6-wayland cpptrace libpipewire quickshell | grep -E "^(Name|Version)"' | sha256sum | cut -c1-16)
+          echo "key=compositor-$libraries-${{ hashFiles('packages/hyprland/**', 'packages/quickshell/**', 'profile/airootfs/usr/share/dynos/keys.conf') }}" >> "$GITHUB_OUTPUT"
       - id: ready
         uses: actions/cache/restore@v4
         with:
@@ -40,7 +40,7 @@ jobs:
         run: |
           mkdir -p prebuilt ccache
           docker run --rm -v "$PWD:/dynos" -e CCACHE_DIR=/dynos/ccache archlinux:latest \
-            bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm --needed base-devel git && bash /dynos/build/build-packages.sh /dynos/prebuilt hyprland; r=$?; ccache -d /dynos/ccache -s | head -12; exit $r'
+            bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm --needed base-devel git && bash /dynos/build/build-packages.sh /dynos/prebuilt hyprland quickshell; r=$?; ccache -d /dynos/ccache -s | head -12; exit $r'
           sudo chown -R "$USER" prebuilt ccache; ls -lh prebuilt
       - if: ${{ !cancelled() && steps.ready.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
