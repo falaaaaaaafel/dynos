@@ -239,7 +239,7 @@ FocusScope {
             function choose(toggle) { board.list.pickMany(Layout.inside(board.plan, x, y, width, height, board.lines ? 0 : (board.plan.pitch - board.size) / 2), toggle) }
         }
     }
-    Scroller { id: scroller; anchors { fill: parent; topMargin: board.above } view: view }
+    Scroller { id: scroller; anchors { fill: parent; topMargin: board.above } view: view; covered: board.above > 0 }
 
     function rename() { if (list.picks === 1 && list.current >= 0) { show(list.current); renaming = list.get(list.current).path } }
 

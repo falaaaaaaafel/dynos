@@ -39,6 +39,8 @@ def run(patched, steps):
         if patched:
             for patch in sorted((HERE.parents[1] / "packages/dynoshell").glob("*.patch")):
                 subprocess.run(["patch", "-p1", "-s", "-i", str(patch)], cwd=work, check=True)
+            for part in ("EdgeBlur.qml", "EdgeFade.js", "edge.frag.qsb"):    # as desktop-parts.sh does
+                shutil.copy(HERE.parents[1] / "profile/airootfs/usr/share/dynos/shell/look" / part, work / "components/layout")
             replaced(template, ("        activePopup: stage.activePopup\n", "        activePopup: stage.activePopup\n        appMenus: menusM\n        dynio: dynioM\n        onMenuRequested: which => menusM.asked = which\n"),
                      ("    PowerManagerMock { id: powerM }\n", """    signal keyWanted(int key, string text)
     readonly property var allMenus: (""" + json.dumps(MENUS) + """)

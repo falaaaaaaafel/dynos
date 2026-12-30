@@ -135,8 +135,8 @@ opens terminal 'kitty' kitty
 opens quantum 'org.dynos.Quantum' xdg-terminal-exec
 PAUSE=0.2; key l s spc slash ret; key f a l s e ret; key meta_l-d; sleep 2; key l s ret; PAUSE=2; sleep 1; photo $U 17f-quantum; note "Quantum: $(menus)"
 key alt; sleep 1.5; photo $U 17l-option-quantum; say "Quantum hands over its menus" bash -c "[[ '$(desk state | jq -r '.items|tostring')' == *'New Tab With'*'Split Right'* ]]"; key alt
-key ctrl-meta_l-t; sleep 4; photo $U 17g-quantum-drop; say "the drop window comes" bash -c "[[ '$(active .title)' == 'Drop-down Quantum' ]]"; note "drop window: $(active '[.at,.size,.pinned]|tostring')"
-key ctrl-meta_l-t; sleep 2; say "and goes" bash -c "[[ '$(active .title)' != 'Drop-down Quantum' ]]"
+key alt-meta_l-t; sleep 4; photo $U 17g-quantum-drop; say "the drop window comes" bash -c "[[ '$(active .title)' == 'Drop-down Quantum' ]]"; note "drop window: $(active '[.at,.size,.pinned]|tostring')"
+key alt-meta_l-t; sleep 2; say "and goes" bash -c "[[ '$(active .title)' != 'Drop-down Quantum' ]]"
 SETTLE=12 opens chromium 'hromium' chromium --password-store=basic --user-data-dir=/tmp/chromium-test about:blank
 key alt-f; sleep 1; photo $U 17d-chromium-keys; key esc
 # Apps of all kinds: with a bar from us, with one of their own, and with none

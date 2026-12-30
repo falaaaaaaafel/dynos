@@ -33,7 +33,7 @@ Item {
         if (!address) return
         if (minimized.includes(address)) return tell("restore " + address)
         dispatch(`hl.dsp.focus({ window = "address:${address}" })`)
-        dispatch(`hl.dsp.window.bring_to_top({ window = "address:${address}" })`)
+        dispatch(`hl.dsp.window.alter_zorder({ mode = "top", window = "address:${address}" })`)
     }
     function close(address) { dispatch(`hl.dsp.window.close({ window = "address:${address}" })`) }
     function kill(address) { dispatch(`hl.dsp.window.kill({ window = "address:${address}" })`) }

@@ -1,5 +1,5 @@
 diff --git a/IslandSettings.qml b/IslandSettings.qml
-index 1d4903e..58201ee 100644
+index 1d4903e..2d5e1ae 100644
 --- a/IslandSettings.qml
 +++ b/IslandSettings.qml
 @@ -579,7 +579,7 @@ QtObject {
@@ -11,6 +11,25 @@ index 1d4903e..58201ee 100644
  
      property int settingsWindowInset: 12
      property int settingsWindowGap: 12
+@@ -1095,9 +1095,6 @@ QtObject {
+     property int inputPopupNavigationIconSize: 18
+     property int inputPopupSearchIconSize: 16
+ 
+-    // Input popup edge fade.
+-    property real inputPopupEdgeFadeSize: 36
+-    property real inputPopupEdgeFadeStrength: 0.96
+ 
+     // =================================
+     // CONTROL CENTRE — GEOMETRY
+@@ -1248,8 +1245,6 @@ QtObject {
+ 
+     property int controlCentreDeviceEmptyStateHeight: 52
+ 
+-    property int controlCentreDeviceEdgeFadeSize: 24
+-    property real controlCentreDeviceEdgeFadeStrength: 0.96
+ 
+     property int controlCentreQuickToggleHeight: 76
+ 
 diff --git a/components/Island.qml b/components/Island.qml
 index 7326833..1b5a10a 100644
 --- a/components/Island.qml
@@ -694,7 +713,7 @@ index 0000000..4475d2d
 +    return null
 +}
 diff --git a/components/data/TitleBars.js b/components/data/TitleBars.js
-index fad060d..7636d3f 100644
+index fad060d..431bebc 100644
 --- a/components/data/TitleBars.js
 +++ b/components/data/TitleBars.js
 @@ -13,28 +13,30 @@
@@ -815,7 +834,7 @@ index fad060d..7636d3f 100644
 +        // A picture in GTK 3 is never smaller than 16 px. So the light is a circle painted in the middle of it, and the
 +        // picture hangs over the edges of its button.
 +        var paint = function (colour) {
-+            return old ? "radial-gradient(circle 8px at center, " + colour + " " + (v.button / 2 - 0.35) + "px, alpha(" + colour + ", 0) " + (v.button / 2 + 0.35) + "px)" : colour
++            return old ? "radial-gradient(circle " + (v.button / 2 + 0.35) + "px at center, " + colour + " " + (v.button / 2 - 0.35) + "px, alpha(" + colour + ", 0))" : colour
 +        }
 +
 +        if (old) {
@@ -1594,12 +1613,25 @@ index 5a9cb77..63de457 100644
  
      CoverArtwork {
          settings: root.settings
+diff --git a/components/popup/CalendarPopup.qml b/components/popup/CalendarPopup.qml
+index 3755c25..869e549 100644
+--- a/components/popup/CalendarPopup.qml
++++ b/components/popup/CalendarPopup.qml
+@@ -804,8 +804,6 @@ Item {
+                     id: reminderEdgeMask
+ 
+                     view: reminderList
+-                    fadeSize: 24
+-                    strength: root.settings.inputPopupEdgeFadeStrength
+                 }
+             }
+ 
 diff --git a/components/popup/DynioPopup.qml b/components/popup/DynioPopup.qml
 new file mode 100644
-index 0000000..3ad663d
+index 0000000..a072259
 --- /dev/null
 +++ b/components/popup/DynioPopup.qml
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,310 @@
 +import QtQuick
 +import QtQuick.Shapes
 +import "../data/VoiceString.js" as VoiceString
@@ -1745,7 +1777,17 @@ index 0000000..3ad663d
 +    // WHAT WAS SAID
 +    // =================================
 +
++    ScrollEdgeMask {
++        id: edgeMask
++
++        view: page
++    }
++
 +    Flickable {
++        id: page
++
++        layer.enabled: edgeMask.active
++        layer.effect: edgeMask.effect
 +        anchors.top: wire.bottom
 +        width: parent.width
 +        height: parent.height - y - (foot.visible ? foot.height + 10 : 0)
@@ -1902,10 +1944,10 @@ index 0000000..3ad663d
 +}
 diff --git a/components/popup/MenusPopup.qml b/components/popup/MenusPopup.qml
 new file mode 100644
-index 0000000..74f3298
+index 0000000..c164346
 --- /dev/null
 +++ b/components/popup/MenusPopup.qml
-@@ -0,0 +1,298 @@
+@@ -0,0 +1,307 @@
 +import QtQuick
 +import "../data/MenuColumns.js" as MenuColumns
 +
@@ -2086,8 +2128,17 @@ index 0000000..74f3298
 +            TapHandler { id: headPress; onTapped: root.service.leave() }
 +        }
 +
++        ScrollEdgeMask {
++            id: edgeMask
++
++            view: list
++        }
++
 +        Flickable {
 +            id: list
++
++            layer.enabled: edgeMask.active
++            layer.effect: edgeMask.effect
 +
 +            y: root.headHeight
 +            width: parent.width
@@ -2204,6 +2255,217 @@ index 0000000..74f3298
 +        }
 +    }
 +}
+diff --git a/components/popup/NotificationsPopup.qml b/components/popup/NotificationsPopup.qml
+index 231eb16..7156c4c 100644
+--- a/components/popup/NotificationsPopup.qml
++++ b/components/popup/NotificationsPopup.qml
+@@ -690,7 +690,5 @@ Item {
+ 
+         view: notificationList
+ 
+-        fadeSize: root.settings.inputPopupEdgeFadeSize
+-        strength: root.settings.inputPopupEdgeFadeStrength
+     }
+ }
+diff --git a/components/popup/ScrollEdgeMask.qml b/components/popup/ScrollEdgeMask.qml
+index c4faaf7..90f4f0c 100644
+--- a/components/popup/ScrollEdgeMask.qml
++++ b/components/popup/ScrollEdgeMask.qml
+@@ -1,16 +1,16 @@
+ import QtQuick
+-import QtQuick.Effects
++import "../layout"
+ import "../layout/EdgeFade.js" as EdgeFade
+ 
+-// Makes a scrolling view dissolve into whatever is behind it at its edges,
+-// by masking the view itself (alpha) instead of painting strips of the
+-// surface colour over it. Nothing has to match the colour, translucency or
+-// tint of the panel behind, so no hard edges or boxes can show.
++// Makes a scrolling view dissolve into whatever is behind it at its edges: it
++// blurs and lets go of its light there (EdgeBlur.qml), instead of having strips
++// of the surface colour painted over it. Nothing has to match the colour,
++// translucency or tint of the panel behind, so no hard edges or boxes can show.
+ //
+-// An edge fades only while more content lies past it, and the fade grows
+-// with the distance to that end (EdgeFade.js), so it never pops in. While
+-// the content fits, `active` is false and no layer is created.
+-// `horizontal` (R57) fades the left and right edges of a sideways row.
++// An edge is there only while more content lies past it, and it grows with the
++// distance to that end (EdgeFade.js), so it never pops in. While the content
++// fits, `active` is false and no layer is created. `horizontal` (R57) is for the
++// left and right edges of a sideways row.
+ //
+ // Usage, in the item that holds the view:
+ //
+@@ -21,7 +21,7 @@ import "../layout/EdgeFade.js" as EdgeFade
+ //     }
+ //     ScrollEdgeMask { id: edgeMask; view: list }
+ //
+-// A keyboard selection stays clear of the fades with `reveal(start, end)`.
++// A keyboard selection stays clear of the edges with `reveal(start, end)`.
+ Item {
+     id: root
+ 
+@@ -30,10 +30,8 @@ Item {
+ 
+     property bool horizontal: false
+ 
+-    property real fadeSize: 36
+-
+-    // How transparent the very edge becomes (1 = fully).
+-    property real strength: 0.96
++    // The same law for every list; no view chooses its own.
++    readonly property real fadeSize: EdgeFade.lengthOf(viewLength)
+ 
+     readonly property real viewLength: view ? (horizontal ? view.width : view.height) : 0
+ 
+@@ -63,44 +61,17 @@ Item {
+             root.view.contentY = next + root.view.originY
+     }
+ 
+-    // The effect for `layer.effect`. A soft alpha mask needs a threshold of 0.5
+-    // with a spread of 1.0; the defaults (0 / 0) would make it all-or-nothing.
+-    readonly property Component effect: MultiEffect {
+-        maskEnabled: true
+-        maskSource: maskRoot
+-        maskThresholdMin: 0.5
+-        maskSpreadAtMin: 1.0
++    // The effect for `layer.effect`.
++    readonly property Component effect: EdgeBlur {
++        horizontal: root.horizontal
++        start: root.topFade
++        end: root.bottomFade
++        full: root.fadeSize
+     }
+ 
+-    readonly property var maskStops: EdgeFade.stops(root.fades.start, root.fades.end, root.viewLength, root.strength)
+-
+-    readonly property alias maskItem: maskRoot
++    // The blur reads between the pixels of the picture.
++    Component.onCompleted: if (view) view.layer.smooth = true
+ 
+-    // Takes no room. This item stays "visible" on purpose: a layer source
+-    // inside a hidden parent is not rendered, so only the mask item hides.
+     width: 0
+     height: 0
+-
+-    Item {
+-        id: maskRoot
+-
+-        width: root.view ? root.view.width : 0
+-        height: root.view ? root.view.height : 0
+-
+-        layer.enabled: true
+-        visible: false
+-
+-        Rectangle {
+-            anchors.fill: parent
+-
+-            gradient: Gradient {
+-                orientation: root.horizontal ? Gradient.Horizontal : Gradient.Vertical
+-
+-                GradientStop { position: root.maskStops[0].position; color: Qt.rgba(0, 0, 0, root.maskStops[0].alpha) }
+-                GradientStop { position: root.maskStops[1].position; color: Qt.rgba(0, 0, 0, root.maskStops[1].alpha) }
+-                GradientStop { position: root.maskStops[2].position; color: Qt.rgba(0, 0, 0, root.maskStops[2].alpha) }
+-                GradientStop { position: root.maskStops[3].position; color: Qt.rgba(0, 0, 0, root.maskStops[3].alpha) }
+-            }
+-        }
+-    }
+ }
+diff --git a/components/popup/SpotlightPopup.qml b/components/popup/SpotlightPopup.qml
+index d997197..8118698 100644
+--- a/components/popup/SpotlightPopup.qml
++++ b/components/popup/SpotlightPopup.qml
+@@ -1102,8 +1102,6 @@ FocusScope {
+ 
+         view: resultsList
+ 
+-        fadeSize: root.settings.inputPopupEdgeFadeSize
+-        strength: root.settings.inputPopupEdgeFadeStrength
+     }
+ 
+     ScrollEdgeMask {
+@@ -1112,7 +1110,5 @@ FocusScope {
+         view: categoryGrid
+         horizontal: true
+ 
+-        fadeSize: 28
+-        strength: root.settings.inputPopupEdgeFadeStrength
+     }
+ }
+diff --git a/components/popup/controlCentre/ConnectivityDeviceList.qml b/components/popup/controlCentre/ConnectivityDeviceList.qml
+index 6ba5952..f87d644 100644
+--- a/components/popup/controlCentre/ConnectivityDeviceList.qml
++++ b/components/popup/controlCentre/ConnectivityDeviceList.qml
+@@ -115,7 +115,5 @@ Item {
+         id: listViewportEdgeMask
+ 
+         view: listViewport
+-        fadeSize: root.settings.controlCentreDeviceEdgeFadeSize
+-        strength: root.settings.controlCentreDeviceEdgeFadeStrength
+     }
+ }
+diff --git a/components/popup/input/ClipboardPage.qml b/components/popup/input/ClipboardPage.qml
+index 6d2dab4..8bfb57e 100644
+--- a/components/popup/input/ClipboardPage.qml
++++ b/components/popup/input/ClipboardPage.qml
+@@ -370,8 +370,6 @@ Item {
+                     id: clipboardListViewEdgeMask
+ 
+                     view: clipboardListView
+-                    fadeSize: controller.settings.inputPopupEdgeFadeSize
+-                    strength: controller.settings.inputPopupEdgeFadeStrength
+                 }
+             }
+         }
+diff --git a/components/popup/input/EmojiPage.qml b/components/popup/input/EmojiPage.qml
+index 522e8cd..abbd892 100644
+--- a/components/popup/input/EmojiPage.qml
++++ b/components/popup/input/EmojiPage.qml
+@@ -295,8 +295,6 @@ Item {
+ 
+                     view: categoryFlick
+                     horizontal: true
+-                    fadeSize: controller.settings.inputPopupEdgeFadeSize
+-                    strength: controller.settings.inputPopupEdgeFadeStrength
+                 }
+ 
+                 // Emoji grid
+@@ -390,8 +388,6 @@ Item {
+                     id: emojiGridEdgeMask
+ 
+                     view: emojiGrid
+-                    fadeSize: controller.settings.inputPopupEdgeFadeSize
+-                    strength: controller.settings.inputPopupEdgeFadeStrength
+                 }
+             }
+         
+diff --git a/components/popup/input/KeyboardLayoutPicker.qml b/components/popup/input/KeyboardLayoutPicker.qml
+index cb2a8f5..e878104 100644
+--- a/components/popup/input/KeyboardLayoutPicker.qml
++++ b/components/popup/input/KeyboardLayoutPicker.qml
+@@ -248,8 +248,6 @@ MotionReveal {
+                         id: layoutOptionListEdgeMask
+ 
+                         view: layoutOptionList
+-                        fadeSize: controller.settings.inputPopupEdgeFadeSize
+-                        strength: controller.settings.inputPopupEdgeFadeStrength
+                     }
+                 }
+             }
+diff --git a/components/popup/input/KeyboardPage.qml b/components/popup/input/KeyboardPage.qml
+index f37c19f..4048810 100644
+--- a/components/popup/input/KeyboardPage.qml
++++ b/components/popup/input/KeyboardPage.qml
+@@ -387,8 +387,6 @@ Item {
+         id: edgeMask
+ 
+         view: scroller
+-        fadeSize: controller.settings.inputPopupEdgeFadeSize
+-        strength: controller.settings.inputPopupEdgeFadeStrength
+     }
+ }
+ 
 diff --git a/components/services/AppMenuService.qml b/components/services/AppMenuService.qml
 new file mode 100644
 index 0000000..043531f
@@ -3057,8 +3319,33 @@ index 8c7e87a..91c00bb 100644
      { page: "about", tab: "dynoshell", title: "About DynoShell", keywords: "version license info", top: true },
      { page: "about", tab: "dynoshell", title: "DynoShell on GitHub", keywords: "developer author made by credits github source code project badges" },
      { page: "about", tab: "dynoshell", title: "All releases", keywords: "release notes changelog whats new what's new versions" }
+diff --git a/components/settings/SettingsDropdown.qml b/components/settings/SettingsDropdown.qml
+index a17074f..d13ac22 100644
+--- a/components/settings/SettingsDropdown.qml
++++ b/components/settings/SettingsDropdown.qml
+@@ -595,8 +595,6 @@ Item {
+ 
+                     view: list
+ 
+-                    fadeSize: 28
+-                    strength: root.settings.inputPopupEdgeFadeStrength
+                 }
+             }
+         }
+diff --git a/components/settings/SettingsExpander.qml b/components/settings/SettingsExpander.qml
+index 232d1ef..eb1d00a 100644
+--- a/components/settings/SettingsExpander.qml
++++ b/components/settings/SettingsExpander.qml
+@@ -209,7 +209,5 @@ Item {
+ 
+         view: contentFlick
+ 
+-        fadeSize: 28
+-        strength: root.settings.inputPopupEdgeFadeStrength
+     }
+ }
 diff --git a/components/settings/SettingsWindow.qml b/components/settings/SettingsWindow.qml
-index 8eba32d..dc5077a 100644
+index 8eba32d..10f9de1 100644
 --- a/components/settings/SettingsWindow.qml
 +++ b/components/settings/SettingsWindow.qml
 @@ -577,7 +577,7 @@ Item {
@@ -3089,6 +3376,24 @@ index 8eba32d..dc5077a 100644
 +            x: root.lightsRight ? root.innerInset + 14 : lights.x + lights.width + TitleBars.EDGE
              width: sidebarSurface.x + sidebarSurface.width - x - 10
              anchors.verticalCenter: lights.verticalCenter
+ 
+@@ -1016,8 +1016,6 @@ Item {
+             id: sidebarFlickEdgeMask
+ 
+             view: sidebarFlick
+-            fadeSize: 24
+-            strength: 0.92
+         }
+ 
+         // =================================
+@@ -1216,8 +1214,6 @@ Item {
+             id: pageFlickEdgeMask
+ 
+             view: pageFlick
+-            fadeSize: 32
+-            strength: 0.92
+         }
+     }
  
 diff --git a/components/settings/ShortcutCheatSheet.qml b/components/settings/ShortcutCheatSheet.qml
 index 9ff8c26..85153da 100644
@@ -3973,6 +4278,40 @@ index 815ab87..dc95991 100644
          color: root.settings.popupColors.common.secondaryText
          font.family: root.settings.fontFamily
          font.pixelSize: root.settings.textSize(10)
+diff --git a/components/tray/TrayMenu.qml b/components/tray/TrayMenu.qml
+index bf2fdfe..af14398 100644
+--- a/components/tray/TrayMenu.qml
++++ b/components/tray/TrayMenu.qml
+@@ -219,7 +219,5 @@ Item {
+         id: listEdgeMask
+ 
+         view: list
+-        fadeSize: 28
+-        strength: root.settings.inputPopupEdgeFadeStrength
+     }
+ }
+diff --git a/components/windows/CaptureOptions.qml b/components/windows/CaptureOptions.qml
+index 0554592..c575d18 100644
+--- a/components/windows/CaptureOptions.qml
++++ b/components/windows/CaptureOptions.qml
+@@ -65,7 +65,17 @@ Item {
+         onWheel: wheel => wheel.accepted = true
+     }
+ 
++    ScrollEdgeMask {
++        id: edgeMask
++
++        view: list
++    }
++
+     Flickable {
++        id: list
++
++        layer.enabled: edgeMask.active
++        layer.effect: edgeMask.effect
+         anchors.fill: parent
+         anchors.margins: 6
+         contentHeight: column.implicitHeight
 diff --git a/config/hyprland.lua b/config/hyprland.lua
 index 997628e..f0184d5 100644
 --- a/config/hyprland.lua

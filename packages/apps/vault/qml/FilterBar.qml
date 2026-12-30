@@ -30,7 +30,9 @@ Item {
         onClicked: { const p = mapToItem(null, 0, height + 4); bar.space.popup(list.map(l => ({ id: "=" + l[0], label: l[1], checked: l[0] === chosen })), p.x, p.y, id => taken(id.slice(1))) }
     }
     Rectangle { anchors.fill: parent; color: bar.look.dark ? "#1e1e20" : "#ffffff" }
+    Scroller { anchors.fill: strip; view: strip; sideways: true }
     Flickable {
+        id: strip
         anchors { fill: parent; leftMargin: 8; rightMargin: save.width + 14 }
         contentWidth: row.width
         clip: true

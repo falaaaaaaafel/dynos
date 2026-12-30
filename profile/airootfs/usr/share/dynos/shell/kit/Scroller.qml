@@ -1,15 +1,21 @@
 import QtQuick
+import "../look"
+import "../look/EdgeFade.js" as EdgeFade
 import "../physics/Newton.js" as Newton
 
 // Scrolling with weight. The page follows the fingers; let go, it slides on until friction stops it, and at its end
-// it is a mass on a spring that carries it back. For lists: Scroller { anchors.fill: list; view: list }
+// it is a mass on a spring that carries it back. Where it goes on out of sight, its edge blurs (EdgeBlur). For lists:
+// Scroller { anchors.fill: list; view: list }
 Item {
     id: scroller
     required property Flickable view
     property bool sideways: false
+    property bool covered: before > 0     // its beginning goes on below a bar, which blurs it (AppFrame)
+    property bool edged: true
+    readonly property real before: sideways ? view.leftMargin : view.topMargin
     readonly property bool moving: clock.running
-    readonly property real most: Math.max(0, sideways ? view.contentWidth - view.width : view.contentHeight - view.height)
-    readonly property real origin: sideways ? view.originX : view.originY
+    readonly property real most: Math.max(0, before + (sideways ? view.contentWidth + view.rightMargin - view.width : view.contentHeight + view.bottomMargin - view.height))
+    readonly property real origin: (sideways ? view.originX : view.originY) - before
     property real speed: 0                // pixels per second
     property var slide: null
     property var marks: []                // where the fingers were in the last tenth of a second
@@ -107,6 +113,16 @@ Item {
         opacity: scroller.most > 0 && (scroller.moving || scroller.marks.length > 0) ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 300 } }
     }
-    readonly property real at: (sideways ? view.contentX - view.originX : view.contentY - view.originY)
-    Component.onCompleted: { view.interactive = false; view.boundsMovement = Flickable.FollowBoundsBehavior }
+    readonly property real at: (sideways ? view.contentX : view.contentY) - origin
+    readonly property real seen: sideways ? view.width : view.height
+    readonly property real whole: EdgeFade.lengthOf(seen)
+    readonly property var edges: EdgeFade.edges(seen + most, seen, at, whole)
+    Component { id: blur; EdgeBlur { horizontal: scroller.sideways; start: scroller.covered ? 0 : scroller.edges.start; end: scroller.edges.end; full: scroller.whole } }
+    Binding { target: scroller.view.layer; property: "enabled"; value: scroller.edged && scroller.most > 1 }
+    Component.onCompleted: {
+        view.interactive = false
+        view.boundsMovement = Flickable.FollowBoundsBehavior
+        view.layer.smooth = true
+        view.layer.effect = blur
+    }
 }
