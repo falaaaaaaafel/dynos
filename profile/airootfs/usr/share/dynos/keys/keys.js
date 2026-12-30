@@ -31,23 +31,30 @@ function dynosKeys(document, taken) {
   const SHOWN = ["title", "placeholder", "data-tooltip", "data-tip", "data-title", "label"], SHOWING = SHOWN.map(a => `[${a}]`).join()
   const words = new Map(), roots = new WeakSet(), hosts = new Set()
 
-  // <kbd>Ctrl</kbd>+<kbd>Tab</kbd>: which key it is stands in the next words.
-  function behind(node) {
-    const walk = document.createTreeWalker(node.parentNode?.parentNode?.parentNode || node.getRootNode(), NodeFilter.SHOW_TEXT)
-    let text = ""
-    walk.currentNode = node
-    for (let i = 0; i < 6 && text.length < 24 && walk.nextNode(); i++) text += walk.currentNode.nodeValue.trim()
-    return text.replace(/^[+-](?=.)/, "")
+  function put(node, now) {
+    const old = node.nodeValue
+    if (now !== old) { node.nodeValue = now; words.set(node, [old, now]) }
+  }
+  // <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Tab</kbd>: what is held with it, and which key it is, stand in the words around it.
+  function apart(node) {
+    const walk = document.createTreeWalker(node.parentNode.parentNode || node.parentNode, NodeFilter.SHOW_TEXT), held = [node]
+    let key = "k"
+    for (const step of ["previousNode", "nextNode"]) {
+      walk.currentNode = node
+      while (held.length < 4 && walk[step]()) {
+        const word = walk.currentNode.nodeValue.trim().replace(/^[+-](?=.)/, "")
+        if (/^(shift|alt)$/i.test(word)) held.push(walk.currentNode)
+        else if (!/^[+-]?$/.test(word)) { if (step === "nextNode") key = word; break }
+      }
+    }
+    const others = held.slice(1).map(n => n.nodeValue.trim()), control = [...mac(["Ctrl", ...others, key].join("+"))]
+    const free = control.slice(0, held.length).filter(s => !(s === "⇧" && others.some(o => /shift/i.test(o)) || s === "⌥" && others.some(o => /alt/i.test(o))))
+    for (const n of held) put(n, n.nodeValue.replace(/ctrl/i, free[0] || "⌥").replace(/shift/i, "⇧").replace(/alt/i, "⌥"))
   }
   function rename(node) {
-    const old = node.nodeValue
-    if (!ANY.test(old) || !node.parentElement || node.parentElement.closest(NEVER)) return
-    let now
-    if (/^\s*ctrl\s*$/i.test(old)) {              // a key by itself. What is held with it stands before or behind.
-      const next = behind(node), held = /^(shift|alt|⇧|⌥)\+?/i.exec(next)
-      now = old.replace(/ctrl/i, mac("Ctrl+" + (held ? held[1] + "+" + next.slice(held[0].length) : next || "k")).replace(/[⇧⌥](?=[⇧⌘])|(?<=[⌃⌘])[⇧⌥]/g, "").match(/[⌃⌥⌘]/)?.[0] || "⌘")
-    } else now = mac(old)
-    if (now !== old) { node.nodeValue = now; words.set(node, [old, now]) }
+    if (!ANY.test(node.nodeValue) || !node.parentElement || node.parentElement.closest(NEVER)) return
+    if (/^\s*ctrl\s*$/i.test(node.nodeValue)) apart(node)
+    else put(node, mac(node.nodeValue))
   }
   function look(root) {
     if (root.nodeType === 3) return rename(root)
@@ -92,15 +99,15 @@ function dynosKeys(document, taken) {
     const ends = [chosen.anchorNode, chosen.anchorOffset, chosen.focusNode, chosen.focusOffset]
     for (const [node, [old, now]] of words) if (node.nodeValue === now && chosen.containsNode(node, true)) shown.push([node, old, now])
     if (!shown.length) return
-    const put = which => {
+    const swap = which => {
       const place = (node, at) => { const s = shown.find(s => s[0] === node); return !s ? at : at === 0 ? 0 : at >= (which === 1 ? s[2] : s[1]).length ? s[which].length : Math.min(at, s[which].length) }
       const [a, b, c, d] = [ends[0], place(ends[0], ends[1]), ends[2], place(ends[2], ends[3])]
       for (const s of shown) s[0].nodeValue = s[which]
       chosen.setBaseAndExtent(a, b, c, d)
       ends[1] = b; ends[3] = d
     }
-    put(1)
-    document.defaultView.setTimeout(() => put(2), 0)
+    swap(1)
+    document.defaultView.setTimeout(() => swap(2), 0)
   }, true)
 
   watch(document)

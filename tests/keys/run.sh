@@ -10,7 +10,7 @@ echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
 only=${only:-thunderbird firefox chromium writer editor files mousepad featherpad kate code obsidian kitty}
 apps=(); for app in $only; do case $app in writer) app=libreoffice-fresh;; editor) app=gnome-text-editor;; files) app=nautilus;; *.*) continue;; esac; apps+=("$app"); done
 # The fonts of dynOS (profile/packages-common.txt, and what the packages in it bring)
-pacman -Syu --noconfirm --needed sway grim wtype dbus python python-pillow python-fonttools python-brotli tesseract tesseract-data-eng xorg-xwayland flatpak which \
+pacman -Syu --noconfirm --needed sway grim wtype dbus python python-pillow python-fonttools python-brotli tesseract tesseract-data-eng xorg-xwayland openssl gcc pkgconf qt6-base flatpak which \
     noto-fonts noto-fonts-emoji ttf-liberation inter-font ttf-jetbrains-mono adwaita-fonts cantarell-fonts adwaita-icon-theme gsettings-desktop-schemas \
     qt6-wayland libdbusmenu-gtk3 "${apps[@]}" > "$out/pacman.log" 2>&1 || { tail -20 "$out/pacman.log"; exit 1; }
 locale-gen > /dev/null
@@ -28,6 +28,6 @@ if [[ -n $flatpaks ]]; then
     flatpak list > "$out/flatpaks.txt"
 fi
 as_user() { runuser -u tester -- env LANG=en_US.UTF-8 HOME=/home/tester XDG_RUNTIME_DIR=/tmp/run-tester XDG_CURRENT_DESKTOP=Hyprland flatpaks="$flatpaks" QT_QPA_PLATFORM=wayland "$@"; }
-as_user dbus-run-session -- bash "$here/look.sh" "$out/before" $only $flatpaks
-[[ -x $here/dress.sh ]] && { bash "$here/dress.sh" "$root" 2>&1 | tee "$out/dress.log"; . "$here/session.env"; as_user dbus-run-session -- bash "$here/look.sh" "$out/after" $only $flatpaks; }
+as_user timeout 1500 dbus-run-session -- bash "$here/look.sh" "$out/before" $only $flatpaks
+[[ -x $here/dress.sh ]] && { bash "$here/dress.sh" "$root" 2>&1 | tee "$out/dress.log"; . "$here/session.env"; as_user timeout 1500 dbus-run-session -- bash "$here/look.sh" "$out/after" $only $flatpaks; }
 python3 "$here/read.py" "$out/before" "$out/after"

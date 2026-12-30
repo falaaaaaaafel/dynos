@@ -6,7 +6,8 @@ Nearly everything on Linux shapes text with HarfBuzz, which asks the font: every
 its own, in ccmp, a feature that no app turns off. The first makes one sign of a word, the second puts the signs into the order of
 a Mac and knows the shortcuts that belong to the desktop, where the key of the app is Control itself: Ctrl+Tab is ⌃Tab.
 In fonts of one width every letter keeps its cell. There the feature DYNT makes it ⌃ for terminals, where Control is Control.
-usage: sign-keys [--all] [--signs FILE] [FONT or FOLDER...]      --all: also fonts whose licence only allows it on your own computer"""
+usage: sign-keys [--all] [--signs FILE] [FONT or FOLDER... | -]
+--all: also fonts whose licence only allows it on your own computer (not in an ISO that is handed out); -: names from the standard input"""
 import glob
 import json
 import os
@@ -510,6 +511,12 @@ def save(whole, file):
         new.unlink() if new.exists() else None
 
 
+def may_change_all():
+    """Not while an ISO is built. An installed dynOS says its name; the live session has this folder."""
+    said = Path("/etc/os-release").read_text(encoding="utf-8") if Path("/etc/os-release").exists() else ""
+    return "ID=dynos" in said.splitlines() or Path("/run/archiso").exists()
+
+
 def work(job):
     file, signs, everything = job
     try:
@@ -542,6 +549,9 @@ def main(words):
     everything = "--all" in words
     signs = words[words.index("--signs") + 1] if "--signs" in words else str(KEYS / "signs.ttf")
     places = [w for i, w in enumerate(words) if not w.startswith("--") and (i == 0 or words[i - 1] != "--signs")] or [p for f in FOLDERS for p in glob.glob(f)]
+    if places == ["-"]:  # as pacman tells its hooks, without the first /
+        places = ["/" + line.strip().lstrip("/") for line in sys.stdin if not line.endswith("/\n")]
+        everything = everything and may_change_all()
     files, known = [], set()
     for place in map(Path, places):
         for file in sorted(place.rglob("*")) if place.is_dir() else [place]:

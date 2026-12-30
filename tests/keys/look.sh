@@ -15,20 +15,23 @@ for _ in {1..50}; do SWAYSOCK=$(ls "$XDG_RUNTIME_DIR"/sway-ipc.*.sock 2>/dev/nul
 [[ -n $SWAYSOCK ]] || { echo "sway did not start"; cat "$out/sway.log"; exit 1; }
 export SWAYSOCK WAYLAND_DISPLAY DISPLAY=:0 XDG_SESSION_TYPE=wayland; WAYLAND_DISPLAY=$(cd "$XDG_RUNTIME_DIR" && ls -d wayland-? | head -1); sleep 1
 rm -f ~/pointer; mkfifo ~/pointer; python3 "$here/pointer.py" ~/pointer 1280 800 > "$out/pointer.log" 2>&1 & mouse=$!
+wtype -s 3000000 & keyboard=$!   # an app hears a key only from a keyboard that was there before it
 dbus-update-activation-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP 2>/dev/null
 
 echo 'user_pref("app.use_without_mail_account", true); user_pref("mailnews.start_page.enabled", false);' > ~/mail/user.js
+mkdir -p ~/fox "$HOME/.config/Code - OSS/User"; echo 'user_pref("datareporting.policy.dataSubmissionEnabled", false); user_pref("browser.aboutwelcome.enabled", false); user_pref("browser.shell.checkDefaultBrowser", false);' > ~/fox/user.js
+echo '{"workbench.startupEditor": "none", "chat.disableAIFeatures": true, "window.titleBarStyle": "custom", "telemetry.telemetryLevel": "off"}' > "$HOME/.config/Code - OSS/User/settings.json"
 echo 'A line of text' > ~/work/note.txt; printf 'print("hello")\n' > ~/work/hello.py
 pointer() { echo "$*" > ~/pointer; sleep 0.3; }
 key() {     # key ctrl shift p: the last word is the key, those before it are held
     local with=() i; for i in "${@:1:$#-1}"; do with+=(-M "$i"); done
-    wtype "${with[@]}" -k "${@: -1}"; sleep "${pause:-0.8}"
+    timeout 5 wtype -s 80 "${with[@]}" -s 40 -k "${@: -1}"; sleep "${pause:-0.8}"
 }
-shot() { grim "$out/$1.png" && echo "picture $1"; }
+shot() { timeout 20 grim "$out/$1.png" && echo "picture $1"; }
 wanted() { [[ $only == "  " || $only == *" $1 "* ]]; }
 begin() {   # begin NAME SECONDS command...: how long it takes until its window is there is measured
     local name=$1 wait=$2 at i; shift 2; at=$(date +%s%N)
-    "$@" > "$out/$name.log" 2>&1 & pid=$!
+    echo "$name"; setsid "$@" > "$out/$name.log" 2>&1 & pid=$!
     for ((i = 0; i < 600; i++)); do swaymsg -t get_tree | grep -q '"pid"' && break; sleep 0.05; done
     echo "$name $(( ($(date +%s%N) - at) / 1000000 ))" >> "$out/times.txt"
     swaymsg -t get_tree | python3 -c 'import json, sys
@@ -38,11 +41,11 @@ def walk(n):
 print(sys.argv[1], *walk(json.load(sys.stdin)))' "$name" >> "$out/classes.txt"
     sleep "$wait"; pointer 1200 790
 }
-finish() { swaymsg -q '[title=".*"] kill'; sleep 1; pkill -P "$pid" 2>/dev/null; kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; swaymsg -q '[title=".*"] kill'; sleep 0.5; }
+finish() { swaymsg -q '[title=".*"] kill'; sleep 1; { kill -- -$pid; sleep 0.5; kill -9 -- -$pid; } 2>/dev/null; swaymsg -q '[title=".*"] kill'; sleep 0.5; }
 page=file://$here/page.html
 
 if wanted thunderbird; then begin thunderbird 14 thunderbird --profile ~/mail; shot thunderbird; key alt f; shot thunderbird-menu; finish; fi
-if wanted firefox; then begin firefox 9 firefox --new-instance "$page"; shot firefox-page; key alt f; shot firefox-menu; finish; fi
+if wanted firefox; then begin firefox 9 firefox --new-instance --profile ~/fox "$page"; shot firefox-page; key alt f; shot firefox-menu; finish; fi
 if wanted chromium; then begin chromium 9 chromium --no-first-run --ozone-platform=wayland "$page"; shot chromium-page; key alt f; sleep 1; shot chromium-menu; finish; fi
 if wanted writer; then
     begin writer 14 soffice --norestore --nologo --writer; key alt f; shot writer-menu; key Escape; key Escape
@@ -53,7 +56,7 @@ if wanted files; then begin files 5 nautilus --new-window /usr; key F10; shot fi
 if wanted mousepad; then begin mousepad 3 mousepad ~/work/note.txt; key alt f; shot mousepad-menu; finish; fi
 if wanted featherpad; then begin featherpad 3 featherpad --standalone ~/work/note.txt; key alt f; shot featherpad-menu; finish; fi
 if wanted kate; then begin kate 5 kate ~/work/note.txt; key alt f; shot kate-menu; finish; fi
-if wanted code; then begin code 12 code --disable-gpu --ozone-platform=wayland --disable-workspace-trust ~/work; shot code-start; key alt f; shot code-menu; finish; fi
+if wanted code; then begin code 12 code --disable-gpu --ozone-platform=wayland --disable-workspace-trust --skip-welcome ~/work; key Escape; shot code-start; key alt f; shot code-menu; finish; fi
 if wanted obsidian; then
     mkdir -p ~/.config/obsidian ~/vault/.obsidian; echo '{"vaults":{"0123456789abcdef":{"path":"'"$HOME"'/vault","ts":1,"open":true}}}' > ~/.config/obsidian/obsidian.json
     begin obsidian 10 obsidian --disable-gpu --ozone-platform=wayland; shot obsidian; finish
@@ -72,4 +75,4 @@ for app in ${flatpaks:-}; do
     esac
     finish; flatpak kill "$app" 2>/dev/null
 done
-kill $mouse $sway 2>/dev/null; exit 0
+kill $mouse $keyboard $sway 2>/dev/null; exit 0

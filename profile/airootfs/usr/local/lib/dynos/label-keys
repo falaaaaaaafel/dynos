@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""The keys of a Mac in the texts of apps that bring their own: Chromium and everything built on it, Firefox and Thunderbird.
-The compositor turns Command into the Control that apps listen to (keys.conf), so "Ctrl" on the screen would name the wrong key.
-The fonts draw every other name (sign-keys); here is what only the files know: which text Mozilla wrote for a Mac.
+"""The keys of a Mac in the texts of apps that bring their own: Chromium and everything built on it,
+Firefox and Thunderbird. The compositor turns Command into the Control that apps listen to (keys.conf), so "Ctrl" on the screen would name the wrong key.
+The fonts draw every other name (sign-keys); here is what only the files know: which text Mozilla wrote for a Mac. Apps made with
+Electron get keys.js for their pages, which may have fonts of their own.
 Runs after every update of such an app; a second time changes nothing.
 usage: label-keys [ROOT]"""
+import hashlib
 import json
 import os
 import re
@@ -63,10 +65,10 @@ def named(text):
     return text if plain in KEYS.values() else (KEYS.get(plain) or mac(plain)).encode()
 
 
-def write(file, data):
+def write(file, data, like=None):
     new = file.with_name(file.name + ".dynos")
     new.write_bytes(data)
-    os.chmod(new, file.stat().st_mode & 0o777)
+    os.chmod(new, (like or file).stat().st_mode & 0o777)
     new.replace(file)
     print("keys renamed in", file)
 
@@ -156,10 +158,81 @@ def mozilla(folder):
     print("keys renamed in", len(new), "texts of", folder.name)
 
 
+# ---- Electron ----
+HOOK = "dynos-keys"  # .cjs or .mjs: our file in an app, which its package.json names as the first one to run
+LOADER = """const { app } = require("electron");
+const keys = %s;
+const run = frame => { frame && !frame.isDestroyed?.() && frame.executeJavaScript(keys).catch(() => {}) };
+app.on("web-contents-created", (_, contents) => {
+  contents.on("dom-ready", () => run(contents.mainFrame));
+  contents.on("frame-created", (_, { frame }) => frame?.on("dom-ready", () => run(frame)));
+});
+"""
+
+
+def electron(package):
+    """package.json with our file before the app's own, and that file. None if the app has it, or is no such app."""
+    about = json.loads(package)
+    main = about.get("main") or "index.js"
+    if HOOK in main or not isinstance(about, dict):
+        return None
+    folder = ROOT / "usr/share/dynos/keys"
+    page = f"(() => {{ if (document[Symbol.for('dynos')]) return; document[Symbol.for('dynos')] = true; {(folder / 'keys.js').read_text(encoding='utf-8')}\ndynosKeys(document, {json.dumps(TAKEN)}) }})()"
+    module = main.endswith(".mjs") or about.get("type") == "module" and not main.endswith(".cjs")
+    path = "./" + main.removeprefix("./")
+    if module:  # `import` runs before what stands around it, so both are imports: ours is the first
+        files = {HOOK + ".mjs": f'import "./{HOOK}.cjs";\nimport {json.dumps(path)};\n', HOOK + ".cjs": LOADER % json.dumps(page)}
+    else:
+        files = {HOOK + ".cjs": LOADER % json.dumps(page) + f"module.exports = require({json.dumps(path)});\n"}
+    about["main"] = HOOK + (".mjs" if module else ".cjs")
+    return {"package.json": json.dumps(about, indent=2, ensure_ascii=False), **files}
+
+
+def asar(file):
+    """An archive of Electron: a list in JSON, then the files. The files stay where they are; ours go behind them."""
+    with open(file, "rb") as archive:
+        four, size, _, length = struct.unpack("<4I", archive.read(16))
+        if four != 4 or length > size:
+            raise ValueError("not an archive of Electron")
+        listed = json.loads(archive.read(length))
+        def content(entry):
+            archive.seek(8 + size + int(entry["offset"]))
+            return archive.read(entry["size"])
+        package = listed["files"].get("package.json")
+        if not package or package.get("unpacked"):
+            raise ValueError("no package.json in it")
+        ours = electron(content(package))
+        if ours is None:
+            return
+        end = os.path.getsize(file) - 8 - size
+        behind = b""
+        for name, text in ours.items():
+            data = text.encode()
+            digest = hashlib.sha256(data).hexdigest()
+            listed["files"][name] = {"size": len(data), "integrity": {"algorithm": "SHA256", "hash": digest, "blockSize": 4194304, "blocks": [digest]}, "offset": str(end + len(behind))}
+            behind += data
+        head = json.dumps(listed, separators=(",", ":"), ensure_ascii=False).encode()
+        padded = head + b"\0" * (-len(head) % 4)
+        new = file.with_name(file.name + ".dynos")
+        try:
+            with open(new, "wb") as out:
+                out.write(struct.pack("<4I", 4, len(padded) + 8, len(padded) + 4, len(head)) + padded)
+                archive.seek(8 + size)
+                shutil.copyfileobj(archive, out, 1 << 20)
+                out.write(behind)
+            os.chmod(new, file.stat().st_mode & 0o777)
+            new.replace(file)
+        finally:
+            new.unlink() if new.exists() else None
+    print("keys renamed in", file)
+
+
 def main():
     apps = [f for place in ("usr/lib/*/locales", "opt/*/locales", "opt/*/*/locales", "usr/share/*/locales") for f in ROOT.glob(f"{place}/en-*.pak")]
+    archives = [f for place in ("usr/lib/*", "usr/share/*", "opt/*", "opt/*/*", *(f"{flatpak}/app/*/*/*/active/files/{deep}" for flatpak in ("var/lib/flatpak", "home/*/.local/share/flatpak") for deep in ("*", "*/*")))
+                for name in ("app.asar", "resources/app.asar") for f in ROOT.glob(f"{place}/{name}")]
     browsers = [f.parent for name in ("firefox", "thunderbird") for f in ROOT.glob(f"usr/lib/{name}/omni.ja")]
-    for work, files in ((chromium, apps), (mozilla, browsers)):
+    for work, files in ((chromium, apps), (mozilla, browsers), (asar, archives)):
         for file in files:
             try:
                 work(file)
