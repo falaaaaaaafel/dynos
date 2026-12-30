@@ -50,7 +50,7 @@ page=http://localhost:8900/page.html
 
 if wanted thunderbird; then begin thunderbird 14 thunderbird --profile ~/mail; shot thunderbird; key alt f; shot thunderbird-menu; finish; fi
 if wanted firefox; then begin firefox 9 firefox --new-instance --profile ~/fox "$page"; shot firefox-page; key alt f; shot firefox-menu; heard_page firefox; finish; fi
-if wanted chromium; then rm -rf ~/.config/chromium; begin chromium 9 chromium --ozone-platform=wayland "$page"; again; shot chromium-page; key alt f; sleep 1; shot chromium-menu; heard_page chromium; finish; fi
+if wanted chromium; then rm -rf ~/.config/chromium; begin chromium 9 chromium --ozone-platform=wayland "$page"; again; shot chromium-page; key alt f; sleep 1; shot chromium-menu; heard_page chromium; finish; cp ~/.config/chromium/Default/Preferences "$out/chromium-prefs.json"; cat /usr/lib/chromium/*_preferences > "$out/chromium-initial.json"; ls -la /usr/lib/chromium /usr/lib/chromium/extensions > "$out/chromium-ls.txt"; fi
 if wanted writer; then
     begin writer 14 soffice --norestore --nologo --writer ~/work/note.txt; heard writer; key ctrl z; key alt f; shot writer-menu; key Escape; key Escape
     pointer 130 60; pointer 134 62; sleep 2.5; shot writer-tooltip; finish
