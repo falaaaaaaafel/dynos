@@ -103,7 +103,8 @@ class Graph(Export):
 
     def whole(self, way, value, name):
         """The film as the app wants it, and beside it, without loss, some seconds of what came out of its graph."""
-        s, long, count = self.shape, 1.5, 3
+        s, count = self.shape, 3
+        long = max(12 / float(s.rate), min(1.5, self.whole_length / 60))
         if self.whole_length < 2 * long * count:
             long, count = self.whole_length, 1
         starts = [max(0.0, self.whole_length * (i + 0.5) / count - long / 2) for i in range(count)]
@@ -141,10 +142,9 @@ class Graph(Export):
             if t - groups[-1][-1] > 0.5:
                 groups.append([])
             groups[-1].append(t)
-        ffmpeg(["-i", "proof.mp4", "-c", "copy", "proof.mkv"], self.folder)
         early, begin = min(0.002, 0.25 / float(self.shape.rate)), Film(os.path.join(self.folder, name)).start
-        self.lined_up([(["-ss", f"{max(0.0, g[0] - begin - early):.6f}", *SAFE, "-i", name], "v:0", [], len(g)) for g in groups], "made.mkv")
-        return self.verdict([len(g) for g in groups], [g[0] for g in groups])
+        made = [(["-ss", f"{max(0.0, g[0] - begin - early):.6f}", *SAFE, "-i", name], "v:0", [], len(g)) for g in groups]
+        return self.verdict([(["-i", "proof.mp4"], "v:0", [], len(kept))], "[0:v:0]null[ref]", made, [len(g) for g in groups], [g[0] for g in groups])
 
 
 __all__ = ["Graph", "Wish"]

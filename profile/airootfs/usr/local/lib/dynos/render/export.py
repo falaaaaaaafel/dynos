@@ -108,7 +108,6 @@ class Export:
         self.ending = os.path.splitext(out)[1].lstrip(".").lower() or "mp4"
         self.log, self.memory, self.count = {"tried": []}, Memory(), None
         self.prepare()
-        self.step = judge.pace(self.shape.rate, min(self.shape.wide, self.shape.high))
 
     def prepare(self):
         film, wish, v = self.film, self.wish, self.film.video
@@ -152,26 +151,27 @@ class Export:
 
     # ---- samples ----
     def windows(self):
-        """Where samples are taken: evenly over the film, all together at most ten seconds: [(film, time, pictures)]."""
-        if self.length <= 6:
-            return [(self.film, self.begin, max(1, int(self.length * self.shape.rate)))]
+        """Where samples are taken: evenly over the film, a twentieth of it, at most ten seconds: [(film, time, pictures)]."""
+        rate = self.shape.rate
         count = 3 if self.length < 90 else 4 if self.length < 300 else 5
-        long = min(2.0, max(1.0, self.length / 30))
-        frames = max(6, round(long * self.shape.rate))
-        return [(self.film, self.begin + self.length * (i + 0.5) / count - long / 2, frames) for i in range(count)]
+        frames = max(12, round(min(10.0, self.length / 20) * rate / count))
+        if self.length * rate <= count * frames * 2:
+            return [(self.film, self.begin, max(1, int(self.length * rate)))]
+        return [(self.film, self.begin + self.length * (i + 0.5) / count - frames / float(rate) / 2, frames) for i in range(count)]
 
-    def lined_up(self, inputs, name):
-        """Several inputs one after the other, without loss: [(arguments, stream, filters, pictures)]. How many pictures it holds."""
-        graph = [f"[{i}:{stream}]{','.join([*filters, f'trim=end_frame={count}', 'settb=1/90000', f'setpts=N*90000/({self.shape.rate})'])}[v{i}]" for i, (_, stream, filters, count) in enumerate(inputs)]
-        joined = ";".join(graph) + ";" + "".join(f"[v{i}]" for i in range(len(inputs))) + f"concat=n={len(inputs)}[v]"
-        form = "yuv420p10le" if self.shape.depth > 8 else "yuv420p"
-        return ffmpeg([*[word for arguments, *_ in inputs for word in arguments], "-filter_complex", joined, "-map", "[v]", "-an", *FULL_LOSSLESS, "-pix_fmt", form, "-fps_mode", "passthrough", name], self.folder)
+    def joined(self, inputs, at, label):
+        """The graph that puts pieces of several inputs one after the other: inputs is [(arguments, stream, filters, pictures)], at the
+        number of the first."""
+        parts = [f"[{at + i}:{stream}]{','.join([*filters, f'trim=end_frame={count}', 'settb=1/90000', f'setpts=N*90000/({self.shape.rate})'])}[{label}{i}]" for i, (_, stream, filters, count) in enumerate(inputs)]
+        return ";".join(parts) + ";" + "".join(f"[{label}{i}]" for i in range(len(inputs))) + f"concat=n={len(inputs)}[{label}]"
 
     def make_reference(self):
         """The samples as they should be, one after the other in one file."""
         self.spots = self.windows()
         each = self.spots[0][2]
-        spent, wrote = self.lined_up([(self.source(at, None, film), film.video.index, self.filters(None), count) for film, at, count in self.spots], "reference.mkv")
+        inputs = [(self.source(at, None, film), film.video.index, self.filters(None), count) for film, at, count in self.spots]
+        spent, wrote = ffmpeg([*[word for arguments, *_ in inputs for word in arguments], "-filter_complex", self.joined(inputs, 0, "v"), "-map", "[v]", "-an", *FULL_LOSSLESS,
+                               "-pix_fmt", "yuv420p10le" if self.shape.depth > 8 else "yuv420p", "-fps_mode", "passthrough", "reference.mkv"], self.folder)
         if wrote < each * len(self.spots):                      # the film ends before it says so
             if len(self.spots) > 1 or not wrote:
                 raise Trouble("The film is shorter than it says, or damaged.")
@@ -181,7 +181,7 @@ class Export:
         self.target = judge.Target(judge.level(self.wish.quality), lambda: self.score(["-i", "reference.mkv"]))
 
     def score(self, made):
-        return judge.compare(made, ["-i", "reference.mkv"], self.counts, min(self.shape.wide, self.shape.high), self.shape.depth, self.folder, self.step)
+        return judge.compare([*made, "-i", "reference.mkv"], "[0:v]null[made];[1:v]null[ref]", self.counts, min(self.shape.wide, self.shape.high), self.shape.depth, self.folder)
 
     def sample(self, way, value):
         """The samples encoded this way: their score, the seconds of work for one of the film, and their bytes for one."""
@@ -210,18 +210,18 @@ class Export:
     def find(self, way):
         """The value at which the samples are as good as asked."""
         value, seen = way.first(self.target.asked[0]), []
-        for _ in range(5):
+        for _ in range(4):
             score, work, size = self.sample(way, value)
             short = self.target.short(score)
             seen.append((value, short, score, work, size))
-            if -judge.ENOUGH <= short <= 0:
+            if -judge.ENOUGH <= short <= -judge.AIM:
                 break
             good, bad = [s for s in seen if s[1] <= 0], [s for s in seen if s[1] > 0]
             lean = way.lean
             if len(seen) > 1 and seen[-1][0] != seen[-2][0]:
                 measured = (seen[-1][1] - seen[-2][1]) / (seen[-1][0] - seen[-2][0])
                 lean = min(way.lean * 3, max(way.lean / 3, measured)) if measured > 0 else way.lean
-            after = way.fit(value - (short + 0.5) / lean)
+            after = way.fit(value - (short + 0.8) / lean)
             if good and bad:                                    # between the best that fails and the worst that is good
                 low, top = max(g[0] for g in good), min(b[0] for b in bad)
                 if top - low <= (1 if way.whole else 0.35):
@@ -344,19 +344,19 @@ class Export:
                 raise Missed(f"The sound is {off * 1000:.0f} ms off.")
 
     def hardest(self, packets):
-        """Where the export needed the most bits, and a place in the middle of the rest: [(first picture, how many)]."""
+        """Two places where the export needed the most bits, and three spread evenly: [(first picture, how many)]."""
         shown = sorted(packets)
-        count, total = min(len(shown), max(6, round(1.5 * self.shape.rate))), len(shown)
-        if total <= 2 * count:
-            return shown, [(0, total)]
+        total = len(shown)
+        count = min(total, max(12, round(min(1.5 * self.shape.rate, total / 60))))
+        if total <= 6 * count:
+            return shown, [(0, min(total, 6 * count))]
         sums = [0]
         for _, _, size in shown:
             sums.append(sums[-1] + size)
-        spots = []
-        for _ in range(3 if total > 8 * count else 1):
-            free = [i for i in range(0, total - count + 1, max(1, count // 4)) if all(abs(i - j) >= count for j, _ in spots)]
-            if free:
-                spots.append((max(free, key=lambda i: sums[i + count] - sums[i]), count))
+        spots, free = [], lambda i: all(abs(i - j) >= count for j, _ in spots)
+        for _ in range(2):
+            spots.append((max(filter(free, range(0, total - count + 1, max(1, count // 4))), key=lambda i: sums[i + count] - sums[i]), count))
+        spots += [(i, count) for i in (total // 6, total // 2, total * 5 // 6 - count) if free(i)]
         return shown, sorted(spots)
 
     def prove(self, name, packets):
@@ -365,15 +365,17 @@ class Export:
         begin = Film(os.path.join(self.folder, name)).start
         early = min(0.002, 0.25 / float(self.shape.rate))       # a little before the picture, or rounding would skip it
         times = [shown[first][0] for first, _ in spots]
-        self.lined_up([(self.source(max(0.0, self.begin + at - early)), self.film.video.index, self.filters(None), count) for at, (_, count) in zip(times, spots)], "proof.mkv")
-        self.lined_up([([*self.turned(), "-ss", f"{max(0.0, at - begin - early):.6f}", "-i", name], "v:0", [], count) for at, (_, count) in zip(times, spots)], "made.mkv")
-        return self.verdict([count for _, count in spots], times)
+        film = [(self.source(max(0.0, self.begin + at - early)), self.film.video.index, self.filters(None), count) for at, (_, count) in zip(times, spots)]
+        made = [([*self.turned(), "-ss", f"{max(0.0, at - begin - early):.6f}", *SAFE, "-i", name], "v:0", [], count) for at, (_, count) in zip(times, spots)]
+        return self.verdict(film, self.joined(film, 0, "ref"), made, [count for _, count in spots], times)
 
-    def verdict(self, counts, times):
-        """made.mkv against proof.mkv."""
+    def verdict(self, film, reference, made, counts, times):
+        """Pieces of the finished file against the same of the film."""
         high = min(self.shape.wide, self.shape.high)
-        against = lambda name: judge.compare(["-i", name], ["-i", "proof.mkv"], counts, high, self.shape.depth, self.folder, self.step)
-        score, target = against("made.mkv"), judge.Target(judge.level(self.wish.quality), lambda: against("proof.mkv"))
+        words = lambda inputs: [word for arguments, *_ in inputs for word in arguments]
+        score = judge.compare(words(film + made), reference + ";" + self.joined(made, len(film), "made"), counts, high, self.shape.depth, self.folder)
+        itself = lambda: judge.compare(words(film), reference.removesuffix("[ref]") + ",split[made][ref]", counts, high, self.shape.depth, self.folder)
+        target = judge.Target(judge.level(self.wish.quality), itself)
         short = target.short(score)
         self.log["proof"] = {"vmaf": round(score.vmaf, 2), "worst": round(score.worst, 2), "colour": round(score.colour, 1), "target": round(target.vmaf, 2), "frames": sum(counts), "at": [round(t, 2) for t in times]}
         return score, short

@@ -15,7 +15,8 @@ from .run import ffmpeg
 # what VMAF gives it for itself (97.4, not 100), and the least PSNR of the colour planes in dB.
 LEVELS = {"small": (88.0, 6.0, 30.0), "good": (92.0, 4.0, 32.0), "high": (95.0, 2.0, 34.0), "best": (97.0, 1.5, 37.0)}
 WORST = 2.0                                                     # so far below may the worst sample be: a third of what can be noticed
-SPARE = 0.3                                                     # aimed at above what is asked: only some pictures are measured, all must be good
+SPARE = 0.3                                                     # above what is asked: only some pictures are measured, all must be good
+AIM = 0.4                                                       # and the samples a little more, or the whole film would have to be made again
 ENOUGH = 1.8                                                    # so far above is no reason to try again
 
 
@@ -59,14 +60,17 @@ class Target:
         return far(self.each or [self.asked[0]] * len(score.pieces)) + SPARE
 
 
-def compare(made, reference, counts, high, depth, folder, step=1):
-    """The score of each piece. made and reference hold the same pictures one after the other, counts says how many belong to each piece."""
+def compare(inputs, graph, counts, high, depth, folder):
+    """The score of each piece. The graph makes [made] and [ref] out of the inputs: the same pictures, piece after piece; counts says how
+    many belong to each piece."""
     same = "settb=1/1000,setpts=N,format=" + ("yuv420p10le" if depth > 8 else "yuv420p")
     if high < 1000:                                             # as it is seen: on the whole screen
         same = "scale=-2:1080:flags=bicubic," + same
     model = "vmaf_4k_v0.6.1" if high >= 1600 else "vmaf_v0.6.1"
-    graph = f"[0:v]{same}[a];[1:v]{same}[b];[a][b]libvmaf=model=version={model}:feature=name=psnr:n_threads={threads()}:n_subsample={step}:log_fmt=json:log_path=score.json:eof_action=endall"
-    ffmpeg([*made, *reference, "-lavfi", graph, "-an", "-fps_mode", "passthrough", "-enc_time_base:v", "filter", "-f", "null", "-"], folder)
+    step = max(1, round(sum(counts) / (30 if high >= 1600 else 60)))        # so many pictures are enough to know the mean to a few tenths of a point
+    graph += (f";[made]{same}[a];[ref]{same}[b];[a][b]libvmaf=model=version={model}:feature=name=psnr:n_threads={threads()}:n_subsample={step}"
+              ":log_fmt=json:log_path=score.json:eof_action=endall")
+    ffmpeg([*inputs, "-filter_complex", graph, "-an", "-fps_mode", "passthrough", "-enc_time_base:v", "filter", "-f", "null", "-"], folder)
     log = os.path.join(folder, "score.json")
     with open(log, encoding="utf-8") as file:
         frames = json.load(file)["frames"]
@@ -81,9 +85,3 @@ def compare(made, reference, counts, high, depth, folder, step=1):
         pieces.append((mean, -10 * math.log10(max(planes))))
         begin += count
     return Score(pieces)
-
-
-def pace(rate, high):
-    """Every how many pictures one is looked at: ten to fifteen in a second are enough to know the mean to a tenth of a point.
-    A picture of 4K has four times the places to look at."""
-    return max(1, round(float(rate) / (6 if high >= 1600 else 12)))
