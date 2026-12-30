@@ -2,5 +2,5 @@
 Type=Application
 Name=Install dynOS
 Exec=dynos-installer
-Icon=dynos-installer
+Icon=org.dynos.Installer
 Categories=System;

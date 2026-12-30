@@ -44,7 +44,7 @@ note() { echo "INFO   $*"; }
 say() { if "${@:2}"; then echo "OK     $1"; else echo "FAILED $1"; failed=$((failed+1)); fi; }
 
 wait_for "pgrep -u $U Hyprland" 180; systemctl stop sddm; sleep 2; pkill -u $U; sleep 1
-cp -r /run/test/new/. /; chmod 755 /usr/local/bin/* /usr/local/lib/dynos/*; /usr/local/lib/dynos/name-apps; /usr/local/lib/dynos/label-keys; locale-gen >/dev/null; glib-compile-schemas /usr/share/glib-2.0/schemas
+rm -f /usr/local/bin/dynos-installer; cp -r /run/test/new/. /; chmod 755 /usr/local/bin/* /usr/local/lib/dynos/*; /usr/local/lib/dynos/name-apps; /usr/local/lib/dynos/label-keys; locale-gen >/dev/null; glib-compile-schemas /usr/share/glib-2.0/schemas
 compgen -G '/run/test/packages/*.pkg.tar.zst' >/dev/null && { pacman -Udd --noconfirm /run/test/packages/*.pkg.tar.zst > "$r/pacman.log" 2>&1 && echo "OK     newer packages" || echo "FAILED newer packages"; }
 # The ISO may be older than Dynio, and than Firefox handing over its menus: what they need comes from the network.
 missing=$(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi dynio dynos-apps | sed -n 's/^Depends On *: //p')); note "fetched: ${missing//$'\n'/ }"
@@ -62,6 +62,10 @@ as hyprctl -j binds > "$r/binds.json"; taken=$(jq -r '[.[] | select(.modmask == 
 say "Command and a letter reach the app (taken: ${taken:-none})" test -z "$taken"
 say "island and Dock are there" bash -c "grep -q 'namespace: quickshell' $r/layers.txt && grep -q dynos-dock $r/layers.txt"
 desk state > "$r/state-1.json"; photo $U 01-desktop
+
+# The installer as it looks here; nothing is installed. It has no button that is pressed by itself.
+as sh -c 'dynos-installer & sleep 0.1' >/dev/null 2>&1; for _ in {1..20}; do [[ $(active .class) == org.dynos.Installer ]] && break; sleep 1; done; sleep 3; corners installer; photo $U 01b-installer
+key ret; photo $U 01c-installer-place; key esc; key meta_l-w; say "the installer closes" bash -c "! pgrep -u $U -x dynos-installer"
 
 as sh -c 'nautilus & kitty & gnome-text-editor & sleep 0.1' >/dev/null 2>&1; sleep 14
 note "windows: $(as hyprctl -j clients | jq -c '[.[]|{class,floating,at,size}]')"
@@ -207,7 +211,8 @@ cat > /tmp/fingers.html <<'H'
 <script>document.onselectionchange = () => { const n = String(getSelection()).length; if (n) document.title = 'selected ' + n }
 for (let i = 0; i < 40; i++) document.write('What goes up must come down, says the apple to the tree. '.repeat(4) + '<br>')</script>
 H
-chmod 666 /tmp/fingers.html; as sh -c 'firefox --new-window file:///tmp/fingers.html & sleep 0.1' >/dev/null 2>&1; for _ in {1..40}; do [[ $(active .title) == fingers* ]] && break; as hyprctl eval 'hl.dispatch(hl.dsp.focus({ window = "title:^fingers" }))' >/dev/null; sleep 1; done; sleep 6; note "the page for the fingers: $(active .title)"
+# With a profile of its own: the one that was ended just now brings its old window back, and that one would get the fingers.
+chmod 666 /tmp/fingers.html; as mkdir -p /tmp/fingers; as sh -c 'firefox --new-instance --profile /tmp/fingers file:///tmp/fingers.html & sleep 0.1' >/dev/null 2>&1; for _ in {1..40}; do [[ $(active .title) == fingers* ]] && break; as hyprctl eval 'hl.dispatch(hl.dsp.focus({ window = "title:^fingers" }))' >/dev/null; sleep 1; done; sleep 6; note "the page for the fingers: $(active .title), of $(as hyprctl -j clients | jq -c '[.[].title]')"
 as hyprctl eval 'hl.dispatch(hl.dsp.window.resize({ x = 760, y = 440 }))' >/dev/null; as hyprctl eval 'hl.dispatch(hl.dsp.window.move({ x = 260, y = 140, relative = false }))' >/dev/null; sleep 2; quick
 note "screen: $(as hyprctl -j monitors | jq -r '.[0] | [.width, .height, .scale] | tostring'), window: $(body)"
 read -r x y w h <<< "$(body)"; mx=$((x+w/2)); my=$((y+h/2)); note "trackpad: $(as hyprctl -j devices | jq -c '[.mice[].name]')"

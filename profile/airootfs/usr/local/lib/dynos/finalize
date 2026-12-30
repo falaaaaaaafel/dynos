@@ -6,7 +6,7 @@ user=$1
 . /etc/dynos-release   # VARIANT and KERNEL
 
 rm -f /etc/sudoers.d/99-dynos-live /etc/sddm.conf.d/99-dynos-live.conf \
-      /etc/mkinitcpio.conf.d/archiso.conf /usr/share/applications/dynos-installer.desktop \
+      /etc/mkinitcpio.conf.d/archiso.conf /usr/share/applications/org.dynos.Installer.desktop \
       /etc/systemd/system/{pacman-init,dynos-live}.service \
       /etc/systemd/system/multi-user.target.wants/{pacman-init,dynos-live}.service
 echo '%wheel ALL=(ALL:ALL) ALL' > /etc/sudoers.d/10-wheel; chmod 440 /etc/sudoers.d/10-wheel
