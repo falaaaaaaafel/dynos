@@ -11,7 +11,7 @@ echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
 only=${only:-thunderbird firefox chromium writer editor files mousepad featherpad kate code obsidian kitty}
 apps=(); for app in $only; do case $app in writer) app=libreoffice-fresh;; editor) app=gnome-text-editor;; files) app=nautilus;; *.*|times) continue;; esac; apps+=("$app"); done
 # The fonts of dynOS (profile/packages-common.txt, and what the packages in it bring)
-pacman -Syu --noconfirm --needed sway grim wtype dbus python python-pillow python-fonttools python-brotli tesseract tesseract-data-eng xorg-xwayland openssl gcc pkgconf qt6-base flatpak which \
+pacman -Syu --noconfirm --needed sway grim wtype dbus python python-pillow python-fonttools python-brotli tesseract tesseract-data-eng poppler xorg-xwayland openssl gcc pkgconf qt6-base flatpak which \
     noto-fonts noto-fonts-emoji ttf-liberation inter-font ttf-jetbrains-mono adwaita-fonts cantarell-fonts adwaita-icon-theme gsettings-desktop-schemas \
     qt6-wayland libdbusmenu-gtk3 "${apps[@]}" > "$out/pacman.log" 2>&1 || { tail -20 "$out/pacman.log"; exit 1; }
 locale-gen > /dev/null

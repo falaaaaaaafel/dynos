@@ -53,8 +53,10 @@ if wanted thunderbird; then begin thunderbird 14 thunderbird --profile ~/mail; s
 if wanted firefox; then begin firefox 9 firefox --new-instance --profile ~/fox "$page"; shot firefox-page; key alt f; shot firefox-menu; heard_page firefox; finish; fi
 if wanted chromium; then rm -rf ~/.config/chromium; begin chromium 9 chromium --ozone-platform=wayland "$page"; again; shot chromium-page; key alt f; sleep 1; shot chromium-menu; heard_page chromium; finish; fi
 if wanted writer; then
-    begin writer 14 soffice --norestore --nologo --writer; key alt f; shot writer-menu; key Escape; key Escape
+    begin writer 14 soffice --norestore --nologo --writer ~/work/note.txt; heard writer; key ctrl z; key alt f; shot writer-menu; key Escape; key Escape
     pointer 130 60; pointer 134 62; sleep 2.5; shot writer-tooltip; finish
+    printf 'Copy with Ctrl+C.\n' > ~/work/letter.txt; soffice --headless --convert-to pdf:writer_pdf_Export --outdir "$out" ~/work/letter.txt > /dev/null 2>&1
+    pdftoppm -r 192 -png -singlefile "$out/letter.pdf" "$out/letter-pdf"; pdftotext "$out/letter.pdf" - | tee "$out/letter-pdf.txt"
 fi
 if wanted editor; then begin editor 4 gnome-text-editor --standalone ~/work/note.txt; heard editor; key ctrl z; key F10; shot editor-menu; key Escape; key ctrl question; sleep 1; shot editor-shortcuts; finish; fi
 if wanted files; then begin files 5 nautilus --new-window /usr; key F10; shot files-menu; key Escape; key ctrl question; sleep 1; shot files-shortcuts; finish; fi
@@ -62,10 +64,10 @@ if wanted files; then begin files 5 nautilus --new-window /usr; key F10; shot fi
 if wanted mousepad; then begin mousepad 3 mousepad ~/work/note.txt; pointer 16 8; pointer click; sleep 1; shot mousepad-menu; finish; fi
 if wanted featherpad; then begin featherpad 3 featherpad --standalone ~/work/note.txt; key alt f; shot featherpad-menu; key Escape; key Escape; heard featherpad; finish; fi
 if wanted kate; then begin kate 5 kate ~/work/note.txt; key alt f; shot kate-menu; key Escape; key Escape; heard kate; finish; fi
-if wanted code; then begin code 18 code --disable-gpu --ozone-platform=wayland --disable-workspace-trust --skip-welcome ~/work; key Escape; shot code-start; key alt f; shot code-menu; finish; fi
+if wanted code; then begin code 18 code --disable-gpu --ozone-platform=wayland --disable-workspace-trust --skip-welcome ~/work ~/work/note.txt; key Escape; heard code; key ctrl z; key ctrl shift p; sleep 1; shot code-palette; key Escape; key alt f; shot code-menu; finish; fi
 if wanted obsidian; then
     mkdir -p ~/.config/obsidian ~/vault/.obsidian; echo '{"vaults":{"0123456789abcdef":{"path":"'"$HOME"'/vault","ts":1,"open":true}}}' > ~/.config/obsidian/obsidian.json
-    begin obsidian 16 obsidian --disable-gpu --ozone-platform=wayland; shot obsidian; finish
+    begin obsidian 16 obsidian --disable-gpu --ozone-platform=wayland; shot obsidian; key ctrl p; sleep 1; shot obsidian-palette; finish
 fi
 if wanted kitty; then begin kitty 3 kitty --config NONE -o font_size=14 sh -c 'printf "  Ctrl+C stops, Ctrl+Shift+P opens, CTRL alone\n  | column | column |\n  ctrl-z    x\n  A line of text\n"; trap "clear; echo stopped; sleep 60" INT; sleep 60'; shot kitty; key ctrl c; shot kitty-heard; finish; fi
 
@@ -84,9 +86,9 @@ for app in ${flatpaks:-}; do
         *kwrite|*kate) begin "$name" 7 flatpak run "$app" ~/work/note.txt; key alt f; shot "$name-menu"; key Escape; key Escape; heard "$name";;
         *firefox) own=~/.var/app/$app/fox; mkdir -p "$own"; cp ~/fox/user.js "$own/"; begin "$name" 14 flatpak run "$app" --new-instance --profile "$own" "$page"; shot "$name-page"; key alt f; shot "$name-menu"; heard_page "$name";;
         *Chromium) rm -rf ~/.var/app/$app/config/chromium; begin "$name" 14 flatpak run "$app" --ozone-platform=wayland "$page"; again; shot "$name-page"; key alt f; sleep 1; shot "$name-menu"; heard_page "$name";;
-        *codium) begin "$name" 20 flatpak run "$app" --ozone-platform=wayland --disable-workspace-trust --skip-welcome ~/work; key Escape; shot "$name-start"; key alt f; shot "$name-menu";;
+        *codium) begin "$name" 20 flatpak run "$app" --ozone-platform=wayland --disable-workspace-trust --skip-welcome ~/work ~/work/note.txt; key Escape; heard "$name"; key ctrl z; key ctrl shift p; sleep 1; shot "$name-palette"; key Escape; key alt f; shot "$name-menu";;
         *Obsidian) own=~/.var/app/$app/config/obsidian; mkdir -p "$own" "$own/vault/.obsidian"; echo '{"vaults":{"0123456789abcdef":{"path":"'"$own"'/vault","ts":1,"open":true}}}' > "$own/obsidian.json"
-            begin "$name" 18 flatpak run "$app" --ozone-platform=wayland; shot "$name";;
+            begin "$name" 18 flatpak run "$app" --ozone-platform=wayland; shot "$name"; key ctrl p; sleep 1; shot "$name-palette";;
         *) begin "$name" 12 flatpak run "$app"; shot "$name";;
     esac
     finish; flatpak kill "$app" 2>/dev/null
@@ -96,7 +98,7 @@ for app in ${snaps:-}; do
     case $app in
         firefox) own=~/snap/firefox/common/fox; mkdir -p "$own"; cp ~/fox/user.js "$own/"; begin "$name" 20 snap run firefox --new-instance --profile "$own" "$page"; shot "$name-page"; key alt f; shot "$name-menu"; heard_page "$name";;
         chromium) begin "$name" 20 snap run chromium --no-first-run --ozone-platform=wayland "$page"; again; shot "$name-page"; key alt f; sleep 1; shot "$name-menu"; heard_page "$name";;
-        code) begin "$name" 20 snap run code --disable-gpu --ozone-platform=wayland --disable-workspace-trust --skip-welcome ~/work; key Escape; shot "$name-start"; key alt f; shot "$name-menu";;
+        code) begin "$name" 20 snap run code --disable-gpu --ozone-platform=wayland --disable-workspace-trust --skip-welcome ~/work ~/work/note.txt; key Escape; heard "$name"; key ctrl z; key ctrl shift p; sleep 1; shot "$name-palette"; key Escape; key alt f; shot "$name-menu";;
         *) begin "$name" 12 snap run "$app"; key F10; shot "$name-menu"; key Escape; key ctrl question; sleep 1; shot "$name-shortcuts";;
     esac
     finish
