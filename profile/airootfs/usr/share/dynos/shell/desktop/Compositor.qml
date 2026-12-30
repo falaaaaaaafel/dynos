@@ -18,6 +18,7 @@ Item {
     readonly property var here: windows.filter(w => desktop && w.workspace.id === desktop.id)
 
     signal said(string what, string about)                 // minimizing | minimized | restored | dynio | menus | option | command
+    signal gone(string address)                            // closed: the next window may get the same address
     signal gesture(string name, string phase, real amount) // from /usr/share/dynos/hyprland.lua
 
     function ask(request, answered) {
@@ -79,6 +80,7 @@ Item {
         target: Hyprland
         function onRawEvent(event) {
             if (event.name === "activewindowv2") compositor.active = event.data ? "0x" + event.data.replace(/^0x/, "") : ""
+            if (event.name === "closewindow") compositor.gone("0x" + event.data.replace(/^0x/, ""))
             if (compositor.changes.includes(event.name)) compositor.refresh()
             else if (event.name === "openlayer" && /^(dynos-dock|dynoshell)/.test(event.data)) compositor.measure()
             else if (event.name === "dynos") {

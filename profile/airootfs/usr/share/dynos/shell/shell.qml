@@ -126,6 +126,7 @@ ShellRoot {
         }
     }
     function options() {                  // Option on its own: the menus, and away again
+        handed.again()
         if (sheets.open) return sheets.close()
         if (served.open) return served.hide()
         served.show(Math.min(1, served.menus.length - 1))
