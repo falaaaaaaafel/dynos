@@ -9,9 +9,11 @@ from .machine import card, threads
 
 # What reaches a quality in the least time without the file growing beyond reason, for "high" and for "best"; measured on four threads
 # (tests/render/tune.py; the numbers are in docs/render.md). x264 is told to move fewer bits from rich places to flat ones than it does by
-# itself: with its quick presets that costs up to three times the size for the same VMAF. A third of it is left, or skies get bands.
+# itself: with its quick presets that costs up to three times the size for the same VMAF. A third of it is left, or skies get bands. And it
+# weighs what each number costs before it writes it (trellis), which makes the file a third smaller for a tenth of the time.
 # libvpx is ten times as fast in its "realtime" mode, and as good for the same quality.
 PRESETS = {"h264": ("superfast", "veryfast"), "hevc": ("superfast", "superfast"), "av1": ("10", "8"), "vp9": ("8", "6")}
+X264 = {"superfast": "aq-strength=0.3:trellis=1:deadzone-inter=12:deadzone-intra=8", "veryfast": "aq-strength=0.3:trellis=1"}
 NAMES = {"h264": "H.264", "hevc": "HEVC", "av1": "AV1", "vp9": "VP9"}
 
 
@@ -81,7 +83,7 @@ class Way:
             return how + (["-bf", 3] if self.codec != "vp9" and not self.plain else [])
         rated = ["-b:v", bits] if bits else ["-crf", value]
         if self.codec == "h264":
-            return ["-c:v", "libx264", "-preset", self.preset, "-aq-strength", 0.3, *rated, "-g", often] + (["-maxrate", bits * 3 // 2, "-bufsize", bits * 3] if bits else [])
+            return ["-c:v", "libx264", "-preset", self.preset, "-x264-params", X264[self.preset], *rated, "-g", often] + (["-maxrate", bits * 3 // 2, "-bufsize", bits * 3] if bits else [])
         if self.codec == "hevc":
             return ["-c:v", "libx265", "-preset", self.preset, *rated, "-g", often, "-x265-params", "log-level=error:open-gop=0" + (":hdr10-opt=1" if ten else "")]
         if self.codec == "av1":
@@ -93,7 +95,7 @@ def ways(codec, best, by, full):
     """All ways for this codec, in the order in which they are tried. full: the film can stay on the graphics processor from end to end."""
     slow = int(bool(best))
     preset = PRESETS[codec][slow]
-    cpu = {"h264": Way(codec, "cpu", 21, 0.9, 6, 40, False), "hevc": Way(codec, "cpu", 20, 0.9, 6, 40, False),
+    cpu = {"h264": Way(codec, "cpu", 21, 0.75, 6, 40, False), "hevc": Way(codec, "cpu", 20, 0.9, 6, 40, False),
            "av1": Way(codec, "cpu", 29, 0.4, 8, 60), "vp9": Way(codec, "cpu", 30, 0.4, 8, 60)}[codec]
     cpu.preset = preset
     hard = []

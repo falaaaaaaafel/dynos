@@ -86,6 +86,18 @@ def vmaf(made, film, change="null", depth=8, step=2, first=None):
     return mean["vmaf"]["mean"], min(mean["psnr_cb"]["mean"], mean["psnr_cr"]["mean"])
 
 
+def bands(path):
+    """How visible steps are where colours should flow into each other (CAMBI, which VMAF does not see): from about 5 they catch the eye."""
+    films.ffmpeg("-i", path, "-i", path, "-lavfi", f"[0:v][1:v]libvmaf=feature=name=cambi:n_threads=4:n_subsample=10:log_fmt=json:log_path={at('bands.json')}", "-f", "null", "-")
+    with open(at("bands.json"), encoding="utf-8") as file:
+        return json.load(file)["pooled_metrics"]["cambi"]["mean"]
+
+
+def smoothly(name, made, film):
+    now, was = bands(made), bands(film)
+    ok(name, now < max(5, was + 2), f"steps in smooth colours {now:.2f}, in the film {was:.2f}")
+
+
 def sync(path):
     """The time from the first flash of each second to its beep."""
     said = subprocess.run(["ffmpeg", "-v", "error", "-noautorotate", "-i", path, "-vf", "crop=iw/20:ih/12:iw/200:ih/200,format=gray,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-", "-an", "-fps_mode", "passthrough", "-f", "null", "-"], capture_output=True, text=True, check=True).stdout
@@ -136,6 +148,7 @@ def grain():
     film = films.make("grain", at("grain.mp4"), seconds=8, rate=30)
     log, spent = render("--encode", film, at("grain-high.mp4"))
     judge("grain", at("grain-high.mp4"), film, log, HIGH)
+    smoothly("grain", at("grain-high.mp4"), film)
     ok("grain", log["way"].startswith("H.264"), f"{log['all']} s, of that {log['seconds']} s encoding ({spent:.1f} s with everything)")
 
 
@@ -162,6 +175,10 @@ def gradient():
     log, _ = render("--encode", film, at("gradient-high.mp4"))
     judge("gradient, 10 bits", at("gradient-high.mp4"), film, log, HIGH, depth=10)
     ok("gradient, 10 bits", video(at("gradient-high.mp4"))["pix_fmt"] == "yuv420p10le", "it still has 10 bits")
+    film = films.make("gradient", at("gradient8.mp4"), seconds=6, rate=30)
+    log, _ = render("--encode", film, at("gradient8-high.mp4"))
+    judge("gradient", at("gradient8-high.mp4"), film, log, HIGH)
+    smoothly("gradient", at("gradient8-high.mp4"), film)
 
 
 @case
