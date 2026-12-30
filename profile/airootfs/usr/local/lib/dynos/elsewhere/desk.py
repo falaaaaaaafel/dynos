@@ -194,6 +194,14 @@ def fetch(url, to, far=lambda part, words=None: None, sha256=None, sha512=None, 
     return to
 
 
+def accent():
+    with contextlib.suppress(OSError, ValueError, AttributeError):
+        chosen = json.loads((STATE / "look.json").read_text()).get("accent", "")
+        if re.fullmatch(r"#[0-9a-fA-F]{6}", chosen):
+            return chosen
+    return "#0a84ff"
+
+
 # ---- the window --------------------------------------------------------------------------------------------------------------
 def window(title, text, yes=None, job=None, no="Cancel", icon="application-x-executable", app="dynos-app", other=None):
     """Asks (with `yes`), then does the job and shows how far it is. True when all was done, False when the person said no,
@@ -216,6 +224,9 @@ def window(title, text, yes=None, job=None, no="Cancel", icon="application-x-exe
     from gi.repository import Adw, Gdk, GLib, Gtk, Pango
     GLib.set_prgname(app)
     Adw.init()
+    paint = Gtk.CssProvider()                    # the colour of dynOS, on what a person can press
+    paint.load_from_string(":root { --accent-bg-color: %s; }" % accent())
+    Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), paint, Gtk.STYLE_PROVIDER_PRIORITY_USER)
     loop, end = GLib.MainLoop(), {"done": False, "problem": None, "stop": False}
     win = Adw.Window(title="", default_width=440, resizable=False)
     column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_start=28, margin_end=28, margin_bottom=24)
