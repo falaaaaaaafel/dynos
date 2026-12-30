@@ -2,8 +2,7 @@
 Description=Set up the printers in the network
 After=cups.socket avahi-daemon.service
 Wants=cups.socket
-StartLimitIntervalSec=20min
-StartLimitBurst=12
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot

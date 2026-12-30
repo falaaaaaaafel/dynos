@@ -416,11 +416,13 @@ def apps():
         path.unlink()
 
 
-def quiet():
-    """A minute after the last page the print service is gone again; a printer that left the network leaves the list, if it was not used."""
-    listed = Path("/run/dynos-printers/network/list"); text = listed.read_text()
-    listed.write_text("".join(l + "\n" for l in text.splitlines() if "Brother HL" not in l and "Gudang" not in l)); time.sleep(8)
-    check("a printer that is gone but was used keeps its queue", "Brother_HL_L2375DW_series" in queues()); listed.write_text(text); time.sleep(5)
+def quiet(office):
+    """A printer that left the network loses its queue, if nobody used it. A minute after the last page the print service is gone."""
+    guest = office.printer("Lewat", 8004, "-s", "10", "-M", "Canon", "-m", "TS5370", "-f", "image/urf,image/pwg-raster", "-r", "_universal"); made = wait(lambda: "Lewat" in queues(), 60)
+    guest.terminate(); state = Path("/var/lib/dynos-printers/network.json")
+    away = wait(lambda: "away" in json.loads(state.read_text()).get("Lewat", {}), 60); check("a printer comes, and leaves again: it is noticed, and its queue is kept for ten minutes", made and away and "Lewat" in queues())
+    mine = json.loads(state.read_text()); mine.setdefault("Lewat", {})["away"] = 1; state.write_text(json.dumps(mine)); sh("systemctl start dynos-printer-network")
+    check("then it is removed, because nobody used it", "Lewat" not in queues() and "Kantor_Warna" in queues()); sh("systemctl stop dynos-printer-network")
     sh(["cancel", "-a"]); begin = time.time(); done = wait(lambda: sh("systemctl is-active cups.service")[0] != 0, 100)
     check("after the last page the print service ends by itself", done, f"after {time.time() - begin:.0f} s" if done else sh("systemctl status cups --no-pager | head -20")[1][-600:])
     check("and prints when it is wanted again", "Kantor_Warna" in sh("lpstat -e", "tester")[1])
@@ -437,7 +439,7 @@ def main():
         try:
             if part == "office":
                 office = Office(); Path("/tmp/office").mkdir(exist_ok=True); continue
-            part(office) if part in (network, trouble, older) else part()
+            part(office) if part in (network, trouble, older, quiet) else part()
         except Exception:                                    # one part that breaks must not hide the others
             check(f"the part \"{getattr(part, '__name__', part)}\" of the test ran to its end", False, traceback.format_exc()[-700:].replace("\n", " | "))
         print(f"== {getattr(part, '__name__', part)}: {time.time() - begin:.0f} s", flush=True)

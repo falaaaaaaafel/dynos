@@ -25,6 +25,8 @@ import printers  # noqa: E402
 from printers import attribute, say, tell  # noqa: E402
 
 MOST = 10                                       # queues that are made by themselves for printers in the network: an office may have hundreds
+AWAY = 600                                      # seconds until a printer that left, and that nobody printed on, loses its queue
+TRIES = 5                                       # how often a printer that does not answer is asked, once a minute
 EVENTS = ("printer-state-changed", "job-completed")
 
 
@@ -71,7 +73,7 @@ def default(name, usb):
     """The first printer is the one to print on. One on USB takes the place of one that only happens to be in the network."""
     done = subprocess.run(["lpstat", "-d"], capture_output=True, text=True, timeout=30)
     now = done.stdout.partition(":")[2].strip() if done.returncode == 0 and ":" in done.stdout else ""
-    if not now or (usb and printers.load("network.json", {}).get(now)):
+    if not now or (usb and now in {m.get("queue") for m in printers.load("network.json", {}).values()}):
         lpadmin("-d", name)
 
 
@@ -201,45 +203,49 @@ def everywhere(entry):
 
 
 def network():
-    mine = printers.load("network.json", {})                  # the queues that were made here: name of the printer -> queue
-    seen, failed = listed(), False
-    gone = [name for name in mine if name not in seen]
-    fresh = [name for name, e in seen.items() if name not in mine and e["here"] and everywhere(e)]
-    if not gone and not fresh:
-        return True
-    there = printers.queues()
-    for name in gone:                                         # away for ten minutes: only a printer that was used keeps its place
-        queue = mine[name]
-        if queue in there and used(queue):
-            say(f"{name}: away, and kept because it was used"); continue
-        if queue in there:
-            lpadmin("-x", queue); say(f"{name}: away, queue {queue} removed")
-        del mine[name]
-    for name in fresh:
-        if len(mine) >= MOST:
-            say(f"{name}: not added by itself, there are {MOST} already"); continue
-        entry, kind = seen[name], everywhere(seen[name])
-        title = name if len(name) < 60 else entry["ways"][kind]["txt"].get("ty", name)
-        queue = printers.queue_name(name)
-        addresses = [q.get("device-uri", [""])[0] for q in there.values()]
-        if queue in there or any(quote(name) in a for a in addresses):
-            mine[name] = queue; continue
-        for way in dict.fromkeys((kind, "_ipp._tcp")):
-            if way not in entry["ways"]:
-                continue
+    """Gives the printers that are here a queue, and takes the queue from those that left. False: once more in a minute."""
+    mine = printers.load("network.json", {})                  # name of the printer -> its queue, whether it was used, since when it is away, how often it did not answer
+    seen, now = listed(), int(time.time())
+    here = {name for name, entry in seen.items() if entry["here"] and everywhere(entry)}
+    for name in here & set(mine):
+        mine[name].pop("away", None)
+    fresh = [name for name in here if not mine.get(name, {}).get("queue") and mine.get(name, {}).get("tries", 0) < TRIES]
+    away = [name for name in mine if name not in here]
+    if fresh or away:
+        there = printers.queues()
+        for name in away:
+            queue = mine[name].get("queue")
+            if queue not in there:
+                del mine[name]
+            elif not mine[name].get("used") and now - mine[name].setdefault("away", now) >= AWAY:
+                mine[name]["used"] = used(queue)
+                if not mine[name]["used"]:
+                    lpadmin("-x", queue); del mine[name]; say(f"{name}: left, queue {queue} removed")
+        for name in fresh:
+            if sum(1 for m in mine.values() if m.get("queue")) >= MOST:
+                say(f"{name}: not added by itself, there are {MOST} already"); continue
+            queue = join(name, seen[name], there)
+            mine[name] = {"queue": queue} if queue else {"tries": mine.get(name, {}).get("tries", 0) + 1}
+    printers.save("network.json", mine)
+    return not any(m.get("tries", TRIES) < TRIES or ("away" in m and not m.get("used")) for m in mine.values())
+
+
+def join(name, entry, there):
+    """The queue for one printer that speaks IPP, or None when it does not answer."""
+    queue, first = printers.queue_name(name), everywhere(entry)
+    if queue in there or any(quote(name) in q.get("device-uri", [""])[0] for q in there.values()):
+        return queue
+    for way in dict.fromkeys((first, "_ipp._tcp")):
+        if way in entry["ways"]:
+            txt = entry["ways"][way]["txt"]
+            uri = f"dnssd://{quote(name)}.{way}.local/" + (f"?uuid={txt['uuid']}" if re.fullmatch(r"[0-9A-Fa-f-]{36}", txt.get("uuid", "")) else "")
             try:
-                txt = entry["ways"][way]["txt"]
-                uri = f"dnssd://{quote(name)}.{way}.local/" + (f"?uuid={txt['uuid']}" if re.fullmatch(r"[0-9A-Fa-f-]{36}", txt.get("uuid", "")) else "")
-                add(queue, uri, title, None, txt.get("note", ""))
+                add(queue, uri, name, None, txt.get("note", ""))
             except (RuntimeError, subprocess.TimeoutExpired) as error:
                 say(f"{name}: {way}: {error}"); continue
-            mine[name] = queue; default(queue, False)
-            say(f"{name}: queue {queue}, without a driver ({way})")
-            break
-        else:
-            failed = True
-    printers.save("network.json", {n: q for n, q in mine.items()})
-    return not failed
+            default(queue, False); say(f"{name}: queue {queue}, without a driver ({way})")
+            return queue
+    return None
 
 
 def used(queue):

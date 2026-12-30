@@ -9,7 +9,7 @@ grep -A3 'Listing the printers' "$out/pacman.log"
 { pacman -Qi dynos-printing hplip gutenprint ghostscript cups cups-filters ipp-usb sane sane-airscan simple-scan | grep -E '^(Name|Installed Size)'; du -sh /usr/share/dynos-printing/* /var/lib/dynos-printers/index.tsv; } | tee "$out/size.txt"
 cp /var/lib/dynos-printers/index.tsv /usr/share/dynos-printing/ppds.bin "$out/"; xz -9f "$out/index.tsv"
 # Is every file of ours what its place wants it to be?
-for u in cups.service dynos-printer-{usb,network,again,finder}.service dynos-printer-get@hp.service dynos-printer-network.path; do systemd-analyze verify "$u" 2>&1; done | grep -i dynos | tee "$out/units.txt"
+for u in cups.service dynos-printer-{usb@1-1,network,again,finder}.service dynos-printer-get@hp.service dynos-printer-network.path; do systemd-analyze verify "$u" 2>&1; done | grep -i dynos | tee "$out/units.txt"
 udevadm verify /usr/lib/udev/rules.d/71-dynos-printers.rules /etc/udev/rules.d/56-hpmud.rules || failed=1
 /usr/bin/cupsd -t -c /usr/lib/dynos-printing/cupsd.conf -s /usr/lib/dynos-printing/cups-files.conf || failed=1
 ldd /usr/lib/cups/filter/* /usr/lib/dynos-printing/finder /usr/bin/foo2* 2>/dev/null | grep -B1 'not found' | grep -v canonij | tee "$out/libraries.txt"

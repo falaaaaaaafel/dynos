@@ -8,7 +8,7 @@ pkgdesc='Drivers for printers that do not speak AirPrint, and the finder of thos
 arch=(x86_64)
 url='https://github.com/falaaaaaaafel/dynos'
 license=(GPL-2.0-or-later GPL-3.0-or-later Apache-2.0 BSD-2-Clause LGPL-2.1-only)
-depends=(cups cups-filters ghostscript jbigkit lcms2 avahi libtiff python)
+depends=(cups cups-filters libcupsfilters libppd ghostscript jbigkit lcms2 avahi libtiff libusb libxml2 python python-gobject curl libarchive polkit)
 makedepends=(cmake autoconf automake libtool foomatic-db foomatic-db-engine foomatic-db-nonfree foomatic-db-ppds foomatic-db-nonfree-ppds gutenprint groff bc)
 options=(!debug !lto)
 _debian=https://snapshot.debian.org/archive/debian/20261229T000000Z/pool/main
@@ -199,6 +199,7 @@ build() {
 package() {
     cp -r "$srcdir/root/usr" "$pkgdir/"; cp -r "$startdir/root/." "$pkgdir/"
     install -Dm755 "$srcdir/finder" "$pkgdir/usr/lib/dynos-printing/finder"; install -m644 "$srcdir/fold.py" "$pkgdir/usr/lib/dynos-printing/"
+    install -d "$pkgdir/usr/lib/cups/notifier"; ln -s /usr/lib/dynos-printing/printer-notifier "$pkgdir/usr/lib/cups/notifier/dynos"
     rm -rf "$pkgdir"/usr/share/{man,doc,locale,applications,foomatic,cups/model,pixmaps,foo2zjs/firmware}; find "$pkgdir" \( -name '*.la' -o -name '*.a' \) -delete
     chmod -R u+w "$pkgdir"; chmod 755 "$pkgdir"/usr/lib/cups/filter/*
     local d l; for d in "$srcdir"/*/; do for l in COPYING LICENSE debian/copyright; do if [[ -f $d$l ]]; then install -Dm644 "$d$l" "$pkgdir/usr/share/licenses/$pkgname/$(basename "$d")-$(basename "$l")"; fi; done; done

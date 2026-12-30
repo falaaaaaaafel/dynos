@@ -1,5 +1,5 @@
 [Unit]
-Description=Set up a printer that was plugged in
+Description=Set up a printer that was plugged in (%i)
 After=cups.socket
 Wants=cups.socket
 

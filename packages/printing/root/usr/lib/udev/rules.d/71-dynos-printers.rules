@@ -1,2 +1,2 @@
 # A printer was plugged in: 0701 is the class that every USB printer has. Printers that speak IPP are ipp-usb's (71-ipp-usb.rules).
-ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:0701*:*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="dynos-printer-usb.service"
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:0701*:*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="dynos-printer-usb@$kernel.service"
