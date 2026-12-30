@@ -94,12 +94,12 @@ for app in ${flatpaks:-}; do
     finish; flatpak kill "$app" 2>/dev/null
 done
 for app in ${snaps:-}; do
-    wanted "$app" || continue; name=snap-$app; export DISABLE_WAYLAND=0
+    name=snap-$app; export DISABLE_WAYLAND=0
     case $app in
         firefox) own=~/snap/firefox/common/fox; mkdir -p "$own"; cp ~/fox/user.js "$own/"; begin "$name" 20 snap run firefox --new-instance --profile "$own" "$page"; shot "$name-page"; key alt f; shot "$name-menu"; heard_page "$name";;
         chromium) begin "$name" 20 snap run chromium --no-first-run --ozone-platform=wayland "$page"; again; shot "$name-page"; key alt f; sleep 1; shot "$name-menu"; heard_page "$name";;
         code) begin "$name" 20 snap run code --disable-gpu --ozone-platform=wayland --disable-workspace-trust --skip-welcome ~/work ~/work/note.txt; key Escape; heard "$name"; key ctrl z; key ctrl shift p; sleep 1; shot "$name-palette"; key Escape; key alt f; shot "$name-menu";;
-        *) begin "$name" 12 snap run "$app"; key F10; shot "$name-menu"; key Escape; key ctrl question; sleep 1; shot "$name-shortcuts";;
+        *) begin "$name" 12 snap run "$app" ~/work/note.txt; heard "$name"; key ctrl z; key F10; shot "$name-menu"; key Escape; key ctrl question; sleep 1; shot "$name-shortcuts";;
     esac
     finish
 done
