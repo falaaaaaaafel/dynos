@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The desktop of this checkout in the live session of a finished ISO: a look at the menus in the island, the Dock, Mission Control,
 # shortcuts and glass in minutes, without building an ISO. The keys come from QEMU, as from a real keyboard.
+# PARTS: some of desktop, apps, fingers, essentials (tests/qemu/desktop.sh); all of them without it.
 # Usage (root, Arch): tests/test-desktop.sh ISO [PACKAGE...]   (needs dynos-*-boot.tar.gz next to the ISO)
 set -Eeuo pipefail
 iso=$(realpath "$1"); shift; here=$(cd -- "$(dirname -- "$0")" && pwd); root=$(dirname "$here")
@@ -18,6 +19,7 @@ chmod 755 "$b/new/usr/local/bin"/* "$b/new/usr/local/lib/dynos"/*
 git clone -q --depth 1 -b "$(sed -n 's/^DYNOSHELL=//p' "$root/build/build-iso.sh")" https://github.com/falaaaaaaafel/dynoshell "$work/dynoshell"
 bash "$root/build/desktop-parts.sh" "$work/dynoshell" "$b/new/usr/share/dynos"
 python3 "$root/build/make-labels.py" "$b/new"; python3 "$root/build/make-extension.py" "$b/new"
+[[ -z ${PARTS:-} ]] || echo "$PARTS" > "$b/parts"
 chmod -R a+rwX "$b"
 
 truncate -s 64M "$work/stick.img"; mkfs.fat -n NEWTON "$work/stick.img" >/dev/null; echo "It falls." > "$work/Apple.txt"; mcopy -i "$work/stick.img" "$work/Apple.txt" ::

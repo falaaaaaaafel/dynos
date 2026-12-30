@@ -24,6 +24,8 @@ pciutils
 zram-generator
 # Network and Bluetooth
 networkmanager
+networkmanager-openvpn
+dnsmasq
 iwd
 wireless-regdb
 bluez
@@ -55,6 +57,7 @@ ffmpeg
 wl-clipboard
 cliphist
 brightnessctl
+hyprsunset
 playerctl
 ddcutil
 libnotify

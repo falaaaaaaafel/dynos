@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as box:
     dyno = Path(box) / "dynoshell"
     shutil.copytree(sys.argv[1], dyno, ignore=shutil.ignore_patterns(".git"), symlinks=True)
     for patch in sorted((REPO / "packages/dynoshell").glob("*.patch")):
-        subprocess.run(["patch", "-p1", "-s", "-i", str(patch)], cwd=dyno, check=True)
+        subprocess.run(["patch", "-p1", "-E", "-s", "-i", str(patch)], cwd=dyno, check=True)
     shutil.copy(SHELL / "look/EdgeBlur.qml", dyno / "components/layout")     # as desktop-parts.sh does
     ours = Path(box) / "shell"; shutil.copytree(SHELL, ours); shutil.copytree(dyno / "components", ours / "dynoshell/components")
     for name, root in ("dynOS", ours.resolve()), ("DynoShell", dyno.resolve()):

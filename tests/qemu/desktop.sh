@@ -41,6 +41,8 @@ lights() {
 }
 has() { [[ $(desk state | jq -r "$1") == "$2" ]]; }
 note() { echo "INFO   $*"; }
+# Which parts of this test run here; the workflow gives each of them a machine of its own.
+PARTS=$(cat /run/test/parts 2>/dev/null || echo desktop apps fingers essentials); does() { [[ " $PARTS " == *" $1 "* ]]; }
 say() { if "${@:2}"; then echo "OK     $1"; else echo "FAILED $1"; failed=$((failed+1)); fi; }
 
 wait_for "pgrep -u $U Hyprland" 180; systemctl stop sddm; sleep 2; pkill -u $U; sleep 1
@@ -49,7 +51,7 @@ compgen -G '/run/test/packages/*.pkg.tar.zst' >/dev/null && { pacman -Udd --noco
 # The ISO may be older than Dynio, and than Firefox handing over its menus: what they need comes from the network.
 missing=$(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi dynio dynos-apps | sed -n 's/^Depends On *: //p')); note "fetched: ${missing//$'\n'/ }"
 pacman -Sy --noconfirm --needed $missing libdbusmenu-glib libdbusmenu-gtk3 kitty nautilus xdg-terminal-exec ripgrep imagemagick speedcrunch electron python-fonttools python-brotli >> "$r/pacman.log" 2>&1 || echo "FAILED to fetch them"
-. /run/test/essentials.sh; essentials_come
+. /run/test/essentials.sh; ! does essentials || essentials_come
 /usr/local/lib/dynos/sign-keys --all > "$r/fonts.log" 2>&1; /usr/local/lib/dynos/label-keys >> "$r/fonts.log" 2>&1; fc-cache -rsf; say "the fonts draw the keys of a Mac" grep -aq dyOS "$(fc-match -f '%{file}' Inter)"
 rm -rf "$H/.config/quickshell" "$H/.config/dynoshell" "$H/.config/hypr"
 systemctl daemon-reload; began=$(date '+%F %T'); systemctl start sddm
@@ -66,6 +68,7 @@ say "Command and a letter reach the app (taken: ${taken:-none})" test -z "$taken
 say "island and Dock are there" bash -c "grep -q 'namespace: quickshell' $r/layers.txt && grep -q dynos-dock $r/layers.txt"
 desk state > "$r/state-1.json"; photo $U 01-desktop
 
+if does desktop; then
 # The installer as it looks here; nothing is installed. It has no button that is pressed by itself.
 as sh -c 'dynos-installer & sleep 0.1' >/dev/null 2>&1; for _ in {1..20}; do [[ $(active .class) == org.dynos.Installer ]] && break; sleep 1; done; sleep 3; corners installer; photo $U 01b-installer
 key ret; photo $U 01c-installer-place; key esc; key meta_l-w; say "the installer closes" bash -c "! pgrep -u $U -x dynos-installer"
@@ -91,13 +94,13 @@ click $(spot Sunset.png); PAUSE=5 key spc; photo $U 01h-ground-look; say "Space 
 # A stick that is plugged in lies on the desktop at once; it is ejected, plugged in again, and pulled out while it is in use.
 plug() { printf 'device_add usb-storage,drive=stick,id=stick,bus=usb.0,removable=on\n' > /run/test/keys/m.tmp; mv /run/test/keys/m.tmp /run/test/keys/m.key; }
 pull() { printf 'device_del stick\n' > /run/test/keys/m.tmp; mv /run/test/keys/m.tmp /run/test/keys/m.key; }
-disk() { for _ in {1..40}; do [[ $(ground '.files|any(. == "/NEWTON")') == "$1" ]] && return; sleep 0.5; done; return 1; }
+lies() { for _ in {1..40}; do [[ $(ground '.files|any(. == "/NEWTON")') == "$1" ]] && return; sleep 0.5; done; return 1; }
 say "the watch for disks runs" as systemctl --user is-active dynos-drives.service
-plug; say "a stick lies on the desktop at once" disk true; sleep 1; stick=$(findmnt -no TARGET -S LABEL=NEWTON); note "the stick: $stick, $(cat /run/user/$U/dynos-drives.json)"; photo $U 01i-disk
+plug; say "a stick lies on the desktop at once" lies true; sleep 1; stick=$(findmnt -no TARGET -S LABEL=NEWTON); note "the stick: $stick, $(cat /run/user/$U/dynos-drives.json)"; photo $U 01i-disk
 say "and what is on it can be read" test "$(cat "$stick/Apple.txt")" = "It falls."
 go $(spot /NEWTON); mouse 2; mouse 0; sleep 1; photo $U 01j-disk-menu; key esc
-click $(spot /NEWTON); key meta_l-e; say "Command E ejects it" disk false; say "and it is mounted no more" bash -c '! findmnt -S LABEL=NEWTON'; note "drives: $(lsblk -rno NAME,LABEL,MOUNTPOINT | tr '\n' ',')"
-pull; sleep 3; plug; say "plugged in again it is back" disk true; sleep 1; pull; say "pulled out it is gone" disk false; sleep 1.5; photo $U 01k-disk-pulled
+click $(spot /NEWTON); key meta_l-e; say "Command E ejects it" lies false; say "and it is mounted no more" bash -c '! findmnt -S LABEL=NEWTON'; note "drives: $(lsblk -rno NAME,LABEL,MOUNTPOINT | tr '\n' ',')"
+pull; sleep 3; plug; say "plugged in again it is back" lies true; sleep 1; pull; say "pulled out it is gone" lies false; sleep 1.5; photo $U 01k-disk-pulled
 say "with a word about it" bash -c "grep -q 'Not Ejected' <<< '$(as makoctl history 2>/dev/null; as makoctl list 2>/dev/null)'"
 # The keyboard stays with a window when the pointer only passes over the desktop, and leaves it with a click.
 as sh -c 'kitty --class typing sh -c "read -r x; echo \"\$x\" > /tmp/typed; sleep 60" & sleep 0.1' >/dev/null 2>&1; for _ in {1..20}; do [[ $(active .class) == typing ]] && break; sleep 1; done; sleep 2
@@ -166,8 +169,12 @@ say "the desktop has greeted" test -d "$X/dynos-greeted"
 as sh -c 'pw-record --target loop -P stream.capture.sink=true /tmp/heard.wav & p=$!; sleep 1; qs -p /usr/share/dynos/shell ipc call desktop sound complete; sleep 2; kill -INT $p' >/dev/null 2>&1
 heard=$(as ffmpeg -hide_banner -i /tmp/heard.wav -af volumedetect -f null - 2>&1 | sed -n 's/.*max_volume: \(-*[0-9]*\).*/\1/p'); note "loudest: $heard dB"; say "a sound is heard" test "${heard:--99}" -gt -45
 
-# Menus that apps hand over, and Option on its own
+fi
 menus() { desk state | jq -c '[.menus, .open, .items]'; }
+echo '<title>waiting</title><body style="margin:0;height:100vh;overflow:hidden;background:#8ab" onmousedown="document.title=`at ${event.clientX} ${innerWidth-event.clientX} ${innerHeight-event.clientY}`">' > /tmp/click.html; chmod 666 /tmp/click.html
+echo 'a line of text' > /tmp/note.txt; chmod 666 /tmp/note.txt
+if does apps; then
+# Menus that apps hand over, and Option on its own
 as sh -c 'firefox about:blank & sleep 0.1' >/dev/null 2>&1; for _ in {1..40}; do [[ $(active .class) == firefox ]] && break; sleep 1; done; sleep 10
 note "compositor: $(as hyprctl dynos menus)"; note "Firefox: $(menus)"
 say "Firefox hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Bookmarks* ]]"
@@ -185,7 +192,6 @@ as qs -c dynoshell ipc call island settingsPage updates; sleep 4; corners settin
 corners libreoffice
 read -r x y w h <<< "$(body)"; for i in 0 6; do as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((x+668+i)), y = $((y+80)) }))" >/dev/null; sleep 1.5; done; photo $U 17a-libreoffice-keys
 key meta_l-q; sleep 2; key ret; sleep 2
-echo 'a line of text' > /tmp/note.txt; chmod 666 /tmp/note.txt
 # Vault: the app for folders, its menus, and what it does with a file
 as mkdir -p "$H/Documents"; as sh -c "echo an apple > '$H/Documents/apple.txt'"; opens vault 'org.dynos.Vault' xdg-open "$H"; photo $U 17h-vault; note "Vault: $(menus)"
 say "Vault hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *,Go,* ]]"
@@ -231,12 +237,12 @@ for kind in plain bare; do for on in wayland x11; do opens "electron-$kind-$on" 
 mkdir -p /tmp/mail; echo 'user_pref("app.use_without_mail_account", true); user_pref("mailnews.start_page.enabled", false);' > /tmp/mail/user.js; chown -R $U /tmp/mail
 SETTLE=15 opens thunderbird 'hunderbird' thunderbird --profile /tmp/mail
 photo $U 17b-corners
-echo '<title>waiting</title><body style="margin:0;height:100vh;overflow:hidden;background:#8ab" onmousedown="document.title=`at ${event.clientX} ${innerWidth-event.clientX} ${innerHeight-event.clientY}`">' > /tmp/click.html; chmod 666 /tmp/click.html
 SETTLE=12 opens firefox 'firefox' firefox --new-window file:///tmp/click.html
 read -r x y w h <<< "$(body)"
 click $((x+3)) $((y+h/2)); note "a click at the left: $(active .title)"; say "a click in the room at the left reaches the app's edge" bash -c "[[ '$(active .title)' == 'at 0 '* ]]"
 click $((x+w-4)) $((y+h/2)); note "and at the right: $(active .title)"; say "and at the right" bash -c "[[ '$(active .title)' =~ ^at\ [0-9]+\ 1\  ]]"
 click $((x+w/2)) $((y+h-4)); note "and at the bottom: $(active .title)"; say "and at the bottom" bash -c "[[ '$(active .title)' =~ ^at\ [0-9]+\ [0-9]+\ 1( |$) ]]"
+fi; if does fingers; then
 # Fingers on a trackpad: three hold and drag, with Command they move the window below them, with Option too they resize it.
 # A virtual machine without a graphics card draws a few pictures a second when all of these apps are open, and then no hand is
 # steady. So this part has a small screen, no blur and one app: it is about what fingers do, not about how smooth it looks.
@@ -283,6 +289,7 @@ key ctrl-meta_l-f; sleep 2; note "full screen: $(active '[.at,.size,.fullscreen]
 corners firefox-again
 read -r x y w h <<< "$(body)"; click $((x+w-30)) $((y+72)); sleep 1; photo $U 17e-firefox-keys; key esc
 say "corners of windows are 32 px" bash -c "[[ $(as hyprctl -j getoption decoration:rounding | jq .int) == 32 ]]"
+fi; if does essentials; then
 essentials_work
 # Light and dark: what the sun or the user says reaches every app
 mode() { jq -r "$1" $H/.config/dynoshell/settings.json; }
@@ -294,6 +301,7 @@ for want in light dark light; do
     scheme=$(as gsettings get org.gnome.desktop.interface color-scheme); paper=$(mode .wallpaperPath)
     say "apps turn $want" test "${scheme//\'/} ${paper##*-}" = "$([[ $want == dark ]] && echo prefer-dark || echo default) $want.jpg"; photo $U 19-$want
 done
+fi
 photo $U 18-end; desk state > "$r/state-2.json"
 
 journalctl --since "$began" --no-pager _SYSTEMD_USER_UNIT=dynos-desktop.service > "$r/desktop-journal.txt"; cp "$X"/hypr/*/hyprland.log "$r/" 2>/dev/null; cp $H/.local/state/dynos/*.log "$r/" 2>/dev/null
