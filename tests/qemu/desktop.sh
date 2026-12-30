@@ -44,7 +44,7 @@ note() { echo "INFO   $*"; }
 say() { if "${@:2}"; then echo "OK     $1"; else echo "FAILED $1"; failed=$((failed+1)); fi; }
 
 wait_for "pgrep -u $U Hyprland" 180; systemctl stop sddm; sleep 2; pkill -u $U; sleep 1
-rm -f /usr/local/bin/dynos-installer; cp -r /run/test/new/. /; chmod 755 /usr/local/bin/* /usr/local/lib/dynos/*; /usr/local/lib/dynos/name-apps; /usr/local/lib/dynos/label-keys; locale-gen >/dev/null; glib-compile-schemas /usr/share/glib-2.0/schemas
+rm -f /usr/local/bin/dynos-installer; cp -r /run/test/new/. /; chmod 755 /usr/local/bin/* /usr/local/lib/dynos/*; /usr/local/lib/dynos/name-apps; /usr/local/lib/dynos/label-keys; locale-gen >/dev/null; fc-cache -rsf; glib-compile-schemas /usr/share/glib-2.0/schemas
 compgen -G '/run/test/packages/*.pkg.tar.zst' >/dev/null && { pacman -Udd --noconfirm /run/test/packages/*.pkg.tar.zst > "$r/pacman.log" 2>&1 && echo "OK     newer packages" || echo "FAILED newer packages"; }
 # The ISO may be older than Dynio, and than Firefox handing over its menus: what they need comes from the network.
 missing=$(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi dynio dynos-apps | sed -n 's/^Depends On *: //p')); note "fetched: ${missing//$'\n'/ }"
@@ -53,6 +53,7 @@ rm -rf "$H/.config/quickshell" "$H/.config/dynoshell" "$H/.config/hypr"
 systemctl daemon-reload; began=$(date '+%F %T'); systemctl start sddm
 wait_for "pgrep -u $U Hyprland" 60; wait_for "pgrep -u $U -f dynos-installer" 90; sleep 8; pkill -u $U -f dynos-installer; sleep 6
 
+say "apps find the letters of dynOS" bash -c '[[ $(fc-match -f %{family} Inter) == Inter* && $(fc-match -f %{family} "JetBrains Mono") == JetBrains* ]]'
 say "the desktop runs" as systemctl --user is-active dynos-desktop.service
 # Read again first: every `hyprctl eval` empties the list, and the desktop has used it by now.
 as hyprctl --batch "reload ; configerrors" > "$r/config-errors.txt"; say "the compositor's settings have no mistakes" bash -c "! grep -vx ok $r/config-errors.txt | grep -q '[^[:space:]]'"; sleep 2

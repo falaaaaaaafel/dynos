@@ -62,7 +62,7 @@ fi
 
 r=$p/airootfs
 fill_conf "" > "$r/etc/pacman.conf"
-printf 'VARIANT=%s\nKERNEL=%s\n' "$variant" "$kernel" > "$r/etc/dynos-release"
+printf 'VARIANT=%s\nKERNEL=%s\nVERSION="1.0 (Newton)"\n' "$variant" "$kernel" > "$r/etc/dynos-release"
 sed -i "s/@MODULES@/$modules/" "$r/etc/mkinitcpio.conf.d/archiso.conf"
 mkdir -p "$r/etc/mkinitcpio.d"
 printf "PRESETS=('archiso')\nALL_kver='/boot/vmlinuz-%s'\narchiso_config='/etc/mkinitcpio.conf.d/archiso.conf'\narchiso_image='/boot/initramfs-%s.img'\n" "$kernel" "$kernel" > "$r/etc/mkinitcpio.d/$kernel.preset"
