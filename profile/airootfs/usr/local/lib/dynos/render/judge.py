@@ -10,7 +10,7 @@ from . import Missed
 from .machine import threads
 from .run import ffmpeg
 
-# "high" is the point from which most people see no difference at an ordinary distance; "best" is half of what half of all people notice.
+# "high" is a little less than what half of all people notice beside the original; "best" is half of that.
 # For each step: the VMAF that the film must have on the whole, how far a film whose pictures stand almost still may stay below what VMAF
 # gives it for itself (97.4, not 100), the least PSNR of the colour planes in dB, and how far below the whole its worst place may be.
 LEVELS = {"small": (88.0, 6.0, 30.0, 6.0), "good": (92.0, 4.0, 32.0, 5.0), "high": (95.0, 2.0, 34.0, 4.0), "best": (97.0, 1.5, 37.0, 2.0)}

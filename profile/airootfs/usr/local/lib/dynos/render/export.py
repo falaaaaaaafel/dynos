@@ -5,8 +5,8 @@
     3  The fastest way encodes the samples, they are measured, and its value is corrected until they are as good as asked.
        If it fails or cannot reach that, the next way does the same. The processor is the last one and always works.
     4  The whole film is encoded with what was found.
-    5  The finished file is measured where it was hardest to encode, and its pictures, colours and sound are checked. If something
-       is wrong it is not handed over: it is made again, better."""
+    5  The finished file is measured, there and where it was hardest to encode, and its pictures, colours and sound are checked. If
+       something is wrong it is not handed over: it is made again, better."""
 import bisect
 import os
 import time
