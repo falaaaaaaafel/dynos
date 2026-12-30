@@ -6,6 +6,7 @@ set -Eeuo pipefail
 iso=$(realpath "$1"); boot=$(echo "$(dirname "$iso")"/dynos-*-boot.tar.gz); [[ -f $boot ]]; sini=$(cd -- "$(dirname -- "$0")" && pwd)
 dasar=${KERJA:-/tmp/dynos}; mkdir -p "$dasar"; kerja=$(mktemp -d "$dasar/uji.XXXX")
 hasil=${HASIL:-$PWD/hasil-uji}; mkdir -p "$hasil"
+trap 'chmod -R a+rX "$hasil"' EXIT    # catatan pemasangan hanya bisa dibaca root; tanpa ini gagal diunggah
 pacman -S --noconfirm --needed qemu-system-x86 qemu-hw-display-virtio-gpu qemu-hw-display-virtio-vga edk2-ovmf gptfdisk dosfstools exfatprogs mtools socat >/dev/null
 [[ -e /dev/kvm ]] && kvm=(-enable-kvm -cpu host) || kvm=(-cpu max)
 
@@ -69,13 +70,14 @@ jalan() {  # tahap, batas detik, opsi QEMU tambahan
     cp -r "$b/hasil/." "$hasil/"; grep -aE '^(OK|GAGAL|INFO) ' "$hasil/$tahap.log" || true
     [[ -f $b/hasil/$tahap.lulus ]] || { echo "TAHAP $tahap TIDAK LULUS"; tail -c 3000 "$hasil/$tahap.log"; echo; echo "--- catatan menyala"; tail -c 7000 "$hasil/$tahap-menyala.log"; return 1; }
 }
-jalan live 1800
-g=0
+# Tahap berikutnya tetap dijalankan bila pemasangan berhasil, supaya satu putaran menunjukkan semua masalah.
+g=0; jalan live 1800 || g=1
 [[ $(sidik "$a1" $((300 * 256))) == "$efi0" ]] && echo "OK     EFI macOS tidak berubah" || { echo "GAGAL  EFI macOS berubah"; g=1; }
 [[ $(sidik "$a2" $((8 * 1024 * 256))) == "$apfs0" ]] && echo "OK     partisi APFS tidak berubah" || { echo "GAGAL  APFS berubah"; g=1; }
-(( g == 0 ))
+grep -aq "^OK     pemasangan selesai" "$hasil/live.log" || { echo "Pemasangan gagal, jadi hasilnya tidak bisa dinyalakan."; exit 1; }
 # Di Mac, pengguna memilih "DynOS" di menu Option. Di sini bootloader installer disembunyikan supaya yang menyala hasil pemasangan.
 fb=$(losetup -b $S --show -f -o $((a4 * S)) --sizelimit $((1024 ** 3)) "$d"); mount "$fb" "$kerja/ex"
 mv "$kerja/ex/EFI" "$kerja/ex/EFI-installer"; umount "$kerja/ex"; losetup -d "$fb"
-jalan terpasang 900
+jalan terpasang 900 || g=1
+(( g == 0 )) || { echo "Ada uji yang gagal."; exit 1; }
 echo "Semua tahap mesin virtual lulus."
