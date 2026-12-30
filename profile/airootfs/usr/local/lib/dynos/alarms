@@ -4,10 +4,6 @@ when the next alarm is due, and nothing runs until then. Started at login and wh
 import datetime
 import subprocess
 
-import gi
-gi.require_version("Gio", "2.0")
-from gi.repository import Gio, GLib
-
 UNIT, SCHEMA = "dynos-alarm", "org.gnome.clocks"
 
 
@@ -31,6 +27,7 @@ def due(alarms, now):
 
 
 def main():
+    from gi.repository import Gio, GLib
     source = Gio.SettingsSchemaSource.get_default()
     if not source.lookup(SCHEMA, True): return
     settings = Gio.Settings.new(SCHEMA)

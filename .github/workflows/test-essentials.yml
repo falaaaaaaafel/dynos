@@ -25,3 +25,9 @@ jobs:
           name: essentials ${{ matrix.apps }}
           path: essentials-results
           retention-days: 14
+  sizes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/essentials/sizes.sh

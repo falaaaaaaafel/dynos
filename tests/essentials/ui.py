@@ -8,8 +8,9 @@ from gi.repository import Atspi
 
 def sh(*words, **more): return subprocess.run(words, capture_output=True, text=True, **more).stdout.strip()
 def sway(*words): return sh("swaymsg", *words)
-def key(*words): subprocess.run(["wtype", *words]); time.sleep(0.5)
-def write(text): subprocess.run(["wtype", "-d", "12", text]); time.sleep(0.6)
+# A new keyboard comes with each call: an app needs a moment before it hears the first key.
+def key(*words): subprocess.run(["wtype", "-s", "250", *words]); time.sleep(0.5)
+def write(text): subprocess.run(["wtype", "-s", "250", "-d", "15", text]); time.sleep(0.6)
 
 
 def windows():

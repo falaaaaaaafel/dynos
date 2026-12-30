@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Gives made-up apps the names of apps.conf in a folder of its own.   usage: name_apps_test.py"""
-import re, shutil, subprocess, sys, tempfile
+import gettext, importlib.machinery, re, shutil, subprocess, sys, tempfile, types
 import xml.dom.minidom
 from pathlib import Path
 
@@ -23,14 +23,26 @@ with tempfile.TemporaryDirectory() as d:
     for part in ("usr/share/dynos", "usr/share/icons"): shutil.copytree(ROOT / part, box / part, ignore=shutil.ignore_patterns("shell", "wallpapers*"))
     source.mkdir(parents=True)
     for app in apps: (source / f"{app}.desktop").write_text(f"[Desktop Entry]\nName=Old {app}\nName[de]=Alt\nIcon=old\nExec=run %U\nKeywords=one;\n[Desktop Action new]\nName=New Window\nExec=run --new\n")
+    # An app with German texts, and one that brings English ones of its own
+    words = box / "usr/share/locale"; names = importlib.machinery.SourceFileLoader("names", str(ROOT / "usr/local/lib/dynos/name-apps")); kit = types.ModuleType("names")
+    exec(compile(names.get_source("names").rsplit("\nmain()", 1)[0], "name-apps", "exec"), kit.__dict__)
+    said = {"iotas": ["Iotas", "Welcome to Iotas", "Open {0} in Iotas", "title\x04Iotas", "https://iotas.example/Iotas", "Note"], "gnome-maps": ["Maps", "About Maps", "Maps are drawn by many", "Heatmaps"], "shotwell": ["Shotwell"]}
+    for domain, all_ in said.items():
+        for lang in ["de"] + ["en_US"] * (domain == "shotwell"): f = words / lang / "LC_MESSAGES" / f"{domain}.mo"; f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(kit.catalogue({"": "", **{t: "x" for t in all_}}))
+    for app, old in (("org.gnome.World.Iotas", "Iotas"), ("org.gnome.Maps", "Maps")): f = source / f"{app}.desktop"; f.write_text(f.read_text().replace(f"Name=Old {app}", f"Name={old}"))
+    def english(domain, text):
+        with open(words / "en_US.UTF-8/LC_MESSAGES" / f"{domain}.mo", "rb") as f: return gettext.GNUTranslations(f)._catalog.get(text, text)
     run = lambda: subprocess.run([sys.executable, str(ROOT / "usr/local/lib/dynos/name-apps"), d], check=True)
     run(); bad = []
     for app, value in apps.items():
         text = (ours / f"{app}.desktop").read_text(); main = text.split("[Desktop Action")[0]
         if value == ["hidden"]: good = "NoDisplay=true" in main
-        else: good = all(re.search(f"^{k}={re.escape(v)}$", main, re.M) for k, v in zip(("Name", "GenericName", "Icon"), value)) and "Name[de]" not in main and f"Old {app}" in main and all(w in main for w in value[3:])
+        else: good = all(re.search(f"^{k}={re.escape(v)}$", main, re.M) for k, v in zip(("Name", "GenericName", "Icon"), value)) and "Name[de]" not in main and (f"Old {app}" in main or value[0] in ("Quark", "Meridian")) and all(w in main for w in value[3:4])
         if not good or "Name=New Window" not in text or "Exec=run %U" not in main: bad.append(app)
     ok("each app has its name, its picture and its old name to search for", not bad, bad)
+    ok("it calls itself by its new name", [english("iotas", t) for t in said["iotas"]] == ["Quark", "Welcome to Quark", "Open {0} in Quark", "Quark", "https://iotas.example/Iotas", "Note"], [english("iotas", t) for t in said["iotas"]])
+    ok("a name that is an ordinary word stays a word", [english("gnome-maps", t) for t in said["gnome-maps"]] == ["Meridian", "About Meridian", "Maps are drawn by many", "Heatmaps"])
+    theirs = words / "en_US/LC_MESSAGES/shotwell.mo"; ok("English texts that came with an app stay", theirs.is_file() and not list(theirs.parent.glob("iotas*")))
     before = {p.name: p.read_text() for p in ours.iterdir()}; run()
     ok("a second time changes nothing", before == {p.name: p.read_text() for p in ours.iterdir()})
     (source / "mpv.desktop").unlink(); (ours / "mine.desktop").write_text("[Desktop Entry]\nName=Mine\n"); run()
