@@ -27,15 +27,15 @@ class Instance : public QObject {                              // org.dynos.Vaul
     explicit Instance(Vault& vault);
 
   public slots:
-    void Open(const QStringList& locations);                   // none: a window with the home folder
+    void Open(const QStringList& locations);                   // none: a window as the settings want it
 
   private:
     Vault& m_vault;
 };
 
 namespace Bus {
-    // True if another Vault runs already and has taken over what this one should open.
-    bool        handedOver(const QStringList& locations);
+    // True if another Vault runs already and has taken over what this one should open. `quiet`: that is nothing.
+    bool        handedOver(const QStringList& locations, bool quiet = false);
     void        serve(Vault& vault);
     QStringList absolute(const QStringList& given);            // "." means nothing to the other one
 }

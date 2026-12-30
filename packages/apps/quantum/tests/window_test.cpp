@@ -1,5 +1,6 @@
 // The whole program without a display: WindowTest.qml uses it, with real shells. Any warning of QML is a mistake.
 #include "../../common/Desk.hpp"
+#include "../../common/Menus.hpp"
 #include "../src/Prepare.hpp"
 
 #include <QDir>
@@ -53,6 +54,18 @@ int main(int, char** argv) {
     while (!test->property("done").toBool() && clock.elapsed() < 90000)
         QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 50);
     wrong += test->property("wrong").toStringList();
+    // What the desktop shows in its island, and what comes back from there
+    const auto menus = [&] { return desk.menus() ? desk.menus()->All() : QString(); };
+    if (const QString all = menus(); !all.contains("\"New Tab\"") || !all.contains("\"⌘D\""))
+        wrong << "the menus for the desktop: " + all.left(200);
+    else {
+        const auto tabs = all.count("\"id\":\"show\"");
+        desk.menus()->Choose("tab", "[]");
+        for (clock.restart(); menus().count("\"id\":\"show\"") <= tabs && clock.elapsed() < 3000;)
+            QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 50);
+        if (menus().count("\"id\":\"show\"") <= tabs)
+            wrong << "a menu item that the desktop chooses does nothing";
+    }
     for (const QString& w : std::as_const(wrong))
         std::cout << "FAILED " << w.toStdString() << std::endl;
     std::cout << test->property("count").toInt() << " looked at, " << wrong.size() << " failed" << std::endl;

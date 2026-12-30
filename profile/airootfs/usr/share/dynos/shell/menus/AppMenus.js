@@ -1,7 +1,7 @@
 .pragma library
 
-// Menus that apps hand over, read from what `busctl --json=short` says. Two languages: com.canonical.dbusmenu (Firefox, Qt)
-// and org.gtk.Menus (LibreOffice, apps made with GTK). Both become the items of MenuSheet: { label, key, checked, off, line,
+// Menus that apps hand over, read from what `busctl --json=short` says. Three languages: com.canonical.dbusmenu (Firefox, Qt),
+// org.gtk.Menus (LibreOffice, apps made with GTK) and org.dynos.Menus (our apps). All become the items of MenuSheet: { label, key, checked, off, line,
 // items | load, act }; `act` is what desktop/AppMenus.qml sends when it is chosen.
 
 function plain(value) {                   // { type, data } wraps every variant
@@ -39,6 +39,12 @@ function tidy(items) {                    // no line at an end, and never two to
     for (const item of items) if (!item.line || out.length && !out[out.length - 1].line) out.push(item)
     while (out.length && out[out.length - 1].line) out.pop()
     return out
+}
+
+// ---- org.dynos.Menus: a list in JSON, in the words of MenuSheet already ----
+function own(text) {
+    const live = i => Object.assign({}, i, { label: i.label || i.title }, i.items ? { menu: 0, items: i.items.map(live) } : i.id && !i.heading ? { act: { id: i.id, value: i.value } } : {})
+    try { return JSON.parse(text).map(live) } catch (e) { return [] }
 }
 
 // ---- com.canonical.dbusmenu: GetLayout gives [revision, [id, properties, children]] ----

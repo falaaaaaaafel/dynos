@@ -8,6 +8,7 @@ QtObject {
         VaultWindow {
             vault: app.files
             onNewWindow: location => app.show(location, [])
+            onPreferred: prefs => { for (const other of app.windows) other.space.prefs = prefs }
             onActiveChanged: if (active) app.bring(this)
             onClosing: app.leave(this)
         }
@@ -40,6 +41,7 @@ QtObject {
     property var waits: Timer { interval: 20000; running: vault.quiet; onTriggered: app.finish() }
     Component.onCompleted: {
         if (vault.quiet) return
-        for (const location of given.length ? given : [vault.home]) { const e = vault.entry(location); if (location.startsWith("/") && e.path && !e.folder) show(location.slice(0, location.lastIndexOf("/")) || "/", [location]); else show(location, []) }
+        if (!given.length) show("", [])
+        for (const location of given) { const e = vault.entry(location); if (location.startsWith("/") && e.path && !e.folder) show(location.slice(0, location.lastIndexOf("/")) || "/", [location]); else show(location, []) }
     }
 }

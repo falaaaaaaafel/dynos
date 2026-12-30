@@ -14,7 +14,6 @@ class Vault : public QObject {
     Q_PROPERTY(Places* places READ places CONSTANT)
     Q_PROPERTY(bool canPaste READ canPaste NOTIFY clipboardChanged)
     Q_PROPERTY(QStringList cut MEMBER m_cut NOTIFY clipboardChanged) // waits to be moved, and is shown pale
-    Q_PROPERTY(bool menuBar READ menuBar CONSTANT)             // the desktop shows our menus
     Q_PROPERTY(bool quiet MEMBER quiet CONSTANT)               // started by D-Bus: no window until somebody asks for one
     Q_PROPERTY(QString home READ home CONSTANT)
 
@@ -25,7 +24,6 @@ class Vault : public QObject {
     Places* places() { return &m_places; }
     QString home() const;
     bool    canPaste() const;
-    bool    menuBar() const;
 
     Q_INVOKABLE Listing* listing() { return new Listing; }     // QML owns it, and lets go of it
     Q_INVOKABLE Details* details() { return new Details; }

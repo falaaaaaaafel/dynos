@@ -35,7 +35,7 @@ hl.animation({ leaf = "layers", enabled = false }) -- the desktop moves its pane
 
 -- Windows float, as on a Mac -------------------------------------------------------------------------------------
 hl.window_rule({ name = "dynos-floating", match = { class = ".+" }, float = true })
-hl.window_rule({ name = "dynos-drop", match = { class = "org\\.dynos\\.Quantum", title = "Quantum Drop" }, pin = true, move = { "monitor_w*0.14", 52 } })
+hl.window_rule({ name = "dynos-drop", match = { class = "org\\.dynos\\.Quantum", title = "Drop-down Quantum" }, pin = true, move = { "monitor_w*0.14", 52 } })
 
 -- Shortcuts ------------------------------------------------------------------------------------------------------
 -- ⌘ and a letter goes to the app (keys.conf); what is bound here belongs to the desktop.

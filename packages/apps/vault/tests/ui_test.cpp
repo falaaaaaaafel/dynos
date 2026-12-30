@@ -356,6 +356,42 @@ class UiTest : public QObject {
         QCOMPARE(s.windows().size(), 2);
         QTRY_COMPARE(s.ask("space.pane.list.paths()", s.windows().last()).toStringList(), QStringList{folder + "/B/this.txt"});
     }
+    void settings() {
+        s.set("p", {"One/", "Two/", "One/a.txt"});
+        const auto folder = g.path("p");
+        s.open(folder, 2);
+        s.key(Qt::Key_Comma, cmd);
+        QVERIFY(s.ask("space.asks").toBool());
+        QTest::qWait(500);                                     // it has come to rest
+        QVERIFY(s.picture("settings"));
+        s.window()->resize(268, 620);
+        QTest::qWait(400);
+        QVERIFY(s.picture("settings-narrow"));
+        s.window()->resize(960, 620);
+        QTest::qWait(400);
+        s.click("Every folder keeps its own view");
+        s.click("Documents");
+        s.click("Everywhere");
+        s.key(Qt::Key_Escape);
+        QVERIFY(!s.ask("space.asks").toBool());
+        s.ask("space.run('view:list')");                       // this folder only
+        s.ask("space.run('go:" + folder + "/One')");
+        QCOMPARE(s.ask("space.pane.view").toString(), "icons");
+        s.ask("space.run('hidden')");                          // this one everywhere
+        s.key(Qt::Key_Up, cmd);
+        QCOMPARE(s.ask("space.pane.location").toString(), folder);
+        QCOMPARE(s.ask("space.pane.view").toString(), "list");
+        QVERIFY(s.ask("space.pane.options.hidden").toBool());
+        s.ask("space.run('hidden')");
+        s.key(Qt::Key_N, cmd);
+        auto* second = s.windows().last();
+        QCOMPARE(s.ask("space.pane.location", second).toString(), QDir::homePath() + "/Documents");
+        s.ask("space.prefer({ ownViews: false, start: '', everywhere: false })", second); // and the first one hears of it
+        QCOMPARE(s.ask("space.prefs.ownViews").toBool(), false);
+        second->close();
+        QTRY_COMPARE(s.windows().size(), 1);
+        s.ask("space.run('view:icons')");
+    }
     void anySize() {
         s.open(g.path(), int(QDir(g.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).size()));
         for (const auto wide : {268, 400, 700, 2560})

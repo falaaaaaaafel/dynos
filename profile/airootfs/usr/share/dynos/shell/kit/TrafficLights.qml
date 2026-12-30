@@ -22,9 +22,9 @@ Row {
             id: light
             required property var modelData
             required property int index
-            width: 12
-            height: 12
-            radius: 6
+            width: 13                     // the same as in dynos/titlebars.cpp and themes/dynOS: 21 from one to the next
+            height: 13
+            radius: 6.5
             color: lights.lit ? modelData[0] : Qt.rgba(0.5, 0.5, 0.52, 0.35)
             border { width: 0.5; color: Qt.rgba(0, 0, 0, 0.12) }
             scale: 1 + press.value

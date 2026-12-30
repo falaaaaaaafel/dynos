@@ -38,7 +38,7 @@ function all(s) {
             [item("undo", s.undo ? "Undo " + s.undo : "Undo", "⌘Z", !s.undo), item("redo", s.redo ? "Redo " + s.redo : "Redo", "⇧⌘Z", !s.redo)],
             [item("cut", "Cut", "⌘X", none), item("copy", "Copy", "⌘C", none), item("paste", "Paste", "⌘V", !s.canPaste || !here), item("move-here", "Move Here", "⌥⌘V", !s.canPaste || !here), item("copy-path", "Copy Path", "⌥⌘C", none)],
             [item("all", "Select All", "⌘A"), item("none", "Deselect All", "⇧⌘A", none)],
-            [item("find", "Find", "⌘F")]) },
+            [item("find", "Find", "⌘F")], [item("settings", "Settings…", "⌘,")]) },
         { title: "View", items: join(
             VIEWS.map((v, i) => tick("view:" + v[0], v[1], "⌘" + (i + 1), s.view === v[0])),
             [{ label: "Sort By", items: sorts(s) }, { label: "Group By", items: choice("group", GROUPS, s.grouping) }],
@@ -89,7 +89,4 @@ function pressed(e) {
 }
 function find(menus, key) { for (const m of menus) for (const i of m.items) if (key && (i.key === key || i.also === key)) return i; return null }
 // What may happen while something is typed: nothing that touches the files.
-function harmless(id) { return /^(new-window|new-tab|close|next-tab|last-tab|find|view|sidebar|split|back|ahead|up|go|minimize|zoom|keys)/.test(id) }
-function standard(key) {                  // "⇧⌘N" as Qt writes it, for a menu bar that somebody else draws
-    return key ? (key.includes("⌘") ? "Ctrl+" : "") + (key.includes("⌥") ? "Alt+" : "") + (key.includes("⇧") ? "Shift+" : "") + key.replace(/[⌘⌥⇧]/g, "").replace("⌫", "Backspace").replace("↑", "Up").replace("↓", "Down").replace("−", "-") : ""
-}
+function harmless(id) { return /^(new-window|new-tab|close|next-tab|last-tab|find|view|sidebar|split|back|ahead|up|go|minimize|zoom|keys|settings)/.test(id) }

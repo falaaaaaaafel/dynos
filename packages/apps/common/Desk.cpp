@@ -1,4 +1,5 @@
 #include "Desk.hpp"
+#include "Menus.hpp"
 
 #include <QClipboard>
 #include <QCommandLineParser>
@@ -64,6 +65,13 @@ void Desk::copy(const QString& text) {
 
 QString Desk::pasted() const {
     return QGuiApplication::clipboard()->text();
+}
+
+void Desk::offer(QObject* window, const QJSValue& all, const QJSValue& choose) {
+    if (!m_menus)
+        m_menus = new Menus(this);
+    if (auto* w = qobject_cast<QWindow*>(window))
+        m_menus->add(w, all, choose);
 }
 
 QVariant Desk::remembered(const QString& name, const QVariant& otherwise) const {

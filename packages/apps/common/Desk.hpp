@@ -8,6 +8,8 @@
 #include <QVariant>
 #include <functional>
 
+class Menus;
+class QJSValue;
 class QQmlApplicationEngine;
 
 class Desk : public QObject {
@@ -25,6 +27,9 @@ class Desk : public QObject {
     Q_INVOKABLE void    open(const QUrl& what);                // with the app that is set for it
     Q_INVOKABLE void    copy(const QString& text);
     Q_INVOKABLE QString pasted() const;
+    // Hands the menus of a window to the desktop: all() gives them as JSON, choose(id, value) does one of them. See Menus.hpp.
+    Q_INVOKABLE void    offer(QObject* window, const QJSValue& all, const QJSValue& choose);
+    Menus*              menus() const { return m_menus; }
     Q_INVOKABLE QVariant remembered(const QString& name, const QVariant& otherwise = {}) const; // settings of this app
     Q_INVOKABLE void    remember(const QString& name, const QVariant& value);
 
@@ -34,6 +39,7 @@ class Desk : public QObject {
   private:
     void               read();
     QString            m_file;
+    Menus*             m_menus = nullptr;
     QFileSystemWatcher m_watch;
     bool               m_dark = false, m_solid = false;
     QColor             m_accent{"#0a84ff"};

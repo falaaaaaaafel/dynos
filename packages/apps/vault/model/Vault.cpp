@@ -9,8 +9,6 @@
 #include "Recent.hpp"
 
 #include <QClipboard>
-#include <QDBusConnection>
-#include <QDBusConnectionInterface>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDrag>
@@ -56,10 +54,6 @@ Vault::Vault(QObject* parent) : QObject(parent) {
 }
 
 QString Vault::home() const { return QDir::homePath(); }
-bool Vault::menuBar() const {
-    const auto bus = QDBusConnection::sessionBus();
-    return bus.isConnected() && bus.interface()->isServiceRegistered("com.canonical.AppMenu.Registrar");
-}
 
 // ---- clipboard and dragging --------------------------------------------------------------------------------------------
 QStringList Vault::paths(const QMimeData* data) const {

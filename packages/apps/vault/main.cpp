@@ -16,7 +16,7 @@ int main(int argc, char** argv) {
     argc               = int(end - argv);
     return Dynos::run(argc, argv, "Vault", [service](QQmlApplicationEngine& engine, Desk&) {
         const auto given = engine.rootContext()->contextProperty("given").toStringList();
-        const bool other = Bus::handedOver(given);
+        const bool other = Bus::handedOver(given, service);
         auto*      vault = new Vault(&engine);
         vault->quiet     = service || other;
         if (other)

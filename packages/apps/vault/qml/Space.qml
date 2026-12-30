@@ -13,7 +13,7 @@ Item {
     required property var store           // remembered(name, otherwise), remember(name, value), copy(text): see Desk
     required property Item frame          // AppFrame
     property var bar: null                // Tools
-    property string start: vault.home
+    property string start: ""             // "": what the settings say
     property var picks: []                // chosen when the window opens
     property bool front: true             // questions about running jobs come up here
     property bool wantsInfo: false
@@ -37,6 +37,11 @@ Item {
     readonly property real aside: inspector ? 250 : 0
     readonly property bool narrow: width < 420 + aside
     property var usual: Object.assign({ view: "icons", size: 64, sort: "name", backwards: false, grouping: "", foldersFirst: true, hidden: false, columns: ["modified", "size", "kind"].map(c => ({ id: c, width: Menus.COLUMNS[c] })) }, JSON.parse(store.remembered("options", "{}")))
+    // What the settings say. Vault has one mind: Main.qml gives a change to the other windows as well.
+    property var prefs: Object.assign({ start: "", everywhere: false, ownViews: false, warns: true }, JSON.parse(store.remembered("prefs", "{}")))
+    signal preferred(var prefs)
+    function prefer(some) { prefs = Object.assign({}, prefs, some); store.remember("prefs", JSON.stringify(prefs)); preferred(prefs) }
+    function first() { const at = vault.home + "/" + prefs.start; return prefs.start.includes(":") ? prefs.start : prefs.start && vault.entry(at).folder ? at : vault.home }
     property int turn: 0                  // counts what happens to the listing
     function touch() { turn++ }
     property string expects: ""           // what we have asked for and name when it is there
@@ -52,12 +57,27 @@ Item {
     readonly property var menus: Menus.all(now)
 
     function run(id) { Deeds.run(space, id) }
-    readonly property bool asks: questions.open || conversion.open || names.open || shortcuts.open
+    readonly property bool asks: questions.open || conversion.open || names.open || shortcuts.open || settings.open
     function ordered(id) {                // from outside, or with a key while something else than the files has the keys
         const at = Window.activeFocusItem, writes = at !== null && at.cursorPosition !== undefined
         if (!asks && (!writes || Menus.harmless(id))) run(id)
     }
-    function change(some) { pane.options = Object.assign({}, pane.options, some); usual = pane.options; store.remember("options", JSON.stringify(usual)) }
+    // Every folder may have a view of its own; what is hidden and what comes first is the same everywhere.
+    function views() { return JSON.parse(store.remembered("views", "{}")) }
+    function common(o) { return { hidden: o.hidden === true, foldersFirst: o.foldersFirst !== false } }
+    function viewOf(location) { return prefs.ownViews ? Object.assign({}, usual, views()[location], common(usual)) : null }
+    function change(some) {
+        const all = pane.options = Object.assign({}, pane.options, some), next = prefs.ownViews ? Object.assign({}, usual, common(all)) : all
+        if (prefs.ownViews) {
+            const known = views()
+            delete known[location]        // the newest one at the end: the oldest go when there are too many
+            known[location] = all
+            Object.keys(known).slice(0, -300).forEach(old => delete known[old])
+            store.remember("views", JSON.stringify(known))
+        }
+        usual = next
+        store.remember("options", JSON.stringify(usual))
+    }
     function newTab(location) { tabs.append({ start: location }); tab = tabs.count - 1 }
     function closeTab(i) { if (tabs.count < 2) return closed(); const here = tab; tabs.remove(i); tab = Math.max(0, Math.min(tabs.count - 1, i < here ? here - 1 : here)) }
     function create(verb, what, name) { expects = verb; jobs.start(verb, what, pane.list.folder, [name]) }
@@ -89,21 +109,22 @@ Item {
     }
 
     // ---- searching -----------------------------------------------------------------------------------------------------------
-    property string searchedFrom: ""
+    property string searchedFrom: ""      // where is searched
+    property string began: ""            // where one is again when it is over
     property bool typing: false
     readonly property var query: location.startsWith("search:") ? vault.query(location) : { root: searchedFrom }
-    function find() { if (!location.startsWith("search:")) searchedFrom = pane.list.folder || vault.home; if (bar) bar.find() }
+    function find() { if (!location.startsWith("search:")) { began = pane.list.folder || vault.home; searchedFrom = prefs.everywhere ? vault.home : began } if (bar) bar.find() }
     function search(some) {
         const within = location.startsWith("search:"), q = Object.assign({ root: searchedFrom || vault.home }, query, some)
         typing = true
         if (q.text.trim() || q.group || q.tag || q.after || q.least >= 0 || q.most >= 0) pane.go(vault.search(q), within)
-        else if (within) pane.go(searchedFrom || vault.home, true)
+        else if (within) pane.go(began || vault.home, true)
         typing = false
     }
-    function endSearch() { if (bar) bar.leave(); if (location.startsWith("search:")) pane.go(searchedFrom || vault.home, true); if (pane) pane.forceActiveFocus() }
+    function endSearch() { if (bar) bar.leave(); if (location.startsWith("search:")) pane.go(began || vault.home, true); if (pane) pane.forceActiveFocus() }
     onLocationChanged: {
         if (typing || !bar) return
-        if (location.startsWith("search:")) { searchedFrom = query.root; bar.show(query.text) } else bar.leave()
+        if (location.startsWith("search:")) { began = searchedFrom = query.root; bar.show(query.text) } else bar.leave()
     }
 
     // ---- what is asked and told ----------------------------------------------------------------------------------------------
@@ -172,6 +193,7 @@ Item {
     }
     function showJobs(x, y) { const p = over.mapFromItem(null, x, y); activity.end = p.x; activity.y = p.y; activity.open = true }
     function showKeys() { shortcuts.open = true }
+    function showSettings() { settings.open = true }
 
     Keys.onPressed: e => {
         const key = Menus.pressed(e), item = Menus.find(menus, key)
@@ -184,7 +206,7 @@ Item {
 
     // ---- the window ----------------------------------------------------------------------------------------------------------------
     ListModel { id: tabs }
-    Component.onCompleted: { tabs.append({ start: start }); if (picks.length) pane.list.pickPaths(picks) }
+    Component.onCompleted: { tabs.append({ start: start || first() }); if (picks.length) pane.list.pickPaths(picks) }
     Item {
         id: area
         anchors { left: parent.left; right: parent.right; top: parent.top; bottom: foot.top; rightMargin: space.narrow ? 0 : space.aside }
@@ -219,7 +241,7 @@ Item {
         parent: space.frame
         anchors.fill: parent
         z: 10
-        readonly property bool glass: menu.there || quick.there || questions.there || conversion.there || names.there || shortcuts.there || activity.visible
+        readonly property bool glass: menu.there || quick.there || questions.there || conversion.there || names.there || shortcuts.there || settings.there || activity.visible
         Binding { target: space.frame; property: "sheets"; value: over.glass }
         readonly property var sheetLook: space.frame.sheetLook
 
@@ -244,6 +266,7 @@ Item {
         ConvertSheet { id: conversion; look: over.sheetLook; vault: space.vault; onStarted: (files, how) => space.jobs.start("convert", files, "", [], how); onOpenChanged: if (!open && space.pane) space.pane.forceActiveFocus() }
         RenameSheet { id: names; look: over.sheetLook; vault: space.vault; onStarted: (files, to) => space.jobs.start("rename", files, "", to); onOpenChanged: if (!open && space.pane) space.pane.forceActiveFocus() }
         KeySheet { id: shortcuts; look: over.sheetLook; menus: space.menus; onOpenChanged: if (!open && space.pane) space.pane.forceActiveFocus() }
+        SettingsSheet { id: settings; look: over.sheetLook; space: space; onOpenChanged: if (!open && space.pane) space.pane.forceActiveFocus() }
         Ask { id: questions; look: over.sheetLook }
         Hand { id: hand; look: space.look; vault: space.vault; targetAt: space.targetAt; onDropped: (target, paths, verb) => space.dropped(target, paths, verb); onSprung: path => space.pane.go(path) }
     }

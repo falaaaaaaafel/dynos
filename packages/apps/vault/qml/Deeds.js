@@ -3,7 +3,7 @@
 
 // What each entry of the menus does. `w` is the window (Space.qml).
 const ACTS = {
-    "new-window": w => w.newWindow(w.location),
+    "new-window": w => w.newWindow(""),
     "new-tab": w => w.newTab(w.pane.list.folder || w.vault.home),
     "new-folder": w => w.create("folder", [], "New Folder"),
     "new-folder-with": w => w.create("folder", w.pane.list.paths(), "New Folder with Items"),
@@ -27,7 +27,7 @@ const ACTS = {
     "restore": w => w.jobs.start("restore", w.pane.list.paths()),
     "trash": w => w.trash(),
     "delete": w => { const all = w.pane.list.paths(); w.sure(all.length === 1 ? "Delete “" + w.pane.list.chosen(1)[0].name + "” for good?" : "Delete " + all.length + " items for good?", "This cannot be undone.", "Delete", () => w.jobs.start("delete", all)) },
-    "empty": w => w.sure("Empty the Trash?", "Everything in it is deleted for good. This cannot be undone.", "Empty Trash", () => w.jobs.start("empty", [])),
+    "empty": w => w.prefs.warns === false ? w.jobs.start("empty", []) : w.sure("Empty the Trash?", "Everything in it is deleted for good. This cannot be undone.", "Empty Trash", () => w.jobs.start("empty", [])),
     "save-search": w => w.ask({ title: "Save Search", fields: [{ id: "name", label: "Name", value: w.query.text || "Smart Folder" }], buttons: [{ id: "", label: "Cancel" }, { id: "ok", label: "Save", accent: true }] }, (b, v) => { if (b && v.name.trim()) w.vault.places.save(v.name.trim(), w.location) }),
     "close-tab": w => w.closeTab(w.tab),
     "close-window": w => w.closed(),
@@ -69,6 +69,7 @@ const ACTS = {
     "next-tab": w => w.tab = (w.tab + 1) % w.tabs.count,
     "last-tab": w => w.tab = (w.tab + w.tabs.count - 1) % w.tabs.count,
     "keys": w => w.showKeys(),
+    "settings": w => w.showSettings(),
     "column": (w, id) => { const have = w.pane.options.columns || []; w.change({ columns: have.some(c => c.id === id) ? have.filter(c => c.id !== id) : have.concat([{ id: id, width: Menus.COLUMNS[id] }]) }) }
 }
 function run(w, id) {

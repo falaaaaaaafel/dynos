@@ -105,19 +105,9 @@ QStringList Host::fonts() const {
 
 QString Host::font() const { return Glyphs::family({}); }
 
-// Qt asks the same before it hands menus over.
 bool Host::menus() const {
-    const QString platform = QGuiApplication::platformName();
-    if (platform == "cocoa")
-        return true;
-    if (!platform.startsWith("wayland") && platform != "xcb")
-        return false;
-#ifdef Q_OS_MACOS
-    return false;
-#else
     const auto* bus = QDBusConnection::sessionBus().interface();
     return bus && bus->isServiceRegistered("com.canonical.AppMenu.Registrar");
-#endif
 }
 
 QString Host::keys(const QString& signs) const {

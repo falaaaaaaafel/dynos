@@ -176,11 +176,6 @@ Item {
             onActivated: room.run(now.id, now.value)
         }
     }
-    Loader {                              // the menus of the window, where the desktop shows them
-        active: room.menusAway
-        source: "MenuBridge.qml"
-        onLoaded: { item.window = Qt.binding(() => room.window); item.all = Qt.binding(() => room.menus); item.chosen.connect((id, value) => room.run(id, value)) }
-    }
 
     // ---- what is seen --------------------------------------------------------------------------------------------
     Item {

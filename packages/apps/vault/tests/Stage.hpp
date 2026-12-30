@@ -63,6 +63,7 @@ class Stage {
     }
     void stop() { m_engine.reset(); m_vault.reset(); m_desk.reset(); }
     Vault&               vault() { return *m_vault; }
+    Desk&                desk() { return *m_desk; }
     QList<QQuickWindow*> windows() const {
         QList<QQuickWindow*> all;
         for (const auto& w : m_engine->rootObjects().first()->property("windows").toList())

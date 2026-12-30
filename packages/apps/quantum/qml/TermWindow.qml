@@ -9,7 +9,7 @@ Window {
     property alias room: room
     property bool sure: false             // it may close although something runs in it
 
-    title: drop ? "Quantum Drop" : room.title // the desktop knows the drop window by this name
+    title: drop ? "Drop-down Quantum" : room.title // the desktop knows it by this; Qt adds " — Quantum" to a title that does not end so
     width: drop ? Math.round(Screen.width * 0.72) : 860
     height: drop ? Math.round(Screen.height * 0.46) : 560
     minimumWidth: 340
@@ -21,6 +21,7 @@ Window {
     Connections { target: desk; function onChanged() { window.learn() } }
     Component.onCompleted: {
         learn()
+        desk.offer(window, () => { room.servers = host.servers(); return JSON.stringify(room.menus) }, (id, value) => room.run(id, value))
         const s = desk.remembered("window", null)
         if (!drop && s && s.width >= minimumWidth && s.height >= minimumHeight) { width = s.width; height = s.height }
     }

@@ -32,6 +32,7 @@ Item {
         onNamed: (path, name) => page.space.rename(path, name)
         onChangedOptions: change => page.space.change(change)
         Connections { target: one.list; function onChanged() { page.space.touch() } function onPicksChanged() { page.space.touch() } }
+        onLocationChanged: { const own = page.space.viewOf(location); if (own) options = own }
         Component.onCompleted: go(page.start)
     }
     Pane { id: first; focus: true; height: parent.height; width: page.split ? page.half : parent.width; active: page.pane === first; onLooked: page.second = false }

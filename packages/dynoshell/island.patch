@@ -77,6 +77,34 @@ index b4638c6..200deb6 100644
      { k: "customAccentColor", t: "string", d: "#4F8CFF", pattern: "^#[0-9A-Fa-f]{6}$" },
      { k: "surfaceTint", t: "string", d: "none", oneOf: ["none", "subtle", "strong"] },
      { k: "contrastLevel", t: "string", d: "standard", oneOf: ["standard", "high"] },
+diff --git a/components/data/HyprlandSetup.js b/components/data/HyprlandSetup.js
+index 8ed31d0..6a86470 100644
+--- a/components/data/HyprlandSetup.js
++++ b/components/data/HyprlandSetup.js
+@@ -403,7 +403,7 @@ function takeOver(readText, now, before) {
+ 
+ // Besides the suggested shortcuts. The config from before is off, so these keys
+ // are free; where one is not (an action of DynoShell has it), the next is tried.
+-var STARTING = { terminal: ["SUPER+Return", "SUPER+T"], lock: ["SUPER+L"], screenshot: ["Print"] }
++var STARTING = { screenshot: ["Print"] } // no Command here: see ALL in Keybindings.js
+ 
+ // Every action without a shortcut gets its suggested one. What the person set
+ // stays. -> { text, added: { action id: shortcut } }
+diff --git a/components/data/Keybindings.js b/components/data/Keybindings.js
+index 4590071..410602c 100644
+--- a/components/data/Keybindings.js
++++ b/components/data/Keybindings.js
+@@ -52,6 +52,10 @@ var SHELL = ACTIONS.concat(SystemShortcuts.ACTIONS)
+ // that were chosen come on top: see `actionsOf`.
+ var ALL = SHELL.concat(WindowShortcuts.ACTIONS)
+ 
++// In dynOS, Command and Option with a key belong to the app in front or to the desktop (hyprland.lua of dynOS).
++// So nothing is suggested here that would take Copy, Find or New Window away from an app.
++ALL.forEach(function (a) { if (/SUPER|CTRL|ALT/.test(a.suggested || "")) a.suggested = "" })
++
+ // The apps with a shortcut are only in the bindings.
+ function actionsOf(bindings) {
+     return ALL.concat(Object.keys(bindings || {}).filter(SystemShortcuts.isApp).sort().map(SystemShortcuts.appAction).filter(function (a) { return a !== null }))
 diff --git a/components/data/MenuColumns.js b/components/data/MenuColumns.js
 new file mode 100644
 index 0000000..aa89052

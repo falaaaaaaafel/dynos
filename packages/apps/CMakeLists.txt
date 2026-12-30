@@ -6,7 +6,7 @@ set(CMAKE_AUTOMOC ON)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Qml Quick)
 include(GNUInstallDirs)
 enable_testing()
 
@@ -21,8 +21,8 @@ if(NOT DYNOS_SHELL)
   message(WARNING "The shell of dynOS is not here: the windows are not tested")
 endif()
 
-add_library(common STATIC common/Desk.cpp common/Desk.hpp)
-target_link_libraries(common PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+add_library(common STATIC common/Desk.cpp common/Desk.hpp common/Menus.cpp common/Menus.hpp)
+target_link_libraries(common PUBLIC Qt6::Core Qt6::DBus Qt6::Gui Qt6::Qml Qt6::Quick)
 target_compile_options(common PUBLIC -Wall -Wextra)
 
 # dynos_app(Sigma [SOURCES more.cpp ...] [LIBRARIES ...]): sigma/main.cpp, sigma/qml, sigma/org.dynos.Sigma.{desktop,svg}

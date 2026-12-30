@@ -256,7 +256,7 @@ class ModelTest : public QObject {
         manager.ShowItemProperties({url}, "");
         QCOMPARE(info[0][0].toStringList(), QStringList{a});
         instance.Open({});
-        QCOMPARE(wanted.last()[0].toString(), QDir::homePath());
+        QCOMPARE(wanted.last()[0].toString(), QString());       // the settings say where it begins
         instance.Open({b});
         QCOMPARE(wanted.last()[1].toStringList(), QStringList{b});
         QCOMPARE(Bus::absolute({"trash:", "x", "file:///a%20b"}), (QStringList{"trash:", QDir::current().absoluteFilePath("x"), "/a b"}));

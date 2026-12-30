@@ -7,6 +7,7 @@ AppWindow {
     required property var vault
     property alias space: space
     signal newWindow(string location)
+    signal preferred(var prefs)
     width: 960
     height: 620
     minimumWidth: 268
@@ -29,10 +30,11 @@ AppWindow {
         bar: tools
         sidebarItem: places
         onNewWindow: location => window.newWindow(location)
+        onPreferred: prefs => window.preferred(prefs)
         onClosed: window.close()
         onMinimized: window.frame.minimize()
         onZoomed: window.frame.zoom(false)
         onSidebarChanged: desk.remember("sidebar", String(sidebar))
     }
-    Loader { active: window.vault.menuBar; source: "DesktopMenu.qml"; onLoaded: { item.space = space; item.window = window } }
+    Component.onCompleted: desk.offer(window, () => JSON.stringify(space.menus), id => space.ordered(id))
 }

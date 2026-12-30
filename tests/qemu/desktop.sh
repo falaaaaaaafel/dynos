@@ -1,6 +1,6 @@
 . /run/test/common.sh
 U=liveuser; H=/home/$U; X=/run/user/$(id -u $U)
-as() { runuser -u $U -- env LANG=en_US.UTF-8 HOME=$H USER=$U XDG_RUNTIME_DIR="$X" DBUS_SESSION_BUS_ADDRESS="unix:path=$X/bus" XDG_CURRENT_DESKTOP=Hyprland \
+as() { runuser -u $U -- env LANG=en_US.UTF-8 HOME=$H USER=$U XDG_RUNTIME_DIR="$X" DBUS_SESSION_BUS_ADDRESS="unix:path=$X/bus" XDG_CURRENT_DESKTOP=Hyprland DISPLAY=":$(ls /tmp/.X11-unix 2>/dev/null | sed -n "s/^X//p" | head -1)" \
     WAYLAND_DISPLAY="$(find "$X" -maxdepth 1 -name 'wayland-[0-9]' -printf '%f\n' | sort | tail -1)" HYPRLAND_INSTANCE_SIGNATURE="$(ls -t "$X/hypr" | head -1)" "$@"; }
 desk() { as qs -p /usr/share/dynos/shell ipc call desktop "$@"; }
 key() { printf 'sendkey %s\n' "$@" > /run/test/keys/k.tmp; mv /run/test/keys/k.tmp /run/test/keys/k.key; for _ in {1..60}; do [[ -e /run/test/keys/k.key ]] || break; sleep 0.1; done; sleep "${PAUSE:-2}"; }
@@ -23,7 +23,7 @@ corners() {
     local x y w h i=0 at; read -r x y w h <<< "$(body)"; note "$1: $x $y $w $h, $(active '[.tags, .xwayland] | tostring')"
     for at in "$x,$y" "$((x+w-160)),$y" "$x,$((y+h-120))" "$((x+w-160)),$((y+h-120))"; do i=$((i+1)); as grim -g "$at 160x120" "/tmp/corner-$1-$i.png" && cp "/tmp/corner-$1-$i.png" "$r/"; done
     say "$1 has the three lights ($(lights "$1"))" grep -q ok /tmp/lights.txt
-    say "$1 has room beside its corners" test "$(active '[.tags[] | select(startswith("dynos-room-"))] | length')" = 1
+    [[ $(active .class) == org.dynos.* ]] || say "$1 has room beside its corners" test "$(active '[.tags[] | select(startswith("dynos-room-"))] | length')" = 1
 }
 # Close, minimize and zoom, in red, yellow and green, in this order and in one line at the upper left of the active window
 lights() {
@@ -53,6 +53,9 @@ say "the desktop runs" as systemctl --user is-active dynos-desktop.service
 # Read again first: every `hyprctl eval` empties the list, and the desktop has used it by now.
 as hyprctl --batch "reload ; configerrors" > "$r/config-errors.txt"; say "the compositor's settings have no mistakes" bash -c "! grep -vx ok $r/config-errors.txt | grep -q '[^[:space:]]'"; sleep 2
 as hyprctl dynos state > "$r/compositor.txt" 2>&1; as hyprctl layers > "$r/layers.txt"
+# ⌘ and a letter is for the app in front: only these belong to the desktop
+as hyprctl -j binds > "$r/binds.json"; taken=$(jq -r '[.[] | select(.modmask == 64) | .key | ascii_downcase] | unique - ["tab", "grave", "q", "h", "m", "space", "mouse:272", "mouse:273"] | join(" ")' "$r/binds.json")
+say "Command and a letter reach the app (taken: ${taken:-none})" test -z "$taken"
 say "island and Dock are there" bash -c "grep -q 'namespace: quickshell' $r/layers.txt && grep -q dynos-dock $r/layers.txt"
 desk state > "$r/state-1.json"; photo $U 01-desktop
 
@@ -99,11 +102,11 @@ menus() { desk state | jq -c '[.menus, .open, .items]'; }
 as sh -c 'firefox about:blank & sleep 0.1' >/dev/null 2>&1; for _ in {1..40}; do [[ $(active .class) == firefox ]] && break; sleep 1; done; sleep 10
 note "compositor: $(as hyprctl dynos menus)"; note "Firefox: $(menus)"
 say "Firefox hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Bookmarks* ]]"
-key alt; sleep 1; photo $U 16-option-firefox; note "Option: $(menus)"; say "Option opens them" bash -c "[[ '$(desk state | jq -r .open)' == bar* ]]"; key alt
+key alt; sleep 1.5; photo $U 16-option-firefox; note "Option: $(menus)"; say "Option opens them" bash -c "[[ '$(desk state | jq -r .open)' == bar* ]]"; say "with something in them" bash -c "(( $(desk state | jq '.items|length') > 5 ))"; key alt
 say "and closes them" bash -c "[[ '$(desk state | jq -r .open)' != bar* ]]"
 as sh -c 'libreoffice --writer --norestore & sleep 0.1' >/dev/null 2>&1; for _ in {1..60}; do [[ $(active .class) == libreoffice-writer ]] && break; sleep 1; done; sleep 12
 note "LibreOffice: $(menus)"; say "LibreOffice hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Styles* ]]"
-key alt; sleep 1.5; photo $U 17-option-libreoffice; note "Option: $(menus)"; key alt
+key alt; sleep 1.5; photo $U 17-option-libreoffice; note "Option: $(menus)"; say "and what is in them" bash -c "(( $(desk state | jq '.items|length') > 5 ))"; key alt
 # What an app draws has to lie whole inside the round corners, whatever it was made with (dynos/Room.cpp)
 corners libreoffice
 read -r x y w h <<< "$(body)"; for i in 0 6; do as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((x+668+i)), y = $((y+80)) }))" >/dev/null; sleep 1.5; done; photo $U 17a-libreoffice-keys
@@ -111,19 +114,22 @@ key meta_l-q; sleep 2; key ret; sleep 2
 echo 'a line of text' > /tmp/note.txt; chmod 666 /tmp/note.txt
 # Vault: the app for folders, its menus, and what it does with a file
 as mkdir -p "$H/Documents"; as sh -c "echo an apple > '$H/Documents/apple.txt'"; opens vault 'org.dynos.Vault' xdg-open "$H"; photo $U 17h-vault; note "Vault: $(menus)"
-say "Vault hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Go* ]]"
+say "Vault hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *,Go,* ]]"
+key alt; sleep 1.5; photo $U 17k-option-vault; say "and what is in them" bash -c "[[ '$(desk state | jq -r '.items|tostring')' == *'New Folder with Selection'* ]]"; key alt
 pkill -u $U nautilus; sleep 1; as gdbus call --session --dest org.freedesktop.FileManager1 --object-path /org/freedesktop/FileManager1 --method org.freedesktop.FileManager1.ShowItems "['file://$H/Documents/apple.txt']" '' 2>&1 | tail -2; sleep 4; photo $U 17i-vault-shows
 key meta_l-backspace; sleep 2; say "Command Backspace puts a file into the Trash" test -e "$H/.local/share/Trash/files/apple.txt" -a ! -e "$H/Documents/apple.txt"
 key meta_l-z; sleep 2; say "and Command Z brings it back" test -e "$H/Documents/apple.txt"; photo $U 17j-vault-back; key meta_l-q; sleep 1
 opens files 'Nautilus' nautilus --new-window /usr
 opens editor 'TextEditor' gnome-text-editor --standalone /tmp/note.txt
-opens editor-x11 'text-editor|TextEditor' env GDK_BACKEND=x11 gnome-text-editor --standalone /tmp/note.txt
+key meta_l-a; key meta_l-c; key right; key meta_l-v; key meta_l-s; sleep 1; note "after Copy, Paste and Save: $(tr '\n' '|' < /tmp/note.txt)"
+say "Command A, C, V and S do what they do on a Mac" test "$(grep -o 'a line of text' /tmp/note.txt | wc -l)" = 2
+opens editor-x11 'text-editor|TextEditor' env GDK_BACKEND=x11 gnome-text-editor --standalone /tmp/note.txt; say "that one runs in Xwayland" test "$(active .xwayland)" = true
 opens terminal 'kitty' kitty
 opens quantum 'org.dynos.Quantum' xdg-terminal-exec
 PAUSE=0.2; key l s spc slash ret; key f a l s e ret; key meta_l-d; sleep 2; key l s ret; PAUSE=2; sleep 1; photo $U 17f-quantum; note "Quantum: $(menus)"
-say "Quantum hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Shell* ]]"
-key ctrl-meta_l-t; sleep 4; photo $U 17g-quantum-drop; say "the drop window comes" bash -c "[[ '$(active .title)' == 'Quantum Drop' ]]"; note "drop window: $(active '[.at,.size,.pinned]|tostring')"
-key ctrl-meta_l-t; sleep 2; say "and goes" bash -c "[[ '$(active .title)' != 'Quantum Drop' ]]"
+key alt; sleep 1.5; photo $U 17l-option-quantum; say "Quantum hands over its menus" bash -c "[[ '$(desk state | jq -r '.items|tostring')' == *'New Tab With'*'Split Right'* ]]"; key alt
+key ctrl-meta_l-t; sleep 4; photo $U 17g-quantum-drop; say "the drop window comes" bash -c "[[ '$(active .title)' == 'Drop-down Quantum' ]]"; note "drop window: $(active '[.at,.size,.pinned]|tostring')"
+key ctrl-meta_l-t; sleep 2; say "and goes" bash -c "[[ '$(active .title)' != 'Drop-down Quantum' ]]"
 SETTLE=12 opens chromium 'hromium' chromium --password-store=basic --user-data-dir=/tmp/chromium-test about:blank
 key alt-f; sleep 1; photo $U 17d-chromium-keys; key esc
 # Apps of all kinds: with a bar from us, with one of their own, and with none
