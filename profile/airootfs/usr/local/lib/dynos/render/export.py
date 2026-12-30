@@ -32,7 +32,8 @@ class Wish:
     begin: float = 0
     end: float = 0                                              # 0: to the end
     by: str = "auto"                                            # auto, gpu, cpu
-    bits: int = 0                                               # so many in a second instead of a quality
+    bits: int = 0                                               # so many in a second instead of a quality …
+    most: int = 0                                               # … because the file may have only so many bytes
     depth: int = 0                                              # 8 or 10; 0: as it is
     silent: bool = False
     metadata: bool = True
@@ -455,7 +456,7 @@ class Export:
             if way.hard and any(f["way"].by == way.by for f in found):
                 continue                                        # the same encoder, only fed in a slower way
             if way.hard and not self.works(way):
-                self.log["tried"].append({"way": way.says(), "why": "It does not run here."})
+                self.log["tried"].append({"way": way.says(), "why": "It does not run here: " + self.memory.failed[f"{way.codec}-{way.by}-{self.shape.depth}"]})
                 continue
             if self.wish.bits:
                 found.append({"way": way, "value": 0})
@@ -492,6 +493,11 @@ class Export:
                 except Trouble as why:
                     self.log["tried"].append({"way": way.says(), "value": value, "why": str(why)})
                     break
+                size = os.path.getsize(os.path.join(self.folder, name))
+                if self.wish.bits and size > self.wish.most > 0:
+                    self.log["tried"].append({"way": way.says(), "why": f"It has {size} bytes."})
+                    self.wish.bits = int(self.wish.bits * self.wish.most / size * 0.97)
+                    continue
                 if short <= 0 or self.wish.bits:
                     self.log.update({"way": way.says(), "value": value or None, "seconds": round(spent, 2), "frames": wrote})
                     return

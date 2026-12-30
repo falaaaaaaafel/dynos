@@ -96,7 +96,7 @@ def export(asked, words):
         raise Trouble("There is a file with this name. --replace puts the export in its place.")
     if asked.end and asked.end <= asked.begin:
         raise Trouble("--to is before --from.")
-    wish = Wish(asked.quality, asked.codec, asked.height, asked.fps, asked.begin, asked.end, asked.by, 0, asked.bits, asked.silent, not asked.no_metadata, not asked.encode)
+    wish = Wish(asked.quality, asked.codec, asked.height, asked.fps, asked.begin, asked.end, asked.by, 0, int(asked.size * 1e6), asked.bits, asked.silent, not asked.no_metadata, not asked.encode)
     folder = tempfile.mkdtemp(prefix=".dynos-render-", dir=os.path.dirname(out))
     on_stop(folder)
     try:

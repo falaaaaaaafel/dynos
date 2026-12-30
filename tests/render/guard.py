@@ -212,7 +212,7 @@ def copied():
         ok("another container", off and max(off) <= 0.010, f"sound {max(off) * 1000:.1f} ms off")
     log, spent = render("--from", 2, "--to", 5, film, at("cut.mp4"))
     same = [line.split(",")[-1] for line in hashes(at("cut.mp4")) if not line.startswith("#")]
-    ok("cut at key frames", "copied" in log["way"] and same == pure[60:150], f"{len(same)} pictures, the same as in the film, in {spent:.1f} s; {log['way']}")
+    ok("cut at key frames", "copied" in log["way"] and same == pure[60:150], f"{len(same)} pictures, the same as in the film, in {spent:.1f} s; {log['way']} {log['tried']}")
     off = [abs(a) for a in sync(at("cut.mp4"))]
     ok("cut at key frames", len(off) == 3 and max(off) <= 0.012 + abs(sync(film)[0]), f"sound {max(off or [9]) * 1000:.1f} ms off at {len(off)} places")
     log, _ = render("--from", 2.5, "--to", 5.3, film, at("cut2.mp4"))
@@ -259,7 +259,7 @@ def odd():
     log, _ = render("--encode", full, at("full-high.mp4"))
     judge("full range", at("full-high.mp4"), full, log, HIGH, tags=("pc", "bt709", "bt709", "bt709"), sound=False)
     old = at("old.mp4")
-    films.ffmpeg("-f", "lavfi", "-i", "mandelbrot=s=720x576:r=25,scale=out_color_matrix=bt601,format=yuv420p,setparams=range=tv:color_primaries=bt470bg:color_trc=gamma28:colorspace=bt470bg", "-t", 5, "-c:v", "libx264", "-crf", 12, old)
+    films.ffmpeg("-f", "lavfi", "-i", "mandelbrot=s=720x576:r=25,scale=out_color_matrix=bt601,format=yuv420p,setparams=range=tv:color_primaries=bt470bg:color_trc=bt470bg:colorspace=bt470bg", "-t", 5, "-c:v", "libx264", "-crf", 12, old)
     log, _ = render("--encode", old, at("old-high.mp4"))
     said = video(at("old-high.mp4")).get("color_space")
     ok("old television", said == "bt470bg" and log["proof"]["vmaf"] >= 93, f"its matrix is {said}; VMAF {log['proof']['vmaf']}")
@@ -317,7 +317,7 @@ def stand_in():
 @case
 def stopped():
     film = films.make("grain", at("large.mp4"), size="3840x2160", seconds=5, rate=30)
-    run = subprocess.Popen([sys.executable, PROGRAM, "--quality", "best", "--progress", film, at("stopped.mp4")], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    run = subprocess.Popen([sys.executable, PROGRAM, "--encode", "--quality", "best", "--progress", film, at("stopped.mp4")], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     seen = []
     for line in run.stdout:
         seen.append(line)

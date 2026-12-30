@@ -20,7 +20,8 @@ class Graph(Export):
         self.at = os.getcwd()                                   # names in the arguments mean files from here
         self.take_apart(arguments)
         first = os.path.join(folder, "first.nut")
-        ffmpeg([*self.inputs, *self.graph(""), "-map", "[dynos]", "-an", "-t", 2, "-c:v", "ffv1", "-fps_mode", "passthrough", first], self.at)
+        rest = "".join(f";{label}anullsink" for word, label in zip(self.rest, self.rest[1:]) if word == "-map" and label.startswith("["))
+        ffmpeg([*self.inputs, "-filter_complex", self.graph("")[1] + rest, "-map", "[dynos]", "-an", "-t", 2, "-c:v", "ffv1", "-fps_mode", "passthrough", first], self.at)
         self.seen = Film(first)                                 # the size, the pace and the colours that come out
         if not self.seen.video:
             raise Trouble("These arguments make no picture.")

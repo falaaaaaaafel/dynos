@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg bc gcc "linux-modules-extra-$(uname -r)" > /dev/null 2>&1; bash tests/render/memory.sh "$HOME/memory" 2>&1 | tee memory.txt
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg bc gcc > /dev/null 2>&1; sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" > /dev/null 2>&1 || true; bash tests/render/memory.sh "$HOME/memory" 2>&1 | tee memory.txt
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: memory, path: memory.txt }
