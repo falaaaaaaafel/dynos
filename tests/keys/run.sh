@@ -9,7 +9,7 @@ out=$1; only=${2:-}; here=$(cd -- "$(dirname -- "$0")" && pwd); root=$(cd -- "$h
 export LANG=en_US.UTF-8
 echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
 only=${only:-thunderbird firefox chromium writer editor files mousepad featherpad kate code obsidian kitty}
-apps=(); for app in $only; do case $app in writer) app=libreoffice-fresh;; editor) app=gnome-text-editor;; files) app=nautilus;; *.*) continue;; esac; apps+=("$app"); done
+apps=(); for app in $only; do case $app in writer) app=libreoffice-fresh;; editor) app=gnome-text-editor;; files) app=nautilus;; *.*|times) continue;; esac; apps+=("$app"); done
 # The fonts of dynOS (profile/packages-common.txt, and what the packages in it bring)
 pacman -Syu --noconfirm --needed sway grim wtype dbus python python-pillow python-fonttools python-brotli tesseract tesseract-data-eng xorg-xwayland openssl gcc pkgconf qt6-base flatpak which \
     noto-fonts noto-fonts-emoji ttf-liberation inter-font ttf-jetbrains-mono adwaita-fonts cantarell-fonts adwaita-icon-theme gsettings-desktop-schemas \

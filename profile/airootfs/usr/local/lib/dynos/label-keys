@@ -5,7 +5,6 @@ wrong key. The fonts draw every other name (sign-keys); here is what only the fi
 made with Electron get keys.js for their pages, which may have fonts of their own.
 Runs after every update of such an app; a second time changes nothing. A person who is not root changes their own apps.
 usage: label-keys [ROOT]"""
-import gzip
 import hashlib
 import json
 import os
@@ -63,7 +62,10 @@ def packed(resources, encoding, aliases):
 
 
 def named(text):
-    plain = text.decode()
+    try:
+        plain = text.decode()
+    except UnicodeDecodeError:  # a packed page among the texts of Chromium
+        return text
     return text if plain in KEYS.values() else (KEYS.get(plain) or mac(plain)).encode()
 
 
@@ -84,7 +86,6 @@ def write(file, parts, like=None):
 
 def chromium(file):
     old = file.read_bytes()
-    old = gzip.decompress(old) if old[:2] == b"\x1f\x8b" else old  # the browser takes both, and this one faster
     resources, encoding, aliases = texts(old)
     if encoding & 255 != 1:  # not UTF-8
         return
@@ -291,7 +292,7 @@ def main():
         for file in files:
             try:
                 work(file)
-            except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, EOFError, struct.error, zlib.error) as error:  # the app keeps its own names
+            except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, struct.error, zlib.error) as error:  # the app keeps its own names
                 print(f"{file}: {error}", file=sys.stderr)
 
 
