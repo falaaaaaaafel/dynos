@@ -50,7 +50,7 @@ page=http://localhost:8900/page.html
 
 if wanted thunderbird; then begin thunderbird 14 thunderbird --profile ~/mail; shot thunderbird; key alt f; shot thunderbird-menu; finish; fi
 if wanted firefox; then begin firefox 9 firefox --new-instance --profile ~/fox "$page"; shot firefox-page; key alt f; shot firefox-menu; heard_page firefox; finish; fi
-if wanted chromium; then rm -rf ~/.config/chromium; begin chromium 9 chromium --ozone-platform=wayland "$page"; again; shot chromium-page; key alt f; sleep 1; shot chromium-menu; heard_page chromium; finish; cp ~/.config/chromium/Default/Preferences "$out/chromium-prefs.json"; cat /usr/lib/chromium/*_preferences > "$out/chromium-initial.json"; ls -la /usr/lib/chromium /usr/lib/chromium/extensions > "$out/chromium-ls.txt"; fi
+if wanted chromium; then rm -rf ~/.config/chromium; begin chromium 9 chromium --ozone-platform=wayland "$page"; again; shot chromium-page; key alt f; sleep 1; shot chromium-menu; heard_page chromium; finish; install -m 644 ~/.config/chromium/Default/Preferences "$out/chromium-prefs.json"; cat /usr/lib/chromium/*_preferences > "$out/chromium-initial.json"; ls -la /usr/lib/chromium /usr/lib/chromium/extensions > "$out/chromium-ls.txt"; fi
 if wanted writer; then
     begin writer 14 soffice --norestore --nologo --writer ~/work/note.txt; heard writer; key ctrl z; key alt f; shot writer-menu; key Escape; key Escape
     pointer 130 60; pointer 134 62; sleep 2.5; shot writer-tooltip; finish
@@ -93,8 +93,7 @@ for app in ${flatpaks:-}; do
     finish; flatpak kill "$app" 2>/dev/null
 done
 for app in ${snaps:-}; do
-    name=snap-$app; export DISABLE_WAYLAND=0
-    begin "$name-once" 8 snap run "$app"; finish      # the first start makes the snap's own folders and does not always find the desktop
+    name=snap-$app
     case $app in
         firefox) own=~/snap/firefox/common/fox; mkdir -p "$own"; cp ~/fox/user.js "$own/"; begin "$name" 20 snap run firefox --new-instance --profile "$own" "$page"; shot "$name-page"; key alt f; shot "$name-menu"; heard_page "$name";;
         chromium) begin "$name" 20 snap run chromium --no-first-run --ozone-platform=wayland "$page"; again; shot "$name-page"; key alt f; sleep 1; shot "$name-menu"; heard_page "$name";;
