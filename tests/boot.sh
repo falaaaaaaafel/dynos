@@ -9,7 +9,8 @@ say() { if eval "$2"; then echo "OK     $1"; else echo "FAILED $1"; failed=$((fa
 # How much of the logo is lit: bright pixels, against those of the whole logo.
 lit() { magick "$1" -colorspace gray -threshold 80% -format '%[fx:w*h*mean]' info: | cut -d. -f1; }
 shot() { import -window root "$out/$1.png"; }
-start() { plymouthd --mode="$1" --debug --debug-file="$out/$1.log" --tty=/dev/null --kernel-command-line="quiet splash" --pid-file=/run/ply.pid; sleep 1; plymouth show-splash; }
+# Its window needs a terminal that belongs to it.
+start() { script -qfc "plymouthd --no-daemon --mode=$1 --debug --debug-file=$out/$1.log --kernel-command-line='quiet splash'" /dev/null >/dev/null 2>&1 & sleep 2; plymouth show-splash; }
 start boot; sleep 0.5; shot boot-0
 for part in 1 2 3; do for i in {1..20}; do plymouth update --status="step-$part-$i"; sleep 0.1; done; shot "boot-$part"; done
 plymouth quit --retain-splash & sleep 0.4; shot boot-end; wait $!; pkill plymouthd; sleep 1
