@@ -26,11 +26,11 @@ note() { echo "INFO   $*"; }
 say() { if "${@:2}"; then echo "OK     $1"; else echo "FAILED $1"; failed=$((failed+1)); fi; }
 
 wait_for "pgrep -u $U Hyprland" 180; systemctl stop sddm; sleep 2; pkill -u $U; sleep 1
-cp -r /run/test/new/. /; chmod 755 /usr/local/bin/* /usr/local/lib/dynos/*; /usr/local/lib/dynos/name-apps
+cp -r /run/test/new/. /; chmod 755 /usr/local/bin/* /usr/local/lib/dynos/*; /usr/local/lib/dynos/name-apps; /usr/local/lib/dynos/label-keys
 compgen -G '/run/test/packages/*.pkg.tar.zst' >/dev/null && { pacman -Udd --noconfirm /run/test/packages/*.pkg.tar.zst > "$r/pacman.log" 2>&1 && echo "OK     newer packages" || echo "FAILED newer packages"; }
-# The ISO may be older than Dynio: what it needs comes from the network.
-missing=$(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi dynio dynos-apps | sed -n 's/^Depends On *: //p')); note "fetched for Dynio: ${missing//$'\n'/ }"
-[[ -z $missing ]] || pacman -Sy --noconfirm --needed $missing >> "$r/pacman.log" 2>&1 || echo "FAILED to fetch them"
+# The ISO may be older than Dynio, and than Firefox handing over its menus: what they need comes from the network.
+missing=$(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi dynio dynos-apps | sed -n 's/^Depends On *: //p')); note "fetched: ${missing//$'\n'/ }"
+pacman -Sy --noconfirm --needed $missing libdbusmenu-glib libdbusmenu-gtk3 >> "$r/pacman.log" 2>&1 || echo "FAILED to fetch them"
 rm -rf "$H/.config/quickshell" "$H/.config/dynoshell" "$H/.config/hypr"
 systemctl daemon-reload; systemctl start sddm
 wait_for "pgrep -u $U Hyprland" 60; wait_for "pgrep -u $U -f dynos-installer" 90; sleep 8; pkill -u $U -f dynos-installer; sleep 6
@@ -91,13 +91,16 @@ as sh -c 'libreoffice --writer --norestore & sleep 0.1' >/dev/null 2>&1; for _ i
 note "LibreOffice: $(menus)"; say "LibreOffice hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Styles* ]]"
 key alt; sleep 1.5; photo $U 17-option-libreoffice; note "Option: $(menus)"; key alt
 # What an app draws has to lie whole inside the round corners, whatever it was made with (dynos/Room.cpp)
-corners libreoffice; key meta_l-q; sleep 2; key ret; sleep 2
+corners libreoffice
+read -r x y w h <<< "$(body)"; for i in 0 6; do as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((x+668+i)), y = $((y+80)) }))" >/dev/null; sleep 1.5; done; photo $U 17a-libreoffice-keys
+key meta_l-q; sleep 2; key ret; sleep 2
 echo 'a line of text' > /tmp/note.txt; chmod 666 /tmp/note.txt
 opens files 'Nautilus' nautilus --new-window /usr
 opens editor 'TextEditor' gnome-text-editor --standalone /tmp/note.txt
 opens editor-x11 'text-editor|TextEditor' env GDK_BACKEND=x11 gnome-text-editor --standalone /tmp/note.txt
 opens terminal 'kitty' kitty
 SETTLE=12 opens chromium 'hromium' chromium --no-first-run --password-store=basic --user-data-dir=/tmp/chromium-test about:blank
+key alt-f; sleep 1; photo $U 17d-chromium-keys; key esc
 SETTLE=15 opens thunderbird 'hunderbird' thunderbird
 photo $U 17b-corners
 echo '<title>waiting</title><body style="margin:0;height:100vh;overflow:hidden;background:#8ab" onmousedown="document.title=`at ${event.clientX} ${innerWidth-event.clientX} ${innerHeight-event.clientY}`">' > /tmp/click.html; chmod 666 /tmp/click.html
@@ -108,6 +111,7 @@ click $((x+w-4)) $((y+h/2)); note "and at the right: $(active .title)"; say "and
 click $((x+w/2)) $((y+h-4)); note "and at the bottom: $(active .title)"; say "and at the bottom" bash -c "[[ '$(active .title)' =~ ^at\ [0-9]+\ [0-9]+\ 1( |$) ]]"
 key ctrl-meta_l-f; sleep 2; note "full screen: $(active '[.at,.size,.fullscreen]|tostring')"; say "an app that fills the screen gets all of it" bash -c "[[ '$(active '[.at,.size]|tostring')' == '[[0,0],[2560,1600]]' ]]"; photo $U 17c-full-screen; key ctrl-meta_l-f; sleep 2
 corners firefox-again
+read -r x y w h <<< "$(body)"; click $((x+w-30)) $((y+72)); sleep 1; photo $U 17e-firefox-keys; key esc
 say "corners of windows are 32 px" bash -c "[[ $(as hyprctl -j getoption decoration:rounding | jq .int) == 32 ]]"
 photo $U 18-end; desk state > "$r/state-2.json"
 

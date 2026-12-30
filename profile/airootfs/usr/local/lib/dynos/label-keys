@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""The keys of a Mac in the shortcuts that apps show, where an app has no setting for it: Chromium and everything built on
+it, and LibreOffice. The compositor turns Command into the Control that apps listen to (keys.conf), so "Ctrl" on the
+screen would name the wrong key. Runs after every update of such an app; a second time changes nothing.
+usage: label-keys [ROOT]"""
+import os
+import re
+import struct
+import sys
+from pathlib import Path
+
+ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/")
+KEYS = {b"Ctrl": "⌘", b"Shift": "⇧", b"Alt": "⌥", b"Command": "⌘", b"Super": "⌃"}
+
+
+def texts(pak):
+    """A .pak of version 5: the resources as {number: bytes} in order, and the rest of its head."""
+    version, encoding, count, aliases = struct.unpack_from("<IIHH", pak)
+    if version != 5:
+        raise ValueError(f"version {version}")
+    table = [struct.unpack_from("<HI", pak, 12 + 6 * i) for i in range(count + 1)]
+    end = 12 + 6 * (count + 1)
+    return {n: pak[start:table[i + 1][1]] for i, (n, start) in enumerate(table[:-1])}, encoding, pak[end:end + 4 * aliases]
+
+
+def packed(resources, encoding, aliases):
+    place = 12 + 6 * (len(resources) + 1) + len(aliases)
+    table = b""
+    for number, data in resources.items():
+        table += struct.pack("<HI", number, place)
+        place += len(data)
+    head = struct.pack("<IIHH", 5, encoding, len(resources), len(aliases) // 4) + table + struct.pack("<HI", 0, place)
+    return head + aliases + b"".join(resources.values())
+
+
+def named(text):
+    if text in KEYS:
+        return KEYS[text].encode()
+    # In a sentence too, but Control and Tab stay what they are, as on a Mac.
+    return re.sub(rb"\bCtrl\b(?!\s*[+-]\s*Tab)", "⌘".encode(), text)
+
+
+def write(file, data):
+    new = file.with_name(file.name + ".dynos")
+    new.write_bytes(data)
+    os.chmod(new, file.stat().st_mode & 0o777)
+    new.replace(file)
+    print("keys renamed in", file)
+
+
+def chromium(file):
+    old = file.read_bytes()
+    resources, encoding, aliases = texts(old)
+    if encoding & 255 != 1:  # not UTF-8
+        return
+    new = packed({n: named(t) for n, t in resources.items()}, encoding, aliases)
+    if new != old:
+        write(file, new)
+
+
+def libreoffice(file):
+    # A table of C strings. The sign is three bytes and "Ctrl" is four, so it fits with an earlier end.
+    old = file.read_bytes()
+    new = old.replace(b"\0Ctrl\0", b"\0" + "⌘".encode() + b"\0\0")
+    if new != old:
+        write(file, new)
+
+
+def main():
+    apps = [f for place in ("usr/lib/*/locales", "opt/*/locales", "opt/*/*/locales", "usr/share/*/locales") for f in ROOT.glob(f"{place}/en-*.pak")]
+    for work, files in ((chromium, apps), (libreoffice, ROOT.glob("usr/lib/libreoffice/program/libvclplug_genlo.so"))):
+        for file in files:
+            try:
+                work(file)
+            except (OSError, ValueError, struct.error) as error:  # the app keeps its own names
+                print(f"{file}: {error}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

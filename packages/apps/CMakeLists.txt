@@ -27,6 +27,22 @@ function(dynos_app name)
   install(FILES ${low}/org.dynos.${name}.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 endfunction()
 
+# The keys of a Mac in every Qt app: a plug-in, not an app
+add_library(dynos-keys MODULE keys/keys.cpp)
+target_link_libraries(dynos-keys PRIVATE Qt6::Core Qt6::Gui)
+target_compile_options(dynos-keys PRIVATE -Wall -Wextra)
+set_target_properties(dynos-keys PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/plugins/generic)
+if(NOT QT6_INSTALL_PLUGINS)
+  set(QT6_INSTALL_PLUGINS ${CMAKE_INSTALL_LIBDIR}/qt6/plugins)
+endif()
+install(TARGETS dynos-keys LIBRARY DESTINATION ${QT6_INSTALL_PLUGINS}/generic)
+if(NOT APPLE)  # there Qt writes the names itself
+  add_executable(keys-test keys/test.cpp)
+  target_link_libraries(keys-test PRIVATE Qt6::Core Qt6::Gui)
+  add_test(NAME keys COMMAND keys-test)
+  set_tests_properties(keys PROPERTIES ENVIRONMENT QT_PLUGIN_PATH=${CMAKE_CURRENT_BINARY_DIR}/plugins)
+endif()
+
 dynos_app(Sigma)
 foreach(app vault quantum)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${app}/app.cmake)

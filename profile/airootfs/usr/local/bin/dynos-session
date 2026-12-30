@@ -4,6 +4,7 @@ set -u
 conf=${XDG_CONFIG_HOME:-$HOME/.config}; log=${XDG_STATE_HOME:-$HOME/.local/state}/dynos; skel=/usr/share/dynos/skel
 mkdir -p "$conf/dynoshell" "$conf/hypr" "$log"
 export DYNOS_MENUS=$XDG_RUNTIME_DIR/dynos-menus.sock     # the menus of apps, for the island (packages/dynoshell, shell/desktop/MenuServer.qml)
+export QT_QPA_GENERIC_PLUGINS=dynos-keys                 # Qt apps show the keys of a Mac (packages/apps/keys)
 export DYNOS_DYNIO=$XDG_RUNTIME_DIR/dynio.sock          # Dynio, for its panel in the island
 [[ -e $conf/dynoshell/custom.lua ]] || cp "$skel/custom.lua" "$conf/dynoshell/custom.lua"     # before DynoShell writes an empty one
 if [[ ! -d $conf/quickshell/dynoshell ]]; then

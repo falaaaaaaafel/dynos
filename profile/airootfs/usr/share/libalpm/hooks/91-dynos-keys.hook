@@ -1,0 +1,13 @@
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/lib/*/locales/en-*.pak
+Target = usr/share/*/locales/en-*.pak
+Target = opt/*/locales/en-*.pak
+Target = usr/lib/libreoffice/program/libvclplug_genlo.so
+
+[Action]
+Description = Giving keys the names of a Mac in apps...
+When = PostTransaction
+Exec = /usr/local/lib/dynos/label-keys
