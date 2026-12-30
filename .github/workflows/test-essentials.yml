@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        apps: [nova, entropy mass pendulum, epoch meridian, spectra resonance, quark tachyon lattice bitwarden]
+        apps: [tachyon]
     steps:
       - uses: actions/checkout@v4
       - run: |

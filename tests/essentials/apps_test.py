@@ -211,7 +211,7 @@ def tachyon():
     press("Back Up .?Now", "button"); done = lambda: [f for f in HOME.rglob("history*.json") if '"Completed"' in f.read_text()] if not find("Abort", "button", seconds=0) else None
     ok("files are backed up to the drive", until(done, 60), [str(f) for f in HOME.rglob("*.json")][:9]); time.sleep(2); shot("done"); info("on the drive:", sh("du", "-sh", *map(str, Path("/run/media/tester").glob("*/*"))).replace("\n", " | "))
     work.unlink(); press("Archives$") or click("Archives$"); time.sleep(3); shot("archives"); go(", tester$", "^Browse Saved Files$")
-    time.sleep(1); shot("archive"); step("^Browse Saved Files$"); saved = until(lambda: [f for m in Path("/proc/mounts").read_text().splitlines() if "borg" in m for f in Path(m.split()[1].replace("\\040", " ")).rglob("thesis.txt")], 40); shot("browse")
+    time.sleep(1); shot("archive"); step("^Browse Saved Files$"); click("^Browse Saved Files$"); saved = until(lambda: [f for m in Path("/proc/mounts").read_text().splitlines() if "borg" in m for f in Path(m.split()[1].replace("\\040", " ")).rglob("thesis.txt")], 40); shot("browse")
     ok("a deleted file is there in the backup", saved and saved[0].read_text() == "An apple falls.\n", Path("/proc/mounts").read_text()[-300:])
     if saved: shutil.copy(saved[0], work); ok("and comes back", work.read_text() == "An apple falls.\n")
     press("Schedule$") or click("Schedule$"); time.sleep(1); shot("schedule"); switch = next((t for t, _ in everything() if role(t) == "switch" and state(t, "SHOWING") and "toggle" in actions(t)), None); info("a switch:", bool(switch))
