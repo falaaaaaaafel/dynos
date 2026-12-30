@@ -62,6 +62,7 @@ Sheet {
             e.accepted = true
         }
     }
+    Scroller { anchors.fill: list; view: list }
     ListView {
         id: list
         anchors { fill: parent; topMargin: 40; bottomMargin: -8 }

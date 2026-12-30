@@ -37,7 +37,7 @@ function menus(s) {                       // s: how things stand, see Room.qml
             to("zoomPane", "Zoom Pane", "⌘↩", { checked: s.zoomed, off: s.panes < 2 }), to("equal", "Equal Sizes", "", { off: s.panes < 2 }),
             to("nextPane", "Next Pane", "⌘]", { off: s.panes < 2 }), to("previousPane", "Previous Pane", "⌘[", { off: s.panes < 2 }),
             { id: "beside", label: "Select Pane", off: s.panes < 2, items: [to("left", "Left", "⌥⌘←"), to("rightOf", "Right", "⌥⌘→"), to("up", "Above", "⌥⌘↑"), to("below", "Below", "⌥⌘↓")] }, LINE,
-            to("nextTab", "Next Tab", "⌃⇥", { off: s.tabs.length < 2 }), to("previousTab", "Previous Tab", "⌃⇧⇥", { off: s.tabs.length < 2 })]
+            to("nextTab", "Next Tab", "⇧⌘]", { off: s.tabs.length < 2 }), to("previousTab", "Previous Tab", "⇧⌘[", { off: s.tabs.length < 2 })]
             .concat(s.tabs.length > 1 ? [LINE].concat(tabs(s)) : []) },
         { label: "Help", items: [to("palette2", "Commands and Keys", "⌘?")] }
     ]
@@ -62,3 +62,6 @@ function flat(menus) {                    // the ones that can be run, with the 
 
 // All that has a key. It is made once: how things stand now does not matter for it.
 var KEYED = flat(menus({ profiles: [], servers: [], themes: [], panes: 1, tabs: ["", "", "", "", "", "", "", "", ""] })).filter(function (a) { return a.key })
+
+// What else runs them, for fingers that know it from elsewhere.
+var ALSO = { bigger: "⌘=", nextTab: "⌃⇥", previousTab: "⌃⇧⇥" }

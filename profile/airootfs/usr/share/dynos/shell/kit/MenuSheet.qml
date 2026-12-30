@@ -65,12 +65,12 @@ Item {
         onVisibleChanged: if (visible && row) { slide.jump(row.y); slide.goal = Qt.binding(() => light.row ? light.row.y : slide.value) }
     }
 
+    Scroller { anchors.fill: flick; view: flick }
     Flickable {
         id: flick
         anchors { fill: parent; margins: 5 }
         contentHeight: column.implicitHeight
-        interactive: contentHeight > height + 1
-        clip: interactive
+        clip: contentHeight > height + 1
         Column {
             id: column
             width: flick.width

@@ -19,7 +19,7 @@ function system(act) {
         { label: "Sleep", run: () => act.start("systemctl", "suspend") },
         { label: "Restart…", run: () => act.ask("restart") },
         { label: "Shut Down…", run: () => act.ask("shut down") }, LINE,
-        { label: "Lock Screen", key: "⌃⌘Q", run: act.lock },
+        { label: "Lock Screen", key: "⌥⌘Q", run: act.lock },
         { label: "Log Out…", key: "⇧⌘Q", run: () => act.ask("log out") }
     ]
 }
@@ -56,7 +56,7 @@ function of(app, act) {
             where("Left", "panel-left", "⌃⌘←", 0, 0, 0.5, 1), where("Right", "panel-right", "⌃⌘→", 0.5, 0, 0.5, 1), where("Top", "rows-2", "⌃⌘↑", 0, 0, 1, 0.5), where("Bottom", "panel-bottom", "⌃⌘↓", 0, 0.5, 1, 0.5), LINE,
             where("Top Left", "square", "", 0, 0, 0.5, 0.5), where("Top Right", "square", "", 0.5, 0, 0.5, 0.5), where("Bottom Left", "square", "", 0, 0.5, 0.5, 0.5), where("Bottom Right", "square", "", 0.5, 0.5, 0.5, 0.5), LINE,
             where("Left Third", "columns-3", "", 0, 0, 1 / 3, 1), where("Middle Third", "columns-3", "", 1 / 3, 0, 1 / 3, 1), where("Right Third", "columns-3", "", 2 / 3, 0, 1 / 3, 1)] }])
-            .concat([LINE, { label: "Mission Control", key: "⌃↑", run: act.mission }, { label: "App Windows", key: "⌃↓", run: act.expose }, { label: "Show Desktop", run: act.desktop }], open.length ? [LINE] : [], open) },
+            .concat([LINE, { label: "Mission Control", key: "F3", run: act.mission }, { label: "App Windows", key: "⌃↓", run: act.expose }, { label: "Show Desktop", run: act.desktop }], open.length ? [LINE] : [], open) },
         { title: "Help", items: [{ label: "Keyboard Shortcuts", run: act.shortcuts }, { label: "dynOS Help", run: act.help }] }
     ]
     return menus

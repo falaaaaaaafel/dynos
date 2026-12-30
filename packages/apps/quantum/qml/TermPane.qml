@@ -137,7 +137,7 @@ Item {
             contentHeight: height + term.limit
             onContentYChanged: if (Math.abs(contentY - term.position) > 0.01) term.position = contentY
         }
-        Scroller { id: scroller; anchors.fill: parent; view: flick; enabled: !term.wheel; visible: !term.full }
+        Scroller { id: scroller; anchors.fill: parent; view: flick; edged: false; enabled: !term.wheel; visible: !term.full }
 
         Repeater {
             model: term.pictures

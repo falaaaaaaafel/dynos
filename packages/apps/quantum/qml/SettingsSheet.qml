@@ -45,11 +45,12 @@ Sheet {
         GlassButton { id: opener; look: sheet.inner; text: list.value; onClicked: sheet.room.menu.put(opener.mapToItem(sheet.room, opener.width, opener.height + 4), list.items, true) }
     }
 
+    Scroller { anchors.fill: page; view: page }
     Flickable {
+        id: page
         anchors.fill: parent
         contentHeight: rows.implicitHeight
         clip: contentHeight > height + 1
-        interactive: clip
         Column {
             id: rows
             width: parent.width
