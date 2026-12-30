@@ -1,0 +1,14 @@
+name: Try whether samples tell the truth
+on:
+  push:
+    branches: [render]
+    paths: [tests/render/bias.py, .github/workflows/try-bias.yml]
+permissions:
+  contents: read
+jobs:
+  bias:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm --cpus 4 -v "$PWD:/dynos:ro" -e PYTHONDONTWRITEBYTECODE=1 archlinux:latest bash -c "pacman -Syu --noconfirm --needed ffmpeg python ttf-liberation > /dev/null 2>&1; cd /dynos/tests/render; python3 bias.py /tmp/b"
