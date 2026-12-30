@@ -90,5 +90,19 @@ measure(large, "4K30 to 1080p", "dynos-render, high", ours(large, at("b.mp4"), "
 hdr = films.make("motion", at("hdr.mp4"), rate=30, seconds=12, bits=10, codec="hevc", hdr=True)
 measure(hdr, "HDR 10 bits 1080p30", "ordinary, HEVC", ordinary(hdr, [*X265, "-pix_fmt", "yuv420p10le"], at("a.mp4")), depth=10)
 measure(hdr, "HDR 10 bits 1080p30", "dynos-render, high", ours(hdr, at("b.mp4")), depth=10)
+
+# Jumping in a film while it is edited: the picture at twenty places, one after the other.
+camera = films.make("grain", at("camera.mp4"), size="3840x2160", rate=30, seconds=12, bits=10, codec="hevc")
+begin = time.monotonic()
+subprocess.run(["python3", PROGRAM, "--replace", "--proxy", camera, at("stand-in.mp4")], check=True, capture_output=True)
+print(f"a stand-in for 12 s of 4K HEVC with 10 bits: {time.monotonic() - begin:.1f} s, {os.path.getsize(at('stand-in.mp4')) / 1e6:.1f} MB (the film: {os.path.getsize(camera) / 1e6:.1f} MB)", flush=True)
+for name in ("camera.mp4", "stand-in.mp4"):
+    took = []
+    for i in range(20):
+        begin = time.monotonic()
+        films.ffmpeg("-ss", round((i * 7919 % 1150) / 100, 2), "-i", at(name), "-an", "-frames:v", 1, "-f", "null", "-")
+        took.append((time.monotonic() - begin) * 1000)
+    took.sort()
+    print(f"a jump in {name}: middle {took[10]:.0f} ms, longest {took[-1]:.0f} ms (the start of ffmpeg included)", flush=True)
 with open(at("table.json"), "w", encoding="utf-8") as file:
     json.dump(rows, file, indent=1)

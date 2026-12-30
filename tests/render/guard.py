@@ -360,7 +360,7 @@ def hardware():
             ok("graphics processor: broken", not os.path.getsize(at("fake.log")), "the second time it is not even tried")
     around["FAKE"], around["XDG_CACHE_HOME"] = "works", at("cache-size")
     log, _ = render("--height", 480, "--quality", "best", film, at("quick-small.mp4"), around=around)
-    ok("graphics processor: smaller", "Quick Sync" in log["way"], f"{log['way']}; VMAF {log['proof']['vmaf']}")
+    ok("graphics processor: smaller", any("Quick Sync" in c["way"] for c in log["costs"]), f"{log['way']}, of {[(c['way'], c['seconds'], c['bytes']) for c in log['costs']]}; VMAF {log['proof']['vmaf']}")
 
 
 def main():
