@@ -5,9 +5,11 @@
   dynos-app remove ID           takes it away, after a question
   dynos-app list                the apps, with their ids
   dynos-app status [KIND]       what is set up, how much room it takes, and whether it runs (KIND: windows, android, mac)
-  dynos-app setup KIND          gets a kind ready before it is needed
+  dynos-app show KIND           a window: sets a kind up before it is needed, or says what is there and takes it all away
+  dynos-app try KIND            whether apps of a kind can run here; 0 is yes
   dynos-app stop [KIND]         quits all of its apps and what they need
-  dynos-app clear KIND          takes away a kind with all of its apps and their data, after a question
+  dynos-app in-macos FILE       hands a Mac app to the macOS on this disk and restarts into it, after a question
+  dynos-app in-vm [FILE]        macOS in a virtual machine, for what cannot run natively
 
 With --json the answer is one line for programs. --yes answers every question of dynOS with yes, and shows no window."""
 import importlib
@@ -91,15 +93,29 @@ def main(argv):
         kinds = [k for k in KINDS if not rest or k in rest]
         show({k: module(k).status() for k in kinds}, as_json, lambda d: "\n".join(
             f"{module(k).NAME:8} {'ready' if s['ready'] else 'not set up' + (', ' + desk.size(s['download']) + ' to download' if s['download'] else '')}: {s['engine']}, {s['apps']} apps, {desk.size(s['disk'])}{', running' if s['running'] else ''}" for k, s in d.items()))
-    elif do == "setup" and rest and rest[0] in KINDS:
-        module(rest[0]).set_up_first(module(rest[0]).NAME + " apps")
+    elif do == "show" and rest and rest[0] in KINDS:
+        part = module(rest[0])
+        if not part.ready():
+            return 0 if part.set_up_first(part.NAME + " apps") else 1
+        now = part.status()
+        if desk.window(f"{part.NAME} apps are ready", f"{now['apps'] or 'No'} app{'s' * (now['apps'] != 1)}, {desk.size(now['disk'])} on the disk. Open one by a double click on its file, or from Apps.",
+                       "Remove All…", no="OK", icon=part.HANDLER, app=part.HANDLER) and not desk.SAY_YES:
+            desk.window(f"Remove all {part.NAME} apps?", "The apps and everything they keep for themselves are deleted for good. Files that you saved in your own folders stay.",
+                        "Remove All", lambda far: part.clear(), icon=part.HANDLER, app=part.HANDLER)
+    elif do == "try" and rest and rest[0] in KINDS:
+        good, words = module(rest[0]).attempt()
+        show({"works": good, "words": words}, as_json, lambda d: d["words"] if good else "It does not work.")
+        return 0 if good else 1
+    elif do == "in-macos" and rest:
+        module("restart").open_in_macos(rest[0])
+    elif do == "in-vm":
+        what = module("vm").open_vm(*rest[:1])
+        if what:
+            os.chdir(what[1])
+            os.execv(what[0][0], what[0])
     elif do == "stop":
         for kind in rest or KINDS:
             module(kind).stop()
-    elif do == "clear" and rest and rest[0] in KINDS:
-        part = module(rest[0])
-        desk.window(f"Remove all {part.NAME} apps?", f"The apps and everything they keep for themselves are deleted for good: {desk.size(part.status()['disk'])}. Files that you saved in your own folders stay.",
-                    "Remove All", lambda far: part.clear(), icon=part.HANDLER, app=part.HANDLER)
     else:
         print(__doc__.strip())
         return 0 if do in ("", "help", "--help", "-h") else 2
@@ -108,7 +124,7 @@ def main(argv):
 try:
     sys.exit(main(sys.argv[1:]))
 except desk.Problem as e:
-    if sys.argv[1:2] in (["open"], ["run"]) and not desk.SAY_YES:
+    if sys.argv[1:2] in (["open"], ["run"], ["show"], ["in-macos"], ["in-vm"]) and not desk.SAY_YES:
         desk.tell("That cannot be opened", str(e))
     else:
         print(e, file=sys.stderr)

@@ -326,6 +326,15 @@ def status():
     return {"ready": ready(), "engine": "Darling " + PARTS.get("version", ""), "disk": desk.used(PLACE), "running": awake(), "download": to_download(), "apps": len(desk.entries("mac"))}
 
 
+def attempt():
+    if not ready():                               # Darling makes a room of its own without root: the kernel has to allow that
+        return bool(PARTS.get("darling")) and subprocess.run(["unshare", "-Urm", "true"], capture_output=True).returncode == 0, "Not set up yet: that happens when the first Mac app is opened."
+    good = "ProductVersion" in darling("shell", "sw_vers", stdout=subprocess.PIPE).stdout.decode(errors="replace")
+    if not others():
+        darling("shutdown")
+    return good, "Darling started a program."
+
+
 def stop():
     if awake():
         darling("shutdown")

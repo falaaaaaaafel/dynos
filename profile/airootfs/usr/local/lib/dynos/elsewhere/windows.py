@@ -488,6 +488,14 @@ def status():
             "apps": sum(not e["hidden"] for e in desk.entries("windows").values())}
 
 
+def attempt():
+    """For dynos-check: does it work? Before it is set up only what runs it is tried."""
+    if not ready():
+        return bool(version()), "Not set up yet: that happens when the first Windows app is opened."
+    out = subprocess.run(sheltered(["wine", "cmd", "/c", "ver"]), env=environment(), capture_output=True, text=True, errors="replace", timeout=120)
+    return "Windows" in out.stdout, f"Wine {version()} started a program."
+
+
 def stop():
     if awake():
         subprocess.run(["wineserver", "-k"], env=environment(), timeout=30, check=False)

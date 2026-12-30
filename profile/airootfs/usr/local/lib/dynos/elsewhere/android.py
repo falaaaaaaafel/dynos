@@ -188,6 +188,12 @@ def status():
     return {"ready": ready(), "engine": "APKLayer " + PARTS.get("version", ""), "disk": desk.used(PLACE), "running": awake(), "download": to_download(), "apps": len(desk.entries("android"))}
 
 
+def attempt():
+    if not ready():
+        return bool(shutil.which("apklayer")), "Not set up yet: that happens when the first Android app is opened."
+    return subprocess.run(["apklayer", "setup", "--check"], capture_output=True).returncode == 0, "The Android part is complete."
+
+
 def stop():
     if awake():
         tool("stop")
