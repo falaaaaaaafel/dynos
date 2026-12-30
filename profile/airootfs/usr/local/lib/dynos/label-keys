@@ -148,23 +148,42 @@ def as_on_a_mac(text):
     return out + plain(text[done:])
 
 
-def mozilla(folder):
+def mozilla(folder, name=None, place=None):
     # The texts stay as they are; dynos.cfg puts these files before them.
-    new = {}
+    new, name, place = {}, name or folder.name, place or ROOT / "usr/share/dynos/firefox"
     for jar in ("omni.ja", "browser/omni.ja"):
         if (folder / jar).exists():
-            for name, data in files_in((folder / jar).read_bytes()).items():
+            for file, data in files_in((folder / jar).read_bytes()).items():
                 text = data.decode()
                 if (changed := as_on_a_mac(text)) != text:
-                    new[name.removeprefix("localization/")] = changed
-    place = ROOT / "usr/share/dynos/firefox/texts" / folder.name
-    place.mkdir(parents=True, exist_ok=True)
-    shutil.rmtree(place, ignore_errors=True)
-    for name, text in new.items():
-        (place / name).parent.mkdir(parents=True, exist_ok=True)
-        (place / name).write_text(text, encoding="utf-8")
-    place.with_suffix(".list").write_text("".join(f"{name}\n" for name in sorted(new)))
-    print("keys renamed in", len(new), "texts of", folder.name)
+                    new[file.removeprefix("localization/")] = changed
+    texts = place / "texts" / name
+    shutil.rmtree(texts, ignore_errors=True)
+    for file, text in new.items():
+        (texts / file).parent.mkdir(parents=True, exist_ok=True)
+        (texts / file).write_text(text, encoding="utf-8")
+    texts.parent.mkdir(parents=True, exist_ok=True)
+    texts.with_suffix(".list").write_text("".join(f"{file}\n" for file in sorted(new)))
+    print("keys renamed in", len(new), "texts of", name)
+
+
+def in_a_flatpak(jar):
+    """Firefox and Thunderbird of Flathub do not see this computer, but each has a place for settings of the system: an extension of
+    Flatpak that is nothing but a folder. In there it is /app/etc/firefox."""
+    files = jar.parents[2]
+    app, arch, inside = files.parents[3].name, files.parents[2].name, f"/app/etc/{jar.parent.name}/dynos/"
+    place = files.parents[5] / "extension" / f"{app}.systemconfig" / arch / "stable"
+    here = lambda text: text.replace("/usr/share/dynos/", inside)
+    for source, goal in ((SHARED.parent / "firefox", place / "dynos/firefox"), (SHARED, place / "dynos/keys")):
+        for file in source.iterdir():
+            if file.is_file() and file.suffix not in (".list", ".ttf", ".crx"):
+                goal.mkdir(parents=True, exist_ok=True)
+                (goal / file.name).write_text(here(file.read_text(encoding="utf-8")), encoding="utf-8")
+    ours = SHARED.parents[2] / "lib" / jar.parent.name
+    (place / "defaults/pref").mkdir(parents=True, exist_ok=True)
+    for file in ("dynos.cfg", "defaults/pref/dynos.js"):
+        (place / file).write_text(here((ours / file).read_text(encoding="utf-8")), encoding="utf-8")
+    mozilla(jar.parent, jar.parent.name, place / "dynos/firefox")
 
 
 # ---- Electron ----
@@ -251,7 +270,8 @@ def main():
     archives = find(["usr/lib/*", "usr/share/*", "opt/*", "opt/*/*"] + deep, ["app.asar", "resources/app.asar"])
     folders = find(["usr/lib/*", "usr/share/*", "opt/*", "opt/*/*"] + deep, ["resources/app/package.json"]) + find(["usr/lib/code*"], ["package.json"])
     browsers = [f.parent for name in ("firefox", "thunderbird") for f in find([f"usr/lib/{name}"], ["omni.ja"])]
-    for work, files in ((chromium, apps), (mozilla, browsers), (asar, archives), (opened, folders)):
+    boxed = [f for place in flatpaks for name in ("firefox", "thunderbird") for f in ROOT.glob(f"{place}/lib/{name}/omni.ja") if os.access(f.parent, os.W_OK)]
+    for work, files in ((chromium, apps), (mozilla, browsers), (asar, archives), (opened, folders), (in_a_flatpak, boxed)):
         for file in files:
             try:
                 work(file)

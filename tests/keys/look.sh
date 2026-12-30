@@ -19,7 +19,7 @@ wtype -s 3000000 & keyboard=$!   # an app hears a key only from a keyboard that 
 dbus-update-activation-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP 2>/dev/null
 
 echo 'user_pref("app.use_without_mail_account", true); user_pref("mailnews.start_page.enabled", false);' > ~/mail/user.js
-mkdir -p ~/fox "$HOME/.config/Code - OSS/User"; echo 'user_pref("datareporting.policy.dataSubmissionEnabled", false); user_pref("browser.aboutwelcome.enabled", false); user_pref("browser.shell.checkDefaultBrowser", false);' > ~/fox/user.js
+mkdir -p ~/fox "$HOME/.config/Code - OSS/User"; echo 'user_pref("datareporting.policy.dataSubmissionEnabled", false); user_pref("browser.aboutwelcome.enabled", false); user_pref("browser.shell.checkDefaultBrowser", false); user_pref("termsofuse.bypassNotification", true); user_pref("browser.preonboarding.enabled", false);' > ~/fox/user.js
 echo '{"workbench.startupEditor": "none", "chat.disableAIFeatures": true, "window.titleBarStyle": "custom", "telemetry.telemetryLevel": "off"}' > "$HOME/.config/Code - OSS/User/settings.json"
 echo 'A line of text' > ~/work/note.txt; printf 'print("hello")\n' > ~/work/hello.py
 pointer() { echo "$*" > ~/pointer; sleep 0.3; }
@@ -28,6 +28,8 @@ key() {     # key ctrl shift p: the last word is the key, those before it are he
     timeout 5 wtype -s 80 "${with[@]}" -s 40 -k "${@: -1}"; sleep "${pause:-0.8}"
 }
 shot() { timeout 20 grim "$out/$1.png" && echo "picture $1"; }
+heard() { key ctrl a; key ctrl x; shot "$1-heard"; }                     # a shortcut works: the line of text is gone
+heard_page() { key Escape; key Escape; key ctrl k; shot "$1-heard"; }    # the page turns green
 wanted() { [[ $only == "  " || $only == *" $1 "* ]]; }
 begin() {   # begin NAME SECONDS command...: how long it takes until its window is there is measured
     local name=$1 wait=$2 at i; shift 2; at=$(date +%s%N)
@@ -46,32 +48,34 @@ python3 -m http.server -d "$here" 8900 > /dev/null 2>&1 & server=$!
 page=http://localhost:8900/page.html
 
 if wanted thunderbird; then begin thunderbird 14 thunderbird --profile ~/mail; shot thunderbird; key alt f; shot thunderbird-menu; finish; fi
-if wanted firefox; then begin firefox 9 firefox --new-instance --profile ~/fox "$page"; shot firefox-page; key alt f; shot firefox-menu; finish; fi
-if wanted chromium; then begin chromium 9 chromium --no-first-run --ozone-platform=wayland "$page"; shot chromium-page; key alt f; sleep 1; shot chromium-menu; finish; fi
+if wanted firefox; then begin firefox 9 firefox --new-instance --profile ~/fox "$page"; shot firefox-page; key alt f; shot firefox-menu; heard_page firefox; finish; fi
+if wanted chromium; then begin chromium 9 chromium --no-first-run --ozone-platform=wayland "$page"; shot chromium-page; key alt f; sleep 1; shot chromium-menu; heard_page chromium; finish; fi
 if wanted writer; then
     begin writer 14 soffice --norestore --nologo --writer; key alt f; shot writer-menu; key Escape; key Escape
     pointer 130 60; pointer 134 62; sleep 2.5; shot writer-tooltip; finish
 fi
-if wanted editor; then begin editor 4 gnome-text-editor --standalone ~/work/note.txt; key F10; shot editor-menu; key Escape; key ctrl question; sleep 1; shot editor-shortcuts; finish; fi
+if wanted editor; then begin editor 4 gnome-text-editor --standalone ~/work/note.txt; key F10; shot editor-menu; key Escape; key ctrl question; sleep 1; shot editor-shortcuts; key Escape; heard editor; finish; fi
 if wanted files; then begin files 5 nautilus --new-window /usr; key F10; shot files-menu; key Escape; key ctrl question; sleep 1; shot files-shortcuts; finish; fi
-if wanted mousepad; then begin mousepad 3 mousepad ~/work/note.txt; key alt f; shot mousepad-menu; finish; fi
-if wanted featherpad; then begin featherpad 3 featherpad --standalone ~/work/note.txt; key alt f; shot featherpad-menu; finish; fi
-if wanted kate; then begin kate 5 kate ~/work/note.txt; key alt f; shot kate-menu; finish; fi
+if wanted mousepad; then begin mousepad 3 mousepad ~/work/note.txt; key alt f; shot mousepad-menu; key Escape; key Escape; heard mousepad; finish; fi
+if wanted featherpad; then begin featherpad 3 featherpad --standalone ~/work/note.txt; key alt f; shot featherpad-menu; key Escape; key Escape; heard featherpad; finish; fi
+if wanted kate; then begin kate 5 kate ~/work/note.txt; key alt f; shot kate-menu; key Escape; key Escape; heard kate; finish; fi
 if wanted code; then begin code 12 code --disable-gpu --ozone-platform=wayland --disable-workspace-trust --skip-welcome ~/work; key Escape; shot code-start; key alt f; shot code-menu; finish; fi
 if wanted obsidian; then
     mkdir -p ~/.config/obsidian ~/vault/.obsidian; echo '{"vaults":{"0123456789abcdef":{"path":"'"$HOME"'/vault","ts":1,"open":true}}}' > ~/.config/obsidian/obsidian.json
     begin obsidian 10 obsidian --disable-gpu --ozone-platform=wayland; shot obsidian; finish
 fi
-if wanted kitty; then begin kitty 3 kitty --config NONE -o font_size=14 sh -c 'printf "  Ctrl+C stops, Ctrl+Shift+P opens, CTRL alone\n  | column | column |\n  ctrl-z    x\n"; sleep 60'; shot kitty; finish; fi
+if wanted kitty; then begin kitty 3 kitty --config NONE -o font_size=14 sh -c 'printf "  Ctrl+C stops, Ctrl+Shift+P opens, CTRL alone\n  | column | column |\n  ctrl-z    x\n  A line of text\n"; trap "clear; echo stopped; sleep 60" INT; sleep 60'; shot kitty; key ctrl c; shot kitty-heard; finish; fi
 
 for app in ${flatpaks:-}; do
     wanted "$app" || continue; name=flatpak-${app##*.}
     case $app in
-        *TextEditor) begin "$name" 6 flatpak run "$app" --standalone ~/work/note.txt; key F10; shot "$name-menu"; key Escape; key ctrl question; sleep 1; shot "$name-shortcuts";;
-        *kwrite|*kate) begin "$name" 7 flatpak run "$app" ~/work/note.txt; key alt f; shot "$name-menu";;
-        *firefox) begin "$name" 12 flatpak run "$app" --new-instance "$page"; shot "$name-page"; key alt f; shot "$name-menu";;
-        *Chromium) begin "$name" 12 flatpak run "$app" --no-first-run --ozone-platform=wayland "$page"; shot "$name-page"; key alt f; shot "$name-menu";;
-        *codium) begin "$name" 15 flatpak run "$app" --disable-gpu --ozone-platform=wayland --disable-workspace-trust ~/work; shot "$name-start"; key alt f; shot "$name-menu";;
+        *TextEditor) begin "$name" 6 flatpak run "$app" --standalone ~/work/note.txt; key F10; shot "$name-menu"; key Escape; key ctrl question; sleep 1; shot "$name-shortcuts"; key Escape; heard "$name";;
+        *kwrite|*kate) begin "$name" 7 flatpak run "$app" ~/work/note.txt; key alt f; shot "$name-menu"; key Escape; key Escape; heard "$name";;
+        *firefox) own=~/.var/app/$app/fox; mkdir -p "$own"; cp ~/fox/user.js "$own/"; begin "$name" 14 flatpak run "$app" --new-instance --profile "$own" "$page"; shot "$name-page"; key alt f; shot "$name-menu"; heard_page "$name";;
+        *Chromium) begin "$name" 12 flatpak run "$app" --no-first-run --ozone-platform=wayland "$page"; shot "$name-page"; key alt f; sleep 1; shot "$name-menu"; heard_page "$name";;
+        *codium) begin "$name" 15 flatpak run "$app" --no-sandbox --disable-gpu --ozone-platform=wayland --disable-workspace-trust --skip-welcome ~/work; key Escape; shot "$name-start"; key alt f; shot "$name-menu";;
+        *Obsidian) own=~/.var/app/$app/config/obsidian; mkdir -p "$own" "$own/vault/.obsidian"; echo '{"vaults":{"0123456789abcdef":{"path":"'"$own"'/vault","ts":1,"open":true}}}' > "$own/obsidian.json"
+            begin "$name" 14 flatpak run "$app" --no-sandbox --disable-gpu --ozone-platform=wayland; shot "$name";;
         *) begin "$name" 12 flatpak run "$app"; shot "$name";;
     esac
     finish; flatpak kill "$app" 2>/dev/null
@@ -79,8 +83,8 @@ done
 for app in ${snaps:-}; do
     wanted "$app" || continue; name=snap-$app; export DISABLE_WAYLAND=0
     case $app in
-        firefox) begin "$name" 20 snap run firefox --new-instance "$page"; shot "$name-page"; key alt f; shot "$name-menu";;
-        chromium) begin "$name" 20 snap run chromium --no-first-run --ozone-platform=wayland "$page"; shot "$name-page"; key alt f; sleep 1; shot "$name-menu";;
+        firefox) own=~/snap/firefox/common/fox; mkdir -p "$own"; cp ~/fox/user.js "$own/"; begin "$name" 20 snap run firefox --new-instance --profile "$own" "$page"; shot "$name-page"; key alt f; shot "$name-menu"; heard_page "$name";;
+        chromium) begin "$name" 20 snap run chromium --no-first-run --ozone-platform=wayland "$page"; shot "$name-page"; key alt f; sleep 1; shot "$name-menu"; heard_page "$name";;
         code) begin "$name" 20 snap run code --disable-gpu --ozone-platform=wayland --disable-workspace-trust --skip-welcome ~/work; key Escape; shot "$name-start"; key alt f; shot "$name-menu";;
         *) begin "$name" 12 snap run "$app"; key F10; shot "$name-menu"; key Escape; key ctrl question; sleep 1; shot "$name-shortcuts";;
     esac

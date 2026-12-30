@@ -29,5 +29,5 @@ if [[ -n $flatpaks ]]; then
 fi
 as_user() { runuser -u tester -- env LANG=en_US.UTF-8 HOME=/home/tester XDG_RUNTIME_DIR=/tmp/run-tester XDG_CURRENT_DESKTOP=Hyprland flatpaks="$flatpaks" QT_QPA_PLATFORM=wayland "$@"; }
 as_user timeout 1500 dbus-run-session -- bash "$here/look.sh" "$out/before" $only $flatpaks
-[[ -x $here/dress.sh ]] && { bash "$here/dress.sh" "$root" 2>&1 | tee "$out/dress.log"; . "$here/session.env"; as_user timeout 1500 dbus-run-session -- bash "$here/look.sh" "$out/after" $only $flatpaks; }
+[[ -f $here/dress.sh ]] && { bash "$here/dress.sh" "$root" 2>&1 | tee "$out/dress.log"; . "$here/session.env"; as_user timeout 1500 dbus-run-session -- bash "$here/look.sh" "$out/after" $only $flatpaks; }
 python3 "$here/read.py" "$out/before" "$out/after"
