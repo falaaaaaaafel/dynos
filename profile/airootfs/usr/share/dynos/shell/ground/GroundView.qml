@@ -28,7 +28,7 @@ Item {
 
     signal opened(var files)
     signal menuWanted(var files, real x, real y)
-    signal wanted(string what, var files) // copy, paste, duplicate, trash, eject, info, folder, look
+    signal wanted(string what, var files) // copy, paste, duplicate, trash, eject, info, folder, look, undo, redo
     signal placed(var places)             // everything that is there has a place
     signal carried(var places)            // by hand
     signal renamed(var file, string name)
@@ -79,6 +79,7 @@ Item {
         else if (command && e.key === Qt.Key_A) chosen = names.slice()
         else if (command && e.key === Qt.Key_C) { if (some.length) wanted("copy", some) }
         else if (command && e.key === Qt.Key_V) wanted("paste", [])
+        else if (command && e.key === Qt.Key_Z) wanted(shift ? "redo" : "undo", [])
         else if (command && e.key === Qt.Key_D) { if (some.length) wanted("duplicate", some) }
         else if (command && e.key === Qt.Key_E) { if (some.length) wanted("eject", some) }
         else if (command && e.key === Qt.Key_I) { if (some.length) wanted("info", some) }

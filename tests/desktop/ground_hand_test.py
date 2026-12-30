@@ -105,7 +105,7 @@ scene.rename("c.txt"); QTest.qWait(30); write("a/b"); key(Qt.Key_Return); say("a
 scene.rename("c.txt"); QTest.qWait(30); write("new"); click(QPoint(300, 400)); say("a click beside it means yes", [h for h in heard() if h.startswith("rename")] == ["rename c.txt>new.txt"], "")
 
 click(at("a.txt")); heard()
-for k, mods, what in ((Qt.Key_O, CMD, "open a.txt"), (Qt.Key_Down, CMD, "open a.txt"), (Qt.Key_C, CMD, "copy a.txt"), (Qt.Key_V, CMD, "paste "), (Qt.Key_D, CMD, "duplicate a.txt"), (Qt.Key_I, CMD, "info a.txt"), (Qt.Key_N, CMD | SHIFT, "folder "), (Qt.Key_Backspace, CMD, "trash a.txt"), (Qt.Key_Space, NO, "look a.txt")):
+for k, mods, what in ((Qt.Key_O, CMD, "open a.txt"), (Qt.Key_Down, CMD, "open a.txt"), (Qt.Key_C, CMD, "copy a.txt"), (Qt.Key_V, CMD, "paste "), (Qt.Key_Z, CMD, "undo "), (Qt.Key_Z, CMD | SHIFT, "redo "), (Qt.Key_D, CMD, "duplicate a.txt"), (Qt.Key_I, CMD, "info a.txt"), (Qt.Key_N, CMD | SHIFT, "folder "), (Qt.Key_Backspace, CMD, "trash a.txt"), (Qt.Key_Space, NO, "look a.txt")):
     key(k, mods); h = heard(); say(f"key: {what}", h == [what], h)
 key(Qt.Key_Backspace); key(Qt.Key_Delete); say("a key alone throws nothing away", heard() == [], "")
 key(Qt.Key_Down); say("the arrows go on to the next", state()["chosen"] == ["b.txt"], state()); key(Qt.Key_Down, SHIFT); say("and with Shift take it in", state()["chosen"] == ["b.txt", "c.txt"], state())

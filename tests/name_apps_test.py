@@ -45,6 +45,7 @@ with tempfile.TemporaryDirectory() as d:
     ok("a name that is an ordinary word stays a word", [english("gnome-maps", t) for t in said["gnome-maps"]] == ["Meridian", "About Meridian", "Maps are drawn by many", "Heatmaps"])
     theirs = words / "en_US/LC_MESSAGES/shotwell.mo"; ok("English texts that came with an app stay", theirs.is_file() and not list(theirs.parent.glob("iotas*")))
     text = (ours / "org.gnome.Resources.desktop").read_text(); ok("Entropy is started with our names last, and not by D-Bus", re.search(r"^Exec=env XDG_DATA_DIRS=\S*:/usr/local/share \S", text, re.M) and "DBusActivatable" not in text, text)
+    titles = (box / "usr/local/share/dynos/names").read_text().splitlines(); ok("titles of windows get the names too", "iotas\tIotas\tQuark" in titles and "maps\tMaps\tMeridian" in titles and all(l.count("\t") == 2 for l in titles), titles)
     before = {p.name: p.read_text() for p in ours.iterdir()}; run()
     ok("a second time changes nothing", before == {p.name: p.read_text() for p in ours.iterdir()})
     (source / "mpv.desktop").unlink(); (ours / "mine.desktop").write_text("[Desktop Entry]\nName=Mine\n"); run()

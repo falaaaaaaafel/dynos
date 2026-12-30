@@ -281,6 +281,32 @@ class ModelTest : public QObject {
             QTest::ignoreMessage(QtWarningMsg, qPrintable(QStringLiteral("Vault: %1 cannot be done").arg(no)));
             instance.Do(no, {g.path("o/c.txt")}, g.path("o"), {});
         }
+        // Undone by the next Vault, for the first one has ended in between.
+        const auto file = g.path("deeds"), portrait = QDir(g.path("o")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).join('|');
+        instance.Do("rename", {g.path("o/c.txt")}, "", {"d.txt"});
+        QTRY_VERIFY(there("d.txt") && !v.jobs()->busy());
+        v.jobs()->keepIn(file);
+        QVERIFY(QMetaObject::invokeMethod(qApp, "aboutToQuit"));
+        QVERIFY(QFileInfo(file).isFile() && !(QFile::permissions(file) & (QFile::ReadGroup | QFile::ReadOther)));
+        {
+            Vault    next;
+            Instance other(next);
+            next.jobs()->keepIn(file);
+            QVERIFY(!QFileInfo::exists(file) && next.jobs()->undoText() == v.jobs()->undoText() && !next.jobs()->undoText().isEmpty());
+            other.Do("undo", {}, "", {});
+            QTRY_VERIFY(!next.jobs()->busy() && there("c.txt"));
+            QCOMPARE(QDir(g.path("o")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).join('|'), portrait);
+            other.Do("redo", {}, "", {});
+            QTRY_VERIFY(!next.jobs()->busy() && there("d.txt") && !there("c.txt"));
+            other.Do("undo", {}, "", {});
+            QTRY_VERIFY(!next.jobs()->busy() && there("c.txt"));
+        }
+        g.write("deeds", "not one of ours");
+        {
+            Vault next;
+            next.jobs()->keepIn(file);
+            QVERIFY(next.jobs()->undoText().isEmpty() && !QFileInfo::exists(file));
+        }
         QTest::ignoreMessage(QtWarningMsg, "Vault: move cannot be done");
         instance.Do("move", {g.path("o/c.txt")}, g.path("nowhere"), {});
         QVERIFY(!v.jobs()->busy() && there("c.txt"));

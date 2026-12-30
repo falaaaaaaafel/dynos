@@ -284,6 +284,34 @@ index 0c96988..eddae90 100644
      // recalc the values for this window
      m_presentation->refreshValues();
      // avoid this window being visible if it's not the current covering FS window in workspace
+diff --git a/src/desktop/view/window/WindowMetadata.cpp b/src/desktop/view/window/WindowMetadata.cpp
+index a7cbe75..9007c89 100644
+--- a/src/desktop/view/window/WindowMetadata.cpp
++++ b/src/desktop/view/window/WindowMetadata.cpp
+@@ -1,5 +1,7 @@
+ #include "WindowMetadata.hpp"
+ 
++#include "../../../dynos/Dynos.hpp"
++
+ using namespace Desktop::View;
+ 
+ static uint64_t windowIDCounter = 0x18000000;
+@@ -29,12 +31,13 @@ uint64_t CWindowMetadata::stableID() const {
+ }
+ 
+ void CWindowMetadata::initializeOnFirstMap(const std::string& title, const std::string& appID) {
+-    m_title        = title;
++    m_title        = Dynos::titled(appID, title);
+     m_initialTitle = m_title;
+     m_initialAppID = appID;
+ }
+ 
+-bool CWindowMetadata::updateTitle(const std::string& title) {
++bool CWindowMetadata::updateTitle(const std::string& given) {
++    const auto title = Dynos::titled(m_appID.empty() ? m_initialAppID : m_appID, given);
+     if (m_title == title)
+         return false;
+ 
 diff --git a/src/desktop/view/window/WindowPresentation.cpp b/src/desktop/view/window/WindowPresentation.cpp
 index 984fb05..5ef44c7 100644
 --- a/src/desktop/view/window/WindowPresentation.cpp

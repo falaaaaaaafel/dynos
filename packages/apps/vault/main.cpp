@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QStandardPaths>
 #include <QTimer>
 #include <algorithm>
 
@@ -21,8 +22,11 @@ int main(int argc, char** argv) {
         vault->quiet     = service || other;
         if (other)
             QTimer::singleShot(0, qApp, &QCoreApplication::quit);
-        else
+        else {
+            if (const auto run = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation); !run.isEmpty())
+                vault->jobs()->keepIn(run + "/dynos-vault-deeds");
             Bus::serve(*vault);
+        }
         // The last window may close while something is still being copied: Main.qml says when it is over.
         QGuiApplication::setQuitOnLastWindowClosed(false);
         engine.addImageProvider("file", new Thumbs);
