@@ -106,7 +106,7 @@ _build_foo2zjs() {
     make -j1 PREFIX="$out/usr" MODEL="$srcdir/foo/model" FOODB="$srcdir/foo/db" PPD="$srcdir/foo/ppd" CUPS_SERVERBIN="$out/usr/lib/cups" DOCDIR="$srcdir/foo/doc" UDEVDIR="$srcdir/foo" MODEL_ONLY=1 install || true
     mkdir -p "$out/usr/bin"; for f in foo2*; do [[ -x $f && -f $f && $f != *.* ]] && install -m755 "$f" "$out/usr/bin/"; done
     sed -i 's/dNOPAUSE/dNOPAUSE -dNOINTERPOLATE/g' "$out"/usr/bin/foo2*-wrapper
-    for f in "$out$filter"/command2foo2*; do [[ ! -L $f ]] || ln -sfn "/usr/bin/$(basename "$(readlink "$f")")" "$f"; done
+    for f in "$out$filter"/command2foo2*; do [[ ! -L $f ]] || ln -sfn "../../../bin/$(basename "$(readlink "$f")")" "$f"; done
     _ppd foo2zjs $(find . -name '*.ppd')
 }
 _build_splix() {

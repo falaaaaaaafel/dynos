@@ -14,6 +14,13 @@ for u in cups.service dynos-printer-{usb@1-1,network,again,finder}.service dynos
 udevadm verify /usr/lib/udev/rules.d/71-dynos-printers.rules /etc/udev/rules.d/56-hpmud.rules || failed=1
 /usr/bin/cupsd -t -c /usr/lib/dynos-printing/cupsd.conf -s /usr/lib/dynos-printing/cups-files.conf || failed=1
 ldd /usr/lib/cups/filter/* /usr/lib/dynos-printing/finder /usr/bin/foo2* 2>/dev/null | grep -B1 'not found' | grep -v canonij | tee "$out/libraries.txt"
+# The makers' own files: is each address still there, with a file of the size that is expected? Only the heads are asked for, nothing is got.
+while IFS=$'\t' read -r piece maker size sum addresses; do
+    [[ $piece == \#* ]] && continue
+    for a in $addresses; do
+        heads=$(curl -sIL -m 40 "$a" | tr -d '\r'); printf '%s\t%s\t%s\t%s\n' "$piece" "$(grep -i '^HTTP' <<< "$heads" | tail -1 | cut -d' ' -f2)" "$(grep -i '^content-length' <<< "$heads" | tail -1 | tr -dc 0-9)" "$size"
+    done
+done < /usr/share/dynos-printing/makers.tsv | tee "$out/makers.txt"
 python3 "$here/models.py" "$out" || failed=1
 python3 "$here/page.py" "$out/page.pdf" || exit 1
 pdftoppm -r 60 -png -singlefile "$out/page.pdf" "$out/page"

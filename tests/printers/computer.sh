@@ -33,11 +33,11 @@ WantedBy=multi-user.target
 U
 arch-chroot "$r" systemctl enable test.service
 rm -rf "$r"/var/cache/pacman/pkg/* "$r"/usr/share/{man,doc}; du -sh "$r" | cut -f1
-cp "$r/boot/vmlinuz-linux" "$work/kernel"; share=$work/share; mkdir -p "$share/results"; cp "$here"/*.py "$here"/*.tsv "$share/"; chmod -R a+rwX "$share"
+cp "$r/boot/vmlinuz-linux" "$work/kernel"; share=$out/share; mkdir -p "$share/results"; cp "$here"/*.py "$here"/*.tsv "$share/"; chmod -R a+rwX "$share"
 truncate -s 14G "$work/disk"; mkfs.ext4 -q -d "$r" "$work/disk"; rm -rf "$r"
 [[ -e /dev/kvm ]] && kvm=(-enable-kvm -cpu host) || kvm=(-cpu max)
 timeout 3000 qemu-system-x86_64 -machine q35 "${kvm[@]}" -m 7G -smp 4 -display none -serial "file:$out/serial.txt" -no-reboot -kernel "$work/kernel" \
     -append "root=/dev/vda rw console=ttyS0 systemd.show_status=0 quiet" -drive "file=$work/disk,if=virtio,format=raw,cache=unsafe" \
     -virtfs "local,path=$share,mount_tag=test,security_model=mapped-xattr" -nic user,model=virtio-net-pci || echo "the virtual machine ended with $?"
-cp -r "$share/results/." "$out/"; cat "$out/result.txt" 2>/dev/null || { echo "no result"; tail -40 "$out/serial.txt"; exit 1; }
+mv "$share/results/"* "$out/"; rm -rf "$share"; cat "$out/result.txt" 2>/dev/null || { echo "no result"; tail -40 "$out/serial.txt"; exit 1; }
 ! grep -q '^FAILED' "$out/result.txt" && grep -q '^DONE' "$out/result.txt"

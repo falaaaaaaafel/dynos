@@ -278,8 +278,18 @@ def queue_ppd(name):
 # ---- what is remembered, and what is told
 
 def missing(driver):
-    """What this driver still needs from the maker, or nothing."""
-    return [n[2:] for n in driver.needs if n.startswith("m:") and not (STATE / "makers" / n[2:]).exists()]
+    """What this driver still needs from the maker, or nothing. HP's plug-in fits one version of HP's free driver only, and
+    is needed again after that was updated."""
+    def there(piece):
+        return (STATE / "makers" / piece).exists() and (piece != "hp-plugin" or version("/var/lib/hp/hplip.state") == version("/etc/hp/hplip.conf"))
+    return [n[2:] for n in driver.needs if n.startswith("m:") and not there(n[2:])]
+
+
+def version(path):
+    try:
+        return (re.search(r"^version\s*=\s*([\d.]+)", Path(path).read_text(errors="replace"), re.M) or [0, path])[1]
+    except OSError:
+        return path
 
 
 def load(name, otherwise):
