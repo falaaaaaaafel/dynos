@@ -9,6 +9,9 @@ on:
       variant:
         description: Variant of that ISO
         default: full
+      parts:
+        description: Instead of the desktop, apps from elsewhere (files in tests/apps), as in ["windows","android","mac"]
+        default: '[""]'
 permissions:
   contents: read
 jobs:
@@ -19,7 +22,11 @@ jobs:
   desktop:
     needs: [packages, apps]
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: ${{ matrix.part && 100 || 40 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.parts) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -39,11 +46,11 @@ jobs:
           fail-on-cache-miss: true
       - name: Test in a virtual machine
         run: |
-          docker run --rm --privileged -v /dev:/dev -v "$PWD:/dynos" -v /mnt:/work -e WORK=/work/dynos -e RESULTS=/dynos/test-results archlinux:latest \
+          docker run --rm --privileged -v /dev:/dev -v "$PWD:/dynos" -v /mnt:/work -e WORK=/work/dynos -e PART=${{ matrix.part }} -e RESULTS=/dynos/test-results archlinux:latest \
             bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm && bash /dynos/tests/test-desktop.sh /dynos/out/dynos-*.iso /dynos/prebuilt/*.pkg.tar.zst /dynos/prebuilt-apps/*.pkg.tar.zst'
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-results
+          name: desktop-results${{ matrix.part && format('-{0}', matrix.part) }}
           path: test-results/
           retention-days: 14

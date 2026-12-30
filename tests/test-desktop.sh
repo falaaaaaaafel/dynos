@@ -2,6 +2,7 @@
 # The desktop of this checkout in the live session of a finished ISO: a look at the menus in the island, the Dock, Mission Control,
 # shortcuts and glass in minutes, without building an ISO. The keys come from QEMU, as from a real keyboard.
 # Usage (root, Arch): tests/test-desktop.sh ISO [PACKAGE...]   (needs dynos-*-boot.tar.gz next to the ISO)
+#   PART=windows  instead of the desktop itself, that file of tests/apps: apps from elsewhere on it
 set -Eeuo pipefail
 iso=$(realpath "$1"); shift; here=$(cd -- "$(dirname -- "$0")" && pwd); root=$(dirname "$here")
 boot=$(echo "$(dirname "$iso")"/dynos-*-boot.tar.gz); [[ -f $boot ]]
@@ -11,6 +12,14 @@ trap 'chmod -R a+rX "$results"' EXIT
 pacman -S --noconfirm --needed qemu-system-x86 qemu-hw-display-virtio-gpu qemu-hw-display-virtio-vga socat git patch python >/dev/null
 [[ -e /dev/kvm ]] && kvm=(-enable-kvm -cpu host) || kvm=(-cpu max)
 
+# Apps from elsewhere need room. The live session writes to memory, so it gets a disk for the system and one for the home folders.
+room=(cow_spacesize=3G); disks=(); limit=1200
+if [[ -n ${PART:-} ]]; then
+    pacman -S --noconfirm --needed e2fsprogs >/dev/null; limit=5400; room=(cow_label=DYNOSCOW)
+    truncate -s 30G "$work/system.img"; mkfs.ext4 -q -L DYNOSCOW "$work/system.img"; truncate -s 40G "$work/home.img"
+    disks=(-drive "file=$work/system.img,format=raw,if=virtio,cache=unsafe" -drive "file=$work/home.img,format=raw,if=virtio,cache=unsafe")
+fi
+
 b=$work/share; mkdir -p "$b/results" "$b/keys" "$b/new/usr/share" "$b/new/etc" "$b/packages"
 cp "$here"/qemu/*.sh "$here"/qemu/*.py "$b/"; for p in "$@"; do cp "$p" "$b/packages/"; done
 cp -r "$root/profile/airootfs/usr/." "$b/new/usr/"; cp -r "$root/profile/airootfs/etc/systemd" "$root/profile/airootfs/etc/"{firefox,xdg,pacman.d,locale.conf,locale.gen} "$b/new/etc/"
@@ -18,6 +27,7 @@ chmod 755 "$b/new/usr/local/bin"/* "$b/new/usr/local/lib/dynos"/*
 git clone -q --depth 1 -b "$(sed -n 's/^DYNOSHELL=//p' "$root/build/build-iso.sh")" https://github.com/falaaaaaaafel/dynoshell "$work/dynoshell"
 bash "$root/build/desktop-parts.sh" "$work/dynoshell" "$b/new/usr/share/dynos"
 python3 "$root/build/make-labels.py" "$b/new"
+[[ -n ${PART:-} ]] && { cp -r "$here/apps" "$b/apps"; echo "$PART" > "$b/part"; }
 chmod -R a+rwX "$b"
 
 mkdir "$work/boot"; tar -C "$work/boot" -xzf "$boot"
@@ -37,10 +47,10 @@ printf '[Unit]\nWants=test.service\n' > "$work/wants.conf"
 # What the test in the machine writes to keys/ is typed on the machine's keyboard.
 ( while sleep 0.2; do for k in "$b"/keys/*.key; do [[ -f $k ]] || continue
       while read -r line; do echo "$line"; sleep 0.15; done < "$k" | socat -t1 - "unix-connect:$work/monitor" >/dev/null 2>&1 || true; rm -f "$k"; done; done ) & typist=$!
-timeout 1200 qemu-system-x86_64 -machine q35 "${kvm[@]}" -m 7G -smp "$(nproc)" -display none -device virtio-vga,xres=2560,yres=1600 \
+timeout $limit qemu-system-x86_64 -machine q35 "${kvm[@]}" -m 7G -smp "$(nproc)" -display none -device virtio-vga,xres=2560,yres=1600 \
     -kernel "$work/boot/dynos/vmlinuz" -initrd "$work/boot/dynos/initramfs.img" \
-    -append "copytoram=n cow_spacesize=3G archisobasedir=arch archisodevice=/dev/sr0 $options console=tty0 console=ttyS1,115200" \
-    -cdrom "$iso" -virtfs local,path="$b",mount_tag=test,security_model=none -nic user,model=virtio-net-pci \
+    -append "copytoram=n ${room[*]} archisobasedir=arch archisodevice=/dev/sr0 $options console=tty0 console=ttyS1,115200" \
+    -cdrom "$iso" "${disks[@]}" -virtfs local,path="$b",mount_tag=test,security_model=none -nic user,model=virtio-net-pci \
     -smbios type=11,value=io.systemd.credential.binary:systemd.extra-unit.test.service="$(base64 -w0 "$work/test.service")" \
     -smbios type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target="$(base64 -w0 "$work/wants.conf")" \
     -monitor unix:"$work/monitor",server,nowait -serial file:"$results/desktop.log" -serial file:"$results/desktop-boot.log" || echo "QEMU stopped with code $?"

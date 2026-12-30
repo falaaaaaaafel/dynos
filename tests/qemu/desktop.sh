@@ -47,10 +47,12 @@ compgen -G '/run/test/packages/*.pkg.tar.zst' >/dev/null && { pacman -Udd --noco
 missing=$(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi dynio dynos-apps | sed -n 's/^Depends On *: //p')); note "fetched: ${missing//$'\n'/ }"
 pacman -Sy --noconfirm --needed $missing libdbusmenu-glib libdbusmenu-gtk3 xdg-terminal-exec ripgrep imagemagick speedcrunch electron >> "$r/pacman.log" 2>&1 || echo "FAILED to fetch them"
 rm -rf "$H/.config/quickshell" "$H/.config/dynoshell" "$H/.config/hypr"
+[[ -f /run/test/part ]] && . /run/test/apps/home.sh
 systemctl daemon-reload; systemctl start sddm
 wait_for "pgrep -u $U Hyprland" 60; wait_for "pgrep -u $U -f dynos-installer" 90; sleep 8; pkill -u $U -f dynos-installer; sleep 6
 
 say "the desktop runs" as systemctl --user is-active dynos-desktop.service
+[[ -f /run/test/part ]] && { . "/run/test/apps/$(< /run/test/part).sh"; save_logs desktop; (( failed == 0 )) && touch "$r/desktop.passed"; exit; }
 # Read again first: every `hyprctl eval` empties the list, and the desktop has used it by now.
 as hyprctl --batch "reload ; configerrors" > "$r/config-errors.txt"; say "the compositor's settings have no mistakes" bash -c "! grep -vx ok $r/config-errors.txt | grep -q '[^[:space:]]'"; sleep 2
 as hyprctl dynos state > "$r/compositor.txt" 2>&1; as hyprctl layers > "$r/layers.txt"
