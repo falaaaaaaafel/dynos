@@ -1,0 +1,43 @@
+name: Build the apps
+# Builds dynOS's own apps (packages/apps) and Dynio (packages/dynio) and runs their tests. Skipped when neither has changed.
+on:
+  workflow_dispatch:
+  workflow_call:
+    outputs:
+      key:
+        description: Cache key of the finished packages, in the folder prebuilt-apps
+        value: ${{ jobs.apps.outputs.key }}
+permissions:
+  contents: read
+jobs:
+  apps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: key
+        name: Which libraries they would be built with
+        run: |
+          docker pull -q archlinux:latest
+          libraries=$(docker run --rm archlinux:latest bash -c 'pacman -Sy >/dev/null && LC_ALL=C pacman -Si gcc python qt6-base qt6-declarative ggml whisper-cpp | grep -E "^(Name|Version)"' | sha256sum | cut -c1-16)
+          echo "key=apps-$libraries-${{ hashFiles('packages/apps/**', 'packages/dynio/**', 'build/build-packages.sh') }}" >> "$GITHUB_OUTPUT"
+      - id: ready
+        uses: actions/cache/restore@v4
+        with:
+          path: prebuilt-apps
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - if: steps.ready.outputs.cache-hit != 'true'
+        name: Build and test
+        run: |
+          mkdir -p prebuilt-apps
+          docker run --rm -v "$PWD:/dynos" archlinux:latest \
+            bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm --needed base-devel git && bash /dynos/build/build-packages.sh /dynos/prebuilt-apps apps dynio'
+          sudo chown -R "$USER" prebuilt-apps; ls -lh prebuilt-apps
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: prebuilt-apps
+          key: ${{ steps.key.outputs.key }}

@@ -1,0 +1,538 @@
+"""The Dynio service: one socket, one turn at a time.
+
+A turn is a task that listens, thinks and speaks. Everything that interrupts it (a new call, stop, the
+end of the service) cancels that task, and each step cleans up after itself.
+"""
+import asyncio
+import json
+import os
+import signal
+import sys
+import time
+import traceback
+from datetime import datetime
+
+from . import VERSION, audio, brain, commands, facts, socket_path, speech, state, tools, voices
+
+MODELS = "/usr/share/dynio"
+PROMPT = "Dynio, dynOS, Vault, Quantum, Sigma, Wi-Fi, Bluetooth."      # spelling hints for the speech model
+IDLE = 300                           # seconds until the voice, the language model and the conversation are dropped
+NOTHING, PAUSE, SPOKEN = 7.0, 0.8, 0.22      # seconds: give up, end of a sentence, least speech that counts
+TAP = 0.3                            # seconds: a key that was down for less was tapped, not held
+FRAME = audio.FRAME / audio.HEAR
+HELLO = {v.name: f"Hello, my name is {v.name}. How can I help you today?" for v in voices.VOICES}
+
+
+class Speaker:
+    """Says an answer while the rest of it is still being written."""
+
+    def __init__(self, daemon):
+        self.daemon, self.sentences, self.queue, self.new = daemon, speech.Sentences(), asyncio.Queue(), True
+        self.task = asyncio.ensure_future(self._run())
+
+    def add(self, text):
+        self.new = False
+        self._send(self.sentences.add(text))
+
+    def _send(self, ready):
+        for sentence in ready:
+            self.queue.put_nowait(self.daemon.mouth.say(sentence, self.daemon.settings["voice"]))
+
+    async def finish(self):
+        """Waits until all of it has been said."""
+        self._send(self.sentences.end())
+        self.queue.put_nowait(None)
+        await self.task
+
+    async def _run(self):
+        while True:
+            sound = await self.queue.get()
+            if sound is None:
+                return
+            pcm = await sound
+            if pcm:
+                self.daemon.show("speaking")
+                await self.daemon.play(pcm, lambda level: self.daemon.tell("level", source="voice", level=round(level, 3)))
+
+
+class Daemon:
+    """`play`, `listen` and the engines can be replaced, which is how the tests run without sound."""
+
+    def __init__(self, models=MODELS, ears=None, mouth=None, server=None, play=audio.play, listen=audio.listen, run=tools.run):
+        self.settings = state.Settings()
+        self.reminders = state.Reminders(self._reminders_changed)
+        self.ears = ears or audio.Ears(models, PROMPT)
+        self.mouth = mouth or audio.Mouth(models)
+        self.server = server or brain.Server()
+        self.play, self.microphone, self.run = play, listen, run
+        self.tools = tools.Tools(self.confirm, self.reminders, self.settings, self._doing, run)
+        self.talk = brain.Conversation(self.server, self.tools)
+        self.state, self.clients = "idle", set()
+        self.turn = self.download = self.idle = None
+        self.by_voice = False
+        self.enough = None                   # set while listening: ends the recording
+        self.hold, self.pressed = False, None    # listen until told to stop; when Fn + Command went down
+        self.asking, self.asked = {}, 0      # questions that wait for a yes
+        self.alarm = asyncio.Event()
+        self.chimes = audio.chime(587.33, 880.0), audio.chime(880.0, 587.33)       # D5 and A5, a perfect fifth
+
+    # ---- Messages
+
+    def tell(self, event, **data):
+        line = json.dumps({"event": event, **data}, ensure_ascii=False).encode() + b"\n"
+        for client in list(self.clients):
+            if client.transport.get_write_buffer_size() > 1 << 20:      # a client that stopped reading
+                client.close()
+                self.clients.discard(client)
+            else:
+                client.write(line)
+
+    def show(self, now):
+        if now != self.state:
+            self.state = now
+            self.tell("state", state=now)
+
+    async def client(self, reader, writer):
+        self.clients.add(writer)
+        try:
+            async for line in reader:
+                if line.strip():
+                    try:
+                        await self.message(json.loads(line), writer)
+                    except (ValueError, KeyError, TypeError) as e:
+                        self._reply(writer, "error", text=str(e) if type(e) is ValueError else "I did not understand that message.")
+        except (OSError, ValueError):         # gone, or a line that is far too long
+            pass
+        finally:
+            self.clients.discard(writer)
+            writer.close()
+
+    @staticmethod
+    def _reply(writer, event, **data):
+        writer.write(json.dumps({"event": event, **data}, ensure_ascii=False).encode() + b"\n")
+
+    async def message(self, m, writer):
+        do = m["do"]
+        if do == "listen":
+            self.listen(bool(m.get("hold")))
+        elif do == "key":
+            self.key(m["phase"])
+        elif do == "stop":
+            if self.enough:
+                self.enough.set()
+            else:
+                self.cancel()
+        elif do == "cancel":
+            self.cancel()
+        elif do == "ask":
+            text = str(m["text"]).strip()[:4000]
+            if text:
+                self.begin(self.answer(text, "", bool(m.get("speak", True))))
+        elif do == "confirm":
+            waiting = self.asking.get(m["id"])
+            if waiting and not waiting.done():
+                waiting.set_result(m["yes"] is True)
+        elif do == "voices":
+            self._reply(writer, "voices", voice=self.settings["voice"], voices=[{"name": v.name, "gender": v.gender, "about": v.about} for v in voices.VOICES])
+        elif do == "set":
+            for name, value in m.items():
+                if name != "do":
+                    self.settings.set(name, value)
+            self.tell("settings", **self.settings.values)
+        elif do == "preview":
+            voice = voices.find(m["voice"])
+            if not voice:
+                raise ValueError(f"There is no voice called {m['voice']}.")
+            self.begin(self.say(HELLO[voice.name], voice.name))
+        elif do == "say":
+            self.begin(self.say(str(m["text"])[:4000]))
+        elif do == "state":
+            self._reply(writer, "state", state=self.state, version=VERSION, **{k: v for k, v in self.settings.values.items()})
+        elif do == "models":
+            self._reply(writer, "models", models=[{"name": n, "about": k.about, "bytes": k.bytes, "licence": k.licence, "from": k.url.split("/resolve/")[0],
+                                                   "needs_mb": k.needs, "here": bool(brain.path_of(n))} for n, k in brain.MODELS.items()])
+        elif do == "download":
+            if m.get("stop"):
+                if self.download:
+                    self.download.cancel()
+            elif m["model"] not in brain.MODELS:
+                raise ValueError(f"There is no model called {m['model']}.")
+            elif self.asking:
+                raise ValueError("One question at a time: please answer the one on the screen first.")
+            elif not self.download:
+                self.download = asyncio.ensure_future(self._guard(self.get_model(m["model"])))
+                self.download.add_done_callback(lambda _: setattr(self, "download", None))
+        else:
+            raise ValueError(f"I do not know the message {do}.")
+
+    # ---- Turns
+
+    def begin(self, work):
+        old, self.turn = self.turn, None
+        if old:
+            old.cancel()
+        self.turn = asyncio.ensure_future(self._turn(old, work))
+        self.turn.add_done_callback(lambda task: self._over(task, work))
+
+    def cancel(self):
+        if self.turn:
+            self.turn.cancel()
+
+    def key(self, phase):
+        """Fn + Command, as the compositor reports it. Held: listen while it is down. Tapped: listen until it is quiet, or until the next tap."""
+        now = time.monotonic()
+        if phase == "down":
+            self.pressed = None if self.enough else now
+            if self.enough:
+                self.enough.set()
+            else:
+                self.listen(True)
+        elif phase == "up" and self.pressed:
+            self.hold = False
+            if self.enough and now - self.pressed >= TAP:
+                self.enough.set()
+            self.pressed = None
+        elif phase == "cancel" and self.pressed:     # it became another shortcut
+            self.pressed = None
+            self.cancel()
+
+    def listen(self, hold):
+        self.hold = hold
+        if self.asking and self.turn and not self.enough:
+            self.by_voice = True                 # called while a question waits: hear the yes or no
+            self.alarm_answer.set()
+        else:
+            self.begin(self.hear_and_answer())
+            self.show("listening")               # at once: the engines may still be starting
+
+    async def _turn(self, before, work):
+        if before:
+            await asyncio.wait([before])
+        if self.idle:
+            self.idle.cancel()
+        await self._guard(work)
+
+    def _over(self, task, work):
+        work.close()                             # for a turn that was cancelled before it began
+        if self.turn is task:
+            self.turn = None
+            self.show("idle")
+            self.idle = asyncio.get_running_loop().call_later(IDLE, lambda: asyncio.ensure_future(self.rest()))
+            self.alarm.set()                     # a reminder may have waited for the end
+
+    async def _guard(self, work):
+        try:
+            await work
+        except (OSError, ValueError) as e:
+            self.tell("error", text=str(e))
+        except Exception as e:                   # the place, not the words: those may be private
+            print(type(e).__name__, *traceback.format_tb(e.__traceback__), file=sys.stderr)
+            self.tell("error", text="Something went wrong. Please try again.")
+
+    async def rest(self):
+        """Gives all the memory back."""
+        self.talk.clear()
+        for engine in (self.ears, self.mouth, self.server):
+            await engine.stop()
+
+    async def hear_and_answer(self):
+        self.by_voice = True
+        voice = asyncio.ensure_future(self.mouth.start())        # ready by the time the user has finished
+        chime = asyncio.ensure_future(self.play(self.chimes[0]))
+        try:
+            text, language = await self.hear()
+            await voice
+        finally:
+            voice.cancel()
+            chime.cancel()
+            await asyncio.gather(voice, chime, return_exceptions=True)
+        if text:
+            await self.answer(text, language, True, True)
+        else:
+            await self.play(self.chimes[1])
+
+    async def hear(self):
+        """(what was said, its language), or ("", "") when nobody spoke."""
+        loop = asyncio.get_running_loop()
+        self.enough, written = asyncio.Event(), loop.create_future()
+        spoken = quiet = fresh = 0.0
+
+        def on_speech(chance):
+            nonlocal spoken, quiet, fresh
+            quiet = 0.0 if chance > 0.5 else quiet + FRAME
+            spoken, fresh = (spoken + FRAME, fresh + FRAME) if chance > 0.5 else (spoken, fresh)
+            if fresh >= 1.2 and quiet < 0.2:
+                fresh = 0.0
+                self.ears.tell("p")
+            if not self.hold and (quiet >= PAUSE and spoken >= SPOKEN or quiet >= NOTHING):
+                self.enough.set()
+
+        def on_text(text, language, final):
+            if final and not written.done():
+                written.set_result((text, language))
+            elif text and not final:
+                self.tell("heard", text=text, language=language, final=False)
+
+        def on_fault(text):
+            if not written.done():
+                written.set_exception(OSError(text))
+                self.enough.set()
+
+        def on_frame(pcm):
+            self.tell("level", source="mic", level=round(audio.loudness(pcm), 3))
+            self.ears.tell("a", pcm)
+
+        self.ears.on_speech, self.ears.on_text, self.ears.on_fault = on_speech, on_text, on_fault
+        self.show("listening")
+        microphone = asyncio.ensure_future(self._microphone(on_frame, on_fault))
+        try:
+            await self.ears.start()
+            self.ears.tell("r")
+            await asyncio.wait_for(self.enough.wait(), 60)
+        except asyncio.TimeoutError:
+            pass
+        finally:
+            self.enough = None
+            microphone.cancel()
+            await asyncio.gather(microphone, return_exceptions=True)
+            self.tell("level", source="mic", level=0.0)
+        try:
+            self.show("thinking")
+            self.ears.tell("e")
+            return await asyncio.wait_for(written, 60)
+        except asyncio.TimeoutError:
+            raise OSError("I could not make out what you said.") from None
+        finally:
+            self.ears.on_fault = lambda text: None
+            if written.done() and not written.cancelled():
+                written.exception()
+            await self.ears.stop()               # half a gigabyte back; it loads again while the user speaks
+
+    async def _microphone(self, on_frame, on_fault):
+        early, started = [], False
+
+        def frame(pcm):                          # the first words may come before the process is up
+            nonlocal started
+            if started or self.ears.process and self.ears.process.returncode is None:
+                if not started:
+                    started = True
+                    for old in early:
+                        on_frame(old)
+                on_frame(pcm)
+            else:
+                early.append(pcm)
+        try:
+            await self.microphone(frame)
+        except OSError as e:
+            on_fault(str(e))
+
+    async def answer(self, said, language, speak, by_voice=False):
+        self.by_voice = by_voice
+        self.tell("heard", text=said, language=language, final=True)
+        self.show("thinking")
+        simple = commands.parse_all(said, self.tools.is_app)
+        if simple and simple[0][0] == "nothing":
+            return
+        if speak:
+            await self.mouth.start()
+        self.speaker = Speaker(self) if speak else None
+        whole = []
+        self.tools.sources.clear()
+
+        def on_text(text):
+            whole.append(text)
+            self.tell("answer", text=text, done=False)
+            if self.speaker:
+                self.speaker.add(text)
+        try:
+            try:
+                for tool, arguments in simple:
+                    on_text((" " if whole else "") + await self.tools.call(tool, arguments))
+                if not simple:
+                    await self.think(said, on_text)
+            except tools.No:
+                on_text("All right, I have left it.")
+            except (OSError, ValueError) as e:
+                self.tell("error", text=str(e))
+                if self.speaker:
+                    self.speaker.add(str(e))
+            text = "".join(whole).strip()
+            self.tell("answer", text=text, done=True, sources=sorted(self.tools.sources))
+            if simple and text:
+                self.talk.note(said, text)
+            self.settings.log(said, text)
+            if self.speaker:
+                await self.speaker.finish()
+        finally:
+            if self.speaker:
+                self.speaker.task.cancel()
+                self.mouth.hush()
+                await asyncio.gather(self.speaker.task, return_exceptions=True)
+                self.speaker = None
+
+    def _doing(self, tool, text):
+        self.tell("doing", text=text)
+        speaker = getattr(self, "speaker", None)
+        if self.by_voice and speaker and speaker.new and tools.TOOLS[tool].level == tools.LOOKUP:
+            speaker.add("Let me check. ")        # the answer takes some seconds; this is not a part of it
+
+    async def think(self, said, on_text):
+        try:
+            name = brain.choose(self.settings["model"])
+        except brain.NoModel:
+            wanted = brain.advise(self.settings["model"])
+            if not await self.ask_download(wanted):
+                raise tools.No from None
+            if not self.download:
+                self.download = asyncio.ensure_future(self._guard(self.get_model(wanted, asked=True)))
+                self.download.add_done_callback(lambda _: setattr(self, "download", None))
+            on_text("I am fetching it now. I will tell you when it is ready.")
+            return
+        await self.server.start(name, brain.path_of(name))
+        about = f"It is {datetime.now():%H:%M} on {facts.spoken_date(datetime.now())}."
+        place = self.settings["place"] or self.tools.shell_setting("weatherLocationName")
+        if place:
+            about += f" The user is in {place}."
+        if self.settings.notes():
+            about += " The user asked you to remember: " + "; ".join(self.settings.notes()) + "."
+        await self.talk.ask(said, about, on_text)
+
+    async def say(self, text, voice=None):
+        await self.mouth.start()
+        for part in speech.Sentences().add(text + "\n"):
+            pcm = await self.mouth.say(part, voice or self.settings["voice"])
+            self.show("speaking")
+            await self.play(pcm, lambda level: self.tell("level", source="voice", level=round(level, 3)))
+
+    # ---- Asking first
+
+    async def confirm(self, title, detail, by_ear=None):
+        """True only for a yes. Shows exactly what will happen; hears the answer when the user is talking to Dynio."""
+        if getattr(self, "speaker", None):
+            await self.speaker.finish()          # what was being said comes first
+            self.speaker = Speaker(self)
+        self.asked += 1
+        number, answer = self.asked, asyncio.get_running_loop().create_future()
+        self.asking[number], self.alarm_answer = answer, asyncio.Event()
+        self.tell("confirm", id=number, title=title, detail=detail)
+        listening = asyncio.ensure_future(self._hear_yes(answer, title, detail, self.by_voice if by_ear is None else by_ear))
+        yes = False
+        try:
+            yes = await asyncio.wait_for(asyncio.shield(answer), 90) is True
+        except asyncio.TimeoutError:
+            pass
+        finally:
+            del self.asking[number]
+            answer.cancel()
+            listening.cancel()
+            await asyncio.gather(listening, return_exceptions=True)
+            self.tell("confirmed", id=number, yes=yes)
+            self.show("thinking")
+        return yes
+
+    async def _hear_yes(self, answer, title, detail, by_ear):
+        if by_ear:
+            await self.say(title + (" You can read it on the screen." if len(detail) > 60 else f" {detail}." if detail else "") + " Yes or no?")
+        else:
+            await self.alarm_answer.wait()
+        while not answer.done():
+            self.alarm_answer.clear()
+            self.hold = False
+            text, _ = await self.hear()
+            clear = commands.yes_or_no(text)
+            if clear is not None and not answer.done():
+                answer.set_result(clear)
+                return
+            if text:
+                await self.say("Please say yes or no.")
+            else:
+                await self.alarm_answer.wait()   # until the user calls again or clicks
+
+    # ---- The language model's file
+
+    def ask_download(self, name, by_ear=None):
+        model = brain.MODELS[name]
+        return self.confirm(f"For that I need my language model. Shall I download it? It is {model.bytes / 1e9:.1f} gigabytes and free.",
+                            f"{model.about}, {model.bytes / 1e6:,.0f} MB, from {model.url.split('/resolve/')[0]}, licence {model.licence}", by_ear)
+
+    async def get_model(self, name, asked=False):
+        if not asked and not await self.ask_download(name, False):
+            return
+        loop, last, stop = asyncio.get_running_loop(), 0.0, []
+
+        def progress(done):
+            nonlocal last
+            if time.monotonic() - last > 1:
+                last = time.monotonic()
+                loop.call_soon_threadsafe(lambda: self.tell("download", model=name, done=done, total=brain.MODELS[name].bytes))
+        try:
+            await loop.run_in_executor(None, brain.fetch_model, name, progress, lambda: bool(stop))
+        finally:
+            stop.append(True)
+        self.tell("download", model=name, done=brain.MODELS[name].bytes, total=brain.MODELS[name].bytes)
+        if not self.turn:
+            self.begin(self._ready(name))
+
+    async def _ready(self, name):
+        await self.server.start(name, brain.path_of(name))       # the first start reads the instructions: better now than at the first question
+        await self.say("My language model is ready. Ask me anything.")
+
+    # ---- Reminders
+
+    def _reminders_changed(self):
+        self.alarm.set()
+
+    async def watch_reminders(self):
+        """Looks at the clock, not at a timer: time asleep counts too. Waits without waking up when there is nothing to wait for."""
+        while True:
+            self.alarm.clear()
+            if self.reminders.items and not self.turn:
+                for r in self.reminders.due():
+                    self.tell("reminder", text=r["text"], at=r["at"])
+                    self.begin(self._remind(r["text"]))
+                    await asyncio.sleep(0)
+            wait = None
+            if self.reminders.items:
+                wait = min(20.0, max(0.2, (state.moment(self.reminders.items[0]["at"]) - datetime.now()).total_seconds()))
+            try:
+                await asyncio.wait_for(self.alarm.wait(), wait)
+            except asyncio.TimeoutError:
+                pass
+
+    async def _remind(self, text):
+        try:
+            await self.run("notify-send", "--app-name=Dynio", "--icon=appointment-soon", "--urgency=critical", "--", "Dynio", text or "Your time is up.")
+        except OSError:
+            pass
+        for _ in range(3):
+            await self.play(self.chimes[0])
+        await self.say(f"Your reminder: {text}." if text else "Your time is up.")
+
+    # ---- The service
+
+    async def serve(self, path):
+        if os.path.exists(path):
+            os.remove(path)
+        old = os.umask(0o177)                    # for the user alone
+        try:
+            server = await asyncio.start_unix_server(self.client, path, limit=1 << 16)
+        finally:
+            os.umask(old)
+        reminders, end = asyncio.ensure_future(self.watch_reminders()), asyncio.Event()
+        for sign in (signal.SIGTERM, signal.SIGINT):
+            asyncio.get_running_loop().add_signal_handler(sign, end.set)
+        try:
+            await end.wait()
+        finally:
+            reminders.cancel()
+            server.close()
+            self.cancel()
+            await self.rest()
+            if os.path.exists(path):
+                os.remove(path)
+
+
+def main():
+    async def start():                           # asyncio.Event wants a running loop on old Pythons
+        await Daemon().serve(socket_path())
+    asyncio.run(start())

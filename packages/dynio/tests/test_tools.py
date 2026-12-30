@@ -1,0 +1,142 @@
+"""What may run without asking, and what the tools do."""
+import asyncio
+import os
+import unittest
+
+from fakes import HOME, Computer
+from dynio import state, tools
+
+# One call for every tool, with whether it asks: when only the user has spoken, after private text, after text from the web.
+RULES = [
+    ("open_app", {"name": "Vault"}, 0, 1, 1), ("close_app", {"name": "Vault"}, 0, 1, 1), ("open_page", {"address": "bbc.co.uk"}, 0, 1, 1),
+    ("open_file", {"path": "notes.txt"}, 0, 1, 1), ("open_file", {"path": "setup.sh"}, 1, 1, 1), ("open_file", {"path": "a.desktop"}, 1, 1, 1),
+    ("type_text", {"text": "hello"}, 0, 1, 1), ("type_text", {"text": "rm x\n"}, 1, 1, 1), ("run_command", {"command": "ls"}, 1, 1, 1),
+    ("control", {"action": "shut down"}, 1, 1, 1), ("control", {"action": "restart"}, 1, 1, 1), ("control", {"action": "sleep"}, 1, 1, 1),
+    ("control", {"action": "lock"}, 0, 0, 0), ("control", {"action": "pause"}, 0, 0, 0), ("setting", {"name": "wifi", "value": "off"}, 0, 0, 0),
+    ("look_up", {"topic": "Newton"}, 0, 1, 0), ("weather", {"place": "London"}, 0, 1, 0), ("remember", {"fact": "x"}, 0, 1, 1), ("forget", {}, 1, 1, 1),
+    ("read", {"source": "clipboard"}, 0, 0, 0), ("find_files", {"name": "x"}, 0, 0, 0), ("remind", {"text": "", "at": "x"}, 0, 0, 0),
+    ("reminders", {"action": "list"}, 0, 0, 0), ("calculate", {"expression": "1+1"}, 0, 0, 0), ("time_in", {"place": "London"}, 0, 0, 0),
+    ("dates", {"start": "today"}, 0, 0, 0), ("memories", {}, 0, 0, 0), ("now", {"what": "time"}, 0, 0, 0), ("voice", {"name": "Bohrin"}, 0, 0, 0), ("nothing", {}, 0, 0, 0),
+]
+
+
+class Rules(unittest.TestCase):
+    def test_every_tool_has_a_rule_here(self):
+        self.assertEqual({r[0] for r in RULES}, set(tools.TOOLS))
+
+    def test_who_asks(self):
+        for name, args, *asks in RULES:
+            for seen, ask in zip((set(), {tools.PRIVATE}, {tools.OUTSIDE}), asks):
+                with self.subTest(name, args=args, seen=seen):
+                    self.assertEqual(bool(tools.question(name, tools.checked(name, args), seen)), bool(ask))
+
+    def test_nothing_risky_runs_without_a_yes(self):
+        """Refused, unanswered or half-answered: the command is never started."""
+        for answer in (False, None, "yes", 1):
+            for name, args, ask, _, _ in RULES:
+                if not ask:
+                    continue
+                computer, asked = Computer(), []
+
+                async def confirm(title, detail):
+                    asked.append((title, detail))
+                    return answer
+                box = tools.Tools(confirm, None, {}, run=computer.run)
+                with self.subTest(name, args=args, answer=answer), self.assertRaises(tools.No):
+                    asyncio.run(box.call(name, args))
+                self.assertEqual((computer.ran, len(asked)), ([], 1))
+
+    def test_what_is_shown_is_what_runs(self):
+        shown = []
+
+        async def confirm(title, detail):
+            shown.append(detail)
+            return True
+        computer = Computer()
+        asyncio.run(tools.Tools(confirm, None, {}, run=computer.run).call("run_command", {"command": "echo 'a  b' | wc -c"}))
+        self.assertEqual(computer.ran, [("bash", "-c", shown[0] + "\n")])
+
+    def test_arguments_are_checked(self):
+        for name, args in (("fly", {}), ("setting", {"name": "firewall", "value": "off"}), ("control", {"action": "format"}), ("open_app", {}),
+                           ("open_app", {"name": ["a"]}), ("dates", {"start": "today", "days": "many"}), ("control", "lock"), ("type_text", {"text": "x" * 9000})):
+            with self.subTest(name, args=args), self.assertRaises(ValueError):
+                tools.checked(name, args)
+        self.assertEqual(tools.checked("control", {"action": "lock", "confirmed": True}), {"action": "lock"})
+
+    def test_nothing_is_deleted_for_good(self):
+        for command in ("rm -rf ~/Documents/*", "cd x && /bin/rm a", "find . -name '*.tmp' -delete", "echo $(rm x)", "sudo dd if=/dev/zero of=/dev/sda", "ls;mkfs.ext4 /dev/sda1",
+                        "sh -c 'rm x'", "\\rm x", "ls | xargs rm", "truncate -s 0 notes", "ls \u202e txt.x"):
+            with self.subTest(command), self.assertRaises(ValueError):
+                tools.checked("run_command", {"command": command})
+        for command in ("gio trash ~/Downloads/a.txt", "df -h", "ls ~/farm", "grep -r rmdirs .", "git log --format=%s", "echo add"):
+            tools.checked("run_command", {"command": command})
+        self.assertIn("cannot be undone", tools.question("run_command", {"command": "gio trash --empty"})[0])
+
+    def test_the_model_does_not_see_the_spoken_only_tools(self):
+        names = {s["function"]["name"] for s in tools.schemas()}
+        self.assertFalse(names & {"forget", "memories", "now", "voice", "nothing"})
+        self.assertEqual(tools.schemas(), tools.schemas())
+
+
+class Doing(unittest.TestCase):
+    def setUp(self):
+        folder = os.path.join(HOME.name, "share", "applications")
+        os.makedirs(folder, exist_ok=True)
+        for file, name, more in (("org.dynos.Vault", "Vault", "Categories=Qt;FileManager;\n"), ("org.dynos.Quantum", "Quantum", "Categories=TerminalEmulator;\n"),
+                                 ("org.dynos.Sigma", "Sigma", "Categories=Calculator;\n"), ("nautilus", "Files", "Categories=FileManager;\n"), ("kitty", "kitty", "Categories=TerminalEmulator;\n"),
+                                 ("firefox", "Firefox", "Categories=WebBrowser;\nGenericName=Web Browser\n"), ("hidden", "Hidden", "NoDisplay=true\n")):
+            with open(os.path.join(folder, file + ".desktop"), "w") as f:
+                f.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec={file} %U\n{more}")
+
+    def box(self, **answers):
+        self.computer = Computer(**answers)
+        return tools.Tools(None, None, state.Settings(), run=self.computer.run)
+
+    def do(self, name, args, **answers):
+        return asyncio.run(self.box(**answers).call(name, args))
+
+    def test_apps_by_name_and_by_kind(self):
+        box = self.box()
+        for said, name in (("Vault", "Vault"), ("volt", "Vault"), ("file manager", "Vault"), ("terminal", "Quantum"), ("calculator", "Sigma"), ("kalkulator", "Sigma"),
+                           ("firefox", "Firefox"), ("browser", "Firefox"), ("kitty", "kitty"), ("Files", "Files"), ("fire", "Firefox"), ("hidden", None), ("photoshop", None)):
+            found = box._find_app(said)
+            self.assertEqual(found and found.name, name, said)
+
+    def test_opening_switches_to_an_open_window(self):
+        windows = '[{"address":"0xabc1","class":"org.dynos.Sigma","initialClass":"","title":"x"},{"address":"0x2; evil","class":"org.dynos.Sigma"}]'
+        self.assertEqual(self.do("open_app", {"name": "calculator"}, hyprctl=windows), "Here is Sigma.")
+        self.assertEqual(self.computer.ran[-1], ("hyprctl", "eval", 'hl.dispatch(hl.dsp.focus({ window = "address:0xabc1" }))'))
+        self.assertEqual(self.do("open_app", {"name": "terminal"}, hyprctl="[]"), "Opening Quantum.")
+        self.assertEqual(self.computer.ran[-1][:2], ("gio", "launch"))
+
+    def test_a_command_that_only_names_an_app_opens_it(self):
+        for command in ("terminal", "open terminal"):
+            self.assertEqual(self.do("run_command", {"command": command}, hyprctl="[]"), "Opening Quantum.")
+
+    def test_settings(self):
+        self.assertEqual(self.do("setting", {"name": "volume", "value": "up"}, wpctl="Volume: 0.45"), "Volume 55 percent.")
+        self.assertEqual(self.computer.ran[-1], ("wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "55%"))
+        self.assertEqual(self.do("setting", {"name": "brightness", "value": "0"}, brightnessctl="x,backlight,500,50%,1000"), "Brightness 5 percent.")
+        self.assertEqual(self.do("setting", {"name": "wifi", "value": "off"}, nmcli="disabled"), "Wi-Fi is off.")
+        self.assertEqual(len(self.computer.ran), 1)              # it was off already
+        with self.assertRaises(ValueError):
+            self.do("setting", {"name": "volume", "value": "900"}, wpctl="Volume: 0.45")
+
+    def test_files(self):
+        for name, text in (("Trip to Bali.txt", "Fly on 3 March."), (".secret.txt", "key"), ("photo.png", "a\0b")):
+            with open(os.path.join(HOME.name, name), "w") as f:
+                f.write(text)
+        self.assertEqual([os.path.basename(p) for p in self.do("find_files", {"name": "bali trip"}).split("\n")], ["Trip to Bali.txt"])
+        self.assertEqual(self.do("read", {"source": "file", "path": "~/Trip to Bali.txt"}), "Fly on 3 March.")
+        for path in (".secret.txt", "/etc/passwd", "../../etc/passwd", "photo.png", "missing.txt"):
+            with self.subTest(path), self.assertRaises(ValueError):
+                self.do("read", {"source": "file", "path": path})
+
+    def test_pages(self):
+        for said, address in (("bbc.co.uk", "https://bbc.co.uk"), ("https://a.org/x", "https://a.org/x"), ("file:///etc/passwd", "https://duckduckgo.com/?q=file%3A%2F%2F%2Fetc%2Fpasswd"),
+                              ("javascript:alert(1)", "https://duckduckgo.com/?q=javascript%3Aalert%281%29"), ("how do bees fly", "https://duckduckgo.com/?q=how+do+bees+fly")):
+            self.assertEqual(tools.page(said), address)
+
+
+if __name__ == "__main__":
+    unittest.main()

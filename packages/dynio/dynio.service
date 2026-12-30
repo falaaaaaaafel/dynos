@@ -1,0 +1,16 @@
+[Unit]
+Description=Dynio, the voice assistant of dynOS
+PartOf=dynos-session.target
+After=dynos-session.target pipewire.service
+
+[Service]
+ExecStart=/usr/bin/dynio daemon
+Restart=on-failure
+RestartSec=2
+# Models are helper processes. If memory runs out, they go first and not the user's work.
+OOMScoreAdjust=300
+OOMPolicy=continue
+UMask=0077
+
+[Install]
+WantedBy=dynos-session.target
