@@ -58,9 +58,9 @@ def pilihan(tabel, info=None, minimal=MINIMAL):
 
     def nama(b):
         if b["node"] is None:
-            return "ruang kosong"
+            return "free space"
         i = info.get(b["node"], {})
-        return "%s (%s)" % (i.get("label") or "tanpa nama", i.get("fstype") or "format tidak dikenal")
+        return "%s (%s)" % (i.get("label") or "no name", i.get("fstype") or "unknown format")
 
     hasil = []
     for r in ruas:
@@ -108,7 +108,7 @@ def main(argumen):
             if p["id"] == argumen[1]:
                 print(p["disk"], p["sektor"], p["mulai"], p["akhir"], *p["hapus"])
                 return 0
-        print("Pilihan ini sudah tidak ada di disk.", file=sys.stderr)
+        print("This choice is no longer on the disk.", file=sys.stderr)
         return 1
     elif len(argumen) == 3 and argumen[0] == "cari":
         for p in _json("sfdisk", "--json", argumen[1])["partitiontable"]["partitions"]:
@@ -117,7 +117,7 @@ def main(argumen):
                 return 0
         return 1
     else:
-        print("Pakai: ruang.py daftar | cek ID | cari DISK SEKTOR", file=sys.stderr)
+        print("Usage: ruang.py daftar | cek ID | cari DISK SEKTOR", file=sys.stderr)
         return 2
     return 0
 

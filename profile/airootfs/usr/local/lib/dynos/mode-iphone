@@ -4,7 +4,7 @@
 # Selama mode ini nyala, keyboard/mouse Bluetooth tidak bisa dipakai ke laptop. Karena itu
 # semua perubahan ditaruh di /run: hilang sendiri saat dimatikan atau dinyalakan ulang.
 set -euo pipefail
-[[ $EUID -eq 0 ]] || { echo "Butuh root." >&2; exit 1; }
+[[ $EUID -eq 0 ]] || { echo "Needs root." >&2; exit 1; }
 u=/run/systemd/system; tether=tether-btclass@hci0.service
 case ${1:-} in
 nyala)
@@ -17,7 +17,7 @@ ExecStart=/usr/lib/bluetooth/bluetoothd --experimental --noplugin=input,hostname
 C
     cat > "$u/phoneuse-hid.service" <<C
 [Unit]
-Description=Mouse dan keyboard Bluetooth untuk iPhone
+Description=Bluetooth mouse and keyboard for the iPhone
 After=bluetooth.service
 Requires=bluetooth.service
 [Service]
@@ -34,5 +34,5 @@ mati)
     rm -f "$u/bluetooth.service.d/90-iphone.conf" "$u/phoneuse-hid.service" /run/dynos/bluetooth-iphone.conf
     systemctl unmask --runtime "$tether" 2>/dev/null || true
     systemctl daemon-reload; systemctl restart bluetooth.service; systemctl start --no-block "$tether" ;;
-*) echo "Pakai: mode-iphone nyala|mati" >&2; exit 2 ;;
+*) echo "Usage: mode-iphone nyala|mati" >&2; exit 2 ;;
 esac

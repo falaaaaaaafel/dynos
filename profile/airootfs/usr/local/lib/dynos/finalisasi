@@ -21,7 +21,8 @@ ID_LIKE=arch
 BUILD_ID=rolling
 OS
 sed -i -E 's/^#(en_US|id_ID)\.UTF-8/\1.UTF-8/' /etc/locale.gen; locale-gen
-printf 'LANG=id_ID.UTF-8\nLANGUAGE=id:en\n' > /etc/locale.conf
+# Bahasa Inggris; kertas A4 dan satuan metrik tetap Indonesia.
+printf 'LANG=en_US.UTF-8\nLC_PAPER=id_ID.UTF-8\nLC_MEASUREMENT=id_ID.UTF-8\n' > /etc/locale.conf
 echo KEYMAP=us > /etc/vconsole.conf
 printf '127.0.0.1 localhost\n::1 localhost\n127.0.1.1 dynos\n' > /etc/hosts
 hwclock --systohc --utc 2>/dev/null || true

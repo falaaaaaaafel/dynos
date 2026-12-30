@@ -12,9 +12,9 @@ while read -r dev; do
     umount "$m"; [[ -n $ketemu ]] && break
 done < <(blkid -o device -t TYPE=exfat; blkid -o device -t TYPE=vfat)
 if [[ -z $ketemu ]]; then
-    echo "Firmware belum ada. Di macOS, klik dua kali siapkan-mac.command lalu nyalakan ulang." >&2; exit 1
+    echo "No firmware yet. In macOS, double-click siapkan-mac.command, then restart." >&2; exit 1
 fi
-echo "Firmware dipasang dari $ketemu"
+echo "Firmware installed from $ketemu"
 modprobe -r brcmfmac_wcc brcmfmac hci_bcm4377 2>/dev/null
 modprobe brcmfmac; modprobe hci_bcm4377
 exit 0

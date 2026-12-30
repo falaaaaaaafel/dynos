@@ -20,9 +20,9 @@ Rectangle {
     property bool mengisi: false
 
     readonly property var daya: ({
-        tidur: { label: "Tidur", judul: "Tidurkan sekarang?" },
-        ulang: { label: "Mulai Ulang", judul: "Mulai ulang komputer?" },
-        mati: { label: "Matikan", judul: "Matikan komputer?" }
+        tidur: { label: "Sleep", judul: "Sleep now?" },
+        ulang: { label: "Restart", judul: "Restart this Mac?" },
+        mati: { label: "Shut Down", judul: "Shut down this Mac?" }
     })
 
     function masuk() {
@@ -47,7 +47,7 @@ Rectangle {
 
     Connections {
         target: sddm
-        function onLoginFailed() { layar.memeriksa = false; layar.pesan = "Sandi salah. Coba lagi."; sandi.forceActiveFocus(); goyang.restart() }
+        function onLoginFailed() { layar.memeriksa = false; layar.pesan = "Wrong password. Try again."; sandi.forceActiveFocus(); goyang.restart() }
         function onLoginSucceeded() { layar.berhasil = true }
     }
 
@@ -169,7 +169,7 @@ Rectangle {
                     NumberAnimation { target: geser; property: "x"; to: 3; duration: 65 }
                     NumberAnimation { target: geser; property: "x"; to: 0; duration: 55 }
                 }
-                Text { anchors.centerIn: parent; visible: sandi.length === 0 && !layar.memeriksa; text: "Masukkan Sandi"; color: Qt.rgba(1, 1, 1, 0.62); font { family: layar.huruf; pixelSize: 13 } }
+                Text { anchors.centerIn: parent; visible: sandi.length === 0 && !layar.memeriksa; text: "Enter Password"; color: Qt.rgba(1, 1, 1, 0.62); font { family: layar.huruf; pixelSize: 13 } }
                 TextInput {
                     id: sandi
                     anchors { left: parent.left; right: aksi.left; leftMargin: 16; rightMargin: 6; verticalCenter: parent.verticalCenter }
@@ -200,7 +200,7 @@ Rectangle {
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: layar.pesan !== "" ? layar.pesan : keyboard.capsLock ? "Caps Lock menyala" : " "
+                text: layar.pesan !== "" ? layar.pesan : keyboard.capsLock ? "Caps Lock is on" : " "
                 color: layar.pesan !== "" ? "#FFC4BF" : Qt.rgba(1, 1, 1, 0.8); font { family: layar.huruf; pixelSize: 12 }
             }
         }
@@ -240,13 +240,13 @@ Rectangle {
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 18 }
                 spacing: 10
                 Repeater {
-                    model: ["Batal", "ya"]
+                    model: ["tidak", "ya"]
                     delegate: Rectangle {
                         id: pilih
                         required property string modelData
                         readonly property bool ya: modelData === "ya"
                         width: 118; height: 32; radius: 16; color: ya ? Qt.rgba(1, 1, 1, 0.92) : Qt.rgba(1, 1, 1, 0.16)
-                        Text { anchors.centerIn: parent; text: pilih.ya ? (layar.konfirmasi !== "" ? layar.daya[layar.konfirmasi].label : "") : "Batal"; color: pilih.ya ? "#111114" : "white"; font { family: layar.huruf; pixelSize: 13; weight: Font.DemiBold } }
+                        Text { anchors.centerIn: parent; text: pilih.ya ? (layar.konfirmasi !== "" ? layar.daya[layar.konfirmasi].label : "") : "Cancel"; color: pilih.ya ? "#111114" : "white"; font { family: layar.huruf; pixelSize: 13; weight: Font.DemiBold } }
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: pilih.ya ? layar.jalankan(layar.konfirmasi) : layar.jalankan("") }
                     }
                 }
@@ -256,9 +256,9 @@ Rectangle {
 
     Timer {
         interval: 1000; running: true; repeat: true; triggeredOnStart: true
-        readonly property var hari: ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"]
-        readonly property var bulan: ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"]
-        onTriggered: { var t = new Date(); jam.text = Qt.formatTime(t, "HH.mm"); tanggal.text = hari[t.getDay()] + " " + t.getDate() + " " + bulan[t.getMonth()] }
+        readonly property var hari: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        readonly property var bulan: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        onTriggered: { var t = new Date(); jam.text = Qt.formatTime(t, "HH:mm"); tanggal.text = hari[t.getDay()] + " " + t.getDate() + " " + bulan[t.getMonth()] }
     }
     Timer {
         interval: 30000; running: true; repeat: true; triggeredOnStart: true

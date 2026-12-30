@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Pusat DynOS
-Comment=iPhone, Android, Windows, dan printer
+Name=DynOS Hub
+Comment=iPhone, Android, Windows, and printers
 Exec=dynos-pusat
 Icon=preferences-system
 Categories=System;Settings;

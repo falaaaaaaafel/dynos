@@ -9,12 +9,12 @@ sandi=$(cat)
 mkdir -p /run/dynos; : > "$log"; chmod 600 "$log"
 exec 3>&1 >>"$log" 2>&1
 langkah() { tahap=$2; echo "@@ $1 $2" >&3; echo "=== $2"; }
-tahap="Memeriksa"; diubah=
+tahap="Checking"; diubah=
 bersih() { sync; umount -R "$t" 2>/dev/null || true; }
-gagal() { trap - ERR; bersih; echo "@! Gagal saat: $tahap.${diubah:+ Partisi lain di disk tidak disentuh.} Catatan: $log" >&3; exit 1; }
+gagal() { trap - ERR; bersih; echo "@! Failed at: $tahap.${diubah:+ The other partitions were not touched.} Log: $log" >&3; exit 1; }
 trap gagal ERR
 
-langkah 1 "Memeriksa pilihan"
+langkah 1 "Checking the choice"
 [[ $EUID -eq 0 ]]
 [[ $pengguna =~ ^[a-z][a-z0-9_-]{0,30}$ && $pengguna != root && $pengguna != liveuser && -n $sandi && $sandi != *$'\n'* && $lengkap != *[:,$'\n']* ]]
 [[ -f /usr/share/zoneinfo/$zona ]]
@@ -23,7 +23,7 @@ sfs=; for f in /run/archiso/bootmnt/arch/x86_64/airootfs.sfs /run/archiso/copyto
 hasil=$(python3 "$lib/ruang.py" cek "$id")     # gagal bila disk berubah sejak dipilih
 read -r disk sektor mulai akhir hapus <<<"$hasil"
 
-langkah 3 "Menyiapkan partisi"
+langkah 3 "Preparing the partitions"
 sgdisk --backup=/run/dynos/gpt-sebelum.bin "$disk"
 esp=$((512 * 1024 * 1024 / sektor)); diubah=1
 opsi=()
@@ -39,7 +39,7 @@ wipefs -a "$p_esp" "$p_root"
 mkfs.fat -F 32 -n DYNOS-EFI "$p_esp"
 mkfs.btrfs -f -L DynOS "$p_root"
 
-langkah 6 "Memasang sistem file"
+langkah 6 "Mounting the file system"
 mkdir -p "$t"; mount "$p_root" "$t"
 for s in @ @home @cache @log; do btrfs subvolume create "$t/$s"; done
 umount "$t"; o=noatime,compress=zstd:1
@@ -50,31 +50,31 @@ mount -o "$o,subvol=@cache" "$p_root" "$t/var/cache"
 mount -o "$o,subvol=@log" "$p_root" "$t/var/log"
 mount -o umask=0077 "$p_esp" "$t/boot/efi"
 
-langkah 8 "Menyalin DynOS"
+langkah 8 "Copying DynOS"
 unsquashfs -f -quiet -percentage -d "$t" "$sfs" 2>>"$log" | while read -r n; do
-    [[ $n =~ ^[0-9]+$ ]] && (( n % 5 == 0 )) && echo "@@ $((8 + n * 62 / 100)) Menyalin DynOS" >&3; true; done
+    [[ $n =~ ^[0-9]+$ ]] && (( n % 5 == 0 )) && echo "@@ $((8 + n * 62 / 100)) Copying DynOS" >&3; true; done
 for m in "$t"/usr/lib/modules/*/; do
     [[ -f $m/vmlinuz && -f $m/pkgbase ]] && install -m 644 "$m/vmlinuz" "$t/boot/vmlinuz-$(<"$m/pkgbase")"; done
 genfstab -U "$t" | grep -v zram > "$t/etc/fstab"
 mkdir -p "$t/var/lib/dynos"; cp /run/dynos/gpt-sebelum.bin "$t/var/lib/dynos/"
 
-langkah 72 "Membawa Wi-Fi dan firmware"
+langkah 72 "Taking over Wi-Fi and firmware"
 mkdir -p "$t/usr/lib/firmware/brcm"
 find /usr/lib/firmware/brcm -maxdepth 1 -name 'brcm*4377*' -exec cp -a {} "$t/usr/lib/firmware/brcm/" \;
 for d in /var/lib/iwd /etc/NetworkManager/system-connections; do
     [[ -d $d ]] && mkdir -p "$t$d" && cp -a "$d/." "$t$d/"; done
 
-langkah 75 "Membuat akun"
+langkah 75 "Creating your account"
 ln -sf "/usr/share/zoneinfo/$zona" "$t/etc/localtime"
 arch-chroot "$t" userdel -rf liveuser || true
 grup=wheel; for g in video audio input lp users; do grep -q "^$g:" "$t/etc/group" && grup+=,$g; done
 arch-chroot "$t" useradd -m -s /bin/bash -G "$grup" -c "$lengkap" "$pengguna"
 printf '%s:%s\n' "$pengguna" "$sandi" | arch-chroot "$t" chpasswd; unset sandi
 
-langkah 80 "Menyelesaikan pemasangan"
+langkah 80 "Finishing the installation"
 arch-chroot "$t" /usr/local/lib/dynos/finalisasi "$pengguna"
 [[ -s $t/boot/grub/grub.cfg && -s $t/boot/efi/EFI/BOOT/BOOTX64.EFI ]]
-langkah 98 "Menutup disk"
+langkah 98 "Closing the disk"
 install -m 600 "$log" "$t/var/log/dynos-pasang.log"
 trap - ERR; bersih
-echo "@@ 100 Selesai" >&3
+echo "@@ 100 Done" >&3

@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Pasang DynOS
+Name=Install DynOS
 Exec=dynos-installer
 Icon=drive-harddisk
 Categories=System;

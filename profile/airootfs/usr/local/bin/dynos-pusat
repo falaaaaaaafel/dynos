@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pusat DynOS: satu jendela untuk iPhone, Android, Windows, dan printer."""
+"""DynOS Hub: satu jendela untuk iPhone, Android, Windows, dan printer."""
 import os
 import subprocess
 import sys
@@ -13,30 +13,30 @@ web = lambda alamat: ["firefox", "--new-window", alamat]
 app_ = lambda *a: ["kitty", "--class", "dynos", "dynos-app", *a]
 MENU = [
     ("iPhone", [
-        ("Hubungkan iPhone", "Pesan, notifikasi, telepon, clipboard, file, dan kamera sebagai webcam", ["tether-gtk"]),
-        ("Layar dan aplikasi iPhone", "Kendalikan iPhone dari trackpad. Mouse dan keyboard Bluetooth berhenti sementara", app_("iphone")),
-        ("FaceTime", "Buka tautan undangan FaceTime di sini, atau menelepon lewat layar iPhone", ["chromium", "--new-window"]),
+        ("Connect iPhone", "Messages, notifications, calls, clipboard, files, and the camera as a webcam", ["tether-gtk"]),
+        ("iPhone screen and apps", "Control the iPhone from the trackpad. Bluetooth mice and keyboards pause meanwhile", app_("iphone")),
+        ("FaceTime", "Open FaceTime invitation links here, or call through the iPhone screen", ["chromium", "--new-window"]),
     ]),
-    ("Akun Apple", [
-        ("iCloud", "Foto, Drive, Catatan, Pengingat, dan Find My", web("https://www.icloud.com")),
-        ("Langganan Apple", "Lihat dan batalkan langganan", web("https://account.apple.com/account/manage/section/subscriptions")),
-        ("Paket penyimpanan iCloud", "Lihat paket. Pembelian diselesaikan di iPhone", web("https://www.icloud.com/plan")),
-        ("Mail, kalender, dan kontak", "Tambahkan akun iCloud dengan sandi khusus aplikasi", ["thunderbird"]),
+    ("Apple Account", [
+        ("iCloud", "Photos, Drive, Notes, Reminders, and Find My", web("https://www.icloud.com")),
+        ("Apple subscriptions", "See and cancel subscriptions", web("https://account.apple.com/account/manage/section/subscriptions")),
+        ("iCloud storage plan", "See the plans. Purchases are finished on the iPhone", web("https://www.icloud.com/plan")),
+        ("Mail, calendars, and contacts", "Add the iCloud account with an app-specific password", ["thunderbird"]),
     ]),
-    ("HP Android", [
-        ("Hubungkan HP Android", "Notifikasi, SMS, file, dan clipboard", ["kdeconnect-app"]),
-        ("Layar HP Android", "Lewat kabel USB dengan USB debugging menyala", app_("hp-layar")),
-        ("Kamera HP sebagai webcam", "Pilih \"Kamera HP\" di aplikasi rapat", app_("hp-kamera")),
+    ("Android Phone", [
+        ("Connect Android phone", "Notifications, texts, files, and clipboard", ["kdeconnect-app"]),
+        ("Android phone screen", "Over a USB cable with USB debugging on", app_("hp-layar")),
+        ("Phone camera as a webcam", "Choose \"Phone Camera\" in the meeting app", app_("hp-kamera")),
     ]),
-    ("Aplikasi", [
-        ("Aplikasi Android", "Pertama kali mengunduh sekitar 1 GB", app_("android")),
-        ("Aplikasi Windows", "Klik dua kali file .exe. Tombol ini membuka pengaturannya", ["winecfg"]),
-        ("Game", "Steam dengan Proton", ["steam"]),
+    ("Apps", [
+        ("Android apps", "The first start downloads about 1 GB", app_("android")),
+        ("Windows apps", "Double-click an .exe file. This opens the settings", ["winecfg"]),
+        ("Games", "Steam with Proton", ["steam"]),
     ]),
-    ("Perangkat", [
-        ("Printer", "Printer Wi-Fi dan USB modern muncul sendiri saat mencetak. Buka ini untuk model lama", ["system-config-printer"]),
-        ("Pindai dokumen", "Pemindai Wi-Fi dan USB", ["simple-scan"]),
-        ("Periksa hardware", "Uji cepat semua perangkat laptop ini", app_("cek")),
+    ("Devices", [
+        ("Printers", "Modern Wi-Fi and USB printers show up by themselves when you print. Open this for older ones", ["system-config-printer"]),
+        ("Scan documents", "Wi-Fi and USB scanners", ["simple-scan"]),
+        ("Check hardware", "Quick test of every device in this Mac", app_("cek")),
     ]),
 ]
 TANDA = os.path.expanduser("~/.local/state/dynos/pusat-dibuka")
@@ -46,7 +46,7 @@ def buka(jendela, perintah):
     try:
         subprocess.Popen(perintah, start_new_session=True)
     except OSError as e:
-        Adw.AlertDialog(heading="Tidak bisa dibuka", body=str(e)).present(jendela)
+        Adw.AlertDialog(heading="Could not open", body=str(e)).present(jendela)
 
 
 def tampil(app):
@@ -54,7 +54,7 @@ def tampil(app):
     if lama:
         return lama.present()
     laman = Adw.PreferencesPage()
-    j = Adw.ApplicationWindow(application=app, title="Pusat DynOS", default_width=680, default_height=720)
+    j = Adw.ApplicationWindow(application=app, title="DynOS Hub", default_width=680, default_height=720)
     for judul, isi in MENU:
         grup = Adw.PreferencesGroup(title=judul)
         for nama, ket, perintah in isi:

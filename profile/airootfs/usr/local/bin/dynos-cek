@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # Uji hardware cepat. Jalankan di sesi live SEBELUM memasang.
 set -u
-n=0; hasil() { if eval "$2" >/dev/null 2>&1; then printf '  OK     %s\n' "$1"; else printf '  GAGAL  %s\n' "$1"; n=$((n+1)); fi; }
+n=0; hasil() { if eval "$2" >/dev/null 2>&1; then printf '  OK     %s\n' "$1"; else printf '  FAILED %s\n' "$1"; n=$((n+1)); fi; }
 echo "DynOS: $(cat /sys/class/dmi/id/product_name), kernel $(uname -r)"
-hasil "SSD internal"          'ls /dev/nvme0n1'
-hasil "Keyboard dan trackpad" 'grep -qi "apple.*keyboard" /proc/bus/input/devices && grep -qiE "trackpad|touchpad" /proc/bus/input/devices'
-hasil "Akselerasi grafis"     'ls /dev/dri/renderD128'
-hasil "Firmware Wi-Fi"        'compgen -G "/usr/lib/firmware/brcm/brcmfmac4377*"'
-hasil "Wi-Fi melihat jaringan" 'nmcli -t -f SSID dev wifi list --rescan yes | grep -q .'
+hasil "Internal SSD"          'ls /dev/nvme0n1'
+hasil "Keyboard and trackpad" 'grep -qi "apple.*keyboard" /proc/bus/input/devices && grep -qiE "trackpad|touchpad" /proc/bus/input/devices'
+hasil "Graphics acceleration"     'ls /dev/dri/renderD128'
+hasil "Wi-Fi firmware"        'compgen -G "/usr/lib/firmware/brcm/brcmfmac4377*"'
+hasil "Wi-Fi sees networks" 'nmcli -t -f SSID dev wifi list --rescan yes | grep -q .'
 hasil "Bluetooth"             'bluetoothctl show | grep -q "Powered: yes"'
-hasil "Speaker"               'wpctl status | sed -n "/Sinks/,/Sources/p" | grep -qiE "t2|apple|speaker"'
-hasil "Mikrofon"              'wpctl status | sed -n "/Sources/,/Filters/p" | grep -qiE "t2|apple|mic"'
+hasil "Speakers"              'wpctl status | sed -n "/Sinks/,/Sources/p" | grep -qiE "t2|apple|speaker"'
+hasil "Microphone"              'wpctl status | sed -n "/Sources/,/Filters/p" | grep -qiE "t2|apple|mic"'
 hasil "Webcam"                'ls /dev/video0'
-hasil "Touch ID (varian Fitur)" 'fprintd-list "$USER" | grep -qi "found 1"'
-hasil "Mode sleep hemat (deep)" 'grep -q "\[deep\]" /sys/power/mem_sleep'
-hasil "Baterai terbaca"       'upower -e | grep -qi battery'
-echo "Gagal: $n. Uji manual: putar suara, rekam mikrofon, tutup layar 10 menit lalu buka, sambungkan monitor."
+hasil "Touch ID (Fitur edition)" 'fprintd-list "$USER" | grep -qi "found 1"'
+hasil "Low-power sleep (deep)" 'grep -q "\[deep\]" /sys/power/mem_sleep'
+hasil "Battery"       'upower -e | grep -qi battery'
+echo "Failed: $n. Check by hand: play a sound, record the microphone, close the lid for 10 minutes and open it, connect a display."
 exit $((n>0))

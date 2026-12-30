@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=DynOS
-Comment=Hyprland dengan DynoShell
+Comment=Hyprland with DynoShell
 Exec=/usr/local/bin/dynos-session
 Type=Application
 DesktopNames=Hyprland

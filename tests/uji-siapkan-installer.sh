@@ -38,5 +38,5 @@ cek "nama menu Option dibuat" 'test -s /Volumes/DYNOSBOOT/EFI/BOOT/.disk_label'
 cek "jalan kedua tidak menambah partisi" 'jalan && [[ $(diskutil list "$n" | grep -c DYNOSBOOT) == 1 ]]'
 cek "partisi exFAT asli tidak dipakai" '! grep -q /Volumes/UNTITLED "$u/log"'
 echo rusak >> dynos-uji.iso.bagian-ab; printf x > /Volumes/UJIDATA/dynos.iso
-cek "unduhan rusak ditolak" '! jalan && grep -q "ISO rusak" "$u/log"'
+cek "unduhan rusak ditolak" '! jalan && grep -q "ISO is damaged" "$u/log"'
 exit $g

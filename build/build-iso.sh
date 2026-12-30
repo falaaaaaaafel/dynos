@@ -120,14 +120,14 @@ insmod gfxterm
 search --no-floppy --set=isodev --file /dynos.iso
 if [ -n "\$isodev" ]; then
     probe --set=isouuid --fs-uuid (\$isodev)
-    menuentry "Coba atau pasang DynOS" {
+    menuentry "Try or install DynOS" {
         linux /dynos/vmlinuz copytoram=n cow_spacesize=1G archisobasedir=arch img_dev=UUID=\$isouuid img_loop=/dynos.iso $opsi_t2
         initrd /dynos/initramfs.img
     }
 else
-    menuentry "dynos.iso tidak ditemukan. Jalankan lagi siapkan-installer.command di macOS." { true; }
+    menuentry "dynos.iso was not found. Run siapkan-installer.command again in macOS." { true; }
 fi
-menuentry "Matikan Mac" { halt; }
+menuentry "Shut down" { halt; }
 G
 cat > "$kerja/awal.cfg" <<'G'
 search --no-floppy --set=root --file /dynos/grub.cfg
@@ -136,8 +136,8 @@ G
 grub-script-check "$b/dynos/grub.cfg"; grub-script-check "$kerja/awal.cfg"
 # part_gpt tidak dimuat otomatis oleh GRUB mandiri; tanpanya partisi di SSD tidak terlihat.
 grub-mkstandalone -O x86_64-efi --modules="part_gpt fat exfat search search_fs_file configfile" -o "$b/EFI/BOOT/BOOTX64.EFI" "boot/grub/grub.cfg=$kerja/awal.cfg"
-grub-render-label -f /usr/share/grub/unicode.pf2 -t "Pasang DynOS" -o "$b/EFI/BOOT/.disk_label" || true
-printf 'Pasang DynOS' > "$b/EFI/BOOT/.disk_label.contentDetails"
+grub-render-label -f /usr/share/grub/unicode.pf2 -t "Install DynOS" -o "$b/EFI/BOOT/.disk_label" || true
+printf 'Install DynOS' > "$b/EFI/BOOT/.disk_label.contentDetails"
 tar -C "$b" -czf "$keluar/dynos-$varian-boot.tar.gz" EFI dynos
 ( cd "$keluar" && sha256sum "$(basename "$iso")" "dynos-$varian-boot.tar.gz" > "dynos-$varian.sha256" )
 ls -lh "$keluar"
