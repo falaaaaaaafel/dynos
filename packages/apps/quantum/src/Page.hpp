@@ -23,6 +23,10 @@ struct Page {
     // One row of `cols` cells; `count` of them are there.
     void set(Ready* out, int cols, Place from, const Cell* cells, int count, Glyphs& glyphs) const;
 
+    // "Ctrl+C" as a Mac writes it: ⌃C. Every letter keeps its cell, so nothing moves; what is selected and copied is the text.
+    // In other apps the fonts do this (sign-keys), and there it is ⌘. In a terminal Control is Control.
+    static void name(std::u32string& runes);
+
   private:
     void cover(std::vector<QRgb>& ground, Place from, const Range& range, QRgb colour) const;
 };
