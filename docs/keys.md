@@ -29,7 +29,9 @@ the sign takes as many cells as the word.
 ## What stays
 Pictures and PDFs that hold the word, and programs that draw without the fonts of the system: games, Wine, Java with its own
 fonts, Blender. Terminals that draw each letter alone (foot, Alacritty, xterm). Apps in a packed image that cannot be written
-to (snaps, AppImages) only get the fonts.
+to (snaps, AppImages) get the fonts. Firefox, Thunderbird and Chromium in such an image also get the script, because they look
+into `/etc/firefox`, `/etc/thunderbird`, `/usr/share/chromium` and, as a snap, into the person's `~/snap/chromium`; an Electron
+app looks nowhere, so there a page with a font of its own keeps the word.
 
 ## Test
 `.github/workflows/test-keys.yml` opens real apps twice, as they come and with all this, and reads both pictures: the first
