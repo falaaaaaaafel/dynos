@@ -43,7 +43,7 @@ chmod +x player
 try() {  # NAME, and the command that starts the render
     local name=$1 a b; shift; rm -f progress times play.txt open.txt; pkill -x ffmpeg; sleep 1
     [[ $# -gt 0 ]] && { "$@" & sleep 4; }
-    a=$(frames); app python3 "$here/scroll.py" 15 "$t/times" 7; b=$(frames)
+    a=$(frames); app python3 "$here/scroll.py" 15 "$t/times" 9; b=$(frames)
     printf '%-46s scrolling: %s; the render: %5.1f pictures in a second\n' "$name" "$(numbers times)" "$(echo "(${b:-0}-${a:-0})/16" | bc -l)"
     for _ in 1 2 3 4 5 6 7; do app bash -c "python3 '$here/scroll.py' open >> '$t/open.txt'"; done
     printf '%-46s a window opens in: %s ms (middle of %s)\n' "" "$(sort -n open.txt | sed -n 4p)" "$(sort -n open.txt | tr '\n' ' ')"
@@ -57,13 +57,20 @@ alone() { local name=$1 a b; shift; rm -f progress; "$@" & sleep 5; a=$(frames);
 same() { systemd-run --user --quiet --collect --slice=session.slice --unit="desktop$RANDOM" $EXPORT; }          # started by an app of the desktop, as most do
 nice10() { systemd-run --user --quiet --collect --slice=session.slice --unit="desktop$RANDOM" nice -n 10 $EXPORT; }
 ours() { systemd-run --user --quiet --collect --slice=session.slice --unit="desktop$RANDOM" /usr/local/bin/dynos-render --background $EXPORT; }
+# Other ways to stand behind, to see which part of ours does it.
+printf '[Slice]\nCPUWeight=10\n' | sudo tee /etc/systemd/user/light.slice >/dev/null; systemctl --user daemon-reload
+light() { systemd-run --user --quiet --collect --slice=light.slice --unit="desktop$RANDOM" nice -n 10 $EXPORT; }
+idle() { systemd-run --user --quiet --collect --slice=render.slice --unit="desktop$RANDOM" nice -n 10 $EXPORT; }
 
 echo "== $(uname -r), $(nproc) threads, $(systemctl --version | head -1)"
-alone "ordinary export" same; alone "the same behind the work in front (render.slice)" ours
-desk
-try "nothing else" ; try "ordinary export" same; try "ordinary export, nice 10" nice10; try "in render.slice" ours
-ours; sleep 2; systemd-cgls --user-unit render.slice --no-pager 2>/dev/null | head -5; cat "/sys/fs/cgroup/user.slice/user-$u.slice/user@$u.service/render.slice/cpu.idle"; pkill -x ffmpeg
+for _ in 1 2 3; do
+    alone "ordinary export" same; alone "nice 10" nice10; alone "a slice with little weight, nice 10" light; alone "render.slice, nice 10" idle; alone "render.slice and SCHED_IDLE (dynos-render)" ours
+done
+rounds() { for _ in 1 2; do
+    try "ordinary export" same; try "nice 10" nice10; try "a slice with little weight, nice 10" light; try "render.slice, nice 10" idle; try "render.slice and SCHED_IDLE" ours
+done; }
+desk; try "nothing else"; rounds
 undesk; sudo mkdir -p /etc/systemd/system/session-.scope.d; sudo cp "$root/profile/airootfs/etc/systemd/system/session-.scope.d/10-dynos.conf" /etc/systemd/system/session-.scope.d/; sudo systemctl daemon-reload; desk
 echo "== with more weight for the scope of the session: $(systemctl show 'session-try*.scope' -p CPUWeight --value | head -1)"
-try "ordinary export" same; try "ordinary export, nice 10" nice10; try "in render.slice" ours
+rounds
 undesk
