@@ -4,24 +4,23 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "desktop"
+import "menus/Menus.js" as Menus
 import "look"
 import "panels"
 import "physics/Newton.js" as Newton
 
-// The desktop of dynOS: menu bar, Dock, Mission Control, ⌘Tab and its questions. DynoShell runs beside it and brings the
-// island, Spotlight, Control Centre, notifications, the wallpaper and the settings.
+// The desktop of dynOS: Dock, Mission Control, ⌘Tab, the menus of apps and its questions. DynoShell runs beside it and brings
+// the island, which shows those menus too, Spotlight, Control Centre, notifications, the wallpaper and the settings.
 ShellRoot {
     id: os
     readonly property alias compositor: wm
     readonly property alias settings: prefs
     readonly property alias apps: catalogue
     readonly property alias menus: sheets
-    readonly property alias appMenus: handed
     readonly property alias mission: overview
     readonly property alias look: theme
     readonly property alias plain: flat   // for what lies on a pane that has the glass already
     readonly property var screen: Quickshell.screens.find(s => wm.monitor && s.name === wm.monitor.name) || Quickshell.screens[0]
-    property bool bright: false           // the wallpaper below the menu bar
 
     Compositor { id: wm }
     Settings { id: prefs }
@@ -31,7 +30,13 @@ ShellRoot {
     Look { id: flat; dark: theme.dark; accent: theme.accent; solid: true }
 
     Menus { id: sheets; look: theme; screen: os.screen }
-    Variants { id: bars; model: Quickshell.screens; Bar { required property var modelData; screen: modelData; desk: os } }
+    MenuServer {
+        id: served
+        menus: Menus.join(Menus.of({ id: catalogue.active, name: catalogue.nameOf(catalogue.active), windows: catalogue.windowsOf(catalogue.active), active: wm.window ? wm.active : "",
+            minimized: wm.minimized, full: !!wm.window && wm.window.fullscreen > 0 }, os.act), wm.window ? handed.titlesOf(wm.active) : null)
+        system: () => Menus.system(os.act)
+        load: (menu, done) => handed.items(menu.entry, menu, done)
+    }
     Dock { id: dock; desk: os }
     Mission { id: overview; desk: os }
     Switcher { id: switcher; desk: os }
@@ -50,15 +55,6 @@ ShellRoot {
         wm.tell("glass default " + shade + " 0.8 7")
         wm.tell("glass dynos-dock " + shade + " 0.85 1")
         wm.tell("glass dynos-switcher " + shade + " 0.8 4.5")
-    }
-
-    // The ink of the menu bar is chosen for what is below it.
-    ColorQuantizer {
-        source: prefs.wallpaper
-        depth: 0
-        rescaleSize: 64
-        imageRect: Qt.rect(0, 0, 4096, 60)
-        onColorsChanged: if (colors.length) os.bright = 0.2126 * colors[0].r + 0.7152 * colors[0].g + 0.0722 * colors[0].b > 0.6
     }
 
     function dynoshell(...words) { Quickshell.execDetached(["qs", "-c", "dynoshell", "ipc", "call", ...words]) }
@@ -98,7 +94,7 @@ ShellRoot {
     // From the shortcuts and gestures in custom.lua.
     Connections {
         target: wm
-        function onSaid(what) { if (what === "option") os.options() }
+        function onSaid(what) { if (what === "option") os.options(); else if (what === "command") switcher.choose() }
         function onGesture(name, phase, amount) {
             if (phase !== "do") return overview.gesture(name, phase, amount)
             if (name === "nextWindow") return wm.raise(catalogue.nextWindow(amount))
@@ -112,19 +108,20 @@ ShellRoot {
     }
     function options() {                  // Option on its own: the menus, and away again
         if (sheets.open) return sheets.close()
-        const bar = bars.instances.find(b => b.screen === os.screen) || bars.instances[0]
-        bar.open(Math.min(2, bar.menus.length))
+        if (served.open) return served.hide()
+        served.show(Math.min(1, served.menus.length - 1))
     }
     IpcHandler {
         target: "desktop"
         function mission(what: string): void { overview.toggle(what || "all") }
         function apps(find: string): void { launcher.toggle(); launcher.find(find) }
-        function menu(which: int): void { bars.instances[0].open(which) }
+        function menu(which: int): void { served.show(which) }
+        function systemMenu(): void { served.show(-1) }
         function about(): void { questions.about() }
         function ask(what: string): void { questions.ask(what) }
         function forceQuit(): void { questions.forceQuit() }
         function tab(way: int): void { switcher.step(way) }
         function choose(): void { switcher.choose() }
-        function state(): string { return JSON.stringify({ windows: wm.windows.length, minimized: wm.minimized, active: catalogue.active, dock: catalogue.dock.map(d => d.id), dark: theme.dark, bright: os.bright, desktop: wm.desktop ? wm.desktop.id : 0, open: sheets.owner, menus: bars.instances[0].menus.map(m => m.title), items: sheets.items.map(i => i.label || "-").slice(0, 40) }) }
+        function state(): string { return JSON.stringify({ windows: wm.windows.length, minimized: wm.minimized, active: catalogue.active, dock: catalogue.dock.map(d => d.id), dark: theme.dark, desktop: wm.desktop ? wm.desktop.id : 0, open: sheets.owner || served.owner, menus: served.menus.map(m => m.title), items: (sheets.open ? sheets : served).items.map(i => i.label || "-").slice(0, 40) }) }
     }
 }

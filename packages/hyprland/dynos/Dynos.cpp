@@ -123,6 +123,8 @@ void Dynos::key(uint32_t timeMs, uint32_t key, bool down) {
     SState::time = timeMs;
     if (down && (key == KEY_LEFTALT || key == KEY_RIGHTALT))
         SState::optionDown = timeMs;
+    if (!down && (key == KEY_LEFTMETA || key == KEY_RIGHTMETA)) // the end of ⌘Tab
+        IPC::Socket2::sock()->postEvent({.event = "dynos", .data = "command,"});
     if (g_state)
         g_state->keys.key(key, down);
     else

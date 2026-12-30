@@ -3,7 +3,7 @@
 // The menus of the app in front. Many Linux apps keep their menus to themselves; these are the ones that every Mac app has,
 // and each presses the shortcut the app itself listens to. When an app hands over its own (desktop/AppMenus.qml) they take
 // the place of these, between the one with its name and Window. `app`: { id, name, windows, active, minimized, full },
-// `act`: what the desktop can do (panels/MenuBar.qml).
+// `act`: what the desktop can do (shell.qml).
 const LINE = { line: true }
 
 function press(act, label, key, shortcut) { return { label: label, key: key, run: () => act.press(shortcut) } }

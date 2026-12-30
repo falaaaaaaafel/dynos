@@ -5,8 +5,8 @@ import "../physics"
 import "../physics/Newton.js" as Newton
 import "../look/Corner.js" as Corner
 
-// A menu: a sheet of gel that drops out of its button, swings past its length and settles. Used by the menu bar,
-// the Dock and the apps. `items`: [{ label, key: "⌘N", glyph, checked, off: true, danger: true, line: true,
+// A menu: a sheet of gel that drops out of its button, swings past its length and settles. Used by the Dock
+// and the apps. `items`: [{ label, key: "⌘N", glyph, checked, off: true, danger: true, line: true,
 // heading: true, items: [...submenu], id }]. The one that is chosen comes back through `chosen`.
 Item {
     id: sheet
@@ -21,7 +21,6 @@ Item {
     property bool extra: false            // a submenu, see Pane
     signal chosen(var item)
     signal closed()
-    signal beside(int way)                // Left or Right with nothing to open: the neighbour in a menu bar
 
     readonly property bool marks: items.some(i => i.checked !== undefined)
     readonly property bool glyphs: items.some(i => i.glyph)
@@ -168,8 +167,8 @@ Item {
             else if (e.key === Qt.Key_Up) sheet.walk(-1)
             else if (e.key === Qt.Key_Escape) sheet.closed()
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space && keys.typed === "") sheet.choose(sheet.current)
-            else if (e.key === Qt.Key_Right) { if (sheet.items[sheet.current] && (sheet.items[sheet.current].items || sheet.items[sheet.current].load)) { sheet.unfold(); if (sheet.sub) sheet.sub.walk(1) } else sheet.beside(1) }
-            else if (e.key === Qt.Key_Left) { sheet.closed(); sheet.beside(-1) }
+            else if (e.key === Qt.Key_Right) { sheet.unfold(); if (sheet.sub) sheet.sub.walk(1) }
+            else if (e.key === Qt.Key_Left) sheet.closed()
             else if (e.text) {            // the first letters of a name
                 keys.typed += e.text.toLowerCase()
                 forget.restart()

@@ -1,9 +1,10 @@
 [Unit]
-Description=dynOS desktop (menu bar, Dock, Mission Control)
+Description=dynOS desktop (Dock, Mission Control, the menus of apps)
 PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
+ExecStartPre=-/usr/bin/rm -f %t/dynos-menus.sock
 ExecStart=/usr/bin/qs -p /usr/share/dynos/shell --no-duplicate
 Restart=always
 RestartSec=1

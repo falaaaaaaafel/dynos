@@ -17,7 +17,7 @@ Item {
     readonly property var monitor: Hyprland.focusedMonitor
     readonly property var here: windows.filter(w => desktop && w.workspace.id === desktop.id)
 
-    signal said(string what, string about)                 // minimizing | minimized | restored | dynio | menus | option
+    signal said(string what, string about)                 // minimizing | minimized | restored | dynio | menus | option | command
     signal gesture(string name, string phase, real amount) // from custom.lua
 
     function ask(request, answered) {
@@ -78,8 +78,9 @@ Item {
             if (compositor.changes.includes(event.name)) compositor.refresh()
             else if (event.name === "dynos") {
                 const at = event.data.indexOf(",")
-                compositor.said(event.data.slice(0, at), event.data.slice(at + 1))
-                compositor.refresh()
+                const what = event.data.slice(0, at)
+                compositor.said(what, event.data.slice(at + 1))
+                if (what !== "option" && what !== "command") compositor.refresh()   // keys: no window changed
             } else if (event.name === "custom" && event.data.startsWith("dynos-gesture ")) {
                 const [, name, phase, amount] = event.data.split(" ")
                 compositor.gesture(name, phase, Number(amount) || 0)

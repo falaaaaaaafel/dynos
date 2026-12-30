@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell.Io
-import "../bar/AppMenus.js" as Read
+import "../menus/AppMenus.js" as Read
 
 // The menus that apps hand over. The compositor knows where those of a Wayland window are, menu-registrar those of an X11
 // one, and an app of GTK has them below its own name. Everything goes through busctl, which every system has.

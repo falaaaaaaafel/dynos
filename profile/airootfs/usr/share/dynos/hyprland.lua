@@ -100,11 +100,18 @@ local function flick(before, after, axis)
 end
 local function up(e, gone) return gone - (e.delta and e.delta.y or 0) end
 
-hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
-hl.gesture({ fingers = 3, direction = "vertical", action = follows("vertical", 320, up) })
-hl.gesture({ fingers = 4, direction = "pinch", action = follows("pinch", 1, function(e) return (e.scale or 1) - 1 end) })
-hl.gesture({ fingers = 4, direction = "vertical", action = flick(function() hl.dispatch(dynoshell("island toggle control-centre")) end, function() hl.dispatch(dynoshell("island toggle notifications")) end, "y") })
-hl.gesture({ fingers = 4, direction = "horizontal", action = flick(function() hl.dispatch(hl.dsp.window.move({ workspace = "r+1" })) end, function() hl.dispatch(hl.dsp.window.move({ workspace = "r-1" })) end, "x") })
-hl.gesture({ fingers = 3, direction = "swipe", mods = "SUPER", action = "move" })
-hl.gesture({ fingers = 3, direction = "swipe", mods = "SUPER ALT", action = "resize" })
-hl.gesture({ fingers = 2, direction = "pinch", mods = "SUPER", action = "cursor_zoom", mode = "live" })
+-- One that is chosen in DynoShell's settings stays: two for the same fingers would be an error.
+local chosen = io.open((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/dynoshell/input-options.lua")
+local theirs = chosen and chosen:read("*a") or ""
+if chosen then chosen:close() end
+local function gesture(g)
+    if g.mods or not theirs:find(string.format("fingers = %d, direction = %q", g.fingers, g.direction), 1, true) then hl.gesture(g) end
+end
+gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
+gesture({ fingers = 3, direction = "vertical", action = follows("vertical", 320, up) })
+gesture({ fingers = 4, direction = "pinch", action = follows("pinch", 1, function(e) return (e.scale or 1) - 1 end) })
+gesture({ fingers = 4, direction = "vertical", action = flick(function() hl.dispatch(dynoshell("island toggle control-centre")) end, function() hl.dispatch(dynoshell("island toggle notifications")) end, "y") })
+gesture({ fingers = 4, direction = "horizontal", action = flick(function() hl.dispatch(hl.dsp.window.move({ workspace = "r+1" })) end, function() hl.dispatch(hl.dsp.window.move({ workspace = "r-1" })) end, "x") })
+gesture({ fingers = 3, direction = "swipe", mods = "SUPER", action = "move" })
+gesture({ fingers = 3, direction = "swipe", mods = "SUPER ALT", action = "resize" })
+gesture({ fingers = 2, direction = "pinch", mods = "SUPER", action = "cursor_zoom", mode = "live" })

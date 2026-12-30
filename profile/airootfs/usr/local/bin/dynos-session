@@ -3,7 +3,7 @@
 set -u
 conf=${XDG_CONFIG_HOME:-$HOME/.config}; log=${XDG_STATE_HOME:-$HOME/.local/state}/dynos; skel=/usr/share/dynos/skel
 mkdir -p "$conf/dynoshell" "$conf/hypr" "$log"
-export DYNOSHELL_MENU_BAR=30     # the height of our menu bar; the island rests inside it (packages/dynoshell)
+export DYNOS_MENUS=$XDG_RUNTIME_DIR/dynos-menus.sock     # the menus of apps, for the island (packages/dynoshell, shell/desktop/MenuServer.qml)
 [[ -e $conf/dynoshell/custom.lua ]] || cp "$skel/custom.lua" "$conf/dynoshell/custom.lua"     # before DynoShell writes an empty one
 if [[ ! -d $conf/quickshell/dynoshell ]]; then
     ( cd /usr/share/dynos/dynoshell && bash scripts/install.sh --yes --hyprland-config --no-autostart --mako ) >"$log/dynoshell.log" 2>&1
@@ -13,7 +13,7 @@ fi
 # With Touch ID the lock screen is hyprlock, because it can read fingerprint and password at the same time.
 if [[ ! -e $conf/dynoshell/settings.json ]]; then
     wallpapers=/usr/share/backgrounds/dynos; touchid=true; pacman -Q t2-touchid >/dev/null 2>&1 && touchid=false
-    printf '{"schemaVersion": 4, "lockScreenEnabled": %s, "cornerStyle": "notch", "clockSeparator": ":", "accentThemeId": "blue", "workspacePillEnabled": false, "windowPillEnabled": false, "systemTrayEnabled": false, "titleBarsJson": "{\\"on\\":true}", "powerSaverOnBattery": true, "idleScreensOffMinutes": 10, "idleSleepMinutes": 20, "idleSleepOnBatteryOnly": true, "wallpaperEnabled": true, "wallpaperPath": "%s/newton-prism-dark.jpg", "wallpaperFolder": "%s"}\n' "$touchid" "$wallpapers" "$wallpapers" > "$conf/dynoshell/settings.json"
+    printf '{"schemaVersion": 4, "lockScreenEnabled": %s, "accentThemeId": "blue", "titleBarsJson": "{\\"on\\":true}", "powerSaverOnBattery": true, "idleScreensOffMinutes": 10, "idleSleepMinutes": 20, "idleSleepOnBatteryOnly": true, "wallpaperEnabled": true, "wallpaperPath": "%s/newton-prism-dark.jpg", "wallpaperFolder": "%s"}\n' "$touchid" "$wallpapers" "$wallpapers" > "$conf/dynoshell/settings.json"
 fi
 
 # Background apps, started once Hyprland is ready.

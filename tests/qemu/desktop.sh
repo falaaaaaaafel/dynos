@@ -17,9 +17,10 @@ systemctl daemon-reload; systemctl start sddm
 wait_for "pgrep -u $U Hyprland" 60; wait_for "pgrep -u $U -f dynos-installer" 90; sleep 8; pkill -u $U -f dynos-installer; sleep 6
 
 say "the desktop runs" as systemctl --user is-active dynos-desktop.service
-as hyprctl configerrors > "$r/config-errors.txt"; say "the compositor's settings have no mistakes" bash -c "! grep -q '[^[:space:]]' $r/config-errors.txt || grep -qi 'no errors' $r/config-errors.txt"
+# Read again first: every `hyprctl eval` empties the list, and the desktop has used it by now.
+as hyprctl --batch "reload ; configerrors" > "$r/config-errors.txt"; say "the compositor's settings have no mistakes" bash -c "! grep -vx ok $r/config-errors.txt | grep -q '[^[:space:]]'"; sleep 2
 as hyprctl dynos state > "$r/compositor.txt" 2>&1; as hyprctl layers > "$r/layers.txt"
-say "menu bar and Dock are there" bash -c "grep -q dynos-bar $r/layers.txt && grep -q dynos-dock $r/layers.txt"
+say "island and Dock are there" bash -c "grep -q 'namespace: quickshell' $r/layers.txt && grep -q dynos-dock $r/layers.txt"
 desk state > "$r/state-1.json"; photo $U 01-desktop
 
 as sh -c 'nautilus & kitty & gnome-text-editor & sleep 0.1' >/dev/null 2>&1; sleep 14
@@ -28,8 +29,8 @@ say "windows float" bash -c "[[ \$(echo '$(as hyprctl -j clients | jq -c '[.[]|.
 photo $U 02-windows
 PAUSE=0.4 key meta_l-spc; sleep 3; photo $U 03-spotlight; key esc
 desk apps ""; sleep 2; photo $U 03b-apps; desk apps ""
-desk menu 0; sleep 1.5; photo $U 04-system-menu; key esc
-desk menu 2; sleep 1.5; photo $U 05-app-menu; key esc
+desk systemMenu; sleep 1.5; photo $U 04-system-menu; key esc
+desk menu 3; sleep 1.5; photo $U 05-app-menu; say "the island shows the menus" has .open "bar View"; key right; note "beside it: $(desk state | jq -r .open)"; key esc; say "Escape closes them" has .open ""
 
 before=$(active .address); key meta_l-tab; say "Command Tab goes to another app" test "$(active .address)" != "$before"
 desk tab 1; sleep 1; photo $U 06-switcher; desk choose; sleep 1
@@ -59,7 +60,8 @@ photo $U 18-end; desk state > "$r/state-2.json"
 
 journalctl -b --no-pager _SYSTEMD_USER_UNIT=dynos-desktop.service > "$r/desktop-journal.txt"; cp "$X"/hypr/*/hyprland.log "$r/" 2>/dev/null; cp $H/.local/state/dynos/*.log "$r/" 2>/dev/null
 find "$X/quickshell" -name '*.log' -exec sh -c 'cp "$1" "$2/quickshell-$(basename "$(dirname "$1")").log"' _ {} "$r" \; 2>/dev/null
-faults=$(grep -cE 'ERROR|TypeError|ReferenceError|Binding loop|is not defined' "$r/desktop-journal.txt"); say "no mistakes in the desktop's log ($faults)" test "$faults" = 0
+# A virtual machine has no graphics card, which Quickshell calls an error.
+faults=$(grep -E 'ERROR|TypeError|ReferenceError|Binding loop|is not defined' "$r/desktop-journal.txt" | grep -cv 'Failed to find render device'); say "no mistakes in the desktop's log ($faults)" test "$faults" = 0
 note "memory: $(free -m | awk 'NR==2{print $3 " MB used"}'), desktop $(ps -u $U -o rss=,args= | awk '/dynos\/shell/{s+=$1} END{print int(s/1024) " MB"}')"
 save_logs desktop
 (( failed == 0 )) && touch "$r/desktop.passed"

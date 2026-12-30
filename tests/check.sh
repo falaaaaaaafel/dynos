@@ -36,7 +36,7 @@ if grep -h MISSING "$t"/src-*; then fail "local package sources"; else ok "$(cat
 
 # 3. Every package must be in the repo that its variant uses
 names() { sed -E 's/-[^-]+-[^-]+$//' "$@" | sort -u; }
-for f in packages/*/PKGBUILD; do sed -n "s/^pkgname=//p" "$f"; done > "$t/local"
+for f in packages/*/PKGBUILD; do bash -c '. "$1"; printf "%s\n" "${pkgname[@]}"' _ "$f"; done > "$t/local"
 for variant in full safe; do
     [[ $variant == full ]] && t2=kait2en || t2=mact2
     { names "$t"/{core,extra,multilib,$t2}; cat "$t/local"; } | sort -u > "$t/available"

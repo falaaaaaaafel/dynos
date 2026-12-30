@@ -1,11 +1,10 @@
 import QtQuick
 import "../shell/look"
-import "../shell/bar"
-import "../shell/bar/Menus.js" as Menus
+import "../shell/menus/Menus.js" as Menus
 import "../shell/kit"
 import "../shell/mission"
 
-// Mission Control: 0.2 s fingers pull it half open, 0.5 s they let go. 1.4 s ⌘Tab over it. Left at the top the menu bar.
+// Mission Control: 0.2 s fingers pull it half open, 0.5 s they let go. 1.4 s ⌘Tab over it, 2 s a menu.
 Item {
     id: scene
     implicitWidth: 1440
@@ -39,21 +38,19 @@ Item {
         }
     }
     readonly property var act: ({ press: () => {}, recents: () => [], place: () => {} })
-    BarView {
-        id: bar
-        width: parent.width
-        look: theme
-        bright: !scene.dark
-        menus: Menus.of({ id: "firefox", name: "Firefox", windows: scene.windows, active: "0x1", minimized: ["0x3"], full: false }, scene.act)
-        status: [{ id: "battery", text: "82%", level: 0.82, charging: true }, { id: "network", glyph: "wifi" }, { id: "centre", glyph: "sliders-horizontal" }, { id: "clock", text: "Wed 30 Dec  16:34" }]
+    MenuSheet {
+        id: menu
+        look: over
+        x: 420; y: 31
+        width: implicitWidth; height: implicitHeight
+        items: Menus.of({ id: "firefox", name: "Firefox", windows: scene.windows, active: "0x1", minimized: ["0x3"], full: false }, scene.act)[4].items
     }
-    MenuSheet { id: menu; look: over; x: bar.placeOf(bar.open).x; y: 31; width: implicitWidth; height: implicitHeight; items: bar.open > 0 ? bar.menus[bar.open - 1].items : []; open: bar.open > 0 }
     SwitcherView { id: tab; visible: false; look: over; anchors.centerIn: parent; apps: ["Firefox", "Vault", "Quantum", "Sigma", "Writer"].map((n, i) => ({ id: n, name: n, source: scene.icon(i / 6), plate: i === 4 })) }
 
     function at(t) {
         if (t < 0.5) mission.hold(Math.max(0, (t - 0.2) * 1.6))
         else if (phase < 1) { phase = 1; mission.open(1.6) }
         if (t > 1.4 && phase < 2) { phase = 2; tab.visible = true; tab.step(1); tab.step(1) }
-        if (t > 2 && phase < 3) { phase = 3; tab.visible = false; mission.close(); bar.open = 5 }
+        if (t > 2 && phase < 3) { phase = 3; tab.visible = false; mission.close(); menu.open = true }
     }
 }

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Reads menus as busctl prints them (bar/AppMenus.js) and joins them with those of the desktop (bar/Menus.js). Needs PySide6."""
+"""Reads menus as busctl prints them (menus/AppMenus.js) and joins them with those of the desktop (menus/Menus.js). Needs PySide6."""
 import json, os, re, sys
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtQml import QJSEngine
 
 app, js, failed = QCoreApplication([]), QJSEngine(), 0
-base = os.path.dirname(os.path.abspath(__file__)) + "/../../profile/airootfs/usr/share/dynos/shell/bar/"
+base = os.path.dirname(os.path.abspath(__file__)) + "/../../profile/airootfs/usr/share/dynos/shell/menus/"
 for name in ("AppMenus.js", "Menus.js"):
     result = js.evaluate(re.sub(r"^\.pragma.*$", "", open(base + name, encoding="utf-8").read(), flags=re.M))
     assert not result.isError(), f"{name}: {result.toString()}"

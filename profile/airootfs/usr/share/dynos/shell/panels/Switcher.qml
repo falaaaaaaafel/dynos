@@ -3,7 +3,8 @@ import Quickshell
 import Quickshell.Wayland
 import "../mission"
 
-// ⌘Tab. The compositor says when it is pressed (custom.lua), this takes the keyboard, and letting go of ⌘ chooses.
+// ⌘Tab. The compositor says when it is pressed (hyprland.lua) and when ⌘ is let go of, which chooses. This takes the keyboard
+// for the other keys; a quick ⌘Tab is over before it has it.
 PanelWindow {
     id: panel
     required property var desk

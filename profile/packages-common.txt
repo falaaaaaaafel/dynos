@@ -78,6 +78,8 @@ power-profiles-daemon
 thermald
 # Work (essentials only)
 firefox
+libdbusmenu-glib
+libdbusmenu-gtk3
 libreoffice-fresh
 papers
 gnome-text-editor

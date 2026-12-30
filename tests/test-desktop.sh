@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The desktop of this checkout in the live session of a finished ISO: a look at the menu bar, the Dock, Mission Control,
+# The desktop of this checkout in the live session of a finished ISO: a look at the menus in the island, the Dock, Mission Control,
 # shortcuts and glass in minutes, without building an ISO. The keys come from QEMU, as from a real keyboard.
 # Usage (root, Arch): tests/test-desktop.sh ISO [PACKAGE...]   (needs dynos-*-boot.tar.gz next to the ISO)
 set -Eeuo pipefail
@@ -13,6 +13,7 @@ pacman -S --noconfirm --needed qemu-system-x86 qemu-hw-display-virtio-gpu qemu-h
 
 b=$work/share; mkdir -p "$b/results" "$b/keys" "$b/new/usr/share" "$b/new/etc" "$b/packages"
 cp "$here"/qemu/*.sh "$b/"; for p in "$@"; do cp "$p" "$b/packages/"; done
+pacman -Swdd --noconfirm --cachedir "$b/packages" libdbusmenu-glib libdbusmenu-gtk3 >/dev/null     # newer than the ISO: Firefox needs them to hand over its menus
 cp -r "$root/profile/airootfs/usr/." "$b/new/usr/"; cp -r "$root/profile/airootfs/etc/systemd" "$root/profile/airootfs/etc/firefox" "$b/new/etc/"
 chmod 755 "$b/new/usr/local/bin"/* "$b/new/usr/local/lib/dynos"/*
 git clone -q --depth 1 -b "$(sed -n 's/^DYNOSHELL=//p' "$root/build/build-iso.sh")" https://github.com/falaaaaaaafel/dynoshell "$work/dynoshell"

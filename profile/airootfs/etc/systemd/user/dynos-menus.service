@@ -1,5 +1,5 @@
 [Unit]
-Description=Takes the menus of apps for the menu bar in the island
+Description=Takes the menus of apps for the island
 PartOf=dynos-session.target
 Before=dynos-desktop.service
 
