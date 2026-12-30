@@ -38,7 +38,7 @@ printf '[Unit]\nWants=test.service\n' > "$work/wants.conf"
 # What the test in the machine writes to keys/ is typed on the machine's keyboard.
 ( while sleep 0.2; do for k in "$b"/keys/*.key; do [[ -f $k ]] || continue
       while read -r line; do echo "$line"; sleep 0.15; done < "$k" | socat -t1 - "unix-connect:$work/monitor" >/dev/null 2>&1 || true; rm -f "$k"; done; done ) & typist=$!
-timeout 900 qemu-system-x86_64 -machine q35 "${kvm[@]}" -m 7G -smp "$(nproc)" -display none -device virtio-vga,xres=2560,yres=1600 \
+timeout 1200 qemu-system-x86_64 -machine q35 "${kvm[@]}" -m 7G -smp "$(nproc)" -display none -device virtio-vga,xres=2560,yres=1600 \
     -kernel "$work/boot/dynos/vmlinuz" -initrd "$work/boot/dynos/initramfs.img" \
     -append "copytoram=n cow_spacesize=3G archisobasedir=arch archisodevice=/dev/sr0 $options console=tty0 console=ttyS1,115200" \
     -cdrom "$iso" -virtfs local,path="$b",mount_tag=test,security_model=none -nic user,model=virtio-net-pci \

@@ -14,10 +14,12 @@ permissions:
 jobs:
   packages:
     uses: ./.github/workflows/build-packages.yml
+  apps:
+    uses: ./.github/workflows/build-apps.yml
   desktop:
-    needs: packages
+    needs: [packages, apps]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -27,13 +29,18 @@ jobs:
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v4
         with:
+          path: prebuilt-apps
+          key: ${{ needs.apps.outputs.key }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
           path: out
           key: iso-${{ inputs.iso_run }}-${{ inputs.variant }}
           fail-on-cache-miss: true
       - name: Test in a virtual machine
         run: |
           docker run --rm --privileged -v /dev:/dev -v "$PWD:/dynos" -v /mnt:/work -e WORK=/work/dynos -e RESULTS=/dynos/test-results archlinux:latest \
-            bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm && bash /dynos/tests/test-desktop.sh /dynos/out/dynos-*.iso /dynos/prebuilt/*.pkg.tar.zst'
+            bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm && bash /dynos/tests/test-desktop.sh /dynos/out/dynos-*.iso /dynos/prebuilt/*.pkg.tar.zst /dynos/prebuilt-apps/*.pkg.tar.zst'
       - if: always()
         uses: actions/upload-artifact@v4
         with:

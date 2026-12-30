@@ -28,6 +28,9 @@ say() { if "${@:2}"; then echo "OK     $1"; else echo "FAILED $1"; failed=$((fai
 wait_for "pgrep -u $U Hyprland" 180; systemctl stop sddm; sleep 2; pkill -u $U; sleep 1
 cp -r /run/test/new/. /; chmod 755 /usr/local/bin/* /usr/local/lib/dynos/*; /usr/local/lib/dynos/name-apps
 compgen -G '/run/test/packages/*.pkg.tar.zst' >/dev/null && { pacman -Udd --noconfirm /run/test/packages/*.pkg.tar.zst > "$r/pacman.log" 2>&1 && echo "OK     newer packages" || echo "FAILED newer packages"; }
+# The ISO may be older than Dynio: what it needs comes from the network.
+missing=$(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi dynio dynos-apps | sed -n 's/^Depends On *: //p')); note "fetched for Dynio: ${missing//$'\n'/ }"
+[[ -z $missing ]] || pacman -Sy --noconfirm --needed $missing >> "$r/pacman.log" 2>&1 || echo "FAILED to fetch them"
 rm -rf "$H/.config/quickshell" "$H/.config/dynoshell" "$H/.config/hypr"
 systemctl daemon-reload; systemctl start sddm
 wait_for "pgrep -u $U Hyprland" 60; wait_for "pgrep -u $U -f dynos-installer" 90; sleep 8; pkill -u $U -f dynos-installer; sleep 6
@@ -65,6 +68,18 @@ desk about; sleep 1.5; photo $U 13-about; key esc
 as qs -c dynoshell ipc call island toggle control-centre; sleep 2.5; photo $U 14-control-centre; key esc
 key f11; photo $U 15-show-desktop; key f11
 count=$(as hyprctl -j clients | jq length); key meta_l-q; sleep 2; say "Command Q quits the app" test "$(as hyprctl -j clients | jq length)" -lt "$count"
+as sh -c 'dynos-sigma & sleep 0.1' >/dev/null 2>&1; for _ in {1..20}; do [[ $(active .class) == org.dynos.Sigma ]] && break; sleep 1; done; sleep 3; photo $U 15b-sigma
+say "Sigma opens" test "$(active .class)" = org.dynos.Sigma; key meta_l-q
+
+# Dynio: a typed question, then a spoken one, over a sound card that hears what it plays
+say "Dynio runs" as dynio status
+as timeout 60 dynio ask "What is 12 times 12?" > "$r/dynio-typed.txt" 2>&1; photo $U 15c-dynio-typed; note "Dynio, typed: $(tr '\n' ' ' < "$r/dynio-typed.txt")"
+say "Dynio answers a typed question" grep -q 144 "$r/dynio-typed.txt"; sleep 10; photo $U 15d-dynio-gone
+as pactl load-module module-null-sink sink_name=loop >/dev/null; as pactl set-default-sink loop; as pactl set-default-source loop.monitor; sleep 1
+as sh -c 'pw-record --target loop -P stream.capture.sink=true /tmp/question.wav & p=$!; sleep 1; timeout 60 dynio say "What is twelve times twelve?"; sleep 1; kill -INT $p' >/dev/null 2>&1; note "the question: $(stat -c %s /tmp/question.wav 2>&1) bytes"
+as sh -c 'timeout 90 dynio listen >/dev/null 2>&1; sleep 0.8; pw-play /tmp/question.wav' & sleep 3.2; photo $U 15e-dynio-hears; wait $!; sleep 5; photo $U 15f-dynio-answers
+as journalctl --user -u dynio --no-pager > "$r/dynio.log" 2>&1
+
 # Menus that apps hand over, and Option on its own
 menus() { desk state | jq -c '[.menus, .open, .items]'; }
 as sh -c 'firefox about:blank & sleep 0.1' >/dev/null 2>&1; for _ in {1..40}; do [[ $(active .class) == firefox ]] && break; sleep 1; done; sleep 10
