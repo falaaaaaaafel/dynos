@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Parallax
+GenericName=Presentations
+Comment=Make slides and show them
+Exec=deckcraft %F
+TryExec=deckcraft
+Icon=org.dynos-crafts.Parallax
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.dynos-crafts.Parallax
+Categories=Office;Presentation;
+Keywords=presentation;slides;slide show;talk;pptx;lecture;
+MimeType=application/x-deckcraft;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.openxmlformats-officedocument.presentationml.template;application/vnd.openxmlformats-officedocument.presentationml.slideshow;application/vnd.ms-powerpoint;

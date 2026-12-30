@@ -1,0 +1,14 @@
+About says which project the app is based on. The buttons for the project's Discord and the update question are gone from the window; the links stay in About.
+
+diff --git a/crates/ui-egui/src/dialogs/about.rs b/crates/ui-egui/src/dialogs/about.rs
+--- a/crates/ui-egui/src/dialogs/about.rs
++++ b/crates/ui-egui/src/dialogs/about.rs
+@@ -16,7 +16,7 @@ pub(super) fn about(ui: &mut egui::Ui, d: &mut Dialog) {
+         "Models" => crate::credits::models_ui(ui),
+         _ => {
+             ui.heading(crate::channel::name());
+-            ui.label(format!("Version {}", crate::channel::version()));
++            ui.label(format!("Version {}", craft_dynos::about(crate::channel::version())));
+             if let Some(commit) = crate::channel::commit() {
+                 ui.label(egui::RichText::new(format!("Built from {commit}")).small());
+             }

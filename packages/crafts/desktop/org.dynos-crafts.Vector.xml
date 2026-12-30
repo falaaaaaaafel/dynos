@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-vectorcraft">
+    <comment>Vector drawing</comment>
+    <glob pattern="*.vectorcraft"/>
+    <glob pattern="*.drawcraft"/>
+  </mime-type>
+  <mime-type type="application/x-vectorcraft-template">
+    <comment>Vector template</comment>
+    <glob pattern="*.vctemplate"/>
+  </mime-type>
+  <mime-type type="application/x-affinity">
+    <comment>Affinity document</comment>
+    <magic><match type="string" offset="0" value="\x00\xff\x4b\x41"><match type="string" offset="8" value="nsrP"/></match></magic>
+    <glob pattern="*.afdesign"/>
+    <glob pattern="*.afpub"/>
+  </mime-type>
+</mime-info>

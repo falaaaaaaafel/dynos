@@ -1,6 +1,6 @@
 . /run/test/common.sh
 U=liveuser; H=/home/$U; X=/run/user/$(id -u $U)
-as() { runuser -u $U -- env LANG=en_US.UTF-8 HOME=$H USER=$U XDG_RUNTIME_DIR="$X" DBUS_SESSION_BUS_ADDRESS="unix:path=$X/bus" XDG_CURRENT_DESKTOP=Hyprland DISPLAY=":$(ls /tmp/.X11-unix 2>/dev/null | sed -n "s/^X//p" | head -1)" \
+as() { runuser -u $U -- env LANG=en_US.UTF-8 HOME=$H USER=$U XDG_RUNTIME_DIR="$X" DBUS_SESSION_BUS_ADDRESS="unix:path=$X/bus" XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_TYPE=wayland DISPLAY=":$(ls /tmp/.X11-unix 2>/dev/null | sed -n "s/^X//p" | head -1)" \
     WAYLAND_DISPLAY="$(find "$X" -maxdepth 1 -name 'wayland-[0-9]' -printf '%f\n' 2>/dev/null | sort | tail -1)" HYPRLAND_INSTANCE_SIGNATURE="$(ls -t "$X/hypr" | head -1)" "$@"; }
 desk() { as qs -p /usr/share/dynos/shell ipc call desktop "$@"; }
 key() { printf 'sendkey %s\n' "$@" > /run/test/keys/k.tmp; mv /run/test/keys/k.tmp /run/test/keys/k.key; for _ in {1..60}; do [[ -e /run/test/keys/k.key ]] || break; sleep 0.1; done; sleep "${PAUSE:-2}"; }
@@ -48,9 +48,9 @@ cp -r /run/test/new/. /; chmod 755 /usr/local/bin/* /usr/local/lib/dynos/*; /usr
 compgen -G '/run/test/packages/*.pkg.tar.zst' >/dev/null && { pacman -Udd --noconfirm /run/test/packages/*.pkg.tar.zst > "$r/pacman.log" 2>&1 && echo "OK     newer packages" || echo "FAILED newer packages"; }
 # The ISO may be older than Dynio, and than Firefox handing over its menus: what they need comes from the network.
 missing=$(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi dynio dynos-apps | sed -n 's/^Depends On *: //p')); note "fetched: ${missing//$'\n'/ }"
-pacman -Sy --noconfirm --needed $missing libdbusmenu-glib libdbusmenu-gtk3 xdg-terminal-exec ripgrep imagemagick speedcrunch electron >> "$r/pacman.log" 2>&1 || echo "FAILED to fetch them"
+pacman -Sy --noconfirm --needed $missing libdbusmenu-glib libdbusmenu-gtk3 kitty nautilus xdg-terminal-exec ripgrep imagemagick speedcrunch electron >> "$r/pacman.log" 2>&1 || echo "FAILED to fetch them"
 rm -rf "$H/.config/quickshell" "$H/.config/dynoshell" "$H/.config/hypr"
-systemctl daemon-reload; systemctl start sddm
+systemctl daemon-reload; began=$(date '+%F %T'); systemctl start sddm
 wait_for "pgrep -u $U Hyprland" 60; wait_for "pgrep -u $U -f dynos-installer" 90; sleep 8; pkill -u $U -f dynos-installer; sleep 6
 
 say "the desktop runs" as systemctl --user is-active dynos-desktop.service
@@ -72,7 +72,8 @@ desk apps ""; sleep 2; photo $U 03b-apps; desk apps ""
 desk systemMenu; sleep 1.5; photo $U 04-system-menu; key esc
 desk menu 3; sleep 1.5; photo $U 05-app-menu; say "the island shows the menus" has .open "bar View"; key right; note "beside it: $(desk state | jq -r .open)"; key esc; say "Escape closes them" has .open ""
 
-before=$(active .address); key meta_l-tab; say "Command Tab goes to another app" test "$(active .address)" != "$before"
+# Whether the window or the switcher going away is heard of first differs from time to time, so once is not enough.
+went=0; for _ in 1 2 3 4 5; do before=$(active .address); PAUSE=1 key meta_l-tab; [[ $(active .address) == "$before" ]] || went=$((went+1)); done; say "Command Tab goes to another app ($went of 5 times)" test "$went" = 5
 desk tab 1; sleep 1; photo $U 06-switcher; desk choose; sleep 1
 key ctrl-up; photo $U 07-mission-control; key esc
 key ctrl-meta_l-left; note "left half: $(active '[.at,.size]|tostring')"; photo $U 08-left-half
@@ -93,6 +94,23 @@ as sh -c 'dynos-sigma & sleep 0.1' >/dev/null 2>&1; for _ in {1..20}; do [[ $(ac
 say "Sigma opens" test "$(active .class)" = org.dynos.Sigma
 key alt; sleep 1.5; photo $U 15b-sigma-menus; say "Sigma hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Angles* ]]"; key alt; key meta_l-q
 
+# The Downloads in the Dock: a few files are a fan, many a grid. What apps say on their icon. The corners of the screen.
+as mkdir -p "$H/Downloads"
+for f in "Contract Draft.docx" "Budget 2027.xlsx" "Invoice 0412.pdf" "Interview.mp3" "Trailer final cut.mp4" "Brand Assets.zip"; do as touch "$H/Downloads/$f"; sleep 0.1; done; as touch "$H/Downloads/still coming.iso.part"
+as sh -c "magick -size 640x400 gradient:navy-orange '$H/Downloads/Sunset.png'"; sleep 1.5
+desk downloads; sleep 1.5; photo $U 15g-stack-fan; say "the Downloads open as a fan" has .stack "fan 7"; PAUSE=0.5 key up; PAUSE=0.5 key up; photo $U 15g-stack-keys; key esc; say "Escape puts them away" has .stack ""
+for i in $(seq 1 24); do as touch "$H/Downloads/Photo $i.raw"; done; sleep 1.5; desk downloads; sleep 1.5; photo $U 15h-stack-grid; say "many of them are a grid" has .stack "grid 31"; key esc
+as python3 -c 'import time
+from gi.repository import Gio, GLib
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+def tell(count, progress): bus.emit_signal(None, "/test", "com.canonical.Unity.LauncherEntry", "Update", GLib.Variant("(sa{sv})", ("application://org.dynos.Vault.desktop",
+    {"count": GLib.Variant("x", count), "count-visible": GLib.Variant("b", count > 0), "progress": GLib.Variant("d", progress), "progress-visible": GLib.Variant("b", True), "urgent": GLib.Variant("b", False)}))); bus.flush_sync()
+tell(12, 0.4); time.sleep(6)' & sleep 3; photo $U 15i-badge; say "an app has a number and its progress on its icon" has '.badges["org.dynos.vault"] | tostring' '{"count":12,"percent":40,"urgent":false}'; wait $!; sleep 1
+say "and they go with the app" has '.badges | tostring' '{}'
+as cp "$H/.config/dynos/desktop.json" /tmp/desktop.json 2>/dev/null || echo '{}' > /tmp/desktop.json; as sh -c "mkdir -p '$H/.config/dynos'; jq '.cornerBottomLeft = \"mission\"' /tmp/desktop.json > '$H/.config/dynos/desktop.json'"; sleep 2
+size=$(as hyprctl -j monitors | jq -r '.[0].height / .[0].scale | floor'); as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = 400, y = 400 }))" >/dev/null; sleep 0.5; as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = 0, y = $((size-1)) }))" >/dev/null; sleep 2
+photo $U 15j-corner; say "a corner of the screen opens Mission Control" has .overview all; key esc; as cp /tmp/desktop.json "$H/.config/dynos/desktop.json"; as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = 640, y = 400 }))" >/dev/null; sleep 1
+
 # Dynio: a typed question, then a spoken one, over a sound card that hears what it plays
 say "Dynio runs" as dynio status
 as timeout 60 dynio ask "What is 12 times 12?" > "$r/dynio-typed.txt" 2>&1; photo $U 15c-dynio-typed; note "Dynio, typed: $(tr '\n' ' ' < "$r/dynio-typed.txt")"
@@ -101,6 +119,11 @@ as pactl load-module module-null-sink sink_name=loop >/dev/null; as pactl set-de
 as sh -c 'pw-record --target loop -P stream.capture.sink=true /tmp/question.wav & p=$!; sleep 1; timeout 60 dynio say "What is twelve times twelve?"; sleep 1; kill -INT $p' >/dev/null 2>&1; note "the question: $(stat -c %s /tmp/question.wav 2>&1) bytes"
 as sh -c 'timeout 90 dynio listen >/dev/null 2>&1; sleep 0.8; pw-play /tmp/question.wav' & sleep 3.2; photo $U 15e-dynio-hears; wait $!; sleep 5; photo $U 15f-dynio-answers
 as journalctl --user -u dynio --no-pager > "$r/dynio.log" 2>&1
+
+# Its own sounds, only for moments that matter. The first was played when the desktop came.
+say "the desktop has greeted" test -d "$X/dynos-greeted"
+as sh -c 'pw-record --target loop -P stream.capture.sink=true /tmp/heard.wav & p=$!; sleep 1; qs -p /usr/share/dynos/shell ipc call desktop sound complete; sleep 2; kill -INT $p' >/dev/null 2>&1
+heard=$(as ffmpeg -hide_banner -i /tmp/heard.wav -af volumedetect -f null - 2>&1 | sed -n 's/.*max_volume: \(-*[0-9]*\).*/\1/p'); note "loudest: $heard dB"; say "a sound is heard" test "${heard:--99}" -gt -45
 
 # Menus that apps hand over, and Option on its own
 menus() { desk state | jq -c '[.menus, .open, .items]'; }
@@ -141,7 +164,13 @@ key alt; sleep 1.5; photo $U 17l-option-quantum; say "Quantum hands over its men
 key alt-meta_l-t; sleep 4; photo $U 17g-quantum-drop; say "the drop window comes" bash -c "[[ '$(active .title)' == 'Drop-down Quantum' ]]"; note "drop window: $(active '[.at,.size,.pinned]|tostring')"
 key alt-meta_l-t; sleep 2; say "and goes" bash -c "[[ '$(active .title)' != 'Drop-down Quantum' ]]"
 SETTLE=12 opens chromium 'hromium' chromium --password-store=basic --user-data-dir=/tmp/chromium-test about:blank
-key alt-f; sleep 1; photo $U 17d-chromium-keys; key esc
+note "Chromium by itself runs in Xwayland: $(active .xwayland)"; key alt-f; sleep 1; photo $U 17d-chromium-keys; key esc
+# A menu of an X11 app is a window of its own, with its shadow in it: around the menu it may only get darker, never like glass.
+pkill -u $U -x chromium; sleep 3; SETTLE=12 opens chromium-x11 'hromium' chromium --ozone-platform=x11 --password-store=basic --user-data-dir=/tmp/chromium-x11 about:blank
+as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = 100, y = 700 }))" >/dev/null; sleep 1; as grim /tmp/before.png; key alt-f; sleep 1; as grim /tmp/after.png; cp /tmp/after.png "$r/17d-chromium-x11-menu.png"
+read -r x y w h <<< "$(as hyprctl -j clients | jq -r --argjson all "$(as hyprctl -j activewindow | jq '.size[0]')" '[.[] | select(.xwayland and .mapped and .size[0] != $all and (.class == "" or (.class | test("hromium"))))] | sort_by(.size[0] * .size[1]) | last | [.at[], .size[]] | map(tostring) | join(" ")')"
+strip="4x$((h/2))+$((x+3))+$((y+h/4))"; was=$(magick /tmp/before.png -crop "$strip" +repage -format '%[fx:mean]' info:); is=$(magick /tmp/after.png -crop "$strip" +repage -format '%[fx:mean]' info:)
+note "the menu: $x $y $w $h; beside it $was before, $is with it"; say "the menu of an X11 app has one frame" awk "BEGIN { exit !($w > 100 && $is <= $was + 0.004) }"; key esc
 # Apps of all kinds: with a bar from us, with one of their own, and with none
 opens video 'mpv' mpv --idle --force-window
 opens archive 'oller' file-roller
@@ -174,11 +203,11 @@ where() { as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $1, y = $2 }))" 
 beside() { echo $(( $(active '.at[0]') - $(as hyprctl cursorpos | cut -d, -f1) )); }     # from the pointer to the window
 desktop() { as hyprctl -j activeworkspace | jq .id; }
 cat > /tmp/fingers.html <<'H'
-<title>waiting</title><body style="margin:0;font:28px sans-serif" onmousedown="last = event.ctrlKey || event.metaKey ? 'with Command' : 'without'; document.title = 'click ' + last">
+<title>fingers</title><body style="margin:0;font:28px sans-serif" onmousedown="last = event.ctrlKey || event.metaKey ? 'with Command' : 'without'; document.title = 'click ' + last">
 <script>document.onselectionchange = () => { const n = String(getSelection()).length; if (n) document.title = 'selected ' + n }
 for (let i = 0; i < 40; i++) document.write('What goes up must come down, says the apple to the tree. '.repeat(4) + '<br>')</script>
 H
-chmod 666 /tmp/fingers.html; as sh -c 'firefox --new-window file:///tmp/fingers.html & sleep 0.1' >/dev/null 2>&1; for _ in {1..40}; do [[ $(active .title) == waiting* ]] && break; as hyprctl eval 'hl.dispatch(hl.dsp.focus({ window = "title:^waiting" }))' >/dev/null; sleep 1; done; sleep 6; note "the page for the fingers: $(active .title)"
+chmod 666 /tmp/fingers.html; as sh -c 'firefox --new-window file:///tmp/fingers.html & sleep 0.1' >/dev/null 2>&1; for _ in {1..40}; do [[ $(active .title) == fingers* ]] && break; as hyprctl eval 'hl.dispatch(hl.dsp.focus({ window = "title:^fingers" }))' >/dev/null; sleep 1; done; sleep 6; note "the page for the fingers: $(active .title)"
 as hyprctl eval 'hl.dispatch(hl.dsp.window.resize({ x = 760, y = 440 }))' >/dev/null; as hyprctl eval 'hl.dispatch(hl.dsp.window.move({ x = 260, y = 140, relative = false }))' >/dev/null; sleep 2; quick
 note "screen: $(as hyprctl -j monitors | jq -r '.[0] | [.width, .height, .scale] | tostring'), window: $(body)"
 read -r x y w h <<< "$(body)"; mx=$((x+w/2)); my=$((y+h/2)); note "trackpad: $(as hyprctl -j devices | jq -c '[.mice[].name]')"
@@ -209,7 +238,7 @@ for want in light dark light; do
 done
 photo $U 18-end; desk state > "$r/state-2.json"
 
-journalctl -b --no-pager _SYSTEMD_USER_UNIT=dynos-desktop.service > "$r/desktop-journal.txt"; cp "$X"/hypr/*/hyprland.log "$r/" 2>/dev/null; cp $H/.local/state/dynos/*.log "$r/" 2>/dev/null
+journalctl --since "$began" --no-pager _SYSTEMD_USER_UNIT=dynos-desktop.service > "$r/desktop-journal.txt"; cp "$X"/hypr/*/hyprland.log "$r/" 2>/dev/null; cp $H/.local/state/dynos/*.log "$r/" 2>/dev/null
 find "$X/quickshell" -name '*.log' -exec sh -c 'cp "$1" "$2/quickshell-$(basename "$(dirname "$1")").log"' _ {} "$r" \; 2>/dev/null
 # A virtual machine has no graphics card, which Quickshell calls an error.
 faults=$(grep -E 'ERROR|TypeError|ReferenceError|Binding loop|is not defined' "$r/desktop-journal.txt" | grep -cv 'Failed to find render device'); say "no mistakes in the desktop's log ($faults)" test "$faults" = 0

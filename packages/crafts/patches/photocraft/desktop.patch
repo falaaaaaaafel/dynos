@@ -1,0 +1,25 @@
+Starts as a part of dynOS.
+
+diff --git a/apps/photocraft/Cargo.toml b/apps/photocraft/Cargo.toml
+--- a/apps/photocraft/Cargo.toml
++++ b/apps/photocraft/Cargo.toml
+@@ -16,6 +16,8 @@ heif = ["photocraft-codecs/heif"]
+ workspace = true
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a7a019e1a4b923a2cd3d75f367214e3d56f92c6f" }
+ photocraft-doc = { workspace = true }
+ photocraft-color = { workspace = true }
+ photocraft-raster = { workspace = true }
+diff --git a/apps/photocraft/src/main.rs b/apps/photocraft/src/main.rs
+--- a/apps/photocraft/src/main.rs
++++ b/apps/photocraft/src/main.rs
+@@ -577,6 +577,7 @@ fn prepare_launch() -> Option<Vec<std::ffi::OsString>> {
+ }
+ 
+ fn main() -> eframe::Result {
++    craft_dynos::start();
+     #[cfg(not(target_arch = "wasm32"))]
+     photocraft_raster::memory::set_heap_counter(|| ALLOCATOR.allocated() as u64);
+     let Some(arguments) = prepare_launch() else { return Ok(()) };

@@ -109,6 +109,65 @@ index 69adc22..3fd80e7 100644
  
      if (!window)
          return {};
+diff --git a/src/desktop/state/FocusState.cpp b/src/desktop/state/FocusState.cpp
+index b3a2070..6b32d54 100644
+--- a/src/desktop/state/FocusState.cpp
++++ b/src/desktop/state/FocusState.cpp
+@@ -95,6 +95,15 @@ void CFocusState::fullWindowFocus(PHLWINDOW pWindow, eFocusReason reason, SP<CWL
+     rawWindowFocus(pWindow, reason, surface);
+ }
+ 
++bool CFocusState::focusWanted() {
++    const auto WANTED = m_wanted.lock();
++    m_wanted.reset();
++    if (!WANTED || !validMapped(WANTED) || WANTED == m_focusWindow)
++        return false;
++    fullWindowFocus(WANTED, FOCUS_REASON_DISPATCH_FOCUSWINDOW);
++    return m_focusWindow == WANTED;
++}
++
+ void CFocusState::rawWindowFocus(PHLWINDOW pWindow, eFocusReason reason, SP<CWLSurfaceResource> surface) {
+     static auto PFOLLOWMOUSE        = CConfigValue<Config::INTEGER>("input:follow_mouse");
+     static auto PSPECIALFALLTHROUGH = CConfigValue<Config::INTEGER>("input:special_fallthrough");
+@@ -110,6 +119,10 @@ void CFocusState::rawWindowFocus(PHLWINDOW pWindow, eFocusReason reason, SP<CWLS
+ 
+         if (!g_pInputManager->m_exclusiveKeyboardLSes.empty()) {
+             LOG(Log::DEBUG, "Refusing a keyboard focus to a window because of an exclusive ls");
++            // dynOS: whoever chose this window in the panel meant it. It gets the keyboard as soon as the panel is gone, no matter
++            // which of both the compositor hears of first. The mouse on its way over other windows chooses nothing.
++            if (pWindow && (reason & (FOCUS_REASON_KEYBIND | FOCUS_REASON_DISPATCH_FOCUSWINDOW | FOCUS_REASON_SWITCH_TO_WINDOW_SOFT | FOCUS_REASON_SWITCH_TO_WINDOW_HARD | FOCUS_REASON_NEW_WINDOW)))
++                m_wanted = pWindow;
+             return;
+         }
+     }
+@@ -184,6 +197,7 @@ void CFocusState::rawWindowFocus(PHLWINDOW pWindow, eFocusReason reason, SP<CWLS
+ 
+     const auto PLASTWINDOW = m_focusWindow.lock();
+     m_focusWindow          = pWindow;
++    m_wanted.reset();
+     pWindow->m_workspace->rememberFocusedWindow(pWindow);
+ 
+     /* If special fallthrough is enabled, this behavior will be disabled, as I have no better idea of nicely tracking which
+diff --git a/src/desktop/state/FocusState.hpp b/src/desktop/state/FocusState.hpp
+index d08f969..30630c1 100644
+--- a/src/desktop/state/FocusState.hpp
++++ b/src/desktop/state/FocusState.hpp
+@@ -46,6 +46,7 @@ namespace Desktop {
+         void                   rawMonitorFocus(PHLMONITOR m);
+ 
+         void                   resetWindowFocus();
++        bool                   focusWanted(); // dynOS: the window that was asked for while a panel had the keyboard
+ 
+         bool                   isWindowActive(PHLWINDOW w) const;
+ 
+@@ -56,6 +57,7 @@ namespace Desktop {
+       private:
+         WP<CWLSurfaceResource> m_focusSurface;
+         PHLWINDOWREF           m_focusWindow;
++        PHLWINDOWREF           m_wanted; // dynOS
+         PHLMONITORREF          m_focusMonitor;
+ 
+         CHyprSignalListener    m_windowOpen, m_windowClose;
 diff --git a/src/desktop/view/Subsurface.hpp b/src/desktop/view/Subsurface.hpp
 index 6940696..0a25148 100644
 --- a/src/desktop/view/Subsurface.hpp
@@ -122,18 +181,28 @@ index 6940696..0a25148 100644
          void                           onCommit();
          void                           onDestroy();
 diff --git a/src/desktop/view/window/Window.cpp b/src/desktop/view/window/Window.cpp
-index 0c96988..5bf88c6 100644
+index 0c96988..d815bf7 100644
 --- a/src/desktop/view/window/Window.cpp
 +++ b/src/desktop/view/window/Window.cpp
-@@ -16,6 +16,7 @@
+@@ -16,6 +16,8 @@
  #include <fstream>
  #include <string_view>
  #include "Window.hpp"
++#include "../../../dynos/Room.hpp"
 +#include "../../../dynos/Throw.hpp"
  #include "WindowEffectsController.hpp"
  #include "WindowFullscreenPolicy.hpp"
  #include "WindowGroupMembership.hpp"
-@@ -1146,7 +1147,8 @@ static void setVector2DAnimToMove(WP<CBaseAnimatedVariable> pav) {
+@@ -629,7 +631,7 @@ bool CWindow::shouldBlur() const {
+ 
+ bool CWindow::shouldBlur(const Render::SWindowRenderPresentation& presentation) const {
+     static auto PBLUR = CConfigValue<Config::INTEGER>("decoration:blur:enabled");
+-    if (!*PBLUR)
++    if (!*PBLUR || Dynos::menuOf(*this)) // dynOS: no glass under the shadow of a menu
+         return false;
+ 
+     const bool DONT_BLUR = m_ruleApplicator->noBlur().valueOrDefault() || m_ruleApplicator->RGBX().valueOrDefault() || this->presentation().opaque(presentation);
+@@ -1146,7 +1148,8 @@ static void setVector2DAnimToMove(WP<CBaseAnimatedVariable> pav) {
          return;
  
      CAnimatedVariable<Vector2D>* animvar = dc<CAnimatedVariable<Vector2D>*>(pav.get());
@@ -143,7 +212,7 @@ index 0c96988..5bf88c6 100644
  
      if (animvar->m_Context.pWindow) {
          animvar->m_Context.pWindow->presentation().setAnimatingIn(false);
-@@ -1581,8 +1583,8 @@ void CWindow::mapWindow() {
+@@ -1581,8 +1584,8 @@ void CWindow::mapWindow() {
      layoutTarget()->recalc();
  
      // do animations
@@ -155,7 +224,7 @@ index 0c96988..5bf88c6 100644
      m_presentation->applyAnimateIn();
  
 diff --git a/src/desktop/view/window/WindowPresentation.cpp b/src/desktop/view/window/WindowPresentation.cpp
-index 984fb05..83dc283 100644
+index 984fb05..5ef44c7 100644
 --- a/src/desktop/view/window/WindowPresentation.cpp
 +++ b/src/desktop/view/window/WindowPresentation.cpp
 @@ -3,6 +3,8 @@
@@ -175,7 +244,7 @@ index 984fb05..83dc283 100644
 +    const auto  SIZE          = m_window.sizeAnimation()->value();
  
 -    return rounding;
-+    return Dynos::cornerOf(m_window.m_ruleApplicator->rounding().valueOr(*PROUNDING), roundingPower, SIZE.x, SIZE.y);
++    return Dynos::cornerOf(Dynos::menuOf(m_window).value_or(m_window.m_ruleApplicator->rounding().valueOr(*PROUNDING)), roundingPower, SIZE.x, SIZE.y);
  }
  
  float CWindowPresentation::roundingPower() {
@@ -357,7 +426,7 @@ index b7a9e7e..81f1742 100644
      CKeyboardEventHandlerStack m_keyboardEventHandlers;
  
 diff --git a/src/managers/input/InputManager.cpp b/src/managers/input/InputManager.cpp
-index b39f439..aaa01b8 100644
+index b39f439..f9c014f 100644
 --- a/src/managers/input/InputManager.cpp
 +++ b/src/managers/input/InputManager.cpp
 @@ -1,3 +1,4 @@
@@ -415,7 +484,19 @@ index b39f439..aaa01b8 100644
              }
  
              if (libinput_device_config_dwt_is_available(LIBINPUTDEV)) {
-@@ -2220,7 +2225,7 @@ void CInputManager::setCursorIconOnBorder(PHLWINDOW w) {
+@@ -1856,6 +1861,11 @@ bool CInputManager::refocusLastWindow(PHLMONITOR pMonitor) {
+         return false;
+     }
+ 
++    if (Desktop::focusState()->focusWanted()) { // dynOS
++        releaseAllMouseButtons();
++        return true;
++    }
++
+     auto constraintGuard = m_pointerConstraints.suspend();
+ 
+     if (!pMonitor) {
+@@ -2220,7 +2230,7 @@ void CInputManager::setCursorIconOnBorder(PHLWINDOW w) {
      // give a small leeway (10 px) for corner icon
      const auto           CORNER           = ROUNDING + BORDERSIZE + 10;
      const auto           mouseCoords      = getMouseCoordsInternal();

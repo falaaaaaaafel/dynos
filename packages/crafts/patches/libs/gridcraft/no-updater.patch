@@ -1,0 +1,41 @@
+dynOS updates its apps with the system: no question to getartcraft.com or GitHub at start, and no installer.
+
+diff --git a/crates/update/Cargo.toml b/crates/update/Cargo.toml
+--- a/crates/update/Cargo.toml
++++ b/crates/update/Cargo.toml
+@@ -26,6 +26,7 @@ ui = ["dep:egui", "dep:image", "dep:craft-ui", "dep:craft-host", "dep:craft-them
+ screen-testing = ["ui", "craft-ui/testing"]
+ 
+ [dependencies]
++craft-dynos = { path = "../dynos" }
+ egui = { workspace = true, optional = true }
+ craft-ui = { workspace = true, optional = true }
+ # `Tone` for the dialogs' notices.
+diff --git a/crates/update/src/lib.rs b/crates/update/src/lib.rs
+--- a/crates/update/src/lib.rs
++++ b/crates/update/src/lib.rs
+@@ -90,6 +90,10 @@ impl From<&str> for CheckError {
+ 
+ /// Checks for an update against GitHub releases for the given app.
+ pub fn check_for_update(app: &App, http: &Http, current_version: &str) -> Result<Option<Release>, CheckError> {
++    // dynOS updates its apps itself, all together with the system: nothing is asked and nothing is fetched.
++    if craft_dynos::here() {
++        return Err("This app is updated together with dynOS.".into());
++    }
+     check_releases_at(&format!("https://api.github.com/repos/{}/releases?per_page=30", app.repo), app, http, current_version)
+ }
+ 
+diff --git a/crates/update/src/updater.rs b/crates/update/src/updater.rs
+--- a/crates/update/src/updater.rs
++++ b/crates/update/src/updater.rs
+@@ -415,7 +415,9 @@ impl Updater {
+     pub fn check_at_start(&mut self) {
+         if !std::mem::replace(&mut self.started, true) {
+             self.read_last_update();
+-            self.begin(false);
++            if !craft_dynos::here() {
++                self.begin(false);
++            }
+         }
+     }
+ 

@@ -1,0 +1,75 @@
+Shortcuts in the signs of dynOS where the interface writes them itself.
+
+diff --git a/crates/ui-egui/src/menus/shortcuts.rs b/crates/ui-egui/src/menus/shortcuts.rs
+--- a/crates/ui-egui/src/menus/shortcuts.rs
++++ b/crates/ui-egui/src/menus/shortcuts.rs
+@@ -5,6 +5,9 @@ use crate::state::Tool;
+ 
+ /// Shortcut text in this OS's notation (`⇧⌘K` on macOS, `Ctrl+Shift+K` elsewhere).
+ pub fn shortcut_text(s: &str) -> String {
++    if craft_dynos::here() {
++        return craft_dynos::signs::shown(s);
++    }
+     if cfg!(target_os = "macos") {
+         let mut out = String::new();
+         let parts: Vec<&str> = match s.strip_suffix("++") {
+diff --git a/crates/ui-egui/src/panels/crypto_pick.rs b/crates/ui-egui/src/panels/crypto_pick.rs
+--- a/crates/ui-egui/src/panels/crypto_pick.rs
++++ b/crates/ui-egui/src/panels/crypto_pick.rs
+@@ -190,7 +190,11 @@ fn shown_error(e: &str) -> String {
+ 
+ /// The keys that remove an ID (Ctrl removes on a Mac too, but means right-click there).
+ pub fn remove_keys(os: egui::os::OperatingSystem) -> &'static str {
+-    if os == egui::os::OperatingSystem::Mac { tr("Option or Cmd") } else { tr("Alt or Ctrl") }
++    if craft_dynos::here() {
++        "⌥ / ⌘"
++    } else if os == egui::os::OperatingSystem::Mac {
++        tr("Option or Cmd")
++    } else { tr("Alt or Ctrl") }
+ }
+ 
+ /// At the start of every pass, before its keys: the project revision and frame on screen when
+diff --git a/crates/ui-egui/src/panels/flowchart.rs b/crates/ui-egui/src/panels/flowchart.rs
+--- a/crates/ui-egui/src/panels/flowchart.rs
++++ b/crates/ui-egui/src/panels/flowchart.rs
+@@ -525,7 +525,7 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
+         if resp.double_clicked() {
+             cmds.extend(open_cmd(n));
+         }
+-        resp.on_hover_text(tr_args("{} — double-click to open, {}-click to reveal", &[&n.label, &(if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" })]));
++        resp.on_hover_text(tr_args("{} — double-click to open, {}-click to reveal", &[&n.label, &(if craft_dynos::here() { "⌘" } else if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" })]));
+     }
+ 
+     let rects: Vec<Rect> = (0..g.nodes.len()).map(rect_of).collect();
+diff --git a/crates/ui-egui/src/panels/shortcut_editor.rs b/crates/ui-egui/src/panels/shortcut_editor.rs
+--- a/crates/ui-egui/src/panels/shortcut_editor.rs
++++ b/crates/ui-egui/src/panels/shortcut_editor.rs
+@@ -177,9 +177,13 @@ fn keyboard_rows() -> Vec<Vec<(&'static str, &'static str, f32)>> {
+     }
+     r.extend([(",", ",", 1.0), (".", ".", 1.0), ("/", "/", 1.0), ("Shift", "#shift", 2.3)]);
+     rows.push(r);
+-    let (cmd, alt) = if cfg!(target_os = "macos") { ("⌘ Cmd", "⌥ Opt") } else { ("Ctrl", "Alt") };
++    let (cmd, alt) = match craft_dynos::here() {
++        true => ("⌘", "⌥"),
++        false if cfg!(target_os = "macos") => ("⌘ Cmd", "⌥ Opt"),
++        false => ("Ctrl", "Alt"),
++    };
+     rows.push(vec![
+-        ("Ctrl", if cfg!(target_os = "macos") { "#ctrl" } else { "#cmd" }, 1.4),
++        (if craft_dynos::here() { "⌘" } else { "Ctrl" }, if cfg!(target_os = "macos") { "#ctrl" } else { "#cmd" }, 1.4),
+         (alt, "#alt", 1.4),
+         (cmd, "#cmd", 1.6),
+         ("Space", "Space", 6.0),
+@@ -326,7 +330,11 @@ pub fn show(app: &mut EffectcraftApp, ctx: &egui::Context, t: &Tokens) {
+         // modifiers + legend
+         ui.horizontal(|ui| {
+             ui.label(tr("Modifiers:"));
+-            let names = if cfg!(target_os = "macos") { ["⌃ Ctrl", "⌘ Cmd", "⌥ Opt", "⇧ Shift"] } else { ["", "Ctrl", "Alt", "Shift"] };
++            let names = match craft_dynos::here() {
++                true => ["", "⌘", "⌥", "⇧"],
++                false if cfg!(target_os = "macos") => ["⌃ Ctrl", "⌘ Cmd", "⌥ Opt", "⇧ Shift"],
++                false => ["", "Ctrl", "Alt", "Shift"],
++            };
+             for (i, (n, id)) in names.iter().zip(["ctrl", "cmd", "alt", "shift"]).enumerate() {
+                 if n.is_empty() {
+                     continue;

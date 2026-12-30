@@ -1,0 +1,27 @@
+Shortcuts in the signs of dynOS.
+
+diff --git a/crates/engine/src/shortcuts.rs b/crates/engine/src/shortcuts.rs
+--- a/crates/engine/src/shortcuts.rs
++++ b/crates/engine/src/shortcuts.rs
+@@ -345,7 +345,7 @@ impl Chord {
+                 "PageDown" => "Page Down",
+                 k => k,
+             });
+-            s
++            craft_dynos::signs::shown(&s)
+         }
+     }
+ }
+diff --git a/crates/ui-egui/src/panels/shortcuts_dialog.rs b/crates/ui-egui/src/panels/shortcuts_dialog.rs
+--- a/crates/ui-egui/src/panels/shortcuts_dialog.rs
++++ b/crates/ui-egui/src/panels/shortcuts_dialog.rs
+@@ -406,7 +406,9 @@ const NAV_ROWS: [&[(&str, f32)]; 6] = [
+ ];
+ 
+ fn key_legend(name: &str, mac: bool) -> String {
++    let mac = mac || craft_dynos::here();
+     match name {
++        "#Ctrl" if craft_dynos::here() => "⌃".into(),
+         "#Caps" => "Caps Lock".into(),
+         "#Shift" => "⇧ Shift".into(),
+         "#Ctrl" => {

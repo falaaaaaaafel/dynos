@@ -1,0 +1,109 @@
+The menus of the Mac version in the island of dynOS; the window drops its own bar once the island has asked for them.
+
+diff --git a/apps/photocraft/src/main.rs b/apps/photocraft/src/main.rs
+--- a/apps/photocraft/src/main.rs
++++ b/apps/photocraft/src/main.rs
+@@ -1002,7 +1002,11 @@ fn main() -> eframe::Result {
+                     app.services.native_menu = photocraft_ui_egui::native_menu::install(&cc.egui_ctx, &mut app);
+                 }
+             }
+-            #[cfg(not(target_os = "macos"))]
++            #[cfg(target_os = "linux")]
++            if !in_window_menus {
++                app.services.native_menu = photocraft_ui_egui::native_menu::install(&cc.egui_ctx, &mut app);
++            }
++            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+             let _ = in_window_menus;
+             // Files from later launches (Explorer, file managers) open here as new tabs.
+             #[cfg(not(target_os = "macos"))]
+diff --git a/crates/ui-egui/src/menus/bar.rs b/crates/ui-egui/src/menus/bar.rs
+--- a/crates/ui-egui/src/menus/bar.rs
++++ b/crates/ui-egui/src/menus/bar.rs
+@@ -63,7 +63,7 @@ pub fn menu_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
+     let reopen = app.menu_show_all.reopen.filter(|until| pass <= *until).is_some();
+     let full = app.menu_show_all.full.clone();
+     // The macOS bar keeps its whole menu until another command runs.
+-    let native = app.services.native_menu.is_some();
++    let native = crate::native_menu::outside(app);
+     let right_aligned = app.session.prefs().workspace.align_ui_to_os_settings && os_right_handed_menus(&ctx);
+     let model = items::model(app, &ctx);
+     let english = |menu: &craft::menu::Menu| menu.english.clone().unwrap_or_else(|| menu.title.clone());
+diff --git a/crates/ui-egui/src/menus/invoke.rs b/crates/ui-egui/src/menus/invoke.rs
+--- a/crates/ui-egui/src/menus/invoke.rs
++++ b/crates/ui-egui/src/menus/invoke.rs
+@@ -110,7 +110,7 @@ pub(crate) fn invoke_typed(app: &mut PhotocraftApp, ctx: &egui::Context, id: &st
+     }
+     // The macOS bar shows a menu whole from Show All Menu Items until another command runs: the app does not see its
+     // menus open and close (#14333).
+-    if app.services.native_menu.is_some() && !id.starts_with(super::SHOW_ALL_ITEM) {
++    if crate::native_menu::outside(app) && !id.starts_with(super::SHOW_ALL_ITEM) {
+         app.menu_show_all = super::ShowAll::default();
+     }
+     // Ask before committing a pending Type box so cancelling the warning cannot add a history step.
+diff --git a/crates/ui-egui/src/menus/native_menu.rs b/crates/ui-egui/src/menus/native_menu.rs
+--- a/crates/ui-egui/src/menus/native_menu.rs
++++ b/crates/ui-egui/src/menus/native_menu.rs
+@@ -23,7 +23,7 @@ use crate::menus::items;
+ pub const APP_NAME: &str = "PhotoCraft";
+ 
+ /// The Mac menu layout in the saved interface language.
+-#[cfg(any(target_os = "macos", test))]
++#[cfg(any(target_os = "macos", target_os = "linux", test))]
+ pub(crate) fn laid_out(app: &mut PhotocraftApp, ctx: &egui::Context) -> Layout {
+     let lang = Lang::from_pref(&app.session.prefs().interface.language);
+     let _language = language_scope(lang);
+@@ -77,19 +77,27 @@ fn layout(model: &items::MenuModel, ctx: &egui::Context, lang: Lang, keyless: &[
+     laid
+ }
+ 
+-/// Installs the macOS menu bar; `None` where there is none (every other platform).
+-#[cfg(target_os = "macos")]
++/// Installs the macOS menu bar, or the menus in the island of dynOS; `None` where there is neither.
++#[cfg(any(target_os = "macos", target_os = "linux"))]
+ pub fn install(ctx: &egui::Context, app: &mut PhotocraftApp) -> Option<NativeMenu> {
++    if cfg!(target_os = "linux") && !craft_dynos::here() {
++        return None;
++    }
+     let layout = laid_out(app, ctx);
+     craft::menu::mac::install_with(ctx, &layout.bar, craft::menu::mac::MacOptions::default().window_list(false))
+ }
+ 
+ /// Installs the macOS menu bar; `None` where there is none (every other platform).
+-#[cfg(not(target_os = "macos"))]
++#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+ pub fn install(_ctx: &egui::Context, _app: &mut PhotocraftApp) -> Option<NativeMenu> {
+     None
+ }
+ 
++/// Whether the menus are outside the window: with the macOS menu bar always, in dynOS once its island has asked for them.
++pub(crate) fn outside(app: &PhotocraftApp) -> bool {
++    app.services.native_menu.is_some() && (!craft_dynos::here() || craft_dynos::menus::taken())
++}
++
+ /// Before the frame: reads the menu's events and fires the clicks the gate allows into the runtime.
+ /// Key equivalents reach egui as key presses inside craft-menu's driver.
+ pub fn poll(app: &mut PhotocraftApp, ctx: &egui::Context) {
+diff --git a/crates/ui-egui/src/panels/region_versions.rs b/crates/ui-egui/src/panels/region_versions.rs
+--- a/crates/ui-egui/src/panels/region_versions.rs
++++ b/crates/ui-egui/src/panels/region_versions.rs
+@@ -198,7 +198,7 @@ pub(crate) fn title_bar(app: &PhotocraftApp) -> u64 {
+         (
+             super::title_bar::title_text(app),
+             crate::i18n::current().code(),
+-            app.services.native_menu.is_none().then(|| crate::menus::holdings(app)),
++            (!crate::native_menu::outside(app)).then(|| crate::menus::holdings(app)),
+             keys,
+             (crate::menus::zoom_out_at_minimum(app), crate::menus::zoom_in_at_maximum(app)),
+             rows,
+diff --git a/crates/ui-egui/src/panels/title_bar.rs b/crates/ui-egui/src/panels/title_bar.rs
+--- a/crates/ui-egui/src/panels/title_bar.rs
++++ b/crates/ui-egui/src/panels/title_bar.rs
+@@ -18,7 +18,7 @@ pub fn title_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
+         |ui, _| {
+             brand::mark().show(ui);
+             // With the macOS menu bar the menus are at the top of the screen instead.
+-            if app.services.native_menu.is_none() {
++            if !crate::native_menu::outside(app) {
+                 crate::menus::menu_bar(app, ui);
+             }
+         },

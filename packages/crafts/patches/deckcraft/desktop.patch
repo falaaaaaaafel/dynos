@@ -1,0 +1,37 @@
+Starts as a part of dynOS, and on Wayland: XWayland windows are drawn at half the resolution of the screen, and the slide show crashes there (upstream issue 1987).
+
+diff --git a/apps/deckcraft/Cargo.toml b/apps/deckcraft/Cargo.toml
+--- a/apps/deckcraft/Cargo.toml
++++ b/apps/deckcraft/Cargo.toml
+@@ -11,6 +11,8 @@ default-run = "deckcraft"
+ workspace = true
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348" }
+ craft-nightly = { workspace = true }
+ deckcraft-engine = { workspace = true }
+ deckcraft-ui-egui = { workspace = true }
+diff --git a/apps/deckcraft/src/display.rs b/apps/deckcraft/src/display.rs
+--- a/apps/deckcraft/src/display.rs
++++ b/apps/deckcraft/src/display.rs
+@@ -48,7 +48,7 @@ pub fn choose(display: Option<&str>, wayland: Option<&str>, force_wayland: bool,
+ pub fn choose_from_env() -> Choice {
+     let display = std::env::var("DISPLAY").ok();
+     let wayland = std::env::var("WAYLAND_DISPLAY").ok();
+-    choose(display.as_deref(), wayland.as_deref(), std::env::var_os("DECKCRAFT_WAYLAND").is_some(), |p| p.exists())
++    choose(display.as_deref(), wayland.as_deref(), std::env::var_os("DECKCRAFT_WAYLAND").is_some() || craft_dynos::here(), |p| p.exists())
+ }
+ 
+ #[cfg(test)]
+diff --git a/apps/deckcraft/src/main.rs b/apps/deckcraft/src/main.rs
+--- a/apps/deckcraft/src/main.rs
++++ b/apps/deckcraft/src/main.rs
+@@ -308,6 +308,7 @@ fn report_launch_profile_error(error: &str) {
+ pub(crate) const LOG_DIR: &str = "logs";
+ 
+ fn main() -> eframe::Result {
++    craft_dynos::start();
+     let Some(arguments) = prepare_launch() else { return Ok(()) };
+     let nightly = launch_profile::current().is_nightly();
+     // Nightly session health: the record names this window's owner and survives an abnormal end.

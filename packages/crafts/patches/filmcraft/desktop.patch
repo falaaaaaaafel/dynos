@@ -1,0 +1,34 @@
+Starts as a part of dynOS, and on Wayland: XWayland windows are drawn at half the resolution of the screen (upstream issue 3947). Files are opened with the panel and not dropped: winit has no file drops on Wayland.
+
+diff --git a/apps/filmcraft/Cargo.toml b/apps/filmcraft/Cargo.toml
+--- a/apps/filmcraft/Cargo.toml
++++ b/apps/filmcraft/Cargo.toml
+@@ -18,6 +18,8 @@ whisper = ["filmcraft-engine/whisper", "filmcraft-engine/speech-download"]
+ neural-voices = ["filmcraft-engine/neural-voices"]
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a4db799563c9ccd7217e1731ec34c58f6ba57248" }
+ craft-control-protocol = { workspace = true }
+ filmcraft-engine = { workspace = true }
+ filmcraft-export = { workspace = true }
+diff --git a/apps/filmcraft/src/main.rs b/apps/filmcraft/src/main.rs
+--- a/apps/filmcraft/src/main.rs
++++ b/apps/filmcraft/src/main.rs
+@@ -205,6 +205,7 @@ fn runnable_argv(internal: bool, argv: Vec<std::ffi::OsString>, launch: &launch_
+ }
+ 
+ fn main() -> eframe::Result {
++    craft_dynos::start();
+     let Some(arguments) = prepare_launch() else { return Ok(()) };
+     let nightly = launch_profile::current().is_nightly();
+     // Windows: the update helper is a copy of this program started with `--finish-update`. A
+@@ -813,7 +814,7 @@ fn agent_event_loop(agent: bool) -> Option<eframe::EventLoopBuilderHook> {
+     // manager showed a "no" cursor. Run through XWayland when it's there; FILMCRAFT_WAYLAND=1
+     // keeps the native Wayland backend.
+     #[cfg(all(unix, not(target_os = "macos")))]
+-    if std::env::var_os("DISPLAY").is_some() && std::env::var_os("FILMCRAFT_WAYLAND").is_none() {
++    if std::env::var_os("DISPLAY").is_some() && std::env::var_os("FILMCRAFT_WAYLAND").is_none() && !craft_dynos::here() {
+         return Some(Box::new(|b| {
+             use winit::platform::x11::EventLoopBuilderExtX11;
+             b.with_x11();
