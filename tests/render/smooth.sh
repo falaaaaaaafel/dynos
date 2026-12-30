@@ -11,7 +11,7 @@ sudo mkdir -p /etc/systemd/user && sudo cp "$root/profile/airootfs/etc/systemd/u
 sudo cp "$root/profile/airootfs/usr/local/bin/dynos-render" /usr/local/bin/ && sudo mkdir -p /usr/local/lib/dynos && sudo cp -r "$root/profile/airootfs/usr/local/lib/dynos/render" /usr/local/lib/dynos/
 systemctl --user daemon-reload
 ffmpeg -v error -y -f lavfi -i "mandelbrot=s=1920x1080:r=30:start_scale=0.3:end_scale=0.05:end_pts=2000,noise=c0s=6:allf=t,format=yuv420p" -t 60 -c:v libx264 -preset ultrafast -crf 16 -g 30 load.mp4
-ffmpeg -v error -y -f lavfi -i "testsrc2=s=1280x720:r=60,format=yuv420p" -t 60 -c:v libx264 -preset veryfast -crf 20 play.mp4
+ffmpeg -v error -y -f lavfi -i "testsrc2=s=1920x1080:r=60,format=yuv420p" -t 20 -c:v libx264 -preset veryfast -crf 20 play.mp4
 EXPORT="ffmpeg -nostdin -v error -y -stream_loop -1 -i $t/load.mp4 -an -c:v libx264 -preset medium -crf 19 -progress $t/progress -f null -"
 
 desk() {  # the window manager, in a scope of the session like the one that logind makes
@@ -35,15 +35,20 @@ at = lambda q: gaps[min(len(gaps) - 1, int(q * len(gaps)))]
 print(f"{len(gaps)} pictures, middle {at(.5):5.1f} ms, 95 of 100 within {at(.95):5.1f}, 99 within {at(.99):6.1f}, longest {gaps[-1]:6.1f} ms; missed {100 * missed / (missed + len(gaps)):5.1f} %")
 PY
 }
+cat > player <<'SH'
+#!/bin/sh
+exec mpv --no-config --vo=wlshm --no-audio --hwdec=no --length=12 --term-status-msg='shown ${estimated-frame-number} dropped ${frame-drop-count} by the decoder ${decoder-frame-drop-count} late ${vo-delayed-frame-count}' "$1"
+SH
+chmod +x player
 try() {  # NAME, and the command that starts the render
-    local name=$1; shift; rm -f progress times play.txt; pkill -x ffmpeg; sleep 1
+    local name=$1 a b; shift; rm -f progress times play.txt open.txt; pkill -x ffmpeg; sleep 1
     [[ $# -gt 0 ]] && { "$@" & sleep 4; }
-    local a b; a=$(frames)
-    app python3 "$here/scroll.py" 20 "$t/times"
-    b=$(frames)
-    printf '%-58s scrolling: %s; the render: %5.1f pictures in a second\n' "$name" "$(numbers times)" "$(echo "(${b:-0}-${a:-0})/20.5" | bc -l)"
-    app bash -c "mpv --no-config --vo=wlshm --no-audio --hwdec=no --length=15 --term-status-msg='shown \${estimated-frame-number} dropped \${frame-drop-count} late \${vo-delayed-frame-count}' $t/play.mp4 > $t/play.txt 2>&1"
-    printf '%-58s playing 720p60: %s\n' "" "$(tr '\r' '\n' < play.txt | grep -a shown | tail -1 | sed 's/\x1b\[[0-9;]*[A-Za-z]//g')"
+    a=$(frames); app python3 "$here/scroll.py" 15 "$t/times" 7; b=$(frames)
+    printf '%-46s scrolling: %s; the render: %5.1f pictures in a second\n' "$name" "$(numbers times)" "$(echo "(${b:-0}-${a:-0})/16" | bc -l)"
+    for _ in 1 2 3 4 5 6 7; do app bash -c "python3 '$here/scroll.py' open >> '$t/open.txt'"; done
+    printf '%-46s a window opens in: %s ms (middle of %s)\n' "" "$(sort -n open.txt | sed -n 4p)" "$(sort -n open.txt | tr '\n' ' ')"
+    app bash -c "'$t/player' '$t/play.mp4' > '$t/play.txt' 2>&1"
+    printf '%-46s playing 1080p60: %s\n' "" "$(tr '\r' '\n' < play.txt | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | grep -a 'shown [0-9]' | tail -1)"
     pkill -x ffmpeg; sleep 1
 }
 frames() { grep -s '^frame=' progress | tail -1 | cut -d= -f2; }
@@ -61,13 +66,4 @@ ours; sleep 2; systemd-cgls --user-unit render.slice --no-pager 2>/dev/null | he
 undesk; sudo mkdir -p /etc/systemd/system/session-.scope.d; sudo cp "$root/profile/airootfs/etc/systemd/system/session-.scope.d/10-dynos.conf" /etc/systemd/system/session-.scope.d/; sudo systemctl daemon-reload; desk
 echo "== with more weight for the scope of the session: $(systemctl show 'session-try*.scope' -p CPUWeight --value | head -1)"
 try "ordinary export" same; try "ordinary export, nice 10" nice10; try "in render.slice" ours
-for s in scx_bpfland scx_lavd; do
-    docker rm -f scx >/dev/null 2>&1; docker run -d --name scx --privileged --pid=host -v /sys:/sys archlinux:latest bash -c "pacman -Syu --noconfirm scx-scheds >/dev/null 2>&1; exec $s" >/dev/null
-    for _ in {1..90}; do [[ $(cat /sys/kernel/sched_ext/state 2>/dev/null) == enabled ]] && break; sleep 1; done
-    echo "== scheduler: $(cat /sys/kernel/sched_ext/state 2>/dev/null) $(cat /sys/kernel/sched_ext/root/ops 2>/dev/null)"
-    if [[ $(cat /sys/kernel/sched_ext/state 2>/dev/null) == enabled ]]; then
-        alone "ordinary export" same; try "ordinary export" same; try "ordinary export, nice 10" nice10; try "in render.slice" ours
-    else docker logs scx 2>&1 | tail -5; fi
-    docker rm -f scx >/dev/null 2>&1; sleep 2
-done
 undesk
