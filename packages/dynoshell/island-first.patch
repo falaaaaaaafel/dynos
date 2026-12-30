@@ -1,0 +1,135 @@
+diff --git a/IslandSettings.qml b/IslandSettings.qml
+index 1d4903e..8b6b5a8 100644
+--- a/IslandSettings.qml
++++ b/IslandSettings.qml
+@@ -503,6 +503,10 @@ QtObject {
+     }
+ 
+ 
++    // dynOS has a menu bar this high that flows out of the Island. The logo is in that bar, and the
++    // Island shows the network instead.
++    readonly property int menuBar: Math.max(0, Number(Quickshell.env("DYNOSHELL_MENU_BAR")) || 0)
++
+     property int pillHeight: 30
+     property real pillRadiusRatio: 0.5
+     property bool surfaceOutlineEnabled: root.preferences.surfaceOutlineEnabled
+diff --git a/components/Island.qml b/components/Island.qml
+index 7326833..ebca069 100644
+--- a/components/Island.qml
++++ b/components/Island.qml
+@@ -337,6 +337,13 @@ Item {
+         mode: powerManager ? powerManager.activeMode : ""
+     })
+ 
++    // The network beside the clock, where a menu bar is hidden in the Island.
++    readonly property string networkIcon: {
++        const service = settings.menuBar > 0 && controlCentreService ? controlCentreService.connectivityService : null
++
++        return !service ? "" : service.connectedWifiNetwork ? "wifi" : service.wiredDevices && service.wiredDevices.some(d => d.connected) ? "network" : service.wifiAvailable ? "wifi-off" : ""
++    }
++
+     readonly property bool batteryRingShown: PowerRules.ringShown(settings.islandBattery, battery)
+ 
+     // =================================
+@@ -608,6 +615,7 @@ Item {
+         surfaceWidth: morphController.surfaceWidth
+         liveState: root.idleTransient
+         ringVisible: root.batteryRingShown
++        networkIcon: root.networkIcon
+         batteryPercent: Math.max(0, root.battery.percent)
+         batteryKind: PowerRules.ringKind(root.battery)
+         // The ring says it too.
+diff --git a/components/idle/Idle.qml b/components/idle/Idle.qml
+index 1a1170b..b0a0a30 100644
+--- a/components/idle/Idle.qml
++++ b/components/idle/Idle.qml
+@@ -21,6 +21,7 @@ Item {
+ 
+     // The battery ring at the right end (BatteryRing.qml).
+     property bool ringVisible: false
++    property string networkIcon: ""
+     property int batteryPercent: 0
+     property string batteryKind: "normal"
+ 
+@@ -119,6 +120,7 @@ Item {
+         mediaArtUrl: root.liveState ? root.liveState.mediaArtUrl : ""
+         chargeMode: root.chargeMode
+         ringVisible: root.ringVisible
++        networkIcon: root.networkIcon
+         batteryPercent: root.batteryPercent
+         batteryKind: root.batteryKind
+         microphoneInUse: root.microphoneInUse
+diff --git a/components/idle/IdleContent.qml b/components/idle/IdleContent.qml
+index d4b47d4..60fb412 100644
+--- a/components/idle/IdleContent.qml
++++ b/components/idle/IdleContent.qml
+@@ -22,6 +22,9 @@ Item {
+ 
+     // The battery ring on the right end, the counterpart of the cover.
+     property bool ringVisible: false
++
++    // An icon of the Control Centre, or "".
++    property string networkIcon: ""
+     property int batteryPercent: 0
+     property string batteryKind: "normal"
+ 
+@@ -311,6 +314,7 @@ Item {
+                 id: osLogo
+ 
+                 height: contentRow.height
++                visible: root.settings.menuBar === 0
+ 
+                 settings: root.settings
+ 
+@@ -331,6 +335,23 @@ Item {
+                 timeSource: root.timeSource
+             }
+ 
++            Item {
++                visible: root.networkIcon !== ""
++                height: contentRow.height
++                width: networkMark.width
++
++                AdaptiveIcon {
++                    id: networkMark
++                    anchors.centerIn: parent
++                    width: root.settings.clockFontSize + 1
++                    height: width
++                    source: root.networkIcon !== "" ? root.settings.controlCentreAssetIconSource(root.networkIcon) : ""
++                    settings: root.settings
++                    tintColor: root.settings.idleColors.clockColor
++                    opacity: root.networkIcon === "wifi-off" ? 0.5 : 1
++                }
++            }
++
+             // Part of the header group, so the group stays centred with it.
+             PowerIndicator {
+                 id: powerIndicator
+diff --git a/shell.qml b/shell.qml
+index 66ce6ba..791cdc9 100644
+--- a/shell.qml
++++ b/shell.qml
+@@ -905,6 +905,23 @@ PanelWindow {
+         command: ["sh", "-c", "[ -f \"$1\" ] && cp -p \"$1\" \"$1.bak\"; exit 0", "sh", preferencesFile.path]
+     }
+ 
++    // For the menu bar of dynOS, which flows out of the Island: how large it is at rest, and its colours.
++    readonly property string islandAtRest: JSON.stringify({
++        width: Math.round(island.idleTargetWidth), height: Math.round(island.idleTargetHeight), radius: Math.round(appSettings.pillHeight * appSettings.pillRadiusRatio),
++        surface: String(appSettings.idleColors.surfaceColor), ink: String(appSettings.idleColors.clockColor)
++    })
++    onIslandAtRestChanged: if (islandFile.path !== "") islandFile.setText(islandAtRest)
++
++    FileView {
++        id: islandFile
++
++        path: appSettings.menuBar > 0 ? (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/dynos/island.json" : ""
++        preload: false
++        printErrors: false
++        atomicWrites: true
++        Component.onCompleted: if (path !== "") setText(panel.islandAtRest)
++    }
++
+     // Release label shown in Settings > About; the VERSION file is the single
+     // source (scripts/install.sh and scripts/package.sh read it too).
+     FileView {

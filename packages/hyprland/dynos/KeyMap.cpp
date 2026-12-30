@@ -250,6 +250,11 @@ void CKeyTranslator::leave() {
     m_told.clear();
     m_sent.clear();
     m_ruled.clear();
+    m_alone = 0;
+}
+
+void CKeyTranslator::used() {
+    m_alone = 0;
 }
 
 void CKeyTranslator::plain(bool on) {
@@ -277,16 +282,26 @@ void CKeyTranslator::press(const SChord& chord) {
 
 void CKeyTranslator::key(uint32_t key, bool down) {
     if (modifierOf(key)) {
+        const bool OPTION = !down && m_alone == key;
+        m_alone           = down && m_down.empty() && modifierOf(key) == MOD_ALT && !m_plain && m_map.command(m_app) != MOD_SUPER ? key : 0;
         if (down)
             m_down.insert(key);
         else
             m_down.erase(key);
+        // The menus are in the island. With another key in between the app does not open a menu bar of its own.
+        if (OPTION && m_out.option) {
+            tell(told() | MOD_CTRL);
+            tell(0);
+            m_out.option();
+            return;
+        }
         // While a changed shortcut is held the app keeps what that shortcut needs, except what is let go of.
         const auto WANTED = wanted(held());
         tell(m_ruled.empty() ? WANTED : told() & (down ? told() : WANTED));
         return;
     }
 
+    used();
     if (down) {
         const SChord CHORD = {.mods = held(), .key = key};
         if (const auto* RULE = m_plain || !CHORD.mods ? nullptr : m_map.rule(m_app, CHORD); RULE) {

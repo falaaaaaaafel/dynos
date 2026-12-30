@@ -448,7 +448,7 @@ namespace {
         }
 
         Bar shape(const CBox& box) const {
-            return {.width = box.w, .rounding = rounding(m_window.lock())};
+            return {.width = box.w, .rounding = rounding(m_window.lock()), .power = roundingPower(m_window.lock())};
         }
 
         bool focused() const {

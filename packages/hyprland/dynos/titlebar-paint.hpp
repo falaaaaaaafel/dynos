@@ -40,6 +40,7 @@ namespace Titlebars {
     struct Bar {
         double width    = 0;
         double rounding = 0; // of the window: a very round corner pushes the buttons inwards
+        double power    = 2; // how it bends, see Corner.hpp
     };
     double sidePadding(const Options& options, const Bar& bar);
     double buttonsLeft(const Options& options, const Bar& bar);

@@ -19,7 +19,7 @@ case $variant in
     *) echo "Variant: full or safe." >&2; exit 1 ;;
 esac
 
-pacman -Syu --noconfirm --needed archiso git grub base-devel
+pacman -Syu --noconfirm --needed archiso git grub base-devel python
 # Every build uses a new folder, so there are no old results to delete.
 mkdir -p "$work" "$out"
 p=$(mktemp -d "$work/profile-$variant.XXXX"); mk=$(mktemp -d "$work/mk-$variant.XXXX"); chmod 755 "$p" "$mk"
@@ -66,6 +66,7 @@ sed -i "s/@MODULES@/$modules/" "$r/etc/mkinitcpio.conf.d/archiso.conf"
 mkdir -p "$r/etc/mkinitcpio.d"
 printf "PRESETS=('archiso')\nALL_kver='/boot/vmlinuz-%s'\narchiso_config='/etc/mkinitcpio.conf.d/archiso.conf'\narchiso_image='/boot/initramfs-%s.img'\n" "$kernel" "$kernel" > "$r/etc/mkinitcpio.d/$kernel.preset"
 bash "$root/build/desktop-parts.sh" "$work/dynoshell" "$r/usr/share/dynos"
+python3 "$root/build/make-labels.py" "$r"
 
 enable_unit() { mkdir -p "$r/etc/systemd/system/$2.wants"; ln -sf "$3/${4:-$1}" "$r/etc/systemd/system/$2.wants/$1"; }
 global() { mkdir -p "$r/etc/systemd/user/$2.wants"; ln -sf "/usr/lib/systemd/user/$1" "$r/etc/systemd/user/$2.wants/$1"; }

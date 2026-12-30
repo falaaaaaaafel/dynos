@@ -8,15 +8,16 @@ boot=$(echo "$(dirname "$iso")"/dynos-*-boot.tar.gz); [[ -f $boot ]]
 base=${WORK:-/tmp/dynos}; mkdir -p "$base"; work=$(mktemp -d "$base/desktop.XXXX")
 results=${RESULTS:-$PWD/test-results}; mkdir -p "$results"
 trap 'chmod -R a+rX "$results"' EXIT
-pacman -S --noconfirm --needed qemu-system-x86 qemu-hw-display-virtio-gpu qemu-hw-display-virtio-vga socat git patch >/dev/null
+pacman -S --noconfirm --needed qemu-system-x86 qemu-hw-display-virtio-gpu qemu-hw-display-virtio-vga socat git patch python >/dev/null
 [[ -e /dev/kvm ]] && kvm=(-enable-kvm -cpu host) || kvm=(-cpu max)
 
 b=$work/share; mkdir -p "$b/results" "$b/keys" "$b/new/usr/share" "$b/new/etc" "$b/packages"
 cp "$here"/qemu/*.sh "$b/"; for p in "$@"; do cp "$p" "$b/packages/"; done
-cp -r "$root/profile/airootfs/usr/share/dynos" "$b/new/usr/share/"; cp -r "$root/profile/airootfs/etc/systemd" "$b/new/etc/"
-mkdir -p "$b/new/usr/local"; cp -r "$root/profile/airootfs/usr/local/bin" "$b/new/usr/local/"; chmod 755 "$b/new/usr/local/bin"/*
+cp -r "$root/profile/airootfs/usr/." "$b/new/usr/"; cp -r "$root/profile/airootfs/etc/systemd" "$root/profile/airootfs/etc/firefox" "$b/new/etc/"
+chmod 755 "$b/new/usr/local/bin"/* "$b/new/usr/local/lib/dynos"/*
 git clone -q --depth 1 -b "$(sed -n 's/^DYNOSHELL=//p' "$root/build/build-iso.sh")" https://github.com/falaaaaaaafel/dynoshell "$work/dynoshell"
 bash "$root/build/desktop-parts.sh" "$work/dynoshell" "$b/new/usr/share/dynos"
+python3 "$root/build/make-labels.py" "$b/new"
 chmod -R a+rwX "$b"
 
 mkdir "$work/boot"; tar -C "$work/boot" -xzf "$boot"

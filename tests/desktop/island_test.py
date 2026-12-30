@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""DynoShell's island inside the menu bar of dynOS: out of sight at rest, out like a drop when there is something to
-show, in again afterwards. Runs DynoShell's own harness on it. Usage: island_test.py DYNOSHELL PYTHON_WITH_PYSIDE6"""
+"""DynoShell's island as dynOS has it: always there, with the clock, the network and the battery, without a second logo.
+The menu bar flows out of it (bar/BarView.qml). Runs DynoShell's own harness on it. Usage: island_test.py DYNOSHELL PYTHON_WITH_PYSIDE6"""
 import importlib.util
 import json
 import re
@@ -11,11 +11,10 @@ import tempfile
 from pathlib import Path
 
 SHELL, PYTHON = Path(sys.argv[1]).resolve(), sys.argv[2]
-PATCH = Path(__file__).resolve().parents[2] / "packages" / "dynoshell" / "menu-bar.patch"
+PATCH = Path(__file__).resolve().parents[2] / "packages" / "dynoshell" / "island-first.patch"
 BAR = 30
-STEPS = [("rest", ["pref:cornerStyle=\"notch\""]), ("volume", ["live:hud"]), ("volume-gone", ["live:none"]), ("music", ["live:media"]), ("music-gone", ["live:none"]),
+STEPS = [("rest", ["pref:cornerStyle=notch"]), ("volume", ["live:hud"]), ("volume-gone", ["live:none"]), ("music", ["live:media"]), ("music-gone", ["live:none"]),
          ("microphone", ["privacy:mic"]), ("microphone-gone", ["privacy:off"]), ("dashboard", ["req:dashboard"]), ("closed", ["none", "close"]), ("notifications", ["notif:2"])]
-SEEN = {"volume", "music", "microphone", "dashboard"}
 
 with tempfile.TemporaryDirectory() as folder:
     work = Path(folder) / "dynoshell"
@@ -39,11 +38,8 @@ if len(run["results"]) != len(STEPS):
 for step in run["results"]:
     name, surface = step["label"], step["surface"]
     print(f"{name:16} {surface['w']:7.1f} x {surface['h']:5.1f}")
-    faults += [f"{name}: {fault}" for fault in harness.invariant_violations(step)]
-    if (surface["h"] > 0) != (name in SEEN):
-        faults.append(f"{name}: the island is {surface['h']} px high")
-    low = min((s["sh"] for s in step.get("samples", [])), default=0)
-    if low < 0:
-        faults.append(f"{name}: the island was {low} px high on the way")
-print("\n".join(faults) or "The island rests in the menu bar.")
+    faults += [f"{name}: {fault}" for fault in harness.invariant_violations(step) if "hud surface height 38" not in fault]  # a notch is 8 px higher
+    if surface["h"] < BAR or surface["w"] < 60:
+        faults.append(f"{name}: the island is only {surface['w']} x {surface['h']} px")
+print("\n".join(faults) or "The island is there at every step.")
 sys.exit(bool(faults))

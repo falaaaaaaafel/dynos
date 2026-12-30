@@ -23,15 +23,21 @@ PanelWindow {
     WlrLayershell.namespace: "dynos-bar"
     WlrLayershell.layer: WlrLayer.Top
 
-    readonly property var menus: Menus.of({
+    readonly property var handed: compositor.window ? desk.appMenus.titlesOf(compositor.active) : null
+    readonly property var menus: Menus.join(Menus.of({
         id: apps.active, name: apps.nameOf(apps.active), windows: apps.windowsOf(apps.active), active: compositor.window ? compositor.active : "",
-        minimized: compositor.minimized, full: !!compositor.window && compositor.window.fullscreen > 0 }, desk.act)
+        minimized: compositor.minimized, full: !!compositor.window && compositor.window.fullscreen > 0 }, desk.act), handed)
     function open(which) {
         if (which < 0 || which > menus.length) return
+        const menu = which > 0 ? menus[which - 1] : null
         view.open = which
+        if (menu && menu.entry) return desk.appMenus.items(menu.entry, menu, items => { if (view.open === which) panel.hang(which, items) })
+        hang(which, which === 0 ? Menus.system(desk.act) : menu.items)
+    }
+    function hang(which, items) {
         const p = view.placeOf(which)
         desk.menus.screen = screen
-        desk.menus.show(owner, which === 0 ? Menus.system(desk.act) : menus[which - 1].items, { x: p.x, y: p.y + 2 })
+        desk.menus.show(owner, items, { x: p.x, y: p.y + 2 })
     }
 
     BarView {

@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Gives apps the names of apps.conf. The app's own file stays as it is; a changed copy in /usr/local/share goes before it."""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/")
+CONF, APPS, OURS = ROOT / "usr/share/dynos/apps.conf", ROOT / "usr/share/applications", ROOT / "usr/local/share/applications"
+PICTURES = ROOT / "usr/share/icons/hicolor/scalable/apps"
+MARK = "X-dynOS-Name=true"
+
+
+def changed(text, name, kind, picture):
+    """The file with another name. The old one still finds the app."""
+    out, main, old, words = [], False, "", ""
+    for line in text.splitlines():
+        if line.startswith("["):
+            main = line.strip() == "[Desktop Entry]"
+        key = line.split("=", 1)[0].strip() if main and "=" in line else ""
+        base = re.sub(r"\[.*\]$", "", key)
+        if key == "Name":
+            old = line.split("=", 1)[1].strip()
+        if key == "Keywords":
+            words = line.split("=", 1)[1].strip().strip(";")
+        if base in ("Name", "GenericName", "Keywords") or key == "Icon" and picture or key == "NoDisplay" and not name:
+            continue
+        out.append(line)
+        if line.strip() == "[Desktop Entry]":
+            out.append(MARK)
+    at = out.index(MARK) + 1
+    if name:
+        found = ";".join(w for w in [words, old, kind] if w)
+        out[at:at] = [f"Name={name}", f"GenericName={kind}", f"Keywords={found};"] + ([f"Icon={picture}"] if picture else [])
+    else:
+        out[at:at] = [f"Name={old}", "NoDisplay=true"]
+    return "\n".join(out) + "\n"
+
+
+def main():
+    wanted = {}
+    for line in CONF.read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.startswith("#"):
+            app, value = (part.strip() for part in line.split("=", 1))
+            wanted[app + ".desktop"] = [None, None, None] if value == "hidden" else [part.strip() for part in value.split("|")]
+    OURS.mkdir(parents=True, exist_ok=True)
+    for file in OURS.glob("*.desktop"):  # what dynOS wrote for an app that is gone
+        if MARK in file.read_text(encoding="utf-8", errors="replace") and (file.name not in wanted or not (APPS / file.name).exists()):
+            file.unlink()
+    for name, (title, kind, picture) in wanted.items():
+        source = APPS / name
+        if picture and not (PICTURES / f"{picture}.svg").exists():
+            picture = None  # the app keeps its own
+        if source.is_file():
+            (OURS / name).write_text(changed(source.read_text(encoding="utf-8", errors="replace"), title, kind, picture), encoding="utf-8")
+
+
+main()

@@ -8,7 +8,22 @@ def rep(s,a,b,n=1):
 version=read("VERSION").strip()
 inc=lambda s: re.sub(r'#include <hyprland/src/([^>]+)>',r'#include "../\1"',s)
 own=lambda s: re.sub(r'#include "(compat|fade|options|paint)\.hpp"',r'#include "titlebar-\1.hpp"',s)
-for f in ("options.hpp","options.cpp","paint.hpp","paint.cpp","fade.hpp","fade.cpp"): write("titlebar-"+f,own(inc(read(f))))
+corner={"paint.hpp":[('''        double rounding = 0; // of the window: a very round corner pushes the buttons inwards
+''','''        double rounding = 0; // of the window: a very round corner pushes the buttons inwards
+        double power    = 2; // how it bends, see Corner.hpp
+''')],"paint.cpp":[('''#include "titlebar-paint.hpp"
+''','''#include "titlebar-paint.hpp"
+#include "Corner.hpp"
+'''),('''        const double top   = (o.height - o.button) / 2.0;
+        const double above = std::max(0.0, bar.rounding - top);
+        const double inset = bar.rounding - std::sqrt(std::max(0.0, bar.rounding * bar.rounding - above * above));
+''','''        const double top   = (o.height - o.button) / 2.0;
+        const double inset = Dynos::cornerInset(bar.rounding, bar.power, top);
+''')]}
+for f in ("options.hpp","options.cpp","paint.hpp","paint.cpp","fade.hpp","fade.cpp"):
+    s=own(inc(read(f)))
+    for a,b in corner.get(f,[]): s=rep(s,a,b)
+    write("titlebar-"+f,s)
 c=inc(read("compat.hpp"))
 c=rep(c,'''#ifndef DYNO_HYPR
 #error "Build with -DDYNO_HYPR=55, 56 or 57 (build.sh does)."
@@ -102,5 +117,8 @@ t=re.sub(r'\n    return \{"dynoshell-titlebars"[^\n]*\n',"\n",t)
 a=t.index("APICALL EXPORT void PLUGIN_EXIT() {"); b=t.index("    g_leaving = true;")
 t=t[:a]+"void Titlebars::stop() {\n    // The listeners are gone first, so nothing asks for a bar that is not there.\n"+t[b:]
 t=rep(t,"    g_listeners.clear();\n","    g_listeners.clear();\n    IPC::Socket1::sock()->unregisterCommand(g_command);\n    g_pEventLoopManager->removeTimer(g_rest);\n    g_rest.reset();\n")
+t=rep(t,'''            return {.width = box.w, .rounding = rounding(m_window.lock())};
+''','''            return {.width = box.w, .rounding = rounding(m_window.lock()), .power = roundingPower(m_window.lock())};
+''')
 write("titlebars.cpp",t)
 print("version",version, "left:", re.findall(r'.*(?:HyprlandAPI|HANDLE|APICALL|hyprland/src).*',t+c))

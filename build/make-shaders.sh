@@ -5,4 +5,4 @@ root=$(cd "$(dirname "$0")/.." && pwd); look=$root/profile/airootfs/usr/share/dy
 qsb=${QSB:-$(command -v qsb || echo /usr/lib/qt6/bin/qsb)}
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 cp "$look"/*.frag "$root/packages/hyprland/dynos/liquidglass.glsl" "$work"
-for f in "$work"/*.frag; do "$qsb" --glsl "300 es,320 es,150,440" -o "$look/$(basename "$f").qsb" "$f"; done
+for f in "$work"/*.frag; do "$qsb" --glsl "300 es,150" -o "$look/$(basename "$f").qsb" "$f"; done

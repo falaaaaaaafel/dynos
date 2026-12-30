@@ -25,3 +25,12 @@ function around(inner, gap) { return inner + gap }
 function powerOf(radius, small) { return 2 * radius > small - 1 ? 2 : POWER }
 
 function capsule(height) { return height / 2 }
+
+// 4. A window has WINDOW px, measured as designers do: its corner is as deep as a circle of that radius. Bent with POWER it
+//    is `reach` times as long. A window too small for that is as round as an app icon. (packages/hyprland/dynos/Corner.hpp)
+var WINDOW = 32
+var ICON = 0.224
+function reach(power) { return (1 - Math.SQRT1_2) / (1 - Math.pow(2, -1 / power)) }
+function ofWindow(shorter) { return Math.min(WINDOW, ICON * shorter) * reach(POWER) }
+// How far a corner of the length `radius` comes in from the side, `down` from the top: what is nearer gets cut off.
+function inset(radius, down) { return radius * (1 - Math.pow(1 - Math.pow(Math.max(0, Math.min(1, (radius - down) / radius)), POWER), 1 / POWER)) }

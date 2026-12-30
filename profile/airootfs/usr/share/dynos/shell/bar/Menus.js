@@ -1,7 +1,8 @@
 .pragma library
 
-// The menus of the app in front. Linux apps do not hand their menus to the desktop, so these are the ones that every Mac
-// app has, and each presses the shortcut the app itself listens to. `app`: { id, name, windows, active, minimized, full },
+// The menus of the app in front. Many Linux apps keep their menus to themselves; these are the ones that every Mac app has,
+// and each presses the shortcut the app itself listens to. When an app hands over its own (desktop/AppMenus.qml) they take
+// the place of these, between the one with its name and Window. `app`: { id, name, windows, active, minimized, full },
 // `act`: what the desktop can do (panels/MenuBar.qml).
 const LINE = { line: true }
 
@@ -21,6 +22,14 @@ function system(act) {
         { label: "Lock Screen", key: "⌃⌘Q", run: act.lock },
         { label: "Log Out…", key: "⇧⌘Q", run: () => act.ask("log out") }
     ]
+}
+
+// `handed`: [{ title, entry, … }] of the app itself, or null.
+function join(ours, handed) {
+    if (!handed) return ours
+    const has = title => handed.some(m => m.title.toLowerCase() === title.toLowerCase())
+    const help = handed.findIndex(m => /^help$/i.test(m.title)), window = ours.filter(m => m.title === "Window" && !has("Window"))
+    return ours.slice(0, 1).concat(help < 0 ? handed.concat(window, ours.filter(m => m.title === "Help")) : handed.slice(0, help).concat(window, handed.slice(help)))
 }
 
 function of(app, act) {

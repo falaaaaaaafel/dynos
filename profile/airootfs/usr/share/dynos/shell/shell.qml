@@ -16,6 +16,7 @@ ShellRoot {
     readonly property alias settings: prefs
     readonly property alias apps: catalogue
     readonly property alias menus: sheets
+    readonly property alias appMenus: handed
     readonly property alias mission: overview
     readonly property alias look: theme
     readonly property alias plain: flat   // for what lies on a pane that has the glass already
@@ -25,6 +26,7 @@ ShellRoot {
     Compositor { id: wm }
     Settings { id: prefs }
     Apps { id: catalogue; compositor: wm; settings: prefs }
+    AppMenus { id: handed; compositor: wm }
     Look { id: theme; dark: prefs.dark; accent: prefs.kept.accent; solid: prefs.kept.solid }
     Look { id: flat; dark: theme.dark; accent: theme.accent; solid: true }
 
@@ -33,6 +35,7 @@ ShellRoot {
     Dock { id: dock; desk: os }
     Mission { id: overview; desk: os }
     Switcher { id: switcher; desk: os }
+    Launcher { id: launcher; desk: os }
     Questions { id: questions; desk: os }
 
     // The compositor draws the glass and moves the windows: it gets the same look and the same physics.
@@ -73,7 +76,7 @@ ShellRoot {
         lock: () => Quickshell.execDetached(["loginctl", "lock-session"]),
         launch: id => catalogue.launch(id),
         recents: () => catalogue.recents.filter(id => catalogue.entryOf(id)).map(id => ({ label: catalogue.nameOf(id), run: () => catalogue.open(id) })),
-        focus: address => wm.focus(address),
+        focus: address => wm.raise(address),
         hide: () => catalogue.hide(catalogue.active),
         hideOthers: () => { for (const id of catalogue.running) if (id !== catalogue.active) catalogue.hide(id) },
         showAll: () => { for (const a of wm.minimized) wm.tell("restore " + a) },
@@ -84,6 +87,7 @@ ShellRoot {
         center: () => wm.dispatch("hl.dsp.window.center()"),
         place: (x, y, w, h) => wm.place(wm.active, x, y, w, h),
         fullScreen: () => wm.dispatch("hl.dsp.window.fullscreen({ mode = \"fullscreen\" })"),
+        apps: () => launcher.toggle(),
         mission: () => overview.toggle("all"),
         expose: () => overview.toggle("app"),
         desktop: () => overview.toggle("desktop"),
@@ -94,9 +98,10 @@ ShellRoot {
     // From the shortcuts and gestures in custom.lua.
     Connections {
         target: wm
+        function onSaid(what) { if (what === "option") os.options() }
         function onGesture(name, phase, amount) {
             if (phase !== "do") return overview.gesture(name, phase, amount)
-            if (name === "nextWindow") return wm.focus(catalogue.nextWindow(amount))
+            if (name === "nextWindow") return wm.raise(catalogue.nextWindow(amount))
             if (name === "tab") return switcher.step(amount)
             if (name === "mission") overview.toggle("all")
             else if (name === "app") overview.toggle("app")
@@ -105,15 +110,21 @@ ShellRoot {
             else if (os.act[name]) os.act[name]()
         }
     }
+    function options() {                  // Option on its own: the menus, and away again
+        if (sheets.open) return sheets.close()
+        const bar = bars.instances.find(b => b.screen === os.screen) || bars.instances[0]
+        bar.open(Math.min(2, bar.menus.length))
+    }
     IpcHandler {
         target: "desktop"
         function mission(what: string): void { overview.toggle(what || "all") }
+        function apps(find: string): void { launcher.toggle(); launcher.find(find) }
         function menu(which: int): void { bars.instances[0].open(which) }
         function about(): void { questions.about() }
         function ask(what: string): void { questions.ask(what) }
         function forceQuit(): void { questions.forceQuit() }
         function tab(way: int): void { switcher.step(way) }
         function choose(): void { switcher.choose() }
-        function state(): string { return JSON.stringify({ windows: wm.windows.length, minimized: wm.minimized, active: catalogue.active, dock: catalogue.dock.map(d => d.id), dark: theme.dark, bright: os.bright, desktop: wm.desktop ? wm.desktop.id : 0 }) }
+        function state(): string { return JSON.stringify({ windows: wm.windows.length, minimized: wm.minimized, active: catalogue.active, dock: catalogue.dock.map(d => d.id), dark: theme.dark, bright: os.bright, desktop: wm.desktop ? wm.desktop.id : 0, open: sheets.owner, menus: bars.instances[0].menus.map(m => m.title), items: sheets.items.map(i => i.label || "-").slice(0, 40) }) }
     }
 }

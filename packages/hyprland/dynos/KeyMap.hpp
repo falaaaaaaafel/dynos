@@ -63,6 +63,7 @@ namespace Dynos {
         struct SOutput {
             std::function<void(uint32_t key, bool down)> key;
             std::function<void(uint8_t mods)>            mods;
+            std::function<void()>                        option; // Option, pressed and let go of on its own
         };
 
         CKeyTranslator(const CKeyMap& map, SOutput out);
@@ -75,6 +76,8 @@ namespace Dynos {
         void                  press(const SChord& chord);
         // As long as this is on Command stays Command (a shortcut is being recorded).
         void                  plain(bool on);
+        // Something else happened while Option was down: a click, or a shortcut that the app does not get.
+        void                  used();
         // What the app knows of the modifiers.
         uint8_t               told() const;
 
@@ -94,5 +97,6 @@ namespace Dynos {
         std::map<uint32_t, SChord>  m_sent; // key on the keyboard -> what the app got for it
         std::set<uint32_t>          m_ruled; // the ones of these that a rule changed
         bool                        m_plain = false;
+        uint32_t                    m_alone = 0; // the Option key that is down, with nothing pressed since
     };
 }

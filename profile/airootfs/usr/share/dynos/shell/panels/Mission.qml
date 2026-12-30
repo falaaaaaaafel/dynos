@@ -45,17 +45,18 @@ PanelWindow {
     // Fingers: `amount` is how far they have moved, 1 is all the way. Up opens Mission Control, down the windows of the
     // app, spreading them the desktop; the other way closes each again.
     function gesture(name, phase, amount) {
-        if (phase === "start") { from = view.shown ? 1 : 0; way = 0; past = [] }
+        if (phase === "start") { from = view.shown ? 1 : 0; way = 0; past = []; pinched = 0 }
         else if (phase === "update") {
             if (!way) {
                 if (Math.abs(amount) < 0.02) return
-                if (name === "pinch" && amount < 0 && !view.shown) return
+                if (name === "pinch" && amount < 0 && !view.shown) return void (pinched = amount)
                 if (!view.shown) take(name === "pinch" ? "desktop" : amount > 0 ? "all" : "app")
                 way = view.mode === "app" ? -1 : 1
             }
             view.hold(from + way * amount)
             past = past.concat([{ t: Date.now(), a: view.held }]).slice(-5)
-        } else if (way) {
+        } else if (pinched < -0.15 && !way) desk.act.apps()
+        else if (way) {
             const a = past[0], b = past[past.length - 1], speed = b && b.t > a.t ? (b.a - a.a) / (b.t - a.t) * 1000 : 0
             // Where friction would bring them to rest decides.
             if (view.held + speed * 0.12 > 0.5) view.open(speed); else view.close(speed)
@@ -63,6 +64,7 @@ PanelWindow {
     }
     property real from: 0
     property int way: 0
+    property real pinched: 0              // fingers together, with nothing open: all apps
     property var past: []
 
     MissionView {
@@ -72,7 +74,7 @@ PanelWindow {
         wallpaper: panel.desk.settings.wallpaper
         focus: true
         picture: ScreencopyView { property var handle: null; captureSource: handle; live: panel.visible }
-        onPicked: address => panel.compositor.focus(address)
+        onPicked: address => panel.compositor.raise(address)
         onDesktopPicked: id => panel.compositor.show(id)
         onDesktopWanted: { const last = Math.max(...desktops.map(d => d.id)); desktops = desktops.concat([{ id: last + 1, name: "Desktop " + (desktops.length + 1) }]) }
         onCarriedTo: (address, id) => { panel.compositor.move(address, id); windows = windows.map(w => w.address === address ? Object.assign({}, w, { desktop: id }) : w) }

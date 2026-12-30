@@ -14,7 +14,8 @@ Item {
     property var known: ({})
     function entryOf(name) {
         if (!name) return null
-        if (known[name] === undefined) known[name] = DesktopEntries.byId(others[name] || name) || DesktopEntries.heuristicLookup(others[name] || name) || null
+        void DesktopEntries.applications.values.length  // they are read after the start, and again after an install
+        if (!known[name]) known[name] = DesktopEntries.byId(others[name] || name) || DesktopEntries.heuristicLookup(others[name] || name) || null
         return known[name]
     }
     function idOf(window) {
@@ -60,8 +61,8 @@ Item {
         const mine = windowsOf(id)
         if (!mine.length) return launch(id)
         const up = mine.filter(w => !compositor.minimized.includes(w.address))
-        if (!up.length) return compositor.focus(mine[0].address)
-        for (const w of up.slice().reverse()) compositor.focus(w.address) // all of them, the last used on top
+        if (!up.length) return compositor.raise(mine[0].address)
+        for (const w of up.slice().reverse()) compositor.raise(w.address) // all of them, the last used on top
     }
     // ⌘`: the other windows of this app, in the order they were opened.
     function nextWindow(way) {
@@ -77,7 +78,10 @@ Item {
         const pinned = settings.kept.pinned.filter(id => entryOf(id)), extra = running.filter(id => !pinned.includes(id)).reverse()
         const late = settings.kept.dockRecents ? recents.filter(id => !running.includes(id) && !pinned.includes(id) && entryOf(id)).slice(0, 3) : []
         const away = compositor.windows.filter(w => compositor.minimized.includes(w.address))
-        return pinned.map(app).concat(extra.length + late.length ? [line(1)] : [], extra.map(app), late.map(app), [line(2)],
+        const grid = { id: "apps", kind: "app", name: "Apps", source: Qt.resolvedUrl("../look/apps.svg"), plate: false, running: false, starting: false, progress: -1, badge: "" }
+        const first = pinned.map(app)
+        first.splice(1, 0, grid)          // beside the files, as on a Mac
+        return first.concat(extra.length + late.length ? [line(1)] : [], extra.map(app), late.map(app), [line(2)],
             away.map(w => ({ id: w.address, kind: "window", name: w.title, source: iconOf(idOf(w)), plate: !ours(idOf(w)), progress: -1, badge: "" })),
             [{ id: "downloads", kind: "stack", name: "Downloads", source: Quickshell.iconPath("folder-download"), plate: false, progress: -1, badge: "" },
              { id: "trash", kind: "trash", name: "Trash", source: Quickshell.iconPath("user-trash"), plate: false, progress: -1, badge: "" }])

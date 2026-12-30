@@ -1,3 +1,15 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ee86401..13da75b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -555,6 +555,7 @@ protocolnew("protocols" "wlr-virtual-pointer-unstable-v1" true)
+ protocolnew("protocols" "input-method-unstable-v2" true)
+ protocolnew("protocols" "wlr-output-management-unstable-v1" true)
+ protocolnew("protocols" "kde-server-decoration" true)
++protocolnew("protocols" "appmenu" true)
+ protocolnew("protocols" "vicinae-hotkey-v1" true)
+ protocolnew("protocols" "xx-hotkey-v1" true)
+ protocolnew("protocols" "wlr-data-control-unstable-v1" true)
 diff --git a/src/Compositor.cpp b/src/Compositor.cpp
 index 63a5d77..62a725a 100644
 --- a/src/Compositor.cpp
@@ -129,6 +141,30 @@ index 0c96988..5bf88c6 100644
      m_presentation->alpha(WINDOW_ALPHA_FADE)->setConfig(Config::animationTree()->getAnimationPropertyConfig("fadeIn"));
      m_presentation->applyAnimateIn();
  
+diff --git a/src/desktop/view/window/WindowPresentation.cpp b/src/desktop/view/window/WindowPresentation.cpp
+index 984fb05..2359720 100644
+--- a/src/desktop/view/window/WindowPresentation.cpp
++++ b/src/desktop/view/window/WindowPresentation.cpp
+@@ -3,6 +3,7 @@
+ #include "Window.hpp"
+ #include "../../../animation/AnimationManager.hpp"
+ #include "../../../config/ConfigValue.hpp"
++#include "../../../dynos/Corner.hpp"
+ #include "../../../config/shared/animation/AnimationTree.hpp"
+ #include "../../../layout/target/Target.hpp"
+ #include "../../../managers/fullscreen/FullscreenController.hpp"
+@@ -287,9 +288,9 @@ float CWindowPresentation::rounding() {
+     static auto PROUNDINGPOWER = CConfigValue<Config::FLOAT>("decoration:rounding_power");
+ 
+     float       roundingPower = m_window.m_ruleApplicator->roundingPower().valueOr(*PROUNDINGPOWER);
+-    float       rounding      = m_window.m_ruleApplicator->rounding().valueOr(*PROUNDING) * (roundingPower / 2.0); /* Make perceived roundness consistent. */
++    const auto  SIZE          = m_window.sizeAnimation()->value();
+ 
+-    return rounding;
++    return Dynos::cornerOf(m_window.m_ruleApplicator->rounding().valueOr(*PROUNDING), roundingPower, SIZE.x, SIZE.y);
+ }
+ 
+ float CWindowPresentation::roundingPower() {
 diff --git a/src/layout/supplementary/DragController.cpp b/src/layout/supplementary/DragController.cpp
 index 5d64764..d942a96 100644
 --- a/src/layout/supplementary/DragController.cpp

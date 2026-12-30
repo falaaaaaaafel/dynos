@@ -1,0 +1,116 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Quickshell.Io
+import "../bar/AppMenus.js" as Read
+
+// The menus that apps hand over. The compositor knows where those of a Wayland window are, menu-registrar those of an X11
+// one, and an app of GTK has them below its own name. Everything goes through busctl, which every system has.
+Item {
+    id: menus
+    required property var compositor
+    property var found: ({})              // address: { service, path, gtk: path of the actions, titles: [{ title, … }] }
+
+    Component {
+        id: once
+        Process {
+            id: process
+            required property var done
+            stdout: StdioCollector { id: said }
+            running: true
+            onExited: code => { process.done(code === 0 ? said.text : ""); process.destroy() }
+        }
+    }
+    function run(words, done) { once.createObject(menus, { command: words, done: done }) }
+    function call(words, done) { run(["busctl", "--user", "--json=short", "--timeout=2", "--auto-start=no", "call", ...words.map(String)], text => done(Read.answer(text))) }
+
+    function put(address, entry) { found = Object.assign({}, found, { [address]: entry }) }
+    function titlesOf(address) { const e = found[address]; return e && e.titles.length ? e.titles : null }
+
+    Connections {
+        target: menus.compositor
+        function onSaid(what, about) { if (what === "menus") { menus.forget(about); menus.look() } }
+        function onActiveChanged() { menus.look() }
+    }
+    function forget(address) { const rest = Object.assign({}, found); delete rest[address]; found = rest }
+
+    property var asked: ({})              // windows of GTK whose name had no menus: asking once is enough
+    function look() {
+        const address = compositor.active
+        if (!address) return
+        if (found[address]) return titles(address)
+        compositor.ask("/dynos menus", text => {
+            let all
+            try { all = JSON.parse(text) } catch (e) { return }
+            const one = all.find(m => m.address === address)
+            if (one && one.path) return menus.take(address, { service: one.service, path: one.path, titles: [] })
+            if (one && one.xid) return menus.call(["com.canonical.AppMenu.Registrar", "/com/canonical/AppMenu/Registrar", "com.canonical.AppMenu.Registrar", "GetMenuForWindow", "u", one.xid],
+                got => { if (got) menus.take(address, { service: got[0], path: got[1], titles: [] }) })
+            menus.lookGtk(address)
+        })
+    }
+    function take(address, entry) { put(address, entry); titles(address) }
+
+    function lookGtk(address) {
+        const window = compositor.windows.find(w => w.address === address)
+        if (!window || asked[address]) return
+        asked[address] = true
+        const office = /^(libreoffice|soffice)/i.test(window.class), name = office ? "" : window.class
+        if (!office && !/^[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*)+$/.test(name)) return
+        // LibreOffice has no name of its own on the bus, but its process is known. Its windows are numbered in the order they came.
+        run(["sh", "-c", office
+            ? 's=$(busctl --user list --unique --no-legend | awk -v p="$1" \'$2 == p {print $1}\'); for n in $s; do busctl --user --timeout=2 tree --list "$n" 2>/dev/null | sed -n "s|^\\(/org/libreoffice/window/[0-9]*\\)/menus/menubar$|$n \\1|p"; done'
+            : 'busctl --user --timeout=2 --auto-start=no tree --list "$1" 2>/dev/null | sed -n "s|^\\(.*\\)/menus/menubar$|$1 \\1|p"', "sh", office ? window.pid : name], text => {
+            const all = text.trim().split("\n").filter(l => l).map(l => l.split(" "))
+            if (!all.length) return
+            const mine = menus.compositor.arrived.filter(a => { const w = menus.compositor.windows.find(one => one.address === a); return w && w.pid === window.pid })
+            const sorted = all.sort((a, b) => a[1].length - b[1].length || (a[1] < b[1] ? -1 : 1)), at = sorted[Math.min(Math.max(0, mine.indexOf(address)), sorted.length - 1)]
+            menus.take(address, { service: at[0], path: at[1] + "/menus/menubar", gtk: at[1], titles: [] })
+        })
+    }
+
+    // The names in the bar. An app that is still starting has none yet: ask again.
+    function titles(address) {
+        items(found[address], null, all => {
+            const entry = menus.found[address]
+            if (!entry) return
+            const named = all.filter(i => i.label && i.menu !== undefined).map(i => ({ title: i.label, menu: i.menu, opens: i.opens, entry: entry }))
+            if (JSON.stringify(named.map(n => [n.title, n.menu])) !== JSON.stringify(entry.titles.map(n => [n.title, n.menu]))) menus.put(address, Object.assign({}, entry, { titles: named }))
+            if (!named.length && (entry.tries = (entry.tries || 0) + 1) < 8) again.restart()
+        })
+    }
+    Timer { id: again; interval: 500; onTriggered: menus.look() }
+
+    // What a menu holds now. The app is told first that it opens: many fill it only then.
+    function items(entry, title, done) {
+        const finish = list => done(list.map(i => menus.live(entry, i)))
+        if (entry.gtk) {
+            const read = () => menus.gtkAll(entry, [], [0], all => menus.call([entry.service, entry.gtk, "org.gtk.Actions", "DescribeAll"],
+                got => finish(Read.gtk(all, got ? got[0] : {}, title ? title.menu : [0, 0]))))
+            if (title && title.opens) return call([entry.service, entry.gtk, "org.gtk.Actions", "SetState", "sva{sv}", title.opens, "b", "true", 0], read)
+            return read()
+        }
+        const id = title ? title.menu : 0, face = "com.canonical.dbusmenu"
+        call([entry.service, entry.path, face, "AboutToShow", "i", id], () =>
+            menus.call([entry.service, entry.path, face, "GetLayout", "iias", id, title ? -1 : 1, 0], got => finish(got ? Read.dbus(got[1]) : [])))
+    }
+    function gtkAll(entry, have, groups, done) {
+        call([entry.service, entry.path, "org.gtk.Menus", "Start", "au", groups.length, ...groups], got => {
+            const all = have.concat(got ? got[0] : []), more = got ? Read.gtkMissing(all) : []
+            if (more.length && have.length < 4000) gtkAll(entry, all, more, done)
+            else done(all)
+        })
+    }
+    function live(entry, item) {
+        if (item.items) item.items = item.items.map(i => live(entry, i))
+        if (item.menu !== undefined && !(item.items && item.items.length)) item.load = done => menus.items(entry, item, done)
+        if (item.act) item.run = () => menus.choose(entry, item.act)
+        return item
+    }
+    function choose(entry, act) {
+        if (entry.gtk) {
+            const target = act.target === undefined ? [0] : [1, ...(typeof act.target === "boolean" ? ["b", act.target] : typeof act.target === "number" ? ["i", act.target] : ["s", act.target])]
+            return call([entry.service, entry.gtk, "org.gtk.Actions", "Activate", "sava{sv}", act.name, ...target, 0], () => {})
+        }
+        call([entry.service, entry.path, "com.canonical.dbusmenu", "Event", "isvu", act.id, "clicked", "i", 0, 0], () => {})
+    }
+}

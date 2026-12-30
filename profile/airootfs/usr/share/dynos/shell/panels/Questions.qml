@@ -94,7 +94,7 @@ Scope {
                 columnSpacing: 12
                 rowSpacing: 6
                 Repeater {
-                    model: Object.entries(scope.facts).flatMap(f => f)
+                    model: [].concat(...Object.entries(scope.facts))
                     Text { required property string modelData; required property int index; width: index % 2 ? 200 : 90; horizontalAlignment: index % 2 ? Text.AlignLeft : Text.AlignRight; text: modelData; elide: Text.ElideRight; color: index % 2 ? scope.desk.look.quiet : scope.desk.look.text; font { family: scope.desk.look.font; pixelSize: 13; weight: index % 2 ? Font.Normal : Font.Medium } }
                 }
             }

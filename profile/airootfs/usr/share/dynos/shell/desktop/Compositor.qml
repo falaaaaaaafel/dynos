@@ -11,12 +11,13 @@ Item {
     property var windows: []              // as `hyprctl clients -j`, the one used last comes first
     property string active: ""            // address of the window with the keyboard
     property var minimized: []            // addresses
+    property var arrived: []              // addresses, in the order they were opened
     readonly property var window: windows.find(w => w.address === active) || null
     readonly property var desktop: Hyprland.focusedWorkspace
     readonly property var monitor: Hyprland.focusedMonitor
     readonly property var here: windows.filter(w => desktop && w.workspace.id === desktop.id)
 
-    signal said(string what, string about)                 // minimizing | minimized | restored | dynio
+    signal said(string what, string about)                 // minimizing | minimized | restored | dynio | menus | option
     signal gesture(string name, string phase, real amount) // from custom.lua
 
     function ask(request, answered) {
@@ -28,7 +29,7 @@ Item {
     function text(s) { return '"' + String(s).replace(/[\\"]/g, "\\$&").replace(/\n/g, " ") + '"' }
 
     function press(shortcut) { tell("press " + shortcut) }
-    function focus(address) {
+    function raise(address) {           // not `focus`: an Item has a property of that name
         if (!address) return
         if (minimized.includes(address)) return tell("restore " + address)
         dispatch(`hl.dsp.focus({ window = "address:${address}" })`)
@@ -62,6 +63,8 @@ Item {
             all = all.filter(w => w.mapped && w.class !== "").sort((a, b) => a.focusHistoryID - b.focusHistoryID)
             compositor.minimized = all.filter(w => w.workspace.name === "special:hidden").map(w => w.address)
             compositor.windows = all
+            const there = all.map(w => w.address)
+            compositor.arrived = compositor.arrived.filter(a => there.includes(a)).concat(there.filter(a => !compositor.arrived.includes(a)).reverse())
         })
     }
     Timer { id: later; interval: 800; onTriggered: soon.restart() }
@@ -97,9 +100,23 @@ Item {
             parser: SplitParser { splitMarker: ""; onRead: data => socket.answer += data }
             onConnectedChanged: {
                 if (connected) { sent = true; write(request); flush() }
-                else if (sent) { answered(answer); destroy() }
+                else end()
             }
-            onError: { console.warn("no answer to " + request.slice(0, 80)); destroy() }
+            // The compositor hangs up after its answer, and Quickshell calls that an error too.
+            onError: sent ? Qt.callLater(end) : lost()
+            property bool over: false
+            function end() {
+                if (over || !sent) return
+                over = true
+                answered(answer)
+                destroy()
+            }
+            function lost() {
+                if (over) return
+                over = true
+                console.warn("no answer to " + request.slice(0, 80))
+                destroy()
+            }
         }
     }
 }

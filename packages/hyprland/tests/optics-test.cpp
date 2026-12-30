@@ -1,4 +1,5 @@
 // The shape and the light of liquid glass against exact results. g++ -std=c++26 -I.. optics-test.cpp
+#include "../dynos/Corner.hpp"
 #include "../dynos/Optics.hpp"
 
 #include <print>
@@ -12,6 +13,17 @@ static void check(const char* what, bool good, double a = 0, double b = 0) {
 }
 
 int main() {
+    // The corner of a window: 32 px of a circle, bent as Corner.js says.
+    const double POWER = 3.022, REACH = Dynos::cornerOf(32, POWER, 1280, 800);
+    const double DEEP = std::sqrt(2.0) * REACH * (1 - std::pow(2.0, -1 / POWER));
+    check("a window's corner is as deep as a circle of 32 px", std::abs(DEEP - 32 * (std::sqrt(2.0) - 1)) < 1e-9, DEEP, 32 * (std::sqrt(2.0) - 1));
+    check("and longer than one, by less than on an iPhone (1.529)", REACH > 32 * 1.4 && REACH < 32 * 1.529, REACH);
+    check("a round corner stays what it is", std::abs(Dynos::cornerReach(2) - 1) < 1e-12, Dynos::cornerReach(2));
+    check("a small window is as round as an app icon", std::abs(Dynos::cornerOf(32, 2, 400, 100) - 22.4) < 1e-9, Dynos::cornerOf(32, 2, 400, 100));
+    check("and its corners never meet", Dynos::cornerOf(32, POWER, 400, 100) < 50, Dynos::cornerOf(32, POWER, 400, 100));
+    check("the inset of a circle is the known one", std::abs(Dynos::cornerInset(32, 2, 10) - (32 - std::sqrt(32.0 * 32 - 22 * 22))) < 1e-9, Dynos::cornerInset(32, 2, 10));
+    check("below the corner nothing is cut off", Dynos::cornerInset(REACH, POWER, REACH + 1) == 0);
+
     const double L = capillary(9.80665);
 
     // Wide: the exact answer for an endless pane is depth(φ) = l·[f(ANGLE) − f(φ)], f(φ) = ln tan(φ/4) + 2 cos(φ/2).

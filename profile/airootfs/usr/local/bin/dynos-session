@@ -4,10 +4,10 @@ set -u
 conf=${XDG_CONFIG_HOME:-$HOME/.config}; log=${XDG_STATE_HOME:-$HOME/.local/state}/dynos; skel=/usr/share/dynos/skel
 mkdir -p "$conf/dynoshell" "$conf/hypr" "$log"
 export DYNOSHELL_MENU_BAR=30     # the height of our menu bar; the island rests inside it (packages/dynoshell)
+[[ -e $conf/dynoshell/custom.lua ]] || cp "$skel/custom.lua" "$conf/dynoshell/custom.lua"     # before DynoShell writes an empty one
 if [[ ! -d $conf/quickshell/dynoshell ]]; then
     ( cd /usr/share/dynos/dynoshell && bash scripts/install.sh --yes --hyprland-config --no-autostart --mako ) >"$log/dynoshell.log" 2>&1
 fi
-[[ -e $conf/dynoshell/custom.lua ]] || cp "$skel/custom.lua" "$conf/dynoshell/custom.lua"
 [[ -e $conf/hypr/hyprlock.conf ]] || cp "$skel/hyprlock.conf" "$conf/hypr/hyprlock.conf"
 [[ -e $conf/hypr/hypridle.conf ]] || cp "$skel/hypridle.conf" "$conf/hypr/hypridle.conf"
 # With Touch ID the lock screen is hyprlock, because it can read fingerprint and password at the same time.

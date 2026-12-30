@@ -82,9 +82,10 @@ Scope {
 
     function chosen(id, button, modifiers) {
         const files = "dynos-vault"
+        if (id === "apps") return desk.act.apps()
         if (id === "trash") return Quickshell.execDetached([files, "trash:///"])
         if (id === "downloads") return Quickshell.execDetached([files, desk.settings.home + "/Downloads"])
-        if (id.startsWith("0x")) return compositor.focus(id)
+        if (id.startsWith("0x")) return compositor.raise(id)
         if (button === Qt.MiddleButton) return apps.launch(id)
         if (modifiers & Qt.AltModifier) for (const other of apps.running) if (other !== id) apps.hide(other)
         apps.open(id)
@@ -103,10 +104,11 @@ Scope {
             { label: "Minimize Using", items: [["Genie", "genie"], ["Scale", "scale"]].map(e => ({ label: e[0], checked: kept.minimizeEffect === e[1] || undefined, run: () => kept.minimizeEffect = e[1] })) }, line,
             { label: "Dock Settings…", run: () => desk.act.settings() }]
         if (id === "trash") return [{ label: "Open", run: () => chosen(id, 1, 0) }, { label: "Empty Trash…", run: () => desk.act.ask("empty the Trash") }]
+        if (id === "apps") return [{ label: "Open", run: () => desk.act.apps() }]
         if (id === "downloads") return [{ label: "Open “Downloads”", run: () => chosen(id, 1, 0) }]
-        if (id.startsWith("0x")) return [{ label: "Open", run: () => compositor.focus(id) }, { label: "Close", run: () => compositor.close(id) }]
+        if (id.startsWith("0x")) return [{ label: "Open", run: () => compositor.raise(id) }, { label: "Close", run: () => compositor.close(id) }]
         const entry = apps.entryOf(id), windows = apps.windowsOf(id), pinned = kept.pinned.includes(id), actions = entry ? [...entry.actions] : []
-        return windows.map(w => ({ label: w.title || apps.nameOf(id), glyph: compositor.minimized.includes(w.address) ? "arrow-down-to-line" : undefined, checked: w.address === compositor.active || undefined, run: () => compositor.focus(w.address) }))
+        return windows.map(w => ({ label: w.title || apps.nameOf(id), glyph: compositor.minimized.includes(w.address) ? "arrow-down-to-line" : undefined, checked: w.address === compositor.active || undefined, run: () => compositor.raise(w.address) }))
             .concat(windows.length ? [line] : [], actions.map(a => ({ label: a.name, run: () => a.execute() })), actions.length ? [line] : [],
             [{ label: "Options", items: [{ label: pinned ? "Remove from Dock" : "Keep in Dock", run: () => kept.pinned = pinned ? kept.pinned.filter(p => p !== id) : kept.pinned.concat([id]) }] }], [line],
             windows.length ? [{ label: "Show All Windows", run: () => desk.mission.open("app", id) }, { label: "Hide", run: () => apps.hide(id) }, { label: "Quit", run: () => apps.quit(id) }] : [{ label: "Open", run: () => apps.launch(id) }])

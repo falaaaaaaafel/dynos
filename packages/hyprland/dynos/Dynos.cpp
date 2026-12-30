@@ -1,4 +1,5 @@
 #include "Dynos.hpp"
+#include "WindowMenus.hpp"
 #include "Call.hpp"
 #include "Genie.hpp"
 #include "Glass.hpp"
@@ -30,6 +31,8 @@
 #include "../render/transformer/TransformerList.hpp"
 #include "../state/MonitorState.hpp"
 
+#include <linux/input-event-codes.h>
+
 #include <algorithm>
 #include <cstdlib>
 #include <format>
@@ -41,6 +44,7 @@ using namespace Dynos;
 
 static constexpr const char* HIDDEN  = "special:hidden"; // DynoShell looks for minimized windows there
 static constexpr const char* VERSION = "1";
+static constexpr uint32_t    OPTION_TAP = 400; // ms
 
 namespace {
     struct SState {
@@ -55,7 +59,13 @@ namespace {
                                          return;
                                      const auto& NOW = KEYBOARD->m_modifiersState;
                                      g_pSeatManager->tellMods(modifiers(NOW.depressed), NOW.latched, NOW.locked, NOW.group);
+                                 },
+                             .option =
+                                 [] {
+                                     if (SState::time - SState::optionDown < OPTION_TAP) // held longer: it was meant for something else
+                                         IPC::Socket2::sock()->postEvent({.event = "dynos", .data = "option,"});
                                  }}};
+        UP<CAppMenus>                  menus;
         std::map<std::string, CBox>    places; // address of a window, or "default"
         eDockEffect                    effect  = DOCK_EFFECT_GENIE;
         float                          seconds = 0; // 0: as long as it takes to fall there
@@ -65,7 +75,7 @@ namespace {
         std::vector<CHyprSignalListener> listeners;
         SP<IPC::Socket1::SCommand>     command;
 
-        static inline uint32_t         time = 0;
+        static inline uint32_t         time = 0, optionDown = 0;
     };
     UP<SState> g_state;
 }
@@ -111,6 +121,8 @@ void Dynos::keyboardLeaves() {
 
 void Dynos::key(uint32_t timeMs, uint32_t key, bool down) {
     SState::time = timeMs;
+    if (down && (key == KEY_LEFTALT || key == KEY_RIGHTALT))
+        SState::optionDown = timeMs;
     if (g_state)
         g_state->keys.key(key, down);
     else
@@ -293,6 +305,19 @@ static std::string onCommand(const std::string& request) {
         g_state->keys.press(*CHORD);
         return "ok";
     }
+    if (verb == "menus") { // where the menus of each window are; an X11 window told the registrar (menu-registrar.c) its number
+        std::string all;
+        for (const auto& w : Desktop::windowState()->windows()) {
+            if (!validMapped(w))
+                continue;
+            const auto* MENU = g_state->menus->of(w);
+            const auto  ID   = w->backend().clientID();
+            const auto  X    = ID.type == Desktop::View::eBackendType::WINDOW_BACKEND_X11 ? ID.id : 0;
+            if (MENU || X)
+                all += std::format("{}{{\"address\": \"{}\", \"service\": \"{}\", \"path\": \"{}\", \"xid\": {}}}", all.empty() ? "" : ", ", address(w), MENU ? MENU->service : "", MENU ? MENU->path : "", X);
+        }
+        return "[" + all + "]";
+    }
     if (verb == "effect") {
         if (what == "genie" || what == "scale" || what == "none")
             g_state->effect = what == "genie" ? DOCK_EFFECT_GENIE : what == "scale" ? DOCK_EFFECT_SCALE : DOCK_EFFECT_NONE;
@@ -362,7 +387,7 @@ static std::string onCommand(const std::string& request) {
         verb == "minimize" ? minimize(WINDOW, BOX) : restore(WINDOW, BOX);
         return "ok";
     }
-    return "usage: hyprctl dynos state | keys reload | press <shortcut> | effect genie|scale|none [seconds] | physics <what> <number> | glass <panel|window|default> light|dark [clearness] [contrast] [shine] | throw active|<address> <x> <y> | places <address|default> x y w h; … | "
+    return "usage: hyprctl dynos state | menus | keys reload | press <shortcut> | effect genie|scale|none [seconds] | physics <what> <number> | glass <panel|window|default> light|dark [clearness] [contrast] [shine] | throw active|<address> <x> <y> | places <address|default> x y w h; … | "
            "minimize|restore [active|<address>] [x y w h]";
 }
 
@@ -380,17 +405,21 @@ void Dynos::start() {
         tickSlides();
     }));
     makeSprings();
+    g_state->menus = makeUnique<CAppMenus>([](PHLWINDOW window) { tell("menus", window); });
     // DynoShell opens a submap while it records a shortcut, and has to see the keys as they are.
     g_state->listeners.push_back(events.keybinds.submap.listen([](const std::string& name) { g_state->keys.plain(!name.empty()); }));
     // Fn and Command call Dynio.
     g_state->callWaits = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { sayCall(g_state->call.wait()); }, nullptr);
     g_pEventLoopManager->addTimer(g_state->callWaits);
     g_state->listeners.push_back(events.input.keyboard.key.listen([](const IKeyboard::SKeyEvent& event, Event::SCallbackInfo&) {
+        if (event.state == WL_KEYBOARD_KEY_STATE_PRESSED && event.keycode != KEY_LEFTALT && event.keycode != KEY_RIGHTALT)
+            g_state->keys.used(); // also when a shortcut of the desktop takes the key
         bool waits = false;
         sayCall(g_state->call.key(event.keycode, event.state == WL_KEYBOARD_KEY_STATE_PRESSED, waits));
         if (waits)
             g_state->callWaits->updateTimeout(std::chrono::milliseconds(CCall::WAIT));
     }));
+    g_state->listeners.push_back(events.input.mouse.button.listen([](const IPointer::SButtonEvent&, Event::SCallbackInfo&) { g_state->keys.used(); }));
     // Whatever gives a minimized window the focus means to see it.
     g_state->listeners.push_back(events.window.active.listen([](PHLWINDOW window, Desktop::eFocusReason) {
         if (minimized(window))

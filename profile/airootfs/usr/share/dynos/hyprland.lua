@@ -9,7 +9,7 @@ local function dynoshell(words) return hl.dsp.exec_cmd("qs -c dynoshell ipc call
 hl.config({
     general = { gaps_in = 4, gaps_out = 8, border_size = 0, resize_on_border = true, extend_border_grab_area = 12 },
     decoration = {
-        rounding = 20,
+        rounding = 32, -- as deep as a circle of 32 px, whatever the power (dynos/Corner.hpp)
         rounding_power = 3.022,
         shadow = { enabled = true, range = 36, render_power = 3, color = "rgba(00000070)", color_inactive = "rgba(00000040)", offset = { 0, 9 } },
         blur = { enabled = true, size = 6, passes = 3, variant = 8, contrast = 1, brightness = 1, vibrancy = 0, noise = 0.004 },
@@ -66,6 +66,8 @@ bind("CTRL + left", hl.dsp.focus({ workspace = "r-1" }))
 bind("CTRL + right", hl.dsp.focus({ workspace = "r+1" }))
 for i = 1, 9 do bind("CTRL + " .. i, hl.dsp.focus({ workspace = i })) end
 bind("F11", ask("desktop"))
+bind("F3", ask("mission"))
+bind("F4", ask("apps"))
 
 -- Tiling: ⌃⌘ and an arrow for halves, with ⇧ for quarters, ⌥⌘ and a key for the rest
 local places = { left = "0,0,0.5,1", right = "0.5,0,0.5,1", up = "0,0,1,0.5", down = "0,0.5,1,0.5" }

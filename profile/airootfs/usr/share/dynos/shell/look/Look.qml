@@ -6,7 +6,8 @@ QtObject {
     property color accent: "#0a84ff"
     property bool solid: false            // high contrast, or a computer that cannot blur
 
-    readonly property string font: "Inter"
+    // Its file calls itself one or the other. Without this Qt takes whatever font comes first.
+    readonly property string font: ["Inter", "Inter Variable"].find(name => Qt.fontFamilies().includes(name)) || "sans-serif"
     readonly property color text: dark ? "#f5f5f7" : "#1d1d1f"
     readonly property color quiet: dark ? Qt.rgba(0.92, 0.92, 0.96, 0.6) : Qt.rgba(0.24, 0.24, 0.26, 0.6)
     readonly property color line: dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)

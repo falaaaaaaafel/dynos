@@ -17,7 +17,8 @@ struct Bench {
     std::ostringstream heard;
     CKeyTranslator     keys{map,
                         {.key  = [this](uint32_t key, bool down) { heard << (down ? "+" : "-") << name(key) << " "; },
-                         .mods = [this](uint8_t mods) { heard << "[" << (mods & MOD_CTRL ? "C" : "") << (mods & MOD_SHIFT ? "S" : "") << (mods & MOD_ALT ? "A" : "") << (mods & MOD_SUPER ? "W" : "") << "] "; }}};
+                         .mods = [this](uint8_t mods) { heard << "[" << (mods & MOD_CTRL ? "C" : "") << (mods & MOD_SHIFT ? "S" : "") << (mods & MOD_ALT ? "A" : "") << (mods & MOD_SUPER ? "W" : "") << "] "; },
+                         .option = [this] { heard << "menus "; }}};
 
     static std::string name(uint32_t key) {
         switch (key) {
@@ -90,6 +91,18 @@ int main(int, char** argv) {
     b.heard.str("");
     b.keys.press(*parseChord("super+c"));
     Bench::say("Copy from the menu bar", b.heard.str(), "+ctrl [C] +c -c -ctrl [] ");
+
+    // Option on its own is for the menus in the island, and the app must not take it for its own menu bar.
+    b.check("firefox", "+alt -alt", "+alt [A] +ctrl [CA] -ctrl -alt [] menus");
+    b.check("firefox", "+alt +f -f -alt", "+alt [A] +33 -33 -alt []");
+    b.check("firefox", "+super +alt -alt -super", "+ctrl [C] +alt [CA] -alt [C] -ctrl []");
+    b.check("qemu-system-x86_64", "+alt -alt", "+alt [A] -alt []");
+    b.keys.enter("firefox", {});
+    b.heard.str("");
+    b.keys.key(KEY_LEFTALT, true);
+    b.keys.used();
+    b.keys.key(KEY_LEFTALT, false);
+    Bench::say("Option and a click", b.heard.str(), "+alt [A] -alt [] ");
 
     b.keys.plain(true);
     b.check("quickshell", "+super +c -c -super", "+super [W] +c -c -super []");

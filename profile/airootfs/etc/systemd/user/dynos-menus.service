@@ -1,0 +1,11 @@
+[Unit]
+Description=Takes the menus of apps for the menu bar in the island
+PartOf=dynos-session.target
+Before=dynos-desktop.service
+
+[Service]
+Type=dbus
+BusName=com.canonical.AppMenu.Registrar
+ExecStart=/usr/lib/dynos/menu-registrar
+Restart=on-failure
+Slice=session.slice

@@ -26,28 +26,28 @@ Item {
     readonly property bool marks: items.some(i => i.checked !== undefined)
     readonly property bool glyphs: items.some(i => i.glyph)
     readonly property real wanted: Math.min(most, column.implicitHeight + 10)
-    readonly property bool there: unroll.value > 0.02
-    readonly property alias stretch: unroll.value
+    readonly property bool there: fall.value > 0.02
+    readonly property alias stretch: fall.value
 
     implicitWidth: Math.max(150, Math.min(420, column.wide + 24))
     implicitHeight: wanted
     visible: there
 
-    Body { id: unroll; size: Math.max(120, sheet.wanted * 0.6); material: sheet.open ? Newton.GEL : Newton.STEEL; fine: 0.002; goal: sheet.open ? 1 : 0 }
+    Body { id: fall; size: Math.max(120, sheet.wanted * 0.6); material: sheet.open ? Newton.GEL : Newton.STEEL; fine: 0.002; goal: sheet.open ? 1 : 0 }
     onOpenChanged: {
         current = -1
         if (sub) sub.open = false
-        if (open) { unroll.jump(0); unroll.goal = Qt.binding(() => sheet.open ? 1 : 0); unroll.kick(3); keys.forceActiveFocus() }
+        if (open) { fall.jump(0); fall.goal = Qt.binding(() => sheet.open ? 1 : 0); fall.kick(3); keys.forceActiveFocus() }
     }
 
     // It keeps its volume: longer is narrower.
     transform: Scale {
         origin.x: sheet.width / 2
         origin.y: sheet.upwards ? sheet.height : 0
-        yScale: unroll.value > 1 ? 1 + (unroll.value - 1) * 0.7 : 0.55 + 0.45 * unroll.value
-        xScale: unroll.value > 1 ? 1 / (1 + (unroll.value - 1) * 0.35) : 0.9 + 0.1 * unroll.value
+        yScale: fall.value > 1 ? 1 + (fall.value - 1) * 0.7 : 0.55 + 0.45 * fall.value
+        xScale: fall.value > 1 ? 1 / (1 + (fall.value - 1) * 0.35) : 0.9 + 0.1 * fall.value
     }
-    opacity: Math.min(1, unroll.value * 1.8)
+    opacity: Math.min(1, fall.value * 1.8)
 
     property alias pane: pane
     Pane { id: pane; anchors.fill: parent; look: sheet.look; extra: sheet.extra; radius: Math.min(16, Corner.free(Math.min(width, height))) }
@@ -111,7 +111,7 @@ Item {
                         text: row.modelData.key || ""
                         color: row.lit ? "#ffffff" : sheet.look.quiet
                         font { family: sheet.look.font; pixelSize: 13 }
-                        Glyph { visible: !!row.modelData.items; anchors { right: parent.right; verticalCenter: parent.verticalCenter } name: "chevron-right"; size: 13; line: 2.4; color: row.ink }
+                        Glyph { visible: !!(row.modelData.items || row.modelData.load); anchors { right: parent.right; verticalCenter: parent.verticalCenter } name: "chevron-right"; size: 13; line: 2.4; color: row.ink }
                     }
                     HoverHandler { onHoveredChanged: if (hovered && !row.modelData.line) { sheet.current = row.off ? -1 : row.index; wait.restart() } }
                     TapHandler { onTapped: sheet.choose(row.index) }
@@ -124,9 +124,17 @@ Item {
     function unfold() {
         const it = items[current]
         if (sub) { sub.open = false; sub.destroy(400); sub = null }
-        if (!it || !it.items || it.off) return
-        const row = rows.itemAt(current)
-        sub = Qt.createComponent("MenuSheet.qml").createObject(sheet.parent, { look: look, items: it.items, leftwards: leftwards, extra: true })
+        if (!it || it.off) return
+        if (it.load) {                    // what it holds is known only when it opens
+            const at = current
+            return it.load(got => { if (sheet.current === at && sheet.open && sheet.items[at] === it) sheet.unroll(at, got.length ? got : [{ label: "Empty", off: true }]) })
+        }
+        if (it.items) unroll(current, it.items)
+    }
+    function unroll(at, list) {
+        if (sub) { sub.open = false; sub.destroy(400) }
+        const row = rows.itemAt(at)
+        sub = Qt.createComponent("MenuSheet.qml").createObject(sheet.parent, { look: look, items: list, leftwards: leftwards, extra: true })
         const child = sub, top = sheet.y + row.y - flick.contentY // its size is known only once it is laid out
         sub.width = Qt.binding(() => child.implicitWidth)
         sub.height = Qt.binding(() => child.implicitHeight)
@@ -140,7 +148,7 @@ Item {
         const it = items[i]
         if (!it || it.line || it.off || it.heading) return
         current = i
-        if (it.items) return unfold()
+        if (it.items || it.load) return unfold()
         chosen(it)
     }
     function walk(way) {
@@ -160,7 +168,7 @@ Item {
             else if (e.key === Qt.Key_Up) sheet.walk(-1)
             else if (e.key === Qt.Key_Escape) sheet.closed()
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space && keys.typed === "") sheet.choose(sheet.current)
-            else if (e.key === Qt.Key_Right) { if (sheet.items[sheet.current] && sheet.items[sheet.current].items) { sheet.unfold(); sheet.sub.walk(1) } else sheet.beside(1) }
+            else if (e.key === Qt.Key_Right) { if (sheet.items[sheet.current] && (sheet.items[sheet.current].items || sheet.items[sheet.current].load)) { sheet.unfold(); if (sheet.sub) sheet.sub.walk(1) } else sheet.beside(1) }
             else if (e.key === Qt.Key_Left) { sheet.closed(); sheet.beside(-1) }
             else if (e.text) {            // the first letters of a name
                 keys.typed += e.text.toLowerCase()
