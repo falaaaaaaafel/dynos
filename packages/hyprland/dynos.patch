@@ -1,12 +1,13 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index ee86401..13da75b 100644
+index ee86401..c2f5316 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -555,6 +555,7 @@ protocolnew("protocols" "wlr-virtual-pointer-unstable-v1" true)
+@@ -555,6 +555,8 @@ protocolnew("protocols" "wlr-virtual-pointer-unstable-v1" true)
  protocolnew("protocols" "input-method-unstable-v2" true)
  protocolnew("protocols" "wlr-output-management-unstable-v1" true)
  protocolnew("protocols" "kde-server-decoration" true)
 +protocolnew("protocols" "appmenu" true)
++protocolnew("protocols" "gtk-shell" true)
  protocolnew("protocols" "vicinae-hotkey-v1" true)
  protocolnew("protocols" "xx-hotkey-v1" true)
  protocolnew("protocols" "wlr-data-control-unstable-v1" true)
@@ -191,7 +192,7 @@ index 984fb05..83dc283 100644
      double     y0       = POSITION.y + ROUNDING;
      double     x1       = POSITION.x + SIZE.x - ROUNDING;
 diff --git a/src/layout/supplementary/DragController.cpp b/src/layout/supplementary/DragController.cpp
-index 5d64764..d942a96 100644
+index 5d64764..4c5cf30 100644
 --- a/src/layout/supplementary/DragController.cpp
 +++ b/src/layout/supplementary/DragController.cpp
 @@ -17,6 +17,7 @@
@@ -202,7 +203,16 @@ index 5d64764..d942a96 100644
  
  #include <hyprutils/utils/ScopeGuard.hpp>
  #include <string_view>
-@@ -238,6 +239,7 @@ void CDragStateController::dragBegin(SP<ITarget> target, eMouseBindMode mode, st
+@@ -24,6 +25,8 @@
+ using namespace Layout;
+ using namespace Layout::Supplementary;
+ 
++static bool g_lastStep = false; // the button is let go of: this one may not be skipped
++
+ static bool isResizeMode(eMouseBindMode mode) {
+     return mode == MBIND_RESIZE || mode == MBIND_RESIZE_FORCE_RATIO || mode == MBIND_RESIZE_BLOCK_RATIO;
+ }
+@@ -238,6 +241,7 @@ void CDragStateController::dragBegin(SP<ITarget> target, eMouseBindMode mode, st
          g_pSeatManager->setPointerFocus(nullptr, {});
  
      DRAGGINGTARGET->damageEntire();
@@ -210,7 +220,20 @@ index 5d64764..d942a96 100644
  
      Keybinds::mgr()->shadowBinds();
  
-@@ -325,6 +327,8 @@ bool CDragStateController::dragEnd() {
+@@ -270,6 +274,12 @@ bool CDragStateController::dragEnd() {
+         return true;
+     }
+ 
++    if (isResizeMode(m_dragMode) && m_dragThresholdReached) {
++        g_lastStep = true;
++        mouseMove(g_pInputManager->getMouseCoordsInternal());
++        g_lastStep = false;
++    }
++
+     Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
+     m_target.reset();
+     m_wasDraggingWindow = true;
+@@ -325,6 +335,8 @@ bool CDragStateController::dragEnd() {
      m_wasDraggingWindow = false;
      if (isResizeMode(m_dragMode))
          setClientResizingState(draggingTarget, false);
@@ -219,7 +242,16 @@ index 5d64764..d942a96 100644
  
      m_dragMode            = MBIND_INVALID;
      m_exclusiveDeviceGrab = false;
-@@ -410,6 +414,7 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
+@@ -382,7 +394,7 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
+         canSkipUpdate = std::clamp(MSMONITOR - TIMERDELTA, 0.0, MSMONITOR) > totalMs * 1.0 / m_mouseMoveEventCount;
+     }
+ 
+-    if ((abs(TICKDELTA.x) < 1.f && abs(TICKDELTA.y) < 1.f) || (TIMERDELTA < MSMONITOR && canSkipUpdate && (m_dragMode != MBIND_MOVE)))
++    if ((abs(TICKDELTA.x) < 1.f && abs(TICKDELTA.y) < 1.f) || (TIMERDELTA < MSMONITOR && canSkipUpdate && (m_dragMode != MBIND_MOVE) && !g_lastStep))
+         return;
+ 
+     TIMER = std::chrono::high_resolution_clock::now();
+@@ -410,6 +422,7 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
  
          DRAGGINGTARGET->setPositionGlobal({newPos, newSize});
          DRAGGINGTARGET->warpPositionSize();
@@ -227,6 +259,27 @@ index 5d64764..d942a96 100644
      } else if (isResizeMode(m_dragMode)) {
          if (DRAGGINGTARGET->floating()) {
  
+diff --git a/src/managers/ProtocolManager.cpp b/src/managers/ProtocolManager.cpp
+index fc202e0..3451c3f 100644
+--- a/src/managers/ProtocolManager.cpp
++++ b/src/managers/ProtocolManager.cpp
+@@ -1,6 +1,7 @@
+ #include "ProtocolManager.hpp"
+ 
+ #include "../config/ConfigValue.hpp"
++#include "../dynos/Dynos.hpp"
+ 
+ #include "../protocols/TearingControl.hpp"
+ #include "../protocols/FractionalScale.hpp"
+@@ -349,7 +350,7 @@ CProtocolManager::~CProtocolManager() {
+ }
+ 
+ bool CProtocolManager::isGlobalPrivileged(const wl_global* global) {
+-    if (!global)
++    if (!global || Dynos::forMenus(global))
+         return false;
+ 
+     for (auto& [k, v] : PROTO::outputs) {
 diff --git a/src/managers/SeatManager.cpp b/src/managers/SeatManager.cpp
 index 8e91638..206c01c 100644
 --- a/src/managers/SeatManager.cpp

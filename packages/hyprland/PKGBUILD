@@ -28,7 +28,7 @@ prepare() {
     patch -Np1 -i "$startdir/dynos.patch"
     cp -r "$startdir/dynos" src/dynos
     cp src/dynos/{acrylicfinish.frag,liquidglass.glsl} src/render/shaders/glsl/
-    cp "$startdir/appmenu.xml" protocols/
+    cp "$startdir"/{appmenu,gtk-shell}.xml protocols/
 }
 
 build() {
