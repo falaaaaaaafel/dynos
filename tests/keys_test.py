@@ -21,7 +21,7 @@ names = {"escape": "escape", "return": "return", "tab": "tab", "space": "space",
 binds = [b.lower().replace(" ", "").split("+") for b in re.findall(r'^bind\("([^"]+)"', (FILES / "usr/share/dynos/hyprland.lua").read_text("utf-8"), re.M)]
 desk = {("".join(sorted({"shift": "S", "alt": "A"}[m] for m in b[1:-1])), b[-1]) for b in binds if b[0] == "super" and "ctrl" not in b and not b[-1].startswith("mouse")}
 does_the_same = {("", "q")}                                       # ⌘Q quits, as it does in the app
-ok("every shortcut of the desktop is in taken.json", not (w := {d for d in desk - does_the_same if d[1] not in taken["app"][d[0]]}), w)
+ok("every shortcut of the desktop is in taken.json", not (w := {d for d in desk - does_the_same if d[1] not in taken["app"].get(d[0], {})}), w)
 rules = [line.split("#")[0].split("=") for line in (FILES / "usr/share/dynos/keys.conf").read_text("utf-8").splitlines() if "=" in line and ":" not in line and not line.startswith(("#", "command"))]
 conf = {tuple(sorted(a.strip().split("+"))): b.strip() for a, b in rules}
 moved = lambda held, key: conf.get(tuple(sorted((["shift"] if held else []) + ["alt", key])))
