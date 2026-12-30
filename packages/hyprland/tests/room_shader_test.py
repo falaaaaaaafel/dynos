@@ -80,7 +80,10 @@ for scale in (1, 2):
     ok(f"at scale {scale}: and without words to the pixel", all(abs(x - 130) <= 1 for x in line), line)
     plain = QImage(w, h, QImage.Format_RGBA8888); plain.fill(QColor("#3a6ea5")); out, r = draw(plain, 10, scale)
     ok(f"at scale {scale}: one colour goes on as it is", all(abs(out.pixelColor(x, y).green() - 0x6e) <= 1 for x in range(0, w + 2 * r, 5) for y in range(0, h + 2 * r, 5) if out.pixelColor(x, y).alpha() == 255))
-    if len(sys.argv) > 2: draw(page, 10, scale)[0].save(sys.argv[2].replace(".png", f"-words-{scale}.png"))
+    out = draw(page, 10, scale)[0]; w, h = out.width(), out.height() # where it is only paper, no letter may be left as a line
+    left = [min(c.redF(), c.greenF(), c.blueF()) for y in (2 * scale, h - 1 - 2 * scale) for c in (out.pixelColor(x, y) for x in range(40 * scale, w - 40 * scale))]
+    ok(f"at scale {scale}: and nothing of them is drawn out into a line", min(left) > .86, round(min(left), 2))
+    if len(sys.argv) > 2: out.save(sys.argv[2].replace(".png", f"-words-{scale}.png"))
 # Apps that round their own corners leave a hole there; one that is see-through all over is left as it is.
 def own_corners(round_by, see=1.0):
     im = QImage(W, H, QImage.Format_RGBA8888_Premultiplied); im.fill(Qt.transparent); p = QPainter(im); p.setRenderHint(QPainter.Antialiasing); path = QPainterPath(); path.addRoundedRect(0, 0, W, H, round_by, round_by); p.setClipPath(path)
