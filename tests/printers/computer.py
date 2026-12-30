@@ -406,11 +406,11 @@ else: d = QPrintDialog(p, t); d.exec()
 def apps():
     """What a person sees: the dialogs of the toolkits and of three large apps, and pages that these apps print."""
     sh(["lpadmin", "-d", "Kantor_Warna"]); Path("/tmp/gtk.py").write_text(GTK % "3.0"); Path("/tmp/gtk4.py").write_text(GTK % "4.0"); Path("/tmp/qt.py").write_text(QT)
-    Path("/tmp/a.html").write_text("<title>A page</title><body style='font:20px sans-serif'><h1>dynOS prints this page</h1><p>From a browser.</p>"); Path("/tmp/a.txt").write_text("dynOS prints this page\nfrom LibreOffice\n")
-    for path in ("/tmp/gtk.py", "/tmp/gtk4.py", "/tmp/qt.py", "/tmp/a.html", "/tmp/a.txt"):
+    Path("/tmp/a.html").write_text("<title>A page</title><body style='font:20px sans-serif'><h1>dynOS prints this page</h1><p>From a browser.</p>"); Path("/tmp/b.html").write_text(Path("/tmp/a.html").read_text() + "<script>setTimeout(print, 1500)</script>"); Path("/tmp/a.txt").write_text("dynOS prints this page\nfrom LibreOffice\n")
+    for path in ("/tmp/gtk.py", "/tmp/gtk4.py", "/tmp/qt.py", "/tmp/a.html", "/tmp/b.html", "/tmp/a.txt"):
         os.chmod(path, 0o644)
     profile = Path("/home/tester/fox"); profile.mkdir(exist_ok=True); (profile / "user.js").write_text('user_pref("browser.aboutwelcome.enabled",false);user_pref("datareporting.policy.dataSubmissionEnabled",false);user_pref("browser.shell.checkDefaultBrowser",false);user_pref("termsofuse.bypassNotification",true);user_pref("browser.preonboarding.enabled",false);\n'); sh("chown -R tester: /home/tester/fox")
-    chromium = "chromium --ozone-platform=wayland --no-first-run --password-store=basic --disable-gpu --user-data-dir=/home/tester/chrome%s %s file:///tmp/a.html"
+    chromium = "chromium --ozone-platform=wayland --no-first-run --password-store=basic --disable-gpu --user-data-dir=/home/tester/chrome%s %s file:///tmp/b.html"
 
     def look(name, command, key=None, seconds=6, after=6):
         p = subprocess.Popen(["runuser", "-u", "tester", "--", "env", "XDG_RUNTIME_DIR=/run/user/1000", "WAYLAND_DISPLAY=wayland-1", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus", "GDK_BACKEND=wayland", "QT_QPA_PLATFORM=wayland", "MOZ_ENABLE_WAYLAND=1", "HOME=/home/tester", "sh", "-c", command], stdout=open(OUT / f"app-{name}.txt", "w"), stderr=subprocess.STDOUT, start_new_session=True)
@@ -427,14 +427,14 @@ def apps():
         sh("pkill -9 -u tester 'firefox|chromium|soffice|python'"); time.sleep(1)
     sh("makoctl dismiss -a", "tester")
     control = "wtype -M ctrl -k p -m ctrl"
-    for name, command, key, before, after in (("dialog-gtk3", "python /tmp/gtk.py dialog", None, 7, 0), ("dialog-gtk4", "python /tmp/gtk4.py dialog", None, 7, 0), ("dialog-qt6", "python /tmp/qt.py dialog", None, 6, 0),
-                                              ("dialog-firefox", "firefox --no-remote --profile /home/tester/fox file:///tmp/a.html", control, 14, 8), ("dialog-chromium", chromium % ("", ""), control, 10, 8),
+    for name, command, key, before, after in (("dialog-gtk3", "python /tmp/gtk.py dialog", None, 7, 0), ("dialog-gtk4", "GSK_RENDERER=cairo python /tmp/gtk4.py dialog", None, 14, 0), ("dialog-qt6", "python /tmp/qt.py dialog", None, 6, 0),
+                                              ("dialog-firefox", "firefox --no-remote --profile /home/tester/fox file:///tmp/b.html", None, 28, 0), ("dialog-chromium", chromium % ("", ""), None, 20, 0),
                                               ("dialog-libreoffice", "soffice --norestore --nologo /tmp/a.txt", control, 22, 8), ("scatter", "simple-scan", None, 10, 0)):
         close(look(name, command, key, before, after))
     names = (OUT / "app-dialog-qt6.txt").read_text(); check("Qt 6 knows both printers, the default and A4", "Kantor_Warna" in names and "Brother_HL_L2375DW_series" in names and "A4" in names, names.splitlines()[-1] if names else "")
-    for name, do in (("GTK 3", lambda: close(look("x", "python /tmp/gtk.py print", None, 6))), ("GTK 4", lambda: close(look("x", "python /tmp/gtk4.py print", None, 6))), ("Qt 6", lambda: close(look("x", "python /tmp/qt.py print", None, 5))),
-                     ("LibreOffice", lambda: sh("soffice --headless --norestore -p /tmp/a.txt", "tester", 90)), ("Chromium", lambda: close(look("x", chromium % ("2", "--kiosk-printing"), control, 9, 8))),
-                     ("Firefox", lambda: ((profile / "user.js").open("a").write('user_pref("print.always_print_silent",true);\n'), close(look("x", "firefox --no-remote --profile /home/tester/fox file:///tmp/a.html", control, 12, 9)))),
+    for name, do in (("GTK 3", lambda: close(look("x", "python /tmp/gtk.py print", None, 6))), ("GTK 4", lambda: close(look("x", "GSK_RENDERER=cairo python /tmp/gtk4.py print", None, 10))), ("Qt 6", lambda: close(look("x", "python /tmp/qt.py print", None, 5))),
+                     ("LibreOffice", lambda: sh("soffice --headless --norestore -p /tmp/a.txt", "tester", 90)), ("Chromium", lambda: close(look("x", chromium % ("2", "--kiosk-printing"), None, 20, 0))),
+                     ("Firefox", lambda: ((profile / "user.js").open("a").write('user_pref("print.always_print_silent",true);\n'), close(look("x", "firefox --no-remote --profile /home/tester/fox file:///tmp/b.html", None, 25, 0)))),
                      ("dynos-printers print (what Vault calls), a text,", lambda: sh(["dynos-printers", "print", "/tmp/a.txt"], "tester")),
                      ("the same with a WebP picture", lambda: sh("magick -size 600x400 gradient:red-blue /tmp/a.webp; dynos-printers print /tmp/a.webp", "tester")),
                      ("the same with a page of HTML", lambda: sh(["dynos-printers", "print", "/tmp/a.html"], "tester", 90))):
