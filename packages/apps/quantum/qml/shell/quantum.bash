@@ -11,6 +11,10 @@ __quantum_safe() {                 # what would end or break the message, as in 
 }
 __quantum_prompt() {
     local code=$? REPLY
+    if [[ -n ${QUANTUM_GREETS-} ]]; then
+        unset QUANTUM_GREETS
+        ! type -P spectrum > /dev/null || spectrum
+    fi
     printf '\e]133;D;%s\a' "$code"
     __quantum_safe "$PWD"
     printf '\e]7;file://%s%s\a' "$HOSTNAME" "$REPLY"
@@ -24,5 +28,6 @@ __quantum_start() {
     __quantum_safe "$line"
     printf '\e]133;C;cmdline_url=%s\a' "$REPLY"
 }
+type -P fastfetch > /dev/null || alias fastfetch=spectrum
 PROMPT_COMMAND="__quantum_prompt${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
 PS0='$(__quantum_start)'$PS0       # bash 4.4 and later

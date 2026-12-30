@@ -28,7 +28,7 @@ class Host : public QObject {
     QString     font() const;
     bool        menus() const;
 
-    Q_INVOKABLE Session*    open(const QStringList& command, const QString& folder); // whoever asks owns it
+    Q_INVOKABLE Session*    open(const QStringList& command, const QString& folder, bool greets = false); // whoever asks owns it
     Q_INVOKABLE QString     keys(const QString& signs) const;                        // “⇧⌘D” as Qt writes it
     Q_INVOKABLE QStringList servers() const;                                         // of ~/.ssh/config
     Q_INVOKABLE void        notify(const QString& title, const QString& body, const QString& id);

@@ -34,6 +34,15 @@ struct Command {
     bool    done() const { return end.there(); }
 };
 
+// The logo and a few words, drawn finer than letters can be, over rows that say the same (OSC 7717, qml/Portrait.qml).
+// It is there while its lines, which are `needs` letters long, do not have to break.
+struct Picture {
+    Place       at;
+    int         rows = 0, needs = 0;
+    QStringList words;           // a title and what follows it, then names and values in turn
+    qint64      began = 0;       // milliseconds since 1970
+};
+
 // What the screen tells the one that owns it.
 class ScreenEars {
   public:
@@ -83,6 +92,7 @@ class Screen : private Sieve {
     Place              place(int row, int col) const;
     std::vector<Place> places() const;                     // where each row begins, and the end of all
     const std::vector<Command>& commands() const { return m_commands; }
+    const std::vector<Picture>& pictures() const { return m_pictures; }
     void           fold(qint64 from, qint64 to, bool on); // lines, without the last one
 
     QByteArray     paste(const QString& text) const;     // as the program wants to get it, and nothing in it that is a command
@@ -114,6 +124,7 @@ class Screen : private Sieve {
     void reset();
     void tellColours();
     void mark(const QByteArray& what);                    // OSC 133
+    void picture(const QByteArray& what);                 // OSC 7717
     void touch(int from, int to);
     void keep(const Row& row, bool goesOn);
     void drop();                                          // what has scrolled away
@@ -127,6 +138,7 @@ class Screen : private Sieve {
     std::vector<char>    m_changed;
     History              m_history;
     std::vector<Command> m_commands;
+    std::vector<Picture> m_pictures;
     std::vector<QString> m_links;
     QHash<QString, uint32_t> m_linkIds;
     qsizetype            m_linkBytes = 0;

@@ -41,9 +41,9 @@ Item {
     }
 
     Component { id: paneMaker; TermPane {} }
-    function make(what) {                 // { folder, command, session }
+    function make(what) {                 // { folder, command, session, greets }
         const p = paneMaker.createObject(tab, { room: room, tab: tab })
-        p.session = what.session || host.open(what.command || [], what.folder || "")
+        p.session = what.session || host.open(what.command || [], what.folder || "", what.greets || false)
         p.command = what.command || []
         panes = Object.assign({}, panes, { [p.serial]: p })
         return p

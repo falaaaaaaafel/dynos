@@ -49,9 +49,22 @@ foreach(test view logic window)
   target_compile_definitions(quantum-${test}-test PRIVATE QUANTUM_SOURCE="${quantum}")
   target_compile_options(quantum-${test}-test PRIVATE -Wall -Wextra)
   add_test(NAME quantum-${test} COMMAND quantum-${test}-test)
+  set_tests_properties(quantum-${test} PROPERTIES SKIP_RETURN_CODE 77)
 endforeach()
 
 dynos_app(Quantum LIBRARIES quantum-view)
+
+# What this computer is, for a new window.
+add_library(spectrum-facts STATIC ${quantum}/spectrum/Facts.cpp)
+target_compile_options(spectrum-facts PRIVATE -Wall -Wextra)
+add_executable(spectrum ${quantum}/spectrum/main.cpp)
+target_link_libraries(spectrum PRIVATE spectrum-facts)
+target_compile_options(spectrum PRIVATE -Wall -Wextra)
+install(TARGETS spectrum RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+add_executable(quantum-spectrum-test ${quantum}/tests/spectrum_test.cpp)
+target_link_libraries(quantum-spectrum-test PRIVATE quantum-core spectrum-facts)
+target_compile_options(quantum-spectrum-test PRIVATE -Wall -Wextra)
+add_test(NAME quantum-spectrum COMMAND quantum-spectrum-test $<TARGET_FILE:spectrum>)
 
 if(QUANTUM_PICTURES)           # draws real sessions in memory, to look at; needs the private parts of Qt
   set(QT_NO_PRIVATE_MODULE_WARNING ON)

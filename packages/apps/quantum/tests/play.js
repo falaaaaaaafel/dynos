@@ -38,6 +38,7 @@ var PLAYS = {
     bell: [type(0.8, "printf '\\a'\n")],
     fold: [type(0.6, "seq 1 9; date +%Y\n"), type(0.9, "seq 20 24\n"), [1.5, function (room, stage) { stage.click(9, 72) }]],
     page: [type(0.6, "seq 1 3000\n"), [1.4, function (room, stage) { for (var i = 0; i < 6; ++i) stage.wheel(300, 300, 60) }]],
+    light: [type(0.8, "clear; spectrum\n")],
     failed: [[0.4, function (room) { room.newTab({ tree: { folder: "", command: ["/bin/sh", "-c", "echo building; sleep 0.2; exit 3"] } }) }]],
     inner: [type(0.6, "for i in {1..60}; do echo \"$i  a line that is as long as the window is wide, and then goes on a little more to fill it up to the edge\"; done\n")],
     flood: [type(0.8, "time cat $FLOOD\n")],      // SIZE=1660x1212 has 200 × 60 letters

@@ -34,6 +34,7 @@ class Session : public QObject {
     bool          running() const { return m_pty.running(); }
     bool          watched() const { return m_watched; }
     void          setWatched(bool on);
+    void          setGreets(bool on) { m_greets = on; }  // before it begins: the shell shows what this computer is
     void          resize(int cols, int rows, int width, int height); // it begins with its first size
 
     Q_INVOKABLE void         write(const QByteArray& bytes) { m_pty.write(bytes); }
@@ -69,4 +70,5 @@ class Session : public QObject {
     qint64      m_asked = 0;
     int         m_status = -1;
     bool        m_begun = false, m_watched = false, m_told = false;                 // the shell itself tells the folder
+    bool                    m_greets = false;
 };

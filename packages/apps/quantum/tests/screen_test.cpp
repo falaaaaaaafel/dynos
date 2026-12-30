@@ -130,6 +130,32 @@ static void commands() {
     SAME(b.screen.commands().size(), size_t(1));
 }
 
+static void pictures() {
+    Board       b(40, 8);
+    const char* ask = "\x1b]7717;portrait;4;30;dynOS;Newton 1.0;Disk;1 of 2;Load;83 %25;Note;a%3Bb%1B\x1b\\";
+    b.say(QByteArray("a\r\n") + ask + "\n\nb\r\n");
+    SAME(b.screen.pictures().size(), size_t(1));
+    const Picture p = b.screen.pictures()[0];
+    OK(p.at == b.screen.place(1, 0) && p.rows == 4 && p.needs == 30);
+    SAME(p.words, (QStringList{"dynOS", "Newton 1.0", "Disk", "1 of 2", "Load", "83 %", "Note", "a;b"}));
+    b.say(QByteArray(12, '\n') + "end");
+    b.screen.resize(20, 8);
+    SAME(b.screen.pictures()[0].at.line, p.at.line);   // it goes away with its line and comes back with it
+    b.say("\x1b[H");
+    b.say(ask);
+    b.say(ask);
+    SAME(b.screen.pictures().size(), size_t(2));       // one for each line
+    b.say("\x1b[H\x1b[2J\x1b[3J");
+    SAME(b.screen.pictures().size(), size_t(0));       // `clear` takes all
+    for (const char* wrong : {"portrait;4;30;a;b", "portrait;4;30;a;b;c", "portrait;2;30;a;b;c;d", "portrait;99;30;a;b;c;d", "portrait;4;0;a;b;c;d", "portrait;x;y;a;b;c;d", "landscape;4;30;a;b;c;d", ""})
+        b.say(QByteArray("\x1b]7717;") + wrong + "\x07");
+    b.say(QByteArray("\x1b[?1049h") + ask + "\x1b[?1049l");
+    SAME(b.screen.pictures().size(), size_t(0));
+    for (int i = 0; i < 200; ++i)
+        b.say(QByteArray(ask) + "\r\n");
+    OK(b.screen.pictures().size() <= 50);
+}
+
 // ---- harm -------------------------------------------------------------------------------------------------
 static void hostile() {
     const auto alive = [](const QByteArray& bytes, const char* what, int cols = 20, int rows = 5) {
@@ -171,8 +197,15 @@ static void hostile() {
     t.say("\x1b[?2004h");
     SAME(t.screen.paste("ls\x1b[201~\nrm -rf\xc2\x9b" "201~\r\n"), QByteArray("\x1b[200~ls[201~\rrm -rf201~\r\x1b[201~"));
 
+    Board small(20, 12);           // a saved place that is no longer there
+    small.say("\x1b[9;15H\x1b" "7\x1b[H");
+    small.screen.resize(4, 1);
+    small.say("\x1b" "8");
+    IS(small.at(), "0,3");
+    small.screen.clear();
+
     std::mt19937 dice(1642);       // noise, half of it out of the pieces of sequences
-    const QByteArrayList parts = {"\x1b[", "\x1b]", ";", "?", "\x07", "\x1b\\", "h", "l", "m", "H", "r", "J", "K", "L", "M", "P", "@", "X", "S", "T", "b", "\n", "\r", "\t", "\x1b" "7", "\x1b" "8", "\x1b" "c", "1049", "69", "133;A", "133;C", "133;D", "8;;x", "\xe4\xbd\xa0", "\xf0\x9f\x98\x80", "\xcc\x81", "\xc2\x9b", "s", "99", "3", "1", "0", "2026", ":", "$p", "!p", "\x1b#8", "\x1b(0", " q", "\x18"};
+    const QByteArrayList parts = {"\x1b[", "\x1b]", ";", "?", "\x07", "\x1b\\", "h", "l", "m", "H", "r", "J", "K", "L", "M", "P", "@", "X", "S", "T", "b", "\n", "\r", "\t", "\x1b" "7", "\x1b" "8", "\x1b" "c", "1049", "69", "133;A", "133;C", "133;D", "7717;portrait;4;30;a;b;c;d", "8;;x", "\xe4\xbd\xa0", "\xf0\x9f\x98\x80", "\xcc\x81", "\xc2\x9b", "s", "99", "3", "1", "0", "2026", ":", "$p", "!p", "\x1b#8", "\x1b(0", " q", "\x18"};
     QElapsedTimer clock;
     clock.start();
     Board n(33, 12, 500);
@@ -186,7 +219,8 @@ static void hostile() {
         if (i % 501 == 0) {
             const Paper paper(n.screen);
             paper.text({paper.first(), 0}, {paper.end(), 0});
-            n.screen.fold(paper.first() + dice() % 40, paper.first() + dice() % 40, dice() % 2);
+            const qint64 from = paper.first() + dice() % 40, to = paper.first() + dice() % 40; // one after the other, so that it is the same everywhere
+            n.screen.fold(from, to, dice() % 2);
         }
         if (i % 1003 == 0)
             n.screen.clear();
@@ -201,6 +235,7 @@ int main() {
     moving();
     strings();
     commands();
+    pictures();
     hostile();
     return result();
 }

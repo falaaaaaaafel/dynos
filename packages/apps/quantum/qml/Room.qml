@@ -42,7 +42,7 @@ Item {
 
     function begin(state) {
         if (tabs.length) return
-        const all = state && state.tabs && state.tabs.length ? state.tabs : [{ tree: { folder: "" } }]
+        const all = state && state.tabs && state.tabs.length ? state.tabs : [{ tree: { folder: "", greets: app.settings.all.greets } }]
         all.forEach(t => addTab(t))
         current = state ? Math.max(0, Math.min(tabs.length - 1, state.current || 0)) : 0
         focusPane()
@@ -121,7 +121,7 @@ Item {
     function run(id, value) {
         const set = (name, v) => app.settings.set(name, v), t = pane ? pane.term : null
         switch (id) {
-        case "window": return void app.open({ tabs: [{ tree: { folder: here() } }], current: 0 })
+        case "window": return void app.open({ tabs: [{ tree: { folder: here(), greets: app.settings.all.greets } }], current: 0 })
         case "tab": return newTab({})
         case "profile": { const p = app.settings.profiles[value] || {}; return newTab({ profile: value, tree: { folder: p.folder || here(), command: p.command || [] } }) }
         case "server": return newTab({ tree: { folder: here(), command: ["ssh", value] } })

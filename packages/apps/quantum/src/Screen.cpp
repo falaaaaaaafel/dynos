@@ -6,7 +6,12 @@
 // ---- the bridge to libvterm -----------------------------------------------------------------------
 struct Vterm {
     static Screen& of(void* user) { return *static_cast<Screen*>(user); }
-    static int     cursor(VTermPos to, VTermPos, int, void* u) { of(u).m_cursor = to; return 1; }
+    // A saved place may lie outside a screen that has become smaller. libvterm corrects that, but does not say so.
+    static int     cursor(VTermPos to, VTermPos, int, void* u) {
+        Screen& s  = of(u);
+        s.m_cursor = {std::clamp(to.row, 0, s.m_rows - 1), std::clamp(to.col, 0, s.m_cols - 1)};
+        return 1;
+    }
     static int     pen(void* u) { of(u).m_pen = {}; return 1; }
     static int     bell(void* u) { of(u).m_ears.rang(); return 1; }
     static int     clear(void* u) { of(u).drop(); return 1; }
@@ -126,6 +131,7 @@ void Screen::erase(VTermRect r, bool selective) {
     if (r.start_col == 0 && r.end_col == m_cols && !m_alternate) {
         const Place from = place(r.start_row, 0), to = place(r.end_row, 0);
         std::erase_if(m_commands, [&](const Command& c) { return c.ran() && c.prompt >= from && c.prompt < to; });
+        std::erase_if(m_pictures, [&](const Picture& p) { return p.at >= from && p.at < to; });
     }
     for (int y = r.start_row; y < r.end_row; ++y) {
         Row& row = grid()[y];
@@ -212,6 +218,7 @@ void Screen::clear() {
 void Screen::drop() {
     m_history.clear(m_main[0].wrapped);
     std::erase_if(m_commands, [&](const Command& c) { return c.prompt.line < m_history.end(); });
+    std::erase_if(m_pictures, [&](const Picture& p) { return p.at.line < m_history.end(); });
     m_main[0].wrapped = false;
     touch(0, m_rows);
 }

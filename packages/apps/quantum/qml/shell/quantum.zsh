@@ -5,6 +5,10 @@ __quantum_safe() {                 # what would end or break the message, as in 
 }
 __quantum_precmd() {
     local code=$? REPLY
+    if [[ -n ${QUANTUM_GREETS-} ]]; then
+        unset QUANTUM_GREETS
+        (( ! $+commands[spectrum] )) || spectrum
+    fi
     print -n "\e]133;D;$code\a"
     __quantum_safe "$PWD"
     print -rn $'\e]7;file://'"$HOST$REPLY"$'\a'
@@ -16,5 +20,6 @@ __quantum_preexec() {
     __quantum_safe "$1"
     print -rn $'\e]133;C;cmdline_url='"$REPLY"$'\a'
 }
+(( $+commands[fastfetch] )) || alias fastfetch=spectrum
 precmd_functions=(__quantum_precmd $precmd_functions)
 preexec_functions+=(__quantum_preexec)

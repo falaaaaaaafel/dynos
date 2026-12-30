@@ -7,6 +7,16 @@ if set -q QUANTUM_DATA_DIRS
         set -e XDG_DATA_DIRS
     end
     set -e QUANTUM_DATA_DIRS
+    if status is-interactive; and type -q spectrum
+        type -q fastfetch; or alias fastfetch spectrum
+        # In place of the words that fish says itself. A greeting of the user stays.
+        if set -q QUANTUM_GREETS; and not test -e $__fish_config_dir/functions/fish_greeting.fish
+            function fish_greeting
+                spectrum
+            end
+        end
+    end
+    set -e QUANTUM_GREETS
     # From version 4 on fish does the rest itself.
     if status is-interactive; and test (string split . -- $version)[1] -lt 4
         function __quantum_prompt --on-event fish_prompt

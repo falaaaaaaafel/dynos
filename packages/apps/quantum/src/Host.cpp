@@ -133,8 +133,9 @@ QString Host::keys(const QString& signs) const {
     return out;
 }
 
-Session* Host::open(const QStringList& command, const QString& folder) {
+Session* Host::open(const QStringList& command, const QString& folder, bool greets) {
     auto* s = new Session(command, folder, m_scripts);
+    s->setGreets(greets);
     QQmlEngine::setObjectOwnership(s, QQmlEngine::CppOwnership);
     return s;
 }

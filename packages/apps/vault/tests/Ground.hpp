@@ -113,7 +113,9 @@ template <class Test> int onGround(int argc, char** argv) {
     Ground ground;
     qputenv("QT_QPA_PLATFORM", "offscreen");
     qputenv("CFFIXED_USER_HOME", qgetenv("HOME"));             // the home of a Mac
-    qputenv("XDG_DATA_DIRS", qgetenv("HOME") + "/none");       // no app of this computer
+    qputenv("XDG_DATA_DIRS", qgetenv("HOME") + "/share");      // no app of this computer
+    QDir().mkpath(Files::text(qgetenv("HOME")) + "/share");
+    QFile::link("/usr/share/mime", Files::text(qgetenv("HOME")) + "/share/mime"); // but the types of files, which Linux keeps there
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, Files::text(qgetenv("HOME")) + "/.config");
     QGuiApplication app(argc, argv);

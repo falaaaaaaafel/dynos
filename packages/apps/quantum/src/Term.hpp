@@ -33,6 +33,7 @@ class Term : public QQuickItem {
     Q_PROPERTY(int shape MEMBER m_shape WRITE setShape NOTIFY themeChanged)        // 1 block, 2 underline, 3 bar
 
     Q_PROPERTY(QVariantList marks READ marks NOTIFY marksChanged)                  // the commands whose prompts are seen
+    Q_PROPERTY(QVariantList pictures READ pictures NOTIFY picturesChanged)         // { row, rows, words, began }
     Q_PROPERTY(QString selected READ selected NOTIFY selectionChanged)
     Q_PROPERTY(QVariantMap found READ found NOTIFY foundChanged)                   // { count, at, busy, wrong }
     Q_PROPERTY(bool full READ full NOTIFY fullChanged)                             // a program has the whole screen
@@ -62,6 +63,7 @@ class Term : public QQuickItem {
     void         setBlinking(bool on);
     void         setShape(int s);
     QVariantList marks() const { return m_marks; }
+    QVariantList pictures() const { return m_pictures; }
     QString      selected() const;
     QVariantMap  found() const;
     bool         full() const { return m_session && m_session->screen().alternate(); }
@@ -85,6 +87,7 @@ class Term : public QQuickItem {
     void goalChanged(bool flown);
     void cursorAtChanged();
     void marksChanged();
+    void picturesChanged();
     void selectionChanged();
     void foundChanged();
     void fullChanged();
@@ -124,6 +127,7 @@ class Term : public QQuickItem {
     void   compose(const Paper& paper, bool all);
     void   placeCursor(const Paper& paper);
     void   placeMarks(const Paper& paper);
+    void   placePictures(const Paper& paper);
     void   blink(bool again);
     void   say(const QByteArray& bytes);                         // the user has typed
     const Command* commandAt(double line) const;
@@ -142,7 +146,8 @@ class Term : public QQuickItem {
     Page                    m_page;
     Finder                  m_finder;
     QVariantMap             m_themeMap;
-    QVariantList            m_marks;
+    QVariantList            m_marks, m_pictures;
+    std::vector<std::pair<qint64, qint64>> m_covered;            // lines under a picture
     QString                 m_family, m_preedit, m_wrong;
     double                  m_size = 13, m_spacing = 1.15, m_pad = 8, m_gutter = 0, m_dpr = 1, m_position = 0, m_limit = 0;
     QSize                   m_grid{0, 0};

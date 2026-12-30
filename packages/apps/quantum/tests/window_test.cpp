@@ -17,7 +17,7 @@ int main(int, char** argv) {
     const QDir    apps = QFileInfo(QString(QUANTUM_SOURCE) + "/app.cmake").canonicalFilePath().section('/', 0, -3);
     const QString kit  = apps.absoluteFilePath("../../profile/airootfs/usr/share/dynos/shell");
     if (!QFile::exists(kit))
-        return std::cout << "The shell of dynOS is not here: not tested" << std::endl, 0;
+        return std::cout << "The shell of dynOS is not here: not tested" << std::endl, 77;
     QTemporaryDir stage;                  // the folders as they are once all is installed
     QDir(stage.path()).mkpath("apps");
     QDir(stage.path()).mkpath("tests");

@@ -9,6 +9,7 @@
 static constexpr int       LONGEST = 1 << 20;   // bytes of a string; only the clipboard needs that many
 static constexpr qsizetype LINKS   = 16 << 20;  // bytes of all links
 static constexpr size_t    COMMANDS = 5000;
+static constexpr size_t    PICTURES = 50;
 
 // A title or a folder is text for people: nothing in it may do anything.
 static QString plain(const QByteArray& bytes, int most) {
@@ -229,7 +230,23 @@ void Screen::hear(int command, VTermStringFragment part) {
         if (const auto parts = text.split(';'); parts.size() >= 3 && parts[0] == "notify")
             m_ears.announced(plain(parts[1], 100), plain(parts.mid(2).join(';'), 400));
         break;
+    case 7717: picture(text); break;
     }
+}
+
+void Screen::picture(const QByteArray& what) {            // portrait;rows;needs;words…
+    const auto parts = what.split(';');
+    if (m_alternate || parts.size() < 7 || parts.size() > 40 || parts.size() % 2 == 0 || parts[0] != "portrait")
+        return;
+    Picture p{.at = place(m_cursor.row, 0), .rows = parts[1].toInt(), .needs = parts[2].toInt(), .words = {}, .began = QDateTime::currentMSecsSinceEpoch()};
+    if (p.rows < 3 || p.rows > 60 || p.needs < 1)
+        return;
+    for (const QByteArray& word : parts.mid(3))
+        p.words << plain(QByteArray::fromPercentEncoding(word), 100);
+    std::erase_if(m_pictures, [&](const Picture& old) { return old.at.line == p.at.line; });
+    if (m_pictures.size() == PICTURES)
+        m_pictures.erase(m_pictures.begin());
+    m_pictures.push_back(std::move(p));
 }
 
 void Screen::mark(const QByteArray& what) {

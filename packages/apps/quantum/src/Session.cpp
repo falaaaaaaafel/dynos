@@ -90,7 +90,7 @@ QStringList Session::begin(const QString& shell, const QString& scripts, QProces
 
 QStringList Session::environment(QStringList& command) const {
     QProcessEnvironment e = QProcessEnvironment::systemEnvironment();
-    for (const char* mine : {"QT_WAYLAND_DISABLE_WINDOWDECORATION", "LINES", "COLUMNS", "XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID", "TERMINFO", "TERM_SESSION_ID", "TERM_PROGRAM_VERSION"})
+    for (const char* mine : {"QT_WAYLAND_DISABLE_WINDOWDECORATION", "LINES", "COLUMNS", "XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID", "TERMINFO", "TERM_SESSION_ID", "TERM_PROGRAM_VERSION", "QUANTUM_GREETS"})
         e.remove(mine);
     e.insert("TERM", "xterm-256color");
     e.insert("COLORTERM", "truecolor");
@@ -102,6 +102,8 @@ QStringList Session::environment(QStringList& command) const {
             shell = "/bin/sh";
         e.insert("SHELL", shell);
         command = begin(shell, m_scripts, e);
+        if (m_greets)
+            e.insert("QUANTUM_GREETS", "1");
     }
     return e.toStringList();
 }

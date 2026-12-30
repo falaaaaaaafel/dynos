@@ -3,7 +3,7 @@ import QtQuick
 // What the user has set. A profile is a name with some of these set otherwise, and perhaps a command and a folder.
 QtObject {
     id: settings
-    readonly property var plain: ({ family: "", size: 13, spacing: 1.15, theme: "Newton", clear: 0, shape: 1, blink: true, strip: true, warmth: false, guard: true, restore: false })
+    readonly property var plain: ({ family: "", size: 13, spacing: 1.15, theme: "Newton", clear: 0, shape: 1, blink: true, strip: true, warmth: false, guard: true, restore: false, greets: true })
     property var own: read("settings")    // not in onCompleted: the program asks for them in its own
     property var profiles: read("profiles")
     readonly property var all: Object.assign({}, plain, own)

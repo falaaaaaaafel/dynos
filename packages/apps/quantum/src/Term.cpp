@@ -183,6 +183,7 @@ void Term::updatePolish() {
     }
     const Paper paper(screen);
     const bool  other = settle(paper);
+    placePictures(paper);
     compose(paper, std::exchange(m_all, false) || other);
     placeCursor(paper);
     placeMarks(paper);
@@ -197,7 +198,8 @@ void Term::compose(const Paper& paper, bool all) {
         m_flicker = false;
     const auto set = [&](int i, Place place, const Cell* cells, int count) {
         Ready* out = m_sheet.row(i);
-        m_page.set(out, cols, place, cells, count, *m_glyphs);
+        const bool covered = std::any_of(m_covered.begin(), m_covered.end(), [&](const auto& c) { return place.line >= c.first && place.line < c.second; });
+        m_page.set(out, cols, place, cells, covered ? 0 : count, *m_glyphs);
         m_sheet.dirty[i] = 1;
         m_flicker = m_flicker || std::any_of(out, out + cols, [](const Ready& r) { return r.marks & Ready::Blink; });
     };
@@ -273,6 +275,23 @@ void Term::placeMarks(const Paper& paper) {
         m_marks = marks;
         emit marksChanged();
     }
+}
+
+// What they show stands in the letters under them too, which are not drawn while the picture is there.
+void Term::placePictures(const Paper& paper) {
+    QVariantList pictures;
+    m_covered.clear();
+    if (!full())
+        for (const Picture& p : m_session->screen().pictures())
+            if (p.needs <= m_session->screen().cols() && !paper.hidden(p.at.line)) {
+                pictures << QVariantMap{{"row", paper.rowOf(p.at)}, {"rows", p.rows}, {"words", p.words}, {"began", double(p.began)}};
+                m_covered.emplace_back(p.at.line, p.at.line + p.rows);
+            }
+    if (pictures == m_pictures)
+        return;
+    m_pictures = pictures;
+    m_all      = true;
+    emit picturesChanged();
 }
 
 QSGNode* Term::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {

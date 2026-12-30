@@ -62,6 +62,7 @@ Sheet {
             Toggle { label: "Cursor blinks"; name: "blink" }
             Toggle { label: "Ask before pasting several lines"; name: "guard" }
             Toggle { label: "Reopen windows at the start"; name: "restore" }
+            Toggle { label: "Show the system in a new window"; name: "greets" }
             Toggle { label: "Status bar"; name: "strip" }
             Toggle { label: "Show load as heat"; name: "warmth" }
             Menu {

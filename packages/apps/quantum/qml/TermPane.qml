@@ -139,6 +139,22 @@ Item {
         }
         Scroller { id: scroller; anchors.fill: parent; view: flick; enabled: !term.wheel; visible: !term.full }
 
+        Repeater {
+            model: term.pictures
+            Portrait {
+                required property var modelData
+                picture: modelData
+                cell: term.cell
+                ink: pane.theme.text
+                ground: pane.theme.ground
+                font: pane.room.look.font
+                still: desk.amount === 0
+                x: term.pad + term.gutter
+                y: term.pad + modelData.row * term.cell.height - term.position
+                visible: y > -height && y < term.height
+            }
+        }
+
         // Beside each prompt a mark: how the command ended. A click folds what it said.
         Repeater {
             model: term.marks
