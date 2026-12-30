@@ -14,6 +14,7 @@ if [[ $(id -u) == 0 ]]; then
     cp -r "$root/profile/airootfs/usr/share/." /usr/share/; cp -r "$root/profile/airootfs/usr/lib/firefox" "$root/profile/airootfs/usr/lib/thunderbird" /usr/lib/
     glib-compile-schemas /usr/share/glib-2.0/schemas; useradd -m tester; chmod -R a+rwX "$out" /tmp/parts
     install -d -m 700 -o tester /tmp/run-tester
+    cp /usr/bin/sway /usr/local/bin/sway    # a copy has no file capabilities, with which a container refuses to start it
     exec runuser -u tester -- env LANG=C.UTF-8 HOME=/home/tester XDG_RUNTIME_DIR=/tmp/run-tester dbus-run-session -- bash "$0" "$out"
 fi
 
@@ -41,8 +42,10 @@ focus_follows_mouse no
 xwayland enable
 seat * hide_cursor 100
 S
+hash -r
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 MOZ_ENABLE_WAYLAND=1 NO_AT_BRIDGE=1
 sway > "$out/sway.log" 2>&1 & for _ in {1..50}; do SWAYSOCK=$(ls "$XDG_RUNTIME_DIR"/sway-ipc.*.sock 2>/dev/null | head -1); [[ -n $SWAYSOCK ]] && break; sleep 0.2; done
+[[ -n $SWAYSOCK ]] || { echo "sway did not start"; cat "$out/sway.log"; exit 1; }
 export SWAYSOCK WAYLAND_DISPLAY; WAYLAND_DISPLAY=$(cd "$XDG_RUNTIME_DIR" && ls -d wayland-? | head -1); sleep 1; export DISPLAY=:0
 mkdir -p ~/mail; echo 'user_pref("app.use_without_mail_account", true); user_pref("mailnews.start_page.enabled", false);' > ~/mail/user.js
 echo hello > ~/note.txt
