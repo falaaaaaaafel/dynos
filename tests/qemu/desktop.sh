@@ -55,6 +55,13 @@ wait_for "pgrep -u $U Hyprland" 60; wait_for "pgrep -u $U -f dynos-installer" 90
 
 say "apps find the letters of dynOS" bash -c '[[ $(fc-match -f %{family} Inter) == Inter* && $(fc-match -f %{family} "JetBrains Mono") == JetBrains* ]]'
 say "the desktop runs" as systemctl --user is-active dynos-desktop.service
+# An export of video stands behind the desktop, and what it hands over was measured. How fast it is, tests/render says.
+as ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -t 20 -c:v libx264 -preset ultrafast -qp 4 /tmp/film.mp4
+as sh -c 'dynos-render --encode --report /tmp/render.json /tmp/film.mp4 /tmp/export.mp4 > /tmp/render.txt 2>&1 & sleep 0.1'; where=""
+for _ in {1..40}; do p=$(pgrep -u $U -nx ffmpeg) && where=$(cat "/proc/$p/cgroup" 2>/dev/null; chrt -p "$p" 2>/dev/null) && [[ $where == *render.slice* ]] && break; sleep 0.2; done
+note "an export runs in ${where//$'\n'/ }"; say "an export stands behind the desktop" bash -c "[[ '$where' == *render.slice*SCHED_IDLE* ]]"
+wait_for "test -s /tmp/render.json" 120; note "$(tail -1 /tmp/render.txt)"; say "it is as good as asked" bash -c "jq -e '.proof.vmaf >= 95' /tmp/render.json >/dev/null"
+p=$(pgrep -u $U -x Hyprland | head -1); p=$(sed -n 's/.*\(session-[^/]*\.scope\).*/\1/p' "/proc/$p/cgroup"); note "the desktop's window manager runs in $p"; say "the window manager comes first" test "$(systemctl show "$p" -p CPUWeight --value)" = 1000
 # Read again first: every `hyprctl eval` empties the list, and the desktop has used it by now.
 as hyprctl --batch "reload ; configerrors" > "$r/config-errors.txt"; say "the compositor's settings have no mistakes" bash -c "! grep -vx ok $r/config-errors.txt | grep -q '[^[:space:]]'"; sleep 2
 as hyprctl dynos state > "$r/compositor.txt" 2>&1; as hyprctl layers > "$r/layers.txt"
@@ -242,13 +249,6 @@ for want in light dark light; do
     scheme=$(as gsettings get org.gnome.desktop.interface color-scheme); paper=$(mode .wallpaperPath)
     say "apps turn $want" test "${scheme//\'/} ${paper##*-}" = "$([[ $want == dark ]] && echo prefer-dark || echo default) $want.jpg"; photo $U 19-$want
 done
-# An export of video stands behind the desktop, and what it hands over was measured. How fast it is, tests/render says.
-as ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -t 20 -c:v libx264 -preset ultrafast -qp 4 /tmp/film.mp4
-as sh -c 'dynos-render --encode --report /tmp/render.json /tmp/film.mp4 /tmp/export.mp4 > /tmp/render.txt 2>&1 & sleep 0.1'; where=""
-for _ in {1..40}; do p=$(pgrep -u $U -nx ffmpeg) && where=$(cat "/proc/$p/cgroup" 2>/dev/null; chrt -p "$p" 2>/dev/null) && [[ $where == *render.slice* ]] && break; sleep 0.2; done
-note "an export runs in ${where//$'\n'/ }"; say "an export stands behind the desktop" bash -c "[[ '$where' == *render.slice*SCHED_IDLE* ]]"
-wait_for "test -s /tmp/render.json" 120; note "$(tail -1 /tmp/render.txt)"; say "it is as good as asked" bash -c "jq -e '.proof.vmaf >= 95' /tmp/render.json >/dev/null"
-p=$(pgrep -u $U -x Hyprland | head -1); p=$(sed -n 's/.*\(session-[^/]*\.scope\).*/\1/p' "/proc/$p/cgroup"); note "the desktop's window manager runs in $p"; say "the window manager comes first" test "$(systemctl show "$p" -p CPUWeight --value)" = 1000
 photo $U 18-end; desk state > "$r/state-2.json"
 
 journalctl --since "$began" --no-pager _SYSTEMD_USER_UNIT=dynos-desktop.service > "$r/desktop-journal.txt"; cp "$X"/hypr/*/hyprland.log "$r/" 2>/dev/null; cp $H/.local/state/dynos/*.log "$r/" 2>/dev/null

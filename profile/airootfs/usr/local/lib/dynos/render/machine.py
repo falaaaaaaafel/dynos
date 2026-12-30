@@ -79,10 +79,10 @@ def go_behind(command):
     return step_back()
 
 
-# ---- what failed here before is not tried again ---------------------------------------------------------------------------
+# ---- what failed here before is not tried again, and what was right is tried first ----------------------------------------
 
 class Memory:
-    """Which ways of encoding work on this computer, kept until ffmpeg, the driver or the kernel changes."""
+    """Which ways of encoding work on this computer and which values they needed, kept until ffmpeg, the driver or the kernel changes."""
     def __init__(self):
         self.path = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "dynos", "render.json")
         self.stand = {"kernel": os.uname().release, "card": card()}
@@ -94,16 +94,28 @@ class Memory:
         try:
             with open(self.path, encoding="utf-8") as file:
                 kept = json.load(file)
-            self.failed = kept["failed"] if kept.get("stand") == self.stand else {}
+            self.failed, self.values = (kept["failed"], kept["values"]) if kept.get("stand") == self.stand else ({}, {})
         except (OSError, ValueError, KeyError):
-            self.failed = {}
+            self.failed, self.values = {}, {}
+
+    def value(self, kind):
+        """What the last film of this kind needed, to begin there."""
+        return self.values.get(kind)
+
+    def keep(self, kind, value):
+        if self.values.get(kind) != value:
+            self.values[kind] = value
+            self.write()
 
     def forget(self, way, why):
         self.failed[way] = why
+        self.write()
+
+    def write(self):
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             with open(self.path + ".new", "w", encoding="utf-8") as file:
-                json.dump({"stand": self.stand, "failed": self.failed}, file, indent=1)
+                json.dump({"stand": self.stand, "failed": self.failed, "values": self.values}, file, indent=1)
             os.replace(self.path + ".new", self.path)
         except OSError:
             pass

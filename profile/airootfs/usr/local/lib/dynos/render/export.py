@@ -7,6 +7,7 @@
     4  The whole film is encoded with what was found.
     5  The finished file is measured where it was hardest to encode, and its pictures, colours and sound are checked. If something
        is wrong it is not handed over: it is made again, better."""
+import bisect
 import os
 import time
 from dataclasses import dataclass, field, replace
@@ -157,7 +158,12 @@ class Export:
         frames = max(12, round(min(10.0, self.length / 20) * rate / count))
         if self.length * rate <= count * frames * 2:
             return [(self.film, self.begin, max(1, int(self.length * rate)))]
-        return [(self.film, self.begin + self.length * (i + 0.5) / count - frames / float(rate) / 2, frames) for i in range(count)]
+        return [(self.film, self.near_key(self.begin + self.length * (i + 0.5) / count - frames / float(rate) / 2, self.length / count / 2, frames / float(rate)), frames) for i in range(count)]
+
+    def near_key(self, at, far, lasts=0.0):
+        """The time of a key frame of the film near this one: what lies between the two would be decoded for nothing."""
+        near = [k for k in (t - self.film.start for t, key, _ in self.packets() if key) if abs(k - at) <= far and self.begin <= k <= self.end - lasts]
+        return min(near, key=lambda k: abs(k - at)) + 0.000001 if near else at      # ffprobe rounds; a hair early would be the one before
 
     def joined(self, inputs, at, label):
         """The graph that puts pieces of several inputs one after the other: inputs is [(arguments, stream, filters, pictures)], at the
@@ -207,9 +213,13 @@ class Export:
         size = sum(os.path.getsize(os.path.join(self.folder, n)) for n in names)
         return self.score(made), spent / frames * float(s.rate), size / frames * float(s.rate)
 
+    def kind(self, way):
+        """What the next film is likely to have in common with this one: the camera, so also the value that it needs."""
+        return f"{way.codec}-{way.by}-{way.preset}-{min(self.shape.wide, self.shape.high)}-{self.shape.depth}-{self.target.asked[0]:.0f}"
+
     def find(self, way):
         """The value at which the samples are as good as asked."""
-        value, seen = way.first(self.target.asked[0]), []
+        value, seen = way.fit(self.memory.value(self.kind(way)) or way.first(self.target.asked[0])), []
         for _ in range(4):
             score, work, size = self.sample(way, value)
             short = self.target.short(score)
@@ -237,6 +247,7 @@ class Export:
             best = min(seen, key=lambda s: s[1])
             raise Poor(f"It reaches VMAF {best[2].vmaf:.1f} instead of {self.target.vmaf:.1f}.")
         value, _, score, work, size = max(good, key=lambda s: s[0])
+        self.memory.keep(self.kind(way), value)
         return {"value": value, "vmaf": round(score.vmaf, 2), "worst": round(score.worst, 2), "colour": round(score.colour, 1), "times": len(seen),
                 "seconds": round(work * self.length, 1), "bytes": round(size * self.length)}
 
@@ -356,7 +367,12 @@ class Export:
         spots, free = [], lambda i: all(abs(i - j) >= count for j, _ in spots)
         for _ in range(2):
             spots.append((max(filter(free, range(0, total - count + 1, max(1, count // 4))), key=lambda i: sums[i + count] - sums[i]), count))
-        spots += [(i, count) for i in (total // 6, total // 2, total * 5 // 6 - count) if free(i)]
+        for part in (1, 3, 5):
+            at = shown[min(total * part // 6, total - count)][0]
+            at = self.near_key(self.begin + at, self.length / 6, count / float(self.shape.rate)) - self.begin
+            i = min(bisect.bisect_left(shown, at - 0.25 / float(self.shape.rate), key=lambda p: p[0]), total - count)
+            if free(i):
+                spots.append((i, count))
         return shown, sorted(spots)
 
     def prove(self, name, packets):
@@ -365,8 +381,9 @@ class Export:
         begin = Film(os.path.join(self.folder, name)).start
         early = min(0.002, 0.25 / float(self.shape.rate))       # a little before the picture, or rounding would skip it
         times = [shown[first][0] for first, _ in spots]
-        film = [(self.source(max(0.0, self.begin + at - early)), self.film.video.index, self.filters(None), count) for at, (_, count) in zip(times, spots)]
-        made = [([*self.turned(), "-ss", f"{max(0.0, at - begin - early):.6f}", *SAFE, "-i", name], "v:0", [], count) for at, (_, count) in zip(times, spots)]
+        near = [self.near_key(self.begin + at, early) for at in times]
+        film = [(self.source(max(0.0, n if n != self.begin + at else n - early)), self.film.video.index, self.filters(None), count) for n, at, (_, count) in zip(near, times, spots)]
+        made = [([*self.turned(), "-ss", f"{max(0.0, at - begin + (0.000001 if shown[first][1] else -early)):.6f}", *SAFE, "-i", name], "v:0", [], count) for at, (first, count) in zip(times, spots)]
         return self.verdict(film, self.joined(film, 0, "ref"), made, [count for _, count in spots], times)
 
     def verdict(self, film, reference, made, counts, times):
