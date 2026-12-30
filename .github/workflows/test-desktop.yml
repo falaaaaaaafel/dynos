@@ -14,6 +14,7 @@ on:
         default: '["desktop", "apps", "fingers", "essentials"]'
 permissions:
   contents: read
+  actions: read      # the ISO comes from another run
 jobs:
   packages:
     uses: ./.github/workflows/build-packages.yml
@@ -40,10 +41,17 @@ jobs:
           key: ${{ needs.apps.outputs.key }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v4
+        id: kept
         with:
           path: out
           key: iso-${{ inputs.iso_run }}-${{ inputs.variant }}
-          fail-on-cache-miss: true
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: iso-${{ inputs.variant }}
+          path: out
+          run-id: ${{ inputs.iso_run }}
+          github-token: ${{ github.token }}
       - name: Test in a virtual machine
         run: |
           docker run --rm --privileged -v /dev:/dev -v "$PWD:/dynos" -v /mnt:/work -e WORK=/work/dynos -e RESULTS=/dynos/test-results -e PARTS=${{ matrix.part }} archlinux:latest \
