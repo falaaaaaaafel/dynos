@@ -1,0 +1,82 @@
+Light or dark follows the settings of dynOS, also while the app runs.
+
+diff --git a/apps/effectcraft/src/appearance.rs b/apps/effectcraft/src/appearance.rs
+--- a/apps/effectcraft/src/appearance.rs
++++ b/apps/effectcraft/src/appearance.rs
+@@ -76,6 +76,10 @@ fn code_of(theme: Option<egui::Theme>) -> u8 {
+ /// Reads the colour scheme once, then follows the portal's `SettingChanged` signal. There is no
+ /// polling: the worker sleeps in the signal iterator and wakes the UI only when the value changes.
+ pub fn service() -> Option<effectcraft_ui_egui::SystemThemeFn> {
++    // The settings of dynOS say it themselves (`craft_dynos::look`).
++    if craft_dynos::here() {
++        return None;
++    }
+     #[cfg(target_os = "linux")]
+     {
+         use std::sync::{
+diff --git a/crates/engine/Cargo.toml b/crates/engine/Cargo.toml
+--- a/crates/engine/Cargo.toml
++++ b/crates/engine/Cargo.toml
+@@ -10,6 +10,8 @@ rust-version.workspace = true
+ workspace = true
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a754ce614e68eaa6f767c8ede383085666f89264" }
+ craft-doc = { workspace = true }
+ craft-docpath = { workspace = true }
+ effectcraft-time = { workspace = true }
+diff --git a/crates/engine/src/settings/prefs/sections.rs b/crates/engine/src/settings/prefs/sections.rs
+--- a/crates/engine/src/settings/prefs/sections.rs
++++ b/crates/engine/src/settings/prefs/sections.rs
+@@ -123,8 +123,9 @@ page!(Appearance {
+     /// settings files and automation: setting it picks its family's mode and theme. While the mode
+     /// is Dark or Light it mirrors the theme in use.
+     theme: String = "dark".into(),
+-    /// `auto` (follow the operating system), `dark` or `light`. New installs stay Dark.
+-    appearance_mode: String = "dark".into(),
++    /// `auto` (follow the operating system), `dark` or `light`. New installs stay Dark, and in
++    /// dynOS follow its one switch.
++    appearance_mode: String = if craft_dynos::here() { "auto".into() } else { "dark".into() },
+     /// The theme used in dark appearance: `dark` or `darker`.
+     dark_theme: String = "dark".into(),
+     /// The theme used in light appearance: `light`.
+diff --git a/crates/ui-egui/src/app/prefs.rs b/crates/ui-egui/src/app/prefs.rs
+--- a/crates/ui-egui/src/app/prefs.rs
++++ b/crates/ui-egui/src/app/prefs.rs
+@@ -6,10 +6,11 @@ impl EffectcraftApp {
+         // Sync with System re-applies when the system appearance changes (the host wakes the UI;
+         // nothing polls).
+         let system = if self.session.prefs.appearance.appearance_mode == "auto" { self.system_light(ctx) } else { None };
+-        if self.applied_prefs == Some((self.session.prefs_revision, system)) {
++        let applied = (self.session.prefs_revision, system, craft_dynos::look::changes());
++        if self.applied_prefs == Some(applied) {
+             return;
+         }
+-        self.applied_prefs = Some((self.session.prefs_revision, system));
++        self.applied_prefs = Some(applied);
+         let p = &self.session.prefs;
+         self.ui.theme = theme::ThemeKind::from_name(p.appearance.resolved_theme(system)).unwrap_or_default();
+         self.tokens = Tokens::from_prefs(p, self.ui.theme);
+@@ -50,7 +51,8 @@ impl EffectcraftApp {
+     /// The system appearance: light (`Some(true)`), dark, or unknown. The host's answer (the Linux
+     /// desktop portal) wins over egui's, which Wayland compositors often leave empty.
+     pub fn system_light(&self, ctx: &egui::Context) -> Option<bool> {
+-        self.hooks.system_theme.as_ref().and_then(|read| read(ctx)).or_else(|| ctx.system_theme()).map(|t| t == egui::Theme::Light)
++        let own = || self.hooks.system_theme.as_ref().and_then(|read| read(ctx)).or_else(|| ctx.system_theme()).map(|t| t == egui::Theme::Light);
++        craft_dynos::look::dark().map(|dark| !dark).or_else(own)
+     }
+ 
+     /// The Tools bar's appearance button (`view.theme.toggle`): Sync with System, then Light, then
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -560,7 +560,7 @@ pub struct EffectcraftApp {
+     pub(crate) last_reveal: Option<(String, f64)>,
+     /// Settings revision applied to the theme, tooltips and caches.
+     /// The settings revision and system appearance (light?) last applied.
+-    applied_prefs: Option<(u64, Option<bool>)>,
++    applied_prefs: Option<(u64, Option<bool>, u64)>,
+     /// A previous run that didn't exit cleanly (shown by `Dialog::Recovery`).
+     pub recovery: Option<effectcraft_engine::autosave::Recovery>,
+     /// Panels drawn last frame, docked and floating: (panel, body rect). `~` maximizes the one

@@ -1,0 +1,303 @@
+The menus of the Mac version in the island of dynOS.
+
+diff --git a/apps/gridcraft/src/island.rs b/apps/gridcraft/src/island.rs
+new file mode 100644
+--- /dev/null
++++ b/apps/gridcraft/src/island.rs
+@@ -0,0 +1,255 @@
++//! The menus of the app in the island of dynOS. They run the same commands as the ribbon; only the ones a person looks for
++//! in a menu are here. The window itself has a ribbon and no menu bar, so it loses nothing.
++
++use std::sync::mpsc::Receiver;
++
++use craft_dynos::menus::{self, Entry};
++use gridcraft_ui_egui::SheetApp;
++use serde_json::{Value, json};
++
++/// (label, command or `dialog:name[:choice]`, keys). An empty label is a line.
++type Line = (&'static str, &'static str, &'static str);
++
++const LINE: Line = ("", "", "");
++
++const TREE: [(&str, &[Line]); 8] = [
++    (
++        "GridCraft",
++        &[("About GridCraft", "dialog:about", ""), LINE, ("Settings…", "dialog:options", "⌘,"), LINE, ("Quit GridCraft", QUIT, "⌘Q")],
++    ),
++    (
++        "File",
++        &[
++            ("New Workbook", "file.new", "⌘N"),
++            ("New from Sample…", "dialog:start", ""),
++            ("Open…", "file.open", "⌘O"),
++            LINE,
++            ("Close", "file.close", "⌘W"),
++            ("Save", "file.save", "⌘S"),
++            ("Save As…", "file.saveAs", "⇧⌘S"),
++            ("Export as PDF…", "file.exportPdf", ""),
++            ("Export as CSV…", "dialog:saveCopy:csv", ""),
++            ("Save as Web Page…", "dialog:saveCopy:html", ""),
++            LINE,
++            ("Page Setup…", "dialog:pageSetup", ""),
++            ("Print…", "file.print", "⌘P"),
++            LINE,
++            ("Properties…", "dialog:backstage:info", ""),
++        ],
++    ),
++    (
++        "Edit",
++        &[
++            ("Undo", "edit.undo", "⌘Z"),
++            ("Redo", "edit.redo", "⇧⌘Z"),
++            LINE,
++            ("Cut", "edit.cut", "⌘X"),
++            ("Copy", "edit.copy", "⌘C"),
++            ("Paste", "edit.paste", "⌘V"),
++            ("Paste Special…", "dialog:pasteSpecial", ""),
++            LINE,
++            ("Fill Down", "edit.fillDown", ""),
++            ("Fill Right", "edit.fillRight", ""),
++            ("Series…", "dialog:series", ""),
++            LINE,
++            ("Clear Formats", "edit.clearFormats", ""),
++            ("Clear Contents", "edit.clearContents", ""),
++            LINE,
++            ("Find…", "dialog:find", "⌘F"),
++            ("Replace…", "dialog:find:replace", ""),
++            ("Go To…", "dialog:goTo", ""),
++        ],
++    ),
++    (
++        "View",
++        &[
++            ("Normal", "view.normal", ""),
++            ("Page Layout", "view.pageLayout", ""),
++            ("Page Break Preview", "view.pageBreakPreview", ""),
++            LINE,
++            ("Formula Bar", "view.formulaBar", ""),
++            ("Gridlines", "view.gridlines", ""),
++            ("Headings", "view.headings", ""),
++            LINE,
++            ("Zoom…", "dialog:zoom", ""),
++            ("Zoom to Selection", "view.zoomToSelection", ""),
++            LINE,
++            ("Freeze Panes", "view.freezePanes", ""),
++            ("Freeze Top Row", "view.freezeTopRow", ""),
++            ("Unfreeze Panes", "view.unfreezePanes", ""),
++            LINE,
++            ("Collapse Ribbon", "view.collapseRibbon", ""),
++            ("New Window", "view.newWindow", ""),
++        ],
++    ),
++    (
++        "Insert",
++        &[
++            ("Cells…", "dialog:insertCells", ""),
++            ("Rows", "home.insertRows", ""),
++            ("Columns", "home.insertColumns", ""),
++            ("Sheet", "home.insertSheet", "⇧F11"),
++            LINE,
++            ("Chart", "insert.recommendedCharts", ""),
++            ("Sparklines…", "dialog:sparkline", ""),
++            ("PivotTable", "insert.pivotTable", ""),
++            ("Table", "insert.table", ""),
++            LINE,
++            ("Function…", "dialog:insertFunction", "⇧F3"),
++            ("Name…", "dialog:defineName", ""),
++            ("New Comment", "dialog:comment", ""),
++            ("New Note", "dialog:note", ""),
++            ("Picture…", "dialog:insertPicture", ""),
++            ("Text Box", "insert.textBox", ""),
++            ("Link…", "dialog:insertLink", ""),
++        ],
++    ),
++    (
++        "Format",
++        &[
++            ("Cells…", "dialog:formatCells", ""),
++            LINE,
++            ("Row Height…", "dialog:rowHeight", ""),
++            ("AutoFit Row Height", "home.autofitRowHeight", ""),
++            ("Column Width…", "dialog:columnWidth", ""),
++            ("AutoFit Column Width", "home.autofitColumnWidth", ""),
++            LINE,
++            ("Rename Sheet…", "dialog:renameSheet", ""),
++            ("Hide Sheet", "sheet.hide", ""),
++            ("Unhide Sheet…", "sheet.unhide", ""),
++            LINE,
++            ("Conditional Formatting…", "dialog:manageRules", ""),
++            ("Format as Table", "home.formatAsTable", ""),
++        ],
++    ),
++    (
++        "Data",
++        &[
++            ("Sort…", "dialog:sort", ""),
++            ("Filter", "data.filter", ""),
++            ("Clear Filter", "data.clearFilter", ""),
++            LINE,
++            ("Text to Columns…", "dialog:textToColumns", ""),
++            ("Remove Duplicates…", "dialog:removeDuplicates", ""),
++            ("Data Validation…", "dialog:dataValidation", ""),
++            LINE,
++            ("Group", "data.group", ""),
++            ("Ungroup", "data.ungroup", ""),
++            ("Subtotal…", "dialog:subtotal", ""),
++            LINE,
++            ("Calculate Now", "formulas.calculateNow", "F9"),
++        ],
++    ),
++    (
++        "Tools",
++        &[
++            ("Spelling…", "dialog:spelling", "F7"),
++            ("Workbook Statistics", "dialog:statistics", ""),
++            ("Check Accessibility", "dialog:accessibility", ""),
++            LINE,
++            ("Protect Sheet…", "dialog:protectSheet", ""),
++            ("Protect Workbook", "review.protectWorkbook", ""),
++            LINE,
++            ("Goal Seek…", "dialog:goalSeek", ""),
++            ("Error Checking…", "dialog:errorChecking", ""),
++            ("Evaluate Formula…", "dialog:evaluateFormula", ""),
++            LINE,
++            ("Command Palette…", "dialog:commandSearch", ""),
++        ],
++    ),
++];
++
++/// Asks about each unsaved workbook in its window first.
++const QUIT: &str = "app.quit";
++
++fn entries() -> Vec<Entry> {
++    let line = |(label, id, key): &Line| if label.is_empty() { Entry::line() } else { Entry::item(*id, *label).key(*key) };
++    TREE.iter().map(|(title, lines)| Entry::menu(*title, lines.iter().map(line).collect())).collect()
++}
++
++pub(crate) struct Island {
++    chosen: Receiver<String>,
++}
++
++impl Island {
++    /// `None` on another desktop.
++    pub(crate) fn start(ctx: &egui::Context) -> Option<Island> {
++        let window = ctx.clone();
++        menus::inbox(&entries(), move || window.request_repaint()).map(|chosen| Island { chosen })
++    }
++
++    /// Runs what was chosen. Commands go to the active window; `viewport` is its egui viewport.
++    pub(crate) fn poll(&self, app: &mut SheetApp, ctx: &egui::Context, viewport: egui::ViewportId) {
++        for id in self.chosen.try_iter() {
++            if !in_text_box(app, ctx, viewport, &id) {
++                run(app, ctx, &id);
++            }
++        }
++    }
++}
++
++/// Copy, cut, paste, undo and redo belong to the text while a text box is written in, not to the cells behind it.
++fn in_text_box(app: &SheetApp, ctx: &egui::Context, viewport: egui::ViewportId, id: &str) -> bool {
++    if app.text_box_editor.is_none() {
++        return false;
++    }
++    match id {
++        "edit.copy" => ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::RequestCopy),
++        "edit.cut" => ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::RequestCut),
++        "edit.paste" => ctx.send_viewport_cmd_to(viewport, egui::ViewportCommand::RequestPaste),
++        "edit.undo" | "edit.redo" => ctx.input_mut_for(viewport, |input| {
++            input.events.push(egui::Event::Key {
++                key: egui::Key::Z,
++                physical_key: None,
++                pressed: true,
++                repeat: false,
++                modifiers: egui::Modifiers { command: true, ctrl: true, shift: id == "edit.redo", ..Default::default() },
++            });
++        }),
++        _ => return false,
++    }
++    true
++}
++
++fn run(app: &mut SheetApp, ctx: &egui::Context, id: &str) {
++    if let Some(rest) = id.strip_prefix("dialog:") {
++        let (name, choice) = rest.split_once(':').unwrap_or((rest, ""));
++        let (name, params): (&str, Value) = match (name, choice) {
++            ("saveCopy", format) => (name, json!({ "format": format })),
++            ("find", "replace") => (name, json!({ "replace": true })),
++            ("note", _) => ("comment", json!({ "threaded": false })),
++            ("comment", _) => (name, json!({ "threaded": true })),
++            ("backstage", page) => (name, json!({ "page": page })),
++            _ => (name, json!({})),
++        };
++        app.open_dialog(name, params);
++        return;
++    }
++    match id {
++        QUIT => app.request_quit(ctx),
++        "edit.copy" | "edit.cut" => app.copy_to_clipboard(ctx, id),
++        "edit.paste" => app.paste_from_clipboard(),
++        _ => app.run_or_alert(id, json!({})),
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn every_item_runs_something_the_app_knows() {
++        let mut app = SheetApp::new(gridcraft_engine::Session::new(), Default::default());
++        for (title, lines) in TREE {
++            for (label, id, _) in lines.iter().filter(|line| !line.0.is_empty() && line.1 != QUIT) {
++                if id.starts_with("dialog:") {
++                    run(&mut app, &egui::Context::default(), id);
++                    let opened = app.dialog.take().is_some() | app.backstage.take().is_some() | app.message.take().is_some();
++                    assert!(opened, "{title} › {label} opens nothing");
++                } else {
++                    assert!(gridcraft_engine::find_command(id).is_some() || app.run(id, json!({})).is_ok(), "{title} › {label}: no command {id}");
++                }
++            }
++        }
++    }
++}
+diff --git a/apps/gridcraft/src/main.rs b/apps/gridcraft/src/main.rs
+--- a/apps/gridcraft/src/main.rs
++++ b/apps/gridcraft/src/main.rs
+@@ -21,6 +21,8 @@ mod control_server;
+ mod graphics;
+ mod launch_profile;
+ mod logging;
++#[cfg(target_os = "linux")]
++mod island;
+ #[cfg(target_os = "macos")]
+ mod native_menu;
+ mod nightly_session;
+@@ -42,6 +44,8 @@ use serde_json::json;
+ struct App {
+     app: SheetApp,
+     windows: DocWindows,
++    #[cfg(target_os = "linux")]
++    island: Option<island::Island>,
+     #[cfg(target_os = "macos")]
+     menu: Option<native_menu::NativeMenu>,
+     #[cfg(target_os = "macos")]
+@@ -64,6 +68,10 @@ impl eframe::App for App {
+             }
+             apple_events::poll(&self.apple_events, &mut self.app, ctx);
+         }
++        #[cfg(target_os = "linux")]
++        if let Some(island) = &self.island {
++            island.poll(&mut self.app, ctx, self.windows.focused_viewport());
++        }
+         self.app.logic(ctx);
+         self.windows.logic(&mut self.app, ctx);
+         self.app.close_path(ctx);
+@@ -593,6 +601,8 @@ fn main() -> eframe::Result<()> {
+                 Ok(Box::new(App {
+                     app,
+                     windows,
++                    #[cfg(target_os = "linux")]
++                    island: island::Island::start(&cc.egui_ctx),
+                     #[cfg(target_os = "macos")]
+                     menu: None,
+                     #[cfg(target_os = "macos")]

@@ -182,7 +182,7 @@ Facts factsOf(const std::string& root) {
             continue;
         ++packages;
         if (std::regex_match(name, found, std::regex(R"((dynos-)?hyprland-(\d[\w.]*)-[\d.]+)")))
-            compositor = "Hyprland " + found[2].str();
+            compositor = "compositor " + found[2].str();
     }
     const size_t flats = inside(root + "/var/lib/flatpak/app").size();
     if (packages)
@@ -190,7 +190,7 @@ Facts factsOf(const std::string& root) {
     add("Shell", shell(root));
     const char* desktop = getenv("XDG_CURRENT_DESKTOP");
     if (!compositor.empty())
-        add("Desktop", "DynoShell", compositor);
+        add("Desktop", "Newton", compositor);
     else if (desktop)
         add("Desktop", desktop);
 

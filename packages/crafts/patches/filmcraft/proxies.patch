@@ -1,0 +1,101 @@
+Clips larger than full HD get proxies by themselves when they are imported, for the monitors only.
+
+diff --git a/crates/engine/src/autosave.rs b/crates/engine/src/autosave.rs
+--- a/crates/engine/src/autosave.rs
++++ b/crates/engine/src/autosave.rs
+@@ -282,7 +282,7 @@ impl Default for MediaPrefs {
+             write_clip_markers_to_xmp: false,
+             enable_xmp_linking: false,
+             include_captions_on_import: true,
+-            enable_proxies: false,
++            enable_proxies: craft_dynos::here(),
+             allow_duplicate_media: false,
+             create_folder_for_imported_projects: false,
+             auto_hide_dependent_clips: false,
+diff --git a/crates/engine/src/proxies.rs b/crates/engine/src/proxies.rs
+--- a/crates/engine/src/proxies.rs
++++ b/crates/engine/src/proxies.rs
+@@ -583,9 +583,59 @@ fn copy_for_ingest(s: &mut Session, item: ItemId, path: &str, dir: &Path) -> Res
+     Ok(out_s)
+ }
+ 
++/// The proxies dynOS makes of a clip with this many points a picture: none up to full HD, half the width and height up to 4K,
++/// a quarter above.
++fn light_preset(points: u64) -> Option<&'static str> {
++    match points {
++        0..=2_100_000 => None,
++        2_100_001..=9_500_000 => Some("prores_proxy_half"),
++        _ => Some("prores_proxy_quarter"),
++    }
++}
++
++/// dynOS makes proxies of large clips by itself, in the background and where the menu command puts them, so that they play
++/// smoothly. Only the monitors read them: an export always reads the originals.
++fn light_copies(s: &mut Session, items: &[ItemId]) -> Value {
++    /// What stays free on the disk.
++    const ROOM: u64 = 10 << 30;
++    let mut jobs = Vec::new();
++    let mut count = 0;
++    for name in ["prores_proxy_half", "prores_proxy_quarter"] {
++        let large: Vec<u64> = items
++            .iter()
++            .filter(|i| {
++                let Some((clip, path, _)) = media_path(&s.project, **i) else { return false };
++                let points = clip.info.video.as_ref().map_or(0, |v| v.width as u64 * v.height as u64);
++                let room = || Path::new(&path).parent().and_then(craft_dynos::free_space).is_some_and(|free| free > ROOM);
++                clip.proxy.is_none() && matches!(clip.info.kind, MediaKind::Movie) && light_preset(points) == Some(name) && room()
++            })
++            .map(|i| i.0)
++            .collect();
++        if large.is_empty() {
++            continue;
++        }
++        match create(s, &json!({"items": large, "preset": name})) {
++            Ok(job) => {
++                count += large.len();
++                jobs.push(job);
++            }
++            // A card that cannot be written, for example: the originals play.
++            Err(e) => log::info!("no proxies: {e}"),
++        }
++    }
++    if jobs.is_empty() {
++        return Value::Null;
++    }
++    s.toast(format!("Making light copies of {count} large clip{} for the monitors. Exports use the originals.", if count == 1 { "" } else { "s" }));
++    json!({"proxies": jobs})
++}
++
+ /// Ingest freshly imported items per the project's ingest settings.
+ pub fn ingest(s: &mut Session, items: &[ItemId]) -> Result<Value> {
+     let ing = s.project.settings.ingest.clone();
++    if !ing.enabled && craft_dynos::in_window() {
++        return Ok(light_copies(s, items));
++    }
+     if !ing.enabled || items.is_empty() {
+         return Ok(Value::Null);
+     }
+@@ -810,3 +860,23 @@ fn has_file_media(s: &Session) -> std::result::Result<(), String> {
+         Err("the project has no file-based media".into())
+     }
+ }
++
++#[cfg(test)]
++mod light_tests {
++    use super::*;
++
++    #[test]
++    fn only_clips_larger_than_full_hd_get_light_copies() {
++        for (w, h, name) in [
++            (1920, 1080, None),
++            (1080, 1920, None),
++            (2560, 1440, Some("prores_proxy_half")),
++            (3840, 2160, Some("prores_proxy_half")),
++            (4096, 2304, Some("prores_proxy_half")),
++            (7680, 4320, Some("prores_proxy_quarter")),
++        ] {
++            assert_eq!(light_preset(w * h), name, "{w}x{h}");
++            assert!(name.is_none_or(|id| preset(id).is_some_and(|p| p.proxy)));
++        }
++    }
++}

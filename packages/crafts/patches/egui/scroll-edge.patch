@@ -1,0 +1,236 @@
+The edge of a scrolling view as dynOS draws it: one formula for every list, page and panel.
+egui cannot blur what it has drawn, so the content only sinks into the background.
+
+diff --git a/crates/egui/src/containers/scroll_area.rs b/crates/egui/src/containers/scroll_area.rs
+--- a/crates/egui/src/containers/scroll_area.rs
++++ b/crates/egui/src/containers/scroll_area.rs
+@@ -5,7 +5,7 @@
+ use core::ops::{Add, AddAssign, BitOr, BitOrAssign};
+ 
+ use emath::GuiRounding as _;
+-use epaint::{Color32, Direction, Margin, Shape};
++use epaint::{Direction, Margin, Shape};
+ 
+ use crate::{
+     AsIdSalt, Context, CursorIcon, Id, IdSalt, MouseWheelSource, NumExt as _, Pos2, Rangef, Rect,
+@@ -1814,84 +1814,22 @@
+     }
+ }
+ 
+-/// Paint fade-out gradients at the top and/or bottom of a scroll area to
+-/// indicate that more content is available beyond the visible region.
++/// Lets the content sink into the background at every edge past which there is more ([`Shape::scroll_edge`]).
+ fn paint_fade_areas_impl(ui: &Ui, inner_rect: Rect, content_size: Vec2, offset: Vec2) {
+-    let crate::style::ScrollFadeStyle {
+-        strength,
+-        size: fade_size,
+-    } = ui.spacing().scroll.fade;
+-
+-    if strength <= 0.0 {
++    if ui.spacing().scroll.fade.strength <= 0.0 {
+         return;
+     }
+-
+-    let bg = ui.stack().bg_color();
+-
+-    let overflow = content_size - inner_rect.size();
+-
+-    let paint_rect = inner_rect.intersect(ui.min_rect());
+-
+-    // Top fade: animate opacity based on how far we've scrolled down.
+-    if 0.0 < offset.y {
+-        let t = (offset.y / fade_size).clamp(0.0, 1.0) * strength;
+-        let bg_faded = bg.gamma_multiply(t);
+-        let rect = Rect::from_min_max(
+-            paint_rect.left_top(),
+-            pos2(paint_rect.right(), paint_rect.top() + fade_size),
+-        );
+-        ui.painter().add(Shape::gradient_rect(
+-            rect,
+-            Direction::TopDown,
+-            [bg_faded, Color32::TRANSPARENT],
+-        ));
+-    }
+-
+-    // Bottom fade: animate opacity based on distance from the bottom.
+-    let distance_from_bottom = overflow.y - offset.y;
+-    if 0.0 < distance_from_bottom {
+-        let t = (distance_from_bottom / fade_size).clamp(0.0, 1.0) * strength;
+-        let bg_faded = bg.gamma_multiply(t);
+-        let rect = Rect::from_min_max(
+-            pos2(paint_rect.left(), paint_rect.bottom() - fade_size),
+-            paint_rect.right_bottom(),
+-        );
+-        ui.painter().add(Shape::gradient_rect(
+-            rect,
+-            Direction::BottomUp,
+-            [bg_faded, Color32::TRANSPARENT],
+-        ));
+-    }
+-
+-    // Left fade: animate opacity based on how far we've scrolled right.
+-    if 0.0 < offset.x {
+-        let t = (offset.x / fade_size).clamp(0.0, 1.0) * strength;
+-        let bg_faded = bg.gamma_multiply(t);
+-        let rect = Rect::from_min_max(
+-            paint_rect.left_top(),
+-            pos2(paint_rect.left() + fade_size, paint_rect.bottom()),
+-        );
+-        ui.painter().add(Shape::gradient_rect(
+-            rect,
+-            Direction::LeftToRight,
+-            [bg_faded, Color32::TRANSPARENT],
+-        ));
+-    }
+-
+-    // Right fade: animate opacity based on distance from the right edge.
+-    let distance_from_right = overflow.x - offset.x;
+-    if 0.0 < distance_from_right {
+-        let t = (distance_from_right / fade_size).clamp(0.0, 1.0) * strength;
+-        let bg_faded = bg.gamma_multiply(t);
+-        let rect = Rect::from_min_max(
+-            pos2(paint_rect.right() - fade_size, paint_rect.top()),
+-            paint_rect.right_bottom(),
+-        );
+-        ui.painter().add(Shape::gradient_rect(
+-            rect,
+-            Direction::RightToLeft,
+-            [bg_faded, Color32::TRANSPARENT],
+-        ));
++    let background = ui.stack().bg_color();
++    let past = content_size - inner_rect.size() - offset;
++    let view = inner_rect.intersect(ui.min_rect());
++    for (direction, hidden) in [
++        (Direction::TopDown, offset.y),
++        (Direction::BottomUp, past.y),
++        (Direction::LeftToRight, offset.x),
++        (Direction::RightToLeft, past.x),
++    ] {
++        ui.painter()
++            .add(Shape::scroll_edge(view, direction, hidden, background));
+     }
+ }
+ 
+diff --git a/crates/epaint/src/shapes/shape.rs b/crates/epaint/src/shapes/shape.rs
+--- a/crates/epaint/src/shapes/shape.rs
++++ b/crates/epaint/src/shapes/shape.rs
+@@ -351,6 +351,62 @@
+             ],
+             texture_id: Default::default(),
+         })
++    }
++
++    /// The edge of a view that scrolls, as dynOS draws it: over a strip of 36 points, or a sixth of a small view, the
++    /// content sinks into `background`. Of its light exp(-3.2 u²) is left, scaled to 4 % at the very edge, where `u` runs
++    /// from 0 at the inner end of the strip to 1 at the edge. `direction` goes from the edge into the view, and `hidden`
++    /// is how much of the content lies past the edge: the strip comes in over its own length.
++    pub fn scroll_edge(
++        view: Rect,
++        direction: Direction,
++        hidden: f32,
++        background: Color32,
++    ) -> Self {
++        const STEPS: u32 = 12;
++        let across = matches!(direction, Direction::LeftToRight | Direction::RightToLeft);
++        let extent = if across { view.width() } else { view.height() };
++        let length = (extent / 6.0).min(36.0);
++        if hidden.is_nan() || hidden <= 0.0 || length <= 0.0 {
++            return Self::Noop;
++        }
++        let shown = (hidden / length).min(1.0);
++        let floor = (-3.2_f32).exp();
++        let mut mesh = Mesh::default();
++        for step in 0..=STEPS {
++            let way = step as f32 / STEPS as f32;
++            let u = 1.0 - way;
++            let light = 0.04 + 0.96 * ((-3.2 * u * u).exp() - floor) / (1.0 - floor);
++            let color = background.gamma_multiply((1.0 - light) * shown);
++            let at = way * length;
++            let ends = match direction {
++                Direction::TopDown => [
++                    pos2(view.left(), view.top() + at),
++                    pos2(view.right(), view.top() + at),
++                ],
++                Direction::BottomUp => [
++                    pos2(view.left(), view.bottom() - at),
++                    pos2(view.right(), view.bottom() - at),
++                ],
++                Direction::LeftToRight => [
++                    pos2(view.left() + at, view.top()),
++                    pos2(view.left() + at, view.bottom()),
++                ],
++                Direction::RightToLeft => [
++                    pos2(view.right() - at, view.top()),
++                    pos2(view.right() - at, view.bottom()),
++                ],
++            };
++            let first = 2 * step;
++            for end in ends {
++                mesh.colored_vertex(end, color);
++            }
++            if step < STEPS {
++                mesh.add_triangle(first, first + 1, first + 2);
++                mesh.add_triangle(first + 2, first + 1, first + 3);
++            }
++        }
++        Self::from(mesh)
+     }
+ 
+     #[expect(clippy::needless_pass_by_value)]
+@@ -623,3 +679,56 @@
+         position_on_segment -= segment_length;
+     }
+ }
++
++#[cfg(test)]
++mod scroll_edge_tests {
++    use super::*;
++
++    fn strengths(view: Rect, direction: Direction, hidden: f32) -> Vec<(Pos2, u8)> {
++        match Shape::scroll_edge(view, direction, hidden, Color32::BLACK) {
++            Shape::Mesh(mesh) => mesh
++                .vertices
++                .iter()
++                .map(|vertex| (vertex.pos, vertex.color.a()))
++                .collect(),
++            _ => Vec::new(),
++        }
++    }
++
++    #[test]
++    fn the_strip_is_a_sixth_of_a_small_view_and_36_points_of_a_large_one() {
++        for (height, length) in [(60.0, 10.0), (216.0, 36.0), (900.0, 36.0)] {
++            let view = Rect::from_min_size(pos2(5.0, 7.0), Vec2::new(300.0, height));
++            let points = strengths(view, Direction::TopDown, 1000.0);
++            let deepest = points.iter().map(|(at, _)| at.y).fold(f32::MIN, f32::max);
++            assert!((deepest - view.top() - length).abs() < 1e-3, "{height}: {deepest}");
++        }
++    }
++
++    #[test]
++    fn it_is_dark_at_the_edge_clear_inside_and_falls_all_the_way() {
++        let view = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(300.0, 300.0));
++        for direction in [
++            Direction::TopDown,
++            Direction::BottomUp,
++            Direction::LeftToRight,
++            Direction::RightToLeft,
++        ] {
++            let points = strengths(view, direction, 1000.0);
++            let alphas: Vec<u8> = points.iter().step_by(2).map(|(_, a)| *a).collect();
++            assert_eq!(alphas.first().copied(), Some(245), "96 % of 255");
++            assert_eq!(alphas.last().copied(), Some(0));
++            assert!(alphas.windows(2).all(|pair| pair[0] >= pair[1]), "{alphas:?}");
++            assert!(points.iter().all(|(at, _)| view.contains(*at)), "{direction:?}");
++        }
++    }
++
++    #[test]
++    fn it_comes_in_with_what_is_hidden() {
++        let view = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(300.0, 300.0));
++        assert!(strengths(view, Direction::TopDown, 0.0).is_empty());
++        let edge = |hidden: f32| strengths(view, Direction::TopDown, hidden)[0].1;
++        assert!(edge(9.0) < edge(18.0) && edge(18.0) < edge(36.0));
++        assert_eq!(edge(36.0), edge(500.0));
++    }
++}

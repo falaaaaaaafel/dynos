@@ -25,6 +25,7 @@ ShellRoot {
     Compositor { id: wm }
     Settings { id: prefs }
     Apps { id: catalogue; compositor: wm; settings: prefs; badges: said.badges }
+    Sounds { id: sounds; settings: prefs }
     Badges { id: said; onUrgent: id => dock.view.jump(id) }
     AppMenus { id: handed; compositor: wm }
     Look { id: theme; dark: prefs.dark; accent: prefs.kept.accent; solid: prefs.kept.solid }
@@ -71,6 +72,7 @@ ShellRoot {
         settings: () => os.dynoshell("island", "settings"),
         update: () => os.dynoshell("island", "settingsPage", "updates"),
         airdrop: paths => airdrop.send(paths),
+        sound: name => sounds.play(name),
         forceQuit: () => questions.forceQuit(),
         logOut: () => questions.ask("log out"),
         dockHides: () => prefs.kept.dockHides = !prefs.kept.dockHides,
@@ -136,6 +138,7 @@ ShellRoot {
         function tab(way: int): void { switcher.step(way) }
         function choose(): void { switcher.choose() }
         function downloads(): void { dock.toggleStack() }
+        function sound(name: string): void { if (/^[a-z-]+$/.test(name)) sounds.play(name) }
         function state(): string { return JSON.stringify({ stack: dock.stack.showing, badges: said.badges, windows: wm.windows.length, minimized: wm.minimized, active: catalogue.active, dock: catalogue.dock.map(d => d.id), dark: theme.dark, desktop: wm.desktop ? wm.desktop.id : 0, open: sheets.owner || served.owner, overview: overview.showing, menus: served.menus.map(m => m.title), items: (sheets.open ? sheets : served).items.map(i => i.label || "-").slice(0, 40) }) }
     }
 }

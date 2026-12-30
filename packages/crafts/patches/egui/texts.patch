@@ -1,0 +1,33 @@
+For the tests: DYNOS_TEXTS=FILE lists every text the app lays out, so that they can tell what is on the screen.
+
+diff --git a/crates/epaint/src/text/galley_cache.rs b/crates/epaint/src/text/galley_cache.rs
+--- a/crates/epaint/src/text/galley_cache.rs
++++ b/crates/epaint/src/text/galley_cache.rs
+@@ -9,6 +9,19 @@ use crate::text::{
+     text_layout::{is_neutral, layout},
+ };
+ 
++/// With `DYNOS_TEXTS=FILE` in the environment, every text goes to that file when it is laid out for the first time, one to a
++/// line. The tests of dynOS read there what an app shows. Without it, nothing is written.
++fn note_text(text: &str) {
++    use std::{fs::File, io::Write as _, sync::LazyLock};
++    static FILE: LazyLock<Option<File>> = LazyLock::new(|| {
++        let path = std::env::var_os("DYNOS_TEXTS")?;
++        File::options().create(true).append(true).open(path).ok()
++    });
++    if let Some(mut file) = FILE.as_ref() {
++        file.write_all(format!("{}\n", text.replace('\n', "⏎")).as_bytes()).ok();
++    }
++}
++
+ /// A laid-out [`Galley`], and what we need to know to evict it.
+ struct CachedGalley {
+     /// When it was last used
+@@ -94,6 +107,7 @@ impl GalleyCache {
+                 galley
+             }
+             std::collections::hash_map::Entry::Vacant(entry) => {
++                note_text(&job.text);
+                 let job = Arc::new(job);
+                 if allow_split_paragraphs && should_cache_each_paragraph_individually(&job) {
+                     let (child_galleys, child_hashes) =

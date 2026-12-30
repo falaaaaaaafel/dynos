@@ -1,0 +1,25 @@
+Starts as a part of dynOS.
+
+diff --git a/apps/effectcraft/Cargo.toml b/apps/effectcraft/Cargo.toml
+--- a/apps/effectcraft/Cargo.toml
++++ b/apps/effectcraft/Cargo.toml
+@@ -10,6 +10,8 @@ default-run = "effectcraft"
+ workspace = true
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a754ce614e68eaa6f767c8ede383085666f89264" }
+ craft-nightly = { workspace = true }
+ effectcraft-engine = { workspace = true }
+ effectcraft-host = { workspace = true }
+diff --git a/apps/effectcraft/src/main.rs b/apps/effectcraft/src/main.rs
+--- a/apps/effectcraft/src/main.rs
++++ b/apps/effectcraft/src/main.rs
+@@ -379,6 +379,7 @@ fn start_helpers_if_opted_in(session: &mut effectcraft_engine::Session) {
+ /// Builds the session, loads settings, plugins, the requested project/media and the optional control server, then
+ /// reports startup failure through `startup_failed`. Returns the event loop's result.
+ fn main() -> eframe::Result {
++    craft_dynos::start();
+     // This program's own crash-reporter helper re-runs it with no profile tokens, so its mode is
+     // answered before the launch-profile bootstrap so it never initializes a Nightly profile root.
+     let raw: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();

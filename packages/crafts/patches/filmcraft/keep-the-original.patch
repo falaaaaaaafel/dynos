@@ -1,0 +1,113 @@
+The first save of a project from an older version always keeps the original: a backup of another project with the same name no longer counts as this one's, and a file that cannot be read stops the save (upstream issue 6899).
+
+diff --git a/crates/engine/src/commands.rs b/crates/engine/src/commands.rs
+--- a/crates/engine/src/commands.rs
++++ b/crates/engine/src/commands.rs
+@@ -5416,12 +5416,18 @@ fn write_project(s: &mut Session, path: &str, adopt: bool) -> Result<Value> {
+     let bytes = filmcraft_format::encode_with_view(&stored, Some(&view), false);
+     let mut backup = None;
+     if adopt && s.path.as_deref() == Some(path) && s.loaded_schema < filmcraft_format::SCHEMA_VERSION {
+-        let b = schema_backup_path(path, s.loaded_schema);
+-        if s.services.read_file(&b).is_err()
+-            && let Ok(old) = s.services.read_file_bounded(path, filmcraft_format::MAX_PROJECT_BYTES)
+-        {
+-            s.services.write_file(&b, &old).map_err(|e| EngineError::Other(format!("{b}: {e}")))?;
+-            backup = Some(b);
++        // The original is kept, or it is not replaced (upstream issue 6899).
++        match s.services.read_file_bounded(path, filmcraft_format::MAX_PROJECT_BYTES) {
++            Ok(old) => {
++                let (b, kept) = schema_backup_for(s, path, s.loaded_schema, &old)?;
++                if !kept {
++                    s.services.write_file(&b, &old).map_err(|e| EngineError::Other(format!("{b}: {e}")))?;
++                }
++                backup = Some(b);
++            }
++            // It was moved or deleted meanwhile: nothing is lost.
++            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
++            Err(e) => return Err(EngineError::Other(format!("{path}: {e}. The project is not saved, because the older version could not be kept as a backup"))),
+         }
+     }
+     s.services.write_file(path, &bytes).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
+@@ -5435,6 +5441,22 @@ fn write_project(s: &mut Session, path: &str, adopt: bool) -> Result<Value> {
+     Ok(json!({"path": path, "bytes": bytes.len(), "ms": t0.elapsed().as_secs_f64() * 1000.0, "backup": backup}))
+ }
+ 
++/// The file that keeps the original, and whether it holds these bytes already. A backup of another project with the same name
++/// stays as it is: this one gets a number.
++fn schema_backup_for(s: &Session, path: &str, schema: u32, old: &[u8]) -> Result<(String, bool)> {
++    let first = schema_backup_path(path, schema);
++    let stem = first.strip_suffix(".fcproj").unwrap_or(&first);
++    for n in 1..100 {
++        let name = if n == 1 { first.clone() } else { format!("{stem} {n}.fcproj") };
++        match s.services.read_file(&name) {
++            Ok(there) if there == old => return Ok((name, true)),
++            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((name, false)),
++            _ => {}
++        }
++    }
++    Err(EngineError::Other(format!("{first}: no free name for the backup of the older version. The project is not saved")))
++}
++
+ fn schema_backup_path(path: &str, schema: u32) -> String {
+     let stem = path.strip_suffix(".fcproj").unwrap_or(path);
+     format!("{stem} (schema v{schema} backup).fcproj")
+diff --git a/crates/engine/src/file_tests.rs b/crates/engine/src/file_tests.rs
+--- a/crates/engine/src/file_tests.rs
++++ b/crates/engine/src/file_tests.rs
+@@ -76,6 +76,56 @@ fn legacy_project_opens_and_first_save_keeps_a_backup() {
+     let _ = std::fs::remove_dir_all(&d);
+ }
+ 
++/// Upstream issue 6899: a backup of another project with the same name was taken for this one's, and the original was lost.
++#[test]
++fn the_backup_of_another_project_does_not_stand_in_for_this_one() {
++    let d = temp_dir("legacy-two");
++    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../format/tests/fixtures/v1-edit.fcproj");
++    let (path, other) = (d.join("old.fcproj"), d.join("old (schema v1 backup).fcproj"));
++    std::fs::copy(&fixture, &path).unwrap();
++    std::fs::write(&other, b"another project").unwrap();
++    let mut s = Session::default();
++    s.execute("file.open", json!({"path": path.to_string_lossy()})).unwrap();
++    let r = s.execute("file.save", json!({})).unwrap();
++    let backup = r["backup"].as_str().unwrap();
++    assert!(backup.ends_with("old (schema v1 backup) 2.fcproj"), "{backup}");
++    assert_eq!(std::fs::read(backup).unwrap(), std::fs::read(&fixture).unwrap());
++    assert_eq!(std::fs::read(&other).unwrap(), b"another project");
++    let _ = std::fs::remove_dir_all(&d);
++}
++
++/// Upstream issue 6899: an original that could not be read any more was replaced without a backup.
++#[test]
++fn an_original_that_cannot_be_kept_is_not_replaced() {
++    use std::sync::atomic::{AtomicBool, Ordering};
++    const PATH: &str = "/virtual/old.fcproj";
++    #[derive(Default)]
++    struct Locked {
++        locked: AtomicBool,
++        written: std::sync::Mutex<Vec<String>>,
++    }
++    impl Services for Locked {
++        fn read_file(&self, path: &str) -> std::io::Result<Vec<u8>> {
++            match (path == PATH, self.locked.load(Ordering::Relaxed)) {
++                (false, _) => Err(std::io::ErrorKind::NotFound.into()),
++                (true, true) => Err(std::io::ErrorKind::PermissionDenied.into()),
++                (true, false) => std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../format/tests/fixtures/v1-edit.fcproj")),
++            }
++        }
++        fn write_file(&self, path: &str, _: &[u8]) -> std::io::Result<()> {
++            self.written.lock().unwrap().push(path.into());
++            Ok(())
++        }
++    }
++    let files = std::sync::Arc::new(Locked::default());
++    let mut s = Session::new(files.clone());
++    s.execute("file.open", json!({"path": PATH})).unwrap();
++    files.locked.store(true, Ordering::Relaxed);
++    let e = s.execute("file.save", json!({})).unwrap_err().to_string();
++    assert!(e.contains("not saved"), "{e}");
++    assert!(!files.written.lock().unwrap().iter().any(|path| path == PATH));
++}
++
+ #[test]
+ fn project_is_named_after_its_file() {
+     let d = temp_dir("name");

@@ -32,6 +32,7 @@ class Desk : public QObject {
     Menus*              menus() const { return m_menus; }
     // On the icon in the Dock: how far something is (0..1, below 0: nothing), and how many things wait.
     Q_INVOKABLE void    tell(double fraction, int count = 0);
+    Q_INVOKABLE void    sound(const QString& name);            // complete, dialog-error, trash-empty: if sounds are wanted at all
     Q_INVOKABLE QVariant remembered(const QString& name, const QVariant& otherwise = {}) const; // settings of this app
     Q_INVOKABLE void    remember(const QString& name, const QVariant& value);
 

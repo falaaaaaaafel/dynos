@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Theorem
+GenericName=Documents
+Comment=Write letters, reports and books
+Exec=wordcraft %F
+TryExec=wordcraft
+Icon=org.dynos-crafts.Theorem
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.dynos-crafts.Theorem
+Categories=Office;WordProcessor;
+Keywords=document;text;letter;report;docx;odt;rtf;writer;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.ms-word.document.macroEnabled.12;application/vnd.openxmlformats-officedocument.wordprocessingml.template;application/vnd.ms-word.template.macroEnabled.12;application/msword;application/msword-template;application/vnd.oasis.opendocument.text;application/vnd.oasis.opendocument.text-template;application/rtf;text/rtf;

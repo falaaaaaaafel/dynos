@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Momentum
+GenericName=Video Editor
+Comment=Cut film, mix sound and grade colour
+Exec=filmcraft %F
+TryExec=filmcraft
+Icon=org.dynos-crafts.Momentum
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.dynos-crafts.Momentum
+Categories=AudioVideo;Video;AudioVideoEditing;
+Keywords=video;film;movie;cut;timeline;colour;sound;
+MimeType=application/x-filmcraft;video/mp4;video/x-m4v;video/quicktime;video/x-matroska;video/webm;video/vnd.avi;video/x-msvideo;application/mxf;video/mp2t;video/mpeg;video/3gpp;

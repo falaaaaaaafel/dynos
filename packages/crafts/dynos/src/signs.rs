@@ -1,0 +1,164 @@
+//! The signs of the keys. dynOS shows Command where other systems name another key: its keyboard map turns Command into the
+//! key these apps listen to, so only the text differs.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static ON: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn turn_on() {
+    ON.store(true, Ordering::Relaxed);
+}
+
+/// Whether the app shows the signs of dynOS.
+pub fn on() -> bool {
+    ON.load(Ordering::Relaxed)
+}
+
+/// `text` with every shortcut it is made of in signs (`Ctrl+Shift+S` becomes `⇧⌘S`), or as it is while [`on`] is false.
+/// For the apps that write shortcuts themselves. Text that is not a shortcut stays as it is.
+pub fn shown(text: &str) -> String {
+    if on() { signs(text) } else { text.to_owned() }
+}
+
+/// The sign of one key on its own, or a shortcut in signs: `Alt` is `⌥` here, where [`shown`] leaves the word to the text
+/// around it.
+pub fn key(text: &str) -> String {
+    match text {
+        text if !on() => text.to_owned(),
+        "Alt" | "Option" => prefix(false, true, false, false),
+        "Shift" => prefix(false, false, true, false),
+        "Enter" | "Return" | "Delete" | "Backspace" | "Escape" | "Tab" => key_sign(text).to_owned(),
+        text => signs(text),
+    }
+}
+
+/// Two presses after each other are written with a space, choices with a comma or a slash.
+fn signs(text: &str) -> String {
+    for between in [", ", " / ", " or "] {
+        if let Some((first, rest)) = text.split_once(between) {
+            return format!("{}{between}{}", signs(first), signs(rest));
+        }
+    }
+    let mut out = String::new();
+    for (at, word) in text.split(' ').enumerate() {
+        if at > 0 {
+            out.push(' ');
+        }
+        out.push_str(&chord(word).unwrap_or_else(|| word.to_owned()));
+    }
+    out
+}
+
+/// One chord such as `Ctrl+Alt+Shift+=`; `None` when it does not start with a modifier.
+fn chord(text: &str) -> Option<String> {
+    let (mut control, mut option, mut shift, mut command) = (false, false, false, false);
+    let mut rest = text;
+    while let Some((name, after)) = rest.split_once('+') {
+        match name {
+            "Ctrl" | "Control" | "Cmd" | "Command" | "Primary" => command = true,
+            "Super" | "Meta" | "Win" => control = true,
+            "Alt" | "Option" => option = true,
+            "Shift" => shift = true,
+            _ => break,
+        }
+        rest = after;
+    }
+    // `Ctrl` alone, as in "hold Ctrl", is a key too.
+    let key = match rest {
+        "Ctrl" | "Cmd" => return Some(prefix(control, option, shift, true)),
+        "Alt" if rest.len() < text.len() => return Some(prefix(control, true, shift, command)),
+        "Shift" if rest.len() < text.len() => return Some(prefix(control, option, true, command)),
+        key => key,
+    };
+    let modified = control || option || shift || command;
+    modified.then(|| prefix(control, option, shift, command) + key_sign(key))
+}
+
+/// The modifiers in the order of the Mac.
+pub fn prefix(control: bool, option: bool, shift: bool, command: bool) -> String {
+    [(control, "⌃"), (option, "⌥"), (shift, "⇧"), (command, "⌘")].iter().filter(|(on, _)| *on).map(|(_, sign)| *sign).collect()
+}
+
+/// The sign of a key by the name people read.
+fn key_sign(name: &str) -> &str {
+    match name {
+        "Enter" | "Return" => "↩",
+        "Backspace" => "⌫",
+        "Delete" | "Del" => "⌦",
+        "Escape" | "Esc" => "⎋",
+        "Tab" => "⇥",
+        "Up" => "↑",
+        "Down" => "↓",
+        "Left" => "←",
+        "Right" => "→",
+        other => other,
+    }
+}
+
+/// The sign of a key by its W3C code (`KeyS`, `Digit1`, `BracketLeft`).
+pub fn code_sign(code: &str) -> &str {
+    if let Some(letter) = code.strip_prefix("Key").or_else(|| code.strip_prefix("Digit")) {
+        return letter;
+    }
+    match code {
+        "Minus" => "-",
+        "Equal" => "=",
+        "BracketLeft" => "[",
+        "BracketRight" => "]",
+        "Backslash" => "\\",
+        "Semicolon" => ";",
+        "Quote" => "'",
+        "Backquote" => "`",
+        "Comma" => ",",
+        "Period" => ".",
+        "Slash" => "/",
+        "PageUp" => "⇞",
+        "PageDown" => "⇟",
+        "Home" => "↖",
+        "End" => "↘",
+        other => key_sign(other.strip_prefix("Arrow").unwrap_or(other)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortcuts_become_signs() {
+        for (text, sign) in [
+            ("Ctrl+S", "⌘S"),
+            ("Ctrl+Shift+S", "⇧⌘S"),
+            ("Shift+Ctrl+Alt+Delete", "⌥⇧⌘⌦"),
+            ("Ctrl++", "⌘+"),
+            ("Ctrl+Enter", "⌘↩"),
+            ("Alt+F4", "⌥F4"),
+            ("Ctrl+K Ctrl+S", "⌘K ⌘S"),
+            ("Ctrl+Y, F4", "⌘Y, F4"),
+            ("Ctrl+Z / Ctrl+Y", "⌘Z / ⌘Y"),
+            ("hold Ctrl", "hold ⌘"),
+            ("Ctrl+Alt", "⌥⌘"),
+        ] {
+            assert_eq!(signs(text), sign, "{text}");
+        }
+    }
+
+    #[test]
+    fn other_text_stays() {
+        for text in ["", "F5", "A+B", "Shift", "Alternative", "C++", "1 + 2", "Enter"] {
+            assert_eq!(signs(text), text);
+        }
+    }
+
+    #[test]
+    fn codes_become_signs() {
+        for (code, sign) in [("KeyS", "S"), ("Digit1", "1"), ("BracketLeft", "["), ("ArrowLeft", "←"), ("F5", "F5"), ("Enter", "↩"), ("Comma", ",")] {
+            assert_eq!(code_sign(code), sign);
+        }
+    }
+
+    #[test]
+    fn nothing_changes_before_the_app_starts() {
+        assert_eq!(shown("Ctrl+S"), "Ctrl+S");
+    }
+}

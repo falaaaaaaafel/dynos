@@ -1,0 +1,193 @@
+The colours of dynOS, with the accent of its settings unless a highlight colour was chosen. Meters, waveforms and the render bar keep theirs.
+
+diff --git a/crates/ui-egui/Cargo.toml b/crates/ui-egui/Cargo.toml
+--- a/crates/ui-egui/Cargo.toml
++++ b/crates/ui-egui/Cargo.toml
+@@ -10,6 +10,8 @@ rust-version.workspace = true
+ workspace = true
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a4db799563c9ccd7217e1731ec34c58f6ba57248" }
+ craft-ui = { workspace = true }
+ craft-behavior = { workspace = true }
+ craft-host = { workspace = true }
+diff --git a/crates/ui-egui/src/app/prefs.rs b/crates/ui-egui/src/app/prefs.rs
+--- a/crates/ui-egui/src/app/prefs.rs
++++ b/crates/ui-egui/src/app/prefs.rs
+@@ -4,7 +4,7 @@ impl FilmcraftApp {
+     /// Show theme `k` with the Settings ▸ Appearance highlight colour and contrast.
+     pub fn set_theme(&mut self, ctx: &egui::Context, k: ThemeKind) {
+         let a = &self.session.prefs.appearance;
+-        let highlight = filmcraft_engine::settings::parse_hex(&a.highlight_color);
++        let highlight = crate::dynos::highlight(filmcraft_engine::settings::parse_hex(&a.highlight_color));
+         self.tokens = Tokens::for_kind(k).with_appearance(highlight, a.accessible_contrast);
+         theme::apply_visuals(ctx, &self.tokens);
+         self.apply_tooltips(ctx);
+diff --git a/crates/ui-egui/src/dynos.rs b/crates/ui-egui/src/dynos.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/ui-egui/src/dynos.rs
+@@ -0,0 +1,115 @@
++//! The colours of dynOS over FilmCraft's own. Pictures, waveforms, meters and the marks of the render bar keep their
++//! colours: they mean something.
++
++use craft_dynos::look::Rgb;
++use craft_dynos::palette::{Palette, mix, palette};
++use egui::Color32;
++
++use crate::theme::{ThemeKind, Tokens};
++
++/// `own` in the look of the desktop.
++pub(crate) fn theme(own: Tokens) -> Tokens {
++    over(own, &palette(own.kind != ThemeKind::Light))
++}
++
++/// The highlight the settings ask for, unless it is the one FilmCraft comes with: then the accent of the desktop stays.
++pub(crate) fn highlight(chosen: Option<[u8; 3]>) -> Option<[u8; 3]> {
++    let default = filmcraft_engine::settings::parse_hex(filmcraft_engine::settings::DEFAULT_HIGHLIGHT);
++    chosen.filter(|_| !craft_dynos::here() || chosen != default)
++}
++
++fn over(own: Tokens, look: &Palette) -> Tokens {
++    let solid = |c: Rgb| Color32::from_rgb(c.0, c.1, c.2);
++    Tokens {
++        app_bg: solid(look.canvas),
++        header_bg: solid(look.side),
++        panel_bg: solid(look.side),
++        tab_bg: solid(look.side),
++        tab_text: solid(look.quiet),
++        tab_text_active: solid(look.ink),
++        focus: solid(look.mark),
++        accent: solid(look.mark),
++        accent_hover: solid(look.accent_hover),
++        text: solid(look.ink),
++        text_dim: solid(look.quiet),
++        text_faint: solid(look.off),
++        icon: solid(look.quiet),
++        icon_active: solid(look.ink),
++        hover: solid(look.hover),
++        pressed: solid(look.pressed),
++        field_bg: solid(look.paper),
++        field_border: solid(look.edge),
++        separator: solid(look.line),
++        row_alt: solid(look.desk),
++        row_selected: solid(look.accent_soft),
++        hot_text: solid(look.accent_ink),
++        pill_active_bg: solid(look.selected),
++        clip_bar_bg: solid(look.accent_soft),
++        control_surface: solid(look.control),
++        control_border: solid(look.edge),
++        control_handle_bg: solid(look.control),
++        control_handle: solid(look.ink),
++        control_handle_dim: solid(look.quiet),
++        plot_bg: solid(look.paper),
++        plot_grid: solid(look.line),
++        plot_axis: solid(look.edge),
++        plot_handle: solid(look.ink),
++        plot_handle_dim: solid(look.quiet),
++        keyframe_plot_bg: solid(look.paper),
++        keyframe_plot_grid: solid(look.line),
++        keyframe_plot_axis: solid(look.edge),
++        keyframe_handle: solid(look.ink),
++        button_hover: solid(look.hover),
++        button_border: solid(look.edge),
++        scroll_thumb: solid(look.edge),
++        scroll_thumb_hover: solid(look.off),
++        vertical_scroll_thumb: solid(look.edge),
++        disabled_clip_bg: solid(look.pressed),
++        tl_bg: solid(look.paper),
++        tl_track_bg: solid(look.paper),
++        tl_track_bg_alt: solid(look.desk),
++        tl_header_bg: solid(look.side),
++        tl_ruler_bg: solid(look.side),
++        tl_ruler_tick: solid(look.edge),
++        tl_ruler_text: solid(look.quiet),
++        playhead: solid(look.mark),
++        track_target: solid(look.mark),
++        in_out_shade: solid(mix(look.paper, look.ink, 0.14)),
++        clip_selected_border: solid(look.ink),
++        monitor_bg: solid(look.side),
++        timecode: solid(look.accent_ink),
++        radius_sm: 6.0,
++        ..own
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use craft_dynos::palette::{contrast, with_accent};
++
++    #[test]
++    fn text_and_marks_stand_out_with_every_accent() {
++        let part = |c: Color32| Rgb(c.r(), c.g(), c.b());
++        for name in ["#0a84ff", "#30b0c7", "#34c759", "#ffcc00", "#ff9500", "#ff3b30", "#ff2d55", "#af52de", "#8e8e93"] {
++            let accent = Rgb::parse(name).unwrap();
++            for kind in [ThemeKind::Dark, ThemeKind::Medium, ThemeKind::Light] {
++                let t = over(Tokens::own(kind), &with_accent(kind != ThemeKind::Light, accent));
++                for (what, ink, ground, least) in [
++                    ("text on a panel", t.text, t.panel_bg, 4.5),
++                    ("quiet text on a panel", t.text_dim, t.panel_bg, 4.5),
++                    ("text in a field", t.text, t.field_bg, 4.5),
++                    ("text on a chosen row", t.text, t.row_selected, 4.5),
++                    ("a value to drag", t.hot_text, t.panel_bg, 4.5),
++                    ("the timecode", t.timecode, t.panel_bg, 4.5),
++                    ("the ruler's numbers", t.tl_ruler_text, t.tl_ruler_bg, 4.5),
++                    ("the playhead over the tracks", t.playhead, t.tl_bg, 3.0),
++                    ("the outline of a chosen clip", t.clip_selected_border, t.tl_bg, 3.0),
++                ] {
++                    let found = contrast(part(ink), part(ground));
++                    assert!(found >= least, "{name}, {kind:?}: {what} is {found:.2}");
++                }
++            }
++        }
++    }
++}
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -76,6 +76,7 @@ pub mod scrub;
+ mod shuttle;
+ pub mod source_playback;
+ pub mod state;
++mod dynos;
+ pub mod theme;
+ mod theme_favorites;
+ pub mod updates_ui;
+diff --git a/crates/ui-egui/src/panels/settings.rs b/crates/ui-egui/src/panels/settings.rs
+--- a/crates/ui-egui/src/panels/settings.rs
++++ b/crates/ui-egui/src/panels/settings.rs
+@@ -245,7 +245,7 @@ fn theme_card(app: &mut FilmcraftApp, ui: &mut Ui, d: &mut SettingsDraft, key: &
+     let t = app.tokens;
+     let current = choice_text(get(&d.values, key));
+     let shown = opts.iter().find(|(v, _)| *v == current).or(opts.first()).map_or("darkest", |(v, _)| v);
+-    let highlight = settings::parse_hex(&choice_text(get(&d.values, "appearance.highlightColor")));
++    let highlight = crate::dynos::highlight(settings::parse_hex(&choice_text(get(&d.values, "appearance.highlightColor"))));
+     let contrast = get(&d.values, "appearance.accessibleContrast").as_bool().unwrap_or(false);
+     let look = Tokens::for_kind(crate::theme::ThemeKind::from_pref(shown)).with_appearance(highlight, contrast);
+     let r = Frame::new()
+diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
+--- a/crates/ui-egui/src/theme.rs
++++ b/crates/ui-egui/src/theme.rs
+@@ -151,6 +151,11 @@ pub struct Tokens {
+ 
+ impl Tokens {
+     pub fn for_kind(kind: ThemeKind) -> Self {
++        let own = Self::own(kind);
++        if craft_dynos::here() { crate::dynos::theme(own) } else { own }
++    }
++
++    pub(crate) fn own(kind: ThemeKind) -> Self {
+         // Measured from Premiere 26 "Darkest" (plan/premiere/02-ui-ux.md §1).
+         let dark = Tokens {
+             kind,
+@@ -403,7 +408,7 @@ pub fn menu_style(s: &mut egui::Style) {
+     s.text_styles.insert(TextStyle::Button, FontId::new(MENU_TEXT_SIZE, FontFamily::Proportional));
+     s.text_styles.insert(TextStyle::Body, FontId::new(MENU_TEXT_SIZE, FontFamily::Proportional));
+     s.spacing.item_spacing.y = 0.0;
+-    if s.visuals.dark_mode {
++    if s.visuals.dark_mode && !craft_dynos::here() {
+         s.visuals.override_text_color = Some(MENU_TEXT);
+     }
+ }

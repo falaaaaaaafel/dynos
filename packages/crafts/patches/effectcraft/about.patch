@@ -1,0 +1,60 @@
+About says which project the app is based on. The buttons for the project's Discord and the update question are gone from the window; the links stay in About.
+
+diff --git a/crates/ui-egui/src/header.rs b/crates/ui-egui/src/header.rs
+--- a/crates/ui-egui/src/header.rs
++++ b/crates/ui-egui/src/header.rs
+@@ -321,6 +321,15 @@ fn snapping_toggle(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painte
+ /// buttons continue to the right in the same scrollable row.
+ fn right_side(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painter, right: f32, left: f32, cy: f32) -> f32 {
+     let t = app.tokens;
++    if craft_dynos::here() {
++        let rx = appearance_button(app, ui, right, cy) - 10.0;
++        p.line_segment([pos2(rx, cy - 10.0), pos2(rx, cy + 10.0)], Stroke::new(1.0, t.separator));
++        let rx = workspace_menu(app, ui, p, rx - 10.0, cy);
++        if rx > left {
++            workspace_tabs(app, ui, p, rx, left, cy);
++        }
++        return right;
++    }
+     let label = p.layout_no_wrap(tr("Discord").to_string(), Tokens::semibold(12.0), Color32::WHITE);
+     let pill_width = 42.0 + label.size().x;
+     // GitHub, website, appearance, separator and workspace menu.
+diff --git a/crates/ui-egui/src/panels/dialogs.rs b/crates/ui-egui/src/panels/dialogs.rs
+--- a/crates/ui-egui/src/panels/dialogs.rs
++++ b/crates/ui-egui/src/panels/dialogs.rs
+@@ -489,10 +489,11 @@ fn about(app: &mut EffectcraftApp, ctx: &egui::Context, t: &Tokens) {
+ fn about_main(app: &mut EffectcraftApp, ui: &mut egui::Ui, t: &Tokens, cmd: &mut Option<&'static str>) {
+     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 96.0), Sense::hover());
+     let p = ui.painter();
+-    p.rect_filled(r, 10.0, Color32::from_rgb(0x1b, 0x22, 0x3c));
++    let (ground, title) = if craft_dynos::here() { (t.field_bg, t.text) } else { (Color32::from_rgb(0x1b, 0x22, 0x3c), Color32::WHITE) };
++    p.rect_filled(r, 10.0, ground);
+     crate::header::paint_logo(p, Rect::from_min_size(r.min + vec2(18.0, 20.0), vec2(56.0, 56.0)));
+     let channel = crate::channel::identity();
+-    p.text(r.min + vec2(90.0, 34.0), Align2::LEFT_CENTER, crate::channel::name_for(channel), Tokens::semibold(24.0), Color32::WHITE);
++    p.text(r.min + vec2(90.0, 34.0), Align2::LEFT_CENTER, crate::channel::name_for(channel), Tokens::semibold(24.0), title);
+     // A Nightly build reports its prepared feed version and channel; stable keeps its Cargo version.
+     let version = match crate::channel::channel_label() {
+         Some(label) => format!("Version {} ({label})  •  Motion graphics & VFX in pure Rust", crate::channel::version()),
+@@ -503,6 +504,11 @@ fn about_main(app: &mut EffectcraftApp, ui: &mut egui::Ui, t: &Tokens, cmd: &mut
+         p.text(r.min + vec2(90.0, 80.0), Align2::LEFT_CENTER, line, Tokens::ui(11.0), t.text_faint);
+     }
+     ui.add_space(12.0);
++    if craft_dynos::here() {
++        // The version is in the picture above.
++        ui.label(craft_dynos::about("").trim_start());
++        ui.add_space(6.0);
++    }
+     ui.label(tr("A clean-room, open-source compositor for motion graphics and visual effects: native on macOS, Windows and Linux, and in the browser. Part of the ArtCraft family of creative apps."));
+     ui.add_space(14.0);
+     let links: [(Icon, &str, &str, &'static str); 4] = [
+@@ -512,6 +518,9 @@ fn about_main(app: &mut EffectcraftApp, ui: &mut egui::Ui, t: &Tokens, cmd: &mut
+         (Icon::Code, "Source code on GitHub", effectcraft_engine::links::GITHUB, "help.github"),
+     ];
+     for (icon, label, url, c) in links {
++        if craft_dynos::here() && c == "help.discord" {
++            continue;
++        }
+         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
+         let p = ui.painter();
+         let discord = c == "help.discord";

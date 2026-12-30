@@ -1,0 +1,52 @@
+Shortcuts in the signs of dynOS: Command is shown, whatever key the app listens to.
+
+diff --git a/crates/keymap/Cargo.toml b/crates/keymap/Cargo.toml
+--- a/crates/keymap/Cargo.toml
++++ b/crates/keymap/Cargo.toml
+@@ -12,6 +12,7 @@ description = "Keyboard bindings for the Craft suite: chords, keymaps, conflicts
+ workspace = true
+ 
+ [dependencies]
++craft-dynos = { path = "../dynos" }
+ serde = { version = "1", features = ["derive"] }
+ serde_json = "1"
+ # The `.kys` reader.
+diff --git a/crates/keymap/src/chord.rs b/crates/keymap/src/chord.rs
+--- a/crates/keymap/src/chord.rs
++++ b/crates/keymap/src/chord.rs
+@@ -420,7 +420,7 @@ impl Mods {
+     /// The modifiers' text before a key: `⌃⌥⇧⌘` on macOS, `Ctrl+Alt+Shift+` elsewhere.
+     pub(crate) fn prefix(self, platform: Platform) -> String {
+         let parts = self.parts(platform);
+-        if platform.is_mac() { parts.concat() } else { parts.iter().map(|name| format!("{name}+")).collect() }
++        if platform.is_mac() || craft_dynos::signs::on() { parts.concat() } else { parts.iter().map(|name| format!("{name}+")).collect() }
+     }
+ 
+     /// The held modifiers one by one, in the platform's order: `⌃ ⌥ ⇧ ⌘` on macOS, `Ctrl Alt Shift` elsewhere.
+@@ -428,6 +428,8 @@ impl Mods {
+         let m = self.effective(platform);
+         let table: [(bool, &'static str); 4] = if platform.is_mac() {
+             [(m.ctrl, "⌃"), (m.alt, "⌥"), (m.shift, "⇧"), (m.cmd, "⌘")]
++        } else if craft_dynos::signs::on() {
++            [(m.alt, "⌥"), (m.shift, "⇧"), (m.cmd, "⌘"), (false, "")]
+         } else {
+             [(m.cmd, "Ctrl"), (m.alt, "Alt"), (m.shift, "Shift"), (false, "")]
+         };
+@@ -440,6 +442,8 @@ impl Mods {
+         let m = self.effective(platform);
+         let table: [(bool, &'static str); 4] = if platform.is_mac() {
+             [(m.ctrl, "Ctrl"), (m.alt, "Option"), (m.shift, "Shift"), (m.cmd, "Cmd")]
++        } else if craft_dynos::signs::on() {
++            [(m.alt, "Option"), (m.shift, "Shift"), (m.cmd, "Command"), (false, "")]
+         } else {
+             [(m.cmd, "Ctrl"), (m.alt, "Alt"), (m.shift, "Shift"), (false, "")]
+         };
+@@ -655,7 +659,7 @@ impl Chord {
+     fn key_text(&self, platform: Platform, key_text: Option<&str>, glyph: ReturnGlyph) -> String {
+         match key_text {
+             Some(text) => text.to_owned(),
+-            None if platform.is_mac() => self.key.mac_symbol(glyph).to_owned(),
++            None if platform.is_mac() || craft_dynos::signs::on() => self.key.mac_symbol(glyph).to_owned(),
+             None => self.key.text_name().to_owned(),
+         }
+     }

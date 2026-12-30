@@ -1,0 +1,59 @@
+About says which project the app is based on. The buttons for the project's Discord and the update question are gone from the window; the links stay in About.
+
+diff --git a/crates/ui-egui/src/credits.rs b/crates/ui-egui/src/credits.rs
+--- a/crates/ui-egui/src/credits.rs
++++ b/crates/ui-egui/src/credits.rs
+@@ -112,7 +112,7 @@ fn about_info_for(identity: crate::os_window::LaunchIdentity, commit: Option<&st
+             ])
+             .built_with("MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors.".to_string());
+     }
+-    AboutInfo::new(name, blurb, version)
++    AboutInfo::new(name, blurb, craft_dynos::about(version))
+         .links([
+             AboutLink::new(tl!("getartcraft.com/apps/wordcraft").to_string(), "https://getartcraft.com/apps/wordcraft"),
+             AboutLink::new(tl!("Join us on Discord: discord.gg/artcraft").to_string(), "https://discord.gg/artcraft"),
+diff --git a/crates/ui-egui/src/prefs.rs b/crates/ui-egui/src/prefs.rs
+--- a/crates/ui-egui/src/prefs.rs
++++ b/crates/ui-egui/src/prefs.rs
+@@ -225,7 +225,7 @@ impl Default for Prefs {
+             pane_places: Default::default(),
+             pane_order: Vec::new(),
+             nav_collapsed: Default::default(),
+-            show_discord: true,
++            show_discord: !craft_dynos::here(),
+             author: None,
+             language: i18n::AUTO.into(),
+             editing: wordcraft_engine::Prefs::default(),
+diff --git a/crates/ui-egui/src/ribbon/review.rs b/crates/ui-egui/src/ribbon/review.rs
+--- a/crates/ui-egui/src/ribbon/review.rs
++++ b/crates/ui-egui/src/ribbon/review.rs
+@@ -234,16 +234,19 @@ pub(super) fn help(row: &mut RibbonRow<'_>, _app: &mut WordApp) {
+             .icon(crate::icons::spec("help"))
+             .arrangement(Arrangement::Stacked)
+             .show(ui);
+-        Button::command(CommandRef::new("ui.checkForUpdates"))
+-            .label(tl!("Check for\nUpdates…").to_string())
+-            .icon(IconId::new("update"))
+-            .arrangement(Arrangement::Stacked)
+-            .show(ui);
+-        Button::command(CommandRef::new("ui.discord"))
+-            .label(tl!("Community\nDiscord").to_string())
+-            .icon(IconId::new("discord"))
+-            .arrangement(Arrangement::Stacked)
+-            .show(ui);
++        // dynOS updates its apps with the system.
++        if !craft_dynos::here() {
++            Button::command(CommandRef::new("ui.checkForUpdates"))
++                .label(tl!("Check for\nUpdates…").to_string())
++                .icon(IconId::new("update"))
++                .arrangement(Arrangement::Stacked)
++                .show(ui);
++            Button::command(CommandRef::new("ui.discord"))
++                .label(tl!("Community\nDiscord").to_string())
++                .icon(IconId::new("discord"))
++                .arrangement(Arrangement::Stacked)
++                .show(ui);
++        }
+     });
+     row.group(RibbonGroup::new("help.agents", tl!("Agents").to_string(), IconId::new("macros").into()), |ui| {
+         Button::command(CommandRef::with_params("ui.dialog", json!({"name": "commands"})))
