@@ -23,6 +23,10 @@ namespace Dynos {
     // room and no lights. How round it is: like every other menu if it fills its box, and as it is if it draws its own shape.
     std::optional<double> menuOf(const Desktop::View::CWindow& window);
 
+    // A film out of a page that stays in sight over everything else (hyprland.lua gives it the tag). It is only a picture: no
+    // bar, no room, and its corners are cut like those of a photo.
+    bool     picture(PHLWINDOW window);
+
     void     startRoom();
     void     stopRoom();
 }
