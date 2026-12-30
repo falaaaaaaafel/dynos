@@ -13,15 +13,18 @@ FILE = [item("New Tab", "⌘T"), item("New Window", "⌘N"), item("New Private W
 VIEW = [item("Toolbars", more=True), item("Sidebar", more=True), line, item("Zoom", more=True), item("Page Style", more=True), item("Repair Text Encoding", off=True), line, item("Enter Full Screen", "⌃⌘F"), item("Page Source", "⌘U")]
 BARS = [item("Menu Bar", checked=False), item("Bookmarks Toolbar", "⇧⌘B", checked=True), line, item("Customize Toolbar…")]
 MARKS = [item("Bookmark Current Page…", "⌘D"), item("Search Bookmarks"), item("Manage Bookmarks", "⇧⌘O"), line] + [item(f"Saved page number {n}") for n in range(1, 91)]
+ZOOM = [item("Zoom In", "⌘+"), item("Zoom Out", "⌘−"), item("Actual Size", "⌘0"), line, item("Zoom Text Only", more=True), item("Reset All")]
+VAULT = [item("New Window", "⌘N"), item("New Tab", "⌘T"), item("New Folder", "⇧⌘N"), item("New Folder with Selection", off=True), item("New File", more=True), line, item("Open", "⌘O", off=True), item("Open in New Tab", "⇧⌘T", off=True), item("Quick Look", "⌘Y", off=True), item("Get Info", "⌘I"), line,
+         item("Rename", off=True), item("Duplicate", "⌘D", off=True), item("Make Link", "⌘L", off=True), item("Convert…", "⇧⌘K", off=True), item("Compress", more=True, off=True), item("Extract", off=True), item("Tags", more=True, off=True), line, item("Save Search…", "⌘S", off=True), line, item("Move to Trash", "⌘⌫", off=True)]
 FIREFOX = ["Firefox", "File", "Edit", "View", "History", "Bookmarks", "Tools", "Window", "Help"]
 OFFICE = ["LibreOffice Writer", "File", "Edit", "View", "Insert", "Format", "Styles", "Table", "Form", "Tools", "Window", "Help"]
-MENUS = {"file": (FIREFOX, 1, FILE, ""), "view": (FIREFOX, 3, VIEW, ""), "toolbars": (FIREFOX, 3, BARS, "Toolbars"), "bookmarks": (FIREFOX, 5, MARKS, ""), "help": (FIREFOX, 8, [item("Get Help"), item("About Firefox")], ""), "office": (OFFICE, 1, FILE, "")}
+MENUS = {"file": (FIREFOX, 1, FILE), "view": (FIREFOX, 3, VIEW), "vault": (["Vault", "File", "Edit", "View", "Go", "Window", "Help"], 1, VAULT), "toolbars": (FIREFOX, 3, VIEW, 0, BARS), "zoom": (FIREFOX, 3, VIEW, 3, ZOOM), "deep": (FIREFOX, 3, VIEW, 3, ZOOM, 4, BARS), "bookmarks": (FIREFOX, 5, MARKS), "help": (FIREFOX, 8, [item("Get Help"), item("About Firefox")]), "office": (OFFICE, 1, FILE)}
 DYNIO = {"listens": {"state": "listening", "level": 0.8, "heard": "Do I need a coat in Leeds on"},
          "answers": {"state": "idle", "heard": "Do I need a coat in Leeds on Friday?", "answer": "Yes. Open-Meteo expects light rain in Leeds on Friday, and at most 6 degrees.", "sources": ["Open-Meteo"]},
          "asks": {"state": "thinking", "heard": "Throw away the old installers in Downloads", "question": {"id": 1, "title": "Run this command?", "detail": "gio trash ~/Downloads/installer-1.pkg ~/Downloads/installer-2.pkg"}}}
 POPUPS = ["dashboard", "spotlight", "calendar-clock", "weather", "power-management", "input-keyboard", "control-centre", "notifications"]
 STEPS = [("rest", []), ("volume", ["live:hud"]), ("volume-gone", ["live:none"]), ("music", ["live:media"]), ("music-gone", ["live:none"]), ("no-app", ["open"]), ("bar", ["menus:none"]), ("file", ["menus:file"]), ("down-right", ["press:down", "press:down", "press:right"]),
-         ("view", ["menus:view"]), ("toolbars", ["menus:toolbars"]), ("bookmarks", ["menus:bookmarks"]), ("help", ["menus:help"]), ("office", ["menus:office"]), ("listens", ["dynio:listens"]), ("answers", ["dynio:answers"]), ("asks", ["dynio:asks"]), ] + [(p, [f"req:{p}"]) for p in POPUPS] + [("popup-gone", ["none"]), ("bar-again", ["open"]), ("closed", ["close"])]
+         ("view", ["menus:view"]), ("toolbars", ["menus:toolbars"]), ("view-back", ["menus:view"]), ("zoom", ["menus:zoom"]), ("deep", ["menus:deep"]), ("vault", ["menus:vault"]), ("bookmarks", ["menus:bookmarks"]), ("help", ["menus:help"]), ("office", ["menus:office"]), ("listens", ["dynio:listens"]), ("answers", ["dynio:answers"]), ("asks", ["dynio:asks"]), ] + [(p, [f"req:{p}"]) for p in POPUPS] + [("popup-gone", ["none"]), ("bar-again", ["open"]), ("closed", ["close"])]
 
 def replaced(path, *pairs):
     text = path.read_text()
@@ -66,12 +69,12 @@ def run(patched, steps):
         property int which: none
         property int asked: none
         property int chosen: -1
-        property string inside: ""
         property var titles: []
-        property var items: []
-        function enter(index) { chosen = index }
-        function leave() {}
-        function choose(index) { chosen = index }
+        property var levels: []
+        readonly property var items: levels.length ? levels[levels.length - 1].items : []
+        function enter(level, index) { chosen = index }
+        function leave(stay) {}
+        function choose(level, index) { chosen = index }
     }
     PowerManagerMock { id: powerM }
 """), ('        else if (a.indexOf("req:") === 0) request(a.substring(4))\n', """        else if (a.indexOf("req:") === 0) { menusM.which = menusM.none; request(a.substring(4)) }
@@ -84,7 +87,9 @@ def run(patched, steps):
         else if (a === "menus:none") menusM.titles = allMenus.file[0]
         else if (a.indexOf("menus:") === 0) {
             const m = allMenus[a.substring(6)]
-            menusM.titles = m[0]; menusM.which = m[1]; menusM.inside = m[3]; menusM.items = m[2]
+            const levels = []
+            for (let at = 2; at < m.length; at += 2) levels.push({ name: "", items: m[at], open: m[at + 1] })
+            menusM.titles = m[0]; menusM.which = m[1]; menusM.levels = levels
             activePopup = "menus"
         }
         else if (a.indexOf("press:") === 0) keyWanted({ down: Qt.Key_Down, right: Qt.Key_Right }[a.substring(6)], "")

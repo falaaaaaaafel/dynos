@@ -31,7 +31,7 @@ index 1d4903e..2d5e1ae 100644
      property int controlCentreQuickToggleHeight: 76
  
 diff --git a/components/Island.qml b/components/Island.qml
-index 7326833..1b5a10a 100644
+index 7326833..b9774d0 100644
 --- a/components/Island.qml
 +++ b/components/Island.qml
 @@ -90,6 +90,10 @@ Item {
@@ -45,7 +45,7 @@ index 7326833..1b5a10a 100644
      signal surfaceMorphFinished()
  
      // =================================
-@@ -288,7 +292,40 @@ Item {
+@@ -288,7 +292,39 @@ Item {
          cornerRadius: settings.notificationsPopupRadius
      }
  
@@ -76,17 +76,16 @@ index 7326833..1b5a10a 100644
 +        cornerRadius: 30
 +    }
 +
-+    // Where the name of the open menu starts in that popup.
-+    function menuStart(which) {
-+        return pillModule.menuStart(which)
-+    }
++    // From the edge of the module row to what is seen first and last in it. The
++    // menus below keep the same.
++    readonly property real menusEdge: pillModule.edge
 +
      readonly property var popups: [
 +        menusPopup, dynioPopup,
          dashboardPopup, spotlightPopup, calendarPopup, weatherPopup,
          powerPopup, inputPopup, controlCentrePopup, notificationsPopup
      ]
-@@ -982,6 +1019,10 @@ Item {
+@@ -982,6 +1018,10 @@ Item {
  
              onModuleRequested: (requestedId) =>
                  root.moduleRequested(requestedId)
@@ -461,153 +460,252 @@ index 4590071..57db3dc 100644
  // The entries that use every modifier held now (an empty list holds none: all).
 diff --git a/components/data/MenuColumns.js b/components/data/MenuColumns.js
 new file mode 100644
-index 0000000..aa89052
+index 0000000..4b612e6
 --- /dev/null
 +++ b/components/data/MenuColumns.js
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,274 @@
 +.pragma library
 +
-+// Lays the menu of an app out below the module row. The lines of a menu split
-+// it into groups. Groups go side by side, in their order, into as many columns
-+// as there is room for, so that the tallest column is as low as it can be: the
-+// least greatest height, found by bisection. Only a menu that stays high for it
-+// is broken inside a group.
++// Lays the menus of an app out below the module row, on one grid.
++//
++// The panel has 1 to MOST tracks of the same width. The first one starts under
++// the logo and the last one ends under the last icon of the row, whatever menu
++// is open, and every line of text sits on the same rows in all of them. A menu
++// fills all of them: no side of the panel stays empty. One that is fuller in
++// one track less, or has fewer items than tracks, has wider ones. A submenu
++// opens to the right of the item that holds it and fills the rest of the panel;
++// all moves to the left only when the panel would get higher otherwise.
 +
-+var ROW = 28
-+var LINE = 11
-+var PAD = 12
-+var SPACE = 8
++var ROW = 28            // the height of one item, and of the capsule around it
++var SPACE = 8           // between the capsules of two tracks
 +var MOST = 4
-+var CALM = 8 * ROW
++var LEAST = 212         // a track is at least this wide
++var WIDEST = 380        // what is longer is shortened in the middle
++var BESIDE = 24         // at least between a label and its key
++var BROKEN = 0.6        // what it costs, in rows, to break a group in two,
++var ALONE = 0.4         // to leave one item of a group alone,
++var EMPTY = 0.2         // and to leave a place in the grid empty
 +
-+function groups(items) {
-+    const all = [[]]
++function clamp(value, low, high) {
++    return Math.max(low, Math.min(high, value))
++}
 +
-+    items.forEach((item, at) => {
-+        if (!item.line)
-+            all[all.length - 1].push(at)
-+        else if (all[all.length - 1].length)
-+            all.push([])
++// Items without their lines: [{ index, first }], `first` where a group starts.
++function parts(items) {
++    const all = []
++    let first = false
++
++    items.forEach((item, index) => {
++        if (item.line) {
++            first = all.length > 0
++            return
++        }
++
++        all.push({ index: index, first: first })
++        first = false
 +    })
 +
-+    return all.filter(group => group.length)
++    return all
 +}
 +
-+// Fills one column after the other up to `limit`; null when a group is higher.
-+function fill(all, limit, broken) {
-+    const columns = []
-+    let now = [], used = 0
++// Breaks a menu into `most` columns, one less, or as many as it has items: as low and as
++// full as possible, but not at the cost of torn groups, then as even as
++// possible, the first ones being the longer ones. Every height is tried from the least one up, as long as it can win.
++function pack(items, most) {
++    const all = parts(items), count = all.length
 +
-+    const next = () => {
-+        if (now.length)
-+            columns.push(now)
++    if (!count)
++        return []
 +
-+        now = []
-+        used = 0
++    const wide = packInto(all, Math.min(most, count))
++
++    if (most < 3 || count < most)
++        return wide.columns
++
++    const less = packInto(all, most - 1)
++
++    return less.cost < wide.cost ? less.columns : wide.columns
++}
++
++function packInto(all, tracks) {
++    const count = all.length
++    const least = Math.ceil(count / tracks)
++
++    if (count > 160) {
++        const even = []
++
++        for (let from = 0; from < count; from += least)
++            even.push(all.slice(from, from + least))
++
++        return { cost: least, columns: even }
 +    }
 +
-+    for (let rest of all) {
-+        while (rest.length) {
-+            const line = now.length ? LINE : 0
-+            const room = Math.floor((limit - used - line) / ROW)
++    const starts = at => at === 0 || at === count || all[at].first
 +
-+            if (rest.length <= room) {
-+                now.push(rest)
-+                used += line + rest.length * ROW
-+                break
-+            }
++    // What it costs that a column goes from `from` to `to`.
++    const costOf = (from, to) => {
++        let cost = 0.0001 * (to - from) * (to - from)
 +
-+            if (broken && room > 0 && (room > 1 || !now.length)) {
-+                now.push(rest.slice(0, room))
-+                rest = rest.slice(room)
-+            } else if (!now.length) {
-+                return null
-+            }
++        if (!starts(to))
++            cost += BROKEN
 +
-+            next()
++        if (to - from >= 1) {
++            if (!starts(from) && (from + 1 === count || starts(from + 1)))
++                cost += ALONE
++
++            if (starts(to - 1) && !starts(to))
++                cost += ALONE
 +        }
++
++        return cost
 +    }
 +
-+    next()
++    let best = null
 +
-+    return columns
-+}
++    for (let high = least; high <= count && (!best || high + EMPTY * (tracks * high - count) < best.cost); ++high) {
++        // from[used][at]: the cheapest way to have `at` items in `used` columns.
++        const reached = [[0]], from = [[0]]
 +
-+function heightOf(column) {
-+    return column.reduce((sum, group) => sum + group.length * ROW, (column.length - 1) * LINE)
-+}
++        for (let used = 1; used <= tracks; ++used) {
++            reached.push([])
++            from.push([])
 +
-+function pack(all, most, broken) {
-+    let low = ROW, high = Math.max(ROW, heightOf(all))
++            for (let to = 1; to <= count; ++to) {
++                let cheapest = Infinity, began = -1
 +
-+    while (low < high) {
-+        const middle = Math.floor((low + high) / 2)
-+        const columns = fill(all, middle, broken)
++                for (let at = Math.max(0, to - high); at < to; ++at) {
++                    const before = reached[used - 1][at]
 +
-+        if (columns && columns.length <= most)
-+            high = middle
-+        else
-+            low = middle + 1
++                    if (before === undefined || before === Infinity)
++                        continue
++
++                    const cost = before + costOf(at, to) + 0.00001 * used * (to - at)
++
++                    if (cost < cheapest) {
++                        cheapest = cost
++                        began = at
++                    }
++                }
++
++                reached[used][to] = cheapest
++                from[used][to] = began
++            }
++        }
++
++        const cost = high + EMPTY * (tracks * high - count) + reached[tracks][count]
++
++        if (best && cost >= best.cost)
++            continue
++
++        const columns = []
++
++        for (let now = tracks, to = count; now > 0; --now) {
++            columns.unshift(all.slice(from[now][to], to))
++            to = from[now][to]
++        }
++
++        best = { cost: cost, columns: columns }
 +    }
 +
-+    const columns = fill(all, high, broken) || []
-+
-+    return { columns: columns, height: Math.max(0, ...columns.map(heightOf)) }
++    return best
 +}
 +
-+// `width(item)`: what the label and the key of an item need. `room`: how wide
-+// the popup is. `under`: where the title of the menu starts, for a menu that
-+// does not need all of the room.
-+function plan(items, width, room, under) {
-+    const all = groups(items)
++function rowsOf(columns) {
++    return Math.max(0, ...columns.map(column => column.length))
++}
 +
-+    if (!all.length)
-+        return { width: 0, height: 0, column: 0, cells: [], lines: [] }
++function tracksFor(room, widest) {
++    const most = clamp(Math.floor((room + SPACE) / (LEAST + SPACE)), 1, MOST)
 +
-+    const widest = Math.max(...items.map(item => item.line ? 0 : width(item))) + 2 * PAD
-+    const column = Math.round(Math.min(room, Math.max(190, Math.min(340, widest))))
-+    const most = Math.max(1, Math.min(MOST, Math.floor((room + SPACE) / (column + SPACE))))
++    return clamp(Math.floor((room + SPACE) / (Math.min(widest, WIDEST) + SPACE)), 1, most)
++}
 +
-+    let packed = pack(all, most, false)
++// `levels`: the menu and the submenus that are open in it, each { items, open }
++// with the item of the next one. `width(item)`: what a label and its key need.
++// `room`: how wide the panel is. `pad`: from the edge of a capsule to its text,
++// as from the edge of the panel to the logo.
++function plan(levels, width, room, pad) {
++    if (!levels.length || levels.length === 1 && !parts(levels[0].items).length)
++        return { tracks: 1, width: room, height: 0, cells: [], lines: [] }
 +
-+    if (packed.height > CALM) {
-+        const broken = pack(all, most, true)
++    let widest = 0
 +
-+        if (broken.height < 0.75 * packed.height)
-+            packed = broken
++    for (const level of levels)
++        for (const item of level.items)
++            if (!item.line)
++                widest = Math.max(widest, width(item) + 2 * pad)
++
++    let tracks = tracksFor(room, widest)
++
++    if (levels.length > 1)
++        tracks = Math.max(tracks, tracksFor(room, 0) > 1 ? 2 : 1)
++
++    let columns = pack(levels[0].items, tracks).map(cells => ({ level: 0, cells: cells }))
++    const calm = rowsOf(columns.map(one => one.cells))
++
++    if (levels.length === 1)
++        tracks = columns.length
++
++    for (let at = 1; at < levels.length; ++at) {
++        const open = levels[at - 1].open
++        const holds = columns.findIndex(one => one.level === at - 1 && one.cells.some(cell => cell.index === open))
++
++        if (holds >= 0)
++            columns = columns.slice(0, holds + 1)
++
++        const free = tracks - columns.length
++        let inner = []
++
++        for (let use = Math.max(1, free); use <= Math.max(1, tracks - 1); ++use) {
++            inner = pack(levels[at].items, use)
++
++            if (rowsOf(inner) <= calm)
++                break
++        }
++
++        if (!inner.length)
++            inner = [[]]
++
++        columns = columns.concat(inner.map(cells => ({ level: at, cells: cells }))).slice(-tracks)
 +    }
 +
-+    const block = packed.columns.length * (column + SPACE) - SPACE
-+    const left = Math.max(0, Math.min(room - block, under - PAD))
++    // All tracks are as wide, but the last level shares what is left of the
++    // panel when it has fewer columns than there are tracks for it.
++    const track = (room - (tracks - 1) * SPACE) / tracks
++    const last = levels.length - 1
++    const before = columns.filter(one => one.level !== last).length
++    const after = columns.length - before
++    const from = before * (track + SPACE)
++    const share = (room - from - (after - 1) * SPACE) / after
 +    const cells = [], lines = []
 +
-+    packed.columns.forEach((groupsHere, at) => {
-+        const x = Math.round(left + at * (column + SPACE))
-+        let y = 0
++    columns.forEach((one, nth) => {
++        const left = nth < before ? nth * (track + SPACE) : from + (nth - before) * (share + SPACE)
++        const x = Math.round(left)
++        const wide = Math.round(left + (nth < before ? track : share)) - x
 +
-+        groupsHere.forEach((group, nth) => {
-+            if (nth > 0) {
-+                lines.push({ x: x + PAD, y: y + Math.floor(LINE / 2), width: column - 2 * PAD })
-+                y += LINE
-+            }
++        one.cells.forEach((cell, row) => {
++            if (cell.first && row > 0)
++                lines.push({ level: one.level, index: cell.index, x: x + pad, y: row * ROW, width: wide - 2 * pad })
 +
-+            for (const index of group) {
-+                cells.push({ index: index, column: at, x: x, y: y })
-+                y += ROW
-+            }
++            cells.push({ level: one.level, index: cell.index, column: nth, row: row, x: x, y: row * ROW, width: wide })
 +        })
 +    })
 +
-+    return { width: block, height: packed.height, column: column, cells: cells, lines: lines }
++    return { tracks: tracks, width: room, height: rowsOf(columns.map(one => one.cells)) * ROW, cells: cells, lines: lines }
 +}
 +
-+// The cell that an arrow key leads to; -1 when there is none that way.
-+// `usable(index)`: whether an item can be chosen.
++// The cell that an arrow key leads to within the level that is open last; -1
++// when there is none that way. `usable(cell)`: whether it can be chosen.
 +function step(cells, from, key, usable) {
-+    const free = cells.map((cell, at) => at).filter(at => usable(cells[at].index))
++    const level = cells.length ? cells[cells.length - 1].level : 0
++    const free = cells.map((cell, at) => at).filter(at => cells[at].level === level && usable(cells[at]))
 +
 +    if (!free.length)
 +        return -1
++
++    if (from >= 0 && cells[from].level !== level)
++        from = -1
 +
 +    if (key === "down" || key === "up") {
 +        const after = key === "down" ? free.filter(at => at > from) : free.filter(at => from < 0 || at < from)
@@ -627,13 +725,15 @@ index 0000000..aa89052
 +    return beside.length ? beside.reduce((best, at) => Math.abs(cells[at].y - now.y) < Math.abs(cells[best].y - now.y) ? at : best) : -1
 +}
 +
-+// The first item after `from` whose name starts with what was typed.
++// The first item after `from`, in the level that is open last, whose name
++// starts with what was typed.
 +function find(items, cells, from, typed, usable) {
 +    const wanted = typed.toLowerCase()
++    const level = cells.length ? cells[cells.length - 1].level : 0
 +    const order = cells.map((cell, at) => (at + Math.max(0, from)) % cells.length)
 +
 +    for (const at of order)
-+        if (usable(cells[at].index) && String(items[cells[at].index].label).toLowerCase().startsWith(wanted))
++        if (cells[at].level === level && usable(cells[at]) && String(items[cells[at].index].label).toLowerCase().startsWith(wanted))
 +            return at
 +
 +    return -1
@@ -1269,7 +1369,7 @@ index ec17b12..bbef7d4 100644
  }
  
 diff --git a/components/island/IslandPopupLayer.qml b/components/island/IslandPopupLayer.qml
-index 696c7b0..a5c0c5a 100644
+index 696c7b0..4806416 100644
 --- a/components/island/IslandPopupLayer.qml
 +++ b/components/island/IslandPopupLayer.qml
 @@ -29,6 +29,13 @@ Item {
@@ -1308,7 +1408,7 @@ index 696c7b0..a5c0c5a 100644
 +            service: controller.appMenus
 +
 +            active: controller.menusPopup.open
-+            under: service && menusViewport.visible ? controller.menuStart(service.which) : 0
++            pad: controller.menusEdge
 +
 +            width: menusViewport.innerWidth
 +            height: implicitHeight
@@ -1347,12 +1447,40 @@ index 696c7b0..a5c0c5a 100644
      // =================================
      // NOTIFICATION CENTRE
      // =================================
+diff --git a/components/pill/ClockDate.qml b/components/pill/ClockDate.qml
+index 4b44bbe..c548b36 100644
+--- a/components/pill/ClockDate.qml
++++ b/components/pill/ClockDate.qml
+@@ -33,6 +33,9 @@ Item {
+ 
+     z: root.highlighted ? 1 : 0
+ 
++    readonly property real inkStart: root.settings.moduleItemPadding
++    readonly property real inkWidth: clockDateRow.implicitWidth
++
+     // =================================
+     // CLOCK & DATE CONTENT
+     // =================================
+diff --git a/components/pill/KeyboardIndicator.qml b/components/pill/KeyboardIndicator.qml
+index 30c7bef..4a9cac8 100644
+--- a/components/pill/KeyboardIndicator.qml
++++ b/components/pill/KeyboardIndicator.qml
+@@ -27,6 +27,9 @@ Item {
+     width: implicitWidth
+     height: implicitHeight
+ 
++    readonly property real inkStart: button.inkStart
++    readonly property real inkWidth: button.inkWidth
++
+     ModuleButton {
+         id: button
+ 
 diff --git a/components/pill/MenuTitles.qml b/components/pill/MenuTitles.qml
 new file mode 100644
-index 0000000..2da43be
+index 0000000..cc5af8f
 --- /dev/null
 +++ b/components/pill/MenuTitles.qml
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,101 @@
 +import QtQuick
 +import "../animations"
 +
@@ -1383,12 +1511,8 @@ index 0000000..2da43be
 +    }
 +    readonly property real air: root.titles.length ? Math.max(5, Math.min(10, (root.room - root.words) / (2 * root.titles.length))) : 0
 +
-+    // Where the name of a menu starts, from the left end of this row.
-+    function startOf(which) {
-+        const title = which >= 0 && which < names.count ? names.itemAt(which) : null
-+
-+        return title ? title.x + root.air : 0
-+    }
++    readonly property real inkStart: root.air
++    readonly property real inkWidth: root.words + root.air * 2 * (root.titles.length - 1)
 +
 +    visible: root.titles.length > 0
 +    height: root.settings.moduleHeight
@@ -1458,8 +1582,25 @@ index 0000000..2da43be
 +        }
 +    }
 +}
+diff --git a/components/pill/ModuleButton.qml b/components/pill/ModuleButton.qml
+index 1cad0fc..b918214 100644
+--- a/components/pill/ModuleButton.qml
++++ b/components/pill/ModuleButton.qml
+@@ -16,6 +16,12 @@ Item {
+     property real iconSlotWidth: -1
+ 
+     readonly property color iconColor: buttonContent.iconTintColor
++
++    // What is seen of it: where the icon starts, and how wide icon and label are.
++    readonly property real inkStart: buttonContent.x + (buttonContent.hasIcon ? buttonContent.iconX : buttonContent.labelX)
++    readonly property real inkWidth: buttonContent.hasLabel
++        ? buttonContent.labelX + buttonContent.labelAvailableWidth - (buttonContent.hasIcon ? buttonContent.iconX : buttonContent.labelX)
++        : buttonContent.iconSlotWidth
+     readonly property real glyphHeight: buttonContent.geometry.iconSize * 0.92
+ 
+     property bool tintIcon: true
 diff --git a/components/pill/PillModule.qml b/components/pill/PillModule.qml
-index 5a9cb77..63de457 100644
+index 5a9cb77..c5c1243 100644
 --- a/components/pill/PillModule.qml
 +++ b/components/pill/PillModule.qml
 @@ -1,4 +1,5 @@
@@ -1468,7 +1609,7 @@ index 5a9cb77..63de457 100644
  import "../layout"
  import "../media"
  
-@@ -31,6 +32,40 @@ Item {
+@@ -31,6 +32,72 @@ Item {
  
      signal moduleRequested(string moduleId)
  
@@ -1492,33 +1633,65 @@ index 5a9cb77..63de457 100644
 +        }
 +    }
 +
-+    readonly property real shownWidth: leadingWidth + moduleRow.implicitWidth - menusRoom * folded + trailingWidth
++    readonly property real shownWidth:
++        leadingWidth + moduleRow.implicitWidth + trailingWidth
++        + ruled.more * (1 - folded) - menusRoom * folded
 +
-+    // For everything after the menus.
-+    Translate {
-+        id: closer
++    // From the edge of the module to the logo, and from the last icon to the
++    // other edge.
++    readonly property real edge: settings.moduleHorizontalPadding + logo.inkStart
 +
-+        x: -root.menusRoom * root.folded
++    // With menus in it the row keeps one distance: between what is seen of two
++    // neighbours (not between their boxes) it is the one between two names, and
++    // twice that between the menus and the rest. Without menus everything stands
++    // where DynoShell puts it. `by`: how far each part is moved for it; `more`:
++    // how much wider the module is.
++    readonly property var parts: [microphoneDot, logo, menuTitles, clock, weather, batteryButton, keyboard, controlCentre, recordingDot]
++    readonly property var ruled: {
++        const by = parts.map(() => 0)
++
++        if (!menuTitles.visible)
++            return { by: by, more: 0 }
++
++        const gap = 2 * menuTitles.air
++        let box = 0, end = -1
++
++        parts.forEach((part, at) => {
++            if (!part.visible || part.width <= 0)
++                return
++
++            const start = part.inkStart === undefined ? 0 : part.inkStart
++            const wide = part.inkWidth === undefined ? part.width : part.inkWidth
++
++            if (at > 1)
++                by[at] = end + (part === clock ? 2 : 1) * gap - (box + start)
++
++            end = box + by[at] + start + wide
++            box += part.width + moduleRow.spacing
++        })
++
++        return { by: by, more: end + edge - trailingWidth - moduleRow.implicitWidth }
 +    }
 +
-+    // Where the name of a menu starts, in this module.
-+    function menuStart(which) {
-+        return moduleRow.x + menuTitles.x + menuTitles.startOf(which)
++    component Place: Translate {
++        required property int part
++
++        x: root.ruled.by[part] * (1 - root.folded) - (part > 2 ? root.menusRoom * root.folded : 0)
 +    }
 +
      // =================================
      // MODULE DIMENSIONS
      // =================================
-@@ -48,7 +83,7 @@ Item {
+@@ -48,7 +115,7 @@ Item {
  
      readonly property real trailingWidth: settings.moduleHorizontalPadding
  
 -    implicitWidth: leadingWidth + moduleRow.implicitWidth + trailingWidth
-+    implicitWidth: leadingWidth + moduleRow.implicitWidth - (menusAway ? menusRoom : 0) + trailingWidth
++    implicitWidth: leadingWidth + moduleRow.implicitWidth + (menusAway ? -menusRoom : ruled.more) + trailingWidth
  
      implicitHeight: settings.moduleHeight
  
-@@ -64,7 +99,7 @@ Item {
+@@ -64,7 +131,7 @@ Item {
  
          // Always center the same-width module group (cover included) and
          // keep it beside the cover.
@@ -1527,7 +1700,16 @@ index 5a9cb77..63de457 100644
          y: 0
  
          // Never distribute extra surface width into gaps.
-@@ -94,13 +129,32 @@ Item {
+@@ -81,7 +148,7 @@ Item {
+ 
+         // OS logo opens System Information.
+         ModuleButton {
+-            
++            id: logo
+ 
+             tintIcon: true
+ 
+@@ -94,13 +161,36 @@ Item {
                           ? root.settings.resolvedOsLogoSource
                           : root.settings.systemInfoIconSource
  
@@ -1545,6 +1727,8 @@ index 5a9cb77..63de457 100644
 +        MenuTitles {
 +            id: menuTitles
 +
++            transform: Place { part: 2 }
++
 +            settings: root.settings
 +            service: root.appMenus
 +
@@ -1556,55 +1740,59 @@ index 5a9cb77..63de457 100644
 +
          // Clock and date open Calendar & Clock.
          ClockDate {
--
-+            transform: closer
++            id: clock
+ 
++            transform: Place { part: 3 }
  
              settings: root.settings
              timeSource: root.timeSource
-@@ -112,7 +166,7 @@ Item {
+@@ -112,7 +202,9 @@ Item {
  
          //weather    
          ModuleButton {
--
-+            transform: closer
++            id: weather
+ 
++            transform: Place { part: 4 }
  
              settings: root.settings
  
-@@ -130,6 +184,7 @@ Item {
+@@ -130,6 +222,7 @@ Item {
  
              id: batteryButton
  
-+            transform: closer
++            transform: Place { part: 5 }
              settings: root.settings
  
              moduleId: "power-management"
-@@ -166,7 +221,7 @@ Item {
+@@ -166,7 +259,9 @@ Item {
  
          // Input & Keyboard
          KeyboardIndicator {
--
-+            transform: closer
++            id: keyboard
+ 
++            transform: Place { part: 6 }
  
              settings: root.settings
              inputManager: root.inputManager
-@@ -179,7 +234,7 @@ Item {
+@@ -179,7 +274,9 @@ Item {
  
          // Control Centre
          ModuleButton {
--
-+            transform: closer
++            id: controlCentre
+ 
++            transform: Place { part: 7 }
  
              settings: root.settings
  
-@@ -195,6 +250,7 @@ Item {
+@@ -195,6 +292,7 @@ Item {
          PrivacyDot {
              id: recordingDot
  
-+            transform: closer
++            transform: Place { part: 8 }
              settings: root.settings
              slotHeight: parent.height
              active: root.screenRecording
-@@ -206,7 +262,7 @@ Item {
+@@ -206,7 +304,7 @@ Item {
      // MEDIA: COVER (LEFT)
      // =================================
  
@@ -1944,16 +2132,18 @@ index 0000000..a072259
 +}
 diff --git a/components/popup/MenusPopup.qml b/components/popup/MenusPopup.qml
 new file mode 100644
-index 0000000..c164346
+index 0000000..32911ea
 --- /dev/null
 +++ b/components/popup/MenusPopup.qml
-@@ -0,0 +1,307 @@
+@@ -0,0 +1,396 @@
 +import QtQuick
 +import "../data/MenuColumns.js" as MenuColumns
 +
-+// The menu of an app, below its name in the module row: the commands in
-+// columns (data/MenuColumns.js). Arrows, Return, letters and the pointer work
-+// as in every menu; Left and Right go to the next menu where a column ends.
++// The menu of an app, below the module row: the commands on one grid that fills
++// the panel (data/MenuColumns.js). A submenu opens to the right of its item,
++// and the menu it belongs to stays where it is. Arrows, Return, letters and the
++// pointer work as in every menu; Left and Right go to the next menu where a
++// column ends.
 +FocusScope {
 +    id: root
 +
@@ -1962,29 +2152,39 @@ index 0000000..c164346
 +
 +    property bool active: false
 +
-+    // Where the name of the open menu starts, in this item.
-+    property real under: 0
++    // From the edge of a capsule to its text: as far as the logo is from the
++    // edge of this item.
++    property real pad: 16
 +    property real maximumHeight: 14 * MenuColumns.ROW
 +
 +    signal neighbourRequested(int way)
 +
-+    readonly property var items: root.service ? root.service.items : []
-+    readonly property bool inside: root.service !== null && root.service.inside !== ""
-+    readonly property bool ticks: root.items.some(item => item.checked !== undefined)
++    readonly property var levels: root.service ? root.service.levels : []
++    readonly property int last: root.levels.length - 1
++    readonly property var items: root.last >= 0 ? root.levels[root.last].items : []
 +
-+    readonly property var plan: MenuColumns.plan(root.items, root.widthOf, root.width, root.under)
-+    readonly property real headHeight: root.inside ? MenuColumns.ROW + 6 : 0
++    readonly property var plan: MenuColumns.plan(root.levels, root.widthOf, root.width, root.pad)
 +
 +    // The cell under the pointer or the arrows.
 +    property int current: -1
 +    property string typed: ""
++
++    // The arrows opened the submenu: its first command is the current one.
++    property bool stepsIn: false
++
++    // The picture before this one, what of it stays, and how far that still is
++    // from its place.
++    property var seen: null
++    property var before: null
++    property var staying: ({})
++    property real slide: 0
 +
 +    readonly property color ink: root.settings.pillColors.moduleClockColor
 +    readonly property color quiet: root.settings.pillColors.moduleSecondaryColor
 +    readonly property color onInk: 0.2126 * ink.r + 0.7152 * ink.g + 0.0722 * ink.b > 0.5 ? "#000000" : "#ffffff"
 +    readonly property int size: root.settings.moduleClockFontSize
 +
-+    implicitHeight: root.headHeight + Math.min(root.maximumHeight - root.headHeight, Math.max(MenuColumns.ROW, root.plan.height))
++    implicitHeight: Math.min(root.maximumHeight, Math.max(MenuColumns.ROW, root.plan.height))
 +
 +    FontMetrics {
 +        id: measure
@@ -1999,25 +2199,56 @@ index 0000000..c164346
 +    }
 +
 +    function widthOf(item) {
-+        return root.wordWidth(item.label) + (root.ticks ? 18 : 0) + (item.key ? 26 + root.wordWidth(item.key) : item.more ? 26 : 0) + 2
++        return root.wordWidth(item.label) + (item.key ? MenuColumns.BESIDE + root.wordWidth(item.key) : item.more ? MenuColumns.BESIDE : 0) + 2
 +    }
 +
-+    function usable(index) {
-+        const item = root.items[index]
++    function itemAt(cell) {
++        const level = cell ? root.levels[cell.level] : undefined
++
++        return level ? level.items[cell.index] : undefined
++    }
++
++    function usable(cell) {
++        const item = root.itemAt(cell)
 +
 +        return item !== undefined && !item.off
 +    }
 +
-+    function choose(at) {
++    // The item that the next level belongs to.
++    function opened(cell) {
++        return cell !== undefined && cell.level < root.last && root.levels[cell.level].open === cell.index
++    }
++
++    function choose(at, steps) {
 +        const cell = root.plan.cells[at]
 +
-+        if (!cell || !root.usable(cell.index))
++        if (!root.usable(cell))
 +            return
 +
-+        if (root.items[cell.index].more)
-+            root.service.enter(cell.index)
++        root.stepsIn = steps === true
++
++        if (!root.itemAt(cell).more)
++            root.service.choose(cell.level, cell.index)
++        else if (root.opened(cell))
++            root.service.leave(cell.level + 1)
 +        else
-+            root.service.choose(cell.index)
++            root.service.enter(cell.level, cell.index)
++    }
++
++    // The pointer rests on an item, as on a Mac: its submenu opens, or the one
++    // of its neighbour closes.
++    function rest(at) {
++        const cell = root.plan.cells[at], item = root.itemAt(cell)
++
++        if (item === undefined || root.opened(cell))
++            return
++
++        root.stepsIn = false
++
++        if (item.more && !item.off)
++            root.service.enter(cell.level, cell.index)
++        else if (cell.level < root.last)
++            root.service.leave(cell.level + 1)
 +    }
 +
 +    function go(at) {
@@ -2031,10 +2262,52 @@ index 0000000..c164346
 +        list.contentY = Math.max(0, Math.min(y, Math.max(list.contentY, y + MenuColumns.ROW - list.height)))
 +    }
 +
-+    onItemsChanged: {
-+        root.current = -1
++    onPlanChanged: if (root.levels !== root.seen) root.arrive()
++
++    // What was in the picture before stays in it, and moves when its column
++    // does; the rest appears.
++    function arrive() {
++        const now = root.plan.cells, was = root.before
++        const which = root.service ? root.service.which : -2
++        const same = was !== null && was.which === which && root.last >= 0
++        const back = same && was.last > root.last
++        const key = cell => cell.level + ":" + cell.index
++        const stays = {}
++        let moved = 0
++
++        if (same) {
++            const shared = back ? root.last : root.last - 1
++            const places = {}
++
++            for (const cell of was.cells)
++                places[key(cell)] = cell.x
++
++            for (const cell of now) {
++                if (cell.level > shared || places[key(cell)] === undefined)
++                    continue
++
++                stays[key(cell)] = true
++                moved = places[key(cell)] - cell.x
++            }
++        }
++
++        root.seen = root.levels
++        root.before = root.last < 0 ? null : { which: which, last: root.last, cells: now, levelsOpen: root.levels.map(level => level.open) }
++        root.staying = stays
 +        root.typed = ""
++        resting.stop()
++
++        root.current = root.stepsIn ? MenuColumns.step(now, -1, "down", root.usable)
++            : back ? now.findIndex(cell => cell.level === root.last && cell.index === was.levelsOpen[root.last]) : -1
++        root.stepsIn = false
 +        list.contentY = 0
++
++        settle.stop()
++        root.slide = root.settings.motion.global.motionEnabled ? moved : 0
++
++        if (root.slide !== 0)
++            settle.start()
++
 +        appear.restart()
 +    }
 +
@@ -2048,21 +2321,21 @@ index 0000000..c164346
 +        if (arrow) {
 +            const cell = root.plan.cells[root.current]
 +
-+            if (arrow === "right" && cell && root.items[cell.index].more)
-+                return root.service.enter(cell.index)
++            if (arrow === "right" && cell && root.usable(cell) && root.itemAt(cell).more && !root.opened(cell))
++                return root.choose(root.current, true)
 +
 +            const at = MenuColumns.step(root.plan.cells, root.current, arrow, root.usable)
 +
 +            if (at >= 0)
 +                root.go(at)
-+            else if (arrow === "left" && root.inside)
-+                root.service.leave()
++            else if (arrow === "left" && root.last > 0)
++                root.service.leave(root.last)
 +            else if (arrow === "left" || arrow === "right")
 +                root.neighbourRequested(arrow === "left" ? -1 : 1)
 +        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || (event.key === Qt.Key_Space && root.typed === "")) {
-+            root.choose(root.current)
-+        } else if (event.key === Qt.Key_Backspace && root.inside) {
-+            root.service.leave()
++            root.choose(root.current, true)
++        } else if (event.key === Qt.Key_Backspace && root.last > 0) {
++            root.service.leave(root.last)
 +        } else if (event.text.length === 1 && event.text >= " " && !(event.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier))) {
 +            root.typed += event.text
 +            forget.restart()
@@ -2079,11 +2352,28 @@ index 0000000..c164346
 +        onTriggered: root.typed = ""
 +    }
 +
++    Timer {
++        id: resting
++
++        interval: 260
++        onTriggered: root.rest(root.current)
++    }
++
++    NumberAnimation {
++        id: settle
++
++        target: root
++        property: "slide"
++        to: 0
++        duration: 220
++        easing.type: Easing.OutCubic
++    }
++
 +    NumberAnimation {
 +        id: appear
 +
 +        target: body
-+        property: "opacity"
++        property: "coming"
 +        from: 0
 +        to: 1
 +        duration: root.settings.motion.global.motionEnabled ? 110 : 0
@@ -2095,38 +2385,7 @@ index 0000000..c164346
 +
 +        anchors.fill: parent
 +
-+        // Back to the menu that holds this one.
-+        Item {
-+            id: head
-+
-+            visible: root.inside
-+            x: root.plan.cells.length ? root.plan.cells[0].x : 0
-+            width: Math.max(MenuColumns.ROW * 4, name.implicitWidth + 34)
-+            height: MenuColumns.ROW
-+
-+            Rectangle {
-+                anchors.fill: parent
-+                radius: height / 2
-+                color: root.ink
-+                opacity: headPress.pressed ? 0.2 : headHover.hovered ? 0.12 : 0
-+            }
-+
-+            Text {
-+                id: name
-+
-+                x: MenuColumns.PAD
-+                anchors.verticalCenter: parent.verticalCenter
-+                textFormat: Text.PlainText
-+                text: "‹  " + (root.service ? root.service.inside : "")
-+                color: root.ink
-+                font.family: root.settings.fontFamily
-+                font.pixelSize: root.size
-+                font.weight: Font.DemiBold
-+            }
-+
-+            HoverHandler { id: headHover; cursorShape: Qt.PointingHandCursor }
-+            TapHandler { id: headPress; onTapped: root.service.leave() }
-+        }
++        property real coming: 1
 +
 +        ScrollEdgeMask {
 +            id: edgeMask
@@ -2140,9 +2399,8 @@ index 0000000..c164346
 +            layer.enabled: edgeMask.active
 +            layer.effect: edgeMask.effect
 +
-+            y: root.headHeight
 +            width: parent.width
-+            height: parent.height - y
++            height: parent.height
 +            contentHeight: root.plan.height
 +            interactive: contentHeight > height + 1
 +            boundsBehavior: Flickable.StopAtBounds
@@ -2150,7 +2408,7 @@ index 0000000..c164346
 +
 +            Text {
 +                visible: root.items.length === 0
-+                x: Math.max(0, root.under)
++                x: root.pad
 +                height: MenuColumns.ROW
 +                verticalAlignment: Text.AlignVCenter
 +                text: "Empty"
@@ -2165,12 +2423,14 @@ index 0000000..c164346
 +                Rectangle {
 +                    required property var modelData
 +
-+                    x: modelData.x
++                    readonly property bool stays: root.staying[modelData.level + ":" + modelData.index] === true
++
++                    x: modelData.x + (stays ? root.slide : 0)
 +                    y: modelData.y
 +                    width: modelData.width
 +                    height: 1
 +                    color: root.ink
-+                    opacity: 0.14
++                    opacity: 0.14 * (stays ? 1 : body.coming)
 +                }
 +            }
 +
@@ -2183,14 +2443,17 @@ index 0000000..c164346
 +                    required property var modelData
 +                    required property int index
 +
-+                    readonly property var item: root.items[modelData.index] || ({ label: "" })
++                    readonly property var item: root.itemAt(modelData) || ({ label: "" })
 +                    readonly property bool lit: root.current === index && !item.off
++                    readonly property bool open: root.opened(modelData)
++                    readonly property bool stays: root.staying[modelData.level + ":" + modelData.index] === true
 +                    readonly property color words: lit ? root.onInk : item.off ? root.quiet : root.ink
 +
-+                    x: modelData.x
++                    x: modelData.x + (stays ? root.slide : 0)
 +                    y: modelData.y
-+                    width: root.plan.column
++                    width: modelData.width
 +                    height: MenuColumns.ROW
++                    opacity: stays ? 1 : body.coming
 +
 +                    Accessible.role: Accessible.MenuItem
 +                    Accessible.name: item.label
@@ -2198,24 +2461,26 @@ index 0000000..c164346
 +
 +                    Rectangle {
 +                        anchors.fill: parent
-+                        visible: row.lit
++                        visible: row.lit || row.open
 +                        radius: height / 2
 +                        color: root.ink
++                        opacity: row.lit ? 1 : 0.16
 +                    }
 +
 +                    Text {
 +                        visible: row.item.checked === true
-+                        x: MenuColumns.PAD - 1
++                        // In the margin, so that the names of all menus start in one line.
++                        x: root.pad - 5 - implicitWidth
 +                        anchors.verticalCenter: parent.verticalCenter
 +                        text: "✓"
 +                        color: row.words
 +                        font.family: root.settings.fontFamily
-+                        font.pixelSize: root.size
++                        font.pixelSize: root.size - 2
 +                    }
 +
 +                    Text {
-+                        x: MenuColumns.PAD + (root.ticks ? 18 : 0)
-+                        width: parent.width - x - MenuColumns.PAD - (side.visible ? side.implicitWidth + 14 : 0)
++                        x: root.pad
++                        width: parent.width - x - root.pad - (side.visible ? side.implicitWidth + 14 : 0)
 +                        anchors.verticalCenter: parent.verticalCenter
 +                        textFormat: Text.PlainText
 +                        text: row.item.label
@@ -2232,7 +2497,7 @@ index 0000000..c164346
 +
 +                        visible: text !== ""
 +                        anchors.right: parent.right
-+                        anchors.rightMargin: MenuColumns.PAD
++                        anchors.rightMargin: root.pad
 +                        anchors.verticalCenter: parent.verticalCenter
 +                        text: row.item.more ? "›" : row.item.key || ""
 +                        color: row.lit ? root.onInk : root.quiet
@@ -2243,8 +2508,20 @@ index 0000000..c164346
 +
 +                    HoverHandler {
 +                        cursorShape: Qt.ArrowCursor
-+                        onPointChanged: if (hovered && root.current !== row.index) root.current = row.index
-+                        onHoveredChanged: if (!hovered && root.current === row.index) root.current = -1
++                        onPointChanged: {
++                            if (!hovered)
++                                return
++
++                            root.current = row.index
++                            resting.restart()
++                        }
++                        onHoveredChanged: {
++                            if (hovered || root.current !== row.index)
++                                return
++
++                            root.current = -1
++                            resting.stop()
++                        }
 +                    }
 +
 +                    TapHandler {
@@ -2468,10 +2745,10 @@ index f37c19f..4048810 100644
  
 diff --git a/components/services/AppMenuService.qml b/components/services/AppMenuService.qml
 new file mode 100644
-index 0000000..043531f
+index 0000000..21393a0
 --- /dev/null
 +++ b/components/services/AppMenuService.qml
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,119 @@
 +import QtQuick
 +import Quickshell
 +import Quickshell.Io
@@ -2493,9 +2770,10 @@ index 0000000..043531f
 +    readonly property int none: -2
 +    property int which: none
 +
-+    // What it holds, and the name of the submenu ("" in the menu itself).
-+    property var items: []
-+    property string inside: ""
++    // What it holds, and below it the submenus that are open in it: each
++    // { name, items, open }, `open` the item that the next one belongs to.
++    property var levels: []
++    readonly property var items: levels.length ? levels[levels.length - 1].items : []
 +
 +    signal arrived()
 +    signal showRequested(int which)
@@ -2514,12 +2792,14 @@ index 0000000..043531f
 +        root.say({ closed: true })
 +    }
 +
-+    function enter(index) { root.say({ into: index }) }
-+    function leave() { root.say({ back: true }) }
++    function enter(level, index) { root.say({ into: index, at: level }) }
++
++    // Closes submenus until `stay` levels are left.
++    function leave(stay) { root.say({ back: stay }) }
 +
 +    // The desktop does it when the keyboard is back at the app.
-+    function choose(index) {
-+        root.say({ choose: index })
++    function choose(level, index) {
++        root.say({ choose: index, at: level })
 +        root.hideRequested()
 +    }
 +
@@ -2551,9 +2831,8 @@ index 0000000..043531f
 +            root.hideRequested()
 +
 +        // An answer that is late for another menu is dropped.
-+        if (what.items !== undefined && what.which === root.which) {
-+            root.inside = what.inside || ""
-+            root.items = what.items
++        if (what.levels !== undefined && what.which === root.which) {
++            root.levels = what.levels
 +            root.arrived()
 +        }
 +    }
