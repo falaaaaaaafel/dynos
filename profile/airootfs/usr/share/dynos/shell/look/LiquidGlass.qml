@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Effects
-import "../physics/Newton.js" as Newton
 import "../physics/Optics.js" as Optics
 
 // A pane of liquid glass over `behind`, an item it is not part of. Its shape is a drop's, its light is glass's, and
@@ -24,7 +23,9 @@ Item {
         const l = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
         return 0.2126 * l(c.r) + 0.7152 * l(c.g) + 0.0722 * l(c.b)
     }
-    function four(list, from) { return Qt.matrix4x4(...[0, 1, 2, 3].flatMap(r => [0, 1, 2, 3].map(c => list[from + c * 4 + r]))) }
+    function four(l, n) {                 // sixteen numbers as a matrix, column by column
+        return Qt.matrix4x4(l[n], l[n + 4], l[n + 8], l[n + 12], l[n + 1], l[n + 5], l[n + 9], l[n + 13], l[n + 2], l[n + 6], l[n + 10], l[n + 14], l[n + 3], l[n + 7], l[n + 11], l[n + 15])
+    }
 
     ShaderEffectSource {
         id: sharp
@@ -40,8 +41,8 @@ Item {
         visible: false
         autoPaddingEnabled: false
         blurEnabled: true
-        blurMax: 40
-        blur: 0.7
+        blurMax: 48
+        blur: 1
     }
     ShaderEffectSource { id: softSource; anchors.fill: effect; visible: false; sourceItem: blurred; hideSource: false }
 

@@ -1,20 +1,42 @@
-// The glass of a panel ends where the panel does. Hyprland's glass bends light at the edge of a surface, and
-// a surface of a shell is a plain rectangle with a rounded panel somewhere in it. The panel says where it is
-// (ext-background-effect), so its edge can be found there.
+// Liquid glass for the panels of a shell. Hyprland's glass bends light at the edge of a surface, and a surface of a
+// shell is a plain rectangle with a rounded panel somewhere in it. The panel says where it is (ext-background-effect),
+// so its edge can be found there. Its shape and its light are worked out in Optics.hpp and liquidglass.glsl.
 #pragma once
 
+#include "../helpers/memory/Memory.hpp"
 #include "../helpers/math/Math.hpp"
 #include "../render/blur/Provider.hpp"
 
 #include <optional>
+#include <string>
+
+class CShader;
+namespace Render {
+    class CRenderContext;
+}
 
 namespace Dynos {
-    // `region`: where the panel wants glass, in its own coordinates.
+    // `region`: where the panel wants glass, in its own coordinates. To give the radius of its corners exactly, a panel
+    // leaves out that many pixels at both ends of its top row, and only there.
     struct SPanel {
         CBox   box;
         double radius = 0;
     };
     std::optional<SPanel>             panelIn(const CRegion& region);
-
     std::optional<Render::SBlurShape> glassOf(const CRegion& region, const CBox& surface, double scale);
+
+    // The glass draws what is beside the pane as it was, so it is cut out as a box and its round edge is smooth.
+    CRegion                           glassArea(const CRegion& region);
+
+    // How the glass looks: `name` is the namespace of a panel, "window" or "default".
+    struct SGlassLook {
+        bool  dark     = false;
+        float clear    = 0.8F; // 0: like milk or smoke, 1: like a window pane
+        float contrast = 7.F;  // of the text on it (WCAG 2), whatever is behind; 1: there is no text on it
+        float shine    = 1.F;
+    };
+    void                              setGlassLook(const std::string& name, const SGlassLook& look);
+    void                              glassBelongsTo(const std::string& name); // the next pane that is drawn
+    void                              bindGlass(Render::CRenderContext& ctx, WP<CShader> shader, const Render::SBlurShape& shape);
+    inline constexpr float            GLASS_REACH = 24; // the farthest that light is moved, in logical pixels
 }

@@ -43,7 +43,7 @@ namespace Newton {
         pane.reach = std::min(std::max(half, 1.0), 8 * L); // further in it is level to a hundredth of a pixel
 
         struct SPoint { double x = 0, z = 0, phi = 0; };
-        const double STEP = std::min(L, pane.reach) / 60;
+        const double STEP = std::min(L, pane.reach) / 30;
         const auto   slope = [&](const SPoint& p, double k) { return SPoint{std::cos(p.phi), std::sin(p.phi), k + p.z / (L * L)}; };
         const auto   next  = [&](const SPoint& p, double k, double h) {
             const auto add = [](const SPoint& a, const SPoint& b, double f) { return SPoint{a.x + b.x * f, a.z + b.z * f, a.phi + b.phi * f}; };
@@ -57,7 +57,7 @@ namespace Newton {
                 auto q = next(p, k, STEP);
                 if (q.phi >= ANGLE) { // the edge lies between p and q
                     double from = 0, to = STEP;
-                    for (int i = 0; i < 40; ++i) {
+                    for (int i = 0; i < 24; ++i) {
                         const double M = (from + to) / 2;
                         (next(p, k, M).phi < ANGLE ? from : to) = M;
                     }
@@ -66,14 +66,14 @@ namespace Newton {
                     return q;
                 }
                 p = q;
-                if (p.x > 40 * pane.reach)
+                if (p.x > 2 * pane.reach)
                     return p;
             }
         };
 
         // Rounder at the top is narrower. Between nearly level and rounder than a ball of this size.
         double low = std::log(1e-9 / L), high = std::log(4 / pane.reach + 4 / L);
-        for (int i = 0; i < 44; ++i) {
+        for (int i = 0; i < 30; ++i) {
             const double M = (low + high) / 2;
             (fall(std::exp(M), [](const SPoint&) {}).x > pane.reach ? low : high) = M;
         }

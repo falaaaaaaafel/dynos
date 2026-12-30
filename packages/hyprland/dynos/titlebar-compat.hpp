@@ -7,7 +7,7 @@
 #define WLR_USE_UNSTABLE
 #endif
 
-#define DYNO_HYPR 57 // DynOS builds this into Hyprland 0.57
+#define DYNO_HYPR 57 // dynOS builds this into Hyprland 0.57
 #include "../Compositor.hpp"
 #include "../config/ConfigValue.hpp"
 #include "../config/shared/animation/AnimationTree.hpp"

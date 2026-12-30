@@ -15,7 +15,7 @@ c=rep(c,'''#ifndef DYNO_HYPR
 #endif
 
 #include "../plugins/PluginAPI.hpp"
-''','''#define DYNO_HYPR 57 // DynOS builds this into Hyprland 0.57
+''','''#define DYNO_HYPR 57 // dynOS builds this into Hyprland 0.57
 ''')
 a=c.index("    inline void registerCommand("); b=c.index("    // ---- drawing ---")
 c=c[:a]+'''    inline SP<IPC::Socket1::SCommand> registerCommand(const std::string& name, std::function<std::string(const std::string&)> answer) {
@@ -30,6 +30,8 @@ t=own(inc(read("titlebars.cpp")))
 t=rep(t,'#include "titlebar-paint.hpp"\n','#include "titlebar-paint.hpp"\n#include "Dynos.hpp"\n\n#include "../devices/IKeyboard.hpp"\n#include "../managers/eventLoop/EventLoopTimer.hpp"\n')
 t=rep(t,"    HANDLE                       g_handle = nullptr;\n",f'    constexpr const char*        DYNO_VERSION = "{version}"; // of DynoShell\'s own, which then has nothing to load\n    SP<IPC::Socket1::SCommand>   g_command;\n    SP<CEventLoopTimer>          g_rest;  // the pointer rests on the green button\n')
 t=rep(t,'HyprlandAPI::invokeHyprctlCommand("dispatch", lua);','IPC::Socket1::sock()->invoke("/dispatch " + lua);')
+# The apps of dynOS have their buttons in their own toolbar.
+t=rep(t,"if (SHOW == SHOW_NEVER || noBorder(WINDOW)",'if (SHOW == SHOW_NEVER || windowClass(WINDOW).starts_with("org.dynos.") || noBorder(WINDOW)')
 t=rep(t,"HyprlandAPI::addWindowDecoration(g_handle, w, std::move(bar));","w->presentation().addDecoration(std::move(bar));")
 t=rep(t,'''            dispatchLater("hl.dsp.window.move({ workspace = \\"" + g_options.hidden + "\\", follow = false, " + luaWindow(m_window.lock()) + " })");''','''            later([ref = m_window] { Dynos::minimize(ref.lock()); });''')
 t=rep(t,'''                default:

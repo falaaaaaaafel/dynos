@@ -4,22 +4,19 @@
 const vec3  GLASS_INDEX = vec3(1.5143, 1.5187, 1.5224); // crown glass BK7 at 656, 546 and 486 nm
 const float GLASS_PI    = 3.14159265;
 
-// How deep inside a rounded box a point lies, and which way is out. The lines of equal depth are rounded boxes
-// again, whose corners shrink in step with the box, so nothing has a crease. `power` 2: round corners, more: squircles.
-// A corner solves |q + b·d| = r − (1−b)·d with b = 1 − r/half: for power 2 a quadratic equation, else two steps of
-// Newton's method from there. Negative outside.
-float glassDepth(vec2 at, vec2 halfSize, float radius, float power, out vec2 outward) {
-    float small = min(halfSize.x, halfSize.y), r = clamp(radius, 0.5, small), b = 1.0 - r / small, e = 1.0 - b;
-    vec2  side  = vec2(at.x < 0.0 ? -1.0 : 1.0, at.y < 0.0 ? -1.0 : 1.0), q = abs(at) - (halfSize - r);
-    float flatDepth = r - max(q.x, q.y); // to the nearest straight edge
-    outward = q.x > q.y ? vec2(side.x, 0.0) : vec2(0.0, side.y);
+// How deep inside a rounded box a point lies, and which way is out. The corner solves |q + b*d| = r - (1-b)*d with
+// b = 1 - r/half: for power 2 (round corners) a quadratic equation, for more (squircles) two steps of Newton's method
+// from there. Negative outside.
+float glassEdge(vec2 q, float r, float b, float power, out vec2 outward) {
+    float e = 1.0 - b, flatDepth = r - max(q.x, q.y); // to the nearest straight edge
+    outward = q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
 
     float a2 = 2.0 * b * b - e * e, b1 = b * (q.x + q.y) + r * e, c = dot(q, q) - r * r, root = b1 * b1 - a2 * c;
-    if (root < 0.0)
+    if (root < 0.0 || b1 + sqrt(root) <= 0.0)
         return flatDepth;
     float d = -c / (b1 + sqrt(root));
     vec2  v = q + b * d;
-    if (min(v.x, v.y) <= 0.0 || b1 + sqrt(root) <= 0.0)
+    if (min(v.x, v.y) <= 0.0)
         return flatDepth;
     if (power > 2.001) {
         for (int i = 0; i < 2; ++i) {
@@ -29,10 +26,30 @@ float glassDepth(vec2 at, vec2 halfSize, float radius, float power, out vec2 out
             d -= (dot(p, v) - pow(w, power)) / (power * (b * (p.x + p.y) + e * pow(w, power - 1.0)));
         }
         v = max(q + b * d, vec2(0.0001));
-        outward = normalize(pow(v, vec2(power - 1.0))) * side;
+        outward = normalize(pow(v, vec2(power - 1.0)));
     } else
-        outward = normalize(v) * side;
+        outward = normalize(v);
     return d;
+}
+
+// The same for a liquid, whose surface has no creases. Where two edges meet, both hold the surface down: far from them
+// the height obeys h - l^2*laplace h = const, and 1 - e^(-D/l) = (1 - e^(-x/l))*(1 - e^(-y/l)) joins the two smoothly, with D = x
+// where y is far away. `steeper`: how much the slope at the depth D changes by that (1 along a straight edge).
+float glassDepth(vec2 at, vec2 halfSize, float radius, float power, float capillary, out vec2 outward, out float steeper) {
+    float small = min(halfSize.x, halfSize.y), r = clamp(radius, 0.5, small), b = 1.0 - r / small;
+    vec2  side  = vec2(at.x < 0.0 ? -1.0 : 1.0, at.y < 0.0 ? -1.0 : 1.0), q = abs(at) - (halfSize - r), n;
+    float d     = glassEdge(q, r, b, power, n);
+    steeper = 1.0;
+    outward = n * side;
+    if (d <= 0.0)
+        return d;
+    vec2  far  = q.x > q.y ? vec2(0.0, 1.0) : vec2(1.0, 0.0);                      // the other edge
+    float ea   = exp(-d / capillary), eb = b * exp(-(2.0 * r - min(q.x, q.y)) / capillary);
+    float keep = max(1.0 - (1.0 - ea) * (1.0 - eb), 1e-6);
+    vec2  lean = (n * ea * (1.0 - eb) + far * eb * (1.0 - ea)) / keep;
+    steeper = length(lean);
+    outward = lean / max(steeper, 1e-5) * side;
+    return -capillary * log(keep);
 }
 
 // Looking straight down on a slope: how far inwards the light comes from, for red, green and blue (Snell, twice).
@@ -53,14 +70,16 @@ float glassLight(vec3 colour) {
     return dot(colour, vec3(0.2126, 0.7152, 0.0722));
 }
 
-// How much veil makes text readable over this light: the contrast is then at least `contrast`, whatever is behind.
-float glassVeil(float behind, float text, float body, float contrast) {
-    if (body > text) {
+// Makes text readable: its contrast (WCAG 2) with what the glass shows is then at least `contrast`, whatever is behind.
+// Dark glass takes light away, all colours by the same share, as smoked glass does. Light glass adds light, as milk glass does.
+vec3 glassReadable(vec3 seen, float text, vec3 body, float contrast, float where) {
+    float now = glassLight(seen), own = glassLight(body);
+    if (own > text) {
         float goal = contrast * (text + 0.05) - 0.05;
-        return behind >= goal ? 0.0 : clamp((goal - behind) / max(body - behind, 0.0001), 0.0, 1.0);
+        return now >= goal ? seen : mix(seen, body, where * clamp((goal - now) / max(own - now, 0.0001), 0.0, 1.0));
     }
-    float goal = (text + 0.05) / contrast - 0.05;
-    return behind <= goal ? 0.0 : clamp((goal - behind) / min(body - behind, -0.0001), 0.0, 1.0);
+    float goal = max((text + 0.05) / contrast - 0.05, 0.0);
+    return now <= goal ? seen : seen * mix(1.0, goal / now, where);
 }
 
 // A round lamp of a certain width, seen in the surface. The surface leans outwards by `slope`, towards `outward`.
@@ -86,18 +105,19 @@ vec3 glassShow(vec3 through, vec3 soft, vec3 around, vec2 outward, float slope, 
     float level = 1.0 - smoothstep(0.10, 0.75, slope);
     vec3  seen  = mix(through, soft, level);
 
-    // Where text can be: as much veil as reading needs, and no more.
-    veiled = max(veiled, glassVeil(glassLight(seen), text, glassLight(body.rgb), contrast) * level);
-    seen   = mix(seen, body.rgb, veiled);
+    seen = mix(seen, body.rgb, veiled);
 
     // The surface: a mirror where it is steep. High up it mirrors the lamps, near the edge what is beside the pane.
-    float mirrored = glassMirror(slope);
-    vec3  key      = normalize(vec3(-0.50, -0.80, 0.62)), fill = normalize(vec3(0.55, 0.78, 0.50));
-    float lamps    = glassLamp(outward, slope, key, 0.50) * 5.0 + glassLamp(outward, slope, fill, 0.42) * 2.6;
-    vec3  room     = mix(vec3(0.55), around, smoothstep(0.55, 0.95, slope));
+    // Text begins 5 pixels from the edge, where the slope is 0.7 and less. The lamps stay out of its way.
+    float where    = 1.0 - smoothstep(0.75, 0.98, slope), mirrored = glassMirror(slope);
+    vec3  key      = normalize(vec3(-0.55, -0.80, 0.24)), fill = normalize(vec3(0.60, 0.78, 0.18));
+    float lamps    = (glassLamp(outward, slope, key, 0.42) * 10.0 + glassLamp(outward, slope, fill, 0.34) * 6.0) * (1.0 - 0.94 * where);
+    vec3  room     = mix(vec3(0.5), around, smoothstep(0.55, 0.95, slope));
     seen           = seen * (1.0 - mirrored) + mirrored * (room + vec3(lamps) * shine);
 
     // Light that entered at the lamp's side leaves on the other: that edge glows from within.
-    seen += vec3(0.16 * shine) * smoothstep(0.45, 1.15, slope) * max(dot(outward, normalize(-key.xy)), 0.0) * (0.35 + soft);
+    seen += vec3(0.14 * shine) * smoothstep(0.6, 1.15, slope) * max(dot(outward, normalize(-key.xy)), 0.0) * (0.35 + soft);
+
+    seen = glassReadable(seen, text, body.rgb, contrast, where);
     return max(seen, vec3(0.0));
 }

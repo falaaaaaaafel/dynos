@@ -1,11 +1,11 @@
 # Hyprland for dynOS. The recipe is Arch's (hyprland 0.57.2-6), without the plugin manager. What dynOS adds:
-#   dynos/          Command as on a Mac, the genie, thrown windows (Newton.hpp), glass panels, title bars
+#   dynos/          Command as on a Mac, the genie, thrown windows (Newton.hpp), liquid glass (Optics.hpp), Dynio's keys, title bars
 #   dynos.patch     the few lines of Hyprland that call it
 #   tests/          run in check()
 # The title bars come from DynoShell: import_titlebars.py turns its plugin into dynos/titlebar*.cpp.
 pkgname=hyprland
 pkgver=0.57.2
-pkgrel=6.1
+pkgrel=6.2
 pkgdesc='The compositor of dynOS: Hyprland with Command keys, physics, and title bars built in'
 arch=(x86_64)
 url=https://github.com/hyprwm/Hyprland
@@ -27,6 +27,7 @@ prepare() {
     sed -i -e '/find_package.glaze/s/7...<8 //' {.,hyprpm,start}/CMakeLists.txt
     patch -Np1 -i "$startdir/dynos.patch"
     cp -r "$startdir/dynos" src/dynos
+    cp src/dynos/{acrylicfinish.frag,liquidglass.glsl} src/render/shaders/glsl/
 }
 
 build() {
@@ -39,6 +40,7 @@ check() {
     local own=$srcdir/hyprland-source/src/dynos
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/newton-test.cpp" -o newton-test && ./newton-test
     g++ -std=c++26 -O2 -Wall "$startdir/tests/optics-test.cpp" -o optics-test && ./optics-test
+    g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/call-test.cpp" -o call-test && ./call-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/keys-test.cpp" "$own/KeyMap.cpp" -o keys-test && ./keys-test "${KEYS_CONF:-$startdir/keys.conf}"
 }
 

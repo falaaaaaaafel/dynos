@@ -9,7 +9,7 @@ Item {
     implicitHeight: 760
     property bool dark: false
     property string paper: "folds-morning"
-    Look { id: look; dark: scene.dark }
+    Look { id: theme; dark: scene.dark }
 
     Item {
         id: desk
@@ -22,22 +22,22 @@ Item {
         Grid { x: 60; y: 330; columns: 12; Repeater { model: 48; Rectangle { required property int index; width: 24; height: 24; color: Qt.hsla((index * 7 % 48) / 48, 0.8, 0.55, 1) } } }
     }
     component Menu: LiquidGlass {
-        look: look; behind: desk; width: 220; height: 24 * 5 + 10; radius: Corner.around(Corner.free(24), 5)
+        look: theme; behind: desk; width: 220; height: 24 * 5 + 10; radius: Corner.around(Corner.free(24), 5)
         Column { x: 5; y: 5; width: parent.width - 10
             Repeater { model: ["Open", "Quick Look", "Convert to PNG", "Share", "Get Info"]
                 Item { required property string modelData; required property int index; width: 210; height: 24
-                    Rectangle { anchors.fill: parent; visible: parent.index === 1; radius: Corner.free(24); color: look.accent }
-                    Text { x: 10; anchors.verticalCenter: parent.verticalCenter; text: parent.modelData; color: parent.index === 1 ? "white" : look.text; font { family: look.font; pixelSize: 13 } } } } }
+                    Rectangle { anchors.fill: parent; visible: parent.index === 1; radius: Corner.free(24); color: theme.accent }
+                    Text { x: 10; anchors.verticalCenter: parent.verticalCenter; text: parent.modelData; color: parent.index === 1 ? "white" : theme.text; font { family: theme.font; pixelSize: 13 } } } } }
     }
     Menu { x: 60; y: 60 }
     Menu { x: 520; y: 110 }
     Menu { x: 930; y: 110 }
     Menu { x: 100; y: 350 }
-    LiquidGlass { look: look; behind: desk; x: 420; y: 380; width: 32; height: 32; radius: 16; smoothness: 0; Glyph { anchors.centerIn: parent; name: "chevron-left"; color: look.text } }
-    LiquidGlass { look: look; behind: desk; x: 470; y: 380; width: 130; height: 32; radius: 16; smoothness: 0; Text { anchors.centerIn: parent; text: "Convert"; color: look.text; font { family: look.font; pixelSize: 13 } } }
-    LiquidGlass { look: look; behind: desk; x: 640; y: 350; width: 100; height: 100; radius: 50; smoothness: 0; clear: 1; contrast: 1 }
-    LiquidGlass { look: look; behind: desk; x: 780; y: 350; width: 420; height: 200; radius: Corner.free(200); Text { anchors.centerIn: parent; text: "A panel of 420 by 200"; color: look.text; font { family: look.font; pixelSize: 15 } } }
-    LiquidGlass { look: look; behind: desk; x: 240; y: 660; width: 800; height: 72; radius: Corner.around(12.5, 9)
+    LiquidGlass { look: theme; behind: desk; x: 420; y: 380; width: 32; height: 32; radius: 16; smoothness: 0; Glyph { anchors.centerIn: parent; name: "chevron-left"; color: theme.text } }
+    LiquidGlass { look: theme; behind: desk; x: 470; y: 380; width: 130; height: 32; radius: 16; smoothness: 0; Text { anchors.centerIn: parent; text: "Convert"; color: theme.text; font { family: theme.font; pixelSize: 13 } } }
+    LiquidGlass { look: theme; behind: desk; x: 640; y: 350; width: 100; height: 100; radius: 50; smoothness: 0; clear: 1; contrast: 1 }
+    LiquidGlass { look: theme; behind: desk; x: 780; y: 350; width: 420; height: 200; radius: Corner.free(200); Text { anchors.centerIn: parent; text: "A panel of 420 by 200"; color: theme.text; font { family: theme.font; pixelSize: 15 } } }
+    LiquidGlass { look: theme; behind: desk; x: 240; y: 660; width: 800; height: 72; radius: Corner.around(12.5, 9)
         clear: 0.95; contrast: 1
         Row { anchors.centerIn: parent; spacing: 6; Repeater { model: 12; Rectangle { required property int index; width: 52; height: 52; radius: 12; color: Qt.hsla(index / 12, 0.7, 0.55, 1) } } } }
     function at(t) {}

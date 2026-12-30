@@ -1,5 +1,7 @@
 #include "Dynos.hpp"
+#include "Call.hpp"
 #include "Genie.hpp"
+#include "Glass.hpp"
 #include "KeyMap.hpp"
 #include "Throw.hpp"
 
@@ -20,11 +22,13 @@
 #include "../ipc/s2/S2.hpp"
 #include "../managers/SeatManager.hpp"
 #include "../managers/eventLoop/EventLoopManager.hpp"
+#include "../managers/eventLoop/EventLoopTimer.hpp"
 #include "../managers/fullscreen/FullscreenController.hpp"
 #include "../managers/input/InputManager.hpp"
 #include "../output/Monitor.hpp"
 #include "../render/Renderer.hpp"
 #include "../render/transformer/TransformerList.hpp"
+#include "../state/MonitorState.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -54,7 +58,9 @@ namespace {
                                  }}};
         std::map<std::string, CBox>    places; // address of a window, or "default"
         eDockEffect                    effect  = DOCK_EFFECT_GENIE;
-        float                          seconds = 0.45F;
+        float                          seconds = 0; // 0: as long as it takes to fall there
+        CCall                          call;
+        SP<CEventLoopTimer>            callWaits;
         std::vector<PHLWINDOWREF>      moving;
         std::vector<CHyprSignalListener> listeners;
         SP<IPC::Socket1::SCommand>     command;
@@ -176,11 +182,17 @@ static void takeGenieOff(PHLWINDOW window) {
     g_pHyprRenderer->damageWindow(window);
 }
 
+// As on a Mac: with Shift one can watch.
+static bool inSlowMotion() {
+    const auto KEYBOARD = g_pSeatManager->m_keyboard.lock();
+    return KEYBOARD && (KEYBOARD->m_modifiersState.depressed & (1 << 0));
+}
+
 static void send(PHLWINDOW window, const CBox& dock, bool into, std::function<void()> then) {
     if (auto* genie = genieOf(window); genie)
         genie->turn(dock, into, std::move(then));
     else
-        window->effects().transformers()->emplace<CGenieTransformer>(PHLWINDOWREF{window}, dock, into, g_state->effect, g_state->seconds, std::move(then));
+        window->effects().transformers()->emplace<CGenieTransformer>(PHLWINDOWREF{window}, dock, into, g_state->effect, g_state->seconds, inSlowMotion() ? 8.F : 1.F, std::move(then));
     if (!std::ranges::contains(g_state->moving, PHLWINDOWREF{window}))
         g_state->moving.emplace_back(window);
     g_pHyprRenderer->damageWindow(window);
@@ -287,7 +299,7 @@ static std::string onCommand(const std::string& request) {
         else
             return "effect genie | scale | none [seconds]";
         if (float seconds = 0; in >> seconds)
-            g_state->seconds = std::clamp(seconds, 0.05F, 5.F);
+            g_state->seconds = seconds <= 0 ? 0 : std::clamp(seconds, 0.05F, 5.F);
         return "ok";
     }
     if (verb == "places") { // "0x… x y w h; default x y w h"
@@ -317,6 +329,23 @@ static std::string onCommand(const std::string& request) {
         makeSprings();
         return "ok";
     }
+    if (verb == "glass") { // "default dark 0.8 7 1"
+        std::string shade;
+        SGlassLook  look;
+        if (what.empty() || !(in >> shade) || (shade != "light" && shade != "dark"))
+            return "glass <panel|window|default> light|dark [clearness 0..1] [contrast 1..15] [shine 0..2]";
+        look.dark = shade == "dark";
+        for (const auto& [value, low, high] : {std::tuple{&look.clear, 0.F, 1.F}, std::tuple{&look.contrast, 1.F, 15.F}, std::tuple{&look.shine, 0.F, 2.F}}) {
+            if (float number = 0; in >> number)
+                *value = std::clamp(number, low, high);
+            else
+                break;
+        }
+        setGlassLook(what, look);
+        for (const auto& monitor : State::monitorState()->monitors())
+            g_pHyprRenderer->damageMonitor(monitor);
+        return "ok";
+    }
     if (verb == "throw") {
         const auto WINDOW = what == "active" ? Desktop::focusState()->window() : Desktop::viewState()->query().selector("address:" + what).runWindow();
         Vector2D   speed;
@@ -333,8 +362,13 @@ static std::string onCommand(const std::string& request) {
         verb == "minimize" ? minimize(WINDOW, BOX) : restore(WINDOW, BOX);
         return "ok";
     }
-    return "usage: hyprctl dynos state | keys reload | press <shortcut> | effect genie|scale|none [seconds] | physics <what> <number> | throw active|<address> <x> <y> | places <address|default> x y w h; … | "
+    return "usage: hyprctl dynos state | keys reload | press <shortcut> | effect genie|scale|none [seconds] | physics <what> <number> | glass <panel|window|default> light|dark [clearness] [contrast] [shine] | throw active|<address> <x> <y> | places <address|default> x y w h; … | "
            "minimize|restore [active|<address>] [x y w h]";
+}
+
+static void sayCall(const std::vector<CCall::eWord>& words) {
+    for (const auto WORD : words)
+        IPC::Socket2::sock()->postEvent({.event = "dynos", .data = WORD == CCall::CALL_DOWN ? "dynio,down" : WORD == CCall::CALL_UP ? "dynio,up" : "dynio,cancel"});
 }
 
 void Dynos::start() {
@@ -348,6 +382,15 @@ void Dynos::start() {
     makeSprings();
     // DynoShell opens a submap while it records a shortcut, and has to see the keys as they are.
     g_state->listeners.push_back(events.keybinds.submap.listen([](const std::string& name) { g_state->keys.plain(!name.empty()); }));
+    // Fn and Command call Dynio.
+    g_state->callWaits = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { sayCall(g_state->call.wait()); }, nullptr);
+    g_pEventLoopManager->addTimer(g_state->callWaits);
+    g_state->listeners.push_back(events.input.keyboard.key.listen([](const IKeyboard::SKeyEvent& event, Event::SCallbackInfo&) {
+        bool waits = false;
+        sayCall(g_state->call.key(event.keycode, event.state == WL_KEYBOARD_KEY_STATE_PRESSED, waits));
+        if (waits)
+            g_state->callWaits->updateTimeout(std::chrono::milliseconds(CCall::WAIT));
+    }));
     // Whatever gives a minimized window the focus means to see it.
     g_state->listeners.push_back(events.window.active.listen([](PHLWINDOW window, Desktop::eFocusReason) {
         if (minimized(window))
@@ -371,5 +414,6 @@ void Dynos::stop() {
             WINDOW->effects().transformers()->remove<CGenieTransformer>();
     }
     IPC::Socket1::sock()->unregisterCommand(g_state->command);
+    g_pEventLoopManager->removeTimer(g_state->callWaits);
     g_state.reset();
 }

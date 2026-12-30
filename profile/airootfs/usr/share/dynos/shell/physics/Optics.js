@@ -14,7 +14,7 @@ function paneOf(half) {
     var name = Math.round(half * 2) + "/" + Newton.world.gravity
     if (known[name]) return known[name]
     half = Math.round(half * 2) / 2
-    var l = capillary(), reach = Math.min(Math.max(half, 1), 8 * l), step = Math.min(l, reach) / 60
+    var l = capillary(), reach = Math.min(Math.max(half, 1), 8 * l), step = Math.min(l, reach) / 30
     function next(p, k, h) {
         var f = function (z, a) { return [Math.cos(a), Math.sin(a), k + z / (l * l)] }
         var A = f(p[1], p[2]), B = f(p[1] + A[1] * h / 2, p[2] + A[2] * h / 2), C = f(p[1] + B[1] * h / 2, p[2] + B[2] * h / 2), D = f(p[1] + C[1] * h, p[2] + C[2] * h)
@@ -27,7 +27,7 @@ function paneOf(half) {
             var q = next(p, k, step)
             if (q[2] >= ANGLE) {
                 var from = 0, to = step
-                for (var i = 0; i < 40; ++i) { var m = (from + to) / 2; if (next(p, k, m)[2] < ANGLE) from = m; else to = m }
+                for (var i = 0; i < 24; ++i) { var m = (from + to) / 2; if (next(p, k, m)[2] < ANGLE) from = m; else to = m }
                 q = next(p, k, to)
                 if (all) all.push(q)
                 return q
@@ -37,7 +37,7 @@ function paneOf(half) {
         }
     }
     var low = Math.log(1e-9 / l), high = Math.log(4 / reach + 4 / l)
-    for (var n = 0; n < 36; ++n) { var mid = (low + high) / 2; if (fall(Math.exp(mid))[0] > reach) low = mid; else high = mid }
+    for (var n = 0; n < 30; ++n) { var mid = (low + high) / 2; if (fall(Math.exp(mid))[0] > reach) low = mid; else high = mid }
     var points = [], edge = fall(Math.exp(high), points), slope = [], rise = []
     for (var i = N - 1, j = 1; i >= 0; --i) {
         var x = edge[0] - reach * Math.pow(i / (N - 1), 2)

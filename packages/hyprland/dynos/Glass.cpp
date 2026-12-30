@@ -1,23 +1,34 @@
 #include "Glass.hpp"
+#include "Newton.hpp"
+#include "Optics.hpp"
+#include "Throw.hpp"
+
+#include "../config/ConfigValue.hpp"
+#include "../output/Monitor.hpp"
+#include "../render/Renderer.hpp"
+#include "../render/Shader.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <map>
 
 using namespace Dynos;
 
-// A rounded box is a pile of rows. The first row that is as wide as the whole ends the corner. Several
-// boxes side by side have no such row at the start or the end, and share one shape: that of all of them.
+static constexpr float LAME = 3.022F; // the smoothest corner, see look/Corner.js
+
+// The top row of a rounded box is shorter. Either it alone is, then it tells the radius; or the rows follow a circle,
+// then it is r - sqrt(r^2 - (r - 1/2)^2) shorter at each end. Several boxes side by side share one shape: that of all.
 std::optional<SPanel> Dynos::panelIn(const CRegion& region) {
     const auto ROWS = region.getRects();
     if (ROWS.empty())
         return std::nullopt;
 
-    const auto ALL    = region.copy().getExtents();
-    double     radius = 0;
-    for (const auto& row : ROWS) {
-        if (row.x1 <= ALL.x && row.x2 >= ALL.x + ALL.w) {
-            radius = row.y1 - ALL.y;
-            break;
-        }
+    const auto   ALL   = region.copy().getExtents();
+    const double INSET = ROWS[0].x1 - ALL.x;
+    double       radius = 0;
+    if (INSET > 0 && ROWS[0].x2 < ALL.x + ALL.w) {
+        const bool ALONE = ROWS[0].y2 == ALL.y + 1 && ROWS.size() == 2 && ROWS[1].x1 == ALL.x && ROWS[1].x2 == ALL.x + ALL.w;
+        radius           = ALONE ? INSET : std::pow(std::sqrt(INSET) + 0.5, 2) + 0.25;
     }
     return SPanel{.box = ALL, .radius = std::min(radius, std::min(ALL.w, ALL.h) / 2)};
 }
@@ -28,5 +39,60 @@ std::optional<Render::SBlurShape> Dynos::glassOf(const CRegion& region, const CB
         return std::nullopt;
     auto box = PANEL->box;
     box.scale(scale).translate(surface.pos());
-    return Render::SBlurShape{.box = box, .radius = static_cast<float>(PANEL->radius * scale), .roundingPower = 2.F};
+    return Render::SBlurShape{.box = box, .radius = static_cast<float>(PANEL->radius * scale), .roundingPower = LAME};
+}
+
+CRegion Dynos::glassArea(const CRegion& region) {
+    static auto PVARIANT = CConfigValue<Config::INTEGER>("decoration:blur:variant");
+    const auto  PANEL    = *PVARIANT == static_cast<int>(Render::eBlurType::BLUR_ACRYLIC) ? panelIn(region) : std::nullopt;
+    return PANEL ? CRegion{PANEL->box} : region.copy();
+}
+
+// ---- how it looks ----------------------------------------------------------------
+static std::map<std::string, SGlassLook> looks;
+static std::string                       owner = "default";
+
+void Dynos::setGlassLook(const std::string& name, const SGlassLook& look) {
+    looks[name] = look;
+}
+
+void Dynos::glassBelongsTo(const std::string& name) {
+    owner = looks.contains(name) ? name : "default";
+}
+
+static float linear(float v) {
+    return v <= 0.04045F ? v / 12.92F : std::pow((v + 0.055F) / 1.055F, 2.4F);
+}
+
+// A new size takes half a millisecond to work out, so sizes are kept. A pane that grows goes through each size once.
+static const Newton::SPane& paneFor(int half, double gravity) {
+    static std::map<int, Newton::SPane> panes;
+    static double                       at = 0;
+    if (at != gravity || panes.size() > 400) {
+        panes.clear();
+        at = gravity;
+    }
+    half = std::clamp(half, 1, static_cast<int>(8 * Newton::capillary(gravity)) + 1);
+    if (const auto KNOWN = panes.find(half); KNOWN != panes.end())
+        return KNOWN->second;
+    return panes[half] = Newton::paneOf(half, gravity);
+}
+
+void Dynos::bindGlass(Render::CRenderContext& ctx, WP<CShader> shader, const Render::SBlurShape& shape) {
+    const auto  LOOK    = looks.contains(owner) ? looks[owner] : SGlassLook{};
+    const auto  GRAVITY = world().gravity;
+    const float SCALE   = ctx.m_data.pMonitor ? ctx.m_data.pMonitor->m_scale : 1.F, WIDE = 2 * Newton::capillary(GRAVITY) * std::sin(Newton::ANGLE / 2);
+    const auto& PANE    = paneFor(static_cast<int>(std::lround(std::min(shape.box.w, shape.box.h) / 2 / SCALE)), GRAVITY);
+
+    std::vector<float> at;
+    at.reserve(2 * Newton::SPane::N);
+    for (const auto& [slope, thick] : PANE.at) {
+        at.push_back(slope);
+        at.push_back(thick * SCALE);
+    }
+    const float BODY = linear(LOOK.dark ? 0x18 / 255.F : 0xfb / 255.F), TEXT = linear(LOOK.dark ? 0xf5 / 255.F : 0x1d / 255.F);
+    shader->setUniform2fv(SHADER_GLASS_PANE, Newton::SPane::N, at);
+    shader->setUniformFloat4(SHADER_GLASS_MEASURES, PANE.reach * SCALE, Newton::capillary(GRAVITY) * SCALE, 5.F * SCALE, WIDE * SCALE);
+    shader->setUniformFloat4(SHADER_GLASS_LOOK, TEXT, LOOK.contrast, LOOK.shine, (GLASS_REACH - 2) * SCALE);
+    shader->setUniformFloat4(SHADER_ACRYLIC_TINT, BODY, BODY, BODY, 0.9F - 0.75F * LOOK.clear);
 }

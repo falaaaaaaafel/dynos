@@ -26,13 +26,23 @@ namespace Dynos {
         CBox     extents() const;
         double   alpha() const;
 
+        // The Dock pulls with six times the gravity of the desktop. First the near edge falls, and when half of its way
+        // is behind it, the far edge follows. Out of the Dock is the same film backwards: thrown up, it stops at its place.
+        struct SFall {
+            double first = 1, delay = 0, last = 1; // seconds
+            double whole() const {
+                return delay + last;
+            }
+        };
+        SFall fall() const;
         eDockEffect effect = DOCK_EFFECT_GENIE;
+        double      pull   = 6 * 9.80665 * 140; // px/s²
     };
 
     class CGenieTransformer : public Render::IWindowTransformer {
       public:
         // `into` the Dock or out of it. `then` runs once, when it is there.
-        CGenieTransformer(PHLWINDOWREF window, const CBox& dock, bool into, eDockEffect effect, float seconds, std::function<void()> then);
+        CGenieTransformer(PHLWINDOWREF window, const CBox& dock, bool into, eDockEffect effect, float seconds, float slower, std::function<void()> then);
         virtual ~CGenieTransformer();
 
         virtual Render::SWindowTransformBuffer transform(Render::CRenderContext& ctx, const Render::SWindowTransformBuffer& in, const Render::SWindowTransformContext& context);
@@ -51,12 +61,14 @@ namespace Dynos {
       private:
         SGenieShape                            shape(const CBox& window, bool onMonitor) const;
         void                                   damage() const;
+        double                                 lasts() const;
 
         PHLWINDOWREF                           m_window;
         CBox                                   m_dock; // on the desktop, not on the monitor
         bool                                   m_into = true;
         eDockEffect                            m_effect;
-        float                                  m_seconds;
+        float                                  m_wanted = 0, m_slower = 1;
+        double                                 m_seconds = 0.5;
         std::function<void()>                  m_then;
         std::chrono::steady_clock::time_point  m_start;
         double                                 m_progress = 0; // 0: the window, 1: in the Dock

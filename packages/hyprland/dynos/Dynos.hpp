@@ -1,4 +1,4 @@
-// What DynOS adds to Hyprland: Command as on a Mac, windows that go into the Dock, glass in the shape of
+// What dynOS adds to Hyprland: Command as on a Mac, windows that go into the Dock, glass in the shape of
 // a panel, and title bars. `hyprctl dynos` is how the desktop talks to it.
 #pragma once
 

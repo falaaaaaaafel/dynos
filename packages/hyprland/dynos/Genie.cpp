@@ -1,4 +1,6 @@
 #include "Genie.hpp"
+#include "Newton.hpp"
+#include "Throw.hpp"
 
 #include "../Compositor.hpp"
 #include "../desktop/view/window/Window.hpp"
@@ -28,9 +30,27 @@ static double mix(double a, double b, double t) {
     return a + (b - a) * t;
 }
 
+// Falling from rest: the way goes with the square of the time.
+static double fallen(double time, double whole) {
+    const double T = std::clamp(time / whole, 0.0, 1.0);
+    return T * T;
+}
+
+SGenieShape::SFall SGenieShape::fall() const {
+    const auto   LASTS = [this](double way) { return std::sqrt(2 * std::max(way, 40.0) / pull); };
+    const Vector2D WAY = to.middle() - from.middle();
+    if (effect != DOCK_EFFECT_GENIE)
+        return {.first = LASTS(WAY.size()), .last = LASTS(WAY.size())};
+    const bool   UPRIGHT = std::abs(WAY.y) * from.w >= std::abs(WAY.x) * from.h;
+    const double SIZE = UPRIGHT ? from.h : from.w, MIDDLE = std::abs(UPRIGHT ? WAY.y : WAY.x), FIRST = LASTS(MIDDLE - SIZE / 2);
+    return {.first = FIRST, .delay = FIRST * M_SQRT1_2, .last = LASTS(MIDDLE + SIZE / 2)};
+}
+
 Vector2D SGenieShape::point(double u, double v) const {
+    const auto   FALL = fall();
+    const double TIME = progress * FALL.whole();
     if (effect != DOCK_EFFECT_GENIE) {
-        const double T = part(progress, 0, 1);
+        const double T = fallen(TIME, FALL.last);
         return {mix(from.x, to.x, T) + mix(from.w, to.w, T) * u, mix(from.y, to.y, T) + mix(from.h, to.h, T) * v};
     }
 
@@ -45,8 +65,8 @@ Vector2D SGenieShape::point(double u, double v) const {
     const double   NEAR = FORWARDS ? A1 : A0, FAR = FORWARDS ? A0 : A1;
 
     // First the near edge reaches for the Dock and the sides bend, then the rest follows.
-    const double   BEND  = part(progress, 0, 0.42);
-    const double   FIRST = mix(NEAR, GOAL, BEND), LAST = mix(FAR, GOAL, part(progress, 0.22, 1));
+    const double   BEND  = part(TIME, 0, FALL.first);
+    const double   FIRST = mix(NEAR, GOAL, fallen(TIME, FALL.first)), LAST = mix(FAR, GOAL, fallen(TIME - FALL.delay, FALL.last));
     const double   ALONG = UPRIGHT ? v : u, ACROSS = UPRIGHT ? u : v;
     const double   AT    = mix(FORWARDS ? LAST : FIRST, FORWARDS ? FIRST : LAST, ALONG);
 
@@ -73,15 +93,22 @@ double SGenieShape::alpha() const {
     return 1 - part(progress, effect == DOCK_EFFECT_GENIE ? 0.88 : 0.6, 1);
 }
 
-CGenieTransformer::CGenieTransformer(PHLWINDOWREF window, const CBox& dock, bool into, eDockEffect effect, float seconds, std::function<void()> then) :
-    m_window(window), m_dock(dock), m_into(into), m_effect(effect), m_seconds(std::max(seconds, 0.001F)), m_then(std::move(then)), m_start(std::chrono::steady_clock::now()),
-    m_progress(into ? 0 : 1) {}
+CGenieTransformer::CGenieTransformer(PHLWINDOWREF window, const CBox& dock, bool into, eDockEffect effect, float seconds, float slower, std::function<void()> then) :
+    m_window(window), m_dock(dock), m_into(into), m_effect(effect), m_wanted(seconds), m_slower(slower), m_then(std::move(then)), m_start(std::chrono::steady_clock::now()),
+    m_progress(into ? 0 : 1) {
+    m_seconds = lasts();
+}
+
+double CGenieTransformer::lasts() const {
+    const auto WINDOW = m_window.lock();
+    return m_slower * (m_wanted > 0 || !WINDOW ? std::max(m_wanted, 0.05F) : shape(CBox{WINDOW->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT), WINDOW->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT)}, false).fall().whole());
+}
 
 CGenieTransformer::~CGenieTransformer() = default;
 
 // The boxes Hyprland draws with start at the corner of the monitor, those for damage at that of the desktop.
 SGenieShape CGenieTransformer::shape(const CBox& window, bool onMonitor) const {
-    SGenieShape shape = {.from = window, .to = m_dock, .progress = m_progress, .effect = m_effect};
+    SGenieShape shape = {.from = window, .to = m_dock, .progress = m_progress, .effect = m_effect, .pull = 6 * world().g()};
     if (const auto WINDOW = m_window.lock(); onMonitor && WINDOW && WINDOW->m_monitor)
         shape.to.translate(-WINDOW->m_monitor->m_position);
     return shape;
@@ -164,6 +191,7 @@ void CGenieTransformer::turn(const CBox& dock, bool into, std::function<void()> 
     m_into           = into;
     m_then           = std::move(then);
     m_done           = false;
+    m_seconds        = lasts();
     m_start          = std::chrono::steady_clock::now() - std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>((into ? m_progress : 1 - m_progress) * m_seconds));
 }
 

@@ -1,5 +1,5 @@
 diff --git a/src/Compositor.cpp b/src/Compositor.cpp
-index 63a5d77..481a53d 100644
+index 63a5d77..62a725a 100644
 --- a/src/Compositor.cpp
 +++ b/src/Compositor.cpp
 @@ -1,5 +1,6 @@
@@ -22,7 +22,7 @@ index 63a5d77..481a53d 100644
              LOG(Log::DEBUG, "Creating the ANRManager!");
              g_pANRManager = makeUnique<CANRManager>();
  
-+            LOG(Log::DEBUG, "Starting the parts of DynOS");
++            LOG(Log::DEBUG, "Starting the parts of dynOS");
 +            Dynos::start();
 +
              LOG(Log::DEBUG, "Starting XWayland");
@@ -229,21 +229,21 @@ index 8e91638..206c01c 100644
          return;
  
 diff --git a/src/managers/SeatManager.hpp b/src/managers/SeatManager.hpp
-index b7a9e7e..255ebeb 100644
+index b7a9e7e..81f1742 100644
 --- a/src/managers/SeatManager.hpp
 +++ b/src/managers/SeatManager.hpp
 @@ -83,6 +83,9 @@ class CSeatManager {
      void                       setKeyboardFocus(SP<CWLSurfaceResource> surf);
      void                       sendKeyboardKey(uint32_t timeMs, uint32_t key, wl_keyboard_key_state state);
      void                       sendKeyboardMods(uint32_t depressed, uint32_t latched, uint32_t locked, uint32_t group);
-+    // DynOS: straight to the app, without looking at what Command is for it.
++    // dynOS: straight to the app, without looking at what Command is for it.
 +    void                       tellKey(uint32_t timeMs, uint32_t key, wl_keyboard_key_state state);
 +    void                       tellMods(uint32_t depressed, uint32_t latched, uint32_t locked, uint32_t group);
  
      CKeyboardEventHandlerStack m_keyboardEventHandlers;
  
 diff --git a/src/render/ElementRenderer.cpp b/src/render/ElementRenderer.cpp
-index e6ffe0f..fb537a7 100644
+index e6ffe0f..2c5c857 100644
 --- a/src/render/ElementRenderer.cpp
 +++ b/src/render/ElementRenderer.cpp
 @@ -1,3 +1,4 @@
@@ -251,17 +251,149 @@ index e6ffe0f..fb537a7 100644
  #include "ElementRenderer.hpp"
  #include "SceneResources.hpp"
  #include "Renderer.hpp"
-@@ -527,6 +528,10 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -527,7 +528,12 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
                          .radius        = std::max(sc<float>(element->m_data.round), 0.F),
                          .roundingPower = element->m_data.roundingPower,
                      };
-+                // DynOS: the glass of a panel has the shape of the panel, not of its surface.
++                // dynOS: the glass of a panel has the shape of the panel, not of its surface.
 +                if (const auto OURS = element->m_data.currentLS && shape ? Desktop::View::CWLSurface::fromResource(surface) : nullptr;
 +                    OURS && OURS->m_hasBackgroundEffect && !OURS->m_blurRegion.empty())
 +                    shape = Dynos::glassOf(OURS->m_blurRegion, shapeBox, m_renderData.pMonitor->m_scale);
              }
++            Dynos::glassBelongsTo(element->m_data.currentLS ? element->m_data.currentLS->m_namespace : "window");
              blurredFB = g_pHyprRenderer->blurMainFramebuffer(
                  ctx, element->m_data.a, inverseOpaque,
+                 {.patternBox = patternBox, .owner = element->m_data.blurOwner, .shape = shape, .workspacePresentation = element->m_data.workspacePresentation});
+diff --git a/src/render/OpenGL.cpp b/src/render/OpenGL.cpp
+index cb2801c..62943fb 100644
+--- a/src/render/OpenGL.cpp
++++ b/src/render/OpenGL.cpp
+@@ -9,6 +9,7 @@
+ #include <random>
+ #include <pango/pangocairo.h>
+ #include "OpenGL.hpp"
++#include "../dynos/Glass.hpp"
+ #include "../desktop/view/window/WindowPresentation.hpp"
+ #include "Renderer.hpp"
+ #include "SceneResources.hpp"
+@@ -947,6 +948,7 @@ void CHyprOpenGLImpl::end(CRenderContext& ctx) {
+ static const std::vector<std::string> SHADER_INCLUDES = {
+     "defines.h",       "constants.h",      "cm_helpers.glsl", "rounding.glsl", "CM.glsl",         "tonemap.glsl",     "gain.glsl",     "border.glsl",      "shadow.glsl",
+     "inner_glow.glsl", "blurprepare.glsl", "blur1.glsl",      "blur2.glsl",    "blurFinish.glsl", "motion_blur.glsl", "gradient.glsl", "glassFinish.glsl", "fluidJar.glsl",
++    "liquidglass.glsl",
+ };
+ 
+ // order matters, see ePreparedFragmentShader
+@@ -1934,7 +1936,7 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+         CRegion blurClipRegion = data.clipRegion;
+         auto    PSURFACE       = Desktop::View::CWLSurface::fromResource(data.surface);
+         if (PSURFACE && PSURFACE->m_hasBackgroundEffect && !PSURFACE->m_blurRegion.empty()) {
+-            CRegion protocolBlur = PSURFACE->m_blurRegion.copy();
++            CRegion protocolBlur = Dynos::glassArea(PSURFACE->m_blurRegion);
+             protocolBlur.intersect(CBox{0, 0, box.width, box.height});
+             protocolBlur.scale(m_renderData.pMonitor->m_scale);
+             protocolBlur.translate(box.pos());
+diff --git a/src/render/Shader.cpp b/src/render/Shader.cpp
+index 5a49d13..6bcc977 100644
+--- a/src/render/Shader.cpp
++++ b/src/render/Shader.cpp
+@@ -270,6 +270,9 @@ void CShader::getUniformLocations() {
+     m_uniformLocations[SHADER_ACRYLIC_STRENGTH]            = getUniform("acrylicStrength");
+     m_uniformLocations[SHADER_ACRYLIC_TRANSFER_FUNCTION]   = getUniform("acrylicTransferFunction");
+     m_uniformLocations[SHADER_ACRYLIC_LUMINANCE_SCALE]     = getUniform("acrylicLuminanceScale");
++    m_uniformLocations[SHADER_GLASS_PANE]                  = getUniform("glassPane");
++    m_uniformLocations[SHADER_GLASS_MEASURES]              = getUniform("glassMeasures");
++    m_uniformLocations[SHADER_GLASS_LOOK]                  = getUniform("glassLook");
+     m_uniformLocations[SHADER_AURORA_INTENSITY]            = getUniform("auroraIntensity");
+     m_uniformLocations[SHADER_AURORA_COLOR1]               = getUniform("auroraColor1");
+     m_uniformLocations[SHADER_AURORA_COLOR2]               = getUniform("auroraColor2");
+diff --git a/src/render/Shader.hpp b/src/render/Shader.hpp
+index 1d8feb9..4c9ef3a 100644
+--- a/src/render/Shader.hpp
++++ b/src/render/Shader.hpp
+@@ -151,6 +151,9 @@ enum eShaderUniform : uint8_t {
+     SHADER_ACRYLIC_STRENGTH,
+     SHADER_ACRYLIC_TRANSFER_FUNCTION,
+     SHADER_ACRYLIC_LUMINANCE_SCALE,
++    SHADER_GLASS_PANE,
++    SHADER_GLASS_MEASURES,
++    SHADER_GLASS_LOOK,
+     SHADER_AURORA_INTENSITY,
+     SHADER_AURORA_COLOR1,
+     SHADER_AURORA_COLOR2,
+diff --git a/src/render/gl/blur/Acrylic.cpp b/src/render/gl/blur/Acrylic.cpp
+index a9d68aa..55da4d2 100644
+--- a/src/render/gl/blur/Acrylic.cpp
++++ b/src/render/gl/blur/Acrylic.cpp
+@@ -4,8 +4,8 @@
+ #include "../../Shader.hpp"
+ #include "../../ShaderLoader.hpp"
+ #include "../../../config/ConfigValue.hpp"
+-#include "../../../helpers/Color.hpp"
+ #include "../../../helpers/cm/ColorManagement.hpp"
++#include "../../../dynos/Glass.hpp"
+ 
+ #include <algorithm>
+ #include <cmath>
+@@ -15,18 +15,12 @@ using namespace Render::GL;
+ using namespace NColorManagement;
+ 
+ static constexpr float MAX_ACRYLIC_REFRACTION = 48.F;
+-static constexpr float MIN_ACRYLIC_BULB       = 4.F;
+-static constexpr float MAX_ACRYLIC_BULB       = 256.F;
+ 
+ static float           acrylicSampleRadius(float refraction) {
+     const auto CLAMPED = std::clamp(refraction, 0.F, MAX_ACRYLIC_REFRACTION);
+     return CLAMPED > 0.F ? std::ceil(CLAMPED + 1.F) : 0.F;
+ }
+ 
+-static float srgbToLinear(float value) {
+-    return value <= 0.04045F ? value / 12.92F : std::pow((value + 0.055F) / 1.055F, 2.4F);
+-}
+-
+ static float acrylicLuminanceScale(CRenderContext& ctx) {
+     const auto INTERMEDIATE = getDefaultImageDescription();
+     const auto WORKBUFFER   = g_pHyprRenderer->workBufferImageDescription(ctx);
+@@ -56,8 +50,7 @@ SBlurMaterialRequirements CAcrylicBlurMaterial::requirements() const noexcept {
+ }
+ 
+ float CAcrylicBlurMaterial::sampleRadius() const {
+-    static auto PACRYLICREFRACTION = CConfigValue<Config::FLOAT>("decoration:blur:acrylic:refraction");
+-    return acrylicSampleRadius(*PACRYLICREFRACTION);
++    return Dynos::GLASS_REACH * 2; // for a screen with the scale 2
+ }
+ 
+ void CAcrylicBlurMaterial::bindFinish(CRenderContext& ctx, WP<CShader> shader, const SBlurMaterialContext& context) const {
+@@ -70,27 +63,13 @@ void CAcrylicBlurMaterial::bindFinish(CRenderContext& ctx, WP<CShader> shader, c
+     if (extent.width <= 0 || extent.height <= 0)
+         return;
+ 
+-    static auto PACRYLICREFRACTION = CConfigValue<Config::FLOAT>("decoration:blur:acrylic:refraction");
+-    static auto PACRYLICBULB       = CConfigValue<Config::FLOAT>("decoration:blur:acrylic:bulb");
+-    static auto PACRYLICCLARITY    = CConfigValue<Config::FLOAT>("decoration:blur:acrylic:clarity");
+-    static auto PACRYLICABERRATION = CConfigValue<Config::FLOAT>("decoration:blur:acrylic:aberration");
+-    static auto PACRYLICTINT       = CConfigValue<Config::INTEGER>("decoration:blur:acrylic:tint");
+-
+-    const auto  TINT            = CHyprColor(*PACRYLICTINT);
+-    const auto  TINT_ALPHA      = std::clamp(sc<float>(TINT.a), 0.F, 1.F);
+-    const auto  TINT_DEPTH      = -std::log(std::max(1.F - TINT_ALPHA, 0.0001F));
+-    const auto  LUMINANCE_SCALE = acrylicLuminanceScale(ctx);
++    const auto LUMINANCE_SCALE = acrylicLuminanceScale(ctx);
+ 
+     shader->setUniformInt(SHADER_ACRYLIC_ENABLED, 1);
+     shader->setUniformFloat4(SHADER_ACRYLIC_EXTENT, sc<float>(extent.x), sc<float>(extent.y), sc<float>(extent.width), sc<float>(extent.height));
+     shader->setUniformFloat(SHADER_ACRYLIC_RADIUS, std::max(context.blurContext.shape->radius, 0.F));
+     shader->setUniformFloat(SHADER_ACRYLIC_ROUNDING_POWER, std::max(context.blurContext.shape->roundingPower, 1.F));
+-    shader->setUniformFloat(SHADER_ACRYLIC_REFRACTION, std::clamp(*PACRYLICREFRACTION, 0.F, MAX_ACRYLIC_REFRACTION));
+-    shader->setUniformFloat(SHADER_ACRYLIC_BULB, std::clamp(*PACRYLICBULB, MIN_ACRYLIC_BULB, MAX_ACRYLIC_BULB));
+-    shader->setUniformFloat(SHADER_ACRYLIC_CLARITY, std::clamp(*PACRYLICCLARITY, 0.F, 1.F));
+-    shader->setUniformFloat(SHADER_ACRYLIC_ABERRATION, std::clamp(*PACRYLICABERRATION, 0.F, 0.25F));
+-    shader->setUniformFloat4(SHADER_ACRYLIC_TINT, srgbToLinear(sc<float>(TINT.r)) * LUMINANCE_SCALE, srgbToLinear(sc<float>(TINT.g)) * LUMINANCE_SCALE,
+-                             srgbToLinear(sc<float>(TINT.b)) * LUMINANCE_SCALE, TINT_DEPTH);
++    Dynos::bindGlass(ctx, shader, *context.blurContext.shape);
+     shader->setUniformFloat(SHADER_ACRYLIC_STRENGTH, std::clamp(context.strength, 0.F, 1.F));
+     shader->setUniformInt(SHADER_ACRYLIC_TRANSFER_FUNCTION, sc<int>(getDefaultImageDescription()->value().transferFunction));
+     shader->setUniformFloat(SHADER_ACRYLIC_LUMINANCE_SCALE, LUMINANCE_SCALE);
 diff --git a/src/render/transformer/TransformerList.hpp b/src/render/transformer/TransformerList.hpp
 index 83e2a6c..2e4d056 100644
 --- a/src/render/transformer/TransformerList.hpp
