@@ -51,6 +51,9 @@ pacman -Rns --noconfirm mkinitcpio-archiso || true
 mkinitcpio -P
 
 sed -i -e 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="DynOS"/' -e 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' \
-    -e 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3 intel_iommu=on iommu=pt pm_async=off mem_sleep_default=deep"/' /etc/default/grub
+    -e 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3 intel_iommu=on iommu=pt pcie_ports=compat pm_async=off mem_sleep_default=deep"/' /etc/default/grub
 grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=DynOS --removable --no-nvram
 grub-mkconfig -o /boot/grub/grub.cfg
+# Nama di menu Option milik Mac. Kalau gagal, namanya hanya "EFI Boot".
+grub-render-label -f /usr/share/grub/unicode.pf2 -t DynOS -o /boot/efi/EFI/BOOT/.disk_label || true
+printf DynOS > /boot/efi/EFI/BOOT/.disk_label.contentDetails

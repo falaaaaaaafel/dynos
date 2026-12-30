@@ -21,7 +21,10 @@ BOLEH = {
 }
 
 
-def boleh_dihapus(p):
+def boleh_dihapus(p, i):
+    # Installer bisa berjalan dari SSD yang sama: jangan tawarkan partisi yang sedang dipakai.
+    if any(i.get("mountpoints") or []) or i.get("label") == "DYNOSBOOT":
+        return False
     jenis = p.get("type", "").upper()
     if jenis.endswith(APPLE):
         return False
@@ -31,7 +34,7 @@ def boleh_dihapus(p):
 
 
 def pilihan(tabel, info=None, minimal=MINIMAL):
-    """tabel: keluaran `sfdisk --json`. info: {node: {"label", "fstype"}}."""
+    """tabel: keluaran `sfdisk --json`. info: {node: {"label", "fstype", "mountpoints"}}."""
     info = info or {}
     t = tabel["partitiontable"]
     if t.get("label") != "gpt":
@@ -43,7 +46,7 @@ def pilihan(tabel, info=None, minimal=MINIMAL):
         if p["start"] - posisi >= mib:
             kini.append({"start": posisi, "end": p["start"] - 1, "node": None})
         akhir = p["start"] + p["size"] - 1
-        if boleh_dihapus(p):
+        if boleh_dihapus(p, info.get(p["node"], {})):
             kini.append({"start": p["start"], "end": akhir, "node": p["node"]})
         else:
             ruas.append(kini)
@@ -87,8 +90,7 @@ def baca():
     kolom = "NAME,PATH,TYPE,LABEL,FSTYPE,MOUNTPOINTS,RM,HOTPLUG,RO"
     for d in _json("lsblk", "--json", "-o", kolom)["blockdevices"]:
         anak = d.get("children") or []
-        terpasang = any(m for x in [d] + anak for m in (x.get("mountpoints") or []))
-        if d["type"] != "disk" or d["rm"] or d["hotplug"] or d["ro"] or terpasang or d["name"].startswith(("zram", "loop")):
+        if d["type"] != "disk" or d["rm"] or d["hotplug"] or d["ro"] or any(d.get("mountpoints") or []) or d["name"].startswith(("zram", "loop")):
             continue
         try:
             tabel = _json("sfdisk", "--json", d["path"])

@@ -53,5 +53,5 @@ jobs:
           sudo chown -R "$USER" out && cd out
           split -b 1900M -d dynos-${{ matrix.varian }}-*.iso dynos-${{ matrix.varian }}.iso.bagian-
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "DynOS ${{ matrix.varian }} (lulus uji mesin virtual)" \
-            --notes "Belum diuji di Mac asli. Tulis ke USB dengan mac/tulis-usb.command." \
-            dynos-${{ matrix.varian }}.iso.bagian-* dynos-${{ matrix.varian }}.sha256
+            --notes "Belum diuji di Mac asli. Siapkan di Mac dengan mac/siapkan-installer.command (tanpa USB)." \
+            dynos-${{ matrix.varian }}.iso.bagian-* dynos-${{ matrix.varian }}-boot.tar.gz dynos-${{ matrix.varian }}.sha256

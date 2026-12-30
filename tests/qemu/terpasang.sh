@@ -8,6 +8,7 @@ cek "akun live dan sudo tanpa sandi dibuang" '! id liveuser && ! test -e /etc/su
 cek "root terkunci" 'passwd -S root | grep -qE "^root L"'
 cek "sandi akun benar" 'printf "rahasia1\n" | runuser -u uji -- sudo -S -k -p "" true'
 cek "installer tidak tertinggal" '! test -e /usr/share/applications/dynos-installer.desktop'
+cek "installer di SSD tetap utuh" 'mkdir -p /run/x && mount -o ro /dev/nvme0n1p3 /run/x && test -s /run/x/dynos.iso; r=$?; umount /run/x; exit $r'
 cek "firmware terbawa" 'test -s "/usr/lib/firmware/brcm/brcmfmac4377b3-pcie.apple,formosa.bin"'
 cek "zona waktu dan bahasa" 'readlink /etc/localtime | grep -q Jakarta && locale -a | grep -qi id_ID'
 cek "layanan cetak" 'lpstat -r | grep -q running'

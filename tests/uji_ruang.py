@@ -54,6 +54,15 @@ class Ruang(unittest.TestCase):
             self.assertEqual((x["mulai"] % 256, (x["akhir"] + 1) % 256), (0, 0))
         self.assertEqual(ruang.pilihan(disk(*self.mac, akhir=170)), [])
 
+    def test_installer_di_ssd_tidak_menghapus_dirinya(self):
+        """dynos.iso ada di UNTITLED yang sedang terpasang, bootloader di DYNOSBOOT."""
+        t = disk(*self.mac, (DATA, 1, "DYNOSBOOT"))
+        info = {"/dev/nvme0n1p3": {"label": "UNTITLED", "fstype": "exfat", "mountpoints": ["/run/archiso/img_dev"]},
+                "/dev/nvme0n1p4": {"label": "DYNOSBOOT", "fstype": "vfat", "mountpoints": [None]}}
+        p = ruang.pilihan(t, info)
+        self.assertEqual([x["hapus"] for x in p], [[]])
+        self.assertTrue(98 < p[0]["ukuran"] / 1e9 < 100)
+
     def test_mbr_ditolak(self):
         t = disk(*self.mac)
         t["partitiontable"]["label"] = "dos"

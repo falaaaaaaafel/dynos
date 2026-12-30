@@ -2,7 +2,7 @@
 
 Linux untuk MacBookPro15,4 (13", 2019, chip T2) dengan desktop [DynoShell](https://github.com/falaaaaaaafel/dynoshell). macOS tetap ada; DynOS memakai ruang kosong di sebelahnya.
 
-**Status:** belum pernah dinyalakan di Mac asli. Uji mesin virtual tidak bisa memeriksa Wi-Fi, Bluetooth, Touch ID, Touch Bar, suara, kamera, dan sleep, jadi uji dari USB wajib dilakukan sebelum memasang.
+**Status:** belum pernah dinyalakan di Mac asli. Uji mesin virtual tidak bisa memeriksa Wi-Fi, Bluetooth, Touch ID, Touch Bar, suara, kamera, dan sleep, jadi coba dulu tanpa memasang.
 
 | Varian | Kernel | Untuk apa |
 |---|---|---|
@@ -14,17 +14,20 @@ Di GitHub: **Actions > Bangun ISO DynOS > Run workflow**. Setiap ISO diuji dulu 
 
 Di komputer Arch: `sudo build/build-iso.sh fitur`. Cek cepat tanpa membangun: `bash tests/cek.sh`
 
-## 2. Siapkan Mac
-1. Klik dua kali `mac/siapkan-mac.command`. Ini menyimpan firmware Wi-Fi dan Bluetooth ke partisi exFAT.
-2. Pastikan sidik jari sudah terdaftar di macOS. Linux tidak bisa mendaftarkannya.
-3. Unduh semua file rilis ke Downloads, colok USB minimal 16 GB, lalu klik dua kali `mac/tulis-usb.command`.
-4. Nyalakan ulang sambil menahan Command-R. Buka **Utilities > Startup Security Utility**, pilih **No Security** dan **Allow booting from external media**. Ini menurunkan keamanan boot Mac.
+## 2. Siapkan Mac (tanpa USB)
+1. Pastikan sidik jari sudah terdaftar di macOS. Linux tidak bisa mendaftarkannya.
+2. Unduh semua file satu rilis ke Downloads, lalu klik dua kali `mac/siapkan-installer.command`. Ini menyimpan ISO dan firmware di partisi exFAT, dan membuat partisi kecil `DYNOSBOOT` di ruang kosong. Tidak ada partisi yang dihapus.
+3. Nyalakan ulang sambil menahan Command-R. Buka **Utilities > Startup Security Utility** dan pilih **No Security**. Ini menurunkan keamanan boot Mac.
 
-## 3. Coba dari USB
-Tahan **Option** saat menyalakan, pilih **EFI Boot**. Buka terminal (Super + Return) dan jalankan `dynos-cek`, lalu coba suara, mikrofon, dan tutup layar 10 menit. Kalau ada yang penting gagal, jangan memasang; coba varian `aman`.
+Lebih suka USB? Pakai `mac/tulis-usb.command`, dan izinkan juga **booting from external media**.
+
+## 3. Coba dulu
+Tahan **Option** saat menyalakan, lalu pilih **Pasang DynOS** atau **EFI Boot**. Buka terminal (Super + Return) dan jalankan `dynos-cek`, lalu coba suara, mikrofon, dan tutup layar 10 menit. Kalau ada yang penting gagal, jangan memasang; coba varian `aman`.
 
 ## 4. Pasang
-Buka **Pasang DynOS**: pilih tempat, buat akun, pasang. Partisi macOS dan EFI tidak pernah ditawarkan.
+Buka **Pasang DynOS**: pilih tempat, buat akun, pasang. Partisi macOS, EFI, dan partisi yang dipakai installer tidak pernah ditawarkan.
+
+Setelah DynOS berjalan baik, `dynos.iso` di partisi exFAT boleh dihapus. Selama masih ada, installer bisa dipakai lagi untuk memperbaiki.
 
 ## Setelah terpasang
 **Pusat DynOS** terbuka sendiri saat login pertama: iPhone, akun Apple, HP Android, aplikasi, printer. Beberapa langkah tetap harus dilakukan di HP, misalnya menyetujui pasangan Bluetooth.

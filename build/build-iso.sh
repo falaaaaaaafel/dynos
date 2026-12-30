@@ -100,5 +100,33 @@ done
 if (( kurang )); then
     unsquashfs -cat "$sfs/arch/x86_64/airootfs.sfs" $(grep -oE 'var/lib/dkms/.*/make\.log$' "$isi") 2>/dev/null | tail -120 >&2; exit 1
 fi
-( cd "$keluar" && sha256sum "$(basename "$iso")" > "dynos-$varian.sha256" )
+
+# 5. Paket boot, supaya ISO bisa dinyalakan dari SSD tanpa USB (lihat mac/siapkan-installer.command).
+b=$(mktemp -d "$kerja/boot.XXXX"); mkdir -p "$b/EFI/BOOT" "$b/dynos"
+bsdtar -xf "$iso" -C "$sfs" "arch/boot/x86_64/vmlinuz-$kernel" "arch/boot/x86_64/initramfs-$kernel.img"
+cp "$sfs/arch/boot/x86_64/vmlinuz-$kernel" "$b/dynos/vmlinuz"; cp "$sfs/arch/boot/x86_64/initramfs-$kernel.img" "$b/dynos/initramfs.img"
+opsi_t2=$(grep -m1 -oE 'intel_iommu=on .*' "$p/grub/grub.cfg"); [[ -n $opsi_t2 ]]
+cat > "$b/dynos/grub.cfg" <<G
+set timeout=5
+set default=0
+insmod all_video
+insmod gfxterm
+search --no-floppy --set=isodev --file /dynos.iso
+if [ -n "\$isodev" ]; then
+    probe --set=isouuid --fs-uuid (\$isodev)
+    menuentry "Coba atau pasang DynOS" {
+        linux /dynos/vmlinuz archisobasedir=arch img_dev=UUID=\$isouuid img_loop=/dynos.iso $opsi_t2
+        initrd /dynos/initramfs.img
+    }
+else
+    menuentry "dynos.iso tidak ditemukan. Jalankan lagi siapkan-installer.command di macOS." { true; }
+fi
+menuentry "Matikan Mac" { halt; }
+G
+printf 'search --no-floppy --set=root --file /dynos/grub.cfg\nset prefix=(memdisk)/boot/grub\nconfigfile (\$root)/dynos/grub.cfg\n' > "$kerja/awal.cfg"
+grub-mkstandalone -O x86_64-efi -o "$b/EFI/BOOT/BOOTX64.EFI" "boot/grub/grub.cfg=$kerja/awal.cfg"
+grub-render-label -f /usr/share/grub/unicode.pf2 -t "Pasang DynOS" -o "$b/EFI/BOOT/.disk_label" || true
+printf 'Pasang DynOS' > "$b/EFI/BOOT/.disk_label.contentDetails"
+tar -C "$b" -czf "$keluar/dynos-$varian-boot.tar.gz" EFI dynos
+( cd "$keluar" && sha256sum "$(basename "$iso")" "dynos-$varian-boot.tar.gz" > "dynos-$varian.sha256" )
 ls -lh "$keluar"

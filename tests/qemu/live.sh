@@ -11,7 +11,8 @@ cp /home/liveuser/.local/state/dynos/*.log "$h/" 2>/dev/null
 python3 $L/ruang.py daftar > "$h/ruang.json"
 id=$(jq -r '[.[]|select(.hapus==[])][0].id' "$h/ruang.json")
 cek "ruang kosong ditawarkan" "[[ '$id' == /dev/nvme0n1:* ]]"
-cek "partisi Apple tidak ditawarkan" "! grep -qE 'nvme0n1p[12]\"' $h/ruang.json"
+cek "partisi Apple dan installer tidak ditawarkan" "! grep -qE 'nvme0n1p[1-4]\"' $h/ruang.json"
+cek "berjalan dari SSD, bukan USB" 'findmnt -no SOURCE /run/archiso/img_dev | grep -q nvme0n1p3'
 cek "pilihan palsu ditolak" "! printf rahasia1 | $L/pasang /dev/nvme0n1:6:1000000 Uji uji Asia/Jakarta"
 if printf 'rahasia1' | $L/pasang "$id" "Uji DynOS" uji Asia/Jakarta; then echo "OK     pemasangan selesai"; else echo "GAGAL  pemasangan"; gagal=$((gagal+1)); fi
 cp /run/dynos/pasang.log "$h/"; catat live
