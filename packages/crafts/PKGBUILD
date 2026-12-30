@@ -1,0 +1,75 @@
+# The office and studio apps of dynOS, one package each: CRAFT=theorem makepkg
+# Theorem, Tensor, Parallax, Chroma, Momentum, Vector and Kinetic are open-source apps of the ArtCraft Team with changes of ours;
+# apps/*.conf pins the version, patches/ holds the changes and prepare.py puts the two together.
+# Without CRAFT it only lists all seven, for tests/check.sh.
+_here=${startdir:-$(dirname "${BASH_SOURCE[0]}")}
+_conf() ( for app in ${CRAFT:-theorem tensor parallax chroma momentum vector kinetic}; do source "$_here/apps/$app.conf"; printf '%s ' "${!1:-}"; done | sed 's/ *$//' )
+_app=$(_conf app)
+_name=$(_conf name)
+pkgname=($(printf 'dynos-crafts-%s ' ${CRAFT:-theorem tensor parallax chroma momentum vector kinetic}))
+pkgver=$(_conf version)
+pkgrel=1
+pkgdesc="$(_conf kind) for dynOS, based on $(_conf project)"
+arch=(x86_64)
+url="https://github.com/storytold/$_app"
+license=('MIT OR Apache-2.0')
+depends=(glibc gcc-libs fontconfig hicolor-icon-theme libglvnd libxkbcommon shared-mime-info vulkan-icd-loader wayland $(_conf packages))
+makedepends=(alsa-lib clang cmake dbus git libdrm libpipewire libx11 libxi libxkbcommon-x11 libxrandr mesa nasm pkgconf python rustup)
+options=(!debug !lto)
+
+# The release their own CI builds with. A newer one could stop at a new warning or change what is compiled.
+export RUSTUP_TOOLCHAIN=1.100.0
+_work() {
+    export GIT_CONFIG_GLOBAL="$srcdir/work/gitconfig" CARGO_NET_GIT_FETCH_WITH_CLI=true CARGO_INCREMENTAL=0
+    # Every Intel Core processor since 2013 has AVX2 and FMA; the apps do not look for them themselves, so the compiler has to be told.
+    # panic stays "unwind": all seven catch panics to survive a broken file, and "abort" would take the unsaved work with it.
+    export RUSTFLAGS="--cap-lints=warn -C target-cpu=x86-64-v3" CARGO_PROFILE_RELEASE_OPT_LEVEL=3 CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
+    export CFLAGS="${CFLAGS/-march=x86-64 /-march=x86-64-v3 } -O3" CXXFLAGS="${CXXFLAGS/-march=x86-64 /-march=x86-64-v3 } -O3"
+    export DYNOS_BASED_ON="$(_conf project) $pkgver"
+    export "${_app^^}_BUILD_SHA=$(_conf commit)"
+    if [[ -n $(_conf i18n) ]]; then export CRAFT_I18N_DIR="$srcdir/work/i18n" CRAFT_I18N_REQUIRED=1; fi
+    cd "$srcdir/work/app"
+}
+
+prepare() {
+    [[ -n ${CRAFT:-} ]] || { echo "Which app? CRAFT=theorem makepkg"; return 1; }
+    rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+    python -B "$startdir/prepare.py" "$CRAFT" "$srcdir/work"
+    _work
+    # Writes our crate into Cargo.lock; then nothing in it may change any more.
+    cargo metadata --format-version 1 > /dev/null
+    python -B "$startdir/prepare.py" "$CRAFT" "$srcdir/work" --lock
+}
+
+build() {
+    _work
+    local features; features=$(_conf features)
+    local window=(--locked --release -p "$_app" --bin "$_app" ${features:+--features "$features"})
+    # "fat" optimises the whole program as one piece, with all of it in memory: about 21 GB for the two largest, which stay "thin"
+    # as upstream builds them. Only the last step differs, so nothing is compiled twice when the memory is not enough.
+    if [[ $(_conf lto) != fat ]] || ! timeout 100m cargo rustc "${window[@]}" -- -C lto=fat; then
+        echo "NOTE    $_name: linked with thin LTO"
+        cargo build "${window[@]}"
+    fi
+    # The command-line program is for the tests (build.sh copies it); the package does not hold it, which saves a third of the disk.
+    cargo build --locked --release -p "$_app-cli"
+}
+
+package() {
+    cd "$srcdir/work/app"
+    local id="org.dynos-crafts.$_name" notes="$pkgdir/usr/share/licenses/$pkgname"
+    # The programs keep their names: the apps start each other by them.
+    install -Dm755 "target/release/$_app" -t "$pkgdir/usr/bin/"
+    install -Dm644 "$startdir/desktop/$id.desktop" -t "$pkgdir/usr/share/applications/"
+    install -Dm644 "$startdir/icons/$id.svg" -t "$pkgdir/usr/share/icons/hicolor/scalable/apps/"
+    if [[ -f $startdir/desktop/$id.xml ]]; then install -Dm644 "$startdir/desktop/$id.xml" -t "$pkgdir/usr/share/mime/packages/"; fi
+    if [[ $CRAFT == tensor ]]; then
+        local inter="$srcdir/work/libs/crates/ui-contract/fonts/inter"
+        install -Dm644 "$inter/Inter-Regular.ttf" "$inter/Inter-SemiBold.ttf" -t "$pkgdir/usr/share/dynos/crafts/"
+        install -Dm644 "$inter/OFL.txt" "$notes/Inter-OFL.txt"
+    fi
+    install -Dm644 LICENSE-MIT LICENSE-APACHE NOTICE ATTRIBUTION.md -t "$notes/"
+    [[ ! -d licenses ]] || cp -r licenses "$notes/parts"
+    python -B "$startdir/prepare.py" "$CRAFT" "$srcdir/work" --note > "$notes/CHANGES"
+    chmod -R u=rwX,go=rX "$notes"
+}

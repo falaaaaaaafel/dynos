@@ -1,0 +1,223 @@
+name: Build the office and studio apps
+# Theorem, Tensor, Parallax, Chroma, Momentum, Vector and Kinetic (packages/crafts), each in a job of its own: one to two hours
+# the first time, minutes when nothing has changed. The finished packages are artifacts named crafts-APP, the pictures and
+# results of the tests crafts-results-APP.
+on:
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: Which apps (names with a space between them, or all)
+        default: all
+      own_tests:
+        description: Also run the projects' own tests for what we patch (about an hour per app)
+        type: boolean
+        default: false
+      plain:
+        description: Run those tests without our patches, to tell our mistakes from theirs
+        type: boolean
+        default: false
+      bench:
+        description: Also measure the speed, against the projects' own packages of the same version (about an hour per app)
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      apps:
+        type: string
+        default: all
+      own_tests:
+        type: boolean
+        default: false
+      plain:
+        type: boolean
+        default: false
+      bench:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  which:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      apps: ${{ steps.apps.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: apps
+        env:
+          ASKED: ${{ inputs.apps }}
+        run: |
+          python3 - <<'P' >> "$GITHUB_OUTPUT"
+          import glob, json, os
+          known = sorted(os.path.basename(path)[:-5] for path in glob.glob("packages/crafts/apps/*.conf"))
+          asked = os.environ["ASKED"].split() or ["all"]
+          wrong = [name for name in asked if name not in known + ["all"]]
+          assert not wrong, f"no such app: {wrong}"
+          print("apps=" + json.dumps(known if "all" in asked else asked))
+          P
+      - name: The rules for the texts
+        run: python3 tests/crafts/words_test.py
+
+  # Minutes: whether every patch fits the pinned sources, and whether a text still names the key.
+  sources:
+    needs: which
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.which.outputs.apps) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 packages/crafts/prepare.py ${{ matrix.app }} "$RUNNER_TEMP/source"
+      - run: python3 tests/crafts/no_ctrl_test.py "$RUNNER_TEMP/source"
+
+  build:
+    needs: [which, sources]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.which.outputs.apps) }}
+    steps:
+      - uses: actions/checkout@v4
+      # Only what goes into this app: a change of one app does not build the other six, and neither does a new Arch package.
+      # The C libraries they use (fontconfig, xkbcommon, alsa, wayland) have not changed their interface for years.
+      - id: key
+        run: |
+          cd packages/crafts
+          set -a; . apps/${{ matrix.app }}.conf; set +a
+          own=$(cat PKGBUILD build.sh prepare.py words.py rust_text.py theme/* apps/${{ matrix.app }}.conf desktop/org.dynos-crafts.$name.* \
+                icons/org.dynos-crafts.$name.svg patches/egui/* patches/libs/*.patch dynos/Cargo.toml dynos/src/* \
+                $(ls patches/$app/* patches/libs/$app/* 2>/dev/null) | sha256sum | cut -c1-20)
+          echo "key=crafts-${{ matrix.app }}-$own" >> "$GITHUB_OUTPUT"
+      - id: ready
+        uses: actions/cache/restore@v4
+        with:
+          path: built
+          key: ${{ steps.key.outputs.key }}
+      - if: steps.ready.outputs.cache-hit != 'true'
+        name: Free up disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/.ghcup
+          docker image prune -af >/dev/null; df -h /
+          # The last step of a build wants more memory than the machine has.
+          sudo fallocate -l 12G /swap-crafts && sudo chmod 600 /swap-crafts && sudo mkswap /swap-crafts && sudo swapon /swap-crafts
+          free -h
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: sccache
+          key: sccache-${{ matrix.app }}-${{ github.run_id }}
+          restore-keys: sccache-${{ matrix.app }}-
+      - if: steps.ready.outputs.cache-hit != 'true'
+        name: Build
+        run: |
+          mkdir -p built sccache
+          docker run --rm -v "$PWD:/dynos" -e SCCACHE_DIR=/dynos/sccache archlinux:latest \
+            bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm --needed base-devel git && bash /dynos/packages/crafts/build.sh /dynos/built ${{ matrix.app }}'
+      - if: ${{ !cancelled() && steps.ready.outputs.cache-hit != 'true' }}
+        run: sudo chown -R "$USER" built sccache; ls -lh built built/cli; du -sh sccache; df -h /
+      # Also after a failed build: the next one starts where this one stopped.
+      - if: ${{ !cancelled() && steps.ready.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: sccache
+          key: sccache-${{ matrix.app }}-${{ github.run_id }}
+      - if: steps.ready.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: built
+          key: ${{ steps.key.outputs.key }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crafts-${{ matrix.app }}
+          path: built/
+          compression-level: 0
+          retention-days: 14
+
+  # The finished package at work: files opened, changed, saved and judged by other programs, and the window itself.
+  try:
+    needs: [which, build]
+    if: ${{ !cancelled() && needs.which.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.which.outputs.apps) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: crafts-${{ matrix.app }}
+          path: built
+      - name: Work with it
+        run: |
+          mkdir -p results
+          docker run --rm -v "$PWD:/dynos" archlinux:latest \
+            bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm --needed sudo && bash /dynos/tests/crafts/run.sh /dynos/built /dynos/results ${{ matrix.app }}'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crafts-results-${{ matrix.app }}
+          path: results/
+          retention-days: 14
+
+  own-tests:
+    needs: [which, sources]
+    if: inputs.own_tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.which.outputs.apps) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free up disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/.ghcup
+          docker image prune -af >/dev/null; df -h /
+      - run: |
+          mkdir -p results
+          docker run --rm -v "$PWD:/dynos" -e PLAIN=${{ inputs.plain && '1' || '' }} archlinux:latest \
+            bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm --needed base-devel git && bash /dynos/tests/crafts/own_tests.sh /dynos/results ${{ matrix.app }}'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crafts-own-tests-${{ matrix.app }}${{ inputs.plain && '-plain' || '' }}
+          path: results/
+          retention-days: 14
+
+  # Before and after, on the same machine and in turns: the project's own package and ours. Four threads, no graphics card.
+  bench:
+    needs: [which, build]
+    if: ${{ !cancelled() && inputs.bench && needs.which.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.which.outputs.apps) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: crafts-${{ matrix.app }}
+          path: built
+      - name: Measure
+        run: |
+          mkdir -p results
+          docker run --rm -v "$PWD:/dynos" archlinux:latest \
+            bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm --needed sudo && bash /dynos/tests/crafts/bench.sh /dynos/built /dynos/results ${{ matrix.app }}'
+      - if: always()
+        run: cat results/*/bench.md >> "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crafts-bench-${{ matrix.app }}
+          path: results/
+          retention-days: 14

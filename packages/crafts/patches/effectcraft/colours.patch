@@ -1,0 +1,137 @@
+The colours of dynOS, with the accent of its settings. Labels, the cache bar and expressions keep theirs.
+
+diff --git a/crates/ui-egui/Cargo.toml b/crates/ui-egui/Cargo.toml
+--- a/crates/ui-egui/Cargo.toml
++++ b/crates/ui-egui/Cargo.toml
+@@ -10,6 +10,8 @@ rust-version.workspace = true
+ workspace = true
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a754ce614e68eaa6f767c8ede383085666f89264" }
+ craft-preview-policy = { workspace = true }
+ craft-mime = { workspace = true }
+ craft-ui = { workspace = true }
+diff --git a/crates/ui-egui/src/dynos.rs b/crates/ui-egui/src/dynos.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/ui-egui/src/dynos.rs
+@@ -0,0 +1,92 @@
++//! The colours of dynOS over EffectCraft's own. Labels, the cache bar and expressions keep their colours: they mean
++//! something.
++
++use craft_dynos::look::Rgb;
++use craft_dynos::palette::{Palette, mix, palette};
++use egui::Color32;
++
++use crate::theme::Tokens;
++
++/// `own` in the look of the desktop.
++pub(crate) fn theme(own: Tokens) -> Tokens {
++    over(own, &palette(!own.kind.is_light()))
++}
++
++fn over(own: Tokens, look: &Palette) -> Tokens {
++    let solid = |c: Rgb| Color32::from_rgb(c.0, c.1, c.2);
++    Tokens {
++        app_bg: solid(look.canvas),
++        header_bg: solid(look.side),
++        panel_bg: solid(look.side),
++        tab_text: solid(look.quiet),
++        tab_text_active: solid(look.ink),
++        focus: solid(look.mark),
++        accent: solid(look.mark),
++        accent_hover: solid(look.accent_hover),
++        text: solid(look.ink),
++        text_dim: solid(look.quiet),
++        text_faint: solid(look.faint),
++        icon: solid(look.quiet),
++        icon_active: solid(look.ink),
++        hover: solid(look.hover),
++        pressed: solid(look.pressed),
++        field_bg: solid(look.paper),
++        field_border: solid(look.edge),
++        separator: solid(look.line),
++        row: solid(look.side),
++        row_alt: solid(look.desk),
++        row_selected: solid(look.accent_soft),
++        hot_text: solid(look.accent_ink),
++        tl_bg: solid(look.paper),
++        tl_ruler_bg: solid(look.side),
++        tl_ruler_tick: solid(look.edge),
++        tl_ruler_text: solid(look.quiet),
++        cti: solid(look.mark),
++        work_area: solid(look.pressed),
++        keyframe: solid(look.quiet),
++        keyframe_selected: solid(look.mark),
++        pasteboard: solid(look.canvas),
++        timecode: solid(look.accent_ink),
++        fx_header: solid(look.control),
++        fx_header_active: solid(look.accent_soft),
++        tl_graph_selected: solid(look.control),
++        switch_well: solid(look.paper),
++        tl_nav_bar: solid(look.edge),
++        tl_work_area_bar: solid(mix(look.edge, look.ink, 0.15)),
++        expr_bg: solid(look.paper),
++        ..own
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::theme::ThemeKind;
++    use craft_dynos::palette::{contrast, with_accent};
++
++    #[test]
++    fn text_and_marks_stand_out_with_every_accent() {
++        let part = |c: Color32| Rgb(c.r(), c.g(), c.b());
++        for name in ["#0a84ff", "#30b0c7", "#34c759", "#ffcc00", "#ff9500", "#ff3b30", "#ff2d55", "#af52de", "#8e8e93"] {
++            let accent = Rgb::parse(name).unwrap();
++            for kind in [ThemeKind::Dark, ThemeKind::Darker, ThemeKind::Light] {
++                let t = over(Tokens::own(kind), &with_accent(!kind.is_light(), accent));
++                for (what, ink, ground, least) in [
++                    ("text on a panel", t.text, t.panel_bg, 4.5),
++                    ("quiet text on a panel", t.text_dim, t.panel_bg, 4.5),
++                    ("text in a field", t.text, t.field_bg, 4.5),
++                    ("text on a chosen row", t.text, t.row_selected, 4.5),
++                    ("text on the header of the current effect", t.text, t.fx_header_active, 4.5),
++                    ("a value to drag", t.hot_text, t.panel_bg, 4.5),
++                    ("an expression", t.expr_text, t.expr_bg, 4.5),
++                    ("the ruler's numbers", t.tl_ruler_text, t.tl_ruler_bg, 4.5),
++                    ("a keyframe", t.keyframe, t.tl_graph_selected, 3.0),
++                    ("the time indicator over the layers", t.cti, t.tl_bg, 3.0),
++                ] {
++                    let found = contrast(part(ink), part(ground));
++                    assert!(found >= least, "{name}, {kind:?}: {what} is {found:.2}");
++                }
++            }
++        }
++    }
++}
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -32,6 +32,7 @@ pub mod display_gpu;
+ pub mod dock;
+ pub mod dock_command;
+ pub mod dock_ui;
++mod dynos;
+ mod expression_diagnostics;
+ pub mod frames;
+ pub mod framework;
+diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
+--- a/crates/ui-egui/src/theme.rs
++++ b/crates/ui-egui/src/theme.rs
+@@ -139,6 +139,11 @@ impl Tokens {
+ 
+ impl Tokens {
+     pub fn for_kind(kind: ThemeKind) -> Self {
++        let own = Self::own(kind);
++        if craft_dynos::here() { crate::dynos::theme(own) } else { own }
++    }
++
++    pub(crate) fn own(kind: ThemeKind) -> Self {
+         let dark = Tokens {
+             kind,
+             app_bg: Color32::from_rgb(0x12, 0x12, 0x12),

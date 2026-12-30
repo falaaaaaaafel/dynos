@@ -1,0 +1,104 @@
+The caches together keep to 1.4 GB (it was 2.8 GB): decoded frames 512 MB, pictures for the graphics part 384 MB, monitors 512 MB.
+
+diff --git a/crates/codecs/Cargo.toml b/crates/codecs/Cargo.toml
+--- a/crates/codecs/Cargo.toml
++++ b/crates/codecs/Cargo.toml
+@@ -10,6 +10,8 @@ rust-version.workspace = true
+ workspace = true
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a4db799563c9ccd7217e1731ec34c58f6ba57248" }
+ craft-y4m = { workspace = true }
+ craft-audio = { workspace = true }
+ craft-video = { workspace = true }
+diff --git a/crates/codecs/src/gop.rs b/crates/codecs/src/gop.rs
+--- a/crates/codecs/src/gop.rs
++++ b/crates/codecs/src/gop.rs
+@@ -326,6 +326,11 @@ const HARD_DECODERS: usize = 8;
+ /// nobody was looking at.
+ pub const FRAME_BUDGET: usize = 1 << 30;
+ 
++/// [`FRAME_BUDGET`], or half of it in dynOS, whose computer has 8 GB for everything.
++pub fn frame_budget() -> usize {
++    if craft_dynos::here() { FRAME_BUDGET / 2 } else { FRAME_BUDGET }
++}
++
+ /// What the caches of a process share: the cap on live decoders and the frame budget.
+ struct Pool {
+     caches: Mutex<Vec<Weak<Shared>>>,
+@@ -389,7 +394,7 @@ impl Pool {
+     /// The pool of every cache in the process.
+     fn global() -> Arc<Pool> {
+         static POOL: std::sync::OnceLock<Arc<Pool>> = std::sync::OnceLock::new();
+-        POOL.get_or_init(|| Arc::new(Pool::new(MAX_LIVE_DECODERS, IDLE, FRAME_BUDGET).tiered(RECENT, HARD_DECODERS))).clone()
++        POOL.get_or_init(|| Arc::new(Pool::new(MAX_LIVE_DECODERS, IDLE, frame_budget()).tiered(RECENT, HARD_DECODERS))).clone()
+     }
+ 
+     fn register(&self, c: &Arc<Shared>) {
+diff --git a/crates/codecs/src/lib.rs b/crates/codecs/src/lib.rs
+--- a/crates/codecs/src/lib.rs
++++ b/crates/codecs/src/lib.rs
+@@ -42,7 +42,7 @@ use std::sync::{Arc, RwLock};
+ pub use apv::ApvSource;
+ pub use audio::AudioFileSource;
+ pub use avi::AviSource;
+-pub use gop::{FRAME_BUDGET, GopStats, cached_bytes, gop_stats, live_decoders, release_idle};
++pub use gop::{FRAME_BUDGET, GopStats, cached_bytes, frame_budget, gop_stats, live_decoders, release_idle};
+ pub use mkv::MkvSource;
+ pub use mp4::Mp4Source;
+ pub use mpeg::MpegSource;
+diff --git a/crates/engine/src/perf.rs b/crates/engine/src/perf.rs
+--- a/crates/engine/src/perf.rs
++++ b/crates/engine/src/perf.rs
+@@ -25,7 +25,7 @@ pub fn decode_json() -> Value {
+         "liveDecoders": filmcraft_codecs::live_decoders(),
+         // decoded frames all sources hold, and the budget idle sources are trimmed to
+         "cacheMB": filmcraft_codecs::cached_bytes() as f64 / 1e6,
+-        "cacheBudgetMB": filmcraft_codecs::FRAME_BUDGET as f64 / 1e6,
++        "cacheBudgetMB": filmcraft_codecs::frame_budget() as f64 / 1e6,
+         // decoded animated GIF / APNG frames all sources hold, and the budget they are evicted down to
+         "animatedCacheMB": filmcraft_media::animated::cached_bytes() as f64 / 1e6,
+         "animatedBudgetMB": filmcraft_media::animated::ANIMATED_BUDGET as f64 / 1e6,
+diff --git a/crates/engine/src/settings/prefs.rs b/crates/engine/src/settings/prefs.rs
+--- a/crates/engine/src/settings/prefs.rs
++++ b/crates/engine/src/settings/prefs.rs
+@@ -332,7 +332,7 @@ pub struct MemoryPrefs {
+ 
+ impl Default for MemoryPrefs {
+     fn default() -> Self {
+-        Self { ram_reserved_gb: 4, frame_cache_mb: 768 }
++        Self { ram_reserved_gb: 4, frame_cache_mb: if craft_dynos::here() { 512 } else { 768 } }
+     }
+ }
+ 
+diff --git a/crates/ui-egui/src/frames.rs b/crates/ui-egui/src/frames.rs
+--- a/crates/ui-egui/src/frames.rs
++++ b/crates/ui-egui/src/frames.rs
+@@ -401,7 +401,11 @@ struct PlanCache {
+ 
+ impl PlanCache {
+     const MAX: usize = 96;
+-    const BUDGET: usize = 1 << 30;
++
++    /// The graphics part of dynOS's computer takes its memory from the same 8 GB.
++    fn budget() -> usize {
++        if craft_dynos::here() { 384 << 20 } else { 1 << 30 }
++    }
+ 
+     fn get(&mut self, k: &FrameKey) -> Option<Arc<GpuPlan>> {
+         self.clock += 1;
+@@ -419,11 +423,11 @@ impl PlanCache {
+         if let Some((_, _, old)) = self.map.insert(k, (Arc::new(p), self.clock, b)) {
+             self.bytes -= old;
+         }
+-        if self.map.len() > Self::MAX || self.bytes > Self::BUDGET {
++        if self.map.len() > Self::MAX || self.bytes > Self::budget() {
+             let mut v: Vec<(u64, FrameKey, usize)> = self.map.iter().map(|(k, v)| (v.1, *k, v.2)).collect();
+             v.sort_unstable_by_key(|x| x.0);
+             for (_, k, b) in v {
+-                if self.map.len() <= Self::MAX && self.bytes <= Self::BUDGET {
++                if self.map.len() <= Self::MAX && self.bytes <= Self::budget() {
+                     break;
+                 }
+                 self.map.remove(&k);

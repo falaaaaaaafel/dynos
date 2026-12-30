@@ -1,0 +1,38 @@
+# The engine of dynOS's desktop and island. The recipe is Arch's (quickshell 0.3.2-1), and so is the source: nothing is changed.
+# It is taken by its commit (tag v0.3.2), because the archive of the tag is packed differently now than when Arch noted its sum.
+# It uses parts of Qt that change with every release of Qt, and Arch builds it less often than Qt: then it warns that it is
+# likely to crash. Here it is always built with the Qt that is put into the same image. A newer one of Arch takes its place.
+pkgname=quickshell
+pkgver=0.3.2
+pkgrel=1.1
+pkgdesc='Flexible toolkit for making desktop shells with QtQuick, built for the Qt of this dynOS'
+arch=(x86_64)
+url=https://git.outfoxxed.me/quickshell/quickshell
+license=(LGPL-3.0-only)
+depends=(cpptrace glibc hicolor-icon-theme jemalloc libdrm libgcc libglvnd libpipewire 'libstdc++' libxcb mesa pam polkit
+         qt6-base qt6-declarative qt6-svg qt6-wayland wayland)
+makedepends=(cli11 cmake git ninja qt6-shadertools spirv-tools vulkan-headers wayland-protocols)
+options=(!debug)
+source=(git+https://github.com/quickshell-mirror/quickshell.git#commit=4f508be500dea6e5732cc3d50382a0048b17e7b1)
+sha256sums=(SKIP)   # the commit is its own sum
+
+build() {
+    cd quickshell
+    if command -v ccache >/dev/null; then export CMAKE_CXX_COMPILER_LAUNCHER=ccache CMAKE_C_COMPILER_LAUNCHER=ccache; fi
+    cmake -G Ninja -B build -W no-dev -D CMAKE_BUILD_TYPE=Release -D DISTRIBUTOR=dynOS -D DISTRIBUTOR_DEBUGINFO_AVAILABLE=No \
+        -D CRASH_REPORTER=Off -D CMAKE_INSTALL_PREFIX=/usr -D INSTALL_QML_PREFIX=lib/qt6/qml
+    cmake --build build
+}
+
+check() {
+    # It tells itself which Qt it was made for, and which one it finds.
+    local at=$srcdir/quickshell/build/src/quickshell made; [[ -x $at ]]
+    made=$(strings "$at" | grep -oxE '6\.[0-9]+\.[0-9]+' | sort -u | tr '\n' ' '); echo "built for Qt $made, here is $(pacman -Q qt6-base)"
+    [[ " $made" == *" $(pacman -Q qt6-base | sed -E 's/^[^ ]+ ([0-9.]+)-.*/\1/') "* ]]
+}
+
+package() {
+    cd quickshell
+    DESTDIR="$pkgdir" cmake --install build
+    install -Dm644 -t "$pkgdir/usr/share/licenses/quickshell/" LICENSE
+}

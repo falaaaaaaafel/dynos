@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Kinetic
+GenericName=Motion Graphics
+Comment=Animate titles, shapes and effects
+Exec=effectcraft %F
+TryExec=effectcraft
+Icon=org.dynos-crafts.Kinetic
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.dynos-crafts.Kinetic
+Categories=AudioVideo;Video;Graphics;2DGraphics;
+Keywords=motion;animation;titles;effects;keyframe;compositing;vfx;
+MimeType=application/x-effectcraft;

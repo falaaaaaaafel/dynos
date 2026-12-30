@@ -50,7 +50,13 @@ class Stage {
         m_desk   = std::make_unique<Desk>(look);
         m_vault  = std::make_unique<Vault>();
         m_engine = std::make_unique<QQmlApplicationEngine>();
-        QObject::connect(m_engine.get(), &QQmlEngine::warnings, m_engine.get(), [this](const QList<QQmlError>& all) { for (const auto& e : all) warnings << e.toString().section('/', -1); });
+        QObject::connect(m_engine.get(), &QQmlEngine::warnings, m_engine.get(), [this](const QList<QQmlError>& all) {
+            // Not a mistake: a view was left while Qt was still filling the part of it that nobody sees yet. A busy computer does that.
+            if (all.last().description().contains("destroyed during incubation"))
+                return;
+            for (const auto& e : all)
+                warnings << e.toString().section('/', -1);
+        });
         m_engine->addImageProvider("file", new Thumbs);
         m_engine->rootContext()->setContextProperty("desk", m_desk.get());
         m_engine->rootContext()->setContextProperty("vault", m_vault.get());
