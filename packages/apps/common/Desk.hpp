@@ -30,6 +30,8 @@ class Desk : public QObject {
     // Hands the menus of a window to the desktop: all() gives them as JSON, choose(id, value) does one of them. See Menus.hpp.
     Q_INVOKABLE void    offer(QObject* window, const QJSValue& all, const QJSValue& choose);
     Menus*              menus() const { return m_menus; }
+    // On the icon in the Dock: how far something is (0..1, below 0: nothing), and how many things wait.
+    Q_INVOKABLE void    tell(double fraction, int count = 0);
     Q_INVOKABLE QVariant remembered(const QString& name, const QVariant& otherwise = {}) const; // settings of this app
     Q_INVOKABLE void    remember(const QString& name, const QVariant& value);
 

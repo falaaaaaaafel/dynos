@@ -24,7 +24,8 @@ ShellRoot {
 
     Compositor { id: wm }
     Settings { id: prefs }
-    Apps { id: catalogue; compositor: wm; settings: prefs }
+    Apps { id: catalogue; compositor: wm; settings: prefs; badges: said.badges }
+    Badges { id: said; onUrgent: id => dock.view.jump(id) }
     AppMenus { id: handed; compositor: wm }
     Look { id: theme; dark: prefs.dark; accent: prefs.kept.accent; solid: prefs.kept.solid }
     Look { id: flat; dark: theme.dark; accent: theme.accent; solid: true }
@@ -41,6 +42,7 @@ ShellRoot {
     Mission { id: overview; desk: os }
     Switcher { id: switcher; desk: os }
     Launcher { id: launcher; desk: os }
+    Corners { desk: os }
     Questions { id: questions; desk: os }
     AirDrop { id: airdrop; desk: os; name: "dynos-airdrop" }
 
@@ -68,10 +70,14 @@ ShellRoot {
         aboutApp: id => { const e = catalogue.entryOf(id); os.dynoshell("island", "close"); Quickshell.execDetached(["notify-send", "-a", catalogue.nameOf(id), catalogue.nameOf(id), e && e.comment || ""]) },
         settings: () => os.dynoshell("island", "settings"),
         update: () => os.dynoshell("island", "settingsPage", "updates"),
+        airdrop: paths => airdrop.send(paths),
         forceQuit: () => questions.forceQuit(),
         logOut: () => questions.ask("log out"),
         dockHides: () => prefs.kept.dockHides = !prefs.kept.dockHides,
         lock: () => Quickshell.execDetached(["loginctl", "lock-session"]),
+        controlCentre: () => os.island("control-centre"),
+        notifications: () => os.island("notifications"),
+        screenOff: () => dark.restart(),
         launch: id => catalogue.launch(id),
         recents: () => catalogue.recents.filter(id => catalogue.entryOf(id)).map(id => ({ label: catalogue.nameOf(id), run: () => catalogue.open(id) })),
         focus: address => wm.raise(address),
@@ -92,6 +98,9 @@ ShellRoot {
         shortcuts: () => questions.shortcuts(),
         help: () => Quickshell.execDetached(["dynos-hub"])
     })
+
+    // A hand that is still moving would wake the screen again at once.
+    Timer { id: dark; interval: 700; onTriggered: wm.dispatch("hl.dsp.dpms({ action = \"off\" })") }
 
     // From the shortcuts and gestures in /usr/share/dynos/hyprland.lua.
     Connections {
@@ -126,6 +135,7 @@ ShellRoot {
         function airdrop(paths: string): void { try { airdrop.send(JSON.parse(paths)) } catch (e) {} }
         function tab(way: int): void { switcher.step(way) }
         function choose(): void { switcher.choose() }
-        function state(): string { return JSON.stringify({ windows: wm.windows.length, minimized: wm.minimized, active: catalogue.active, dock: catalogue.dock.map(d => d.id), dark: theme.dark, desktop: wm.desktop ? wm.desktop.id : 0, open: sheets.owner || served.owner, overview: overview.showing, menus: served.menus.map(m => m.title), items: (sheets.open ? sheets : served).items.map(i => i.label || "-").slice(0, 40) }) }
+        function downloads(): void { dock.toggleStack() }
+        function state(): string { return JSON.stringify({ stack: dock.stack.showing, badges: said.badges, windows: wm.windows.length, minimized: wm.minimized, active: catalogue.active, dock: catalogue.dock.map(d => d.id), dark: theme.dark, desktop: wm.desktop ? wm.desktop.id : 0, open: sheets.owner || served.owner, overview: overview.showing, menus: served.menus.map(m => m.title), items: (sheets.open ? sheets : served).items.map(i => i.label || "-").slice(0, 40) }) }
     }
 }

@@ -94,6 +94,23 @@ as sh -c 'dynos-sigma & sleep 0.1' >/dev/null 2>&1; for _ in {1..20}; do [[ $(ac
 say "Sigma opens" test "$(active .class)" = org.dynos.Sigma
 key alt; sleep 1.5; photo $U 15b-sigma-menus; say "Sigma hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Angles* ]]"; key alt; key meta_l-q
 
+# The Downloads in the Dock: a few files are a fan, many a grid. What apps say on their icon. The corners of the screen.
+as mkdir -p "$H/Downloads"
+for f in "Contract Draft.docx" "Budget 2027.xlsx" "Invoice 0412.pdf" "Interview.mp3" "Trailer final cut.mp4" "Brand Assets.zip"; do as touch "$H/Downloads/$f"; sleep 0.1; done; as touch "$H/Downloads/still coming.iso.part"
+as sh -c "magick -size 640x400 gradient:navy-orange '$H/Downloads/Sunset.png'"; sleep 1.5
+desk downloads; sleep 1.5; photo $U 15g-stack-fan; say "the Downloads open as a fan" has .stack "fan 7"; PAUSE=0.5 key up; PAUSE=0.5 key up; photo $U 15g-stack-keys; key esc; say "Escape puts them away" has .stack ""
+for i in $(seq 1 24); do as touch "$H/Downloads/Photo $i.raw"; done; sleep 1.5; desk downloads; sleep 1.5; photo $U 15h-stack-grid; say "many of them are a grid" has .stack "grid 31"; key esc
+as python3 -c 'import time
+from gi.repository import Gio, GLib
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+def tell(count, progress): bus.emit_signal(None, "/test", "com.canonical.Unity.LauncherEntry", "Update", GLib.Variant("(sa{sv})", ("application://org.dynos.Vault.desktop",
+    {"count": GLib.Variant("x", count), "count-visible": GLib.Variant("b", count > 0), "progress": GLib.Variant("d", progress), "progress-visible": GLib.Variant("b", True), "urgent": GLib.Variant("b", False)}))); bus.flush_sync()
+tell(12, 0.4); time.sleep(6)' & sleep 3; photo $U 15i-badge; say "an app has a number and its progress on its icon" has '.badges["org.dynos.vault"] | tostring' '{"count":12,"percent":40,"urgent":false}'; wait $!; sleep 1
+say "and they go with the app" has '.badges | tostring' '{}'
+as cp "$H/.config/dynos/desktop.json" /tmp/desktop.json 2>/dev/null || echo '{}' > /tmp/desktop.json; as sh -c "mkdir -p '$H/.config/dynos'; jq '.cornerBottomLeft = \"mission\"' /tmp/desktop.json > '$H/.config/dynos/desktop.json'"; sleep 2
+size=$(as hyprctl -j monitors | jq -r '.[0].height / .[0].scale | floor'); as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = 400, y = 400 }))" >/dev/null; sleep 0.5; as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = 0, y = $((size-1)) }))" >/dev/null; sleep 2
+photo $U 15j-corner; say "a corner of the screen opens Mission Control" has .overview all; key esc; as cp /tmp/desktop.json "$H/.config/dynos/desktop.json"; as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = 640, y = 400 }))" >/dev/null; sleep 1
+
 # Dynio: a typed question, then a spoken one, over a sound card that hears what it plays
 say "Dynio runs" as dynio status
 as timeout 60 dynio ask "What is 12 times 12?" > "$r/dynio-typed.txt" 2>&1; photo $U 15c-dynio-typed; note "Dynio, typed: $(tr '\n' ' ' < "$r/dynio-typed.txt")"

@@ -1,5 +1,5 @@
 import QtQuick
-import "Icons.js" as Icons
+import "../../shell/look/FileIcons.js" as Icons
 
 // A file as a picture: a small view of what is in it, or else our drawing of its kind.
 Item {

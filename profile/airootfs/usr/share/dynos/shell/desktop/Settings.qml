@@ -37,6 +37,13 @@ Item {
             property bool dockHides: false
             property bool dockRecents: true
             property string minimizeEffect: "genie"
+            property string downloadsView: "auto"  // or fan, grid, list
+            property string downloadsSort: "added" // or name, kind
+            // What a corner of the screen does when the pointer is pushed into it (panels/Corners.qml); "": nothing.
+            property string cornerTopLeft: ""
+            property string cornerTopRight: ""
+            property string cornerBottomLeft: ""
+            property string cornerBottomRight: ""
         }
     }
 

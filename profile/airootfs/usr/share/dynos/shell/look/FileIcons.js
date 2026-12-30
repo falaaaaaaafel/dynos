@@ -1,5 +1,5 @@
 .pragma library
-.import "../../shell/look/glyphs.js" as Glyphs
+.import "glyphs.js" as Glyphs
 
 // The pictures of files and folders, drawn here: a card folder with a thumb notch, and a sheet with the sign of its kind.
 // They are texts of SVG, so Image keeps each of them once, however many files look like that.
