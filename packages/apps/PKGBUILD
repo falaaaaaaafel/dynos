@@ -1,15 +1,15 @@
-# The apps that dynOS brings itself: Vault (files), Quantum (terminal), Sigma (calculator), and the installer.
+# The apps that dynOS brings itself: Vault (files), Quantum (terminal), Photon (films and sound), Sigma (calculator), and the installer.
 pkgname=dynos-apps
 pkgver=1.0
 pkgrel=1
-pkgdesc='Files, terminal, calculator and installer of dynOS'
+pkgdesc='Files, terminal, films, calculator and installer of dynOS'
 arch=(x86_64)
 url='https://github.com/falaaaaaaafel/dynos'
 license=(MIT)
 depends=(qt6-base qt6-declarative inter-font libvterm ttf-jetbrains-mono noto-fonts-emoji
-         qt6-svg qt6-imageformats shared-mime-info libarchive glib2)
+         qt6-svg qt6-imageformats shared-mime-info libarchive glib2 mpv ffmpeg wayland)
 makedepends=(cmake ninja pkgconf)
-checkdepends=(zsh dbus)
+checkdepends=(zsh dbus)   # ffmpeg and mpv also play, cut and export real films in the tests
 options=(!debug)
 
 build() {

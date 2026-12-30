@@ -178,6 +178,9 @@ strip="4x$((h/2))+$((x+3))+$((y+h/4))"; was=$(magick /tmp/before.png -crop "$str
 note "the menu: $x $y $w $h; beside it $was before, $is with it"; say "the menu of an X11 app has one frame" awk "BEGIN { exit !($w > 100 && $is <= $was + 0.004) }"; key esc
 # Apps of all kinds: with a bar from us, with one of their own, and with none
 opens video 'mpv' mpv --idle --force-window
+# A real film: it plays, and one that is cut can be saved.
+as ffmpeg -v error -f lavfi -i 'testsrc2=s=1280x720:r=30:d=20' -f lavfi -i 'sine=330:d=20' -pix_fmt yuv420p -c:v libx264 -preset ultrafast -c:a aac -y /tmp/Film.mp4; opens photon 'org.dynos.Photon' dynos-photon /tmp/Film.mp4
+photo $U 17e-photon; say "a film plays in Photon" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Edit* ]]"; key meta_l-q
 opens archive 'oller' file-roller
 opens calculator 'peed[Cc]runch' speedcrunch
 mkdir -p /tmp/electron; echo '{"name":"probe","version":"1.0.0","main":"main.js"}' > /tmp/electron/package.json

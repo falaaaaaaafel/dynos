@@ -1,0 +1,24 @@
+[Desktop Entry]
+Type=Application
+Name=Photon
+GenericName=Media Player
+Comment=Play, record, cut and export films and sound
+Exec=dynos-photon %U
+Icon=org.dynos.Photon
+Categories=Qt;AudioVideo;Audio;Video;Player;Recorder;AudioVideoEditing;
+MimeType=video/mp4;video/x-m4v;video/quicktime;video/x-matroska;video/webm;video/ogg;video/x-ogm+ogg;video/x-theora+ogg;video/mpeg;video/mp2t;video/x-mpeg2;video/vnd.avi;video/x-msvideo;video/avi;video/x-ms-wmv;video/x-ms-asf;video/x-flv;video/3gpp;video/3gpp2;video/dv;video/x-mjpeg;video/vnd.mpegurl;audio/mpeg;audio/mp4;audio/x-m4a;audio/x-m4b;audio/aac;audio/flac;audio/x-flac;audio/ogg;audio/x-vorbis+ogg;audio/x-opus+ogg;audio/opus;audio/webm;audio/x-matroska;audio/wav;audio/x-wav;audio/vnd.wave;audio/x-aiff;audio/aiff;audio/x-ms-wma;audio/ac3;audio/eac3;audio/vnd.dts;audio/x-ape;audio/x-wavpack;audio/x-musepack;audio/amr;audio/x-mpegurl;application/x-mpegurl;application/vnd.apple.mpegurl;audio/x-scpls;application/xspf+xml;application/ogg;application/x-matroska;
+Keywords=quicktime;video;film;movie;music;player;record;screen;camera;trim;cut;convert;gif;
+StartupNotify=true
+Actions=film;sound;screen;
+
+[Desktop Action film]
+Name=New Film Recording
+Exec=dynos-photon --record film
+
+[Desktop Action sound]
+Name=New Audio Recording
+Exec=dynos-photon --record sound
+
+[Desktop Action screen]
+Name=New Screen Recording
+Exec=dynos-photon --record screen
