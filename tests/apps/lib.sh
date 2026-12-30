@@ -26,10 +26,10 @@ twice() {
     for i in {1..50}; do [[ $(active .class) == org.dynos.Vault ]] && break; sleep 0.2; done; sleep "${2:-1.5}"
     for i in 1 2 3; do
         read -r x y w h <<< "$(active '"\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')"; as grim -g "$((x+212)),$((y+54)) $((w-212))x$((h-84))" /tmp/spot.png
-        at=$(magick /tmp/spot.png -sample 50% -depth 8 txt:- | awk -F'[,:() ]+' 'NR > 1 && ($3-10)^2 < 200 && ($4-132)^2 < 200 && $5 > 240 { if (!n) top = $2; if ($2 < top + 9) { s += $1; n++ } } END { if (n) print int(s / n), top }')
+        at=$(magick /tmp/spot.png -sample 50% -depth 8 rgb:- | python3 -I "$(dirname "${BASH_SOURCE[0]}")/spot.py" $((w-212)))
         [[ $at ]] && break; sleep 1
     done
-    [[ $at ]] || { echo "FAILED to find $1 in Vault"; failed=$((failed+1)); photo $U "lost-$(basename "$1")"; return 1; }
+    [[ $at ]] || { echo "FAILED to find $1 in Vault"; failed=$((failed+1)); photo $U "lost-$(basename "$1")"; CLICK=$(now); start dynos-app open "$1"; return 1; }
     as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((x + 212 + ${at% *})), y = $((y + 54 + ${at#* } - 37)) }))" >/dev/null; sleep 0.3
     [[ -z ${SHOW:-} ]] || photo $U "$SHOW"
     printf 'mouse_move 2 0\nmouse_move -2 0\nmouse_button 1\nmouse_button 0\nmouse_button 1\nmouse_button 0\n' > /run/test/keys/m.tmp; mv /run/test/keys/m.tmp /run/test/keys/m.key
