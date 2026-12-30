@@ -140,6 +140,8 @@ void Vault::openWith(const QString& app, const QStringList& paths, bool always) 
 }
 bool Vault::hasTerminal() const { return Tools::missing({"dynos-quantum"}).isEmpty(); }
 void Vault::terminal(const QString& folder) { QProcess::startDetached("dynos-quantum", {}, folder); }
+bool Vault::hasAirDrop() const { return Tools::missing({"t2drop", "dynos-airdrop"}).isEmpty(); }
+void Vault::airDrop(const QStringList& paths) { QProcess::startDetached("dynos-airdrop", QStringList{"share"} + paths); }
 
 // ---- what the sheets and menus ask ---------------------------------------------------------------------------------------
 QVariantList Vault::targets(const QStringList& mimes) const { return Convert::targets(mimes); }

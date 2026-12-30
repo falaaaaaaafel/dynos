@@ -172,7 +172,7 @@ Item {
             required property var modelData
             readonly property var now: room.actions.find(a => a.key === modelData.key)
             enabled: now !== undefined && !now.off && !ask.there && !sheet.there
-            sequences: [host.keys(modelData.key)].concat(modelData.id === "bigger" ? [host.keys("⌘=")] : [])
+            sequences: [host.keys(modelData.key)].concat(Actions.ALSO[modelData.id] ? [host.keys(Actions.ALSO[modelData.id])] : [])
             onActivated: room.run(now.id, now.value)
         }
     }

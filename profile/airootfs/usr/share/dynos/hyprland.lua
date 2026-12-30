@@ -45,8 +45,10 @@ DYNOS_GESTURES = nil -- Settings may say it (InputSettings.js)
 return function()
 
 -- Shortcuts ------------------------------------------------------------------------------------------------------
--- ⌘ and a letter goes to the app (keys.conf); what is bound here belongs to the desktop.
+-- ⌘ and a letter goes to the app (keys.conf); what is bound here belongs to the desktop. Control is only used where every
+-- combination with ⌘ and ⌥ is taken by apps. `mac`: what a Mac has there too, for fingers that know it.
 local function bind(keys, what, more) hl.bind(keys, what, more or {}) end
+local mac = bind
 bind("SUPER + Tab", ask("tab", 1), { repeating = true })
 bind("SUPER + SHIFT + Tab", ask("tab", -1), { repeating = true })
 bind("SUPER + grave", ask("nextWindow", 1))
@@ -58,18 +60,21 @@ bind("SUPER + M", ask("minimize"))
 bind("SUPER + ALT + D", ask("dockHides"))
 bind("SUPER + ALT + Escape", ask("forceQuit"))
 bind("SUPER + SHIFT + Q", ask("logOut"))
-bind("SUPER + CTRL + Q", ask("lock"))
+bind("SUPER + ALT + Q", ask("lock"))
+mac("SUPER + CTRL + Q", ask("lock"))
 bind("SUPER + CTRL + F", ask("fullScreen"))
 bind("SUPER + CTRL + space", ask("emoji"))
 bind("SUPER + space", dynoshell("island toggle spotlight"))
 bind("SUPER + ALT + space", hl.dsp.exec_cmd("dynos-vault"))
-bind("SUPER + CTRL + T", hl.dsp.exec_cmd("dynos-quantum --drop")) -- a terminal that comes and goes
+bind("SUPER + ALT + T", hl.dsp.exec_cmd("dynos-quantum --drop")) -- a terminal that comes and goes
 bind("SUPER + SHIFT + 3", dynoshell("capture screen"))
 bind("SUPER + SHIFT + 4", dynoshell("capture area"))
 bind("SUPER + SHIFT + 5", dynoshell("capture bar"))
-bind("SUPER + SHIFT + CTRL + 3", dynoshell("capture screenCopy"))
-bind("SUPER + SHIFT + CTRL + 4", dynoshell("capture areaCopy"))
-bind("CTRL + up", ask("mission"))
+bind("SUPER + SHIFT + ALT + 3", dynoshell("capture screenCopy"))
+bind("SUPER + SHIFT + ALT + 4", dynoshell("capture areaCopy"))
+mac("SUPER + SHIFT + CTRL + 3", dynoshell("capture screenCopy"))
+mac("SUPER + SHIFT + CTRL + 4", dynoshell("capture areaCopy"))
+mac("CTRL + up", ask("mission"))
 bind("CTRL + down", ask("app"))
 bind("CTRL + left", hl.dsp.focus({ workspace = "r-1" }))
 bind("CTRL + right", hl.dsp.focus({ workspace = "r+1" }))

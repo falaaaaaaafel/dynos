@@ -1,6 +1,7 @@
 import QtQuick
 import "../look"
 import "../look/Corner.js" as Corner
+import "../look/EdgeFade.js" as EdgeFade
 
 // What a window of dynOS looks like: a light sidebar from edge to edge with the three lights on it, and controls of
 // glass that float above the content. Put it into a Window and give it `sidebar`, `tools` and `content`.
@@ -36,14 +37,15 @@ Item {
         anchors.fill: parent
         Rectangle { anchors.fill: parent; color: frame.paper }
         Item { id: body; clip: true; anchors { left: drawer.right; right: parent.right; top: parent.top; bottom: parent.bottom } }
-        Rectangle {                       // what scrolls below the title fades, so the title can be read
+        ShaderEffectSource { id: under; width: body.width; height: frame.barHeight; visible: false; smooth: true; sourceItem: body; sourceRect: Qt.rect(0, 0, width, height) }
+        EdgeBlur {                        // what scrolls below the title blurs, so the title can be read
             anchors { left: drawer.right; right: parent.right; top: parent.top }
-            height: frame.barHeight + 10
-            gradient: Gradient {
-                GradientStop { position: 0; color: Qt.alpha(frame.paper, 0.96) }
-                GradientStop { position: 0.6; color: Qt.alpha(frame.paper, 0.82) }
-                GradientStop { position: 1; color: Qt.alpha(frame.paper, 0) }
-            }
+            height: frame.barHeight
+            source: under
+            start: height
+            full: height
+            frost: EdgeFade.WORDS
+            paper: frame.paper
         }
 
         Rectangle {                           // the sidebar slides away as a drawer

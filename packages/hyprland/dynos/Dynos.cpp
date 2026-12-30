@@ -69,6 +69,7 @@ namespace {
                                          IPC::Socket2::sock()->postEvent({.event = "dynos", .data = "option,"});
                                  }}};
         UP<CAppMenus>                  menus;
+        UP<CGtkMenus>                  gtkMenus;
         std::map<std::string, CBox>    places; // address of a window, or "default"
         eDockEffect                    effect  = DOCK_EFFECT_GENIE;
         float                          seconds = 0; // 0: as long as it takes to fall there
@@ -235,6 +236,10 @@ bool Dynos::minimized(PHLWINDOW window) {
     return window && window->m_workspace && window->m_workspace->addressableName() == HIDDEN;
 }
 
+bool Dynos::forMenus(const wl_global* global) {
+    return g_state && ((g_state->menus && g_state->menus->getGlobal() == global) || (g_state->gtkMenus && g_state->gtkMenus->getGlobal() == global));
+}
+
 void Dynos::minimize(PHLWINDOW window, std::optional<CBox> dock) {
     if (!g_state || !validMapped(window) || minimized(window))
         return;
@@ -323,10 +328,13 @@ static std::string onCommand(const std::string& request) {
             if (!validMapped(w))
                 continue;
             const auto* MENU = g_state->menus->of(w);
+            if (!MENU)
+                MENU = g_state->gtkMenus->of(w);
             const auto  ID   = w->backend().clientID();
             const auto  X    = ID.type == Desktop::View::eBackendType::WINDOW_BACKEND_X11 ? ID.id : 0;
             if (MENU || X)
-                all += std::format("{}{{\"address\": \"{}\", \"service\": \"{}\", \"path\": \"{}\", \"xid\": {}}}", all.empty() ? "" : ", ", address(w), MENU ? MENU->service : "", MENU ? MENU->path : "", X);
+                all += std::format("{}{{\"address\": \"{}\", \"service\": \"{}\", \"path\": \"{}\", \"window\": \"{}\", \"app\": \"{}\", \"xid\": {}}}", all.empty() ? "" : ", ", address(w), MENU ? MENU->service : "", MENU ? MENU->path : "",
+                                   MENU ? MENU->window : "", MENU ? MENU->app : "", X);
         }
         return "[" + all + "]";
     }
@@ -417,7 +425,8 @@ void Dynos::start() {
         tickSlides();
     }));
     makeSprings();
-    g_state->menus = makeUnique<CAppMenus>([](PHLWINDOW window) { tell("menus", window); });
+    g_state->menus    = makeUnique<CAppMenus>([](PHLWINDOW window) { tell("menus", window); });
+    g_state->gtkMenus = makeUnique<CGtkMenus>([](PHLWINDOW window) { tell("menus", window); });
     // DynoShell opens a submap while it records a shortcut, and has to see the keys as they are.
     g_state->listeners.push_back(events.keybinds.submap.listen([](const std::string& name) { g_state->keys.plain(!name.empty()); }));
     // Fn and Command call Dynio.

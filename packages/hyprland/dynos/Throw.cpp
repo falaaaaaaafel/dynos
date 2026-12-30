@@ -17,6 +17,7 @@
 #include <chrono>
 #include <deque>
 #include <format>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -47,6 +48,7 @@ namespace {
     Newton::SWorld        g_world;
     PHLWINDOWREF          g_held;
     std::deque<SSample>   g_samples;
+    std::optional<Vector2D> g_told; // the speed, when the hand itself knows it
     std::vector<SSliding> g_sliding;
 
     double                seconds(Clock::time_point time = Clock::now()) {
@@ -62,6 +64,7 @@ Newton::SWorld& Dynos::world() {
 void Dynos::windowGrabbed(PHLWINDOW window) {
     g_held = window;
     g_samples.clear();
+    g_told.reset();
     std::erase_if(g_sliding, [&](const auto& each) { return each.window.lock() == window; }); // caught
 }
 
@@ -93,11 +96,16 @@ static Vector2D speedOfHand() {
     return spread < 1e-6 ? Vector2D{} : both / spread;
 }
 
+void Dynos::windowThrown(const Vector2D& speed) {
+    g_told = speed;
+}
+
 void Dynos::windowReleased(PHLWINDOW window) {
     const bool SAME = window && g_held.lock() == window;
     g_held.reset();
-    const auto SPEED = SAME ? speedOfHand() : Vector2D{};
+    const auto SPEED = SAME ? g_told.value_or(speedOfHand()) : Vector2D{};
     g_samples.clear();
+    g_told.reset();
     if (SPEED.size() >= SLOWEST)
         slide(window, SPEED * std::min(1.0, FASTEST / SPEED.size()));
 }

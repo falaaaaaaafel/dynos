@@ -31,7 +31,7 @@ function all(s) {
             [item("new-window", "New Window", "⌘N"), item("new-tab", "New Tab", "⌘T"), item("new-folder", "New Folder", "⇧⌘N", !here), item("new-folder-with", "New Folder with Selection", "", none || !here), { label: "New File", items: files(s), off: !here || undefined }],
             [item("open", "Open", "⌘O", none, "⌘↓"), item("open-tab", "Open in New Tab", "⇧⌘T", !s.folders), item("look", "Quick Look", "⌘Y", none), item("info", "Get Info", "⌘I")],
             [item("rename", "Rename", "", none || s.trash), item("duplicate", "Duplicate", "⌘D", none || !here), item("link", "Make Link", "⌘L", none || !here), item("convert", "Convert…", "⇧⌘K", !s.converts), { label: "Compress", items: packs(s), off: none || !here || !s.formats.length || undefined }, item("extract", "Extract", "", !s.archives || !here), { label: "Tags", items: tags(s), off: none || undefined }],
-            [item("save-search", "Save Search…", "⌘S", !s.search)],
+            [s.airdrop ? item("airdrop", "AirDrop…", "⇧⌘R", none || s.trash) : null, item("save-search", "Save Search…", "⌘S", !s.search)],
             [s.trash ? item("restore", "Put Back", "", none) : null, item("trash", "Move to Trash", "⌘⌫", none || s.trash), item("delete", "Delete Immediately…", "⌥⌘⌫", none), item("empty", "Empty Trash…", "⇧⌘⌫")],
             [item("close-tab", s.tabs > 1 ? "Close Tab" : "Close Window", "⌘W"), s.tabs > 1 ? item("close-window", "Close Window", "⇧⌘W") : null]) },
         { title: "Edit", items: join(
@@ -62,6 +62,7 @@ function chosen(s, list) {
         [{ id: "look", label: "Quick Look", key: "Space" }, { id: "info", label: "Get Info", key: "⌘I" }, { id: "rename", label: one ? "Rename" : "Rename " + many + "…", key: one ? "↩" : "" }],
         [{ id: "copy", label: "Copy", key: "⌘C" }, { id: "copy-path", label: "Copy Path", key: "⌥⌘C" }, s.folder ? { id: "duplicate", label: "Duplicate", key: "⌘D" } : null, s.folder ? { id: "link", label: "Make Link", key: "⌘L" } : null],
         [s.converts ? { id: "convert", label: "Convert…", key: "⇧⌘K" } : null, s.archives ? { id: "extract", label: "Extract" } : null, s.formats.length && s.folder ? { label: one ? "Compress" : "Compress " + many, items: packs(s) } : null, !one && s.folder ? { id: "new-folder-with", label: "New Folder with Selection" } : null],
+        [s.airdrop ? { id: "airdrop", label: "AirDrop…", key: "⇧⌘R" } : null],
         [{ label: "Tags", items: tags(s) }, one && s.folders ? { id: "favourite", label: "Add to Sidebar" } : null, one && s.folders && s.terminal ? { id: "terminal", label: "Open in Quantum" } : null],
         [{ id: "trash", label: "Move to Trash", key: "⌘⌫" }])
 }

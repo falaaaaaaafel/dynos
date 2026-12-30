@@ -68,6 +68,7 @@ function gtkMissing(menus) {              // groups that something points to and
     for (const m of menus) for (const item of m[2]) for (const link of [":section", ":submenu"]) if (item[link] && !have.has(item[link][0])) need.add(item[link][0])
     return [...need]
 }
+// `states`: { "win.name": [enabled, type of its value, [state]] }, those of the app as "app.name"
 function gtk(menus, states, at) {
     const items = []
     const here = menus.find(m => m[0] === at[0] && m[1] === at[1])
@@ -77,9 +78,9 @@ function gtk(menus, states, at) {
             if (part.length) items.push({ line: true }, ...part, { line: true })
             continue
         }
-        const name = String(p.action || "").replace(/^[^.]*\./, ""), state = states[name]      // [enabled, type of its value, [state]]
+        const name = String(p.action || ""), state = states[name]
         const item = { label: label(p.label), key: accel(p.accel) || undefined }
-        if (p[":submenu"]) { item.menu = p[":submenu"]; item.items = gtk(menus, states, p[":submenu"]); item.opens = String(p["submenu-action"] || "").replace(/^[^.]*\./, "") || undefined }
+        if (p[":submenu"]) { item.menu = p[":submenu"]; item.items = gtk(menus, states, p[":submenu"]); item.opens = p["submenu-action"] || undefined }
         else {
             if (state && state[0] === false || !name) item.off = true
             if (state && state[2] && state[2].length) item.checked = p.target !== undefined ? state[2][0] === p.target : state[2][0] === true || undefined

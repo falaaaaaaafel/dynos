@@ -8,6 +8,7 @@ SLOT, X, Y, ID = 0x2f, 0x35, 0x36, 0x39                         # ABS_MT_*
 LEFT, TOUCH, TOOLS = 0x110, 0x14a, {1: 0x145, 2: 0x14d, 3: 0x14e, 4: 0x14f, 5: 0x148}
 KEYS = {"meta": 125, "alt": 56, "ctrl": 29, "shift": 42}
 WIDE, HIGH, DOTS = 134, 83, 40                                   # mm, mm, units per mm, about those of this Mac
+RATE = 60                                                        # steps a second: a real one has 125, a virtual machine that draws without a graphics card cannot follow
 
 
 class Device:
@@ -46,12 +47,12 @@ def swipe(pad, n, dx, dy, seconds, rest):
     pad.say(*down, *fingers(0), (EV_KEY, TOUCH, 1), (EV_KEY, TOOLS[n], 1)); time.sleep(0.03)
     if n == 1:
         pad.say((EV_KEY, LEFT, 1)); time.sleep(0.08); pad.say((EV_KEY, LEFT, 0)); time.sleep(0.05)
-    steps = max(1, round(seconds * 125))
+    steps = max(1, round(seconds * RATE))
     for step in range(1, steps + 1 if n > 1 else 1):
         pad.say(*fingers(step / steps)); time.sleep(seconds / steps)
     # Fingers that rest are still told, a little apart each time.
-    for step in range(round(rest * 125)):
-        pad.say((EV_ABS, SLOT, 0), (EV_ABS, X, place(0, n, dx / 2, dy / 2)[0] + step % 2)); time.sleep(0.008)
+    for step in range(round(rest * RATE)):
+        pad.say((EV_ABS, SLOT, 0), (EV_ABS, X, place(0, n, dx / 2, dy / 2)[0] + step % 2)); time.sleep(1 / RATE)
     up = []
     for i in range(n): up += [(EV_ABS, SLOT, i), (EV_ABS, ID, -1)]
     pad.say(*up, (EV_KEY, TOUCH, 0), (EV_KEY, TOOLS[n], 0))

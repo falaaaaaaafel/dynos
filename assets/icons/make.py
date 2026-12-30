@@ -25,10 +25,6 @@ ICONS = {
     "timbre": ("#d9527c", "#84204a", line("M316 470V554M414 384V640M610 420V604M708 484V540", 56) + line("M512 300V724", 56, MARK)),
     # a sheet, and the light that passes over it
     "scatter": ("#3f9fd6", "#175a8e", line("M306 420V346A40 40 0 0 1 346 306H420M604 306H678A40 40 0 0 1 718 346V420M718 604V678A40 40 0 0 1 678 718H604M420 718H346A40 40 0 0 1 306 678V604", 56) + line("M330 512H694", 56, MARK)),
-    # what presses leaves its shape
-    "imprint": ("#63808f", "#2d434f", line("M392 430V312H632V430M392 640H338A40 40 0 0 1 298 600V470A40 40 0 0 1 338 430H686A40 40 0 0 1 726 470V600A40 40 0 0 1 686 640H632", 52) + line("M392 580H632V720H392Z", 52) + dot(650, 506, 26)),
-    # what is near stays near
-    "orbit": ("#3d82f0", "#153f94", '<g transform="rotate(-32 512 512)"><ellipse cx="512" cy="512" rx="262" ry="112" fill="none" stroke="#fff" stroke-width="48"/></g>' + dot(512, 512, 62, "#fff") + dot(734, 373, 48)),
     # how much light is let in
     "exposure": ("#ec8a3a", "#9c4710", ring(512, 512, 206, 56) + '<path d="M512 306A206 206 0 0 1 512 718Z" fill="#fff"/>' + dot(404, 512, 40)),
     # each setting has its place on a line
@@ -41,6 +37,8 @@ ICONS = {
     "android": ("#4c9a57", "#1d5229", line("M420 268H604A36 36 0 0 1 640 304V720A36 36 0 0 1 604 756H420A36 36 0 0 1 384 720V304A36 36 0 0 1 420 268Z", 52) + line("M478 676H546", 40) + dot(512, 470, 58)),
     # what lies on the disk, ready to be taken
     "mac": ("#7a7f88", "#3a3e46", line("M330 300H694L752 566V678A40 40 0 0 1 712 718H312A40 40 0 0 1 272 678V566Z", 52) + line("M290 566H734", 44) + dot(660, 642, 36)),
+    # a drop, and the waves that carry it
+    "airdrop": ("#2f8cf0", "#0c47a6", line("M330 392A258 258 0 0 1 694 392M410 486A144 144 0 0 1 614 486", 56) + f'<path d="M512 536C566 600 594 642 594 684A82 82 0 0 1 430 684C430 642 458 600 512 536Z" fill="{MARK}"/>'),
     # it falls into its place and stays there
     "installer": ("#4a7bd8", "#1d3f86", line("M512 296V560M404 462L512 570 620 462", 60) + line("M326 700H698", 60, MARK)),
 }

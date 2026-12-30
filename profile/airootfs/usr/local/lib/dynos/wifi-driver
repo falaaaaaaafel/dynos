@@ -1,0 +1,32 @@
+#!/bin/bash
+# Which driver Wi-Fi and Bluetooth of this Mac run with: the kernel's own, or the same one with AirDrop (dynos-wifi-awdl).
+# The kernel's own is what dynOS starts with. The other one is taken only when AirDrop is turned on, and never at the price of
+# Wi-Fi: when no network device comes up with it, the usual one is back within a minute, now or at the next start.
+# usage: wifi-driver awdl | stock | check          root; dynos-wifi-driver@.service
+set -uo pipefail
+choice=/etc/depmod.d/dynos-wifi.conf      # empty: hides the file of this name in /usr/lib/depmod.d, which prefers the kernel's own
+kernel=$(uname -r)
+
+there() { local d; for d in /sys/class/net/*/device/driver; do [[ $(readlink -f "$d") == */brcmfmac ]] && return 0; done; return 1; }
+comes() { local i; for ((i = 0; i < $1; i++)); do there && return 0; sleep 1; done; return 1; }
+load() {
+    depmod -a "$kernel"
+    local m; for m in brcmfmac-wcc brcmfmac-cyw brcmfmac-bca brcmfmac hci_bcm4377 btbcm; do modprobe -r "$m" 2>/dev/null; done
+    modprobe brcmfmac; modprobe hci_bcm4377; return 0
+}
+usual() { rm -f "$choice"; load; comes 30; }
+
+case ${1:-} in
+    awdl)
+        compgen -G "/usr/lib/modules/$kernel/updates/dynos/brcmfmac.ko*" >/dev/null || { echo "there is no driver with AirDrop for $kernel" >&2; exit 3; }
+        [[ -e $choice ]] && there && exit 0
+        mkdir -p /etc/depmod.d; : > "$choice"; load
+        comes 30 && { echo "Wi-Fi runs with the driver that knows AirDrop"; exit 0; }
+        usual; echo "no Wi-Fi with the driver that knows AirDrop: back to the usual one" >&2; exit 1 ;;
+    stock)  # from the next start on
+        rm -f "$choice"; depmod -a "$kernel" ;;
+    check)  # after the start of the computer
+        [[ -e $choice ]] || exit 0
+        comes 45 || { usual; echo "no Wi-Fi with the driver that knows AirDrop: back to the usual one" >&2; } ;;
+    *) sed -n '2,6s/^# //p' "$0"; exit 2 ;;
+esac

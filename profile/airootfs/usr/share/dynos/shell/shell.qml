@@ -42,6 +42,7 @@ ShellRoot {
     Switcher { id: switcher; desk: os }
     Launcher { id: launcher; desk: os }
     Questions { id: questions; desk: os }
+    AirDrop { id: airdrop; desk: os; name: "dynos-airdrop" }
 
     // The compositor draws the glass and moves the windows: it gets the same look and the same physics.
     readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.minimizeEffect])
@@ -122,6 +123,7 @@ ShellRoot {
         function shortcuts(): void { questions.shortcuts() }
         function ask(what: string): void { questions.ask(what) }
         function forceQuit(): void { questions.forceQuit() }
+        function airdrop(paths: string): void { try { airdrop.send(JSON.parse(paths)) } catch (e) {} }
         function tab(way: int): void { switcher.step(way) }
         function choose(): void { switcher.choose() }
         function state(): string { return JSON.stringify({ windows: wm.windows.length, minimized: wm.minimized, active: catalogue.active, dock: catalogue.dock.map(d => d.id), dark: theme.dark, desktop: wm.desktop ? wm.desktop.id : 0, open: sheets.owner || served.owner, overview: overview.showing, menus: served.menus.map(m => m.title), items: (sheets.open ? sheets : served).items.map(i => i.label || "-").slice(0, 40) }) }
