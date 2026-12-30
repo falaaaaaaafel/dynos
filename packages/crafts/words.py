@@ -1,5 +1,5 @@
 """Changes the texts an app shows, after the patches: the signs of the keys instead of their PC names, and the names the apps
-have in dynOS. It works on the source and on the translation catalogues with the same rules, because a catalogue finds a
+have in dynOS, in the window and in the messages of the engine. It works on the source and on the translation catalogues with the same rules, because a catalogue finds a
 translation by the English text.
 
 A string that is one whole chord ("Ctrl+S") is data that the shortcut code reads; the patches turn it into signs when it is
@@ -74,6 +74,10 @@ def is_sentence(text):
 
 
 NAME = re.compile(r"(?<![\w/\-])(?<!\w\.)([Aa]n? )?(" + "|".join(NAMES) + r")(?!\w|\.(?:app|exe|desktop)\b| contributors| website)")
+# The apps of dynOS are parts of dynOS. About still says which project an app is based on, and who made that.
+FAMILY = re.compile(r" ?\bPart of (?:the )?ArtCraft(?: family(?: of creative apps)?)?\.(?: (?=\w))?")
+# What the engine writes into files, what an agent may send and the names of stored settings: data, not words for a person.
+DATA = re.compile(r"""^\{[^{}]*[,:?"]|^\s*[#%<|/]|=\\?"|%%|xpacket|/Creator|editing data|\bCMYK\b|(?:GPU Acceleration|Software Only) \(""")
 # Who holds the rights and who made it: that is said with the first name.
 COPYRIGHT = re.compile(r"©|\([cC]\) 20|Copyright|who built ")
 
@@ -82,6 +86,7 @@ def names(text):
     """The names the apps have in dynOS. Lines about rights and makers keep the first name."""
     if COPYRIGHT.search(text):
         return text
+    text = FAMILY.sub("", text)
 
     def one(found):
         article, name = found.group(1) or "", NAMES[found.group(2)]
@@ -93,6 +98,11 @@ def names(text):
 
 
 ANY = re.compile(r"ctrl|strg|\bcmd\b|craft|ai\.storyteller", re.I)
+
+
+def is_told(text):
+    """Whether a literal of the engine is a sentence that the app may show, as an error or a hint."""
+    return len(text.split()) >= 4 and not DATA.search(text)
 
 
 def _rewrite(source, change):
@@ -138,6 +148,8 @@ def source(root, app, app_id, keep=(), whole=(), labels=()):
     everywhere = list(_files(root, ("crates", "apps")))
     shown = {path for path in everywhere if re.match(r"crates/ui-(?:egui|base[\w-]*)/src/|apps/[\w-]+/src/", path) }
     shown = {path for path in shown if not any(path == name or path.endswith("/" + name) for name in keep)} | set(whole)
+    # The rest is not on the screen itself, but its messages are.
+    told = {path for path in everywhere if not re.match(r"crates/(?:mcp|cli|bridge|automation|testkit|test-\w+)/|.*/build\.rs$|crates/color/src/cms\.rs$", path)}
     for path in whole:
         if path not in everywhere:
             raise SystemExit(f"{path}: not in this version")
@@ -152,8 +164,9 @@ def source(root, app, app_id, keep=(), whole=(), labels=()):
         def change(text):
             if is_sentence(text):
                 text = signs(text)
-            if path in shown:
+            if path in shown or path in told and is_told(text):
                 text = names(text)
+            if path in shown:
                 if app_id and re.fullmatch(rf"ai\.storyteller\.{app}(\.desktop)?", text):
                     text = text.replace(f"ai.storyteller.{app}", app_id)
             return text

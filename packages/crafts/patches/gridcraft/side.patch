@@ -27,7 +27,7 @@ diff --git a/crates/ui-egui/src/backstage.rs b/crates/ui-egui/src/backstage.rs
 -    if selected {
 +    if craft_dynos::here() {
 +        if selected || resp.hovered() {
-+            p.rect_filled(rect.shrink2(vec2(8.0, 2.0)), 8.0, if selected { sel } else { sel.gamma_multiply(0.55) });
++            p.rect_filled(rect.shrink2(vec2(8.0, 2.0)), 17.0, if selected { sel } else { sel.gamma_multiply(0.55) });
 +        }
 +    } else if selected {
          p.rect_filled(rect, 0.0, sel);

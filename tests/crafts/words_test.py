@@ -60,6 +60,34 @@ class Names(unittest.TestCase):
         }.items():
             self.assertEqual(words.names(text), wanted)
 
+    def test_the_family_is_not_dynos(self):
+        for text, wanted in {
+            "A clean-room, open-source, Rust-native spreadsheet. Part of ArtCraft.": "A clean-room, open-source, Rust-native spreadsheet.",
+            "Part of ArtCraft. MIT OR Apache-2.0.": "MIT OR Apache-2.0.",
+            "Runs in the browser. Part of the ArtCraft family of creative apps.": "Runs in the browser.",
+            "Based on {project} by the ArtCraft Team, changed for dynOS.": "Based on {project} by the ArtCraft Team, changed for dynOS.",
+        }.items():
+            self.assertEqual(words.names(text), wanted)
+
+    def test_messages_of_the_engine(self):
+        for text in (
+            "{name}: not a document WordCraft can open ({e})",
+            "No dictionary is available on this system (GridCraft uses the system word list).",
+            "{} video in MXF (FilmCraft has no {} decoder)",
+        ):
+            self.assertTrue(words.is_told(text), text)
+        for text in (
+            "FilmCraft",
+            "FilmCraft GPU Acceleration (wgpu)",
+            "FilmCraft Previews",
+            r"# written by FilmCraft\n",
+            "VectorCraft Generic CMYK (SWOP-like)",
+            '{"path":".atn file"?,"set":name? (the set PhotoCraft Actions)}',
+            r'<?xpacket begin=\"\" id=\"x\"?>\n<x CreatorTool=\"FilmCraft\">',
+            "<< /Title {} /Creator (PhotoCraft) /Producer {} >>",
+        ):
+            self.assertFalse(words.is_told(text), text)
+
     def test_who_made_it_stays(self):
         for text in (
             "MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors.",

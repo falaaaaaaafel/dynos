@@ -88,12 +88,13 @@ impl Entry {
 }
 
 /// Whether the item for `command` has a place in dynOS. It updates its apps itself, and what goes wrong in its version is not
-/// for the first authors to hear about; who they are stays in About.
+/// for the first authors to hear about; who they are stays in About. Their page for AI agents is not in the settings.
 pub fn belongs(command: &str) -> bool {
     let name = command.rsplit('.').next().unwrap_or(command);
     let update = ["checkForUpdates", "checkUpdates"].contains(&name);
     let theirs = ["help.discord", "help.github", "help.website", "help.artcraftWebsite", "help.appPage", "help.reportIssue"];
-    !update && !theirs.contains(&command)
+    let agents = ["edit.preferences.integrations"];
+    !update && !theirs.contains(&command) && !agents.contains(&command)
 }
 
 /// No line at an end, and never two after each other.

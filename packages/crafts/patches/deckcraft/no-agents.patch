@@ -1,0 +1,14 @@
+The settings have no page for AI agents: they need a program of the first authors that dynOS does not have, and stay off.
+
+diff --git a/crates/ui-egui/src/dialogs/preferences.rs b/crates/ui-egui/src/dialogs/preferences.rs
+--- a/crates/ui-egui/src/dialogs/preferences.rs
++++ b/crates/ui-egui/src/dialogs/preferences.rs
+@@ -534,7 +534,7 @@ pub(crate) fn open(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost, _pa
+             autocorrect: None,
+             actions: Vec::new(),
+             #[cfg(not(target_arch = "wasm32"))]
+-            agents: crate::agents::page_state(app).map(|(settings, status, mcp_flag)| AgentsPart::new(settings, status, mcp_flag)),
++            agents: crate::agents::page_state(app).filter(|_| !craft_dynos::here()).map(|(settings, status, mcp_flag)| AgentsPart::new(settings, status, mcp_flag)),
+         });
+     }
+     Ok(Some(dialog_id("preferences")))

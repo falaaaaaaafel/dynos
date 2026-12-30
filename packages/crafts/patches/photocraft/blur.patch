@@ -1,0 +1,219 @@
+Gaussian blurs above 4 px: a fourth, cheap pass takes away the error that three box passes leave at an edge.
+
+diff --git a/crates/algo/Cargo.toml b/crates/algo/Cargo.toml
+--- a/crates/algo/Cargo.toml
++++ b/crates/algo/Cargo.toml
+@@ -10,6 +10,8 @@ rust-version.workspace = true
+ workspace = true
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a7a019e1a4b923a2cd3d75f367214e3d56f92c6f" }
+ craft-xml = { workspace = true }
+ craft-develop = { workspace = true }
+ craft-develop-model = { workspace = true }
+diff --git a/crates/algo/src/blur.rs b/crates/algo/src/blur.rs
+--- a/crates/algo/src/blur.rs
++++ b/crates/algo/src/blur.rs
+@@ -16,6 +16,7 @@ mod motion_bench;
+ mod motion_fft;
+ #[cfg(test)]
+ mod motion_fft_tests;
++mod near_gauss;
+ #[cfg(test)]
+ mod motion_tests;
+ pub(crate) mod radial;
+@@ -213,8 +214,8 @@ pub(crate) fn box_widths(params: &FilterParams) -> Option<Vec<usize>> {
+     match *params {
+         // High Pass uses the same wide Gaussian approximation as Gaussian Blur.
+         // Keep its existing direct kernel for ordinary sharpening radii.
+-        FilterParams::HighPass { radius } if (64.0..=1000.0).contains(&radius) => Some(boxes_for_gauss(radius, 3)),
+-        FilterParams::GaussianBlur { radius } if radius > 4.0 => Some(boxes_for_gauss(radius, 3)),
++        FilterParams::HighPass { radius } if (64.0..=1000.0).contains(&radius) => Some(near_gauss::widths(radius).unwrap_or_else(|| boxes_for_gauss(radius, 3))),
++        FilterParams::GaussianBlur { radius } if radius > 4.0 => Some(near_gauss::widths(radius).unwrap_or_else(|| boxes_for_gauss(radius, 3))),
+         FilterParams::BoxBlur { radius } => {
+             // Capped: the line scratch grows with the radius, and `2 * r + 1` must not overflow
+             // (Photoshop's largest Box Blur radius is 999).
+@@ -355,8 +356,8 @@ pub(crate) fn box_blur(
+     boxes: &[usize],
+     ctl: &Interrupt,
+ ) -> Option<Vec<Strip>> {
+-    let radii: Vec<usize> = boxes.iter().map(|w| w / 2).collect();
+-    let reach = i32::try_from(radii.iter().sum::<usize>()).unwrap_or(i32::MAX);
++    let (sparse, radii) = near_gauss::parts(boxes);
++    let reach = i32::try_from(boxes.iter().map(|w| w / 2).sum::<usize>()).unwrap_or(i32::MAX);
+     let (ow, oh) = (out.width() as usize, out.height() as usize);
+     let used = src.intersect(&out.inflate(reach));
+     if used.is_empty() || n == 0 {
+@@ -401,6 +402,7 @@ pub(crate) fn box_blur(
+             (0..left).for_each(|_| s.line.extend_from_slice(first));
+             s.line.extend_from_slice(&s.row);
+             (0..right).for_each(|_| s.line.extend_from_slice(last));
++            near_gauss::passes(&sparse, n, &mut s, ctl);
+             line_passes(&mut dst, n, &radii, &mut s, ctl);
+             let mut row = &dst[..];
+             for (w, strip) in chunks.iter_mut().flatten() {
+@@ -426,6 +428,7 @@ pub(crate) fn box_blur(
+         s.line.extend_from_slice(data);
+         (0..bottom).for_each(|_| s.line.extend_from_slice(&data[data.len() - w..]));
+         data.resize(oh * w, 0.0);
++        near_gauss::passes(&sparse, w, &mut s, ctl);
+         line_passes(data, w, &radii, &mut s, ctl);
+         if !ctl.cancelled() {
+             unpremultiply(data, n, alpha);
+diff --git a/crates/algo/src/blur/near_gauss.rs b/crates/algo/src/blur/near_gauss.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/algo/src/blur/near_gauss.rs
+@@ -0,0 +1,133 @@
++//! The passes of a wide Gaussian in dynOS.
++//!
++//! Three boxes have the width of the curve, but they are flatter: their fourth cumulant is -3(w⁴-1)/120 and that of the curve is 0.
++//! At an edge between black and white this shows as an error of two to four levels of 255. One more pass takes it away. It mixes
++//! each pixel with only two others, at the distance d: a twelfth of each and ten twelfths of the pixel itself. Its variance is
++//! d²/6 and its fourth cumulant +d⁴/12, so with d near 1.3 times the radius it cancels what the boxes lack.
++//!
++//! In the list of widths ([`super::box_widths`]) an odd number is a box and the even number 2d is this pass. Half of either is how
++//! far it reads to each side, as everything that uses the list expects.
++
++use photocraft_raster::Interrupt;
++
++use super::Scratch;
++
++/// The passes for a standard deviation of `sigma` pixels, or `None` outside of dynOS.
++pub(super) fn widths(sigma: f32) -> Option<Vec<usize>> {
++    craft_dynos::here().then(|| choose(f64::from(sigma)))
++}
++
++/// Variance and the fourth and sixth cumulant of a box of the width `w`.
++fn of_box(w: usize) -> [f64; 3] {
++    let w2 = (w as f64).powi(2);
++    [(w2 - 1.0) / 12.0, -(w2.powi(2) - 1.0) / 120.0, (w2.powi(3) - 1.0) / 252.0]
++}
++
++/// The same of the sparse pass with the distance `d`.
++fn of_sparse(d: usize) -> [f64; 3] {
++    let d2 = (d as f64).powi(2);
++    [d2 / 6.0, d2.powi(2) / 12.0, -d2.powi(3) / 9.0]
++}
++
++/// Of all distances and boxes near the ideal ones, the whole numbers with the smallest error at an edge: the first terms of the
++/// Edgeworth series, each with the largest value of its Hermite polynomial times the curve.
++fn choose(sigma: f64) -> Vec<usize> {
++    let ideal = (1.3 * sigma).round() as usize;
++    let mut best = (f64::INFINITY, Vec::new());
++    for d in ideal.saturating_sub(3).max(1)..=ideal + 3 {
++        let left = sigma.powi(2) - of_sparse(d)[0];
++        if left <= 0.0 {
++            continue;
++        }
++        let first = ((4.0 * left + 1.0).sqrt() as usize | 1).saturating_sub(2).max(1);
++        for step in 0..7 {
++            let boxes = [0, 1, 2].map(|i| first + 2 * ((step + i) / 3));
++            let sums = boxes.iter().fold(of_sparse(d), |sums, w| {
++                let own = of_box(*w);
++                [sums[0] + own[0], sums[1] + own[1], sums[2] + own[2]]
++            });
++            let error = (sums[0] / sigma.powi(2) - 1.0).abs() * 0.121 + sums[1].abs() / sigma.powi(4) * 0.0229 + sums[2].abs() / sigma.powi(6) * 0.0032;
++            if error < best.0 {
++                best = (error, vec![2 * d, boxes[0], boxes[1], boxes[2]]);
++            }
++        }
++    }
++    best.1
++}
++
++/// The distances of the sparse passes and the radii of the boxes in a list of widths.
++pub(super) fn parts(widths: &[usize]) -> (Vec<usize>, Vec<usize>) {
++    let half = |even: bool| widths.iter().filter(|w| (*w % 2 == 0) == even).map(|w| w / 2).collect();
++    (half(true), half(false))
++}
++
++/// Runs the sparse passes along the line in `s.line` (elements of `w` floats), which gets shorter by twice each distance.
++pub(super) fn passes(distances: &[usize], w: usize, s: &mut Scratch, ctl: &Interrupt) {
++    for d in distances {
++        if ctl.cancelled() {
++            return;
++        }
++        let Scratch { line, next, .. } = &mut *s;
++        next.resize(line.len().saturating_sub(2 * d * w), 0.0);
++        let (middle, right) = (line.get(d * w..).unwrap_or(&[]), line.get(2 * d * w..).unwrap_or(&[]));
++        for (((out, left), middle), right) in next.iter_mut().zip(line.iter()).zip(middle).zip(right) {
++            *out = (left + right) * (1.0 / 12.0) + middle * (10.0 / 12.0);
++        }
++        std::mem::swap(line, next);
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// A white pixel after the passes, as they run.
++    fn curve(widths: &[usize]) -> Vec<f32> {
++        let (sparse, radii) = parts(widths);
++        let reach: usize = widths.iter().map(|w| w / 2).sum();
++        let mut s = Scratch::new(4 * reach + 1, 0);
++        s.line = vec![0.0; 4 * reach + 1];
++        s.line[2 * reach] = 1.0;
++        let mut curve = vec![0.0; 2 * reach + 1];
++        passes(&sparse, 1, &mut s, &Interrupt::NONE);
++        super::super::line_passes(&mut curve, 1, &radii, &mut s, &Interrupt::NONE);
++        curve
++    }
++
++    /// The largest error at an edge between black and white, in levels of 255.
++    fn error(curve: &[f32], sigma: f64) -> f64 {
++        let middle = curve.len() as i64 / 2;
++        let reach = middle.max((6.0 * sigma) as i64);
++        let gauss = |i: i64| (-((i * i) as f64) / (2.0 * sigma * sigma)).exp();
++        let all: f64 = (-reach..=reach).map(gauss).sum();
++        let (mut sum, mut worst) = (0.0f64, 0.0f64);
++        for i in -reach..=reach {
++            let own = usize::try_from(i + middle).ok().and_then(|at| curve.get(at)).copied().unwrap_or(0.0);
++            sum += f64::from(own) - gauss(i) / all;
++            worst = worst.max(sum.abs());
++        }
++        worst * 255.0
++    }
++
++    #[test]
++    fn an_edge_is_nearer_to_the_curve_than_with_three_boxes() {
++        for (sigma, most) in [(4.1, 1.6), (4.3, 1.6), (5.5, 1.6), (6.5, 1.3), (8.0, 1.3), (12.4, 0.9), (20.0, 0.5), (61.0, 0.5), (250.0, 0.5)] {
++            let ours = choose(f64::from(sigma));
++            let boxes = super::super::boxes_for_gauss(sigma, 3);
++            let (ours, boxes) = (error(&curve(&ours), f64::from(sigma)), error(&curve(&boxes), f64::from(sigma)));
++            assert!(ours < most && ours < boxes, "sigma {sigma}: {ours:.2} levels, three boxes {boxes:.2}");
++        }
++    }
++
++    #[test]
++    fn nothing_gets_lighter_or_darker_and_the_reach_is_right() {
++        for sigma in [4.1, 9.0, 20.0, 333.0] {
++            let widths = choose(sigma);
++            let curve = curve(&widths);
++            assert!((curve.iter().sum::<f32>() - 1.0).abs() < 1e-3, "sigma {sigma}");
++            // The first one is exact: the running sums have not taken anything away yet.
++            assert!(curve[0] > 0.0, "sigma {sigma}: it reads as far as the list says");
++            assert_eq!(widths.iter().filter(|w| **w % 2 == 0).count(), 1);
++        }
++    }
++}
+diff --git a/crates/algo/src/lib.rs b/crates/algo/src/lib.rs
+--- a/crates/algo/src/lib.rs
++++ b/crates/algo/src/lib.rs
+@@ -664,7 +664,13 @@ impl FilterParams {
+             // Small Gaussian radii use the calibrated seven-tap kernel as well: its reach is
+             // three pixels even when ceil(3 * radius) + 1 would be smaller.
+             FilterParams::GaussianBlur { radius } | FilterParams::HighPass { radius } if (0.05..1.0).contains(radius) => Halo::Radius(3),
+-            FilterParams::GaussianBlur { radius } | FilterParams::HighPass { radius } => g(*radius),
++            FilterParams::GaussianBlur { radius } | FilterParams::HighPass { radius } => match (g(*radius), blur::box_widths(self)) {
++                // The passes of dynOS reach a little further than three times the radius.
++                (Halo::Radius(near), Some(widths)) => {
++                    Halo::Radius(near.max(i32::try_from(widths.iter().map(|width| width / 2).sum::<usize>()).unwrap_or(i32::MAX)))
++                }
++                (halo, _) => halo,
++            },
+             FilterParams::UnsharpMask { radius, .. } => Halo::Radius(sharpen::exact::halo(*radius)),
+             FilterParams::SmartSharpen { radius, .. } => g(*radius),
+             FilterParams::BoxBlur { radius }

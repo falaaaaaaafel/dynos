@@ -1,50 +1,75 @@
-For the tests: DYNOS_FRAMES=FILE lists how long every frame of the interface took, so that they can tell whether an app is smooth.
+For the tests: DYNOS_FRAMES=FILE lists how long every frame of the interface took and what asked for it, so that they can tell whether an app is smooth.
 
 diff --git a/crates/egui/src/context.rs b/crates/egui/src/context.rs
 --- a/crates/egui/src/context.rs
 +++ b/crates/egui/src/context.rs
-@@ -44,6 +44,32 @@
+@@ -44,6 +44,56 @@
  };
  
  use crate::IdMap;
 +
 +/// With `DYNOS_FRAMES=FILE` in the environment, every frame writes there how long it took to work out: `ui` and `mesh`, each
-+/// with its microseconds. The tests of dynOS measure an app with it. Without it, nothing is measured or written.
++/// with its microseconds, and `why` with the places that asked for it. A window that is drawn while another one is worked out
++/// has its own lines; the outer one then writes `own` without the time of the inner one and its graphics card. The tests of
++/// dynOS measure an app with it. Without it, nothing is measured or written.
 +static FRAMES: std::sync::LazyLock<Option<std::fs::File>> = std::sync::LazyLock::new(|| {
 +    let path = std::env::var_os("DYNOS_FRAMES")?;
 +    std::fs::File::options().create(true).append(true).open(path).ok()
 +});
 +
-+/// Writes how long it lived when it is dropped.
-+struct Timed(&'static str, Option<std::time::Instant>);
++thread_local! {
++    /// How long this thread has spent on windows inside of others.
++    static INNER: std::cell::Cell<std::time::Duration> = const { std::cell::Cell::new(std::time::Duration::ZERO) };
++}
++
++/// Writes how long it lived when it is dropped; `inner` only adds it up.
++struct Timed(&'static str, Option<(std::time::Instant, std::time::Duration)>);
 +
 +impl Timed {
 +    fn new(name: &'static str) -> Self {
-+        Self(name, FRAMES.is_some().then(std::time::Instant::now))
++        Self(name, FRAMES.is_some().then(|| (std::time::Instant::now(), INNER.get())))
++    }
++
++    fn line(line: String) {
++        use std::io::Write as _;
++        if let Some(mut file) = FRAMES.as_ref() {
++            file.write_all(line.as_bytes()).ok();
++        }
++    }
++
++    fn why(causes: impl FnOnce() -> Vec<RepaintCause>) {
++        if FRAMES.is_some() {
++            let causes: std::collections::BTreeSet<String> = causes().iter().map(ToString::to_string).collect();
++            Self::line(format!("why {}\n", causes.into_iter().collect::<Vec<_>>().join("; ")));
++        }
 +    }
 +}
 +
 +impl Drop for Timed {
 +    fn drop(&mut self) {
-+        use std::io::Write as _;
-+        if let (Some(began), Some(mut file)) = (self.1, FRAMES.as_ref()) {
-+            let line = format!("{} {}\n", self.0, began.elapsed().as_micros());
-+            file.write_all(line.as_bytes()).ok();
++        let Some((began, before)) = self.1 else { return };
++        let (all, inner) = (began.elapsed(), INNER.get() - before);
++        if self.0 == "inner" {
++            INNER.set(before + all);
++        } else {
++            let name = if inner.is_zero() { self.0 } else { "own" };
++            Self::line(format!("{name} {}\n", all.saturating_sub(inner).as_micros()));
 +        }
 +    }
 +}
  
  /// Information given to the backend about when it is time to repaint the ui.
  ///
-@@ -1152,6 +1178,7 @@
+@@ -1152,6 +1202,8 @@
      #[must_use]
      fn run_dyn(&self, mut new_input: RawInput, run_ui: &mut dyn FnMut(&Self)) -> FullOutput {
          profiling::function_scope!();
 +        let _timed = Timed::new("ui");
++        Timed::why(|| self.read(|ctx| ctx.viewports.get(&new_input.viewport_id).map(|v| v.repaint.causes.clone())).unwrap_or_default());
          let viewport_id = new_input.viewport_id;
          let max_passes = self.write(|ctx| ctx.memory.options.max_passes.get());
  
-@@ -3647,6 +3674,7 @@
+@@ -3647,6 +3699,7 @@
          pixels_per_point: f32,
      ) -> Vec<ClippedPrimitive> {
          profiling::function_scope!();
@@ -52,3 +77,11 @@ diff --git a/crates/egui/src/context.rs b/crates/egui/src/context.rs
  
          // A tempting optimization is to reuse the tessellation from last frame if the
          // shapes are the same, but just comparing the shapes takes about 50% of the time
+@@ -5210,6 +5263,7 @@
+                     }),
+                 };
+ 
++                let _inner = Timed::new("inner");
+                 immediate_viewport_renderer(self, viewport);
+             }
+ 

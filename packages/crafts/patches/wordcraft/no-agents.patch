@@ -1,0 +1,18 @@
+The settings have no page for AI agents: they need a program of the first authors that dynOS does not have, and stay off.
+
+diff --git a/crates/ui-egui/src/options.rs b/crates/ui-egui/src/options.rs
+--- a/crates/ui-egui/src/options.rs
++++ b/crates/ui-egui/src/options.rs
+@@ -653,7 +653,11 @@ impl PreferencesModel for OptionsModel<'_> {
+         let advanced = page_of("advanced", tl!("Advanced"), groups);
+ 
+         let agents = PageSpec::custom("agents", tl!("Agents"));
+-        vec![general, display, proofing, save, language, accessibility, advanced, agents]
++        let mut pages = vec![general, display, proofing, save, language, accessibility, advanced];
++        if !craft_dynos::here() {
++            pages.push(agents);
++        }
++        pages
+     }
+ 
+     fn set(&mut self, key: &str, value: PrefValue) {

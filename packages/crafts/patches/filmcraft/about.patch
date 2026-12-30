@@ -49,6 +49,26 @@ diff --git a/crates/ui-egui/src/panels/dialogs.rs b/crates/ui-egui/src/panels/di
      ui.label(tl!("A clean-room, pure-Rust non-linear video editor. Part of the ArtCraft family."));
      ui.add_space(10.0);
      let mut link = |ui: &mut egui::Ui, id: &str, icon: Icon, label: &str, url: &str, primary: bool| {
+@@ -506,12 +508,16 @@ fn about_tab(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
+             links::open(app, ui.ctx(), url);
+         }
+     };
+-    link(ui, "discord", Icon::Chat, tl!("Join the ArtCraft Discord"), links::DISCORD, true);
+-    ui.add_space(6.0);
++    if !craft_dynos::here() {
++        link(ui, "discord", Icon::Chat, tl!("Join the ArtCraft Discord"), links::DISCORD, true);
++        ui.add_space(6.0);
++    }
+     link(ui, "website", Icon::Globe, "getartcraft.com", links::WEBSITE, false);
+     link(ui, "appPage", Icon::Globe, tl!("FilmCraft on getartcraft.com"), links::APP_PAGE, false);
+     link(ui, "github", Icon::Code, tl!("Source code on GitHub"), links::GITHUB, false);
+-    link(ui, "reportIssue", Icon::Code, tl!("Report an issue"), links::ISSUES, false);
++    if !craft_dynos::here() {
++        link(ui, "reportIssue", Icon::Code, tl!("Report an issue"), links::ISSUES, false);
++    }
+     ui.add_space(10.0);
+     ui.label(egui::RichText::new(tl!("MIT OR Apache-2.0. Fonts: Inter, Noto Serif and JetBrains Mono (SIL OFL 1.1).")).small().color(t.text_dim));
+ }
 diff --git a/crates/ui-egui/src/panels/import_mode.rs b/crates/ui-egui/src/panels/import_mode.rs
 --- a/crates/ui-egui/src/panels/import_mode.rs
 +++ b/crates/ui-egui/src/panels/import_mode.rs
@@ -62,3 +82,17 @@ diff --git a/crates/ui-egui/src/panels/import_mode.rs b/crates/ui-egui/src/panel
      // Community and project links.
      // ArtCraft wordmark (first-party trademark, docs/brand/), then the section title.
      let logo = crate::brand::paint_wordmark(ui, rect.min + vec2(24.0, y), 15.0, app.ui.dark);
+diff --git a/crates/ui-egui/src/panels/menu_dialogs.rs b/crates/ui-egui/src/panels/menu_dialogs.rs
+--- a/crates/ui-egui/src/panels/menu_dialogs.rs
++++ b/crates/ui-egui/src/panels/menu_dialogs.rs
+@@ -646,8 +646,8 @@ pub fn show(app: &mut FilmcraftApp, ctx: &egui::Context) {
+                     _ => {
+                         ui.label(RichText::new(tl!("Video Rendering and Playback")).strong());
+                         let rs = vec![
+-                            (filmcraft_engine::project_tools::RENDERER_GPU.to_string(), filmcraft_engine::project_tools::RENDERER_GPU.to_string()),
+-                            (filmcraft_engine::project_tools::RENDERER_SOFTWARE.to_string(), filmcraft_engine::project_tools::RENDERER_SOFTWARE.to_string()),
++                            (filmcraft_engine::project_tools::RENDERER_GPU.to_string(), filmcraft_engine::project_tools::RENDERER_GPU.split_once(' ').map_or(String::new(), |(_, name)| name.into())),
++                            (filmcraft_engine::project_tools::RENDERER_SOFTWARE.to_string(), filmcraft_engine::project_tools::RENDERER_SOFTWARE.split_once(' ').map_or(String::new(), |(_, name)| name.into())),
+                         ];
+                         combo(ui, &mut elems, "projectSettings.renderer", tl!("Renderer:"), &mut p["renderer"], &rs);
+                         ui.label(RichText::new(tl!("Video")).strong());

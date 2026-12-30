@@ -1,0 +1,45 @@
+The settings have no page for AI agents: they need a program of the first authors that dynOS does not have, and stay off.
+
+diff --git a/crates/ui-egui/src/agent_panel.rs b/crates/ui-egui/src/agent_panel.rs
+--- a/crates/ui-egui/src/agent_panel.rs
++++ b/crates/ui-egui/src/agent_panel.rs
+@@ -41,7 +41,7 @@ pub(crate) struct Agent {
+ pub(crate) fn offered(app: &PhotocraftApp) -> bool {
+     #[cfg(not(target_arch = "wasm32"))]
+     {
+-        app.services.agent_switch.as_ref().is_some_and(|switch| switch.mcp_flag())
++        !craft_dynos::here() && app.services.agent_switch.as_ref().is_some_and(|switch| switch.mcp_flag())
+     }
+     #[cfg(target_arch = "wasm32")]
+     {
+diff --git a/crates/ui-egui/src/prefs/prefs_ui/dialogs.rs b/crates/ui-egui/src/prefs/prefs_ui/dialogs.rs
+--- a/crates/ui-egui/src/prefs/prefs_ui/dialogs.rs
++++ b/crates/ui-egui/src/prefs/prefs_ui/dialogs.rs
+@@ -565,7 +565,7 @@ pub fn open_preferences(app: &mut PhotocraftApp, section: &str) {
+     let doc = doc.pages(pages_with_agents(host.lang(), &custom, &host)).rules(rules(app.ctx())).custom_page("cursors");
+     // Agents reach the desktop app only; the web build shows the settings it had before as rows.
+     #[cfg(not(target_arch = "wasm32"))]
+-    let doc = doc.custom_page(super::custom_rows::AGENTS_PAGE);
++    let doc = if craft_dynos::here() { doc } else { doc.custom_page(super::custom_rows::AGENTS_PAGE) };
+     let mut doc = doc;
+     doc.relabel(&host);
+     let mut state = PreferencesState::default();
+diff --git a/crates/ui-egui/src/prefs/prefs_ui/fields.rs b/crates/ui-egui/src/prefs/prefs_ui/fields.rs
+--- a/crates/ui-egui/src/prefs/prefs_ui/fields.rs
++++ b/crates/ui-egui/src/prefs/prefs_ui/fields.rs
+@@ -35,9 +35,15 @@ pub(super) struct PrefPages {
+     type_: prefs::TypePrefs,
+     enhanced_controls: EnhancedControlsPage,
+     raw_defaults: prefs::RawDefaults,
++    /// Not in dynOS: what is not written has no page.
++    #[serde(skip_serializing_if = "no_agents")]
+     integrations: prefs::Integrations,
+ }
+ 
++fn no_agents(_: &prefs::Integrations) -> bool {
++    craft_dynos::here()
++}
++
+ /// The General page adds a button after its engine-backed settings. Its placeholder never becomes a preference.
+ #[derive(Deserialize, Default, Clone, PartialEq)]
+ #[serde(default, rename_all = "camelCase")]

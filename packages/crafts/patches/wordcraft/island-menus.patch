@@ -1,4 +1,4 @@
-The application, File and Edit menus go to the island of dynOS. They run what the ribbon runs.
+The menus of the island of dynOS. They run what the ribbon runs.
 
 diff --git a/apps/wordcraft/Cargo.toml b/apps/wordcraft/Cargo.toml
 --- a/apps/wordcraft/Cargo.toml
@@ -98,7 +98,7 @@ diff --git a/apps/wordcraft/src/native_menu.rs b/apps/wordcraft/src/native_menu.
  fn edit_enabled_mask(app: &WordApp, field: bool) -> u8 {
      enabled_mask(field, app.session.view.read_mode, |id| app.command_enabled(id))
  }
-@@ -69,6 +69,35 @@ fn edit_chords(keymap: Option<&Keymap>) -> [Option<Chord>; 7] {
+@@ -69,17 +69,179 @@ fn edit_chords(keymap: Option<&Keymap>) -> [Option<Chord>; 7] {
      chords
  }
  
@@ -131,23 +131,175 @@ diff --git a/apps/wordcraft/src/native_menu.rs b/apps/wordcraft/src/native_menu.
 +    )
 +}
 +
++/// A command and its label, or a line.
++type Line = Option<(&'static str, &'static str)>;
++
++/// What the island has beside the File menu: more of Edit, and the menus after it. All of it acts on the document and runs what
++/// the ribbon runs, which has the rest.
++const MORE: [(&str, &[Line]); 5] = [
++    ("Edit", &[None, Some(("edit.find", "Find…")), Some(("edit.replace", "Replace…"))]),
++    (
++        "View",
++        &[
++            Some(("view.printLayout", "Print Layout")),
++            Some(("view.webLayout", "Web Layout")),
++            Some(("view.outline", "Outline")),
++            Some(("view.draft", "Draft")),
++            Some(("view.readMode", "Read Mode")),
++            None,
++            Some(("view.navigationPane", "Navigation Pane")),
++            Some(("view.ruler", "Ruler")),
++            Some(("view.marks", "Show/Hide ¶")),
++            None,
++            Some(("view.zoomIn", "Zoom In")),
++            Some(("view.zoomOut", "Zoom Out")),
++            Some(("view.onePage", "One Page")),
++            Some(("view.pageWidth", "Page Width")),
++            None,
++            Some(("view.split", "Split")),
++            Some(("view.newWindow", "New Window")),
++            Some(("view.fullScreen", "Full Screen")),
++        ],
++    ),
++    (
++        "Insert",
++        &[
++            Some(("insert.pageBreak", "Page Break")),
++            Some(("insert.blankPage", "Blank Page")),
++            None,
++            Some(("insert.picture", "Picture from File…")),
++            Some(("insert.chart", "Chart…")),
++            Some(("insert.smartArt", "Diagram…")),
++            Some(("insert.equation", "Equation")),
++            Some(("insert.symbol", "Symbol…")),
++            None,
++            Some(("insert.link", "Link…")),
++            Some(("insert.bookmark", "Bookmark…")),
++            Some(("insert.crossReference", "Cross-reference…")),
++            Some(("references.caption", "Caption…")),
++            None,
++            Some(("references.footnote", "Insert Footnote")),
++            Some(("references.endnote", "Insert Endnote")),
++            Some(("review.newComment", "New Comment")),
++        ],
++    ),
++    (
++        "Format",
++        &[
++            Some(("format.bold", "Bold")),
++            Some(("format.italic", "Italic")),
++            Some(("format.underline", "Underline")),
++            Some(("format.strikethrough", "Strikethrough")),
++            None,
++            Some(("para.alignLeft", "Align Left")),
++            Some(("para.alignCenter", "Center")),
++            Some(("para.alignRight", "Align Right")),
++            Some(("para.justify", "Justify")),
++            None,
++            Some(("format.fontDialog", "Font…")),
++            Some(("para.dialog", "Paragraph…")),
++            Some(("para.tabs", "Tabs…")),
++            Some(("para.borders", "Borders and Shading…")),
++            Some(("layout.pageSetup", "Page Setup…")),
++        ],
++    ),
++    (
++        "Tools",
++        &[
++            Some(("review.spelling", "Spelling & Grammar")),
++            Some(("review.wordCount", "Word Count…")),
++            Some(("file.accessibility", "Check Accessibility")),
++            None,
++            Some(("review.trackChanges", "Track Changes")),
++            Some(("review.acceptAll", "Accept All Changes")),
++            Some(("review.rejectAll", "Reject All Changes")),
++            Some(("review.compare", "Compare…")),
++            None,
++            Some(("tools.autocorrect", "AutoCorrect Options…")),
++            Some(("tools.macros", "Macros…")),
++        ],
++    ),
++];
++
++/// Whether a document is open, and the keys of the commands in [`MORE`] in its order. `None` outside of dynOS.
++type More = Option<(bool, Vec<Option<Chord>>)>;
++
++#[cfg(any(target_os = "macos", target_os = "linux"))]
++fn more(keymap: Option<&Keymap>, document: bool) -> More {
++    craft_dynos::here().then(|| {
++        let commands = MORE.iter().flat_map(|(_, lines)| lines.iter().flatten());
++        (document, commands.map(|(id, _)| keymap.and_then(|keymap| keymap.shown_chord(&CommandRef::new(*id)))).collect())
++    })
++}
++
++fn document_menus(tr: &dyn Fn(&'static str) -> String, (document, chords): &(bool, Vec<Option<Chord>>)) -> Vec<Menu> {
++    let mut chords = chords.iter().copied();
++    let mut menus = Vec::with_capacity(MORE.len());
++    for (name, lines) in MORE {
++        let mut nodes = Vec::with_capacity(lines.len());
++        for line in lines {
++            nodes.push(match *line {
++                None => Node::Separator,
++                Some((id, label)) => {
++                    let item = Item::new(CommandRef::new(id), tr(label)).enabled(*document);
++                    match chords.next().flatten() {
++                        Some(chord) => item.shortcut(chord).into(),
++                        None => item.into(),
++                    }
++                }
++            });
++        }
++        menus.push(Menu::new(tr(name), nodes));
++    }
++    menus
++}
++
  /// The application and Edit menus, with `tr` the translation of an English string.
  #[cfg(test)]
  pub(super) fn layout(tr: &dyn Fn(&'static str) -> String) -> Layout {
-@@ -98,7 +127,11 @@ fn layout_with(tr: &dyn Fn(&'static str) -> String, enabled_mask: u8, chords: &[
+     layout_with(tr, ALL_EDIT_ENABLED, &edit_chords(None))
+ }
+ 
++#[cfg(test)]
+ fn layout_with(tr: &dyn Fn(&'static str) -> String, enabled_mask: u8, chords: &[Option<Chord>; 7]) -> Layout {
++    layout_more(tr, enabled_mask, chords, &None)
++}
++
++fn layout_more(tr: &dyn Fn(&'static str) -> String, enabled_mask: u8, chords: &[Option<Chord>; 7], more: &More) -> Layout {
+     let about = Item::new(CommandRef::with_params("ui.dialog", json!({"name": "about"})), tr(ABOUT)).role(ItemRole::About);
+     // Without its own Quit `mac_layout` adds one whose click only closes the root window: it must ask about every document.
+     let quit = Item::new(CommandRef::new("ui.quit"), tr(QUIT)).role(ItemRole::Quit);
+-    let app_menu = Menu::new(APP_NAME, vec![about.into(), quit.into()]).role(MenuRole::App);
++    let mut app_items = vec![about.into(), quit.into()];
++    if more.is_some() {
++        let options = CommandRef::with_params("ui.backstage", json!({"value": true, "page": "options"}));
++        app_items.insert(1, Item::new(options, tr("Settings…")).role(ItemRole::Settings).into());
++    }
++    let app_menu = Menu::new(APP_NAME, app_items).role(MenuRole::App);
+ 
+     let mut edit_children = Vec::with_capacity(EDIT_ITEMS.len());
+     let mut bit = 0_usize;
+@@ -96,9 +258,18 @@ fn layout_with(tr: &dyn Fn(&'static str) -> String, enabled_mask: u8, chords: &[
+             }
+         }
      }
++    let mut document_menus = more.as_ref().map(|more| document_menus(tr, more)).unwrap_or_default().into_iter();
++    if let Some(edit) = document_menus.next() {
++        edit_children.extend(edit.children);
++    }
      let edit_menu = Menu::new(tr("Edit"), edit_children).role(MenuRole::Edit);
  
 -    let bar = MenuBar::new(vec![app_menu, edit_menu]);
 +    let mut menus = vec![app_menu, edit_menu];
-+    if craft_dynos::here() {
++    if more.is_some() {
 +        menus.insert(1, file_menu(tr));
++        menus.extend(document_menus);
 +    }
 +    let bar = MenuBar::new(menus);
      // `mac_layout` words About as the template; WordCraft's catalogs translate the whole label.
      let label = |s: &'static str| {
          tr(match s {
-@@ -109,16 +142,16 @@ fn layout_with(tr: &dyn Fn(&'static str) -> String, enabled_mask: u8, chords: &[
+@@ -109,18 +280,18 @@ fn layout_with(tr: &dyn Fn(&'static str) -> String, enabled_mask: u8, chords: &[
      };
      let mut layout = mac_layout(&bar, &LayoutOptions::new(APP_NAME).label(&label));
      // WordCraft's document menus live in its ribbon; keep only the application and Edit menus.
@@ -163,11 +315,15 @@ diff --git a/apps/wordcraft/src/native_menu.rs b/apps/wordcraft/src/native_menu.
  }
  
 -#[cfg(target_os = "macos")]
+-fn layout_in(lang: i18n::Lang, enabled_mask: u8, chords: &[Option<Chord>; 7]) -> Layout {
+-    layout_with(&|s| i18n::tr(lang, s).to_owned(), enabled_mask, chords)
 +#[cfg(any(target_os = "macos", target_os = "linux"))]
- fn layout_in(lang: i18n::Lang, enabled_mask: u8, chords: &[Option<Chord>; 7]) -> Layout {
-     layout_with(&|s| i18n::tr(lang, s).to_owned(), enabled_mask, chords)
++fn layout_in(lang: i18n::Lang, enabled_mask: u8, chords: &[Option<Chord>; 7], more: &More) -> Layout {
++    layout_more(&|s| i18n::tr(lang, s).to_owned(), enabled_mask, chords, more)
  }
-@@ -195,14 +228,14 @@ fn page_command(
+ 
+ /// Commands that still run from the application menu while a modal dialog is open: `ui.quit` asks
+@@ -195,14 +366,14 @@ fn page_command(
  /// Whether a real text field has the keys in the window that has them. egui keeps focus per viewport and the menu is
  /// updated in the root one, where a field focused in a document window does not show; the page, which the framework
  /// counts as a text editor, is told apart by [`WordApp::page_has_keys`].
@@ -184,7 +340,7 @@ diff --git a/apps/wordcraft/src/native_menu.rs b/apps/wordcraft/src/native_menu.
  fn send_to_field(ctx: &egui::Context, input: FieldInput) {
      let host = WindowHost::of(ctx);
      let window = host.key_window();
-@@ -213,8 +246,11 @@ fn send_to_field(ctx: &egui::Context, input: FieldInput) {
+@@ -213,13 +384,16 @@ fn send_to_field(ctx: &egui::Context, input: FieldInput) {
      ctx.request_repaint_of(window);
  }
  
@@ -197,7 +353,13 @@ diff --git a/apps/wordcraft/src/native_menu.rs b/apps/wordcraft/src/native_menu.
      let keymap = craft::ui::runtime::commands::keymap(ctx);
      let field = field_focused(ctx, app);
      let enabled = edit_enabled_mask(app, field);
-@@ -228,7 +264,7 @@ pub(super) fn install(ctx: &egui::Context, app: &WordApp) -> Option<NativeMenu>
+     let chords = edit_chords(keymap.as_deref());
+-    let mut menu = craft::menu::mac::install(ctx, &layout_in(lang(app), enabled, &chords).bar);
++    let mut menu = craft::menu::mac::install(ctx, &layout_in(lang(app), enabled, &chords, &more(keymap.as_deref(), app.has_document())).bar);
+     if let Some(menu) = &mut menu {
+         menu.set_modal_rules(modal_rules(field));
+     } else {
+@@ -228,7 +402,7 @@ pub(super) fn install(ctx: &egui::Context, app: &WordApp) -> Option<NativeMenu>
      menu
  }
  
@@ -206,3 +368,13 @@ diff --git a/apps/wordcraft/src/native_menu.rs b/apps/wordcraft/src/native_menu.
  pub(super) fn update(menu: &mut NativeMenu, app: &mut WordApp, ctx: &egui::Context) {
      let field = field_focused(ctx, app);
      menu.set_modal_rules(modal_rules(field));
+@@ -252,7 +426,8 @@ pub(super) fn update(menu: &mut NativeMenu, app: &mut WordApp, ctx: &egui::Conte
+     let enabled = edit_enabled_mask(app, field);
+     let keymap = craft::ui::runtime::commands::keymap(ctx);
+     let chords = edit_chords(keymap.as_deref());
+-    for clash in menu.sync_with(&(lang.code(), enabled, chords), || layout_in(lang, enabled, &chords)) {
++    let more = more(keymap.as_deref(), app.has_document());
++    for clash in menu.sync_with(&(lang.code(), enabled, chords, &more), || layout_in(lang, enabled, &chords, &more)) {
+         log::warn!("application menu: {clash:?}");
+     }
+ }

@@ -44,6 +44,16 @@ pub fn about(version: impl Into<String>) -> String {
     }
 }
 
+/// What the window is called in dynOS: its document and whether that has changes, or the app when nothing is open. The title
+/// bar and the list of the windows show it; which app it is, they say themselves. `None` outside of dynOS.
+pub fn title(app: &str, document: Option<&str>, edited: bool) -> Option<String> {
+    here().then(|| match document {
+        Some(document) if edited => format!("{document} \u{2014} Edited"),
+        Some(document) => document.to_owned(),
+        None => app.to_owned(),
+    })
+}
+
 /// Lets the calling thread and what it starts stand back: the window and the sound come first while it works.
 pub fn stand_back() {
     #[cfg(target_os = "linux")]

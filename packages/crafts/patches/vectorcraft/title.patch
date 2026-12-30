@@ -1,0 +1,24 @@
+The window is called after its file, as every window of dynOS: the name with its ending, and "Edited" while it has changes.
+
+diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
+--- a/crates/ui-egui/src/chrome.rs
++++ b/crates/ui-egui/src/chrome.rs
+@@ -214,11 +214,13 @@ pub fn window_title(app: &VectorcraftApp) -> String {
+ 
+ /// [`window_title`] with the app name given, so both channels' titles can be read in one build.
+ fn window_title_named(app: &VectorcraftApp, app_name: &str) -> String {
+-    let title = app
+-        .session
+-        .active()
+-        .map(|d| format!("{}{} \u{2014} {app_name}", if d.is_dirty() { "*" } else { "" }, d.title()))
+-        .unwrap_or_else(|| app_name.to_string());
++    let active = app.session.active();
++    let ours = craft_dynos::title(app_name, active.map(|d| d.title()).as_deref(), active.is_some_and(|d| d.is_dirty()));
++    let title = ours.unwrap_or_else(|| {
++        active
++            .map(|d| format!("{}{} \u{2014} {app_name}", if d.is_dirty() { "*" } else { "" }, d.title()))
++            .unwrap_or_else(|| app_name.to_string())
++    });
+     if vectorcraft_plugins::safe_mode::active() { format!("{title} ({})", tl!("Safe Mode")) } else { title }
+ }
+ 

@@ -1,0 +1,24 @@
+No dialog at every start on a computer without a graphics part.
+
+diff --git a/apps/photocraft/src/main.rs b/apps/photocraft/src/main.rs
+--- a/apps/photocraft/src/main.rs
++++ b/apps/photocraft/src/main.rs
+@@ -917,6 +917,7 @@ fn main() -> eframe::Result {
+                 (reason, note) => reason.or(note),
+             };
+             info.canvas = "cpu".into();
++            let no_graphics_part = cc.wgpu_render_state.as_ref().is_some_and(|rs| rs.adapter.get_info().device_type == eframe::wgpu::DeviceType::Cpu);
+             if let Some(rs) = cc.wgpu_render_state.clone() {
+                 app.perf.gpu_info.set_adapter(&rs.adapter.get_info());
+                 app.perf.gpu_info.set_available(&rs.available_adapters);
+@@ -947,7 +948,9 @@ fn main() -> eframe::Result {
+                 }
+             }
+             let fallback_reason = std::env::var("PHOTOCRAFT_GPU_STARTUP_FAILURE").ok().or_else(|| {
+-                (app.perf.gpu_info.canvas == "cpu" && mode != photocraft_engine::prefs::RenderingMode::Cpu)
++                // Where there never was a graphics part nothing was lost: in dynOS the status bar says how the picture is drawn, and
++                // no dialog is in the way at every start.
++                (app.perf.gpu_info.canvas == "cpu" && mode != photocraft_engine::prefs::RenderingMode::Cpu && !(no_graphics_part && craft_dynos::here()))
+                     .then(|| app.perf.gpu_info.fallback.clone())
+                     .flatten()
+             });

@@ -14,7 +14,7 @@ arch=(x86_64)
 url="https://github.com/storytold/$_app"
 license=('MIT OR Apache-2.0')
 depends=(glibc gcc-libs fontconfig hicolor-icon-theme libglvnd libxkbcommon shared-mime-info vulkan-icd-loader wayland $(_conf packages))
-makedepends=(alsa-lib clang cmake dbus git libdrm libpipewire libx11 libxi libxkbcommon-x11 libxrandr mesa nasm pkgconf python rustup)
+makedepends=(alsa-lib clang cmake dbus git libdrm libpipewire librsvg libx11 libxi libxkbcommon-x11 libxrandr mesa nasm pkgconf python rustup)
 options=(!debug !lto)
 
 # The release their own CI builds with. A newer one could stop at a new warning or change what is compiled.
@@ -35,6 +35,7 @@ prepare() {
     [[ -n ${CRAFT:-} ]] || { echo "Which app? CRAFT=theorem makepkg"; return 1; }
     rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
     python -B "$startdir/prepare.py" "$CRAFT" "$srcdir/work"
+    python -B "$startdir/prepare.py" "$CRAFT" "$srcdir/work" --marks
     _work
     # Writes our crate into Cargo.lock; then nothing in it may change any more.
     cargo metadata --format-version 1 > /dev/null

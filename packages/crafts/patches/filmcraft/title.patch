@@ -1,0 +1,42 @@
+The window is called after its file, as every window of dynOS: the name with its ending, and "Edited" while it has changes.
+
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -130,6 +130,7 @@ impl FilmcraftApp {
+             steady_texts: Default::default(),
+             applied_prefs: None,
+             look_changes: craft_dynos::look::changes(),
++            dynos_title: String::new(),
+             applied_ui_scale: None,
+             workspace_restored: false,
+             engine_call: false,
+@@ -335,6 +336,16 @@ impl FilmcraftApp {
+         self.logic_background(ctx, now);
+         self.logic_session_events();
+         self.logic_command_inbox(ctx);
++        let dirty = self.session.is_dirty();
++        let file = self.session.path.as_deref().and_then(|p| std::path::Path::new(p).file_name()).map(|name| name.to_string_lossy().into_owned());
++        // Before anything was made or opened, there is no project to name.
++        let project = file.or_else(|| dirty.then(|| self.session.project.name.clone()));
++        if let Some(title) = craft_dynos::title(crate::os_window::name(), project.as_deref(), dirty)
++            && title != self.dynos_title
++        {
++            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
++            self.dynos_title = title;
++        }
+         self.advance_playback(ctx);
+         self.advance_source_playback(ctx);
+         self.poll_jobs(ctx);
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -423,6 +423,8 @@ pub struct FilmcraftApp {
+     applied_prefs: Option<filmcraft_engine::autosave::Preferences>,
+     /// The look of dynOS the tokens were made for.
+     look_changes: u64,
++    /// What the window is called in dynOS now.
++    dynos_title: String,
+     /// Settings ▸ Appearance ▸ UI Scale last applied, with the system scale it was applied for.
+     applied_ui_scale: Option<(Option<f32>, f32)>,
+     workspace_restored: bool,

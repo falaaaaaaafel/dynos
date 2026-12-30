@@ -4,6 +4,7 @@
     prepare.py APP FOLDER            everything, ready for cargo in FOLDER/app
     prepare.py APP FOLDER --patched  only the patches: the tree that the project's own tests run on
     prepare.py APP FOLDER --finish   the texts and names, after --patched
+    prepare.py APP FOLDER --marks    our icon in place of the marks that the app shows (needs rsvg-convert)
     prepare.py APP FOLDER --changed  lists the packages that the patches touch, for their own tests
     prepare.py APP FOLDER --lock     checks what the first cargo run changed in Cargo.lock
     prepare.py APP FOLDER --note     prints what the package says about where the app comes from
@@ -28,7 +29,7 @@ import words  # noqa: E402
 
 HOME = "https://github.com/storytold/"
 EGUI_TOPICS = ("frames", "scroll-edge", "texts")
-LIBS_TOPICS = ("look", "key-signs", "island-menus", "no-updater", "scroll-edge")
+LIBS_TOPICS = ("look", "key-signs", "island-menus", "no-updater", "pages", "scroll-edge")
 # Labels of the shared library that are no sentences: path, text now, text in dynOS.
 LIBS_LABELS = (
     ("crates/menu/src/shortcuts/words.rs", '"keyboardShortcuts.ctrl" = "Ctrl"', '"keyboardShortcuts.ctrl" = "⌘"'),
@@ -187,6 +188,27 @@ def finish(settings, folder):
     seal(settings, folder)
 
 
+def marks(settings, folder):
+    """The app draws its icon in its window, and some also the logo of the first authors, which is theirs alone: ours in place of both."""
+    app, root, count = settings["app"], os.path.join(folder, "app"), 0
+    icon = os.path.join(HERE, "icons", f"org.dynos-crafts.{settings['name']}.svg")
+    for path in git(root, "ls-files", "assets/app-icon", "docs/brand").splitlines():
+        to = os.path.join(root, path)
+        if re.fullmatch(rf"assets/app-icon/hicolor/\d+x\d+/apps/ai\.storyteller\.{app}\.png|docs/brand/artcraft-(mark|logo|logo-white)\.png", path):
+            with open(to, "rb") as file:
+                head = file.read(24)
+            size = str(min(int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")))
+            subprocess.run(["rsvg-convert", "--width", size, "--height", size, "--output", to, icon], check=True)
+        elif path == f"assets/app-icon/{app}-mark.svg":
+            shutil.copy(icon, to)
+        else:
+            continue
+        count += 1
+    if not count:
+        raise SystemExit(f"{app}: no mark was found")
+    print("marks:", count, "pictures", flush=True)
+
+
 def changed(folder):
     """The packages whose source differs from the pinned commit: `app NAME` or `libs NAME`. Their own tests have to pass again."""
     found = set()
@@ -256,6 +278,8 @@ def main():
         patched(settings, folder)
     if step in ("", "--finish"):
         finish(settings, folder)
+    if step == "--marks":
+        marks(settings, folder)
     if step == "--changed":
         print("\n".join(" ".join(entry) for entry in changed(folder)))
     if step == "--note":
