@@ -282,18 +282,19 @@ index 984fb05..5ef44c7 100644
      double     y0       = POSITION.y + ROUNDING;
      double     x1       = POSITION.x + SIZE.x - ROUNDING;
 diff --git a/src/layout/supplementary/DragController.cpp b/src/layout/supplementary/DragController.cpp
-index 5d64764..4c5cf30 100644
+index 5d64764..641cf4b 100644
 --- a/src/layout/supplementary/DragController.cpp
 +++ b/src/layout/supplementary/DragController.cpp
-@@ -17,6 +17,7 @@
+@@ -17,6 +17,8 @@
  #include "../../desktop/view/Group.hpp"
  #include "../../render/Renderer.hpp"
  #include "../../state/MonitorState.hpp"
++#include "../../dynos/Part.hpp"
 +#include "../../dynos/Throw.hpp"
  
  #include <hyprutils/utils/ScopeGuard.hpp>
  #include <string_view>
-@@ -24,6 +25,8 @@
+@@ -24,6 +26,8 @@
  using namespace Layout;
  using namespace Layout::Supplementary;
  
@@ -302,7 +303,20 @@ index 5d64764..4c5cf30 100644
  static bool isResizeMode(eMouseBindMode mode) {
      return mode == MBIND_RESIZE || mode == MBIND_RESIZE_FORCE_RATIO || mode == MBIND_RESIZE_BLOCK_RATIO;
  }
-@@ -238,6 +241,7 @@ void CDragStateController::dragBegin(SP<ITarget> target, eMouseBindMode mode, st
+@@ -144,6 +148,12 @@ bool CDragStateController::updateDragWindow() {
+         }
+     }
+ 
++    // dynOS: carried away from its half of the screen, it is as large as it was before
++    if (m_dragThresholdReached && m_dragMode == MBIND_MOVE && !WAS_FULLSCREEN && DRAGGINGTARGET->floating() && DRAGGINGTARGET->window()) {
++        if (const auto BEFORE = Dynos::takenFromPart(DRAGGINGTARGET->window(), g_pInputManager->getMouseCoordsInternal()); BEFORE)
++            DRAGGINGTARGET->setPositionGlobal(*BEFORE);
++    }
++
+     const auto DRAG_ORIGINAL_BOX = DRAGGINGTARGET->position();
+ 
+     m_beginDragXY              = g_pInputManager->getMouseCoordsInternal();
+@@ -238,6 +248,7 @@ void CDragStateController::dragBegin(SP<ITarget> target, eMouseBindMode mode, st
          g_pSeatManager->setPointerFocus(nullptr, {});
  
      DRAGGINGTARGET->damageEntire();
@@ -310,7 +324,7 @@ index 5d64764..4c5cf30 100644
  
      Keybinds::mgr()->shadowBinds();
  
-@@ -270,6 +274,12 @@ bool CDragStateController::dragEnd() {
+@@ -270,6 +281,12 @@ bool CDragStateController::dragEnd() {
          return true;
      }
  
@@ -323,7 +337,7 @@ index 5d64764..4c5cf30 100644
      Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
      m_target.reset();
      m_wasDraggingWindow = true;
-@@ -325,6 +335,8 @@ bool CDragStateController::dragEnd() {
+@@ -325,6 +342,8 @@ bool CDragStateController::dragEnd() {
      m_wasDraggingWindow = false;
      if (isResizeMode(m_dragMode))
          setClientResizingState(draggingTarget, false);
@@ -332,7 +346,7 @@ index 5d64764..4c5cf30 100644
  
      m_dragMode            = MBIND_INVALID;
      m_exclusiveDeviceGrab = false;
-@@ -382,7 +394,7 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
+@@ -382,7 +401,7 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
          canSkipUpdate = std::clamp(MSMONITOR - TIMERDELTA, 0.0, MSMONITOR) > totalMs * 1.0 / m_mouseMoveEventCount;
      }
  
@@ -341,10 +355,12 @@ index 5d64764..4c5cf30 100644
          return;
  
      TIMER = std::chrono::high_resolution_clock::now();
-@@ -410,6 +422,7 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
+@@ -409,7 +428,8 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
+         newPos = newPos.round();
  
          DRAGGINGTARGET->setPositionGlobal({newPos, newSize});
-         DRAGGINGTARGET->warpPositionSize();
+-        DRAGGINGTARGET->warpPositionSize();
++        Dynos::follow(DRAGGINGTARGET);
 +        Dynos::windowDragged(DRAGGINGTARGET->window());
      } else if (isResizeMode(m_dragMode)) {
          if (DRAGGINGTARGET->floating()) {
@@ -787,15 +803,16 @@ index ffaa353..e810862 100644
              SMotionBlurData        motionBlur;
          };
 diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
-index a748a54..2f18640 100644
+index a748a54..6e148e0 100644
 --- a/src/render/Renderer.cpp
 +++ b/src/render/Renderer.cpp
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,5 @@
 +#include "../dynos/Room.hpp"
++#include "../dynos/Part.hpp"
  #include "Renderer.hpp"
  #include "../Compositor.hpp"
  #include "../helpers/math/Math.hpp"
-@@ -662,6 +663,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -662,6 +664,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
      renderdata.roundingPower = standalone || renderdata.dontRound ? 2.0f : pWindow->presentation().roundingPower();
      renderdata.blur          = !standalone && !ctx.m_renderingSnapshot && pWindow->shouldBlur(presentation);
      renderdata.pWindow       = pWindow;
@@ -803,7 +820,16 @@ index a748a54..2f18640 100644
  
      if (standalone) {
          renderdata.alpha     = 1.f;
-@@ -740,6 +742,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -700,6 +703,8 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+ 
+     // render window decorations first, if not fullscreen full
+     if (mode == RENDER_PASS_ALL || mode == RENDER_PASS_MAIN) {
++        if (!standalone && !ctx.m_renderingSnapshot)
++            Dynos::drawPart(ctx, pWindow, pMonitor);
+ 
+         const bool      TRANSFORMEDWINDOW = pWindow->effects().hasActiveTransformers();
+         UP<CRenderPass> transformedPass;
+@@ -740,6 +745,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
  
          if (!TRANSFORMEDWINDOW && pWindow->wlSurface()->small() && !pWindow->wlSurface()->m_fillIgnoreSmall && renderdata.blur) {
              CBox wb = {renderdata.pos.x - pMonitor->m_position.x, renderdata.pos.y - pMonitor->m_position.y, renderdata.w, renderdata.h};
@@ -811,7 +837,7 @@ index a748a54..2f18640 100644
              wb.scale(pMonitor->m_scale).round();
              CRectPassElement::SRectData data;
              data.color                 = CHyprColor(0, 0, 0, 0);
-@@ -797,6 +800,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -797,6 +803,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
              }
  
              CBox blurBox = {renderdata.pos.x - pMonitor->m_position.x, renderdata.pos.y - pMonitor->m_position.y, renderdata.w, renderdata.h};
@@ -819,7 +845,7 @@ index a748a54..2f18640 100644
              blurBox.scale(pMonitor->m_scale).round();
  
              addPassElement(ctx,
-@@ -3015,6 +3019,7 @@ void IHyprRenderer::damageSurface(SP<CWLSurfaceResource> pSurface, double x, dou
+@@ -3015,6 +3022,7 @@ void IHyprRenderer::damageSurface(SP<CWLSurfaceResource> pSurface, double x, dou
          damageBox.scale(scale);
  
      damageBox.translate({x, y});

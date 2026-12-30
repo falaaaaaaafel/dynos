@@ -7,8 +7,9 @@ After=graphical-session.target
 # The session may be over while its last parts still stop: without a screen there is nothing to start, and nothing to try again.
 ExecCondition=/usr/bin/bash -c 'test -S "%t/$${WAYLAND_DISPLAY:-none}"'
 ExecStartPre=-/usr/bin/rm -f %t/dynos-menus.sock
-# Quickshell only watches the folders for apps that are there when it starts: without this one, the first app of a person stays unknown.
-ExecStartPre=-/usr/bin/mkdir -p %h/.local/share/applications
+# A folder can be watched only when it is there: without these the first change of a setting and the first app of a person would
+# wait for the next login.
+ExecStartPre=/usr/bin/mkdir -p %E/dynos %S/dynos %h/.local/share/applications
 ExecStart=/usr/bin/qs -p /usr/share/dynos/shell --no-duplicate
 Restart=always
 RestartSec=1

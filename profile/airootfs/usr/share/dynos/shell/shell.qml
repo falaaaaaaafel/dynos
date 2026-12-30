@@ -52,7 +52,7 @@ ShellRoot {
     AirDrop { id: airdrop; desk: os; name: "dynos-airdrop" }
 
     // The compositor draws the glass and moves the windows: it gets the same look and the same physics.
-    readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.minimizeEffect])
+    readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.minimizeEffect, prefs.kept.edgeTiling])
     onWorldlyChanged: inform()
     Component.onCompleted: inform()
     function inform() {
@@ -60,6 +60,7 @@ ShellRoot {
         Object.assign(Newton.world, { gravity: k.gravity, friction: k.friction, amount: k.amount })
         for (const what of ["gravity", "friction", "amount"]) wm.tell("physics " + what + " " + k[what])
         wm.tell("effect " + k.minimizeEffect + " 0")
+        wm.tell("edges " + (k.edgeTiling ? "on" : "off"))
         wm.tell("glass default " + shade + " 0.8 7")
         wm.tell("glass dynos-dock " + shade + " 0.85 1")
         wm.tell("glass dynos-switcher " + shade + " 0.8 4.5")
@@ -93,7 +94,8 @@ ShellRoot {
         quit: () => catalogue.quit(catalogue.active),
         emoji: () => os.island("input"),
         minimize: () => wm.tell("minimize active"),
-        zoom: () => wm.place(wm.active, 0, 0, 1, 1),
+        zoom: () => wm.zoom(wm.active),
+        placeBack: () => wm.placeBack(wm.active),
         center: () => wm.dispatch("hl.dsp.window.center()"),
         place: (x, y, w, h) => wm.place(wm.active, x, y, w, h),
         fullScreen: () => wm.dispatch("hl.dsp.window.fullscreen({ mode = \"fullscreen\" })"),
@@ -124,6 +126,7 @@ ShellRoot {
         }
     }
     function options() {                  // Option on its own: the menus, and away again
+        handed.again()
         if (sheets.open) return sheets.close()
         if (served.open) return served.hide()
         served.show(Math.min(1, served.menus.length - 1))

@@ -5,6 +5,7 @@
 #include "Glass.hpp"
 #include "Hand.hpp"
 #include "KeyMap.hpp"
+#include "Part.hpp"
 #include "Room.hpp"
 #include "Throw.hpp"
 
@@ -424,6 +425,31 @@ static std::string onCommand(const std::string& request) {
         slide(WINDOW, speed);
         return "ok";
     }
+    if (verb == "edges") {
+        if (what != "on" && what != "off")
+            return "edges on | off";
+        edges(what == "on");
+        return "ok";
+    }
+    if (verb == "part") { // "part 0x… 0 0 0.5 1": the left half
+        const auto  WINDOW = what == "active" ? Desktop::focusState()->window() : Desktop::viewState()->query().selector("address:" + what).runWindow();
+        std::string first;
+        if (!WINDOW)
+            return "no such window";
+        in >> first;
+        if (first == "zoom") {
+            zoom(WINDOW);
+            return "ok";
+        }
+        if (first == "back")
+            return placeBack(WINDOW) ? "ok" : "it is in no part of the screen";
+        SArea              part;
+        std::istringstream number(first);
+        if (!(number >> part.x) || !(in >> part.y >> part.w >> part.h) || part.x < 0 || part.y < 0 || part.w <= 0 || part.h <= 0 || part.x + part.w > 1.001 || part.y + part.h > 1.001)
+            return "part active|<address> zoom | back | <x> <y> <width> <height>, as parts of the screen: 0..1";
+        place(WINDOW, part);
+        return "ok";
+    }
     if (verb == "minimize" || verb == "restore") {
         const auto WINDOW = what.empty() || what == "active" ? Desktop::focusState()->window() : Desktop::viewState()->query().selector("address:" + what).runWindow();
         if (!WINDOW)
@@ -432,8 +458,8 @@ static std::string onCommand(const std::string& request) {
         verb == "minimize" ? minimize(WINDOW, BOX) : restore(WINDOW, BOX);
         return "ok";
     }
-    return "usage: hyprctl dynos state | menus | keys reload | press <shortcut> | effect genie|scale|none [seconds] | physics <what> <number> | glass <panel|window|default> light|dark [clearness] [contrast] [shine] | throw active|<address> <x> <y> | places <address|default> x y w h; … | "
-           "minimize|restore [active|<address>] [x y w h]";
+    return "usage: hyprctl dynos state | menus | keys reload | press <shortcut> | effect genie|scale|none [seconds] | physics <what> <number> | edges on|off | glass <panel|window|default> light|dark [clearness] [contrast] [shine] | throw active|<address> <x> <y> | places <address|default> x y w h; … | "
+           "part active|<address> zoom|back|<x> <y> <width> <height> | minimize|restore [active|<address>] [x y w h]";
 }
 
 static void sayCall(const std::vector<CCall::eWord>& words) {
@@ -448,6 +474,7 @@ void Dynos::start() {
     g_state->listeners.push_back(events.tick.listen([] {
         tickGenies();
         tickSlides();
+        tickPart();
     }));
     makeSprings();
     g_state->menus    = makeUnique<CAppMenus>([](PHLWINDOW window) { tell("menus", window); });
@@ -488,6 +515,7 @@ void Dynos::stop() {
     stopHand();
     stopRoom();
     stopSlides();
+    stopParts();
     for (const auto& ref : g_state->moving) {
         if (const auto WINDOW = ref.lock(); WINDOW)
             WINDOW->effects().transformers()->remove<CGenieTransformer>();

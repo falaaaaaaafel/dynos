@@ -1,4 +1,5 @@
 #include "Throw.hpp"
+#include "Part.hpp"
 
 #include "../Compositor.hpp"
 #include "../animation/AnimationManager.hpp"
@@ -9,6 +10,7 @@
 #include "../layout/LayoutManager.hpp"
 #include "../layout/target/WindowTarget.hpp"
 #include "../managers/fullscreen/FullscreenController.hpp"
+#include "../managers/input/InputManager.hpp"
 #include "../output/Monitor.hpp"
 #include "../render/Renderer.hpp"
 
@@ -61,11 +63,15 @@ Newton::SWorld& Dynos::world() {
 }
 
 // ---- the hand ------------------------------------------------------------------
+void Dynos::stopSlide(PHLWINDOW window) {
+    std::erase_if(g_sliding, [&](const auto& each) { return each.window.lock() == window; });
+}
+
 void Dynos::windowGrabbed(PHLWINDOW window) {
     g_held = window;
     g_samples.clear();
     g_told.reset();
-    std::erase_if(g_sliding, [&](const auto& each) { return each.window.lock() == window; }); // caught
+    stopSlide(window); // caught
 }
 
 void Dynos::windowDragged(PHLWINDOW window) {
@@ -75,6 +81,7 @@ void Dynos::windowDragged(PHLWINDOW window) {
     g_samples.push_back({window->windowTarget()->position().pos(), NOW});
     while (g_samples.size() > 2 && NOW - g_samples.front().time > WATCHED)
         g_samples.pop_front();
+    carried(window, g_pInputManager->getMouseCoordsInternal());
 }
 
 // The straight line that fits the last movements best (least squares) says how fast the hand was.
@@ -103,7 +110,8 @@ void Dynos::windowThrown(const Vector2D& speed) {
 void Dynos::windowReleased(PHLWINDOW window) {
     const bool SAME = window && g_held.lock() == window;
     g_held.reset();
-    const auto SPEED = SAME ? g_told.value_or(speedOfHand()) : Vector2D{};
+    const bool PLACED = putDown(window); // at an edge of the screen: it goes there and not on
+    const auto SPEED  = SAME && !PLACED ? g_told.value_or(speedOfHand()) : Vector2D{};
     g_samples.clear();
     g_told.reset();
     if (SPEED.size() >= SLOWEST)
@@ -130,7 +138,7 @@ static void place(SSliding& each, PHLWINDOW window, const Vector2D& at) {
 void Dynos::slide(PHLWINDOW window, const Vector2D& speed) {
     if (!maySlide(window) || speed.size() < 1)
         return;
-    std::erase_if(g_sliding, [&](const auto& each) { return each.window.lock() == window; });
+    stopSlide(window);
     const auto AT = window->windowTarget()->position().pos();
     g_sliding.push_back({.window = window, .from = AT, .way = speed / speed.size(), .slide = Newton::slideOf(g_world, speed.size() * g_world.amount), .start = Clock::now(), .set = AT});
     if (Animation::mgr())
