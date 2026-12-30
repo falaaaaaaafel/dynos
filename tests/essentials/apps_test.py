@@ -207,7 +207,7 @@ def tachyon():
     work = HOME / "Documents/thesis.txt"; work.write_text("An apple falls.\n"); word = "apples-fall-9.81"
     a = App("pika-backup", wait="Setup Backup"); lights(); both(); keys(); ok("nothing runs in the background without a schedule", condition())
     press("Setup Backup", "button"); time.sleep(1); shot("setup"); go("^Create New Repository$", "^Location on Disk$"); shot("where"); go("Gravity", "^Configure Repository$"); time.sleep(1); shot("folder")
-    press("Continue$", "button"); time.sleep(1.5); shot("password"); press("^Use Encryption$", "switch"); time.sleep(1); click("^Encryption Password$"); write(word); click("^Repeat Password$"); write(word); shot("password-typed"); press("Create$", "button"); find("Back Up .?Now", seconds=40); time.sleep(2); shot("ready")
+    press("Continue$", "button"); time.sleep(1.5); shot("password"); press("^Use Encryption$", "switch"); time.sleep(1); press("^Use Encryption$", "button", seconds=4, within="alert"); time.sleep(1); click("^Encryption Password$"); write(word); click("^Repeat Password$"); write(word); shot("password-typed"); press("Create$", "button"); find("Back Up .?Now", seconds=40); time.sleep(2); shot("ready")
     press("Back Up .?Now", "button"); done = lambda: [f for f in HOME.rglob("history*.json") if '"Completed"' in f.read_text()] if not find("Abort", "button", seconds=0) else None
     ok("files are backed up to the drive", until(done, 60), [str(f) for f in HOME.rglob("*.json")][:9]); time.sleep(2); shot("done"); info("on the drive:", sh("du", "-sh", *map(str, Path("/run/media/tester").glob("*/*"))).replace("\n", " | "))
     work.unlink(); press("Archives$") or click("Archives$"); time.sleep(3); shot("archives"); go(", tester$", "^Browse Saved Files$")
