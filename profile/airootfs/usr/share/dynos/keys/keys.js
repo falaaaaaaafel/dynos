@@ -5,7 +5,7 @@
 // what someone writes or a program in an editor, and gives the old words back while something is copied.
 // eslint-disable-next-line no-unused-vars
 function dynosKeys(document, taken) {
-  const { NodeFilter, MutationObserver, WeakRef } = document.defaultView
+  const { NodeFilter, MutationObserver } = document.defaultView
   const LETTER = "[A-Za-z0-9_\\u00c0-\\u2e7f]", KIND = { ctrl: "C", control: "C", "⌘\u2060": "C", shift: "S", "⇧": "S", alt: "A", "⌥": "A" }
   const ANY = /ctrl|control\s*\+|⌘\u2060/i
   const HELD = new RegExp(`(?<!${LETTER})(?:(?:ctrl|control|shift|alt)(?:[+-](?=\\S)|(?!${LETTER}))|(?:⌘\\u2060|⇧|⌥)(?:[+-](?=\\S))?)+`, "gi")

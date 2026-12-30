@@ -42,7 +42,8 @@ print(sys.argv[1], *walk(json.load(sys.stdin)))' "$name" >> "$out/classes.txt"
     sleep "$wait"; pointer 1200 790
 }
 finish() { swaymsg -q '[title=".*"] kill'; sleep 1; { kill -- -$pid; sleep 0.5; kill -9 -- -$pid; } 2>/dev/null; swaymsg -q '[title=".*"] kill'; sleep 0.5; }
-page=file://$here/page.html
+python3 -m http.server -d "$here" 8900 > /dev/null 2>&1 & server=$!
+page=http://localhost:8900/page.html
 
 if wanted thunderbird; then begin thunderbird 14 thunderbird --profile ~/mail; shot thunderbird; key alt f; shot thunderbird-menu; finish; fi
 if wanted firefox; then begin firefox 9 firefox --new-instance --profile ~/fox "$page"; shot firefox-page; key alt f; shot firefox-menu; finish; fi
@@ -75,4 +76,14 @@ for app in ${flatpaks:-}; do
     esac
     finish; flatpak kill "$app" 2>/dev/null
 done
-kill $mouse $keyboard $sway 2>/dev/null; exit 0
+for app in ${snaps:-}; do
+    wanted "$app" || continue; name=snap-$app; export DISABLE_WAYLAND=0
+    case $app in
+        firefox) begin "$name" 20 snap run firefox --new-instance "$page"; shot "$name-page"; key alt f; shot "$name-menu";;
+        chromium) begin "$name" 20 snap run chromium --no-first-run --ozone-platform=wayland "$page"; shot "$name-page"; key alt f; sleep 1; shot "$name-menu";;
+        code) begin "$name" 20 snap run code --disable-gpu --ozone-platform=wayland --disable-workspace-trust --skip-welcome ~/work; key Escape; shot "$name-start"; key alt f; shot "$name-menu";;
+        *) begin "$name" 12 snap run "$app"; key F10; shot "$name-menu"; key Escape; key ctrl question; sleep 1; shot "$name-shortcuts";;
+    esac
+    finish
+done
+kill $server $mouse $keyboard $sway 2>/dev/null; exit 0

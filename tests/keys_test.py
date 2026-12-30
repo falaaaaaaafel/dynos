@@ -2,7 +2,7 @@
 """The names of keys: the same rules in the fonts (sign-keys), in texts of apps (label-keys) and on pages (keys.js), and a table of
 the shortcuts that belong to the desktop which agrees with the desktop.   usage: keys_test.py
 Fonts need fontTools and uharfbuzz (python-fonttools, python-uharfbuzz), pages node or the jsc of macOS; what is missing is said."""
-import json, re, runpy, shutil, string, subprocess, sys, tempfile
+import json, re, runpy, shutil, string, struct, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]; FILES = ROOT / "profile/airootfs"; KEYS = FILES / "usr/share/dynos/keys"; TOOLS = FILES / "usr/local/lib/dynos"; failed = 0
@@ -30,6 +30,8 @@ for held, kinds in taken["app"].items():
         if kind == "A": ok(f"⌥{'⇧' * bool(held)}{key} is Control and {key} to an app", moved(held, key) == ("ctrl+shift+" if held else "ctrl+") + key, moved(held, key))
         else: ok(f"⌘{held}{key} is not for apps", (held, key) in desk or "super+" + key in {"+".join(k) for k in conf} | {"+".join(reversed(k)) for k in conf}, (held, key))
 ok("each key has a name", all(k in taken["names"] for kinds in taken["app"].values() for k in kinds))
+menus = (FILES / "usr/share/dynos/shell/menus/AppMenus.js").read_text("utf-8"); listed = re.sub(r'(\w+): ', r'"\1": ', re.search(r"^const TAKEN = (.*)$", menus, re.M).group(1))
+ok("the menus in the island say the same", {held: {k: kind for sign, kind in (("⌃", "T"), ("⌥", "A")) for k in signs.get(sign, "").split()} for held, signs in json.loads(listed).items()} == taken["app"], listed)
 
 # 3. Pages
 shell = shutil.which("node") or next((p for p in ("/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc",) if Path(p).exists()), None)
@@ -41,7 +43,31 @@ if shell:
     ok(f"keys.js: {len(examples)} names", len(out) == len(examples) and not (w := wrong(out)), seen.stderr or (wrong(out) if out else seen.stdout))
 else: print("NOT TESTED: pages, there is no node")
 
-# 4. Fonts
+# 4. Apps made with Electron: an archive, an app that lies open, and the Code of Arch
+with tempfile.TemporaryDirectory() as d:
+    def pack(files):
+        at, listed = 0, {}
+        for name, text in files.items(): listed[name] = {"size": len(text), "offset": str(at)}; at += len(text)
+        head = json.dumps({"files": {**listed, "deep": {"files": {}}}}).encode(); full = head + b"\0" * (-len(head) % 4)
+        return struct.pack("<4I", 4, len(full) + 8, len(full) + 4, len(head)) + full + b"".join(files.values())
+    def unpack(data):
+        _, size, _, length = struct.unpack("<4I", data[:16]); listed = json.loads(data[16:16 + length])["files"]
+        return {n: data[8 + size + int(e["offset"]):8 + size + int(e["offset"]) + e["size"]] for n, e in listed.items() if "offset" in e}
+    root = Path(d) / "root"; app = root / "opt/Notes/resources"; app.mkdir(parents=True); archive = app / "app.asar"
+    archive.write_bytes(pack({"main.js": b"module.exports = 1", "package.json": b'{"name": "notes", "main": "main.js"}'})); archive.chmod(0o640)
+    module = root / "opt/Coder/resources/app"; module.mkdir(parents=True); (module / "package.json").write_text('{"type": "module", "main": "./out/main.js"}')
+    code = root / "usr/lib/code"; code.mkdir(parents=True); (code / "package.json").write_text('{"type": "module", "main": "./out/main.js"}'); (code / "code.mjs").write_text('#!/usr/bin/electron\nimport { app } from "electron/main";\n')
+    broken = root / "opt/Broken/resources"; broken.mkdir(parents=True); (broken / "app.asar").write_bytes(b"nothing of the kind")
+    run = lambda: subprocess.run([sys.executable, str(TOOLS / "label-keys"), str(root)], capture_output=True, text=True); first = run(); inside = unpack(archive.read_bytes())
+    ok("an archive runs our file first, then its own", json.loads(inside["package.json"])["main"] == "dynos-keys.cjs" and b'require("./main.js")' in inside["dynos-keys.cjs"] and inside["main.js"] == b"module.exports = 1" and archive.stat().st_mode & 0o777 == 0o640, inside)
+    ok("a module is imported", json.loads((module / "package.json").read_text())["main"] == "dynos-keys.mjs" and (module / "dynos-keys.mjs").read_text().endswith('import "./out/main.js";\n') and (module / "dynos-keys.cjs").exists())
+    ok("Code, whose first line is for the shell", (code / "code.mjs").read_text().startswith('#!/usr/bin/electron\nimport "./dynos-keys.cjs";\nimport { app }') and (code / "dynos-keys.cjs").exists())
+    ok("what is no archive is named and stays", "Broken" in first.stderr and (broken / "app.asar").read_bytes() == b"nothing of the kind", first.stderr)
+    before = {f: f.read_bytes() for f in root.rglob("*") if f.is_file()}; second = run()
+    ok("a second time changes nothing there", before == {f: f.read_bytes() for f in root.rglob("*") if f.is_file()} and not second.stdout, second.stdout)
+    if shell and "node" in shell: ok("our file is JavaScript", not (e := subprocess.run([shell, "--check", str(code / "dynos-keys.cjs")], capture_output=True, text=True).stderr), e)
+
+# 5. Fonts
 try: import uharfbuzz as hb; from fontTools.fontBuilder import FontBuilder; from fontTools.ttLib import TTFont, TTCollection; from fontTools.pens.ttGlyphPen import TTGlyphPen; from fontTools.pens.t2CharStringPen import T2CharStringPen; from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 except ImportError as missing: print("NOT TESTED: fonts,", missing); hb = None
 def font(place, kind="glyf", fixed=False, letters=None, licence="This Font Software is licensed under the SIL Open Font License, Version 1.1.", features=""):

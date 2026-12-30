@@ -28,6 +28,8 @@ echo KEYMAP=us > /etc/vconsole.conf
 printf '127.0.0.1 localhost\n::1 localhost\n127.0.1.1 dynos\n' > /etc/hosts
 hwclock --systohc --utc 2>/dev/null || true
 
+/usr/local/lib/dynos/sign-keys --all || true   # with the fonts that the ISO may only carry as they came
+
 pacman-key --init; pacman-key --populate
 /usr/local/lib/dynos/enable-t2
 

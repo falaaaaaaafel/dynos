@@ -549,6 +549,7 @@ def main(words):
     everything = "--all" in words
     signs = words[words.index("--signs") + 1] if "--signs" in words else str(KEYS / "signs.ttf")
     places = [w for i, w in enumerate(words) if not w.startswith("--") and (i == 0 or words[i - 1] != "--signs")] or [p for f in FOLDERS for p in glob.glob(f)]
+    chosen = any(not w.startswith("--") for w in words)
     if places == ["-"]:  # as pacman tells its hooks, without the first /
         places = ["/" + line.strip().lstrip("/") for line in sys.stdin if not line.endswith("/\n")]
         everything = everything and may_change_all()
@@ -557,7 +558,7 @@ def main(words):
         for file in sorted(place.rglob("*")) if place.is_dir() else [place]:
             if file.suffix.lower() in (".ttf", ".otf", ".ttc", ".otc") and file.is_file() and not file.name.startswith("."):
                 real = file.resolve()
-                if real not in known:
+                if real not in known and (chosen or os.access(real.parent, os.W_OK)):  # a person changes their own fonts
                     known.add(real)
                     files.append((str(real), signs, everything))
     files.sort(key=lambda job: -os.path.getsize(job[0]))  # the largest first, so that no core waits for it at the end

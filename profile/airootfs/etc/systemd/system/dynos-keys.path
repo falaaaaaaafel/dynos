@@ -1,0 +1,10 @@
+[Unit]
+Description=Notice new fonts and apps that do not come from pacman
+
+[Path]
+# Flatpak writes this file whenever something was installed or updated.
+PathChanged=/var/lib/flatpak/.changed
+PathChanged=/usr/local/share/fonts
+
+[Install]
+WantedBy=multi-user.target

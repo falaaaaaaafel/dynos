@@ -1,0 +1,10 @@
+[Unit]
+Description=Notice fonts and apps that a person installs for themselves
+
+[Path]
+PathChanged=%h/.local/share/flatpak/.changed
+PathChanged=%h/.local/share/fonts
+PathChanged=%h/.fonts
+
+[Install]
+WantedBy=default.target

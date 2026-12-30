@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The keys of a Mac in the texts of apps that bring their own: Chromium and everything built on it,
-Firefox and Thunderbird. The compositor turns Command into the Control that apps listen to (keys.conf), so "Ctrl" on the screen would name the wrong key.
-The fonts draw every other name (sign-keys); here is what only the files know: which text Mozilla wrote for a Mac. Apps made with
-Electron get keys.js for their pages, which may have fonts of their own.
-Runs after every update of such an app; a second time changes nothing.
+"""The keys of a Mac in the texts of apps that bring their own: Chromium and everything built on it, Firefox and
+Thunderbird. The compositor turns Command into the Control that apps listen to (keys.conf), so "Ctrl" on the screen would name the
+wrong key. The fonts draw every other name (sign-keys); here is what only the files know: which text Mozilla wrote for a Mac. Apps
+made with Electron get keys.js for their pages, which may have fonts of their own.
+Runs after every update of such an app; a second time changes nothing. A person who is not root changes their own apps.
 usage: label-keys [ROOT]"""
 import hashlib
 import json
@@ -16,7 +16,8 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/")
-TAKEN = json.loads((Path(__file__).resolve().parents[3] / "share/dynos/keys/taken.json").read_text(encoding="utf-8"))
+SHARED = Path(__file__).resolve().parents[3] / "share/dynos/keys"
+TAKEN = json.loads((SHARED / "taken.json").read_text(encoding="utf-8"))
 # The sign behind ⌘ is not seen. It tells the fonts that an app said Ctrl here, and so for "Ctrl" + "H" they still draw ⌃H.
 KEYS = {"Ctrl": "⌘\u2060", "Shift": "⇧", "Alt": "⌥", "Command": "⌘", "Super": "⌃"}
 KIND = {"ctrl": "C", "control": "C", "⌘\u2060": "C", "shift": "S", "⇧": "S", "alt": "A", "⌥": "A"}
@@ -65,12 +66,19 @@ def named(text):
     return text if plain in KEYS.values() else (KEYS.get(plain) or mac(plain)).encode()
 
 
-def write(file, data, like=None):
-    new = file.with_name(file.name + ".dynos")
-    new.write_bytes(data)
-    os.chmod(new, (like or file).stat().st_mode & 0o777)
-    new.replace(file)
-    print("keys renamed in", file)
+def write(file, parts, like=None):
+    """A new file takes the place of the old one: what Flatpak keeps is another name of the old one, and stays."""
+    new, old = file.with_name(file.name + ".dynos"), (like or file).stat()
+    try:
+        with open(new, "wb") as out:
+            for part in parts:
+                out.write(part)
+        os.chmod(new, old.st_mode & 0o777)
+        if os.geteuid() == 0:
+            os.chown(new, old.st_uid, old.st_gid)
+        new.replace(file)
+    finally:
+        new.unlink() if new.exists() else None
 
 
 def chromium(file):
@@ -80,7 +88,8 @@ def chromium(file):
         return
     new = packed({n: named(t) for n, t in resources.items()}, encoding, aliases)
     if new != old:
-        write(file, new)
+        write(file, [new])
+        print("keys renamed in", file)
 
 
 def files_in(jar):
@@ -171,13 +180,12 @@ app.on("web-contents-created", (_, contents) => {
 
 
 def electron(package):
-    """package.json with our file before the app's own, and that file. None if the app has it, or is no such app."""
+    """package.json with our file before the app's own, and that file. None if the app has it."""
     about = json.loads(package)
     main = about.get("main") or "index.js"
-    if HOOK in main or not isinstance(about, dict):
+    if HOOK in main:
         return None
-    folder = ROOT / "usr/share/dynos/keys"
-    page = f"(() => {{ if (document[Symbol.for('dynos')]) return; document[Symbol.for('dynos')] = true; {(folder / 'keys.js').read_text(encoding='utf-8')}\ndynosKeys(document, {json.dumps(TAKEN)}) }})()"
+    page = f"(() => {{ if (document[Symbol.for('dynos')]) return; document[Symbol.for('dynos')] = true; {(SHARED / 'keys.js').read_text(encoding='utf-8')}\ndynosKeys(document, {json.dumps(TAKEN)}) }})()"
     module = main.endswith(".mjs") or about.get("type") == "module" and not main.endswith(".cjs")
     path = "./" + main.removeprefix("./")
     if module:  # `import` runs before what stands around it, so both are imports: ours is the first
@@ -213,30 +221,41 @@ def asar(file):
             behind += data
         head = json.dumps(listed, separators=(",", ":"), ensure_ascii=False).encode()
         padded = head + b"\0" * (-len(head) % 4)
-        new = file.with_name(file.name + ".dynos")
-        try:
-            with open(new, "wb") as out:
-                out.write(struct.pack("<4I", 4, len(padded) + 8, len(padded) + 4, len(head)) + padded)
-                archive.seek(8 + size)
-                shutil.copyfileobj(archive, out, 1 << 20)
-                out.write(behind)
-            os.chmod(new, file.stat().st_mode & 0o777)
-            new.replace(file)
-        finally:
-            new.unlink() if new.exists() else None
+        archive.seek(8 + size)
+        write(file, [struct.pack("<4I", 4, len(padded) + 8, len(padded) + 4, len(head)) + padded, *iter(lambda: archive.read(1 << 20), b""), behind])
     print("keys renamed in", file)
 
 
+def opened(file):
+    """The same for an app that lies there in files. The Code of Arch does not ask its package.json what to run first."""
+    first = file.with_name("code.mjs")
+    if first.exists():
+        text = first.read_text(encoding="utf-8")
+        if HOOK in text:
+            return
+        shebang, rest = text.split("\n", 1) if text.startswith("#!") else ("", text)
+        ours = {HOOK + ".cjs": electron(file.read_bytes())[HOOK + ".cjs"], "code.mjs": f'{shebang}\nimport "./{HOOK}.cjs";\n{rest}'}
+    else:
+        ours = electron(file.read_bytes())
+    for name in sorted(ours or (), key=lambda name: name in ("package.json", "code.mjs")):  # what names our file comes last
+        write(file.with_name(name), [ours[name].encode()], file)
+    if ours:
+        print("keys renamed in", file.parent)
+
+
 def main():
-    apps = [f for place in ("usr/lib/*/locales", "opt/*/locales", "opt/*/*/locales", "usr/share/*/locales") for f in ROOT.glob(f"{place}/en-*.pak")]
-    archives = [f for place in ("usr/lib/*", "usr/share/*", "opt/*", "opt/*/*", *(f"{flatpak}/app/*/*/*/active/files/{deep}" for flatpak in ("var/lib/flatpak", "home/*/.local/share/flatpak") for deep in ("*", "*/*")))
-                for name in ("app.asar", "resources/app.asar") for f in ROOT.glob(f"{place}/{name}")]
-    browsers = [f.parent for name in ("firefox", "thunderbird") for f in ROOT.glob(f"usr/lib/{name}/omni.ja")]
-    for work, files in ((chromium, apps), (mozilla, browsers), (asar, archives)):
+    flatpaks = [f"{place}/app/*/*/*/active/files" for place in ("var/lib/flatpak", "home/*/.local/share/flatpak")]
+    find = lambda places, names: [f for place in places for name in names for f in ROOT.glob(f"{place}/{name}") if os.access(f.parent, os.W_OK)]
+    deep = [f"{place}{more}" for place in flatpaks for more in ("/*", "/*/*", "/*/*/*")]
+    apps = find(["usr/lib/*", "usr/share/*", "opt/*", "opt/*/*"] + deep, ["locales/en-*.pak"])
+    archives = find(["usr/lib/*", "usr/share/*", "opt/*", "opt/*/*"] + deep, ["app.asar", "resources/app.asar"])
+    folders = find(["usr/lib/*", "usr/share/*", "opt/*", "opt/*/*"] + deep, ["resources/app/package.json"]) + find(["usr/lib/code*"], ["package.json"])
+    browsers = [f.parent for name in ("firefox", "thunderbird") for f in find([f"usr/lib/{name}"], ["omni.ja"])]
+    for work, files in ((chromium, apps), (mozilla, browsers), (asar, archives), (opened, folders)):
         for file in files:
             try:
                 work(file)
-            except (OSError, ValueError, IndexError, struct.error, zlib.error) as error:  # the app keeps its own names
+            except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, struct.error, zlib.error) as error:  # the app keeps its own names
                 print(f"{file}: {error}", file=sys.stderr)
 
 

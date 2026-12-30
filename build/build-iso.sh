@@ -19,7 +19,7 @@ case $variant in
     *) echo "Variant: full or safe." >&2; exit 1 ;;
 esac
 
-pacman -Syu --noconfirm --needed archiso git grub base-devel python
+pacman -Syu --noconfirm --needed archiso git grub base-devel python openssl
 # Every build uses a new folder, so there are no old results to delete.
 mkdir -p "$work" "$out"
 p=$(mktemp -d "$work/profile-$variant.XXXX"); mk=$(mktemp -d "$work/mk-$variant.XXXX"); chmod 755 "$p" "$mk"
@@ -67,6 +67,7 @@ mkdir -p "$r/etc/mkinitcpio.d"
 printf "PRESETS=('archiso')\nALL_kver='/boot/vmlinuz-%s'\narchiso_config='/etc/mkinitcpio.conf.d/archiso.conf'\narchiso_image='/boot/initramfs-%s.img'\n" "$kernel" "$kernel" > "$r/etc/mkinitcpio.d/$kernel.preset"
 bash "$root/build/desktop-parts.sh" "$work/dynoshell" "$r/usr/share/dynos"
 python3 "$root/build/make-labels.py" "$r"
+python3 "$root/build/make-extension.py" "$r"
 
 enable_unit() { mkdir -p "$r/etc/systemd/system/$2.wants"; ln -sf "$3/${4:-$1}" "$r/etc/systemd/system/$2.wants/$1"; }
 global() { mkdir -p "$r/etc/systemd/user/$2.wants"; ln -sf "/usr/lib/systemd/user/$1" "$r/etc/systemd/user/$2.wants/$1"; }
@@ -79,6 +80,8 @@ enable_unit power-profiles-daemon.service graphical.target "$u"
 enable_unit cups.socket sockets.target "$u"
 enable_unit systemd-timesyncd.service sysinit.target "$u"
 enable_unit fstrim.timer timers.target "$u"
+enable_unit dynos-keys.path multi-user.target /etc/systemd/system
+mkdir -p "$r/etc/systemd/user/default.target.wants"; ln -sf /etc/systemd/user/dynos-keys.path "$r/etc/systemd/user/default.target.wants/dynos-keys.path"
 global tetherd.service default.target
 global gnome-keyring-daemon.socket sockets.target
 ln -sf "$u/sddm.service" "$r/etc/systemd/system/display-manager.service"

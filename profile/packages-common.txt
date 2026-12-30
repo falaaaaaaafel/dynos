@@ -58,6 +58,8 @@ playerctl
 ddcutil
 libnotify
 python
+python-fonttools
+python-brotli
 papirus-icon-theme
 noto-fonts
 noto-fonts-emoji
