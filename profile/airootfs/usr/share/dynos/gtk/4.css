@@ -22,8 +22,8 @@
   --destructive-bg-color: #ff3b30; --destructive-color: #ff3b30; --success-bg-color: #34c759;
 }
 
-headerbar { min-height: 50px; padding: 0 10px; }
-headerbar .title { font-weight: 600; }
+/* How high the bar is and where its lights stand comes from the law of the bar, which DynoShell writes (TitleBars.js). */
+window.solid-csd { padding: 0; box-shadow: none; } /* in Xwayland GTK draws a frame, but the compositor gives the window its edge */
 button, menubutton > button, splitbutton > button, dropdown > button { min-height: 20px; padding: 4px 12px; border-radius: 9999px; font-weight: 500; }
 button.image-button, menubutton > button.image-button { min-width: 20px; padding: 4px 6px; }
 button.flat, headerbar button.flat { border-radius: 9999px; }

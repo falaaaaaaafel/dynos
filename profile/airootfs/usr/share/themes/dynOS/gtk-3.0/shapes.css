@@ -27,8 +27,9 @@ textview text selection, entry selection, text > selection, textview > text > se
 label:disabled, .dim-label { color: @quiet; }
 
 /* The bar on top: the paper goes on to the edge */
-headerbar, .titlebar:not(.background), headerbar:backdrop { min-height: 50px; padding: 0 10px; color: @ink; background: @paper; border: none; box-shadow: none; }
+headerbar, .titlebar:not(.background), headerbar:backdrop { min-height: 32px; padding: 0 10px 10px; color: @ink; background: @paper; border: none; box-shadow: none; }
 headerbar .title { font-weight: 600; }
+.solid-csd decoration, decoration.solid-csd { margin: 0; padding: 0; border: none; box-shadow: none; }
 headerbar .subtitle { color: @quiet; }
 menubar, .menubar { padding: 0 6px; color: @ink; background: @paper; border: none; box-shadow: none; }
 menubar > menuitem { min-height: 18px; padding: 4px 9px; border-radius: 8px; }

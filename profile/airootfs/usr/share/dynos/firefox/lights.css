@@ -1,11 +1,22 @@
-/* The window buttons of dynOS in Firefox and Thunderbird, as titlebar-paint.cpp draws them for all other apps:
-   13 px wide, 8 px apart, the first 10 px from the edge. Registered by dynos.cfg. That they are on the left comes from
-   GTK (gtk-decoration-layout). */
+/* The bar and the lights of dynOS in Firefox and Thunderbird, where they are in every window. The numbers are those of
+   shell/look/Corner.js, law 5: a bar of 52 px, the first light 20 px from the top and the side, 12 px wide, 8 px to the
+   next. The compositor leaves 10 px of that free around the app (dynos/Room.cpp), so here it is 42, 10, 12 and 8.
+   Registered by dynos.cfg. That the lights are on the left comes from GTK (gtk-decoration-layout). */
 @-moz-document url-prefix("chrome://") {
+  /* As high as a control and at the top, however high the toolbar is: their middle stays where it belongs. */
+  .titlebar-buttonbox-container {
+    align-self: flex-start !important;
+    align-items: stretch !important;
+    block-size: 32px !important;
+    min-block-size: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
   .titlebar-buttonbox {
     appearance: none !important;
     align-items: stretch !important;
-    padding-inline: 6px 4px !important;
+    margin: 0 !important;
+    padding-inline: 6px 0 !important;               /* and 4 px of the first light's own */
   }
   .titlebar-button {
     appearance: none !important;
@@ -21,31 +32,45 @@
   .titlebar-button > .toolbarbutton-icon {
     appearance: none !important;
     box-sizing: border-box !important;
-    width: 13px !important;
-    height: 13px !important;
+    width: 12px !important;
+    height: 12px !important;
     margin: 0 !important;
     padding: 0 !important;
     border: 0.5px solid rgba(0, 0, 0, 0.18) !important;
     border-radius: 50% !important;
-    background: var(--light) none center / 13px no-repeat border-box !important;
+    background: var(--light) none center / 12px no-repeat border-box !important;
     outline: none !important;
     opacity: 1 !important;
     transition: none !important;
   }
   .titlebar-buttonbox:hover > .titlebar-button > .toolbarbutton-icon { background-image: var(--sign) !important; }
-  .titlebar-button:hover:active > .toolbarbutton-icon { box-shadow: inset 0 0 0 13px rgba(0, 0, 0, 0.25) !important; }
+  .titlebar-button:hover:active > .toolbarbutton-icon { box-shadow: inset 0 0 0 12px rgba(0, 0, 0, 0.25) !important; }
   /* A window without the keyboard has grey ones until the pointer comes. */
   .titlebar-buttonbox:not(:hover) > .titlebar-button:-moz-window-inactive > .toolbarbutton-icon {
     border-color: transparent !important;
     background-color: rgba(128, 128, 128, 0.55) !important;
   }
 
+  /* Firefox: tabs are controls of 32 px, with as much room below them as above. */
+  :root[customtitlebar]:not([inFullscreen]) {
+    & #navigator-toolbox:not([tabs-hidden]) > #TabsToolbar {
+      --tab-min-height: 32px !important;
+      --tab-margin-block: 0px !important;
+      --tabstrip-min-height: 32px !important;
+      padding-block: 0 10px !important;
+    }
+    & #navigator-toolbox[tabs-hidden] > #nav-bar { padding-block: 0 10px !important; }
+    & .titlebar-spacer[type="pre-tabs"] { width: 16px !important; }
+  }
+
   /* Thunderbird has its side bar in the corner. It begins below the toolbar here, so that the lights are where they
      are in every window. */
-  #unifiedToolbarContainer { anchor-name: --dynos-toolbar; }
+  #unifiedToolbarContainer { anchor-name: --dynos-toolbar; padding-block-end: 10px !important; }
+  #unifiedToolbar { padding-block: 0 !important; }
+  #unifiedToolbarContent { min-block-size: 32px !important; padding-block: 0 !important; padding-inline-start: 16px !important; }
   #spacesToolbar:not([hidden]) {
-    inset-block-start: 40px !important;
-    inset-block-start: anchor(--dynos-toolbar bottom, 40px) !important;
+    inset-block-start: 42px !important;
+    inset-block-start: anchor(--dynos-toolbar bottom, 42px) !important;
     border-start-start-radius: 0 !important;
   }
   :root:not(.customizingUnifiedToolbar) #spacesToolbar:not([hidden]) ~ #navigation-toolbox {

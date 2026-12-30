@@ -23,17 +23,18 @@ corners() {
     local x y w h i=0 at; read -r x y w h <<< "$(body)"; note "$1: $x $y $w $h, $(active '[.tags, .xwayland] | tostring')"
     for at in "$x,$y" "$((x+w-160)),$y" "$x,$((y+h-120))" "$((x+w-160)),$((y+h-120))"; do i=$((i+1)); as grim -g "$at 160x120" "/tmp/corner-$1-$i.png" && cp "/tmp/corner-$1-$i.png" "$r/"; done
     say "$1 has the three lights ($(lights "$1"))" grep -q ok /tmp/lights.txt
-    [[ $(active .class) == org.dynos.* ]] || say "$1 has room beside its corners" test "$(active '[.tags[] | select(startswith("dynos-room-"))] | length')" = 1
+    [[ $(active .class) =~ ^org\.(dynos\..*|quickshell)$ ]] || say "$1 has room beside its corners" test "$(active '[.tags[] | select(startswith("dynos-room-"))] | length')" = 1
 }
-# Close, minimize and zoom, in red, yellow and green, in this order and in one line at the upper left of the active window
+# Close, minimize and zoom, in red, yellow and green, where the law of the bar puts them in every window (shell/look/Corner.js,
+# 5): the first one's middle 26 px from the top and the left, 20 px to the next, 12 px wide. A pixel off is wrong.
 lights() {
     local x y w h; read -r x y w h <<< "$(body)"; as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((x+w/2)), y = $((y+h/2)) }))" >/dev/null; sleep 0.6
     as grim -g "$x,$y 140x70" /tmp/lights.png && cp /tmp/lights.png "$r/lights-$1.png"
     magick /tmp/lights.png -depth 8 txt:- | awk -F'[,:() ]+' 'function near(i, r, g, b) { if (($3-r)^2 < 700 && ($4-g)^2 < 700 && ($5-b)^2 < 700) { n[i]++; x[i] += $1; y[i] += $2 } }
         NR > 1 { near(1, 255, 95, 87); near(2, 254, 188, 46); near(3, 40, 200, 64) }
-        END { for (i = 1; i < 4; i++) { good += (n[i] > 60 && n[i] < 200); if (n[i]) { x[i] /= n[i]; y[i] /= n[i] } }
-              d = x[2] - x[1]; e = x[3] - x[2]; fine = (good == 3 && d > 15 && d < 30 && (d-e)^2 < 5 && (y[1]-y[2])^2 < 3 && (y[2]-y[3])^2 < 3)
-              printf("%s: %d %d %d dots, %.0f and %.0f apart, the first at %.0f %.0f\n", fine ? "ok" : "wrong", n[1], n[2], n[3], d, e, x[1], y[1]) }' | tee /tmp/lights.txt
+        END { for (i = 1; i < 4; i++) { good += (n[i] > 60 && n[i] < 130); if (n[i]) { x[i] /= n[i]; y[i] /= n[i] } }
+              d = x[2] - x[1]; e = x[3] - x[2]; fine = (good == 3 && (d-20)^2 < 0.6 && (e-20)^2 < 0.6 && (x[1]+0.5-26)^2 <= 1 && (y[1]+0.5-26)^2 <= 1 && (y[1]-y[2])^2 < 0.3 && (y[2]-y[3])^2 < 0.3)
+              printf("%s: %d %d %d dots, %.1f and %.1f apart, the first at %.1f %.1f\n", fine ? "ok" : "wrong", n[1], n[2], n[3], d, e, x[1]+0.5, y[1]+0.5) }' | tee /tmp/lights.txt
 }
 has() { [[ $(desk state | jq -r "$1") == "$2" ]]; }
 note() { echo "INFO   $*"; }
@@ -85,7 +86,7 @@ desk about; sleep 1.5; photo $U 13-about; key esc
 as qs -c dynoshell ipc call island toggle control-centre; sleep 2.5; photo $U 14-control-centre; key esc
 key f11; photo $U 15-show-desktop; key f11
 count=$(as hyprctl -j clients | jq length); key meta_l-q; sleep 2; say "Command Q quits the app" test "$(as hyprctl -j clients | jq length)" -lt "$count"
-as sh -c 'dynos-sigma & sleep 0.1' >/dev/null 2>&1; for _ in {1..20}; do [[ $(active .class) == org.dynos.Sigma ]] && break; sleep 1; done; sleep 3; photo $U 15b-sigma
+as sh -c 'dynos-sigma & sleep 0.1' >/dev/null 2>&1; for _ in {1..20}; do [[ $(active .class) == org.dynos.Sigma ]] && break; sleep 1; done; sleep 3; corners sigma; photo $U 15b-sigma
 say "Sigma opens" test "$(active .class)" = org.dynos.Sigma
 key alt; sleep 1.5; photo $U 15b-sigma-menus; say "Sigma hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Angles* ]]"; key alt; key meta_l-q
 
@@ -112,7 +113,7 @@ key alt; sleep 1.5; photo $U 17-option-libreoffice; note "Option: $(menus)"; say
 for p in dashboard calendar; do as qs -c dynoshell ipc call island toggle $p; sleep 2; photo $U 17-popup-$p; as qs -c dynoshell ipc call island toggle $p; sleep 1.5; done; photo $U 17-popup-gone
 as qs -c dynoshell ipc call island toggle dashboard; sleep 1.5; key alt; sleep 1.5; photo $U 17-popup-option; say "Option opens the menus from another popup" bash -c "[[ '$(desk state | jq -r .open)' == bar* ]]"; key alt
 as qs -p /usr/share/dynos/shell ipc call desktop shortcuts; sleep 1.5; photo $U 17-shortcuts; key esc
-as qs -c dynoshell ipc call island settingsPage updates; sleep 4; photo $U 17-updates; key meta_l-w; sleep 1
+as qs -c dynoshell ipc call island settingsPage updates; sleep 4; corners settings; photo $U 17-updates; key meta_l-w; sleep 1
 # What an app draws has to lie whole inside the round corners, whatever it was made with (dynos/Room.cpp)
 corners libreoffice
 read -r x y w h <<< "$(body)"; for i in 0 6; do as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((x+668+i)), y = $((y+80)) }))" >/dev/null; sleep 1.5; done; photo $U 17a-libreoffice-keys
@@ -170,7 +171,8 @@ as sh -c 'gnome-text-editor --standalone /tmp/note.txt & soffice --norestore --n
 for want in light dark light; do
     [[ $(mode .appearanceMode) == "$want" ]] || as qs -c dynoshell ipc call toggles darkmode; sleep 3
     note "$want: $(mode .appearanceMode), $(as gsettings get org.gnome.desktop.interface color-scheme), $(as gsettings get org.gnome.desktop.interface gtk-theme), $(mode .wallpaperPath)"
-    say "apps turn $want" bash -c "[[ $(as gsettings get org.gnome.desktop.interface color-scheme) == \"'$([[ $want == dark ]] && echo prefer-dark || echo default)'\" && '$(mode .wallpaperPath)' == *-$want.jpg ]]"; photo $U 19-$want
+    scheme=$(as gsettings get org.gnome.desktop.interface color-scheme); paper=$(mode .wallpaperPath)
+    say "apps turn $want" test "${scheme//\'/} ${paper##*-}" = "$([[ $want == dark ]] && echo prefer-dark || echo default) $want.jpg"; photo $U 19-$want
 done
 photo $U 18-end; desk state > "$r/state-2.json"
 

@@ -1,9 +1,10 @@
 import QtQuick
 import "../look"
+import "../look/Corner.js" as Corner
 import "../physics"
 import "../physics/Newton.js" as Newton
 
-// Close, minimize and zoom, for apps that draw their own title bar.
+// Close, minimize and zoom, for apps that draw their own title bar. They stand Corner.SIDE from the top and the side.
 Row {
     id: lights
     property bool active: true            // the window has the keyboard
@@ -12,7 +13,7 @@ Row {
     signal minimize()
     signal zoom(bool full)                // full: the whole screen, else (with Option) as large as it fits
 
-    spacing: 8
+    spacing: Corner.GAP
     readonly property bool lit: active || all.hovered
     HoverHandler { id: all }
 
@@ -22,11 +23,13 @@ Row {
             id: light
             required property var modelData
             required property int index
-            width: 13                     // the same as in dynos/titlebars.cpp and themes/dynOS: 21 from one to the next
-            height: 13
-            radius: 6.5
-            color: lights.lit ? modelData[0] : Qt.rgba(0.5, 0.5, 0.52, 0.35)
-            border { width: 0.5; color: Qt.rgba(0, 0, 0, 0.12) }
+            width: Corner.LIGHT
+            height: Corner.LIGHT
+            radius: Corner.LIGHT / 2
+            color: lights.lit ? modelData[0] : Qt.rgba(0.5, 0.5, 0.52, 0.55)
+            // The thin darker edge lies on top. As the light's own border it would take the colour below it away, and the
+            // light would look 1 px smaller than in other apps.
+            Rectangle { anchors.fill: parent; radius: parent.radius; color: "transparent"; visible: lights.lit; border { width: 0.5; pixelAligned: false; color: Qt.rgba(0, 0, 0, 0.18) } }
             scale: 1 + press.value
             Body { id: press; size: 24; material: Newton.RUBBER; fine: 0.002; goal: touch.pressed ? -0.14 : 0 }
             Glyph {

@@ -34,3 +34,16 @@ function reach(power) { return (1 - Math.SQRT1_2) / (1 - Math.pow(2, -1 / power)
 function ofWindow(shorter) { return Math.min(WINDOW, ICON * shorter) * reach(POWER) }
 // How far a corner of the length `radius` comes in from the side, `down` from the top: what is nearer gets cut off.
 function inset(radius, down) { return radius * (1 - Math.pow(1 - Math.pow(Math.max(0, Math.min(1, (radius - down) / radius)), POWER), 1 / POWER)) }
+
+// 5. The bar on top of a window and the lights in it (close, minimize, zoom) come from the corner too, by the golden ratio
+//    GOLD. Because GOLD = 2/GOLD + 1/GOLD², a light with SIDE around it fills the bar exactly: it is as far from the top of
+//    the window as from its side, whatever the corner. Even numbers of pixels keep every middle sharp.
+//    The same numbers, for those that cannot ask here: dynos/Corner.hpp, TitleBars.js in the DynoShell patch, gtk/4.css,
+//    themes/dynOS and firefox/lights.css. tests/desktop/bar_test.py compares them all.
+var GOLD = (1 + Math.sqrt(5)) / 2
+function golden(power) { return 2 * Math.round(WINDOW * Math.pow(GOLD, power) / 2) }
+var BAR = golden(1)                       // 52: how high the bar is
+var SIDE = golden(-1)                     // 20: from the edges of the window to the first light, and from the last one to what follows
+var LIGHT = golden(-2)                    // 12: how wide a light is
+var GAP = golden(-3)                      // 8: between two of them
+var LIGHTS = 3 * LIGHT + 2 * GAP          // 52: all three together are as wide as the bar is high

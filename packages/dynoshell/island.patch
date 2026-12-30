@@ -1,3 +1,16 @@
+diff --git a/IslandSettings.qml b/IslandSettings.qml
+index 1d4903e..58201ee 100644
+--- a/IslandSettings.qml
++++ b/IslandSettings.qml
+@@ -579,7 +579,7 @@ QtObject {
+     // SETTINGS WINDOW GEOMETRY
+     // =================================
+ 
+-    property int settingsWindowRadius: 28
++    property int settingsWindowRadius: 32
+ 
+     property int settingsWindowInset: 12
+     property int settingsWindowGap: 12
 diff --git a/components/Island.qml b/components/Island.qml
 index 7326833..1b5a10a 100644
 --- a/components/Island.qml
@@ -518,10 +531,57 @@ index 0000000..4475d2d
 +    return null
 +}
 diff --git a/components/data/TitleBars.js b/components/data/TitleBars.js
-index fad060d..cc97648 100644
+index fad060d..4466879 100644
 --- a/components/data/TitleBars.js
 +++ b/components/data/TitleBars.js
-@@ -235,7 +235,9 @@ var LIGHTS = [["close", "#ff5f57", "#4d0503"], ["minimize", "#febc2e", "#5c3300"
+@@ -13,28 +13,30 @@
+ // Kept as JSON: { on, <key of OPTIONS>: value, apps: [{ app, as }] }. A choice
+ // that is as usual is left out.
+ 
++// How high the bar is and where its lights stand is not a choice in dynOS: every window has them in the same place, also those
++// that cannot ask here. The numbers come from the corner of a window (Corner.js of dynOS, law 5): 32 px times the golden
++// ratio, 32 px divided by it once, twice and three times.
++var LAW = { height: 52, side: "left", button: 12, gap: 8 }
++var EDGE = (LAW.height - LAW.button) / 2  // from the edges of the window to the first light
++var ROOM = 10                             // what the compositor leaves free around an app (dynos/Room.cpp)
++
+ // Rows of Settings > Window Look > Title bar (see WindowOptions.js for the parts).
+ var OPTIONS = [
+     { key: "look", section: "look", type: "choice", oneOf: ["theme", "glass", "black"], def: "theme", title: "Bar colours", icon: "palette",
+       choices: [["theme", "Theme colours"], ["glass", "Glass"], ["black", "Black, like the Island"]],
+       help: "Glass needs the blur of the Blur tab.", words: "title bar style glass black theme transparent" },
+-    { key: "height", section: "look", type: "int", min: 24, max: 56, def: 32, unit: " px", title: "Bar height", icon: "size", words: "title bar" },
+-    { key: "line", section: "look", type: "bool", def: true, title: "Line under the bar", icon: "region", words: "title bar separator",
++    { key: "line", section: "look", type: "bool", def: false, title: "Line under the bar", icon: "region", words: "title bar separator",
+       help: "Not where HyprGlass draws the glass: there the bar and the window are one pane." },
+     { key: "floating", section: "look", type: "bool", def: false, title: "Only on floating windows", icon: "layers", words: "title bar tiled",
+       help: "Windows that follow the layout have none then." },
+ 
+-    { key: "side", section: "buttons", type: "choice", oneOf: ["left", "right"], def: "left", title: "Where the buttons are", icon: "swap",
+-      choices: [["left", "Left, like macOS"], ["right", "Right"]], words: "title bar close minimise maximise red yellow green" },
+-    { key: "button", section: "buttons", type: "int", min: 10, max: 22, def: 13, unit: " px", title: "Button size", icon: "size", words: "title bar traffic lights" },
+-    { key: "gap", section: "buttons", type: "int", min: 4, max: 20, def: 8, unit: " px", title: "Space between buttons", icon: "spacing", words: "title bar" },
+     { key: "grey", section: "buttons", type: "bool", def: true, title: "Grey in other windows", icon: "opacity", words: "title bar unfocused inactive colour",
+       help: "Only the window you use has coloured buttons; the others get them while you point at them." },
+ 
+     { key: "title", section: "title", type: "bool", def: true, title: "Show the title", icon: "eye", words: "title bar name caption" },
+     { key: "align", section: "title", type: "choice", oneOf: ["left", "center", "right"], def: "center", title: "Title position", icon: "layouts", needs: "title",
+       choices: [["left", "Left"], ["center", "Middle"], ["right", "Right"]], words: "title bar align" },
+-    { key: "size", section: "title", type: "int", min: 9, max: 20, def: 13, unit: " px", title: "Title size", icon: "size", needs: "title", words: "title bar font" },
++    { key: "size", section: "title", type: "int", min: 9, max: 20, def: 15, unit: " px", title: "Title size", icon: "size", needs: "title", words: "title bar font" },
+     { key: "weight", section: "title", type: "choice", oneOf: ["400", "500", "600", "700"], def: "600", title: "Title weight", icon: "text", needs: "title",
+       choices: [["400", "Normal"], ["500", "Medium"], ["600", "Strong"], ["700", "Bold"]], words: "title bar font bold" },
+     { key: "double", section: "title", type: "choice", oneOf: ["maximise", "minimise", "nothing"], def: "maximise", title: "Double click on the bar", icon: "mouse",
+@@ -131,7 +133,7 @@ function parse(text) {
+ // Every value, chosen or not.
+ function values(text) {
+     var chosen = parse(text)
+-    var out = { on: chosen.on === true, apps: chosen.apps || [] }
++    var out = { on: chosen.on === true, apps: chosen.apps || [], height: LAW.height, side: LAW.side, button: LAW.button, gap: LAW.gap }
+ 
+     OPTIONS.forEach(function (o) { out[o.key] = has(chosen, o.key) ? chosen[o.key] : o.def })
+     return out
+@@ -235,19 +237,42 @@ var LIGHTS = [["close", "#ff5f57", "#4d0503"], ["minimize", "#febc2e", "#5c3300"
  function gtkCss(text, version) {
      var v = values(text)
      var old = version === 3
@@ -530,9 +590,48 @@ index fad060d..cc97648 100644
 +    // file. For GTK 3 it is a theme (gtk-theme).
 +    var out = (old ? [] : ["@import url(\"dynos.css\");"]).concat("/* Written by DynoShell (Settings > Window Look > Title bar). */")
      var size = "min-width: " + v.button + "px; min-height: " + v.button + "px; "
-     // As far apart as DynoShell's own. GTK 3 puts 6 px between them, which a style cannot change.
-     var between = v.gap - (old ? 6 : 0)
-@@ -266,6 +268,24 @@ function gtkCss(text, version) {
+-    // As far apart as DynoShell's own. GTK 3 puts 6 px between them, which a style cannot change.
+-    var between = v.gap - (old ? 6 : 0)
+-    var before = Math.floor(between / 2)
+-    var margin = "0 " + (between - before) + "px 0 " + before + "px"
++    // GTK 3 puts 6 px between the lights, and both put 6 px between them and what follows, which a style cannot change.
++    var margin = old ? "0 " + (v.gap - 6) + "px 0 0" : "0"
+     // A theme has rules of its own for a button under the pointer in a maximised
+     // window without focus, and more. The rule with the most classes counts.
+     var strong = function (name) { return new Array(11).join("." + name) }
+     var controls = function (state) { return "windowcontrols" + strong("start") + state + ", windowcontrols" + strong("end") + state }
+ 
+-    if (!old)
+-        out.push(controls("") + " { border-spacing: 0; }")
++    // The bar. The compositor leaves ROOM around an app, and a control may be as high as the bar without ROOM above and
++    // below it; so the middle of the bar is where the lights have theirs, in this app and in every other. What has no edge
++    // of the window above it (a sheet, a window that fills the screen) gets that room here.
++    var control = v.height - 2 * ROOM, inside = EDGE - ROOM
++    var pads = function (top) { return top + "px " + ROOM + "px " + ROOM + "px " + inside + "px; " }
++    var bars = old ? ["headerbar", ".titlebar:not(.background)"] : ["headerbar", "headerbar.default-decoration", "window:not(.ssd-frame) > headerbar.titlebar", ".titlebar headerbar"]
++    var box = old ? "" : " > windowhandle > box"
++
++    out.push(bars.join(", ") + " { min-height: " + (old ? control : v.height - ROOM) + "px; margin: 0; padding: " + (old ? pads(0) : "0; ") + "border: none; border-radius: 0; box-shadow: none; }")
++    if (!old) {
++        out.push(bars.map(function (b) { return b + box }).join(", ") + " { min-height: " + control + "px; padding: " + pads(0) + "}")
++        out.push("sheet headerbar, window.fullscreen headerbar { min-height: " + v.height + "px; }")
++        out.push("headerbar:backdrop > windowhandle { filter: none; }")      // the lights have their own grey
++        out.push("headerbar:backdrop .title, headerbar:backdrop .subtitle { opacity: 0.6; }")
++    }
++    out.push((old ? ".fullscreen headerbar" : "sheet headerbar" + box + ", window.fullscreen headerbar" + box) + " { padding: " + pads(ROOM) + "}")
++    out.push("headerbar button, headerbar entry" + (old ? "" : ", headerbar menubutton > button, headerbar splitbutton > button") + " { min-height: " + control + "px; padding-top: 0; padding-bottom: 0; margin-top: 0; margin-bottom: 0; }")
++    out.push("headerbar button.image-button { min-width: " + control + "px; padding: 0; }")
++    out.push("headerbar .title { font-size: " + v.size + "px; font-weight: " + v.weight + "; " + (old ? "" : "line-height: 18px; ") + "}")
++    out.push("headerbar .subtitle { font-size: 11px; " + (old ? "" : "line-height: 13px; ") + "}")
++
++    if (old)
++        out.push("headerbar separator.titlebutton { min-width: 0; margin: 0 " + (EDGE - (v.gap - 6) - 12) + "px 0 0; background: none; }")
++    else
++        out.push(controls("") + " { border-spacing: " + v.gap + "px; margin: 0; padding: 0; }", "windowcontrols" + strong("start") + ":not(.empty) { margin-right: " + (EDGE - 6) + "px; }")
+ 
+     LIGHTS.forEach(function (light) {
+         var name = strong(light[0])
+@@ -266,6 +291,24 @@ function gtkCss(text, version) {
              out.push(idle + " { background: rgba(128, 128, 128, 0.55); }")
      })
  
@@ -2713,6 +2812,39 @@ index 8c7e87a..8c776cf 100644
      { page: "about", tab: "dynoshell", title: "About DynoShell", keywords: "version license info", top: true },
      { page: "about", tab: "dynoshell", title: "DynoShell on GitHub", keywords: "developer author made by credits github source code project badges" },
      { page: "about", tab: "dynoshell", title: "All releases", keywords: "release notes changelog whats new what's new versions" }
+diff --git a/components/settings/SettingsWindow.qml b/components/settings/SettingsWindow.qml
+index 8eba32d..dc5077a 100644
+--- a/components/settings/SettingsWindow.qml
++++ b/components/settings/SettingsWindow.qml
+@@ -577,7 +577,7 @@ Item {
+ 
+     // The window draws its own: the three buttons, and the free space beside
+     // them and beside the page's name moves the window.
+-    readonly property real barHeight: 46
++    readonly property real barHeight: root.titleBar.height - root.innerInset
+     readonly property bool lightsRight: root.titleBar.side === "right"
+ 
+     component Mover: MouseArea {
+@@ -692,8 +692,8 @@ Item {
+ 
+             x: root.lightsRight
+                 ? mainSurface.x + mainSurface.width - root.settings.settingsPageInset - width
+-                : root.innerInset + 16
+-            y: root.innerInset + (root.barHeight - height) / 2
++                : TitleBars.EDGE
++            y: TitleBars.EDGE
+ 
+             button: root.titleBar.button
+             gap: root.titleBar.gap
+@@ -707,7 +707,7 @@ Item {
+ 
+         Text {
+             textFormat: Text.PlainText
+-            x: root.lightsRight ? root.innerInset + 14 : lights.x + lights.width + 12
++            x: root.lightsRight ? root.innerInset + 14 : lights.x + lights.width + TitleBars.EDGE
+             width: sidebarSurface.x + sidebarSurface.width - x - 10
+             anchors.verticalCenter: lights.verticalCenter
+ 
 diff --git a/components/settings/ShortcutCheatSheet.qml b/components/settings/ShortcutCheatSheet.qml
 index 9ff8c26..85153da 100644
 --- a/components/settings/ShortcutCheatSheet.qml
@@ -2795,6 +2927,66 @@ index a020984..be74245 100644
              when: !input.edited
          }
  
+diff --git a/components/settings/TitleBarStage.qml b/components/settings/TitleBarStage.qml
+index 7f41a70..1be7d5f 100644
+--- a/components/settings/TitleBarStage.qml
++++ b/components/settings/TitleBarStage.qml
+@@ -1,4 +1,5 @@
+ import QtQuick
++import "../data/TitleBars.js" as TitleBars
+ 
+ // The picture at the top of the Title bar tab (R71): the window in use and one
+ // behind it, with their title bars as the plugin draws them, in real size.
+@@ -73,7 +74,7 @@ Rectangle {
+                 id: lights
+ 
+                 x: sample.v.side === "right" ? parent.width - width - x0 : x0
+-                readonly property real x0: Math.round((sample.v.height - sample.v.button) / 2)
++                readonly property real x0: TitleBars.EDGE
+                 anchors.verticalCenter: parent.verticalCenter
+                 button: sample.v.button
+                 gap: sample.v.gap
+diff --git a/components/settings/TrafficLights.qml b/components/settings/TrafficLights.qml
+index 98ffecd..65cab44 100644
+--- a/components/settings/TrafficLights.qml
++++ b/components/settings/TrafficLights.qml
+@@ -6,7 +6,7 @@ import QtQuick
+ Item {
+     id: root
+ 
+-    property real button: 13
++    property real button: 12
+     property real gap: 8
+     property bool active: true
+     property bool greyIdle: true
+@@ -66,8 +66,6 @@ Item {
+             radius: width / 2
+ 
+             color: root.coloured ? modelData.light : "#8c808085"
+-            border.width: root.coloured ? 0.5 : 0
+-            border.color: "#2e000000"
+ 
+             Accessible.role: Accessible.Button
+             Accessible.name: modelData.name
+@@ -81,6 +79,18 @@ Item {
+                 visible: area.pressed
+             }
+ 
++            // The thin darker edge lies on top. As the light's own border it
++            // would take the colour below it away and make the light smaller.
++            Rectangle {
++                anchors.fill: parent
++                radius: parent.radius
++                color: "transparent"
++                visible: root.coloured
++                border.width: 0.5
++                border.pixelAligned: false
++                border.color: "#2e000000"
++            }
++
+             // The signs: two bars, crossed for × and +, one for −.
+             Repeater {
+                 model: light.index === 1 ? [0] : light.index === 0 ? [45, -45] : [0, 90]
 diff --git a/components/settings/WindowShortcutList.qml b/components/settings/WindowShortcutList.qml
 index 5a240c2..a064687 100644
 --- a/components/settings/WindowShortcutList.qml
@@ -3302,7 +3494,7 @@ index 815ab87..dc95991 100644
          font.family: root.settings.fontFamily
          font.pixelSize: root.settings.textSize(10)
 diff --git a/shell.qml b/shell.qml
-index 66ce6ba..2f7105a 100644
+index 66ce6ba..8e59652 100644
 --- a/shell.qml
 +++ b/shell.qml
 @@ -15,6 +15,7 @@ import "components/lock"
@@ -3399,7 +3591,18 @@ index 66ce6ba..2f7105a 100644
  
              // Settings > Appearance: the "custom" theme's colour and the
              // palette options (see PaletteCatalog.themeKey).
-@@ -866,8 +924,6 @@ PanelWindow {
+@@ -744,7 +802,9 @@ PanelWindow {
+         // A mode that wants nothing dimmed wants nothing faded either.
+         fade: userPreferences.windowFadeEnabled && !WindowModes.undimmed(windowModes.overrides) ? userPreferences.windowFadeAmount : 0
+ 
+-        theme: ({ bar: popup.surfaceContainer, idle: popup.surface, text: popup.text, dim: popup.secondaryText,
++        // The bar is the paper of the app below it, as in the apps of dynOS and in GTK (gtk/4.css), so both look like one.
++        readonly property bool light: appSettings.appearanceMode === "light"
++        theme: ({ bar: light ? "#ffffff" : "#1e1e20", idle: light ? "#ffffff" : "#1e1e20", text: light ? "#1d1d1f" : "#f5f5f7", dim: light ? "#8b8b8e" : "#9b9ba0",
+                   island: appSettings.idleColors.surfaceColor, islandText: appSettings.idleColors.clockColor })
+         font: appSettings.fontFamily
+         textScale: appSettings.textSize(100) / 100
+@@ -866,8 +926,6 @@ PanelWindow {
          id: updateBackend
  
          preferences: userPreferences
@@ -3408,7 +3611,7 @@ index 66ce6ba..2f7105a 100644
      }
  
      // One look at the window in front for everything that waits or stays quiet.
-@@ -967,6 +1023,24 @@ PanelWindow {
+@@ -967,6 +1025,24 @@ PanelWindow {
          theme: userPreferences.appIconTheme
      }
  
@@ -3433,7 +3636,7 @@ index 66ce6ba..2f7105a 100644
      // Icon styles (R61): which drawing each UI icon uses.
      IconStyleManager {
          id: iconStyleBackend
-@@ -1017,6 +1091,9 @@ PanelWindow {
+@@ -1017,6 +1093,9 @@ PanelWindow {
          commandManager: commandBackend
          applicationManager: applicationBackend
          activePopup: panel.activePopup
@@ -3443,7 +3646,7 @@ index 66ce6ba..2f7105a 100644
          powerManager: powerBackend
          inputManager: inputService
          weatherManager: weatherBackend
-@@ -1087,6 +1164,9 @@ PanelWindow {
+@@ -1087,6 +1166,9 @@ PanelWindow {
  
      // SPOTLIGHT INPUT HANDLER
      onActivePopupChanged: {

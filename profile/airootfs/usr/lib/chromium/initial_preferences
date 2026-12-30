@@ -1,5 +1,5 @@
 {
   "distribution": { "skip_first_run_ui": true, "do_not_create_desktop_shortcut": true, "suppress_first_run_default_browser_prompt": true },
-  "browser": { "check_default_browser": false },
+  "browser": { "check_default_browser": false, "custom_chrome_frame": false },
   "extensions": { "theme": { "system_theme": 1 } }
 }

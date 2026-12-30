@@ -26,6 +26,14 @@ namespace Dynos {
         return reach * (1 - std::pow(2.0, -1.0 / std::max(power, 1.0)));
     }
 
+    // The bar above a window and its three lights, from the corner of 32 px by the golden ratio (shell/look/Corner.js, 5).
+    inline constexpr double GOLD = 1.6180339887498949;
+    consteval int golden(double share) {
+        return 2 * static_cast<int>(32 * share / 2 + 0.5);
+    }
+    inline constexpr int BAR = golden(GOLD), SIDE = golden(1 / GOLD), LIGHT = golden(1 / GOLD / GOLD), GAP = golden(1 / GOLD / GOLD / GOLD);
+    static_assert(BAR == 52 && SIDE == 20 && LIGHT == 12 && GAP == 8 && 2 * SIDE + LIGHT == BAR);
+
     // How far such a corner of the length `reach` comes in from the side, `down` from the top.
     inline double cornerInset(double reach, double power, double down) {
         const double UP = std::clamp((reach - down) / std::max(reach, 1e-9), 0.0, 1.0);

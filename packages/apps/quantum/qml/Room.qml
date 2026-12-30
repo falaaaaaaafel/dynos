@@ -27,7 +27,7 @@ Item {
     readonly property real corner: full ? 0 : Corner.ofWindow(Math.min(width, height))
     // The nearest that a letter comes to both edges without the corner of the window cutting it.
     readonly property real pad: Math.max(8, Math.ceil(Corner.inset(corner, 9)))
-    readonly property real barHeight: 52
+    readonly property real barHeight: Corner.BAR
 
     property list<Tab> tabs
     property int current: 0
@@ -205,7 +205,7 @@ Item {
         TrafficLights {
             id: lights
             visible: !room.drop
-            x: 18
+            x: Corner.SIDE
             anchors.verticalCenter: parent.verticalCenter
             active: room.active
             full: room.full
@@ -214,7 +214,7 @@ Item {
             onZoom: f => room.zoom(f)
         }
         TabStrip {
-            anchors { left: lights.visible ? lights.right : parent.left; right: tools.left; leftMargin: 16; rightMargin: 10; top: parent.top; bottom: parent.bottom }
+            anchors { left: lights.visible ? lights.right : parent.left; right: tools.left; leftMargin: lights.visible ? Corner.SIDE : 16; rightMargin: 10; top: parent.top; bottom: parent.bottom }
             room: room
             middle: room.width / 2 - x
         }

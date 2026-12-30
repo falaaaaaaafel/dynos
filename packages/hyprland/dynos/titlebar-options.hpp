@@ -2,6 +2,8 @@
 // is built and tested on its own (tests/titlebars).
 #pragma once
 
+#include "Corner.hpp"
+
 #include <array>
 #include <cstdint>
 #include <string>
@@ -59,10 +61,9 @@ namespace Titlebars {
     };
 
     struct Options {
-        int                             height       = 32;
-        int                             button       = 13;
-        int                             gap          = 8;
-        int                             padding      = 13;
+        int                             height       = Dynos::BAR;
+        int                             button       = Dynos::LIGHT;
+        int                             gap          = Dynos::GAP;
         bool                            buttonsRight = false;
         bool                            greyIdle     = true;
         bool                            floatingOnly = false;

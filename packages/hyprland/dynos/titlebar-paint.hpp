@@ -38,11 +38,9 @@ namespace Titlebars {
 
     // Where things are, measured from the left and the top of the bar.
     struct Bar {
-        double width    = 0;
-        double rounding = 0; // of the window: a very round corner pushes the buttons inwards
-        double power    = 2; // how it bends, see Corner.hpp
+        double width = 0;
     };
-    double sidePadding(const Options& options, const Bar& bar);
+    double sidePadding(const Options& options);
     double buttonsLeft(const Options& options, const Bar& bar);
     // The button at this place. The spot that reacts is as tall as the bar.
     Button buttonAt(const Options& options, const Bar& bar, double x, double y);

@@ -1,5 +1,4 @@
 #include "titlebar-paint.hpp"
-#include "Corner.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -125,15 +124,13 @@ namespace Titlebars {
         return title;
     }
 
-    double sidePadding(const Options& o, const Bar& bar) {
-        // How far the round corner reaches in at the height of the top of a button.
-        const double top   = (o.height - o.button) / 2.0;
-        const double inset = Dynos::cornerInset(bar.rounding, bar.power, top);
-        return std::max<double>(o.padding, std::ceil(inset + top * 0.8));
+    // As far from the side of the window as from its top.
+    double sidePadding(const Options& o) {
+        return (o.height - o.button) / 2.0;
     }
 
     double buttonsLeft(const Options& o, const Bar& bar) {
-        const double padding = sidePadding(o, bar);
+        const double padding = sidePadding(o);
         return o.buttonsRight ? bar.width - padding - o.buttonsWidth() : padding;
     }
 
@@ -148,8 +145,8 @@ namespace Titlebars {
     }
 
     TitlePlace titlePlace(const Options& o, const Bar& bar, double titleWidth) {
-        const double padding = sidePadding(o, bar);
-        const double side    = padding + o.buttonsWidth() + std::max(8, o.gap);
+        const double padding = sidePadding(o);
+        const double side    = padding + o.buttonsWidth() + padding;
         const double left    = o.buttonsRight ? padding : side;
         const double right   = bar.width - (o.buttonsRight ? side : padding);
         const double room    = std::max(0.0, right - left);

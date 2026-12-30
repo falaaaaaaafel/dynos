@@ -1,5 +1,6 @@
 import QtQuick
 import "../look"
+import "../look/Corner.js" as Corner
 
 // What a window of dynOS looks like: a light sidebar from edge to edge with the three lights on it, and controls of
 // glass that float above the content. Put it into a Window and give it `sidebar`, `tools` and `content`.
@@ -15,7 +16,7 @@ Item {
     property string subtitle: ""
     property real sideWidth: 210
     property bool sideShown: true
-    property real barHeight: 52
+    property real barHeight: Corner.BAR
     property alias sidebar: side.data
     property alias tools: tools.data      // right of the title
     property alias leading: leading.data  // left of it, for example Back and Forward
@@ -67,7 +68,7 @@ Item {
         TapHandler { onDoubleTapped: frame.zoom(false) }
         TrafficLights {
             id: lights
-            x: 18
+            x: Corner.SIDE
             anchors.verticalCenter: parent.verticalCenter
             active: frame.active
             full: frame.full
@@ -75,7 +76,7 @@ Item {
             onMinimize: frame.minimize()
             onZoom: f => frame.zoom(f)
         }
-        Row { id: leading; x: Math.max(drawer.x + drawer.width, lights.x + lights.width) + 12; spacing: 8; anchors.verticalCenter: parent.verticalCenter }
+        Row { id: leading; x: Math.max(drawer.x + drawer.width + 12, lights.x + lights.width + Corner.SIDE); spacing: 8; anchors.verticalCenter: parent.verticalCenter }
         Column {
             anchors { left: leading.right; leftMargin: leading.width ? 12 : 0; right: tools.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
             Text { width: parent.width; text: frame.title; elide: Text.ElideRight; color: frame.look.text; opacity: frame.active ? 1 : 0.5; font { family: frame.look.font; pixelSize: 15; weight: Font.DemiBold } }

@@ -101,8 +101,6 @@ namespace Titlebars {
                 o.button = number(value, o.button, 6, 40);
             else if (key == "gap")
                 o.gap = number(value, o.gap, 0, 40);
-            else if (key == "padding")
-                o.padding = number(value, o.padding, 0, 80);
             else if (key == "side")
                 o.buttonsRight = value == "right";
             else if (key == "grey")

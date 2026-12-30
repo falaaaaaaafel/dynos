@@ -30,17 +30,21 @@ Item {
         target: menus.compositor
         function onSaid(what, about) { if (what === "menus") { menus.forget(about); menus.look() } }
         function onActiveChanged() { menus.look() }
+        function onWindowsChanged() { if (menus.unlisted) menus.look() }
     }
     function forget(address) { const rest = Object.assign({}, found); delete rest[address]; found = rest }
 
+    property bool unlisted: false         // the window in front is not in the list yet: the compositor names it first, and lists it a moment later
     property var asked: ({})              // how often a window of GTK was asked in vain: LibreOffice has its menus some seconds after its window
     Timer { id: later; interval: 1000; onTriggered: menus.look() }
     function look() {
         const address = compositor.active
         if (!address) return
-        if (found[address]) return titles(address)
         const window = compositor.windows.find(w => w.address === address)
-        if (window && window.class.startsWith("org.dynos.")) return take(address, { service: "org.dynos.Menus.p" + window.pid, path: "/org/dynos/Menus", own: true, titles: [] })
+        unlisted = !window
+        if (!window) return
+        if (found[address]) return titles(address)
+        if (window.class.startsWith("org.dynos.")) return take(address, { service: "org.dynos.Menus.p" + window.pid, path: "/org/dynos/Menus", own: true, titles: [] })
         compositor.ask("/dynos menus", text => {
             let all
             try { all = JSON.parse(text) } catch (e) { return }
