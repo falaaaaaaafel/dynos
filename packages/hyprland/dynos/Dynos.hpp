@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 class CWLSurfaceResource;
@@ -20,6 +21,9 @@ namespace Dynos {
     void                  keyboardLeaves();
     void                  key(uint32_t timeMs, uint32_t key, bool down);
     uint32_t              modifiers(uint32_t depressed); // in the bits of xkb
+
+    // What an X11 app reads first (XWM.cpp): the dots per inch of the sharpest screen, and a pointer of the same size on it.
+    std::string           resources();
 
     // Into the Dock and back. Without `dock`: where the Dock said, or the bottom of the screen.
     void                  minimize(PHLWINDOW window, std::optional<CBox> dock = std::nullopt);

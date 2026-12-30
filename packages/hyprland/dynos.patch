@@ -949,3 +949,25 @@ index 6bfef2d..ffedb28 100644
  
          // TODO remove and pass directly
          CBox                   clipBox = {}; // scaled coordinates
+diff --git a/src/xwayland/XWM.cpp b/src/xwayland/XWM.cpp
+--- a/src/xwayland/XWM.cpp
++++ b/src/xwayland/XWM.cpp
+@@ -23,6 +23,7 @@
+ #include "../protocols/core/Compositor.hpp"
+ #include "../desktop/state/FocusState.hpp"
+ #include "../desktop/view/window/X11Backend.hpp"
++#include "../dynos/Dynos.hpp"
+ using Hyprutils::Memory::CUniquePointer;
+ 
+ using namespace Hyprutils::OS;
+@@ -1068,6 +1069,10 @@
+     };
+     xcb_change_property(getConnection(), XCB_PROP_MODE_REPLACE, m_screen->root, HYPRATOMS["_NET_SUPPORTED"], XCB_ATOM_ATOM, 32, sizeof(supported) / sizeof(*supported), supported);
+ 
++    // dynOS: how sharp the screen is, for the apps that draw it all themselves (xwayland:force_zero_scaling)
++    const auto RESOURCES = Dynos::resources();
++    xcb_change_property(getConnection(), XCB_PROP_MODE_REPLACE, m_screen->root, XCB_ATOM_RESOURCE_MANAGER, XCB_ATOM_STRING, 8, RESOURCES.size(), RESOURCES.data());
++
+     setActiveWindow(XCB_WINDOW_NONE);
+     initSelection();
+ 

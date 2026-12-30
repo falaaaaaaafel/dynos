@@ -36,6 +36,7 @@
 #include <linux/input-event-codes.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <format>
 #include <fstream>
@@ -131,6 +132,13 @@ void Dynos::key(uint32_t timeMs, uint32_t key, bool down) {
         g_state->keys.key(key, down);
     else
         g_pSeatManager->tellKey(timeMs, key, down ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
+}
+
+std::string Dynos::resources() {
+    float scale = 1;
+    for (const auto& screen : State::monitorState()->monitors())
+        scale = std::max(scale, screen->m_scale);
+    return std::format("Xft.dpi:\t{}\nXcursor.size:\t{}\n", std::lround(96 * scale), std::lround(24 * scale));
 }
 
 // The app's idea of the four modifiers, everything else (Caps Lock, AltGr, …) as it is.
