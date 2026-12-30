@@ -86,7 +86,8 @@ as qs -c dynoshell ipc call island toggle control-centre; sleep 2.5; photo $U 14
 key f11; photo $U 15-show-desktop; key f11
 count=$(as hyprctl -j clients | jq length); key meta_l-q; sleep 2; say "Command Q quits the app" test "$(as hyprctl -j clients | jq length)" -lt "$count"
 as sh -c 'dynos-sigma & sleep 0.1' >/dev/null 2>&1; for _ in {1..20}; do [[ $(active .class) == org.dynos.Sigma ]] && break; sleep 1; done; sleep 3; photo $U 15b-sigma
-say "Sigma opens" test "$(active .class)" = org.dynos.Sigma; key meta_l-q
+say "Sigma opens" test "$(active .class)" = org.dynos.Sigma
+key alt; sleep 1.5; photo $U 15b-sigma-menus; say "Sigma hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Angles* ]]"; key alt; key meta_l-q
 
 # Dynio: a typed question, then a spoken one, over a sound card that hears what it plays
 say "Dynio runs" as dynio status

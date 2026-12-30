@@ -24,6 +24,7 @@ FocusScope {
     readonly property var now: look_up()
     signal copied(string text)
     signal pasteWanted()
+    signal chosen(string id)              // one of the menus, by its key
 
     function look_up() {
         try { const r = Sum.work(line, degrees, answer); return { value: r.value, unit: r.unit, wrong: "", empty: !!r.empty } }
@@ -90,7 +91,10 @@ FocusScope {
         const command = e.modifiers & (Qt.ControlModifier | Qt.MetaModifier)
         if (command && e.key === Qt.Key_C) copied(line)
         else if (command && e.key === Qt.Key_V) pasteWanted()
-        else if (command) e.accepted = false
+        else if (command) {
+            const id = { [Qt.Key_1]: "basic", [Qt.Key_2]: "science", [Qt.Key_T]: "tape", [Qt.Key_W]: "close" }[e.key]
+            if (id) chosen(id); else e.accepted = false
+        }
         else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.text === "=") tap("=")
         else if (e.key === Qt.Key_Backspace) tap("⌫")
         else if (e.key === Qt.Key_Escape) tap("AC")

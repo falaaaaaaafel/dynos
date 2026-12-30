@@ -2840,9 +2840,36 @@ index 9b57d98..8c2b686 100644
  
      SettingsTabPane {
 diff --git a/components/settings/pages/HyprlandPage.qml b/components/settings/pages/HyprlandPage.qml
-index 3177f3f..115f8dd 100644
+index 3177f3f..23e7146 100644
 --- a/components/settings/pages/HyprlandPage.qml
 +++ b/components/settings/pages/HyprlandPage.qml
+@@ -30,7 +30,7 @@ Column {
+     readonly property string copied: Setup.copiedWords(root.record.copied)
+ 
+     // "~/.config/hypr/hyprland.lua"
+-    function short(path) {
++    function brief(path) {
+         const home = /^(.*)\/\.config\/|^(.*)\/\.local\//.exec(path)
+         const base = home ? home[1] || home[2] || "" : ""
+         return base !== "" && path.indexOf(base) === 0 ? "~" + path.slice(base.length) : path
+@@ -105,7 +105,7 @@ Column {
+             settings: root.settings
+             visible: root.situation === "replaced"
+             heading: "Another config took DynoShell's place"
+-            detail: root.short(root.status.main) + " is not DynoShell's any more, so what you set here is not loaded. Use DynoShell's again, and the other one is kept as a backup."
++            detail: root.brief(root.status.main) + " is not DynoShell's any more, so what you set here is not loaded. Use DynoShell's again, and the other one is kept as a backup."
+             actionLabel: "Use DynoShell's again"
+             secondaryLabel: "Leave it"
+             busy: root.working
+@@ -119,7 +119,7 @@ Column {
+             settings: root.settings
+             visible: root.situation === "explicit"
+             heading: "Hyprland was started with its own config file"
+-            detail: "It reads " + root.short(root.status.explicit) + " and nothing else, so DynoShell cannot take its place. Start Hyprland without --config (and without HYPRLAND_CONFIG) first."
++            detail: "It reads " + root.brief(root.status.explicit) + " and nothing else, so DynoShell cannot take its place. Start Hyprland without --config (and without HYPRLAND_CONFIG) first."
+         }
+ 
+         SettingsBanner {
 @@ -130,7 +130,7 @@ Column {
              tone: "info"
              icon: "reset"
@@ -2852,6 +2879,24 @@ index 3177f3f..115f8dd 100644
          }
  
          SettingsInfoRow {
+@@ -154,7 +154,7 @@ Column {
+             visible: root.ours
+             icon: "backup"
+             label: "From before"
+-            value: root.status.backup !== "" ? root.short(root.status.backup) : "There was no config"
++            value: root.status.backup !== "" ? root.brief(root.status.backup) : "There was no config"
+         }
+ 
+         Note {
+@@ -233,7 +233,7 @@ Column {
+             settings: root.settings
+             visible: root.ours
+             title: "custom.lua"
+-            subtitle: root.short(root.status.custom)
++            subtitle: root.brief(root.status.custom)
+             actions: [{ id: "open", label: "Open" }]
+             onActionTriggered: root.manager.openCustom()
+         }
 diff --git a/components/settings/pages/KeybindingsPage.qml b/components/settings/pages/KeybindingsPage.qml
 index e792e7d..7e5bf5a 100644
 --- a/components/settings/pages/KeybindingsPage.qml
