@@ -19,6 +19,8 @@ ShellRoot {
     readonly property alias menus: sheets
     readonly property alias mission: overview
     readonly property alias look: theme
+    readonly property alias lying: files
+    readonly property alias ground: below.view
     readonly property alias plain: flat   // for what lies on a pane that has the glass already
     readonly property var screen: Quickshell.screens.find(s => wm.monitor && s.name === wm.monitor.name) || Quickshell.screens[0]
 
@@ -26,6 +28,7 @@ ShellRoot {
     Settings { id: prefs }
     Apps { id: catalogue; compositor: wm; settings: prefs; badges: said.badges }
     Sounds { id: sounds; settings: prefs }
+    DesktopFiles { id: files; desk: os }
     Badges { id: said; onUrgent: id => dock.view.jump(id) }
     AppMenus { id: handed; compositor: wm }
     Look { id: theme; dark: prefs.dark; accent: prefs.kept.accent; solid: prefs.kept.solid }
@@ -39,6 +42,7 @@ ShellRoot {
         system: () => Menus.system(os.act)
         load: (menu, done) => handed.items(menu.entry, menu, done)
     }
+    Ground { id: below; desk: os }
     Dock { id: dock; desk: os }
     Mission { id: overview; desk: os }
     Switcher { id: switcher; desk: os }
@@ -139,6 +143,6 @@ ShellRoot {
         function choose(): void { switcher.choose() }
         function downloads(): void { dock.toggleStack() }
         function sound(name: string): void { if (/^[a-z-]+$/.test(name)) sounds.play(name) }
-        function state(): string { return JSON.stringify({ stack: dock.stack.showing, badges: said.badges, windows: wm.windows.length, minimized: wm.minimized, active: catalogue.active, dock: catalogue.dock.map(d => d.id), dark: theme.dark, desktop: wm.desktop ? wm.desktop.id : 0, open: sheets.owner || served.owner, overview: overview.showing, menus: served.menus.map(m => m.title), items: (sheets.open ? sheets : served).items.map(i => i.label || "-").slice(0, 40) }) }
+        function state(): string { return JSON.stringify({ ground: { files: below.view.names, chosen: below.view.chosen, places: below.view.places, area: below.view.area, naming: below.view.naming }, stack: dock.stack.showing, badges: said.badges, windows: wm.windows.length, minimized: wm.minimized, active: catalogue.active, dock: catalogue.dock.map(d => d.id), dark: theme.dark, desktop: wm.desktop ? wm.desktop.id : 0, open: sheets.owner || served.owner, overview: overview.showing, menus: served.menus.map(m => m.title), items: (sheets.open ? sheets : served).items.map(i => i.label || "-").slice(0, 40) }) }
     }
 }

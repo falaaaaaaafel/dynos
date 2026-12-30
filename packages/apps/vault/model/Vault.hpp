@@ -60,6 +60,7 @@ class Vault : public QObject {
     void problem(const QString& what);
     void wanted(const QString& location, const QStringList& picks); // another app or a second start wants a window
     void infoWanted(const QStringList& paths);
+    void lookWanted(const QString& path);
 
   private:
     QStringList paths(const QMimeData* data) const;

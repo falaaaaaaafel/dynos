@@ -78,6 +78,9 @@ Item {
     }
     Timer { id: later; interval: 800; onTriggered: soon.restart() }
     Component.onCompleted: { Hyprland.refreshMonitors(); refresh() }
+    // The Dock and the island take their part of the screen a moment after they come, or when a setting changes.
+    function measure() { taken.restart() }
+    Timer { id: taken; interval: 400; onTriggered: Hyprland.refreshMonitors() }
 
     readonly property var changes: ["openwindow", "closewindow", "movewindowv2", "activewindowv2", "windowtitlev2", "fullscreen", "changefloatingmode", "workspacev2", "configreloaded", "monitoraddedv2", "monitorremovedv2"]
     Connections {
@@ -85,6 +88,7 @@ Item {
         function onRawEvent(event) {
             if (event.name === "activewindowv2") compositor.active = event.data ? "0x" + event.data.replace(/^0x/, "") : ""
             if (compositor.changes.includes(event.name)) compositor.refresh()
+            else if (event.name === "openlayer" && /^(dynos-dock|dynoshell)/.test(event.data)) compositor.measure()
             else if (event.name === "dynos") {
                 const at = event.data.indexOf(",")
                 const what = event.data.slice(0, at)
