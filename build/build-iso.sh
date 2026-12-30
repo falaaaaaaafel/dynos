@@ -43,7 +43,9 @@ fi
 
 # 2. Profil archiso. Menu boot memakai milik t2linux, yang sudah dikenal jalan di Mac T2.
 cp -r "$kerja/archiso-t2/archiso/grub" "$p/grub"
-sed -i -e "s/linux-t2/$kernel/g" -e 's/Arch Linux install medium/DynOS/g' "$p"/grub/*.cfg
+# copytoram=n: tanpa ini 3 GB isi ISO disalin ke RAM, padahal RAM Mac ini hanya 8 GB. Ruang tulis sesi live dinaikkan dari 256 MB.
+sed -i -e "s/linux-t2/$kernel/g" -e 's/Arch Linux install medium/DynOS/g' -e 's/ archisobasedir=/ copytoram=n cow_spacesize=1G archisobasedir=/' "$p"/grub/*.cfg
+grep -q 'copytoram=n' "$p/grub/grub.cfg"
 cp -r "$akar/profile/airootfs" "$p/airootfs"
 sed "s/@VARIAN@/$varian/" "$akar/profile/profiledef.sh" > "$p/profiledef.sh"
 isi_conf() { awk -v r="$repo" -v l="$1" '{ if ($0 == "@REPO_T2@") print r; else if ($0 == "@REPO_LOKAL@") print l; else print }' "$akar/profile/pacman.conf"; }
@@ -115,7 +117,7 @@ search --no-floppy --set=isodev --file /dynos.iso
 if [ -n "\$isodev" ]; then
     probe --set=isouuid --fs-uuid (\$isodev)
     menuentry "Coba atau pasang DynOS" {
-        linux /dynos/vmlinuz archisobasedir=arch img_dev=UUID=\$isouuid img_loop=/dynos.iso $opsi_t2
+        linux /dynos/vmlinuz copytoram=n cow_spacesize=1G archisobasedir=arch img_dev=UUID=\$isouuid img_loop=/dynos.iso $opsi_t2
         initrd /dynos/initramfs.img
     }
 else
