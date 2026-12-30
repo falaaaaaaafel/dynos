@@ -98,6 +98,7 @@ class KeepTest : public QObject {
         QCOMPARE(store.size(), 0);
     }
     void reads() {
+        QVERIFY(Reader::ready() || !qEnvironmentVariableIsSet("PRISM_FORMATS")); // the package brings the language
         if (!Reader::ready())
             QSKIP("no language data here: set TESSDATA_PREFIX");
         QImage page(1240, 1754, QImage::Format_RGB32);         // A4 at 150 dpi

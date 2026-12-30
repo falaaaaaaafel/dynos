@@ -455,8 +455,12 @@ class CoreTest : public QObject {
         }
     }
     void files() {
-        const auto n = noise(300, 200);
-        for (const auto& f : Picture::formats()) {
+        const auto  n   = noise(300, 200);
+        const auto  all = Picture::formats();
+        QStringList names;
+        for (const auto& f : all) names << f.name;
+        for (const auto& name : qEnvironmentVariable("PRISM_FORMATS").split(',', Qt::SkipEmptyParts)) QVERIFY2(names.contains(name), qPrintable(name + " is not among " + names.join(", "))); // those that the packages bring
+        for (const auto& f : all) {
             const auto b = Picture::write(n, f.id, 92);
             QVERIFY2(!b.isEmpty(), qPrintable(f.id));
             const auto back = Picture::read(b, "a." + f.ending);

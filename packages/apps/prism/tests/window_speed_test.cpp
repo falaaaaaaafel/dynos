@@ -137,6 +137,7 @@ class SpeedTest : public QObject {
             f->exportTo(QUrl::fromLocalFile(home().path() + "/out.jpg"), {{"format", "jpeg"}, {"quality", 92}});
             QTRY_COMPARE_WITH_TIMEOUT(out.size(), 1, 60000);
             qInfo("%s: lit from the original and written in %lld ms, the window waited %.0f ms at the most, %.0f MB at the most", name, t.elapsed(), pulse.worst, pulse.most);
+            QVERIFY(pulse.most < 700);
             f.reset();
             Press::the().forget();
         }

@@ -70,7 +70,7 @@ Picture::Info told(Open& o) {
     i.moving = i.moving && i.frames > 1;
     return i;
 }
-    // In sRGB, and laid out as everything here expects it.
+    // In sRGB, and laid out as everything here expects it. Handed over, not shared: or its colours would be set on a copy of it.
     QImage usual(QImage image, bool deep) {
         if (image.colorSpace().isValid() && image.colorSpace() != QColorSpace(QColorSpace::SRgb)) {
             const int x = image.dotsPerMeterX(), y = image.dotsPerMeterY();
@@ -131,13 +131,13 @@ QImage Picture::read(const QByteArray& b, const QString& name, Info* info, int f
         const double dpi = image.dotsPerMeterX() * 0.0254;
         info->dpi        = o.reader.format() == "svg" || std::abs(dpi - 96) < 1 ? 0 : std::round(dpi * 10) / 10;
     }
-    return usual(image, deep);
+    return usual(std::move(image), deep);
 }
 QImage Picture::lines(const QByteArray& b, const QRect& part) {
     Open o(b, "a.jpg");
     o.reader.setClipRect(part);
-    const auto image = o.reader.read();
-    return image.size() == part.size() ? usual(image, false) : QImage();
+    auto image = o.reader.read();
+    return image.size() == part.size() ? usual(std::move(image), false) : QImage();
 }
 
 QList<Picture::Frame> Picture::frames(const QByteArray& b, int most, qint64 bytesMost) {

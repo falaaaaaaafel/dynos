@@ -153,7 +153,7 @@ Item {
                     required property var modelData
                     height: 52
                     Accessible.name: "Signature " + modelData.name
-                    onPicked: { pop.open = false; pop.space.marking = true; pop.bench.setSignature(modelData); pop.bench.tool = "sign"; pop.space.notice("Click where it goes.", ""); pop.space.rest() }
+                    onPicked: { pop.open = false; pop.space.marking = true; pop.bench.setSignature(modelData); pop.bench.tool = "sign"; pop.space.notice("Click the page to place it.", ""); pop.space.rest() }
                     InkItem { anchors.verticalCenter: parent.verticalCenter; height: 40; width: Math.min(parent.width - 30, 40 * (one.modelData.ratio || 3)); ink: one.modelData; colour: pop.look.text }
                     GlassButton { anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 26; height: 26; look: pop.look; flat: true; glyph: "x"; hint: "Remove"; onClicked: { const id = one.modelData.id; pop.open = false; pop.space.sure("Remove this signature?", "It is deleted from this computer. Documents that were signed with it do not change.", "Remove", () => pop.space.prism.removeSignature(id)) } }
                 }

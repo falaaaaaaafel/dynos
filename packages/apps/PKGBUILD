@@ -21,7 +21,7 @@ build() {
     cmake --build "$srcdir/build"
 }
 check() {
-    ctest --test-dir "$srcdir/build" --output-on-failure -j4
+    PRISM_FORMATS='JPEG,PNG,TIFF,WebP,AVIF,HEIC,JPEG XL' ctest --test-dir "$srcdir/build" --output-on-failure -j4
     VAULT_BUS=1 QT_QPA_PLATFORM=offscreen dbus-run-session -- "$srcdir/build/vault-model-test" overTheBus
 }
 package() { DESTDIR="$pkgdir" cmake --install "$srcdir/build"; }

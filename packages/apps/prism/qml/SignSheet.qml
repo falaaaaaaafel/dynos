@@ -17,7 +17,7 @@ Sheet {
     buttons: [{ id: "", label: "Cancel" }, { id: "go", label: "Done", accent: true, off: !any }]
     onCancelled: open = false
     onPressed: id => { if (id) { const made = space.prism.addSignature(strokes); if (made) done(made) } open = false }
-    function done(id) { const s = space.prism.signatures.find(x => x.id === id) || space.prism.signatures[space.prism.signatures.length - 1]; if (!s || !space.bench) return; space.marking = true; space.bench.setSignature(s); space.bench.tool = "sign"; space.notice("Click where it goes.", "") }
+    function done(id) { const s = space.prism.signatures.find(x => x.id === id) || space.prism.signatures[space.prism.signatures.length - 1]; if (!s || !space.bench) return; space.marking = true; space.bench.setSignature(s); space.bench.tool = "sign"; space.notice("Click the page to place it.", "") }
     extra: Row { spacing: 8
         GlassButton { look: sheet.inner; text: "From Image…"; onClicked: { const had = sheet.space.prism.signatures.length; sheet.space.prism.chooser.open("Choose an Image of a Signature", "pictures", false, urls => { photo.had = had; photo.enabled = true; sheet.space.prism.signatureFrom(urls[0]) }) } }
         GlassButton { look: sheet.inner; text: "Clear"; enabled: sheet.any; onClicked: sheet.strokes = [] }
