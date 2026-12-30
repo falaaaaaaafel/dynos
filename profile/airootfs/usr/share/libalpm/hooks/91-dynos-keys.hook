@@ -8,7 +8,6 @@ Target = opt/*/locales/en-*.pak
 Target = usr/lib/firefox/omni.ja
 Target = usr/lib/firefox/browser/omni.ja
 Target = usr/lib/thunderbird/omni.ja
-Target = usr/lib/libreoffice/program/libvclplug_genlo.so
 
 [Action]
 Description = Giving keys the names of a Mac in apps...

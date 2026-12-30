@@ -6,7 +6,8 @@ import struct
 import sys
 from pathlib import Path
 
-KEYS = {"Ctrl": "⌘", "Shift": "⇧", "Alt": "⌥", "Super": "⌃", "Meta": "⌃", "Return": "↩", "Escape": "esc", "BackSpace": "⌫", "Delete": "⌦",
+# The sign behind ⌘ is not seen: it tells the fonts that an app said Ctrl (sign-keys).
+KEYS = {"Ctrl": "⌘\u2060", "Shift": "⇧", "Alt": "⌥", "Super": "⌃", "Meta": "⌃", "Return": "↩", "Escape": "esc", "BackSpace": "⌫", "Delete": "⌦",
         "Tab": "⇥", "Up": "↑", "Down": "↓", "Left": "←", "Right": "→", "Page_Up": "⇞", "Page_Down": "⇟", "Home": "↖", "End": "↘"}
 
 

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""The keys of a Mac in the shortcuts that apps show, where an app has no setting for it: Chromium and everything built on
-it, Firefox and Thunderbird, and LibreOffice. The compositor turns Command into the Control that apps listen to (keys.conf), so "Ctrl" on the
-screen would name the wrong key. Runs after every update of such an app; a second time changes nothing.
+"""The keys of a Mac in the texts of apps that bring their own: Chromium and everything built on it, Firefox and Thunderbird.
+The compositor turns Command into the Control that apps listen to (keys.conf), so "Ctrl" on the screen would name the wrong key.
+The fonts draw every other name (sign-keys); here is what only the files know: which text Mozilla wrote for a Mac.
+Runs after every update of such an app; a second time changes nothing.
 usage: label-keys [ROOT]"""
+import json
 import os
 import re
 import shutil
@@ -12,7 +14,28 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/")
-KEYS = {b"Ctrl": "⌘", b"Shift": "⇧", b"Alt": "⌥", b"Command": "⌘", b"Super": "⌃"}
+TAKEN = json.loads((Path(__file__).resolve().parents[3] / "share/dynos/keys/taken.json").read_text(encoding="utf-8"))
+# The sign behind ⌘ is not seen. It tells the fonts that an app said Ctrl here, and so for "Ctrl" + "H" they still draw ⌃H.
+KEYS = {"Ctrl": "⌘\u2060", "Shift": "⇧", "Alt": "⌥", "Command": "⌘", "Super": "⌃"}
+KIND = {"ctrl": "C", "control": "C", "⌘\u2060": "C", "shift": "S", "⇧": "S", "alt": "A", "⌥": "A"}
+LETTER = "[A-Za-z0-9_\u00c0-\u2e7f]"
+HELD = re.compile(f"(?<!{LETTER})(?:(?:ctrl|control|shift|alt)(?:[+-](?=\\S)|(?!{LETTER}))|(?:⌘\u2060|⇧|⌥)(?:[+-](?=\\S))?)+", re.I)
+
+
+def mac(text):
+    """What a text about keys says on a Mac. The same rules as in the fonts (sign-keys) and on pages (keys.js)."""
+    def signs(found):
+        parts = re.findall("(ctrl|control|shift|alt|⌘\u2060|⇧|⌥)([+-]?)", found[0], re.I)
+        kinds = [KIND[name.lower()] for name, _ in parts]
+        ordinary = any(name.lower() == "control" and joiner != "+" for name, joiner in parts) or "C" not in kinds and any(joiner != "+" for _, joiner in parts)
+        if ordinary:
+            return found[0]
+        rest, control = text[found.end():], "⌘"
+        for name, new in TAKEN["app"].get("".join(sorted(set(kinds) - {"C"})), {}).items() if "C" in kinds else ():
+            if any(rest.lower().startswith(s) and not (s[-1].isalnum() and re.match(LETTER, rest[len(s):])) for s in TAKEN["names"][name]):
+                control = {"T": "⌃", "A": "⌥"}[new]
+        return "".join(sorted({{"C": control, "S": "⇧", "A": "⌥"}[kind] for kind in kinds}, key="⌃⌥⇧⌘".index))
+    return HELD.sub(signs, text)
 
 
 def texts(pak):
@@ -36,10 +59,8 @@ def packed(resources, encoding, aliases):
 
 
 def named(text):
-    if text in KEYS:
-        return KEYS[text].encode()
-    # In a sentence too, but Control and Tab stay what they are, as on a Mac.
-    return re.sub(rb"\bCtrl\b(?!\s*[+-]\s*Tab)", "⌘".encode(), text)
+    plain = text.decode()
+    return text if plain in KEYS.values() else (KEYS.get(plain) or mac(plain)).encode()
 
 
 def write(file, data):
@@ -135,18 +156,10 @@ def mozilla(folder):
     print("keys renamed in", len(new), "texts of", folder.name)
 
 
-def libreoffice(file):
-    # A table of C strings. The sign is three bytes and "Ctrl" is four, so it fits with an earlier end.
-    old = file.read_bytes()
-    new = old.replace(b"\0Ctrl\0", b"\0" + "⌘".encode() + b"\0\0")
-    if new != old:
-        write(file, new)
-
-
 def main():
     apps = [f for place in ("usr/lib/*/locales", "opt/*/locales", "opt/*/*/locales", "usr/share/*/locales") for f in ROOT.glob(f"{place}/en-*.pak")]
     browsers = [f.parent for name in ("firefox", "thunderbird") for f in ROOT.glob(f"usr/lib/{name}/omni.ja")]
-    for work, files in ((chromium, apps), (mozilla, browsers), (libreoffice, ROOT.glob("usr/lib/libreoffice/program/libvclplug_genlo.so"))):
+    for work, files in ((chromium, apps), (mozilla, browsers)):
         for file in files:
             try:
                 work(file)

@@ -1,0 +1,10 @@
+[
+ ["Ctrl", "⌘"], ["CTRL", "⌘"], ["ctrl", "⌘"], ["Ctrl+K", "⌘K"], ["ctrl+k", "⌘k"], ["CTRL+K", "⌘K"], ["Ctrl + K", "⌘ + K"], ["Ctrl++", "⌘+"], ["Ctrl+-", "⌘-"], ["Ctrl+/", "⌘/"], ["Ctrl+,", "⌘,"], ["Ctrl+ ", "⌘+ "],
+ ["Ctrl+Shift+P", "⇧⌘P"], ["Shift+Ctrl+P", "⇧⌘P"], ["Ctrl+Alt+Del", "⌥⌘Del"], ["Ctrl+Alt+Shift+X", "⌥⇧⌘X"], ["Alt+Shift+Ctrl+S", "⌥⇧⌘S"], ["Ctrl+Shift", "⇧⌘"], ["Shift+F3", "⇧F3"], ["Alt+F4", "⌥F4"], ["shift+enter", "⇧enter"],
+ ["Ctrl-C", "⌘C"], ["ctrl-c", "⌘c"], ["Ctrl-Shift-P", "⇧⌘P"], ["Ctrl+Click to follow", "⌘Click to follow"], ["(Ctrl+S)", "(⌘S)"], ["Save (Ctrl+S), or Ctrl+Shift+S.", "Save (⌘S), or ⇧⌘S."], ["Ctrl+K Ctrl+S", "⌘K ⌘S"], ["Ctrl/Cmd+K", "⌘/Cmd+K"],
+ ["Control+K", "⌘K"], ["Control panel", "Control panel"], ["Remote control", "Remote control"], ["controls", "controls"], ["flow-control", "flow-control"],
+ ["Ctrl+Tab", "⌃Tab"], ["Ctrl+Shift+Tab", "⌃⇧Tab"], ["Ctrl+Tabs", "⌘Tabs"], ["Ctrl+Space", "⌃Space"], ["Ctrl+`", "⌃`"], ["Ctrl+.", "⌃."], ["Ctrl+H", "⌃H"], ["Ctrl+Home", "⌘Home"], ["Ctrl+M", "⌃M"], ["Ctrl+Q", "⌘Q"], ["Ctrl+Shift+Q", "⌃⇧Q"], ["Ctrl+Shift+3", "⌃⇧3"],
+ ["Ctrl+Alt+C", "⌃⌥C"], ["Ctrl+Alt+Enter", "⌃⌥Enter"], ["Ctrl+Left", "⌥Left"], ["Ctrl+Shift+Right", "⌥⇧Right"], ["Ctrl+Backspace", "⌥Backspace"], ["Ctrl+Del", "⌥Del"], ["Ctrl+→", "⌥→"],
+ ["Shift", "Shift"], ["Alt", "Alt"], ["Shift and Alt", "Shift and Alt"], ["Alt-text", "Alt-text"], ["MyCtrl", "MyCtrl"], ["ctrlKey", "ctrlKey"], ["ctrl_x", "ctrl_x"], ["Ctrls", "Ctrls"], ["keyCtrl+K", "keyCtrl+K"],
+ ["⌘\u2060+K", "⌘K"], ["⌘\u2060+⇧+Z", "⇧⌘Z"], ["⇧+⌘\u2060+Z", "⇧⌘Z"], ["⌘\u2060+H", "⌃H"], ["⌘\u2060+⇥", "⌃⇥"], ["⌘\u2060+←", "⌥←"], ["⌘H", "⌘H"], ["⌘⇥", "⌘⇥"], ["⇧⌘3", "⇧⌘3"]
+]

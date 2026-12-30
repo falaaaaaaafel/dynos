@@ -1,0 +1,13 @@
+{
+ "about": "Where the desktop keeps a shortcut for itself (hyprland.lua, keys.conf), and an app that says Ctrl means another key than Command. T is Control, A is Option. By what is held besides Ctrl: S is Shift, A is Alt. tests/keys_test.py compares this with both files.",
+ "app": {
+  "": {"tab": "T", "space": "T", "grave": "T", "h": "T", "m": "T", "period": "T", "left": "A", "right": "A", "up": "A", "down": "A", "backspace": "A", "delete": "A"},
+  "S": {"tab": "T", "grave": "T", "q": "T", "3": "T", "4": "T", "5": "T", "left": "A", "right": "A", "up": "A", "down": "A"},
+  "A": {"h": "T", "d": "T", "c": "T", "escape": "T", "space": "T", "return": "T"}
+ },
+ "names": {
+  "tab": ["tab", "⇥"], "space": ["space", "␣"], "grave": ["`", "backquote"], "h": ["h"], "m": ["m"], "q": ["q"], "d": ["d"], "c": ["c"], "3": ["3"], "4": ["4"], "5": ["5"], "period": ["."],
+  "left": ["left", "←"], "right": ["right", "→"], "up": ["up", "↑"], "down": ["down", "↓"], "backspace": ["backspace", "⌫"], "delete": ["delete", "del", "⌦"],
+  "escape": ["escape", "esc", "⎋"], "return": ["return", "enter", "↩", "⏎"]
+ }
+}
