@@ -15,7 +15,7 @@ Item {
     implicitWidth: 200
     implicitHeight: 32
 
-    Pane { anchors.fill: parent; look: field.look; radius: height / 2; smoothness: 0; shade: null; color: field.look.card }
+    Pane { anchors.fill: parent; look: field.look; radius: height / 2; shadow: 0; contrast: 4.5 }
     Rectangle { anchors.fill: parent; radius: height / 2; color: "transparent"; visible: input.activeFocus; border { width: 2; color: field.look.accent } }
     Glyph { id: lens; x: 10; anchors.verticalCenter: parent.verticalCenter; name: field.glyph; size: 15; color: field.look.quiet }
     TextInput {

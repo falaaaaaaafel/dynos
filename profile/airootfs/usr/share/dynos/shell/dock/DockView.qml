@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../look"
 import "../physics/Newton.js" as Newton
+import "../look/Corner.js" as Corner
 
 // The Dock, without knowing where its things come from. Every icon is a body: it has a mass, hangs on a spring at
 // its place, jumps against gravity, is squashed when it lands, and hands its momentum on to its neighbours.
@@ -271,8 +272,9 @@ Item {
     Pane {
         id: glass
         look: dock.look
-        color: dock.look.dock
-        radius: dock.base * 0.42
+        radius: Corner.around(Corner.free(dock.base), dock.room) // the corner of the icons, and the gap around them
+        contrast: 1                       // nobody reads on it
+        clear: 0.85
     }
 
     // A small dot below what is running. On the glass, so it stays when the icon jumps.

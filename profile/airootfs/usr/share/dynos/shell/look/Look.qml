@@ -1,5 +1,4 @@
 import QtQuick
-import "../dynoshell/components/theme/Glass.js" as Glass
 
 // The colours and measures of the desktop, in light and dark.
 QtObject {
@@ -15,9 +14,7 @@ QtObject {
     readonly property color card: dark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.55)
     readonly property color red: "#ff3b30"
 
-    // Glass: at least a quarter opaque, or the compositor takes it for a shadow and does not blur behind it.
-    readonly property color dock: solid ? (dark ? "#2a2a2c" : "#ececee") : dark ? Qt.rgba(0.17, 0.17, 0.19, 0.42) : Qt.rgba(0.97, 0.97, 0.98, 0.38)
-    readonly property color menu: solid ? (dark ? "#2a2a2c" : "#f6f6f7") : dark ? Qt.rgba(0.15, 0.15, 0.16, 0.72) : Qt.rgba(0.97, 0.97, 0.98, 0.72)
-    readonly property var rim: Glass.rimOf(Glass.lookValues("regular"), { accent: "#ffffff" })
-    readonly property var shade: ({ enabled: true, blur: 28, spread: 0, offsetX: 0, offsetY: 8, color: Qt.rgba(0, 0, 0, 0.22), glassColor: Qt.rgba(0, 0, 0, dark ? 0.24 : 0.16) })
+    // Glass: the light of its body, and what is behind it where the compositor cannot know (see Pane.qml).
+    readonly property color glassBody: dark ? "#18181b" : "#fbfbfd"
+    property var ground: null
 }

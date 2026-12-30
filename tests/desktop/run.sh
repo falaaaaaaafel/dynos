@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Tests of the desktop's parts that need no Linux: physics, corners, liquid glass, and that every scene draws without a warning.
+# Usage: DYNOSHELL=folder of its repo [PYTHON=python with PySide6] [HYPRLAND=its source] run.sh [folder for the pictures]
+set -u
+cd -- "$(dirname -- "$0")" || exit 1
+py=${PYTHON:-python3}; out=${1:-$(mktemp -d)}; mkdir -p "$out"; bad=0
+one() { "$py" "$@" > "$out/$name.log" 2>&1 || touch "$out/$name.failed"; }
+rm -f "$out"/*.failed
+name=newton one newton_test.py & name=corner one corner_test.py &
+name=glass one show.py scenes/GlassProof.qml "$out/GlassProof" 0.6 && [[ ! -e $out/glass.failed ]] && name=glass-proof one glass_test.py "$out/GlassProof-0.60.png" &
+[[ -n ${HYPRLAND:-} ]] && name=compositor-glass one ../../packages/hyprland/tests/glass_shader_test.py "$HYPRLAND/src/render/shaders/glsl" "$out/compositor-glass.png" &
+wait
+for s in scenes/*.qml; do n=$(basename "$s" .qml); [[ $n == GlassProof ]] && continue; name=$n one show.py "$s" "$out/$n" 0.5 2 & (( $(jobs -r | wc -l) >= 4 )) && wait -n 2>/dev/null; done
+wait
+for f in "$out"/*.log; do n=$(basename "$f" .log); if [[ -e $out/$n.failed ]]; then echo "FAILED $n"; grep -E 'FAILED|WARNING|Error' "$f" | sort -u | head -5; bad=1; else echo "OK     $n"; fi; done
+exit $bad

@@ -32,9 +32,10 @@ Item {
         visible: !button.flat
         look: button.look
         radius: height / 2
-        smoothness: 0
-        shade: null
-        color: button.accent ? button.look.accent : button.look.card
+        shadow: 0
+        contrast: 4.5
+        clear: button.accent ? 0.15 : 0.8
+        body: button.accent ? button.look.accent : button.look.glassBody
     }
     Rectangle {
         anchors.fill: parent

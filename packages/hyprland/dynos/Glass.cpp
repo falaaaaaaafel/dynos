@@ -39,7 +39,9 @@ std::optional<Render::SBlurShape> Dynos::glassOf(const CRegion& region, const CB
         return std::nullopt;
     auto box = PANEL->box;
     box.scale(scale).translate(surface.pos());
-    return Render::SBlurShape{.box = box, .radius = static_cast<float>(PANEL->radius * scale), .roundingPower = LAME};
+    // Round ends are half circles; everything else has the corner without a break.
+    const bool ROUND = 2 * PANEL->radius > std::min(PANEL->box.w, PANEL->box.h) - 1;
+    return Render::SBlurShape{.box = box, .radius = static_cast<float>(PANEL->radius * scale), .roundingPower = ROUND ? 2.F : LAME};
 }
 
 CRegion Dynos::glassArea(const CRegion& region) {

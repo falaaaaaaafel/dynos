@@ -21,4 +21,7 @@ function free(shorter) {
 }
 function inside(outer, gap) { return Math.max(0, outer - gap) }
 function around(inner, gap) { return inner + gap }
+// Round ends are half circles; everything else has the corner without a break.
+function powerOf(radius, small) { return 2 * radius > small - 1 ? 2 : POWER }
+
 function capsule(height) { return height / 2 }

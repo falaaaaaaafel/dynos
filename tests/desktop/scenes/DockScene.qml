@@ -3,17 +3,22 @@ import "../shell/dock"
 import "../shell/look"
 
 // A Dock with coloured squares for apps, on a wallpaper-like gradient.
-Rectangle {
+Item {
     id: scene
     implicitWidth: 1280
     implicitHeight: 420
     property bool dark: false
     property real phase: 0
-    gradient: Gradient {
-        GradientStop { position: 0; color: scene.dark ? "#101a33" : "#a9c8f2" }
-        GradientStop { position: 1; color: scene.dark ? "#3a2748" : "#f3cfc2" }
+    Rectangle {
+        id: desk
+        anchors.fill: parent
+        gradient: Gradient {
+            GradientStop { position: 0; color: scene.dark ? "#101a33" : "#a9c8f2" }
+            GradientStop { position: 1; color: scene.dark ? "#3a2748" : "#f3cfc2" }
+        }
     }
-    Look { id: look; dark: scene.dark }
+    GlassGround { id: backdrop; of: desk }
+    Look { id: look; dark: scene.dark; ground: backdrop }
 
     readonly property var names: ["Files", "Firefox", "Mail", "Calendar", "Terminal", "Code", "Photos", "Music", "Settings"]
     readonly property var hues: [0.58, 0.05, 0.6, 0.0, 0.0, 0.6, 0.9, 0.97, 0.0]

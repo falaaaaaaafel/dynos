@@ -3,6 +3,7 @@ import QtQuick
 import "../look"
 import "../physics"
 import "../physics/Newton.js" as Newton
+import "../look/Corner.js" as Corner
 
 // A menu: a sheet of gel that drops out of its button, swings past its length and settles. Used by the menu bar,
 // the Dock and the apps. `items`: [{ label, key: "⌘N", glyph, checked, off: true, danger: true, line: true,
@@ -46,7 +47,8 @@ Item {
     }
     opacity: Math.min(1, unroll.value * 1.8)
 
-    Pane { anchors.fill: parent; look: sheet.look; radius: 13 }
+    property alias pane: pane
+    Pane { id: pane; anchors.fill: parent; look: sheet.look; radius: Math.min(16, Corner.free(Math.min(width, height))) }
 
     Rectangle {                           // the light that follows the pointer
         id: light
@@ -54,7 +56,7 @@ Item {
         x: 5
         width: parent.width - 10
         height: 24
-        radius: 8
+        radius: Corner.inside(pane.corner, 5)
         y: 5 - flick.contentY + slide.value
         visible: row !== null
         color: row && sheet.items[sheet.current] && sheet.items[sheet.current].danger ? sheet.look.red : sheet.look.accent

@@ -71,14 +71,23 @@ float glassLight(vec3 colour) {
 }
 
 // Makes text readable: its contrast (WCAG 2) with what the glass shows is then at least `contrast`, whatever is behind.
-// Dark glass takes light away, all colours by the same share, as smoked glass does. Light glass adds light, as milk glass does.
-vec3 glassReadable(vec3 seen, float text, vec3 body, float contrast, float where) {
-    float now = glassLight(seen), own = glassLight(body);
+// Dark glass takes light away, all colours by the same share, as smoked glass does. Light glass adds light, as milk glass
+// does. `worst` is the darkest and the brightest light around here: the glass follows that, so a pattern below it is
+// pressed together and not cut off. (That it should look around itself is an idea of hyprglass.) What is then still too
+// bright or too dark in this very pixel is put right by itself.
+vec3 glassReadable(vec3 seen, vec2 worst, float text, vec3 body, float contrast, float where) {
+    float own = glassLight(body);
     if (own > text) {
         float goal = contrast * (text + 0.05) - 0.05;
+        // Milk scatters light more than once: the more of it is needed, the whiter it gets on top of that.
+        float milk = clamp((goal - worst.x) / max(own - worst.x, 0.0001), 0.0, 1.0);
+        seen = mix(seen, body, where * milk * (1.5 - 0.5 * milk));
+        float now = glassLight(seen);
         return now >= goal ? seen : mix(seen, body, where * clamp((goal - now) / max(own - now, 0.0001), 0.0, 1.0));
     }
     float goal = max((text + 0.05) / contrast - 0.05, 0.0);
+    seen *= mix(1.0, min(1.0, goal / max(worst.y, 0.0001)), where);
+    float now = glassLight(seen);
     return now <= goal ? seen : seen * mix(1.0, goal / now, where);
 }
 
@@ -93,17 +102,19 @@ float glassLamp(vec2 outward, float slope, vec3 lamp, float width) {
 //   through    what comes through the clear part of the glass, already bent
 //   soft       the same, blurred: frosted glass scatters, so what lies deep below is soft
 //   around     what the steep edge mirrors from beside the pane
+//   worst      the darkest and the brightest light in the blurred picture around here
 //   steep      1 at the edge, 0 where the pane is level
 //   thickness  of the glass here, next to that of a wide pane
 //   body       colour of the glass; its a: how much of it is seen in a wide pane
-vec3 glassShow(vec3 through, vec3 soft, vec3 around, vec2 outward, float slope, float thickness, vec4 body, float text, float contrast, float shine) {
+vec3 glassShow(vec3 through, vec3 soft, vec3 around, vec2 worst, vec2 outward, float slope, float thickness, vec4 body, float text, float contrast, float shine) {
     // Beer and Lambert: each bit of glass takes the same share. Thin glass is clear, thick glass has colour.
     float depth  = thickness / max(cos(slope - asin(sin(slope) / GLASS_INDEX.y)), 0.2);
     float veiled = 1.0 - pow(max(1.0 - body.a, 0.001), depth);
 
     // The edge is polished and shows things sharply; further in it is frosted.
     float level = 1.0 - smoothstep(0.10, 0.75, slope);
-    vec3  seen  = mix(through, soft, level);
+    // Blurring mixes colours and makes them dull; a third of what was lost comes back.
+    vec3  seen  = mix(through, max(mix(vec3(glassLight(soft)), soft, 1.35), vec3(0.0)), level);
 
     seen = mix(seen, body.rgb, veiled);
 
@@ -118,6 +129,6 @@ vec3 glassShow(vec3 through, vec3 soft, vec3 around, vec2 outward, float slope, 
     // Light that entered at the lamp's side leaves on the other: that edge glows from within.
     seen += vec3(0.14 * shine) * smoothstep(0.6, 1.15, slope) * max(dot(outward, normalize(-key.xy)), 0.0) * (0.35 + soft);
 
-    seen = glassReadable(seen, text, body.rgb, contrast, where);
+    seen = glassReadable(seen, mix(worst, vec2(glassLight(body.rgb)), veiled), text, body.rgb, contrast, where);
     return max(seen, vec3(0.0));
 }

@@ -12,6 +12,7 @@ layout(std140, binding = 0) uniform buf {
     float reach;
     mat4 slopeA; mat4 slopeB; mat4 riseA; mat4 riseB;
     vec4 body;                            // straight, not premultiplied
+    vec4 part;                            // where this pane is in the pictures below: x, y, width, height, 0..1
     vec2 size;                            // of the pane, with `room` around it
     float room;
     float gap;
@@ -22,7 +23,7 @@ layout(std140, binding = 0) uniform buf {
     float shadow;
 };
 layout(binding = 1) uniform sampler2D behind;
-layout(binding = 2) uniform sampler2D soft;
+layout(binding = 2) uniform sampler2D soft; // the same, blurred
 
 #include "liquidglass.glsl"
 
@@ -47,12 +48,19 @@ void main() {
         float slope = mix(entry(slopeA, slopeB, i), entry(slopeA, slopeB, i + 1), f), thick = mix(entry(riseA, riseB, i), entry(riseA, riseB, i + 1), f);
         slope = atan(tan(slope) * steeper);
         vec3  inwards = glassBend(slope, thick, gap);
-        vec2  px = 1.0 / size;
-        vec2  r = qt_TexCoord0 - outward * inwards.r * px, g = qt_TexCoord0 - outward * inwards.g * px, b = qt_TexCoord0 - outward * inwards.b * px;
+        vec2  px = part.zw / size, here = part.xy + qt_TexCoord0 * part.zw;
+        vec2  r = here - outward * inwards.r * px, g = here - outward * inwards.g * px, b = here - outward * inwards.b * px;
         vec3  through = toLight(vec3(texture(behind, r).r, texture(behind, g).g, texture(behind, b).b));
         float aside = (thick + gap) * tan(max(3.14159265 - 2.0 * slope, 0.0) * 0.5); // where the edge mirrors from
-        vec3  around = toLight(texture(soft, clamp(qt_TexCoord0 + outward * min(aside, room + 6.0) * px, 0.0, 1.0)).rgb);
-        vec3  seen = glassShow(through, toLight(texture(soft, g).rgb), around, outward, slope, thick / wide, vec4(toLight(body.rgb), body.a), inkLight, contrast, shine);
+        vec3  around = toLight(texture(soft, clamp(here + outward * min(aside, 22.0) * px, 0.0, 1.0)).rgb);
+        vec3  below = toLight(texture(soft, g).rgb);
+        vec2  worst = vec2(glassLight(below));
+        for (int k = 0; k < 8; ++k) {
+            float turn = float(k) * 0.7853982, far = k % 2 == 0 ? 28.0 : 15.0;
+            float l = glassLight(toLight(texture(soft, clamp(here + far * vec2(cos(turn), sin(turn)) * px, 0.0, 1.0)).rgb));
+            worst = vec2(min(worst.x, l), max(worst.y, l));
+        }
+        vec3  seen = glassShow(through, below, around, worst, outward, slope, thick / wide, vec4(toLight(body.rgb), body.a), inkLight, contrast, shine);
         colour = vec4(toScreen(seen), 1.0) * cover;
     }
     colour += vec4(0.0, 0.0, 0.0, dark) * (1.0 - cover);

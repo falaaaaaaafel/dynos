@@ -70,7 +70,13 @@ void main() {
                 float aside = (here.y + glassMeasures.z) * tan(max(GLASS_PI - 2.0 * slope, 0.0) * 0.5);
                 around  = lightOf(texture(tex, clamp(v_texcoord + way * min(aside, glassLook.w), px, 1.0 - px)));
             }
-            vec3 seen = glassShow(through, soft, around, outward, slope, here.y / glassMeasures.w, acrylicTint, glassLook.x, glassLook.y, glassLook.z);
+            vec2 worst = vec2(glassLight(soft));
+            for (int k = 0; k < 8; ++k) {
+                float turn = float(k) * 0.7853982, far = glassLook.w * (k % 2 == 0 ? 1.3 : 0.7);
+                float l    = glassLight(lightOf(texture(tex, clamp(v_texcoord + far * (cos(turn) * right + sin(turn) * down), vec2(0.0), vec2(1.0)))));
+                worst      = vec2(min(worst.x, l), max(worst.y, l));
+            }
+            vec3 seen = glassShow(through, soft, around, worst, outward, slope, here.y / glassMeasures.w, acrylicTint, glassLook.x, glassLook.y, glassLook.z);
             seen      = min(seen, vec3(1.0)) * acrylicLuminanceScale;
             colour    = mix(beside, vec4(fromLinearRGB(seen, acrylicTransferFunction) * colour.a, colour.a), cover);
         }

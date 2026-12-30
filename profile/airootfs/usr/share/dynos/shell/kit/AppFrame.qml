@@ -1,8 +1,11 @@
 import QtQuick
 import "../look"
 
-// What a window of dynOS looks like: a light sidebar from edge to edge with the three lights on it, and a toolbar of
-// glass above the content. Put it into a Window and give it `sidebar`, `tools` and `content`.
+// What a window of dynOS looks like: a light sidebar from edge to edge with the three lights on it, and controls of
+// glass that float above the content. Put it into a Window and give it `sidebar`, `tools` and `content`.
+// The content goes on below the bar, so leave `barHeight` free above its first line (topMargin of a list).
+// What lies on glass needs to know what is behind it: controls in the bar take `barLook`, menus over the window
+// `sheetLook`. The content itself takes `look` and has no glass.
 Item {
     id: frame
     required property var look
@@ -17,23 +20,43 @@ Item {
     property alias tools: tools.data      // right of the title
     property alias leading: leading.data  // left of it, for example Back and Forward
     default property alias content: body.data
+    readonly property Look barLook: Look { dark: frame.look.dark; accent: frame.look.accent; solid: frame.look.solid; ground: strip }
+    readonly property Look sheetLook: Look { dark: frame.look.dark; accent: frame.look.accent; solid: frame.look.solid; ground: whole }
+    property bool sheets: false           // a menu is open over the window: only then its picture is taken
+    readonly property color paper: look.dark ? "#1e1e20" : "#ffffff"
     signal close()
     signal minimize()
     signal zoom(bool full)
     signal moved()                        // the user takes the window by its bar: Window.startSystemMove()
 
-    Rectangle { anchors.fill: parent; color: frame.look.dark ? "#1e1e20" : "#ffffff" }
+    Item {
+        id: back
+        anchors.fill: parent
+        Rectangle { anchors.fill: parent; color: frame.paper }
+        Item { id: body; clip: true; anchors { left: drawer.right; right: parent.right; top: parent.top; bottom: parent.bottom } }
+        Rectangle {                       // what scrolls below the title fades, so the title can be read
+            anchors { left: drawer.right; right: parent.right; top: parent.top }
+            height: frame.barHeight + 10
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.alpha(frame.paper, 0.96) }
+                GradientStop { position: 0.6; color: Qt.alpha(frame.paper, 0.82) }
+                GradientStop { position: 1; color: Qt.alpha(frame.paper, 0) }
+            }
+        }
 
-    Rectangle {                           // the sidebar slides away as a drawer
-        id: drawer
-        width: frame.sideWidth
-        height: parent.height
-        x: frame.sideShown ? 0 : -width
-        Behavior on x { SpringAnimation { spring: 5; damping: 0.45; mass: 1; epsilon: 0.3 } }
-        color: frame.look.dark ? "#29292c" : "#f2f2f5"
-        Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: frame.look.line }
-        Item { id: side; anchors { fill: parent; topMargin: frame.barHeight; leftMargin: 8; rightMargin: 9; bottomMargin: 8 } }
+        Rectangle {                           // the sidebar slides away as a drawer
+            id: drawer
+            width: frame.sideWidth
+            height: parent.height
+            x: frame.sideShown ? 0 : -width
+            Behavior on x { SpringAnimation { spring: 5; damping: 0.45; mass: 1; epsilon: 0.3 } }
+            color: frame.look.dark ? "#29292c" : "#f2f2f5"
+            Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: frame.look.line }
+            Item { id: side; anchors { fill: parent; topMargin: frame.barHeight; leftMargin: 8; rightMargin: 9; bottomMargin: 8 } }
+        }
     }
+    GlassGround { id: strip; of: back; area: Qt.rect(0, 0, back.width, frame.barHeight + 40) }
+    GlassGround { id: whole; of: back; live: frame.sheets }
 
     Item {
         id: bar
@@ -59,5 +82,4 @@ Item {
         }
         Row { id: tools; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } spacing: 8 }
     }
-    Item { id: body; clip: true; anchors { left: drawer.right; right: parent.right; top: bar.bottom; bottom: parent.bottom } }
 }
