@@ -13,7 +13,7 @@ Scope {
         "restart": { title: "Restart this Mac?", text: "Apps are asked to save first.", word: "Restart", run: () => scope.leave(["systemctl", "reboot"]) },
         "shut down": { title: "Shut down this Mac?", text: "Apps are asked to save first.", word: "Shut Down", run: () => scope.leave(["systemctl", "poweroff"]) },
         "log out": { title: "Log out?", text: "Apps are asked to save first.", word: "Log Out", run: () => scope.leave(["hyprctl", "dispatch", "hl.dsp.exit()"]) },
-        "empty the Trash": { title: "Empty the Trash?", text: "What is in it is gone for good. This cannot be undone.", word: "Empty Trash", run: () => Quickshell.execDetached(["gio", "trash", "--empty"]) } })
+        "empty the Trash": { title: "Empty the Trash?", text: "What is in it is gone for good. This cannot be undone.", word: "Empty Trash", run: () => { Quickshell.execDetached(["gio", "trash", "--empty"]); scope.desk.act.sound("trash-empty") } } })
     property string what: "restart"
     function ask(about) { what = about; question.show() }
 

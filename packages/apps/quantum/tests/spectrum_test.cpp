@@ -55,7 +55,7 @@ int main(int argc, char** argv) {
     IS(fact("System"), "dynOS 1.0 Newton");
     IS(fact("Computer"), "MacBook Pro 13-inch, 2019");
     IS(fact("Memory"), "3.1 of 7.6 GB");
-    IS(fact("Desktop"), "DynoShell, Hyprland 0.57.2");
+    IS(fact("Desktop"), "Newton, compositor 0.57.2");
     IS(fact("Battery"), "83 %, 7 h 47 min at 6.2 W");
     IS(fact("Display"), "");
 

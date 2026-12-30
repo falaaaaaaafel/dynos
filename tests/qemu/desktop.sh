@@ -120,6 +120,11 @@ as sh -c 'pw-record --target loop -P stream.capture.sink=true /tmp/question.wav 
 as sh -c 'timeout 90 dynio listen >/dev/null 2>&1; sleep 0.8; pw-play /tmp/question.wav' & sleep 3.2; photo $U 15e-dynio-hears; wait $!; sleep 5; photo $U 15f-dynio-answers
 as journalctl --user -u dynio --no-pager > "$r/dynio.log" 2>&1
 
+# Its own sounds, only for moments that matter. The first was played when the desktop came.
+say "the desktop has greeted" test -d "$X/dynos-greeted"
+as sh -c 'pw-record --target loop -P stream.capture.sink=true /tmp/heard.wav & p=$!; sleep 1; qs -p /usr/share/dynos/shell ipc call desktop sound complete; sleep 2; kill -INT $p' >/dev/null 2>&1
+heard=$(as ffmpeg -hide_banner -i /tmp/heard.wav -af volumedetect -f null - 2>&1 | sed -n 's/.*max_volume: \(-*[0-9]*\).*/\1/p'); note "loudest: $heard dB"; say "a sound is heard" test "${heard:--99}" -gt -45
+
 # Menus that apps hand over, and Option on its own
 menus() { desk state | jq -c '[.menus, .open, .items]'; }
 as sh -c 'firefox about:blank & sleep 0.1' >/dev/null 2>&1; for _ in {1..40}; do [[ $(active .class) == firefox ]] && break; sleep 1; done; sleep 10
