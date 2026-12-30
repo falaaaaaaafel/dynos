@@ -74,7 +74,7 @@ class Printer:
         if self.ipp:
             for fd in self.ends:
                 os.close(fd)
-            (f / "configs/c.1/ffs.ipp").unlink(); subprocess.run(["umount", "/run/ffs"]); (f / "functions/ffs.ipp").rmdir()
+            (f / "configs/c.1/ffs.ipp").unlink(); subprocess.run(["umount", "-l", "/run/ffs"]); (f / "functions/ffs.ipp").rmdir()
         (f / f"configs/c.1/printer.p{self.port}").unlink(); (f / f"functions/printer.p{self.port}").rmdir()
         for d in ("configs/c.1", "strings/0x409", "."):
             (f / d).rmdir() if d != "." else f.rmdir()
@@ -111,6 +111,8 @@ class Printer:
         try:
             while True:
                 event = os.read(ep0, 12)
+                if len(event) < 12:
+                    continue
                 if event[8] == 4:                              # a question to the device: its ID, or nothing
                     kind, request, _, _, length = struct.unpack("<BBHHH", event[:8])
                     if kind & 0x80:

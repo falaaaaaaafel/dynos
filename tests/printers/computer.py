@@ -225,7 +225,7 @@ class Office:
                      "ip netns exec office ip addr add 192.168.77.2/24 dev office0", "ip netns exec office ip link set office0 up", "ip netns exec office ip link set lo up", "ip netns exec office ip route add default via 192.168.77.1"):
             code, text = sh(line); assert code == 0, (line, text)
         self.keep = subprocess.Popen(["ip", "netns", "exec", "office", "unshare", "-m", "-u", "--propagation", "private", "sh", "-c",
-                                      "mount -t tmpfs none /run && hostname office && mkdir -p /run/dbus /run/avahi-daemon /tmp/office && chown avahi /run/avahi-daemon && dbus-daemon --system --fork && avahi-daemon --no-drop-root -D; exec sleep infinity"])
+                                      "mount -t tmpfs none /run && echo office > /proc/sys/kernel/hostname && mkdir -p /run/dbus /run/avahi-daemon /tmp/office && chown avahi /run/avahi-daemon && dbus-daemon --system --fork && avahi-daemon --no-drop-root -D; exec sleep infinity"])
         time.sleep(3); self.running = []
 
     def run(self, *command, **more):

@@ -9,6 +9,7 @@ import gzip
 import http.client
 import json
 import os
+import pwd
 import re
 import socket
 import struct
@@ -237,11 +238,11 @@ def attribute(tag, name, *values):
     return out
 
 
-def ask(operation, *more, path="/", uri="ipp://localhost/", groups=b""):
+def ask(operation, *more, path="/", uri="ipp://localhost/", groups=b"", heads=None):
     """One question to CUPS. Returns its status and the groups of the answer: [(tag, {name: [values]})]."""
     body = struct.pack(">BBHI", 2, 0, operation, 1) + b"\x01" + attribute(0x47, "attributes-charset", "utf-8") + attribute(0x48, "attributes-natural-language", "en") \
         + attribute(0x45, "printer-uri", uri) + b"".join(more) + groups + b"\x03"
-    c = Local(); c.request("POST", path, body, {"Content-Type": "application/ipp"})
+    c = Local(); c.request("POST", path, body, {"Content-Type": "application/ipp", **(heads or {})})
     ask.answer = c.getresponse().read()
     return ipp(ask.answer)
 
@@ -267,6 +268,16 @@ def queues():
     status, groups = ask(0x4002, attribute(0x44, "requested-attributes", "printer-name", "printer-info", "device-uri", "printer-state", "printer-is-accepting-jobs",
                                            "printer-state-reasons", "printer-is-temporary", "queued-job-count", "printer-make-and-model"))
     return {g["printer-name"][0]: g for tag, g in groups if tag == 4 and "printer-name" in g and not g.get("printer-is-temporary", [False])[0]}
+
+
+def devices(scheme, seconds):
+    """What a backend of CUPS sees: [(address, device ID, name)]. CUPS starts it, because some of them run as root only."""
+    status, groups = ask(0x400B, attribute(0x21, "timeout", seconds), attribute(0x42, "include-schemes", scheme), attribute(0x44, "requested-attributes", "all"),
+                         heads={"Authorization": "PeerCred " + pwd.getpwuid(os.getuid()).pw_name})
+    if status not in (0, 1, 2, 0x406):                       # 0x406: nothing was found
+        say(f"CUPS did not look for printers ({scheme}): status {status:#x}")
+    text = lambda g, name: (g.get(name) or [""])[0] or ""
+    return [(text(g, "device-uri"), text(g, "device-id"), text(g, "device-info") or text(g, "device-make-and-model")) for tag, g in groups if tag == 4 and "device-uri" in g]
 
 
 def queue_ppd(name):

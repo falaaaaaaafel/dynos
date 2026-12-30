@@ -87,14 +87,8 @@ def free(name, taken):
 # ---- USB
 
 def on_usb():
-    """What the USB part of CUPS sees: (address, device ID)."""
-    done = subprocess.run(["/usr/lib/cups/backend/usb"], capture_output=True, text=True, errors="replace", timeout=60)
-    found = []
-    for line in done.stdout.splitlines():
-        m = re.match(r'direct (\S+) "((?:[^"\\]|\\.)*)" "((?:[^"\\]|\\.)*)"(?: "((?:[^"\\]|\\.)*)")?', line)
-        if m and m.group(1).startswith("usb://"):
-            found.append((m.group(1), m.group(4) or m.group(3)))
-    return found
+    """The printers on USB: (address, device ID)."""
+    return [(uri, ident or name) for uri, ident, name in printers.devices("usb", 20) if uri.startswith("usb://")]
 
 
 def driverless():
@@ -121,16 +115,25 @@ def came_by_ipp(part, seconds=25):
     return False
 
 
-def firmware(driver, part, uri):
-    """Some LaserJets forget their own program when they are switched off; the maker's file is sent to them then."""
+def firmware(driver, part, uri, queue):
+    """Some LaserJets forget their own program when they are switched off, and then lose every page that is sent to them. So
+    their queue waits while they are off, and when they are back they get the maker's file before anything else."""
     piece = next((n[2:] for n in driver.needs if n.startswith("m:hp-firmware-")), None)
-    if not piece or "FWVER" in part:
+    if not piece:
         return
+    kept = printers.load("firmware.json", {}); kept[uri] = queue; printers.save("firmware.json", kept)
     path = printers.STATE / "makers" / piece
-    data = path.read_bytes() if path.is_file() else b""
-    if data:
-        subprocess.run(["/usr/lib/cups/backend/usb", "1", "dynos", "firmware", "1", ""], input=data, env={"DEVICE_URI": uri, "PATH": "/usr/bin"}, timeout=120, check=False, stderr=subprocess.DEVNULL)
-        say("firmware sent:", piece)
+    if "FWVER" not in part and path.is_file():
+        done = subprocess.run(["lp", "-d", queue, "-o", "raw", "-q", "100", "-t", "Firmware", "--", str(path)], capture_output=True, text=True, timeout=60)
+        say(f"{queue}: firmware {piece} goes first" if done.returncode == 0 else f"{queue}: no firmware: {done.stderr.strip()}")
+    subprocess.run(["cupsenable", queue], capture_output=True, timeout=60)
+
+
+def gone(here):
+    """The queues of printers that need firmware wait while the printer is off."""
+    for uri, queue in printers.load("firmware.json", {}).items():
+        if uri not in here:
+            subprocess.run(["cupsdisable", "-r", "The printer is off", queue], capture_output=True, timeout=60)
 
 
 def addresses():
@@ -142,6 +145,7 @@ def usb():
     found = on_usb()
     if not found:                                             # the printer needs a moment after it was plugged in
         time.sleep(3); found = on_usb()
+    gone({uri for uri, _ in found})
     ipp, table = driverless(), None
     for uri, line in found:
         part = printers.parse_id(line)
@@ -154,7 +158,7 @@ def usb():
         lost = uri in known and driver and printers.missing(driver) and driver.nick == (there[known[uri]].get("printer-make-and-model") or [""])[0]
         if uri in known and not lost:
             if driver:
-                firmware(driver, part, uri)
+                firmware(driver, part, uri, known[uri])
             say(f"{title}: has its queue already, {known[uri]}"); continue
         setup(uri, title, part, driver, how, known)
 
@@ -176,7 +180,7 @@ def setup(uri, title, part, driver, how, known, where=""):
     name = known.get(uri) or free(printers.queue_name(title), set(known.values()))
     add(name, uri, title, driver, where); known[uri] = name
     if uri.startswith("usb://"):
-        firmware(driver, part, uri)
+        firmware(driver, part, uri, name)
     default(name, uri.startswith("usb://"))
     say(f"{title}: queue {name}, driver \"{driver.nick}\" ({driver.family}, found by {how})")
     tell(f"{title} is ready", {"relative": "This model is new to dynOS. It got the driver of a near relative; print one page to try it.",
@@ -274,11 +278,9 @@ def near():
             part = {"MFG": txt.get("usb_mfg", ""), "MDL": txt.get("usb_mdl") or txt.get("ty") or name, "CMD": txt.get("usb_cmd") or txt.get("pdl", "")}
             uri = f"socket://{way['host']}:{way['port']}" if "_pdl-datastream._tcp" in entry["ways"] else f"lpd://{way['host']}/{quote(txt.get('rp', 'auto'))}"
             out[uri] = (name, part)
-    asked = subprocess.run(["/usr/lib/cups/backend/snmp"], capture_output=True, text=True, errors="replace", timeout=60)
-    for line in asked.stdout.splitlines():
-        m = re.match(r'network (\S+) "([^"]*)" "([^"]*)"(?: "([^"]*)")?', line)
-        if m and m.group(1) not in out:
-            out[m.group(1)] = (m.group(3) or m.group(2), printers.parse_id(m.group(4) or "") or {"MFG": "", "MDL": m.group(2)})
+    for uri, ident, name in printers.devices("snmp", 15):
+        if uri not in out:
+            out[uri] = (name, printers.parse_id(ident) or {"MFG": "", "MDL": name})
     answer = []
     for uri, (name, part) in out.items():
         driver, how = printers.choose(part, table)

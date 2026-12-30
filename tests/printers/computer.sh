@@ -20,6 +20,7 @@ arch-chroot "$r" useradd -m -G wheel,lp,users tester; arch-chroot "$r" useradd -
 mkdir -p "$r/etc/systemd/system/getty@tty1.service.d" "$r/etc/systemd/network"
 printf '[Service]\nExecStart=\nExecStart=-/usr/bin/agetty --autologin tester --noclear %%I $TERM\n' > "$r/etc/systemd/system/getty@tty1.service.d/login.conf"
 printf '[Match]\nName=en* eth*\n[Network]\nDHCP=yes\nMulticastDNS=no\n' > "$r/etc/systemd/network/wire.network"; arch-chroot "$r" systemctl enable systemd-networkd systemd-resolved
+mkdir -p "$r/etc/systemd/resolved.conf.d"; printf '[Resolve]\nMulticastDNS=no\nLLMNR=no\n' > "$r/etc/systemd/resolved.conf.d/quiet.conf"
 cat > "$r/etc/systemd/system/test.service" <<'U'
 [Unit]
 Description=Test of the printers
