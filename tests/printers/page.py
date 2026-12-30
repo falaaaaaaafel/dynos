@@ -16,4 +16,8 @@ page = f"""%!PS-Adobe-3.0
 0 setgray 2 setlinewidth 30 30 W 60 sub H 60 sub rectstroke
 showpage
 """
-subprocess.run(["gs", "-q", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite", f"-dDEVICEWIDTHPOINTS={width:.2f}", f"-dDEVICEHEIGHTPOINTS={height:.2f}", f"-sOutputFile={out}", "-"], input=page.encode(), check=True)
+done = subprocess.run(["gs", "-q", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite", f"-dDEVICEWIDTHPOINTS={width:.2f}", f"-dDEVICEHEIGHTPOINTS={height:.2f}", "-sOutputFile=-", "-"], input=page.encode(), capture_output=True)
+if done.returncode or not done.stdout.startswith(b"%PDF"):
+    raise SystemExit(f"no page: {done.returncode} {done.stderr.decode()[-300:]} {done.stdout[:300]}")
+with open(out, "wb") as f:
+    f.write(done.stdout)

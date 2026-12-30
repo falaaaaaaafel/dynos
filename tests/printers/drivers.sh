@@ -15,7 +15,8 @@ udevadm verify /usr/lib/udev/rules.d/71-dynos-printers.rules /etc/udev/rules.d/5
 /usr/bin/cupsd -t -c /usr/lib/dynos-printing/cupsd.conf -s /usr/lib/dynos-printing/cups-files.conf || failed=1
 ldd /usr/lib/cups/filter/* /usr/lib/dynos-printing/finder /usr/bin/foo2* 2>/dev/null | grep -B1 'not found' | grep -v canonij | tee "$out/libraries.txt"
 python3 "$here/models.py" "$out" || failed=1
-python3 "$here/page.py" "$out/page.pdf" && pdftoppm -r 60 -png -singlefile "$out/page.pdf" "$out/page"
+python3 "$here/page.py" "$out/page.pdf" || exit 1
+pdftoppm -r 60 -png -singlefile "$out/page.pdf" "$out/page"
 python3 "$here/filters.py" "$out" "$out/page.pdf" || failed=1
 column -ts $'\t' "$out/wanted.tsv"
 chmod -R a+rX "$out"; exit $failed

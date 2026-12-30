@@ -312,6 +312,31 @@ def older(office):
         code, text = sh(["dynos-printers", "add", one["uri"]], "tester", 120); check("added by the person at the computer, without a password", code == 0, text)
         sh(["lp", "-d", "LaserJet_gudang", PAGE], "tester"); time.sleep(12); data = Path("/tmp/office/9100.bin").read_bytes() if Path("/tmp/office/9100.bin").exists() else b""
         check("and it prints", language.language(data), f"{language.language(data)}, {len(data)} bytes")
+    # One that says nothing by itself and only answers when everybody is asked (SNMP), at an address of its own.
+    sh("ip netns exec office ip addr add 192.168.77.3/24 dev office0"); sh(["cp", str(HERE / "jetdirect.py"), "/tmp/office/"])
+    office.run(sys.executable, "/tmp/office/jetdirect.py", "192.168.77.3", "MFG:Hewlett-Packard;CMD:PJL,PCLXL,PCL,POSTSCRIPT;MDL:hp LaserJet 2300 series;CLS:PRINTER;"); time.sleep(1)
+    code, text = sh("dynos-printers near --json", "tester", 90); near = json.loads(text) if code == 0 and text.startswith("[") else []
+    one = next((p for p in near if "192.168.77.3" in p["uri"]), None); check("a silent one is found by asking all (SNMP)", one and one["driver"], json.dumps(one) if one else text[-300:])
+    if one:
+        Path("/tmp/office/9100.bin").unlink(missing_ok=True); before = set(queues()); code, text = sh(["dynos-printers", "add", one["uri"]], "tester", 120); new = set(queues()) - before
+        if check("it is added the same way", code == 0 and len(new) == 1, text or str(new)):
+            sh(["lp", "-d", *new, PAGE], "tester"); time.sleep(12); data = Path("/tmp/office/9100.bin").read_bytes() if Path("/tmp/office/9100.bin").exists() else b""
+            check("and prints", language.language(data), f"{language.language(data)}, {len(data)} bytes")
+
+
+def scanner(office):
+    """The glass of the same devices: found by itself, and a page comes from it. No port is opened and nothing runs for it."""
+    from PIL import Image
+    sh(["pdftoppm", "-r", "300", "-jpeg", "-singlefile", PAGE, "/tmp/office/glass"])
+    sh(["cp", str(HERE / "scanner.py"), "/tmp/office/"]); office.run(sys.executable, "/tmp/office/scanner.py", "8090", "/tmp/office/glass.jpg")      # it has a /run of its own
+    office.run("avahi-publish", "-s", "Kantor Warna", "_uscan._tcp", "8090", "txtvers=1", "rs=eSCL", "ty=Epson ET-4850", "pdl=image/jpeg", "cs=color", "is=platen", "duplex=F", "UUID=0b6fd1a4-1111-4222-8333-944455566677")
+    time.sleep(3); found = wait(lambda: next((l for l in sh("scanimage -L", "tester", 60)[1].splitlines() if "airscan" in l), None), 60)
+    if check("a scanner in the network is found by itself", found, found or sh("scanimage -L", "tester", 60)[1][-300:]):
+        device = re.search(r"`([^']+)'", found).group(1)
+        code, text = sh(["scanimage", "-d", device, "--format=png", "-o", "/tmp/scan.png"], "tester", 90)
+        good = code == 0 and Path("/tmp/scan.png").exists()
+        if check("a page comes from its glass", good, text[-200:] if not good else ""):
+            image = Image.open("/tmp/scan.png"); far = same(image); check("it is the page", far < 12, f"{image.width} x {image.height}, {far:.1f} of 255 away")
 
 
 def cable_ipp():
@@ -404,7 +429,7 @@ def apps():
     control = "wtype -M ctrl -k p -m ctrl"
     for name, command, key, before, after in (("dialog-gtk3", "python /tmp/gtk.py dialog", None, 7, 0), ("dialog-gtk4", "python /tmp/gtk4.py dialog", None, 7, 0), ("dialog-qt6", "python /tmp/qt.py dialog", None, 6, 0),
                                               ("dialog-firefox", "firefox --no-remote --profile /home/tester/fox file:///tmp/a.html", control, 14, 8), ("dialog-chromium", chromium % ("", ""), control, 10, 8),
-                                              ("dialog-libreoffice", "soffice --norestore --nologo /tmp/a.txt", control, 22, 8)):
+                                              ("dialog-libreoffice", "soffice --norestore --nologo /tmp/a.txt", control, 22, 8), ("scatter", "simple-scan", None, 10, 0)):
         close(look(name, command, key, before, after))
     names = (OUT / "app-dialog-qt6.txt").read_text(); check("Qt 6 knows both printers, the default and A4", "Kantor_Warna" in names and "Brother_HL_L2375DW_series" in names and "A4" in names, names.splitlines()[-1] if names else "")
     for name, do in (("GTK 3", lambda: close(look("x", "python /tmp/gtk.py print", None, 6))), ("GTK 4", lambda: close(look("x", "python /tmp/gtk4.py print", None, 6))), ("Qt 6", lambda: close(look("x", "python /tmp/qt.py print", None, 5))),
@@ -434,14 +459,14 @@ def main():
     subprocess.run([sys.executable, str(HERE / "page.py"), PAGE], check=True); os.chmod(PAGE, 0o644)
     NOTES.is_dir() or tell("no folder for notes")
     only = set(sys.argv[1:]); office = None
-    for part in (idle, desktop, gadgets.ready, usb, unknown, maker, "office", network, trouble, older, cable_ipp, rights, apps, quiet):
+    for part in (idle, desktop, gadgets.ready, usb, unknown, maker, "office", network, trouble, older, scanner, cable_ipp, rights, apps, quiet):
         if only and getattr(part, "__name__", part) not in only | {"desktop", "ready"}:
             continue
         begin = time.time()
         try:
             if part == "office":
                 office = Office(); Path("/tmp/office").mkdir(exist_ok=True); continue
-            part(office) if part in (network, trouble, older, quiet) else part()
+            part(office) if part in (network, trouble, older, scanner, quiet) else part()
         except Exception:                                    # one part that breaks must not hide the others
             check(f"the part \"{getattr(part, '__name__', part)}\" of the test ran to its end", False, traceback.format_exc()[-700:].replace("\n", " | "))
         print(f"== {getattr(part, '__name__', part)}: {time.time() - begin:.0f} s", flush=True)

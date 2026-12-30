@@ -27,9 +27,9 @@ def programs(line):
     """What a command line starts: programs as c:NAME, devices of Ghostscript as g:NAME."""
     line = line.replace("&amp;", "&").replace("&gt;", ">").replace("&lt;", "<").replace("&quot;", '"').replace("&apos;", "'")
     found = {"g:" + d for d in re.findall(r"-sDEVICE=([\w-]+)", line)}
-    line = re.sub(r"'[^']*'", " ", line)
-    for name in re.findall(r"(?:^|[|;(`]|&&|\bthen\b|\belse\b)\s*([A-Za-z][\w./+-]*)(?![\w./+=-])", line):
-        if name.rsplit("/", 1)[-1] not in SHELL and "=" not in name:
+    line = re.sub(r"""'[^']*'|"[^"]*\"""", " ", line)                                  # words that are printed, and what sed is told
+    for name in re.findall(r"(?:^|[|;(`]|&&|\bthen\b|\belse\b)\s*(?:[A-Z_]+=\S*\s+)*([A-Za-z][\w./+-]*)(?![\w./+=-])", line):
+        if name.rsplit("/", 1)[-1] not in SHELL | {""} and "=" not in name:
             found.add("c:" + name.rsplit("/", 1)[-1])
     return found
 

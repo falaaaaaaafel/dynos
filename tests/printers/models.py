@@ -4,6 +4,7 @@
   models.py OUT      writes OUT/count.json, OUT/models.tsv (every printer) and OUT/wanted.tsv (those of wanted.tsv)
 
 The names come from four lists: foomatic (all it knows, working or not), gutenprint, HP's models.dat, and the drivers' own PPDs.
+What a printer says that it speaks is taken from its device ID where foomatic has it, and otherwise from what foomatic and HP know of it.
 Two names for one printer are one printer. The answer is that of the program that sets printers up, not of this file."""
 import collections
 import json
@@ -33,9 +34,10 @@ for path in sorted(Path("/usr/share/foomatic/db/source/printer").glob("*.xml")):
     root = tree.parse(path).getroot(); auto = {}
     for node in root.iter("ieee1284"):
         auto = printers.parse_id(node.text or ""); break
-    meet(root.findtext("make") or "", root.findtext("model") or "", "foomatic", {"CMD": auto["CMD"]} if auto.get("CMD") else None)
-for section in re.findall(r"^\[(\w+)\]", Path("/usr/share/hplip/data/models/models.dat").read_text(errors="replace"), re.M):
-    meet("HP", re.sub(r"^hp_", "", section).replace("_", " "), "hplip")
+    speaks = [] if root.find("lang") is None else (["POSTSCRIPT"] if root.find("lang/postscript") is not None else []) + ["PCLXL" if (node.get("level") or "").startswith("6") else "PCL" for node in root.findall("lang/pcl")]
+    meet(root.findtext("make") or "", root.findtext("model") or "", "foomatic", {"CMD": auto.get("CMD") or ",".join(speaks)})
+for section, about in re.findall(r"^\[(\w+)\]\n(.*?)(?=^\[|\Z)", Path("/usr/share/hplip/data/models/models.dat").read_text(errors="replace"), re.M | re.S):
+    meet("HP", re.sub(r"^hp_", "", section).replace("_", " "), "hplip", {"CMD": "POSTSCRIPT" if re.search(r"^tech-class=.*Postscript", about, re.M) else ""})
 for driver in table:
     for make, model in driver.names:
         meet(make, model, driver.family)

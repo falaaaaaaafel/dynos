@@ -169,20 +169,24 @@ def relative(wanted):
 
 def choose(part, table):
     """The driver for a printer, and how it was found: by its "model", as a "relative" of a known one, by the "language" it
-    says it speaks, or "none". Of all that fit, the free ones come first, then those made for this very family."""
+    says it speaks, or "none". Of all that fit, the free ones come first, then those made for this very family. A driver that
+    still needs something from the maker gives way to PostScript and PCL XL: what works at once is better than a question."""
+    best = None, "none"
     names, make = lookup(table), part.get("MFG", "")
     wanted = [k for field in ("MDL", "DES") for model in each(part.get(field, "")) for k in keys(make, model)]
     for how, these in (("model", wanted), ("relative", relative(wanted))):
         found = [d for k in these for d in names.get(k, ())]
         if found:
-            return min(found, key=Driver.rank), how
+            best = min(found, key=Driver.rank), how; break
+    if best[0] and not missing(best[0]):
+        return best
     for pattern, name in LANGUAGES:
-        if re.search(pattern, part.get("CMD", ""), re.I):
+        if re.search(pattern, part.get("CMD", ""), re.I) and (not best[0] or name in ("postscript", "pclxl")):
             name += "58" if name == "escpos" and "58" in part.get("MDL", "") + part.get("DES", "") else ""
             fit = [d for d in table if re.search(GENERIC[name], d.nick, re.I)]
             if fit:
                 return min(fit, key=Driver.rank), "language"
-    return None, "none"
+    return best
 
 
 def ppd(driver):

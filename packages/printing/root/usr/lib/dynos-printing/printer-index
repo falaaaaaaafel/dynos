@@ -31,7 +31,9 @@ def main():
     def usable(needs, nick):
         for need in needs:
             kind, name = need.split(":", 1)
-            if (kind == "f" and not (FILTERS / name).exists()) or (kind == "c" and not shutil.which(name)) or (kind == "g" and name not in devices):
+            here = {"f": lambda: (FILTERS / name).exists(), "g": lambda: name in devices, "m": lambda: True,
+                    "c": lambda: shutil.which(name) or (FILTERS / name).exists()}      # CUPS has its filters in the PATH
+            if not here[kind]():
                 if "--why" in sys.argv:
                     print("left out", need, nick, sep="\t")
                 return False

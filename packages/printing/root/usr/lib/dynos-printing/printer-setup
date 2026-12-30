@@ -174,7 +174,7 @@ def setup(uri, title, part, driver, how, taken, where=""):
     default(name, uri.startswith("usb://"))
     say(f"{title}: queue {name}, driver \"{driver.nick}\" ({driver.family}, found by {how})")
     tell(f"{title} is ready", {"relative": "This model is new to dynOS. It got the driver of a near relative; print one page to try it.",
-                                 "language": "This model is new to dynOS. It is set up by the language it speaks; print one page to try it."}.get(how, "You can print on it from every app."), "ready-" + name)
+                                 "language": "It is set up by the language it speaks, without what only this model has; print one page to try it."}.get(how, "You can print on it from every app."), "ready-" + name)
     return name
 
 
