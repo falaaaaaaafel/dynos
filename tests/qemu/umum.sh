@@ -1,5 +1,12 @@
 # Dipakai live.sh dan terpasang.sh, dijalankan sebagai root di dalam mesin virtual.
-gagal=0; h=/run/uji/hasil
+gagal=0; h=/run/uji/hasil; V=$(. /etc/dynos-release; echo "$VARIAN")
+uji_t2() {  # pengguna. Mesin virtual mengaku MacBookPro15,4, jadi pilihan menurut model ikut teruji.
+    cek "tanda sesi grafis siap" "systemctl --user -M $1@ is-active graphical-session.target"
+    [[ $V == fitur ]] || return 0
+    cek "setelan speaker MacBookPro15,4 terpilih" 'cmp /usr/share/t2-dsp/pipewire/15_4.conf /etc/pipewire/pipewire.conf.d/51-t2-dsp.conf'
+    cek "Touch Bar aktif untuk akun ini" "id -nG $1 | grep -qw kait2en-touchbar && systemctl --global is-enabled kait2en-touchbar.service"
+    cek "layar kunci tidak menahan sandi" '! grep -v "^#" /etc/pam.d/hyprlock | grep -q pam_fprintd'
+}
 cek() { if timeout 60 bash -c "$2" >/dev/null 2>&1; then echo "OK     $1"; else echo "GAGAL  $1"; gagal=$((gagal+1)); fi; }
 tunggu() { for ((i = 0; i < $2; i++)); do bash -c "$1" >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
 foto() {  # pengguna, nama: tangkapan layar sesi grafisnya

@@ -1,0 +1,6 @@
+[Unit]
+Description=Sesi grafis DynOS
+# Menandai sesi sudah siap. Touch Bar, portal berbagi layar, dan agen izin menunggu tanda ini.
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target

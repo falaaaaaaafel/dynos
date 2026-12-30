@@ -6,7 +6,7 @@ set -Eeuo pipefail
 iso=$(realpath "$1"); boot=$(echo "$(dirname "$iso")"/dynos-*-boot.tar.gz); [[ -f $boot ]]; sini=$(cd -- "$(dirname -- "$0")" && pwd)
 dasar=${KERJA:-/tmp/dynos}; mkdir -p "$dasar"; kerja=$(mktemp -d "$dasar/uji.XXXX")
 hasil=${HASIL:-$PWD/hasil-uji}; mkdir -p "$hasil"
-pacman -S --noconfirm --needed qemu-system-x86 qemu-hw-display-virtio-gpu qemu-hw-display-virtio-vga edk2-ovmf gptfdisk dosfstools exfatprogs mtools >/dev/null
+pacman -S --noconfirm --needed qemu-system-x86 qemu-hw-display-virtio-gpu qemu-hw-display-virtio-vga edk2-ovmf gptfdisk dosfstools exfatprogs mtools socat >/dev/null
 [[ -e /dev/kvm ]] && kvm=(-enable-kvm -cpu host) || kvm=(-cpu max)
 
 # Disk tiruan: sektor 4096 seperti SSD Apple. EFI berisi folder APPLE, APFS palsu, exFAT berisi dynos.iso,
@@ -31,7 +31,7 @@ mount "$fb" "$kerja/ex"; tar -C "$kerja/ex" --no-same-owner -xzf "$boot"; umount
 sidik() { dd if="$d" bs=$S skip="$1" count="$2" status=none | sha256sum | cut -c1-64; }
 efi0=$(sidik "$a1" $((300 * 256))); apfs0=$(sidik "$a2" $((8 * 1024 * 256)))
 
-# Skrip uji dimasukkan lewat kredensial systemd, jadi ISO tidak berisi pintu belakang apa pun.
+# Skrip uji dimasukkan lewat kredensial systemd (SMBIOS tipe 11; nama fw_cfg dibatasi 55 karakter), jadi ISO tidak berisi pintu belakang apa pun.
 cat > "$kerja/uji.service" <<'U'
 [Unit]
 Description=Uji DynOS
@@ -49,13 +49,18 @@ jalan() {  # tahap, batas detik, opsi QEMU tambahan
     b=$kerja/bagi-$tahap; mkdir -p "$b/hasil"; cp "$sini"/qemu/*.sh "$b/"; echo "$tahap" > "$b/tahap"; chmod -R a+rwX "$b"
     cp /usr/share/edk2/x64/OVMF_VARS.4m.fd "$kerja/vars-$tahap.fd"    # NVRAM kosong: harus bisa menyala tanpa catatan boot
     echo "=== Tahap: $tahap"
+    # Foto layar tiap menit, supaya kegagalan menyala bisa dilihat penyebabnya.
+    ( for i in {01..40}; do sleep 60; echo "screendump -f png $hasil/layar-$tahap-$i.png" | socat -t2 - "unix-connect:$kerja/mon-$tahap" >/dev/null 2>&1 || exit 0; done ) & local pemotret=$!
     timeout "$batas" qemu-system-x86_64 -machine q35 "${kvm[@]}" -m 6G -smp 2 -display none -device virtio-vga,xres=1440,yres=900 \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd -drive if=pflash,format=raw,file="$kerja/vars-$tahap.fd" \
         -drive if=none,id=mac,format=raw,file="$d",cache=unsafe -device nvme,serial=uji,drive=mac,logical_block_size=$S,physical_block_size=$S,bootindex=2 \
         -virtfs local,path="$b",mount_tag=uji,security_model=none -nic user,model=virtio-net-pci \
-        -fw_cfg name=opt/io.systemd.credentials/systemd.extra-unit.uji.service,file="$kerja/uji.service" \
-        -fw_cfg name=opt/io.systemd.credentials/systemd.unit-dropin.multi-user.target,file="$kerja/mau.conf" \
+        -smbios type=1,manufacturer="Apple Inc.",product=MacBookPro15,,4 \
+        -smbios type=11,value=io.systemd.credential.binary:systemd.extra-unit.uji.service="$(base64 -w0 "$kerja/uji.service")" \
+        -smbios type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target="$(base64 -w0 "$kerja/mau.conf")" \
+        -monitor unix:"$kerja/mon-$tahap",server,nowait \
         -serial file:"$hasil/$tahap.log" "$@" || echo "QEMU berhenti dengan kode $?"
+    kill "$pemotret" 2>/dev/null || true
     cp -r "$b/hasil/." "$hasil/"; grep -aE '^(OK|GAGAL|INFO) ' "$hasil/$tahap.log" || true
     [[ -f $b/hasil/$tahap.lulus ]] || { echo "TAHAP $tahap TIDAK LULUS"; tail -c 6000 "$hasil/$tahap.log"; return 1; }
 }

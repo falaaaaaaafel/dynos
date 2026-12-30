@@ -50,6 +50,7 @@ A=profile/airootfs
 while read -r p; do case $p in *dynoshell*) continue;; esac; [[ -e $A${p%/} ]] || salah "profiledef merujuk file yang tidak ada: $p"
 done < <(grep -oE '\["/[^"]+"\]' profile/profiledef.sh | tr -d '[]"')
 for f in "$A"/usr/local/bin/*; do grep -q "\"${f#"$A"}\"" profile/profiledef.sh || salah "belum diberi izin jalan: ${f#"$A"}"; done
+[[ -f $A/etc/systemd/user/dynos-session.target ]] || salah "dynos-session.target tidak ada"
 for s in pacman-init dynos-live dynos-firmware; do [[ -f $A/etc/systemd/system/$s.service ]] || salah "layanan tidak ada: $s"; done
 grep -rhoE '/usr/local/(lib/dynos|bin)/[a-z0-9.-]+' "$A" | sort -u | while read -r p; do [[ -e $A$p ]] || echo "$p"; done > "$t/rujuk"
 [[ -s $t/rujuk ]] && salah "dirujuk tetapi tidak ada: $(tr '\n' ' ' < "$t/rujuk")" || ok "semua berkas yang dirujuk ada"

@@ -26,6 +26,9 @@ cek "sesi pengguna: penghubung iPhone" 'pgrep -u uji tetherd'
 cek "sesi pengguna: penghubung Android" 'pgrep -u uji kdeconnectd'
 cek "sesi pengguna: kunci sebelum tidur" 'pgrep -u uji hypridle'
 cek "Pusat DynOS terbuka" 'pgrep -u uji -f dynos-pusat'
+uji_t2 uji
+cek "portal berbagi layar" 'systemctl --user -M uji@ start xdg-desktop-portal.service && systemctl --user -M uji@ is-active xdg-desktop-portal.service'
+[[ $V == fitur ]] && cek "Touch ID untuk akun dan sudo" 'grep -qx T2_TOUCHID_BIND_USER=uji /etc/kait2en/t2-touchid.conf && grep -qE "^auth.*pam_fprintd.so max-tries=2 timeout=10" /etc/pam.d/sudo'
 foto uji 2-terpasang
 cp /home/uji/.local/state/dynos/*.log "$h/" 2>/dev/null
 catat terpasang

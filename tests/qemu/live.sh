@@ -6,6 +6,7 @@ cek "Hyprland berjalan" 'pgrep -u liveuser Hyprland'
 cek "DynoShell berjalan" 'pgrep -u liveuser "quickshell|qs"'
 cek "installer terbuka" 'pgrep -u liveuser -f dynos-installer'
 cek "firmware terpasang dari partisi exFAT" 'test -s "/usr/lib/firmware/brcm/brcmfmac4377b3-pcie.apple,formosa.bin"'
+uji_t2 liveuser
 foto liveuser 1-live
 cp /home/liveuser/.local/state/dynos/*.log "$h/" 2>/dev/null
 python3 $L/ruang.py daftar > "$h/ruang.json"

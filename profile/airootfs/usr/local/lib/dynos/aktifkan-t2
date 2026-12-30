@@ -23,4 +23,13 @@ if getent group kait2en-touchbar >/dev/null; then
         (( uid >= 1000 && uid < 60000 )) && usermod -aG kait2en-touchbar "$nama"
     done < /etc/passwd
 fi
+# Penyetelan speaker dan mikrofon dipilih menurut model Mac, jadi harus dijalankan di Mac-nya, bukan saat ISO dibangun.
+[[ -f /usr/lib/t2-dsp/package-actions ]] && bash /usr/lib/t2-dsp/package-actions configure
+# hyprlock membaca Touch ID sendiri. Bila pam_fprintd juga dipasang di sana, sandi baru diproses setelah menunggu jari.
+# Kait pacman milik t2-touchid melewati file yang sudah menyebut pam_fprintd.so, termasuk di komentar.
+pam=/usr/share/libalpm/scripts/t2-touchid-pam
+if [[ -f $pam ]]; then
+    for s in hyprlock sudo polkit-1; do [[ -f /etc/pam.d/$s ]] && sh "$pam" disable "$s"; done
+    grep -q 'pam_fprintd\.so' /etc/pam.d/hyprlock || sed -i '1a # Touch ID dibaca langsung oleh hyprlock, sengaja tanpa pam_fprintd.so' /etc/pam.d/hyprlock
+fi
 exit 0

@@ -27,11 +27,14 @@ fi
     WAYLAND_DISPLAY=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'wayland-[0-9]' -printf '%f\n' | head -1); export WAYLAND_DISPLAY
     export XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_TYPE=wayland
     dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE
+    systemctl --user start dynos-session.target
     systemctl --user start hyprpolkitagent.service
     [[ -d /run/archiso ]] && { dynos-installer & exit 0; }
     hypridle & kdeconnectd & kdeconnect-indicator &
     dynos-pusat --pertama &
 ) >>"$log/latar.log" 2>&1 &
 touch "$log/mulai"
-command -v start-hyprland >/dev/null && exec start-hyprland
-exec Hyprland
+systemctl --user stop dynos-session.target 2>/dev/null   # sisa sesi sebelumnya
+if command -v start-hyprland >/dev/null; then start-hyprland; else Hyprland; fi; kode=$?
+systemctl --user stop dynos-session.target
+exit "$kode"
