@@ -54,6 +54,21 @@ class WindowTest : public QObject {
         })())JS").toString();
         QCOMPARE(wrong, QString());
     }
+    // A shortcut that the desktop keeps for itself never arrives here. Its list is what Help shows (menus/Shortcuts.js).
+    void nothingOfTheDesktop() {
+        QFile list(QStringLiteral(DYNOS_SHELL "/menus/Shortcuts.js"));
+        QVERIFY(list.open(QIODevice::ReadOnly));
+        QHash<QString, QString> taken;
+        static const QRegularExpression row(QStringLiteral("\\[\"([^\"]+)\", \"([^\"]+)\", \"(SUPER[^\"]*)\"\\]"));
+        for (auto it = row.globalMatch(QString::fromUtf8(list.readAll())); it.hasNext();) { const auto m = it.next(); taken[m.captured(2)] = m.captured(1); }
+        QCOMPARE(taken.value("⌥⌘C"), QString("Center"));
+        s.open({pdf});
+        const auto  ours = inside(R"JS((() => { const all = [], walk = items => { for (const i of items) { if (i.items) walk(i.items); for (const k of [i.key, i.also]) if (k) all.push(k + " " + i.label) } }; for (const m of Menus.all(space.now)) walk(m.items); return all.join("\n") })())JS").toString().split('\n');
+        QStringList both;
+        QVERIFY(ours.size() > 40);
+        for (const auto& o : ours) { const auto key = o.section(' ', 0, 0); if (taken.contains(key) && taken[key] != o.section(' ', 1)) both << o + " is " + taken[key]; }
+        QCOMPARE(both.join(", "), QString());
+    }
     void startsEmpty() {
         s.start({});
         QCOMPARE(s.ask("space.tabs.count").toInt(), 0);
@@ -296,7 +311,7 @@ class WindowTest : public QObject {
         s.key(Qt::Key_Return);
         QTRY_COMPARE(s.folio()->sizes()[0].toDouble(), 200.);
         QCOMPARE(s.folio()->sizes()[1].toDouble(), 150.);
-        s.key(Qt::Key_C, cmd | option);
+        s.key(Qt::Key_C, cmd | Qt::ShiftModifier);
         QTest::qWait(200);
         QCOMPARE(s.ask("space.panel").toString(), QString("light"));
         QVERIFY(s.picture("window-light"));
@@ -345,12 +360,31 @@ class WindowTest : public QObject {
         s.key(Qt::Key_Return);
         QTRY_VERIFY(!s.ask("space.table").toBool());
     }
+    // Names and choices of one line that are cut, or would be where the letters are a twentieth wider: every computer has its own.
+    static QStringList narrow(QObject* top) {
+        QStringList all;
+        const std::function<void(QQuickItem*)> look = [&](QQuickItem* i) {
+            if (!i || !i->isVisible()) return;
+            if (i->inherits("QQuickText") && i->property("elide").toInt() == Qt::ElideRight && i->property("wrapMode").toInt() == 0) {
+                const auto* in   = i->parentItem();
+                const auto  room = in && in->property("modelData").isValid() ? in->width() - 8 : i->width();
+                if (i->implicitWidth() * 1.05 > room) all << QStringLiteral("%1 (%2 of %3)").arg(i->property("text").toString()).arg(i->implicitWidth()).arg(room);
+            }
+            for (auto* c : i->childItems()) look(c);
+        };
+        look(qobject_cast<QQuickItem*>(top));
+        return all;
+    }
     void everySheetOpens() {
         s.open({pdf});
         for (const auto* name : {"export", "prints", "lock", "split", "print", "sign", "details", "settings", "keys"}) {
             s.ask(QStringLiteral("space.sheet('%1')").arg(name));
             QTRY_VERIFY2(s.sheet(), name);
             QTest::qWait(700);
+            auto* const shown = s.seek([](QQuickItem* i) { return QByteArray(i->metaObject()->className()).contains("Sheet_QMLTYPE"); });
+            QVERIFY2(shown, name);
+            const auto tight = narrow(shown);
+            QVERIFY2(tight.isEmpty(), qPrintable(QStringLiteral("%1: no room for %2").arg(name, tight.join(", "))));
             QVERIFY(s.picture(QStringLiteral("sheet-") + name));
             s.key(Qt::Key_Escape);
             QTRY_VERIFY2(!s.sheet(), name);

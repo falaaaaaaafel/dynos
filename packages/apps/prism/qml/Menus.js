@@ -45,7 +45,7 @@ function all(s) {
             [tick("flow", "Continuous Scroll", "⌘1", s.flowing && !s.two, !pdf), tick("single", "Single Page", "⌘2", !s.flowing && !s.two, !pdf), tick("two", "Two Pages", "⌘3", s.two, !pdf), tick("cover", "Show Cover Page Separately", "", s.cover, !pdf || !s.two), tick("table", "Contact Sheet", "⌥⌘6", s.table, none)],
             [item("bigger", "Zoom In", "⌘+", none, "⌘="), item("smaller", "Zoom Out", "⌘−", none, "⌘-"), item("actual", "Actual Size", "⌘0", none), tick("fit", "Zoom to Fit", "⌘9", s.fit === "fit", none), tick("fit-width", "Zoom to Width", "⌘8", s.fit === "width", none), item("fit-area", "Zoom to Selection", "⌘*", !s.chosen && !s.text && !s.area)],
             [tick("sidebar", "Sidebar", "⌥⌘S", s.sidebar), { label: "Show in Sidebar", items: SIDES.map(x => tick("side:" + x[0], x[1], x[2], s.sidebar && s.side === x[0])) }],
-            [tick("mark-bar", "Markup Toolbar", "⇧⌘A", s.marking, none), tick("info", "Inspector", "⌘I", s.panel === "info", none), tick("light", "Adjust Color", "⌥⌘C", s.panel === "light", !pic), tick("colours", "Color Values", "⌥⌘P", s.panel === "colour", none)],
+            [tick("mark-bar", "Markup Toolbar", "⇧⌘A", s.marking, none), tick("info", "Inspector", "⌘I", s.panel === "info", none), tick("light", "Adjust Color", "⇧⌘C", s.panel === "light", !pic), tick("colours", "Color Values", "⌥⌘P", s.panel === "colour", none)],
             [tick("loupe", "Magnifier", "⌘L", s.loupe, none), item("compare", "Compare", "⌥⌘K", none || (s.count < 2 && s.tabs < 2)), s.moving ? tick("reel", "Play Animation", "", s.reeling) : null],
             [item("slides", "Slideshow", "⇧⌘F", none), tick("full", "Full Screen", "⌥⌘F", s.full)]) },
         { title: "Go", items: join(

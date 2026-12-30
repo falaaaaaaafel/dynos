@@ -5,7 +5,7 @@ Item {
     id: pair
     required property var look
     property string label: ""
-    property real lead: 110
+    property real lead: 130
     default property alias content: inner.data
     readonly property bool tight: width < 340
     width: parent ? parent.width : 0

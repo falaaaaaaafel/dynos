@@ -245,7 +245,7 @@ key meta_l-p; sleep 3; photo $U 17f-prism-print; key esc
 key meta_l-r; key meta_l-s; sleep 2; say "a page that is turned is saved" bash -c "pdfinfo -f 1 -l 1 /tmp/Optics.pdf | grep -q 'rot: *90'"
 opens prism-picture 'org.dynos.Prism' dynos-prism /tmp/Hills.jpg; photo $U 17g-prism-picture
 say "one Prism has both windows" test "$(active .title | cut -d' ' -f1), $(pgrep -u $U -xc dynos-prism)" = "Hills.jpg, 1"
-key alt-meta_l-c; sleep 2; photo $U 17g-prism-light; key meta_l-q; sleep 1; say "Command Q closes them" bash -c "! pgrep -u $U -x dynos-prism"
+as grim -g "1560,560 220x500" /tmp/before.png; key shift-meta_l-c; sleep 2; photo $U 17g-prism-light; as grim -g "1560,560 220x500" /tmp/after.png; say "Shift Command C brings the light and the colors" bash -c "! cmp -s /tmp/before.png /tmp/after.png"; key meta_l-q; sleep 1; say "Command Q closes them" bash -c "! pgrep -u $U -x dynos-prism"
 mkdir -p /tmp/electron; echo '{"name":"probe","version":"1.0.0","main":"main.js"}' > /tmp/electron/package.json
 cat > /tmp/electron/main.js <<'JS'
 const { app, BrowserWindow } = require("electron")
