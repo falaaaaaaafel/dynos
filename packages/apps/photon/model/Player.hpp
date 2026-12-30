@@ -216,6 +216,7 @@ class Player : public QObject {
     QVariantList m_chapters, m_signs, m_voices, m_words;       // m_signs: the chapters as the file has them
     double       m_volume = 1, m_applied = -1;
     QVariantMap  m_sound, m_picture, m_lettering;
+    int          m_channels = 2;                               // of the last sound that was heard
     QString      m_chain, m_graph;                             // the shape of the filters that run, and all of what new ones are made from
     QString      m_crop, m_loaded, m_ownSound;                 // what the engine was told last
     int          m_direction = 1, m_failed = 0, m_choseVoice = -1, m_choseWord = -1;

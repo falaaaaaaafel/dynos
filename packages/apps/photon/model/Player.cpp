@@ -397,10 +397,9 @@ void Player::heard(const QString& name, const QVariant& value) {
         m_video = value.toMap();
         shape();
     } else if (name == "audio-params") {
-        const int before = m_audio.value("channel-count").toInt();
-        m_audio = value.toMap();
-        if (m_audio.value("channel-count").toInt() != before)
-            applySound();
+        m_audio = value.toMap();                               // empty while there is no sound: then there is no filter either
+        if (const int now = m_audio.value("channel-count").toInt(); now > 0 && std::exchange(m_channels, now) != now)
+            applySound(true);
     } else if (name == "container-fps") {
         m_rate = value.toDouble();
         emit fileChanged();
@@ -726,11 +725,12 @@ void Player::applySound(bool whole) {
     how["gain"] = std::max(1., m_applied);
     if (!how["even"].toBool())
         how["level"] = 0.;
-    const auto chain = Sound::chain(how, m_audio.value("channel-count", 2).toInt());
-    if (chain.shape != m_chain || ((whole || !m_open || m_loading || m_again) && chain.graph != m_graph)) {
+    const auto chain = Sound::chain(how, m_channels);
+    const bool none  = !m_open || m_loading || m_again || m_audio.isEmpty(); // no filter runs that could be told
+    if (chain.shape != m_chain || ((whole || none) && chain.graph != m_graph)) {
         m_chain = chain.shape, m_graph = chain.graph;
         m_engine->set("af", chain.graph.isEmpty() ? QVariantList() : QVariantList{QVariantMap{{"name", "lavfi"}, {"label", "photon"}, {"enabled", true}, {"params", QVariantMap{{"graph", chain.graph}}}}});
-    } else if (!whole)
+    } else if (!whole && !none)
         for (const auto& w : chain.words)
             m_engine->command({"af-command", "photon", w.command, w.argument, w.target});
 }

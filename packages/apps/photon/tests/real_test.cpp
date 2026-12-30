@@ -420,6 +420,7 @@ class RealTest : public QObject {
         qInfo().noquote() << QStringLiteral("NUMBER loudness of 20 s: %1 ms").arg(clock.elapsed());
     }
 
+#define NONE_REFUSED(where) if (const auto no = refused(where); !no.isEmpty()) QFAIL(qPrintable(no))
     void takesEveryWord() {                                    // every name and value that Photon tells mpv is one that it knows
 #ifndef HAVE_MPV
         QSKIP("There is no libmpv.");
@@ -446,27 +447,27 @@ class RealTest : public QObject {
                 return no.isEmpty() ? QString() : where + ": " + no.join(" | ");
             };
             p.ready(true);
-            QCOMPARE(refused("start"), QString());
+            NONE_REFUSED("start");
             p.load({at("a.mp4")});
             QTRY_VERIFY_WITH_TIMEOUT(p.open() && p.at() > 0.3, 15000);
-            QCOMPARE(refused("open"), QString());
+            NONE_REFUSED("open");
             const QHash<QString, QVariantList> picture{{"brightness", {0.3, -1., 0.}}, {"contrast", {0.3, 0.}}, {"saturation", {-1., 0.}}, {"gamma", {0.2, 0.}}, {"hue", {-0.4, 0.}}, {"sharp", {1., -1., 0.}},
                 {"deinterlace", {"yes", "no", "auto"}}, {"aspect", {"16:9", "4:3", "2.39:1", "1:1", "9:16", ""}}, {"scaling", {"sharp", "exact", "fast"}}, {"tone", {"bt.2390", "hable", "mobius", "spline", "clip", "auto"}},
                 {"smooth", {true, false}}, {"fill", {true, false}}, {"bars", {QVariant(QVariantList{0., 0.1, 1., 0.8}), QVariant(QVariantList{})}}};
             for (auto it = picture.begin(); it != picture.end(); ++it)
                 for (const auto& v : it.value())
                     p.setPicture(it.key(), v);
-            QCOMPARE(refused("picture"), QString());
+            NONE_REFUSED("picture");
             const QHash<QString, QVariantList> lettering{{"size", {1.5, 1.}}, {"place", {0., 1.}}, {"colour", {"#ffd60a", "#ffffff"}}, {"back", {"outline", "box", "shadow"}}, {"delay", {0.5, 0.}}, {"delay2", {-0.5, 0.}},
                 {"shown", {false, true}}, {"own", {true, false}}};
             for (auto it = lettering.begin(); it != lettering.end(); ++it)
                 for (const auto& v : it.value())
                     p.setLettering(it.key(), v);
-            QCOMPARE(refused("lettering"), QString());
+            NONE_REFUSED("lettering");
             for (const auto* preset : {"voice", "bass"}) {     // the second one changes only the numbers of the filters that run
                 p.setSound("preset", preset);
                 QTest::qWait(300);
-                QCOMPARE(refused(QStringLiteral("preset %1").arg(preset)), QString());
+                NONE_REFUSED(QStringLiteral("preset %1").arg(preset));
             }
             for (const auto* mix : {"mono", "left", "right", "swap", "voices", ""})
                 p.setSound("mix", mix), QTest::qWait(150);
@@ -475,21 +476,21 @@ class RealTest : public QObject {
             p.setSound("level", -3.), p.setSound("delay", 0.1), p.setVolume(1.6), QTest::qWait(300);
             p.setVolume(1.9), QTest::qWait(150);
             p.setVolume(0.5), p.setMuted(true), p.setMuted(false);
-            QCOMPARE(refused("sound"), QString());
+            NONE_REFUSED("sound");
             p.setSpeed(1.5), p.shuttle(-1), QTest::qWait(300), p.shuttle(0), p.setSpeed(1);
             p.mark("a", 2), p.mark("b", 4), QTest::qWait(100), p.mark("");
             p.setLoop("one"), p.setLoop("");
             p.useVoice(0), p.useVoice(1), p.useWord(0), p.useWord2(0);
-            QCOMPARE(refused("playing"), QString());
+            NONE_REFUSED("playing");
             p.play(false), p.frame(1), QTest::qWait(300), p.frame(-1), QTest::qWait(300);
-            QCOMPARE(refused("one picture"), QString());
+            NONE_REFUSED("one picture");
             QTRY_VERIFY(!p.cutter()->facts().isEmpty());
             p.cutter()->rotate(90), p.cutter()->flip(true), QTest::qWait(200), p.cutter()->undo(), p.cutter()->undo();
             QVERIFY(p.cutter()->removeRange(6, 12));
             QTest::qWait(1000);
-            QCOMPARE(refused("cut"), QString());
+            NONE_REFUSED("cut");
             p.close();
-            QCOMPARE(refused("close"), QString());
+            NONE_REFUSED("close");
         }
         canvas.reset();
 #endif
