@@ -1,0 +1,12 @@
+# What a new user has. The desktop changes the first three with light and dark (shell/desktop/Settings.qml).
+[org.gnome.desktop.interface]
+color-scheme='default'
+gtk-theme='dynOS'
+accent-color='blue'
+font-name='Inter 10'
+document-font-name='Inter 11'
+monospace-font-name='JetBrains Mono 10'
+font-antialiasing='grayscale'
+font-hinting='none'
+overlay-scrolling=true
+enable-hot-corners=false

@@ -40,7 +40,7 @@ note() { echo "INFO   $*"; }
 say() { if "${@:2}"; then echo "OK     $1"; else echo "FAILED $1"; failed=$((failed+1)); fi; }
 
 wait_for "pgrep -u $U Hyprland" 180; systemctl stop sddm; sleep 2; pkill -u $U; sleep 1
-cp -r /run/test/new/. /; chmod 755 /usr/local/bin/* /usr/local/lib/dynos/*; /usr/local/lib/dynos/name-apps; /usr/local/lib/dynos/label-keys; locale-gen >/dev/null
+cp -r /run/test/new/. /; chmod 755 /usr/local/bin/* /usr/local/lib/dynos/*; /usr/local/lib/dynos/name-apps; /usr/local/lib/dynos/label-keys; locale-gen >/dev/null; glib-compile-schemas /usr/share/glib-2.0/schemas
 compgen -G '/run/test/packages/*.pkg.tar.zst' >/dev/null && { pacman -Udd --noconfirm /run/test/packages/*.pkg.tar.zst > "$r/pacman.log" 2>&1 && echo "OK     newer packages" || echo "FAILED newer packages"; }
 # The ISO may be older than Dynio, and than Firefox handing over its menus: what they need comes from the network.
 missing=$(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi dynio dynos-apps | sed -n 's/^Depends On *: //p')); note "fetched: ${missing//$'\n'/ }"
@@ -151,6 +151,15 @@ key ctrl-meta_l-f; sleep 2; note "full screen: $(active '[.at,.size,.fullscreen]
 corners firefox-again
 read -r x y w h <<< "$(body)"; click $((x+w-30)) $((y+72)); sleep 1; photo $U 17e-firefox-keys; key esc
 say "corners of windows are 32 px" bash -c "[[ $(as hyprctl -j getoption decoration:rounding | jq .int) == 32 ]]"
+# Light and dark: what the sun or the user says reaches every app
+mode() { jq -r "$1" $H/.config/dynoshell/settings.json; }
+note "the sun: $(mode .appearanceSun), $(readlink -f /etc/localtime), $(date +%H:%M)"; say "light and dark follow the sun" bash -c "[[ '$(mode .appearanceAuto)' == true && '$(mode .appearanceSun)/$(mode .appearanceMode)' =~ ^(day/light|night/dark)$ ]]"
+as sh -c 'gnome-text-editor --standalone /tmp/note.txt & soffice --norestore --nologo --writer /tmp/note.txt & speedcrunch & sleep 0.1' >/dev/null 2>&1; sleep 14
+for want in light dark light; do
+    [[ $(mode .appearanceMode) == "$want" ]] || as qs -c dynoshell ipc call toggles darkmode; sleep 3
+    note "$want: $(mode .appearanceMode), $(as gsettings get org.gnome.desktop.interface color-scheme), $(as gsettings get org.gnome.desktop.interface gtk-theme), $(mode .wallpaperPath)"
+    say "apps turn $want" bash -c "[[ $(as gsettings get org.gnome.desktop.interface color-scheme) == \"'$([[ $want == dark ]] && echo prefer-dark || echo default)'\" && '$(mode .wallpaperPath)' == *-$want.jpg ]]"; photo $U 19-$want
+done
 photo $U 18-end; desk state > "$r/state-2.json"
 
 journalctl -b --no-pager _SYSTEMD_USER_UNIT=dynos-desktop.service > "$r/desktop-journal.txt"; cp "$X"/hypr/*/hyprland.log "$r/" 2>/dev/null; cp $H/.local/state/dynos/*.log "$r/" 2>/dev/null

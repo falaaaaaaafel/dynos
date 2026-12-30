@@ -1,0 +1,133 @@
+/* Names that apps ask for */
+@define-color theme_fg_color @ink;
+@define-color theme_text_color @ink;
+@define-color theme_bg_color @desk;
+@define-color theme_base_color @paper;
+@define-color theme_selected_bg_color @accent;
+@define-color theme_selected_fg_color #ffffff;
+@define-color theme_unfocused_fg_color @ink;
+@define-color theme_unfocused_text_color @ink;
+@define-color theme_unfocused_bg_color @desk;
+@define-color theme_unfocused_base_color @paper;
+@define-color theme_unfocused_selected_bg_color @accent;
+@define-color theme_unfocused_selected_fg_color #ffffff;
+@define-color insensitive_fg_color @quiet;
+@define-color insensitive_bg_color @desk;
+@define-color insensitive_base_color @paper;
+@define-color borders @line;
+@define-color unfocused_borders @line;
+@define-color content_view_bg @paper;
+@define-color text_view_bg @paper;
+
+* { outline-color: alpha(@accent, 0.6); }
+.background, dialog.background, messagedialog.background, .background.csd { color: @ink; background-color: @desk; }
+.view, iconview, textview text, treeview.view, list, .content-view { color: @ink; background-color: @paper; }
+.view:selected, iconview:selected, treeview.view:selected, treeview.view:selected:focus, list row:selected, row:selected,
+textview text selection, entry selection, text > selection, textview > text > selection, label selection, .view text selection, calendar:selected, flowbox flowboxchild:selected { color: #ffffff; background-color: @accent; }
+label:disabled, .dim-label { color: @quiet; }
+
+/* The bar on top: the paper goes on to the edge */
+headerbar, .titlebar:not(.background), headerbar:backdrop { min-height: 50px; padding: 0 10px; color: @ink; background: @paper; border: none; box-shadow: none; }
+headerbar .title { font-weight: 600; }
+headerbar .subtitle { color: @quiet; }
+menubar, .menubar { padding: 0 6px; color: @ink; background: @paper; border: none; box-shadow: none; }
+menubar > menuitem { min-height: 18px; padding: 4px 9px; border-radius: 8px; }
+menubar > menuitem:hover { color: @ink; background: @over; border: none; box-shadow: none; }
+toolbar, .toolbar, .inline-toolbar, searchbar > revealer > box, .search-bar, actionbar > revealer > box, statusbar { background: @paper; border-color: @line; box-shadow: none; }
+.primary-toolbar { padding: 4px 6px; }
+
+/* Buttons */
+button, .button, combobox button, spinbutton button, headerbar button { min-height: 20px; padding: 4px 12px; color: @ink; background: @control; border: none; border-radius: 9999px; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; transition: background-color 120ms ease-out; }
+button:hover { background: @over; box-shadow: none; }
+button:active, button:checked { color: @ink; background: @down; box-shadow: none; }
+button:disabled { color: @quiet; background: alpha(@control, 0.6); }
+button:disabled label { color: @quiet; background: none; }
+button:backdrop, button:backdrop:active, button:backdrop:checked { box-shadow: none; }
+button.image-button, headerbar button.image-button { min-width: 20px; padding: 4px 6px; }
+button.flat, toolbar button, .toolbar button, button.titlebutton { background: transparent; }
+button.flat:hover, toolbar button:hover, .toolbar button:hover { background: @over; }
+button.flat:checked, toolbar button:checked, .toolbar button:checked, button.flat:active, toolbar button:active { background: @down; }
+toolbar button, .toolbar button { min-height: 22px; min-width: 22px; padding: 3px; border-radius: 8px; }
+button.suggested-action, button.default { color: #ffffff; background: @accent; }
+button.suggested-action:hover, button.default:hover { color: #ffffff; background: shade(@accent, 1.08); }
+button.suggested-action:active, button.default:active { color: #ffffff; background: shade(@accent, 0.86); }
+button.destructive-action { color: #ff3b30; background: alpha(#ff3b30, 0.14); }
+button.destructive-action:hover { color: #ff3b30; background: alpha(#ff3b30, 0.22); }
+.linked:not(.vertical) > button { border-radius: 0; }
+.linked:not(.vertical) > button:first-child { border-radius: 9999px 0 0 9999px; }
+.linked:not(.vertical) > button:last-child { border-radius: 0 9999px 9999px 0; }
+.linked:not(.vertical) > button:only-child { border-radius: 9999px; }
+stackswitcher.linked, .stack-switcher.linked { padding: 2px; background: @control; border-radius: 9999px; }
+stackswitcher.linked > button:nth-child(n), .stack-switcher.linked > button:nth-child(n) { min-height: 18px; padding: 3px 12px; background: transparent; border-radius: 9999px; }
+stackswitcher.linked > button:nth-child(n):checked, .stack-switcher.linked > button:nth-child(n):checked { background: @chip; color: @ink; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18); }
+
+/* Fields */
+entry, spinbutton:not(.vertical), .entry { min-height: 26px; padding: 0 9px; color: @ink; background: @paper; border: 1px solid @line; border-radius: 8px; box-shadow: none; caret-color: @accent; }
+entry:focus, spinbutton:focus, spinbutton:not(.vertical):focus { border-color: @accent; box-shadow: inset 0 0 0 1px @accent; }
+entry.search, .search { padding: 0 10px; background: @control; border-color: transparent; border-radius: 9999px; }
+spinbutton:not(.vertical) entry { min-height: 24px; background: none; border: none; box-shadow: none; }
+spinbutton:not(.vertical) button { min-width: 18px; padding: 0 4px; background: transparent; border-radius: 7px; }
+combobox > .linked > entry.combo { border-radius: 8px 0 0 8px; }
+combobox > .linked > button.combo { border-radius: 0 8px 8px 0; }
+
+/* Menus */
+menu, .menu, .context-menu, popover.background, popover, .csd popover { padding: 5px; color: @ink; background: @sheet; border: 1px solid @line; border-radius: 13px; }
+.csd menu, .csd .menu, .csd .context-menu, decoration.csd.popup { border-radius: 13px; }
+menu menuitem, .menu menuitem, .context-menu menuitem, modelbutton, popover modelbutton.flat, .menuitem.button.flat { min-height: 18px; padding: 3px 10px; color: @ink; border-radius: 8px; }
+menu menuitem:hover, .menu menuitem:hover, .context-menu menuitem:hover, modelbutton:hover, popover modelbutton.flat:hover, .menuitem.button.flat:hover { color: #ffffff; background: @accent; }
+menu menuitem:hover accelerator, menu menuitem:hover arrow, menu menuitem:hover label { color: #ffffff; }
+menu menuitem:disabled, menu menuitem:disabled label { color: @quiet; background: none; }
+menuitem accelerator { color: @quiet; }
+menu separator, popover separator { min-height: 1px; margin: 5px 10px; background: @line; }
+tooltip.background { border: 1px solid @line; border-radius: 9px; background: @sheet; }
+tooltip, tooltip * { color: @ink; text-shadow: none; }
+
+/* Sidebars and lists */
+.sidebar, placessidebar list, stacksidebar list, .sidebar list, .sidebar .view { background: @side; border-color: @line; }
+.sidebar row, placessidebar row, stacksidebar row { min-height: 28px; margin: 0 8px; border-radius: 8px; }
+.sidebar row:hover, placessidebar row:hover { background: @control; }
+.sidebar row:selected, placessidebar row:selected, stacksidebar row:selected { color: #ffffff; background: @accent; }
+treeview.view header button, columnview > header > button { min-height: 18px; padding: 3px 8px; color: @quiet; font-weight: 600; background: @paper; border-radius: 0; border-bottom: 1px solid @line; }
+frame > border, .frame { border-color: @line; border-radius: 10px; }
+separator { background: @line; }
+
+/* Tabs */
+notebook > header { padding: 3px; background: @desk; border-color: @line; box-shadow: none; }
+notebook > header tab { min-height: 20px; padding: 3px 14px; margin: 0; color: @quiet; background: none; border: none; border-radius: 9999px; box-shadow: none; }
+notebook > header tab:hover { background: @control; }
+notebook > header.top > tabs > tab, notebook > header.top > tabs > tab:hover { border: none; box-shadow: none; }
+notebook > header.top > tabs > tab:checked, notebook > header.top > tabs > tab:checked:hover { color: @ink; background: @paper; border: none; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16); }
+notebook > header.bottom > tabs > tab, notebook > header.bottom > tabs > tab:hover { border: none; box-shadow: none; }
+notebook > header.bottom > tabs > tab:checked, notebook > header.bottom > tabs > tab:checked:hover { color: @ink; background: @paper; border: none; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16); }
+notebook > header.left > tabs > tab, notebook > header.left > tabs > tab:hover { border: none; box-shadow: none; }
+notebook > header.left > tabs > tab:checked, notebook > header.left > tabs > tab:checked:hover { color: @ink; background: @paper; border: none; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16); }
+notebook > header.right > tabs > tab, notebook > header.right > tabs > tab:hover { border: none; box-shadow: none; }
+notebook > header.right > tabs > tab:checked, notebook > header.right > tabs > tab:checked:hover { color: @ink; background: @paper; border: none; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16); }
+notebook > stack:not(:only-child) { background: @paper; }
+
+/* Switches, marks, sliders, bars */
+switch { min-width: 40px; min-height: 22px; font-size: 1px; background: @down; border: none; border-radius: 9999px; box-shadow: none; }
+switch:checked { background: #34c759; }
+switch:disabled { background: @down; }
+switch:disabled slider { background: #ffffff; }
+switch slider { min-width: 20px; min-height: 18px; margin: 2px; background: #ffffff; border: none; border-radius: 9999px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+check, radio { min-width: 14px; min-height: 14px; color: #ffffff; background: @paper; border: 1px solid alpha(@ink, 0.32); box-shadow: none; }
+check:disabled, radio:disabled, switch:disabled { opacity: 0.45; }
+check { border-radius: 4.5px; }
+check:checked, radio:checked, check:indeterminate, radio:indeterminate { color: #ffffff; background: @accent; border-color: transparent; }
+scale trough { background: @down; border: none; border-radius: 9999px; }
+scale.horizontal trough { min-height: 4px; }
+scale.vertical trough { min-width: 4px; }
+scale highlight, progressbar progress, scale > trough > highlight, progressbar > trough > progress { background: @accent; border: none; border-radius: 9999px; }
+scale slider, scale > trough > slider { min-width: 16px; min-height: 16px; margin: -7px; background: #ffffff; border: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); border-radius: 9999px; }
+progressbar trough { min-height: 5px; background: @down; border: none; border-radius: 9999px; }
+progressbar progress { min-height: 5px; }
+levelbar block { border: none; }
+levelbar block.filled { background: @accent; }
+levelbar block.empty { background: @down; }
+levelbar trough { background: none; border: none; }
+scale:disabled trough, scale:disabled highlight, scale:disabled > trough > highlight { background: alpha(@down, 0.6); }
+scale:disabled slider, scale:disabled > trough > slider { background: @knob; }
+scrollbar { background: transparent; border: none; }
+scrollbar slider { min-width: 6px; min-height: 6px; background: rgba(128, 128, 128, 0.55); border: 3px solid transparent; border-radius: 9999px; }
+scrollbar slider:hover { background: rgba(128, 128, 128, 0.8); }

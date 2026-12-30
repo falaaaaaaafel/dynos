@@ -1,0 +1,16 @@
+/* Apps made with GTK 3 (LibreOffice among them) in the colours and shapes of dynOS: the same as shell/look/Look.qml. */
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css");
+@define-color ink #1d1d1f;
+@define-color paper #ffffff;
+@define-color desk #f5f5f7;
+@define-color side #f2f2f5;
+@define-color sheet #fbfbfd;
+@define-color line rgba(0, 0, 0, 0.12);
+@define-color quiet rgba(61, 61, 66, 0.6);
+@define-color control rgba(0, 0, 0, 0.06);
+@define-color over rgba(0, 0, 0, 0.1);
+@define-color down rgba(0, 0, 0, 0.17);
+@define-color knob #ffffff;
+@define-color chip #ffffff;
+@define-color accent #0a84ff;
+@import url("shapes.css");

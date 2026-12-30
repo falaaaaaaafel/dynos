@@ -1,0 +1,49 @@
+/* Apps made with GTK 4 and libadwaita in the colours and shapes of dynOS: the same as shell/look/Look.qml. The user's
+   gtk.css reads this file (TitleBars.js in the DynoShell patch). */
+:root {
+  --ink: #1d1d1f; --paper: #ffffff; --desk: #f5f5f7; --side: #f2f2f5; --sheet: #fbfbfd; --card: #ffffff;
+  --line: rgb(0 0 0 / 12%); --quiet: rgb(61 61 66 / 60%); --control: rgb(0 0 0 / 6%); --over: rgb(0 0 0 / 10%); --down: rgb(0 0 0 / 17%); --knob: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #f5f5f7; --paper: #1e1e20; --desk: #232326; --side: #29292c; --sheet: #2c2c2f; --card: rgb(255 255 255 / 7%);
+    --line: rgb(255 255 255 / 14%); --quiet: rgb(235 235 245 / 60%); --control: rgb(255 255 255 / 9%); --over: rgb(255 255 255 / 14%); --down: rgb(255 255 255 / 22%); --knob: rgb(255 255 255 / 22%);
+  }
+}
+:root {
+  --accent-blue: #0a84ff; --accent-teal: #30b0c7; --accent-green: #34c759; --accent-yellow: #ffcc00; --accent-orange: #ff9500;
+  --accent-red: #ff3b30; --accent-pink: #ff2d55; --accent-purple: #af52de; --accent-slate: #8e8e93;
+  --window-bg-color: var(--desk); --window-fg-color: var(--ink); --view-bg-color: var(--paper); --view-fg-color: var(--ink);
+  --headerbar-bg-color: var(--paper); --headerbar-fg-color: var(--ink); --headerbar-border-color: var(--line); --headerbar-backdrop-color: var(--paper); --headerbar-shade-color: transparent;
+  --sidebar-bg-color: var(--side); --sidebar-fg-color: var(--ink); --sidebar-backdrop-color: var(--side); --sidebar-border-color: var(--line); --sidebar-shade-color: transparent;
+  --secondary-sidebar-bg-color: var(--side); --secondary-sidebar-fg-color: var(--ink); --secondary-sidebar-backdrop-color: var(--side); --secondary-sidebar-border-color: var(--line);
+  --card-bg-color: var(--card); --card-fg-color: var(--ink); --card-shade-color: var(--line);
+  --dialog-bg-color: var(--sheet); --dialog-fg-color: var(--ink); --popover-bg-color: var(--sheet); --popover-fg-color: var(--ink); --popover-shade-color: var(--line);
+  --destructive-bg-color: #ff3b30; --destructive-color: #ff3b30; --success-bg-color: #34c759;
+}
+
+headerbar { min-height: 50px; padding: 0 10px; }
+headerbar .title { font-weight: 600; }
+button, menubutton > button, splitbutton > button, dropdown > button { min-height: 20px; padding: 4px 12px; border-radius: 9999px; font-weight: 500; }
+button.image-button, menubutton > button.image-button { min-width: 20px; padding: 4px 6px; }
+button.flat, headerbar button.flat { border-radius: 9999px; }
+.linked:not(.vertical) > button:not(:first-child):not(:last-child) { border-radius: 0; }
+.linked:not(.vertical) > button:first-child:not(:only-child) { border-radius: 9999px 0 0 9999px; }
+.linked:not(.vertical) > button:last-child:not(:only-child) { border-radius: 0 9999px 9999px 0; }
+entry, spinbutton { min-height: 26px; border-radius: 8px; }
+entry.search, searchbar entry { border-radius: 9999px; }
+
+popover > contents { padding: 5px; border-radius: 13px; }
+popover.menu modelbutton, popover modelbutton { min-height: 20px; padding: 2px 10px; border-radius: 8px; }
+popover.menu modelbutton:hover, popover modelbutton:hover, popover.menu modelbutton:selected, popover.menu modelbutton:focus { color: #ffffff; background-color: var(--accent-bg-color); }
+popover.menu separator { margin: 5px 10px; }
+tooltip { border-radius: 9px; }
+
+.navigation-sidebar > row, .navigation-sidebar row { min-height: 30px; border-radius: 8px; }
+.navigation-sidebar > row:selected, .navigation-sidebar row:selected { color: #ffffff; background-color: var(--accent-bg-color); }
+.boxed-list, .card { border-radius: 14px; }
+switch { min-width: 40px; min-height: 22px; }
+switch:checked { background-color: #34c759; }
+switch > slider { min-width: 20px; min-height: 18px; margin: 2px; }
+tabbar tab, tabbar .tab { border-radius: 9999px; }
+toast { border-radius: 9999px; }

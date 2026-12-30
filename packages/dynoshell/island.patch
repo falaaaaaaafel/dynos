@@ -64,6 +64,19 @@ index 7326833..cf2b586 100644
          }
      }
  
+diff --git a/components/data/ConfigSchema.js b/components/data/ConfigSchema.js
+index b4638c6..200deb6 100644
+--- a/components/data/ConfigSchema.js
++++ b/components/data/ConfigSchema.js
+@@ -45,6 +45,8 @@ var SCHEMA = [
+     { k: "alarmRingMinutes", t: "int", d: 10, min: 1, max: 60 },
+     { k: "accentThemeId", t: "string", d: "amber", maxLength: 64 },
+     { k: "appearanceMode", t: "string", d: "dark", oneOf: ["dark", "light"] },
++    { k: "appearanceAuto", t: "bool", d: false },
++    { k: "appearanceSun", t: "string", d: "", oneOf: ["", "day", "night"] },
+     { k: "customAccentColor", t: "string", d: "#4F8CFF", pattern: "^#[0-9A-Fa-f]{6}$" },
+     { k: "surfaceTint", t: "string", d: "none", oneOf: ["none", "subtle", "strong"] },
+     { k: "contrastLevel", t: "string", d: "standard", oneOf: ["standard", "high"] },
 diff --git a/components/data/MenuColumns.js b/components/data/MenuColumns.js
 new file mode 100644
 index 0000000..aa89052
@@ -243,11 +256,96 @@ index 0000000..aa89052
 +
 +    return -1
 +}
+diff --git a/components/data/Sun.js b/components/data/Sun.js
+new file mode 100644
+index 0000000..4475d2d
+--- /dev/null
++++ b/components/data/Sun.js
+@@ -0,0 +1,68 @@
++.pragma library
++
++// Where the sun stands, for a light day and a dark evening. The place is that of the time zone, so nothing is asked
++// from the network. The formulas are those of the Astronomical Almanac for low precision: 0.01 degrees until 2050.
++
++var RAD = Math.PI / 180
++var RISE = -0.833 // degrees: the upper edge touches the horizon, and the air lifts it by 34 minutes of arc
++
++// Height of its middle over the horizon in degrees. `ms` since 1970, latitude and longitude in degrees, east positive.
++function height(ms, latitude, longitude) {
++    var d = ms / 86400000 - 10957.5                                  // days since noon of 1 January 2000
++    var g = (357.529 + 0.98560028 * d) * RAD                         // where the earth is on its ellipse
++    var q = 280.459 + 0.98564736 * d
++    var l = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * RAD
++    var e = (23.439 - 0.00000036 * d) * RAD                          // how far the axis of the earth leans
++    var right = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l))
++    var up = Math.asin(Math.sin(e) * Math.sin(l))
++    var turned = (18.697374558 + 24.06570982441908 * d) * 15 * RAD + longitude * RAD - right
++    var f = latitude * RAD
++
++    return Math.asin(Math.sin(f) * Math.sin(up) + Math.cos(f) * Math.cos(up) * Math.cos(turned)) / RAD
++}
++
++function isUp(ms, place) { return height(ms, place.latitude, place.longitude) > RISE }
++
++// When it rises or sets next, to the second. Near the poles that may be months away: then in two days, to look again.
++function nextChange(ms, place) {
++    var now = isUp(ms, place), step = 600000
++
++    for (var t = ms + step; t <= ms + 2 * 86400000; t += step) {
++        if (isUp(t, place) === now)
++            continue
++        var from = t - step, to = t
++        while (to - from > 1000) {
++            var middle = (from + to) / 2
++            if (isUp(middle, place) === now) from = middle; else to = middle
++        }
++        return Math.round(to)
++    }
++    return ms + 2 * 86400000
++}
++
++// "+4043-07400" and "-061000+1064800" of zone.tab: degrees, minutes and perhaps seconds.
++function degrees(text) {
++    var digits = text.slice(1), wide = digits.length % 2, d = digits.slice(0, 2 + wide)
++    var rest = digits.slice(2 + wide)
++
++    return (text[0] === "-" ? -1 : 1) * (Number(d) + Number(rest.slice(0, 2) || 0) / 60 + Number(rest.slice(2, 4) || 0) / 3600)
++}
++
++// The wallpapers of dynOS that come in two, one for the day and one for the night: the one that belongs to it.
++function wallpaperFor(path, day) {
++    return path.replace(/^(\/usr\/share\/backgrounds\/dynos\/newton-[a-z]+)-(?:dark|light)\.jpg$/, "$1-" + (day ? "light" : "dark") + ".jpg")
++}
++
++// The place of a time zone in the text of zone.tab, or null (UTC, for example, is nowhere).
++function placeOf(zone, table) {
++    var lines = table.split("\n")
++
++    for (var i = 0; i < lines.length; i++) {
++        var part = lines[i].split("\t")
++        if (part[2] !== zone || lines[i][0] === "#")
++            continue
++        var at = /^([+-]\d+)([+-]\d+)$/.exec(part[1])
++        return at ? { latitude: degrees(at[1]), longitude: degrees(at[2]) } : null
++    }
++    return null
++}
 diff --git a/components/data/TitleBars.js b/components/data/TitleBars.js
-index fad060d..e040295 100644
+index fad060d..cc97648 100644
 --- a/components/data/TitleBars.js
 +++ b/components/data/TitleBars.js
-@@ -266,6 +266,24 @@ function gtkCss(text, version) {
+@@ -235,7 +235,9 @@ var LIGHTS = [["close", "#ff5f57", "#4d0503"], ["minimize", "#febc2e", "#5c3300"
+ function gtkCss(text, version) {
+     var v = values(text)
+     var old = version === 3
+-    var out = ["/* Written by DynoShell (Settings > Window Look > Title bar). */"]
++    // GTK 4 has no place for a theme that apps made with libadwaita would read, so dynos-session puts one beside this
++    // file. For GTK 3 it is a theme (gtk-theme).
++    var out = (old ? [] : ["@import url(\"dynos.css\");"]).concat("/* Written by DynoShell (Settings > Window Look > Title bar). */")
+     var size = "min-width: " + v.button + "px; min-height: " + v.button + "px; "
+     // As far apart as DynoShell's own. GTK 3 puts 6 px between them, which a style cannot change.
+     var between = v.gap - (old ? 6 : 0)
+@@ -266,6 +268,24 @@ function gtkCss(text, version) {
              out.push(idle + " { background: rgba(128, 128, 128, 0.55); }")
      })
  
@@ -1572,11 +1670,121 @@ index 0000000..0e3059e
 +        }
 +    }
 +}
+diff --git a/components/services/SunWatch.qml b/components/services/SunWatch.qml
+new file mode 100644
+index 0000000..b859391
+--- /dev/null
++++ b/components/services/SunWatch.qml
+@@ -0,0 +1,52 @@
++import QtQuick
++import Quickshell.Io
++import "../data/Sun.js" as Sun
++
++// Light by day, dark by night. It speaks only when the sun has risen or set: what the user chooses in between stays
++// until then, also over a restart (`last`).
++Item {
++    id: root
++
++    property bool on: false
++    property string last: ""
++    property string zone: ""
++    property string table: ""
++    // A zone without a place, such as UTC: the sun over the equator, where its clock belongs.
++    readonly property var place: Sun.placeOf(root.zone, root.table) || ({ latitude: 0, longitude: -new Date().getTimezoneOffset() / 4 })
++
++    signal turned(bool day)
++
++    function look() {
++        if (!root.on || root.table === "" || root.zone === "")
++            return
++        var now = Date.now(), day = Sun.isUp(now, root.place)
++        if ((day ? "day" : "night") !== root.last)
++            root.turned(day)
++        // Not longer than five minutes: this clock stands still while the computer sleeps.
++        wait.interval = Math.max(1000, Math.min(300000, Sun.nextChange(now, root.place) - now + 500))
++        wait.restart()
++    }
++
++    onOnChanged: Qt.callLater(root.look)
++    onLastChanged: Qt.callLater(root.look)
++    onPlaceChanged: Qt.callLater(root.look)
++
++    Timer {
++        id: wait
++        onTriggered: { where.running = true; root.look() }
++    }
++
++    FileView {
++        path: "/usr/share/zoneinfo/zone.tab"
++        printErrors: false
++        onLoaded: root.table = text()
++        onLoadFailed: root.table = "\n"
++    }
++
++    Process {
++        id: where
++        command: ["readlink", "-f", "/etc/localtime"]
++        running: root.on
++        stdout: StdioCollector { onStreamFinished: root.zone = text.trim().replace(/^.*\/zoneinfo\//, "") || "UTC" }
++    }
++}
+diff --git a/components/settings/SettingsCatalog.js b/components/settings/SettingsCatalog.js
+index 8c7e87a..dfdc059 100644
+--- a/components/settings/SettingsCatalog.js
++++ b/components/settings/SettingsCatalog.js
+@@ -160,7 +160,7 @@ function legacyTab(id) {
+ 
+ var ENTRIES = [
+     // Appearance
+-    { page: "appearance", title: "Appearance mode", keywords: "dark light theme night day auto system" },
++    { page: "appearance", title: "Appearance mode", keywords: "dark light theme night day auto automatic sun sunrise sunset system" },
+     { page: "appearance", title: "Accent theme", keywords: "colour color accent palette theme blue green pink amber purple red orange yellow teal cyan grey neutral" },
+     { page: "appearance", title: "Custom colour", keywords: "color hex rgb own accent pick picker" },
+     { page: "appearance", title: "Custom colour hue", keywords: "color hue wheel rainbow slider accent" },
+diff --git a/components/settings/pages/AppearancePage.qml b/components/settings/pages/AppearancePage.qml
+index 9b57d98..8c2b686 100644
+--- a/components/settings/pages/AppearancePage.qml
++++ b/components/settings/pages/AppearancePage.qml
+@@ -37,16 +37,22 @@ Column {
+         settings: root.settings
+ 
+         title: "Appearance mode"
+-        description: "Dark or light surfaces for the Island, popups and this window."
++        description: "Automatic is light while the sun is up where you are, and dark after it has set."
+         icon: "palette"
+ 
+         options: [
+             { value: "dark", label: "Dark", icon: "moon" },
+-            { value: "light", label: "Light", icon: "sun" }
++            { value: "light", label: "Light", icon: "sun" },
++            { value: "auto", label: "Automatic", icon: "clock" }
+         ]
+-        value: root.preferences.appearanceMode
++        value: root.preferences.appearanceAuto ? "auto" : root.preferences.appearanceMode
+ 
+-        onValueEdited: next => root.preferences.appearanceMode = next
++        onValueEdited: next => {
++            root.preferences.appearanceAuto = next === "auto"
++            root.preferences.appearanceSun = ""
++            if (next !== "auto")
++                root.preferences.appearanceMode = next
++        }
+     }
+ 
+     SettingsTabPane {
 diff --git a/shell.qml b/shell.qml
-index 66ce6ba..e517449 100644
+index 66ce6ba..d0d0fd7 100644
 --- a/shell.qml
 +++ b/shell.qml
-@@ -75,6 +75,8 @@ PanelWindow {
+@@ -15,6 +15,7 @@ import "components/lock"
+ import "components/wallpaper"
+ import "components/windows"
+ import "components/data/IpcRoutes.js" as IpcRoutes
++import "components/data/Sun.js" as Sun
+ import "components/data/TimeDate.js" as TimeDate
+ import "components/data/TitleBars.js" as TitleBars
+ import "components/data/WindowModes.js" as WindowModes
+@@ -75,6 +76,8 @@ PanelWindow {
      // popup open the shell never holds the keyboard.
      readonly property bool keyboardExclusive:
          activePopup === "input-keyboard"
@@ -1585,7 +1793,7 @@ index 66ce6ba..e517449 100644
          || activePopup === "spotlight"
          || island.wifiPasswordDialogOpen
          || island.calendarEditorOpen
-@@ -121,7 +123,55 @@ PanelWindow {
+@@ -121,7 +124,55 @@ PanelWindow {
          panel.activePopup = opening ? id : ""
      }
  
@@ -1641,7 +1849,41 @@ index 66ce6ba..e517449 100644
          panel.activePopup = ""
          island.closeModules()
      }
-@@ -1017,6 +1067,9 @@ PanelWindow {
+@@ -466,6 +517,8 @@ PanelWindow {
+ 
+             property string accentThemeId: "amber"
+             property string appearanceMode: "dark"
++            property bool appearanceAuto: false // by the sun (SunWatch), which said this last:
++            property string appearanceSun: ""
+ 
+             // Settings > Appearance: the "custom" theme's colour and the
+             // palette options (see PaletteCatalog.themeKey).
+@@ -967,6 +1020,24 @@ PanelWindow {
+         theme: userPreferences.appIconTheme
+     }
+ 
++    SunWatch {
++        on: userPreferences.appearanceAuto
++        last: userPreferences.appearanceSun
++
++        onTurned: day => {
++            userPreferences.appearanceSun = day ? "day" : "night"
++            userPreferences.appearanceMode = day ? "light" : "dark"
++        }
++    }
++
++    Connections {
++        target: userPreferences
++
++        function onAppearanceModeChanged(): void {
++            userPreferences.wallpaperPath = Sun.wallpaperFor(userPreferences.wallpaperPath, userPreferences.appearanceMode === "light")
++        }
++    }
++
+     // Icon styles (R61): which drawing each UI icon uses.
+     IconStyleManager {
+         id: iconStyleBackend
+@@ -1017,6 +1088,9 @@ PanelWindow {
          commandManager: commandBackend
          applicationManager: applicationBackend
          activePopup: panel.activePopup
@@ -1651,7 +1893,7 @@ index 66ce6ba..e517449 100644
          powerManager: powerBackend
          inputManager: inputService
          weatherManager: weatherBackend
-@@ -1087,6 +1140,9 @@ PanelWindow {
+@@ -1087,6 +1161,9 @@ PanelWindow {
  
      // SPOTLIGHT INPUT HANDLER
      onActivePopupChanged: {

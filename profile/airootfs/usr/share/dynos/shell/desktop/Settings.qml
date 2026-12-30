@@ -50,9 +50,22 @@ Item {
             let all
             try { all = JSON.parse(text()) } catch (e) { return } // it is being written
             settings.dark = all.appearanceMode !== "light"
+            settings.known = true
             settings.wallpaper = all.wallpaperEnabled && all.wallpaperPath ? "file://" + all.wallpaperPath : ""
         }
     }
+
+    // Other apps hear of it through GNOME's settings: GTK reads them itself, the rest asks the desktop portal.
+    readonly property string named: {
+        const c = Qt.color(String(kept.accent)), hue = c.hslHue * 360, far = h => Math.min(Math.abs(h - hue), 360 - Math.abs(h - hue))
+        if (c.hslSaturation < 0.2) return "slate"
+        return [["blue", 210], ["teal", 188], ["green", 135], ["yellow", 48], ["orange", 35], ["red", 3], ["pink", 349], ["purple", 280]].reduce((a, b) => far(b[1]) < far(a[1]) ? b : a)[0]
+    }
+    readonly property var told: [["color-scheme", dark ? "prefer-dark" : "default"], ["gtk-theme", dark ? "dynOS-dark" : "dynOS"], ["accent-color", named]]
+    onToldChanged: if (known) tell.restart()
+    property bool known: false            // DynoShell's file has been read
+    onKnownChanged: tell.restart()
+    Timer { id: tell; interval: 200; onTriggered: for (const [key, value] of settings.told) Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", key, value]) }
 
     readonly property string look: JSON.stringify({ dark: dark, accent: String(kept.accent), solid: kept.solid, physics: { gravity: kept.gravity, friction: kept.friction, amount: kept.amount } })
     onLookChanged: if (ready) out.setText(look)

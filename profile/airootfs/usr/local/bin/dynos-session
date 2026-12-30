@@ -12,10 +12,13 @@ if [[ ! -d $conf/quickshell/dynoshell ]]; then
 fi
 [[ -e $conf/hypr/hyprlock.conf ]] || cp "$skel/hyprlock.conf" "$conf/hypr/hyprlock.conf"
 [[ -e $conf/hypr/hypridle.conf ]] || cp "$skel/hypridle.conf" "$conf/hypr/hypridle.conf"
+# The look of dynOS for apps made with GTK. In the home folder, because apps from Flatpak do not see /usr.
+mkdir -p "$conf/gtk-4.0" "$HOME/.themes"; cp /usr/share/dynos/gtk/4.css "$conf/gtk-4.0/dynos.css"
+for theme in dynOS dynOS-dark; do cp -rT "/usr/share/themes/$theme" "$HOME/.themes/$theme"; done
 # With Touch ID the lock screen is hyprlock, because it can read fingerprint and password at the same time.
 if [[ ! -e $conf/dynoshell/settings.json ]]; then
     wallpapers=/usr/share/backgrounds/dynos; touchid=true; pacman -Q t2-touchid >/dev/null 2>&1 && touchid=false
-    printf '{"schemaVersion": 4, "lockScreenEnabled": %s, "accentThemeId": "blue", "titleBarsJson": "{\\"on\\":true}", "powerSaverOnBattery": true, "idleScreensOffMinutes": 10, "idleSleepMinutes": 20, "idleSleepOnBatteryOnly": true, "wallpaperEnabled": true, "wallpaperPath": "%s/newton-prism-dark.jpg", "wallpaperFolder": "%s"}\n' "$touchid" "$wallpapers" "$wallpapers" > "$conf/dynoshell/settings.json"
+    printf '{"schemaVersion": 4, "lockScreenEnabled": %s, "accentThemeId": "blue", "appearanceAuto": true, "titleBarsJson": "{\\"on\\":true}", "powerSaverOnBattery": true, "idleScreensOffMinutes": 10, "idleSleepMinutes": 20, "idleSleepOnBatteryOnly": true, "wallpaperEnabled": true, "wallpaperPath": "%s/newton-prism-dark.jpg", "wallpaperFolder": "%s"}\n' "$touchid" "$wallpapers" "$wallpapers" > "$conf/dynoshell/settings.json"
 fi
 
 # Background apps, started once Hyprland is ready.

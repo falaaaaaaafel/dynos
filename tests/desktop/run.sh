@@ -6,7 +6,7 @@ cd -- "$(dirname -- "$0")" || exit 1
 py=${PYTHON:-python3}; out=${1:-$(mktemp -d)}; mkdir -p "$out"; bad=0
 one() { "$py" "$@" > "$out/$name.log" 2>&1 || touch "$out/$name.failed"; }
 rm -f "$out"/*.failed
-name=newton one newton_test.py & name=corner one corner_test.py & name=menus one menus_test.py &
+name=newton one newton_test.py & name=corner one corner_test.py & name=menus one menus_test.py & name=sun one sun_test.py &
 name=glass one show.py scenes/GlassProof.qml "$out/GlassProof" 0.6 && [[ ! -e $out/glass.failed ]] && name=glass-proof one glass_test.py "$out/GlassProof-0.60.png" &
 [[ -n ${DYNOSHELL:-} ]] && name=island one island_test.py "$DYNOSHELL" "$py" &
 [[ -n ${DYNOSHELL:-} ]] && name=string one string_test.py "$DYNOSHELL" &
