@@ -1,0 +1,58 @@
+#version 440
+#extension GL_GOOGLE_include_directive : enable
+
+// Liquid glass inside a window (LiquidGlass.qml). The panels and menus of the desktop get theirs from the compositor.
+layout(location = 0) in vec2 qt_TexCoord0;
+layout(location = 0) out vec4 fragColor;
+layout(std140, binding = 0) uniform buf {
+    mat4 qt_Matrix;
+    float qt_Opacity;
+    float radius;
+    float power;
+    float reach;
+    mat4 slopeA; mat4 slopeB; mat4 riseA; mat4 riseB;
+    vec4 body;                            // straight, not premultiplied
+    vec2 size;                            // of the pane, with `room` around it
+    float room;
+    float gap;
+    float wide;                           // thickness of a wide pane
+    float inkLight;                       // light of the text on it
+    float contrast;
+    float shine;
+    float shadow;
+};
+layout(binding = 1) uniform sampler2D behind;
+layout(binding = 2) uniform sampler2D soft;
+
+#include "liquidglass.glsl"
+
+vec3 toLight(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+vec3 toScreen(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+float entry(mat4 a, mat4 b, int i) { return i < 16 ? a[i / 4][i % 4] : b[(i - 16) / 4][i % 4]; }
+
+void main() {
+    vec2  at = qt_TexCoord0 * size - size * 0.5, halfPane = size * 0.5 - room, outward;
+    float depth = glassDepth(at, halfPane, radius, power, outward), cover = clamp(depth + 0.5, 0.0, 1.0);
+
+    // Its shadow: the light of a wide lamp that the pane keeps away, as a soft edge (its integral is a logistic curve).
+    vec2  unused;
+    float under = glassDepth(at - vec2(0.0, 5.0), halfPane, radius, power, unused);
+    float dark = shadow * (1.0 / (1.0 + exp(-under / 5.5)));
+
+    vec4 colour = vec4(0.0);
+    if (cover > 0.0) {
+        float t = sqrt(clamp(depth / reach, 0.0, 1.0)) * 31.0, f = fract(min(t, 30.999));
+        int   i = int(min(t, 30.999));
+        float slope = mix(entry(slopeA, slopeB, i), entry(slopeA, slopeB, i + 1), f), thick = mix(entry(riseA, riseB, i), entry(riseA, riseB, i + 1), f);
+        vec3  inwards = glassBend(slope, thick, gap);
+        vec2  px = 1.0 / size;
+        vec2  r = qt_TexCoord0 - outward * inwards.r * px, g = qt_TexCoord0 - outward * inwards.g * px, b = qt_TexCoord0 - outward * inwards.b * px;
+        vec3  through = toLight(vec3(texture(behind, r).r, texture(behind, g).g, texture(behind, b).b));
+        float aside = (thick + gap) * tan(max(3.14159265 - 2.0 * slope, 0.0) * 0.5); // where the edge mirrors from
+        vec3  around = toLight(texture(soft, clamp(qt_TexCoord0 + outward * min(aside, room + 6.0) * px, 0.0, 1.0)).rgb);
+        vec3  seen = glassShow(through, toLight(texture(soft, g).rgb), around, outward, slope, thick / wide, vec4(toLight(body.rgb), body.a), inkLight, contrast, shine);
+        colour = vec4(toScreen(seen), 1.0) * cover;
+    }
+    colour += vec4(0.0, 0.0, 0.0, dark) * (1.0 - cover);
+    fragColor = colour * qt_Opacity;
+}

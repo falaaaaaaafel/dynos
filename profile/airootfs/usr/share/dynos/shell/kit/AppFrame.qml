@@ -1,0 +1,63 @@
+import QtQuick
+import "../look"
+
+// What a window of dynOS looks like: a light sidebar from edge to edge with the three lights on it, and a toolbar of
+// glass above the content. Put it into a Window and give it `sidebar`, `tools` and `content`.
+Item {
+    id: frame
+    required property var look
+    property bool active: true
+    property bool full: false
+    property string title: ""
+    property string subtitle: ""
+    property real sideWidth: 210
+    property bool sideShown: true
+    property real barHeight: 52
+    property alias sidebar: side.data
+    property alias tools: tools.data      // right of the title
+    property alias leading: leading.data  // left of it, for example Back and Forward
+    default property alias content: body.data
+    signal close()
+    signal minimize()
+    signal zoom(bool full)
+    signal moved()                        // the user takes the window by its bar: Window.startSystemMove()
+
+    Rectangle { anchors.fill: parent; color: frame.look.dark ? "#1e1e20" : "#ffffff" }
+
+    Rectangle {                           // the sidebar slides away as a drawer
+        id: drawer
+        width: frame.sideWidth
+        height: parent.height
+        x: frame.sideShown ? 0 : -width
+        Behavior on x { SpringAnimation { spring: 5; damping: 0.45; mass: 1; epsilon: 0.3 } }
+        color: frame.look.dark ? "#29292c" : "#f2f2f5"
+        Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: frame.look.line }
+        Item { id: side; anchors { fill: parent; topMargin: frame.barHeight; leftMargin: 8; rightMargin: 9; bottomMargin: 8 } }
+    }
+
+    Item {
+        id: bar
+        width: parent.width
+        height: frame.barHeight
+        DragHandler { target: null; onActiveChanged: if (active) frame.moved() }
+        TapHandler { onDoubleTapped: frame.zoom(false) }
+        TrafficLights {
+            id: lights
+            x: 18
+            anchors.verticalCenter: parent.verticalCenter
+            active: frame.active
+            full: frame.full
+            onClose: frame.close()
+            onMinimize: frame.minimize()
+            onZoom: f => frame.zoom(f)
+        }
+        Row { id: leading; x: Math.max(drawer.x + drawer.width, lights.x + lights.width) + 12; spacing: 8; anchors.verticalCenter: parent.verticalCenter }
+        Column {
+            anchors { left: leading.right; leftMargin: leading.width ? 12 : 0; right: tools.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+            Text { width: parent.width; text: frame.title; elide: Text.ElideRight; color: frame.look.text; opacity: frame.active ? 1 : 0.5; font { family: frame.look.font; pixelSize: 15; weight: Font.DemiBold } }
+            Text { width: parent.width; visible: text !== ""; text: frame.subtitle; elide: Text.ElideRight; color: frame.look.quiet; font { family: frame.look.font; pixelSize: 11 } }
+        }
+        Row { id: tools; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } spacing: 8 }
+    }
+    Item { id: body; clip: true; anchors { left: drawer.right; right: parent.right; top: bar.bottom; bottom: parent.bottom } }
+}
