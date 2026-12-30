@@ -30,6 +30,7 @@ Item {
     Connections {
         target: menus.compositor
         function onSaid(what, about) { if (what === "menus") { menus.forget(about); menus.look() } }
+        function onGone(address) { menus.forget(address) }
         function onActiveChanged() { menus.look() }
         function onWindowsChanged() { if (menus.unlisted) menus.look() }
     }
@@ -42,30 +43,33 @@ Item {
         const window = compositor.windows.find(w => w.address === address)
         unlisted = !window
         if (!window) return
-        if (found[address]) return titles(address)
-        if (/^org\.dynos(-crafts)?\./.test(window.class)) return take(address, { service: "org.dynos.Menus.p" + window.pid, path: "/org/dynos/Menus", own: true, titles: [] })
+        if (found[address] && found[address].pid === window.pid) return titles(address)
+        if (/^org\.dynos(-crafts)?\./.test(window.class)) return take(address, { pid: window.pid, service: "org.dynos.Menus.p" + window.pid, path: "/org/dynos/Menus", own: true, titles: [] })
         compositor.ask("/dynos menus", text => {
             let all
             try { all = JSON.parse(text) } catch (e) { return }
             const one = all.find(m => m.address === address)
-            if (one && one.path) return menus.take(address, { service: one.service, path: one.path, window: one.window, app: one.app, titles: [] })
+            if (one && one.path) return menus.take(address, { pid: window.pid, service: one.service, path: one.path, window: one.window, app: one.app, titles: [] })
             if (one && one.xid) return menus.call(["com.canonical.AppMenu.Registrar", "/com/canonical/AppMenu/Registrar", "com.canonical.AppMenu.Registrar", "GetMenuForWindow", "u", one.xid],
-                got => { if (got) menus.take(address, { service: got[0], path: got[1], titles: [] }) })
+                got => { if (got) menus.take(address, { pid: window.pid, service: got[0], path: got[1], titles: [] }) })
         })
     }
     function take(address, entry) { put(address, entry); titles(address) }
 
     // The names in the bar. An app that is still starting has none yet: ask again.
     function titles(address) {
-        items(found[address], null, all => {
+        const asked = found[address]
+        items(asked, null, all => {
             const entry = menus.found[address]
-            if (!entry) return
+            if (!entry || entry.service !== asked.service || entry.path !== asked.path) return // of a window that is closed by now
             const named = all.filter(i => i.label && i.menu !== undefined).map(i => ({ title: i.label, menu: i.menu, opens: i.opens, entry: entry }))
             if (JSON.stringify(named.map(n => [n.title, n.menu])) !== JSON.stringify(entry.titles.map(n => [n.title, n.menu]))) menus.put(address, Object.assign({}, entry, { titles: named }))
-            if (!named.length && (entry.tries = (entry.tries || 0) + 1) < 8) again.restart()
+            if (!named.length && (entry.tries = (entry.tries || 0) + 1) < 8) retry.restart()
         })
     }
-    Timer { id: again; interval: 500; onTriggered: menus.look() }
+    Timer { id: retry; interval: 500; onTriggered: menus.look() }
+    // Somebody wants to see them now: also those of an app that took longer than that.
+    function again() { const entry = found[compositor.active]; if (entry && !entry.titles.length) entry.tries = 0; look() }
 
     // What a menu holds now. The app is told first that it opens: many fill it only then.
     function items(entry, title, done) {

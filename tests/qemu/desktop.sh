@@ -69,6 +69,29 @@ desk state > "$r/state-1.json"; photo $U 01-desktop
 as sh -c 'dynos-installer & sleep 0.1' >/dev/null 2>&1; for _ in {1..20}; do [[ $(active .class) == org.dynos.Installer ]] && break; sleep 1; done; sleep 3; corners installer; photo $U 01b-installer
 key ret; photo $U 01c-installer-place; key esc; key meta_l-w; say "the installer closes" bash -c "! pgrep -u $U -x dynos-installer"
 
+# The files of the folder Desktop, with no window before them yet: a click, keys, a menu, and one carried into a folder.
+as sh -c "mkdir -p '$H/Desktop/Work'; touch '$H/Desktop/Plan.txt' '$H/Desktop/Budget.xlsx'; magick -size 640x400 gradient:navy-orange '$H/Desktop/Sunset.png'"; sleep 2
+ground() { desk state | jq -r ".ground$1"; }
+spot() { desk state | jq -r --arg n "$1" '.ground | .places[$n] as $p | "\(.area.x + .area.width - ($p.c + 1) * 104 + 52 | floor) \(.area.y + $p.r * 112 + 36 | floor)"'; }
+mouse() { printf 'mouse_button %s\n' "$1" > /run/test/keys/m.tmp; mv /run/test/keys/m.tmp /run/test/keys/m.key; sleep 0.8; }
+go() { as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $1, y = $2 }))" >/dev/null; sleep 0.2; }
+note "on the desktop: $(ground '|[.files, .places, .area]|tostring')"; photo $U 01d-ground
+say "the files of the folder Desktop lie on the screen" test "$(ground '.files|sort|join(",")')" = "Budget.xlsx,Plan.txt,Sunset.png,Work"
+click $(spot Plan.txt); say "a click chooses one" test "$(ground '.chosen|join(",")')" = Plan.txt
+key meta_l-d; say "Command D duplicates it" test "$(ls "$H/Desktop" | grep -c '^Plan.*txt$')" = 2; note "there are: $(ls "$H/Desktop" | tr '\n' ',')"
+key esc; click $(spot Plan.txt); key ret; photo $U 01e-ground-name; PAUSE=0.3; for k in n e w; do key $k; done; PAUSE=2; key ret; say "Return gives it another name" test -e "$H/Desktop/new.txt"
+key shift-meta_l-n; sleep 1; note "a new folder, named next: $(ground .naming)"; say "Shift Command N makes a folder, and its name can be typed" test -d "$H/Desktop/New Folder" -a "$(ground .naming)" = "New Folder"; key esc
+read -r x y <<< "$(spot new.txt)"; read -r a b <<< "$(spot Work)"; go $x $y; mouse 1; for i in 1 2 3 4 5 6 7 8; do go $((x + (a-x)*i/8)) $((y + (b-y)*i/8)); [[ $i != 5 ]] || photo $U 01f-ground-carried; done; sleep 0.5; mouse 0; sleep 2
+say "a file is carried into a folder" test -e "$H/Desktop/Work/new.txt" -a ! -e "$H/Desktop/new.txt"
+read -r x y <<< "$(spot Sunset.png)"; was=$(ground '.places["Sunset.png"]|tostring'); go $x $y; mouse 1; for i in 1 2 3 4 5 6; do go $((x - 100*i)) $((y + 30*i)); done; sleep 0.5; mouse 0; sleep 1; note "Sunset.png: $was, then $(ground '.places["Sunset.png"]|tostring')"; say "and another one to another place" test "$(ground '.places["Sunset.png"]|tostring')" != "$was"
+go $(spot Budget.xlsx); mouse 4; mouse 0; sleep 1; photo $U 01g-ground-menu; key esc
+click $(spot Budget.xlsx); key meta_l-backspace; say "Command and Backspace put it into the Trash" test ! -e "$H/Desktop/Budget.xlsx" -a -e "$H/.local/share/Trash/files/Budget.xlsx"
+click $(spot Sunset.png); PAUSE=5 key spc; photo $U 01h-ground-look; say "Space shows what is in it" test "$(active .class)" = org.dynos.Vault; pkill -u $U -x dynos-vault; sleep 1
+# The keyboard stays with a window when the pointer only passes over the desktop, and leaves it with a click.
+as sh -c 'kitty --class typing sh -c "read -r x; echo \"\$x\" > /tmp/typed; sleep 60" & sleep 0.1' >/dev/null 2>&1; for _ in {1..20}; do [[ $(active .class) == typing ]] && break; sleep 1; done; sleep 2
+go 40 700; PAUSE=0.4 key a; go 60 720; PAUSE=0.4 key b; key ret; say "a pointer over the desktop leaves the keyboard where it is" test "$(cat /tmp/typed)" = ab
+click 40 700; say "a click on it does not" test "$(active .class)" = null; pkill -u $U -f 'class typing'; sleep 1; rm -rf "$H/Desktop/New Folder"
+
 as sh -c 'nautilus & kitty & gnome-text-editor & sleep 0.1' >/dev/null 2>&1; sleep 14
 note "windows: $(as hyprctl -j clients | jq -c '[.[]|{class,floating,at,size}]')"
 say "windows float" bash -c "[[ \$(echo '$(as hyprctl -j clients | jq -c '[.[]|.floating]|all')') == true ]]"
@@ -210,7 +233,7 @@ beside() { echo $(( $(active '.at[0]') - $(as hyprctl cursorpos | cut -d, -f1) )
 desktop() { as hyprctl -j activeworkspace | jq .id; }
 cat > /tmp/fingers.html <<'H'
 <title>fingers</title><body style="margin:0;font:28px sans-serif" onmousedown="last = event.ctrlKey || event.metaKey ? 'with Command' : 'without'; document.title = 'click ' + last">
-<script>document.onselectionchange = () => { const n = String(getSelection()).length; if (n) document.title = 'selected ' + n }
+<script>var last = ''; document.onselectionchange = () => { const n = String(getSelection()).length; if (n && last != 'with Command') document.title = 'selected ' + n }
 for (let i = 0; i < 40; i++) document.write('What goes up must come down, says the apple to the tree. '.repeat(4) + '<br>')</script>
 H
 # With a profile of its own: the one that was ended just now brings its old window back, and that one would get the fingers.
@@ -224,6 +247,17 @@ was="$(active '.at|tostring') $(active '.size|tostring')"; where $mx $my; quick;
 say "they move the window from anywhere in it" test "${was% *}" != "${is% *}" -a "${was#* }" = "${is#* }"
 read -r x y w h <<< "$(body)"; was=$(active '.size[0]'); where $((x+w*3/4)) $((y+h*3/4)); hand --keys meta,alt --rest 0.3 3 -20 -8 1; note "with Option: $was, then $(active '.size[0]') wide"; say "with Option they resize it" test "$(active '.size[0]')" -lt $((was-30))
 read -r x y w h <<< "$(body)"; where $((x+w/2)) $((y+h/2)); was=$(beside); hand --keys meta 3 30 0 0.12; sleep 1; note "thrown: $was from the pointer, then $(beside)"; say "a window that is thrown flies on" test $(( $(beside) - was )) -gt 40; photo $U 17n-thrown
+# Carried to an edge of the screen: a pane of glass shows the place first, then the window fills it, and it is as large as before when it is carried away.
+as hyprctl eval 'hl.dispatch(hl.dsp.window.resize({ x = 760, y = 440 }))' >/dev/null; as hyprctl eval 'hl.dispatch(hl.dsp.window.move({ x = 260, y = 140, relative = false }))' >/dev/null; sleep 1.5
+part() { local x y w h l t R b W H; read -r x y w h <<< "$(body)"; read -r l t R b W H <<< "$(as hyprctl -j monitors | jq -r '.[0] | [.reserved[], .width / .scale, .height / .scale] | map(floor | tostring) | join(" ")')"
+    awk -v x=$x -v y=$y -v w=$w -v h=$h -v l=$l -v t=$t -v R=$R -v b=$b -v W=$W -v H=$H -v px=$1 -v py=$2 -v pw=$3 -v ph=$4 'function near(a, b) { return (a-b)^2 <= 4 }
+        BEGIN { fw = W-l-R-6; fh = H-t-b-6; exit !(near(x, l+6+fw*px) && near(y, t+6+fh*py) && near(w, fw*pw-6) && near(h, fh*ph-6)) }'; }
+was=$(active '.size|tostring'); read -r x y w h <<< "$(body)"; where $((x+80)) $((y+20)); hand --keys meta --rest 4 3 -60 0 0.6 & sleep 5; photo $U 17p-edge-shown; wait $!; sleep 1.5; note "at the left edge: $(body), pointer $(as hyprctl cursorpos)"
+say "carried to the left edge it fills the left half" part 0 0 0.5 1; photo $U 17q-edge-half
+read -r x y w h <<< "$(body)"; where $((x+w/2)) $((y+20)); hand --keys meta --rest 0.3 3 25 12 1; sleep 1; note "carried away: $(active '[.at,.size]|tostring'), before $was"; say "carried away it is as large as before" test "$(active '.size|tostring')" = "$was"
+read -r x y w h <<< "$(body)"; where $((x+w/2)) $((y+20)); hand --keys meta --rest 0.6 3 0 -60 0.8; sleep 1.5; note "at the top: $(body)"; say "carried to the top it fills the screen" part 0 0 1 1
+as hyprctl dynos edges off >/dev/null; as hyprctl dynos part active back >/dev/null; sleep 1; read -r x y w h <<< "$(body)"; where $((x+w/2)) $((y+20)); hand --keys meta --rest 0.6 3 0 -60 0.8; sleep 1.5; say "switched off, an edge asks for nothing" test "$(active '.size|tostring')" = "$was"
+as hyprctl dynos edges on >/dev/null; as hyprctl dynos part active zoom >/dev/null; sleep 1.5; say "Zoom fills the screen" part 0 0 1 1; as hyprctl dynos part active zoom >/dev/null; sleep 1.5; say "Zoom brings it back" test "$(active '.size|tostring')" = "$was"; as hyprctl dynos part active 0.5 0.5 0.5 0.5 >/dev/null; sleep 1.5; say "a quarter is a quarter" part 0.5 0.5 0.5 0.5; as hyprctl dynos part active back >/dev/null; sleep 1.5
 was=$(desktop); hand 4 -45 0 0.35; sleep 1; is=$(desktop); note "four fingers: desktop $was, then $is"; say "four fingers go to the next desktop" test "$is" -gt "$was"; hand 4 45 0 0.35; sleep 1; say "and back" test "$(desktop)" = "$was"
 hand --keys meta 4 -45 0 0.35; sleep 1.5; say "with Command they take the window along" test "$(active .title | cut -c1-5)" != null -a "$(desktop)" -gt "$was"; hand --keys meta 4 45 0 0.35; sleep 1.5
 hand 4 0 -40 0.6; sleep 1.5; photo $U 17o-four-fingers-up; note "overview: $(desk state | jq -r .overview)"; say "four fingers up: Mission Control" has .overview all; key esc
