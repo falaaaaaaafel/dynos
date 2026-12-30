@@ -33,6 +33,31 @@ def can_erase(p, i):
     return kind in ERASABLE
 
 
+def picture(table, info, start, end):
+    """What the whole disk looks like with dynOS from `start` to `end`: [{"name", "size", "kind"}], in order."""
+    t = table["partitiontable"]
+    blocks, position = [], t["firstlba"]
+    for p in sorted(t.get("partitions", []), key=lambda x: x["start"]):
+        blocks.append((position, p["start"] - 1, "Free", "free"))
+        apple = p.get("type", "").upper().endswith(APPLE)
+        name = "macOS" if apple else info.get(p["node"], {}).get("label") or p.get("name") or "Other"
+        blocks.append((p["start"], p["start"] + p["size"] - 1, name, "macos" if apple else "other"))
+        position = max(position, p["start"] + p["size"])
+    blocks.append((position, t["lastlba"], "Free", "free"))
+
+    parts = []
+    for first, last, name, kind in blocks:
+        # The choice begins and ends at whole MiB, so its blocks reach a little over it.
+        if 2 * (min(last, end) - max(first, start) + 1) > last - first + 1:
+            name, kind, first, last = "dynOS", "dynos", max(first, start), min(last, end)
+        size = max(0, last - first + 1) * t.get("sectorsize", 512)
+        if parts and parts[-1]["kind"] == kind and parts[-1]["name"] == name:
+            parts[-1]["size"] += size
+        elif size >= GIB:                         # what is smaller would not be seen
+            parts.append({"name": name, "size": size, "kind": kind})
+    return parts
+
+
 def choices(table, info=None, minimum=MINIMUM):
     """table: output of `sfdisk --json`. info: {node: {"label", "fstype", "mountpoints"}}."""
     info = info or {}
@@ -76,6 +101,7 @@ def choices(table, info=None, minimum=MINIMUM):
                 "size": size,
                 "erase": [b["node"] for b in blocks if b["node"]],
                 "contents": [describe(b) for b in blocks if b["node"]],
+                "picture": picture(table, info, start, end),
             })
     return result
 

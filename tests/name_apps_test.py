@@ -10,9 +10,9 @@ def ok(what, good, seen=""):
 
 lines = [l.split("=", 1) for l in (ROOT / "usr/share/dynos/apps.conf").read_text().splitlines() if l.strip() and l[0] != "#"]
 apps = {a.strip(): [p.strip() for p in v.split("|")] for a, v in lines}
-ours = {l[5:] for f in (ROOT / "usr/share/applications").glob("dynos-*.desktop") for l in f.read_text().splitlines() if l.startswith("Icon=dynos-")}
+ours = {l[5:] for f in (ROOT / "usr/share/applications").glob("*dynos*.desktop") for l in f.read_text().splitlines() if l.startswith(("Icon=dynos-", "Icon=org.dynos."))}
 pictures = ROOT / "usr/share/icons/hicolor/scalable/apps"
-wanted = {v[2] for v in apps.values() if len(v) > 2} | ours; there = {p.stem for p in pictures.glob("dynos-*.svg")}
+wanted = {v[2] for v in apps.values() if len(v) > 2} | ours; there = {p.stem for p in pictures.glob("*dynos*.svg")}
 ok("every named app has its picture", wanted <= there, sorted(wanted - there))
 ok("no picture is left over", there <= wanted, sorted(there - wanted))
 ok("no two pictures are the same", len({p.read_bytes() for p in pictures.glob("*.svg")}) == len(there))
