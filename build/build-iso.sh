@@ -42,7 +42,7 @@ grep -q 'copytoram=n' "$p/grub/grub.cfg"
 cp -r "$root/profile/airootfs" "$p/airootfs"
 sed "s/@VARIANT@/$variant/" "$root/profile/profiledef.sh" > "$p/profiledef.sh"
 fill_conf() { awk -v r="$repo" -v l="$1" '{ if ($0 == "@REPO_T2@") print r; else if ($0 == "@REPO_LOCAL@") print l; else print }' "$root/profile/pacman.conf"; }
-fill_conf $'[dynos]\nSigLevel = Optional TrustAll\nServer = file://'"$local_repo" > "$p/pacman.conf"
+fill_conf $'[dynos]\nSigLevel = Optional TrustAll\nServer = file://'"$local_repo" | sed '/^IgnorePkg/d' > "$p/pacman.conf" # that line is for updates of an installed dynOS
 cat "$root/profile/packages-common.txt" "$root/profile/packages-$variant.txt" | grep -vE '^\s*(#|$)' | sort -u > "$p/packages.x86_64"
 
 # 3. The kernel needs binder for Android apps. If it is missing, add the module.

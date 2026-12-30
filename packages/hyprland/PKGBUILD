@@ -38,6 +38,7 @@ build() {
 check() {
     local own=$srcdir/hyprland-source/src/dynos
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/newton-test.cpp" -o newton-test && ./newton-test
+    g++ -std=c++26 -O2 -Wall "$startdir/tests/optics-test.cpp" -o optics-test && ./optics-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/keys-test.cpp" "$own/KeyMap.cpp" -o keys-test && ./keys-test "${KEYS_CONF:-$startdir/keys.conf}"
 }
 
