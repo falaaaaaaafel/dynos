@@ -8,7 +8,7 @@ out=$1; only=${2:-}; here=$(cd -- "$(dirname -- "$0")" && pwd); root=$(cd -- "$h
 export LANG=en_US.UTF-8
 echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
 only=${only:-thunderbird firefox chromium writer editor files mousepad featherpad kate code obsidian kitty}
-apps=(); for app in $only; do case $app in writer) app=libreoffice-fresh;; editor) app=gnome-text-editor;; files) app=nautilus;; *.*|times) continue;; esac; apps+=("$app"); done
+apps=(); for app in $only; do case $app in writer) app=libreoffice-fresh;; editor) app=gnome-text-editor;; files) app=nautilus;; *.*|times|*-loose) continue;; esac; apps+=("$app"); done
 # The fonts of dynOS (profile/packages-common.txt, and what the packages in it bring)
 pacman -Syu --noconfirm --needed sway grim wtype dbus python python-pillow python-fonttools python-brotli tesseract tesseract-data-eng poppler xorg-xwayland openssl gcc pkgconf qt6-base flatpak which \
     noto-fonts noto-fonts-emoji ttf-liberation inter-font ttf-jetbrains-mono adwaita-fonts cantarell-fonts adwaita-icon-theme gsettings-desktop-schemas \
@@ -27,9 +27,14 @@ if [[ -n $flatpaks ]]; then
     flatpak install -y --noninteractive flathub $flatpaks > "$out/flatpak.log" 2>&1 || tail -20 "$out/flatpak.log"
     flatpak list > "$out/flatpaks.txt"
 fi
+# Programs that nobody installs: a folder from mozilla.org, and an AppImage
+if [[ $only == *firefox-loose* ]]; then mkdir -p /srv/loose; curl -fsSL "https://download.mozilla.org/?product=firefox-latest-ssl&os=linux64&lang=en-US" | tar -xJ -C /srv/loose; fi
+if [[ $only == *obsidian-loose* ]]; then mkdir -p /srv/loose
+    curl -fsSL "$(curl -fsSL https://api.github.com/repos/obsidianmd/obsidian-releases/releases/latest | grep -oE 'https://[^"]*-[0-9.]+[0-9]\.AppImage')" -o /srv/loose/obsidian.AppImage; chmod 755 /srv/loose/obsidian.AppImage; pacman -S --noconfirm --needed nss gtk3 alsa-lib libnotify >> "$out/pacman.log"
+fi
 as_user() { runuser -u tester -- env LANG=en_US.UTF-8 HOME=/home/tester XDG_RUNTIME_DIR=/tmp/run-tester XDG_CURRENT_DESKTOP=Hyprland flatpaks="$flatpaks" QT_QPA_PLATFORM=wayland "$@"; }
 look() {    # look FOLDER: Electron draws nothing once a key of wtype was pressed in the session, so each such app gets one of its own
-    local app plain=() alone=(); for app in $only $flatpaks; do case $app in code|obsidian|*codium|*.Obsidian) alone+=("$app");; *) plain+=("$app");; esac; done
+    local app plain=() alone=(); for app in $only $flatpaks; do case $app in code|obsidian|obsidian-loose|*codium|*.Obsidian) alone+=("$app");; *) plain+=("$app");; esac; done
     for app in "${plain[*]}" "${alone[@]}"; do [[ -n $app ]] && as_user timeout 1500 dbus-run-session -- bash "$here/look.sh" "$1" $app; done
 }
 look "$out/before"

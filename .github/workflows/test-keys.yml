@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       apps:
-        description: Only these apps of Arch (thunderbird firefox chromium writer editor files mousepad featherpad kate code obsidian kitty times)
+        description: Only these apps of Arch (thunderbird firefox chromium writer editor files mousepad featherpad kate code obsidian kitty times firefox-loose obsidian-loose)
         default: ""
       flatpaks:
         description: Apps of Flathub

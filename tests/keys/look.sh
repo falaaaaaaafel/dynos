@@ -68,6 +68,11 @@ if wanted obsidian; then
     mkdir -p ~/.config/obsidian ~/vault/.obsidian; echo '{"vaults":{"0123456789abcdef":{"path":"'"$HOME"'/vault","ts":1,"open":true}}}' > ~/.config/obsidian/obsidian.json
     begin obsidian 16 obsidian --disable-gpu --ozone-platform=wayland; shot obsidian; key ctrl p; sleep 1; shot obsidian-palette; finish
 fi
+if wanted firefox-loose; then mkdir -p ~/fox2; cp ~/fox/user.js ~/fox2/; begin firefox-loose 12 /srv/loose/firefox/firefox --new-instance --profile ~/fox2 "$page"; shot firefox-loose-page; key alt f; shot firefox-loose-menu; heard_page firefox-loose; finish; fi
+if wanted obsidian-loose; then
+    mkdir -p ~/.config/obsidian ~/vault/.obsidian; echo '{"vaults":{"0123456789abcdef":{"path":"'"$HOME"'/vault","ts":1,"open":true}}}' > ~/.config/obsidian/obsidian.json
+    begin obsidian-loose 25 /srv/loose/obsidian.AppImage --appimage-extract-and-run --no-sandbox --disable-gpu --ozone-platform=wayland; shot obsidian-loose; key ctrl p; sleep 1; shot obsidian-loose-palette; finish
+fi
 if wanted kitty; then begin kitty 3 kitty --config NONE -o font_size=14 sh -c 'printf "  Ctrl+C stops, Ctrl+Shift+P opens, CTRL alone\n  | column | column |\n  ctrl-z    x\n  A line of text\n"; trap "clear; echo stopped; sleep 60" INT; sleep 60'; shot kitty; key ctrl c; shot kitty-heard; finish; fi
 
 if [[ $only == *" times "* ]]; then     # how long an app takes until its window is there, six times each
