@@ -89,7 +89,10 @@ def calculate(expression):
         return dates(min(ends).isoformat(), max(ends).isoformat())
     if m:
         return convert(_sum(m[1]), m[2], m[3])
-    return f"{text} = {number(_sum(text))}"
+    shown = re.sub(r"\s*(\*\*|\^)\s*", "^", text)
+    for sign, printed in ((r"\*", "×"), ("(?<!/)/(?!/)", "÷"), ("-", "−")):     # as on paper; speech.py says them
+        shown = re.sub(sign, printed, shown)
+    return f"{shown} = {number(_sum(text))}"
 
 
 def _sum(text):

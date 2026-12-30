@@ -92,7 +92,7 @@ index 8ed31d0..6a86470 100644
  // Every action without a shortcut gets its suggested one. What the person set
  // stays. -> { text, added: { action id: shortcut } }
 diff --git a/components/data/Keybindings.js b/components/data/Keybindings.js
-index 4590071..410602c 100644
+index 4590071..57db3dc 100644
 --- a/components/data/Keybindings.js
 +++ b/components/data/Keybindings.js
 @@ -52,6 +52,10 @@ var SHELL = ACTIONS.concat(SystemShortcuts.ACTIONS)
@@ -106,6 +106,164 @@ index 4590071..410602c 100644
  // The apps with a shortcut are only in the bindings.
  function actionsOf(bindings) {
      return ALL.concat(Object.keys(bindings || {}).filter(SystemShortcuts.isApp).sort().map(SystemShortcuts.appAction).filter(function (a) { return a !== null }))
+@@ -128,11 +132,11 @@ function misfit(a, spec) {
+     var button = /^mouse-/.test(key)
+ 
+     if (a.numbers && key !== "number")
+-        return "Hold SUPER, CTRL or ALT and press any number: it takes all ten."
++        return "Hold \u2318, \u2303 or \u2325 and press any number: it takes all ten."
+     if (!a.numbers && key === "number")
+         return "Only the actions with \"1 to 10\" take every number."
+     if (a.mouse && !button)
+-        return "Hold SUPER, CTRL or ALT and press a mouse button in the field."
++        return "Hold \u2318, \u2303 or \u2325 and press a mouse button in the field."
+     if (!a.window && MOUSE_KEYS[key])
+         return "Mouse buttons and the wheel only work for windows."
+ 
+@@ -144,10 +148,53 @@ function specFor(a, spec) {
+     return a.numbers && DIGITS.indexOf(keyOf(spec)) >= 0 ? spec.replace(/.$/, "number") : spec
+ }
+ 
++var MODIFIER_NAMES = { WIN: "SUPER", META: "SUPER", MOD4: "SUPER", COMMAND: "SUPER", CMD: "SUPER", CONTROL: "CTRL", OPTION: "ALT", OPT: "ALT" }
++
++// As a Mac writes a shortcut, in its order: the signs, and then the key.
++var SIGNS = [["CTRL", "\u2303", "Control"], ["ALT", "\u2325", "Option"], ["SHIFT", "\u21e7", "Shift"], ["SUPER", "\u2318", "Command"]]
++var KEY_SIGNS = {
++    space: "Space", Return: "\u21a9", BackSpace: "\u232b", Delete: "\u2326", Escape: "\u238b", left: "\u2190", right: "\u2192", up: "\u2191", down: "\u2193",
++    Prior: "Page Up", Next: "Page Down", comma: ",", period: ".", slash: "/", grave: "`", minus: "-", equal: "=", semicolon: ";",
++    apostrophe: "'", backslash: "\\", bracketleft: "[", bracketright: "]"
++}
++
++function sign(modifier) {
++    for (var i = 0; i < SIGNS.length; ++i)
++        if (SIGNS[i][0] === modifier)
++            return SIGNS[i][1]
++    return modifier
++}
++
++function modifierName(modifier) {
++    for (var i = 0; i < SIGNS.length; ++i)
++        if (SIGNS[i][0] === modifier)
++            return SIGNS[i][1] + " " + SIGNS[i][2]
++    return modifier
++}
++
++function keySign(key) {
++    return KEY_SIGNS[key] || KEY_WORDS[key] || (/^XF86/.test(key) ? key.slice(4) : key)
++}
++
++// What was typed with signs, in letters: "\u2325\u2318Space" is ALT+SUPER+Space.
++function spelled(text) {
++    SIGNS.forEach(function (s) { text = text.split(s[1]).join(s[0] + "+") })
++    text = text.replace(/\+\s*\+(?=\s*[^\s+])/g, "+")
++    var at = text.lastIndexOf("+", text.length - 2) + 1
++    var last = text.slice(at).trim().replace(/ key$/, "")
++    for (var key in KEY_SIGNS)
++        if (KEY_SIGNS[key] === last)
++            return text.slice(0, at) + key
++    for (key in KEY_WORDS)
++        if (KEY_WORDS[key] === last)
++            return text.slice(0, at) + key
++    return text
++}
++
+ // Canonical form ("SUPER+SHIFT+space"), or "" when the text is not a valid
+ // shortcut. Modifiers are ordered SUPER, SHIFT, CTRL, ALT.
+ function normalizeSpec(text) {
+-    var parts = String(text || "").split("+").map(function (p) { return p.trim() })
++    var parts = spelled(String(text || "")).split("+").map(function (p) { return p.trim() })
+ 
+     if (parts.some(function (p) { return p === "" }))
+         return ""
+@@ -155,7 +202,7 @@ function normalizeSpec(text) {
+     var keyPart = parts[parts.length - 1]
+     var mods = parts.slice(0, -1).map(function (m) { return m.toUpperCase() })
+ 
+-    mods = mods.map(function (m) { return m === "WIN" || m === "META" || m === "MOD4" ? "SUPER" : m === "CONTROL" ? "CTRL" : m })
++    mods = mods.map(function (m) { return MODIFIER_NAMES[m] || m })
+ 
+     for (var i = 0; i < mods.length; ++i)
+         if (MODIFIERS.indexOf(mods[i]) < 0 || mods.indexOf(mods[i]) !== i)
+@@ -294,13 +341,13 @@ function setBinding(text, id, input, options) {
+     var spec = specFor(action(id), normalizeSpec(raw))
+ 
+     if (spec === "")
+-        return { ok: false, text: text, error: "Use modifiers and a key, e.g. SUPER+SHIFT+space.", conflict: null }
++        return { ok: false, text: text, error: "Use modifiers and a key, for example \u21e7\u2318Space.", conflict: null }
+ 
+     if (misfit(action(id), spec) !== "")
+         return { ok: false, text: text, error: misfit(action(id), spec), conflict: null }
+ 
+     if (!usable(spec))
+-        return { ok: false, text: text, error: "Add SUPER, CTRL or ALT: a shortcut with only SHIFT would block typing capital letters.", conflict: null }
++        return { ok: false, text: text, error: "Add \u2318, \u2303 or \u2325: a shortcut with only \u21e7 would block typing capital letters.", conflict: null }
+ 
+     var clash = conflictWith(bindings, id, spec)
+ 
+@@ -308,7 +355,7 @@ function setBinding(text, id, input, options) {
+         return {
+             ok: false,
+             text: text,
+-            error: spec + " is already used by " + action(clash).label + ".",
++            error: shownSpec(spec) + " is already used by " + action(clash).label + ".",
+             conflict: { kind: "action", spec: spec, id: clash, label: action(clash).label }
+         }
+ 
+@@ -325,7 +372,7 @@ function setBinding(text, id, input, options) {
+         return {
+             ok: false,
+             text: text,
+-            error: theirs + " is used by your Hyprland config" + (owner !== "" ? " (" + owner + ")" : "") + ".",
++            error: shownSpec(theirs) + " is used by your Hyprland config" + (owner !== "" ? " (" + owner + ")" : "") + ".",
+             conflict: { kind: "hyprland", spec: spec, label: owner }
+         }
+     }
+@@ -348,16 +395,16 @@ function conflictQuestion(conflict, id, ownConfig) {
+         return ""
+ 
+     if (conflict.kind === "action")
+-        return conflict.spec + " is already used by " + conflict.label + ". Move it to "
++        return shownSpec(conflict.spec) + " is already used by " + conflict.label + ". Move it to "
+             + me.label + "? " + conflict.label + " will then have no shortcut."
+ 
+     if (ownConfig)
+-        return conflict.spec + " is used by your custom.lua"
++        return shownSpec(conflict.spec) + " is used by your custom.lua"
+             + (conflict.label ? " (" + conflict.label + ")" : "")
+             + ". Use it for " + me.label
+             + " anyway? Take the line out of custom.lua too, or it wins again at the next login."
+ 
+-    return conflict.spec + " is used by your Hyprland config"
++    return shownSpec(conflict.spec) + " is used by your Hyprland config"
+         + (conflict.label ? " (" + conflict.label + ")" : "")
+         + ". Use it for " + me.label
+         + " anyway? Your Hyprland shortcut stops working while DynoShell uses these keys."
+@@ -1032,7 +1079,7 @@ function cheatSheet(bindings, foreign) {
+ function cheatEntry(spec, label, source) {
+     var parts = spec.split("+")
+     var key = parts[parts.length - 1]
+-    return { spec: spec, mods: parts.slice(0, -1), key: KEY_WORDS[key] || key, label: label, source: source }
++    return { spec: spec, mods: SIGNS.map(function (s) { return s[0] }).filter(function (m) { return parts.indexOf(m) >= 0 && m !== key }), key: keySign(key), label: label, source: source }
+ }
+ 
+ // Keys whose name in a shortcut says little on a sheet.
+@@ -1045,11 +1092,13 @@ var KEY_WORDS = {
+     XF86Mail: "Mail", XF86Explorer: "File manager"
+ }
+ 
+-// A shortcut as Settings shows it: "XF86AudioMute" says little.
++// A shortcut as Settings shows it: "\u21e7\u2318Space" for SUPER+SHIFT+space.
+ function shownSpec(spec) {
+-    var key = keyOf(spec)
++    var parts = String(spec || "").split("+")
++    var key = parts.pop()
++    var signs = SIGNS.map(function (s) { return parts.indexOf(s[0]) >= 0 ? s[1] : "" }).join("")
+ 
+-    return /^XF86/.test(key) ? spec.replace(/[^+]+$/, KEY_WORDS[key] || key.slice(4)) + " key" : spec
++    return signs + (KEY_WORDS[key] && signs !== "" ? " " : "") + keySign(key) + (/^XF86/.test(key) ? " key" : "")
+ }
+ 
+ // The entries that use every modifier held now (an empty list holds none: all).
 diff --git a/components/data/MenuColumns.js b/components/data/MenuColumns.js
 new file mode 100644
 index 0000000..aa89052
@@ -399,6 +557,28 @@ index fad060d..cc97648 100644
      return out.join("\n")
  }
  
+diff --git a/components/data/TypingTest.js b/components/data/TypingTest.js
+index 0f49c5a..126a224 100644
+--- a/components/data/TypingTest.js
++++ b/components/data/TypingTest.js
+@@ -145,7 +145,7 @@ var TESTER_ROWS = [
+     [["Tab", "Tab", 1.5], ["Q", "Q", 1], ["W", "W", 1], ["E", "E", 1], ["R", "R", 1], ["T", "T", 1], ["Y", "Y", 1], ["U", "U", 1], ["I", "I", 1], ["O", "O", 1], ["P", "P", 1], ["Return", "Enter", 2]],
+     [["CapsLock", "Caps", 1.75], ["A", "A", 1], ["S", "S", 1], ["D", "D", 1], ["F", "F", 1], ["G", "G", 1], ["H", "H", 1], ["J", "J", 1], ["K", "K", 1], ["L", "L", 1], ["Up", "↑\uFE0E", 1], ["Delete", "Del", 1.75]],
+     [["Shift", "Shift", 2.25], ["Z", "Z", 1], ["X", "X", 1], ["C", "C", 1], ["V", "V", 1], ["B", "B", 1], ["N", "N", 1], ["M", "M", 1], ["Left", "←\uFE0E", 1], ["Down", "↓\uFE0E", 1], ["Right", "→\uFE0E", 1], ["Shift", "Shift", 1.25]],
+-    [["Control", "Ctrl", 1.5], ["Super", "Super", 1.5], ["Alt", "Alt", 1.5], ["Space", "", 5.5], ["AltGr", "AltGr", 1.5], ["Control", "Ctrl", 1.5]]
++    [["Control", "Control", 1.5], ["Super", "Command", 1.5], ["Alt", "Option", 1.5], ["Space", "", 5.5], ["AltGr", "Option", 1.5], ["Control", "Control", 1.5]]
+ ]
+ 
+ // Qt key codes (Qt::Key) of the keys that are not a letter or a digit.
+@@ -171,7 +171,7 @@ function keyId(qtKey) {
+ function keyName(qtKey, text) {
+     var id = keyId(qtKey)
+     if (id !== "")
+-        return id === "Space" ? "Space" : id
++        return { Super: "Command", Alt: "Option", AltGr: "Option" }[id] || id
+     var t = String(text || "")
+     if (t !== "" && t.charCodeAt(0) >= 32)
+         return t
 diff --git a/components/data/UpdateModel.js b/components/data/UpdateModel.js
 index d17630e..a37d2ab 100644
 --- a/components/data/UpdateModel.js
@@ -711,10 +891,32 @@ index 0000000..7e6812a
 +
 +    return sum / (PITCH * PITCH)
 +}
+diff --git a/components/data/WindowOptions.js b/components/data/WindowOptions.js
+index 772a2c1..69c203b 100644
+--- a/components/data/WindowOptions.js
++++ b/components/data/WindowOptions.js
+@@ -425,7 +425,7 @@ var OPTIONS = [
+       title: "Snapped borders overlap", icon: "size", help: "Two windows share one border's width.", words: "snap border_overlap" },
+ 
+     { key: "dragThreshold", hypr: "binds:drag_threshold", type: "int", min: 0, max: 200, usual: 60, def: 0, section: "drag",
+-      title: "Start dragging after", icon: "mouse", unit: " px", help: "A little more stops accidental moves with Super and the mouse. Needs the drag shortcuts to ask for it.", words: "drag_threshold move mouse accident" },
++      title: "Start dragging after", icon: "mouse", unit: " px", help: "A little more stops accidental moves with \u2318 and the mouse. Needs the drag shortcuts to ask for it.", words: "drag_threshold move mouse accident" },
+     { key: "dragCentre", hypr: "binds:drag_center_window", since: "0.57", type: "bool", def: true, section: "drag",
+       title: "A dragged tiled window jumps to the pointer", icon: "mouse", words: "drag_center_window center" },
+     { key: "animateDrag", hypr: "misc:animate_mouse_windowdragging", type: "bool", def: false, section: "drag",
 diff --git a/components/data/WindowShortcuts.js b/components/data/WindowShortcuts.js
-index ea9ea43..386cb34 100644
+index ea9ea43..08bbe94 100644
 --- a/components/data/WindowShortcuts.js
 +++ b/components/data/WindowShortcuts.js
+@@ -31,7 +31,7 @@ var GROUPS = [
+     { id: "focus", title: "Go to a window", icon: "focus", about: "Moves the keyboard to another window." },
+     { id: "move", title: "Move windows", icon: "arrow-right", about: "Tiled windows change places. Floating ones go to the edge of the screen." },
+     { id: "size", title: "Resize windows", icon: "size", about: "For tiled and floating windows. Holding the keys goes on." },
+-    { id: "mouse", title: "Windows with the mouse", icon: "mouse", about: "Click a field, hold Super, Ctrl or Alt, and press a mouse button or turn the wheel." },
++    { id: "mouse", title: "Windows with the mouse", icon: "mouse", about: "Click a field, hold ⌘, ⌃ or ⌥, and press a mouse button or turn the wheel." },
+     { id: "state", title: "Float, fullscreen and close", icon: "windows", about: "Changes the focused window." },
+     { id: "place", title: "Place windows on the screen", icon: "layouts", about: "Floats the window and gives it a part of the screen, with your gaps around it." },
+     { id: "layout", title: "Change the tiling layout", icon: "layers", about: "Each does what fits the layout of the workspace. Where a layout has nothing like it, the keys do nothing." },
 @@ -98,13 +98,14 @@ function placeLua(at) {
          + "local W, H = m.width / m.scale, m.height / m.scale if m.transform % 2 == 1 then W, H = H, W end "
          + "local X, Y = m.x + (r.left or 0) + o.left, m.y + (r.top or 0) + o.top "
@@ -733,6 +935,27 @@ index ea9ea43..386cb34 100644
  }
  
  function num(v) {
+diff --git a/components/data/XkbSymbols.js b/components/data/XkbSymbols.js
+index ec17b12..bbef7d4 100644
+--- a/components/data/XkbSymbols.js
++++ b/components/data/XkbSymbols.js
+@@ -244,14 +244,14 @@ var KEY_ROWS = {
+         [["TAB", 1.5, "Tab"], "AD01", "AD02", "AD03", "AD04", "AD05", "AD06", "AD07", "AD08", "AD09", "AD10", "AD11", "AD12", ["BKSL", 1.5]],
+         [["CAPS", 1.75, "Caps"], "AC01", "AC02", "AC03", "AC04", "AC05", "AC06", "AC07", "AC08", "AC09", "AC10", "AC11", ["RTRN", 2.25, "Enter"]],
+         [["LFSH", 2.25, "Shift"], "AB01", "AB02", "AB03", "AB04", "AB05", "AB06", "AB07", "AB08", "AB09", "AB10", ["RTSH", 2.75, "Shift"]],
+-        [["LCTL", 1.25, "Ctrl"], ["LWIN", 1.25, "Super"], ["LALT", 1.25, "Alt"], ["SPCE", 6.25, ""], ["RALT", 1.25, "AltGr"], ["RWIN", 1.25, "Super"], ["MENU", 1.25, "Menu"], ["RCTL", 1.25, "Ctrl"]]
++        [["LCTL", 1.25, "Control"], ["LWIN", 1.25, "Command"], ["LALT", 1.25, "Option"], ["SPCE", 6.25, ""], ["RALT", 1.25, "Option"], ["RWIN", 1.25, "Command"], ["MENU", 1.25, "Menu"], ["RCTL", 1.25, "Control"]]
+     ],
+     iso: [
+         ["TLDE", "AE01", "AE02", "AE03", "AE04", "AE05", "AE06", "AE07", "AE08", "AE09", "AE10", "AE11", "AE12", ["BKSP", 2, "⌫"]],
+         [["TAB", 1.5, "Tab"], "AD01", "AD02", "AD03", "AD04", "AD05", "AD06", "AD07", "AD08", "AD09", "AD10", "AD11", "AD12", ["RTRN", 1.5, "Enter"]],
+         [["CAPS", 1.75, "Caps"], "AC01", "AC02", "AC03", "AC04", "AC05", "AC06", "AC07", "AC08", "AC09", "AC10", "AC11", "BKSL", ["RTRN2", 1.25, ""]],
+         [["LFSH", 1.25, "Shift"], "LSGT", "AB01", "AB02", "AB03", "AB04", "AB05", "AB06", "AB07", "AB08", "AB09", "AB10", ["RTSH", 2.75, "Shift"]],
+-        [["LCTL", 1.25, "Ctrl"], ["LWIN", 1.25, "Super"], ["LALT", 1.25, "Alt"], ["SPCE", 6.25, ""], ["RALT", 1.25, "AltGr"], ["RWIN", 1.25, "Super"], ["MENU", 1.25, "Menu"], ["RCTL", 1.25, "Ctrl"]]
++        [["LCTL", 1.25, "Control"], ["LWIN", 1.25, "Command"], ["LALT", 1.25, "Option"], ["SPCE", 6.25, ""], ["RALT", 1.25, "Option"], ["RWIN", 1.25, "Command"], ["MENU", 1.25, "Menu"], ["RCTL", 1.25, "Control"]]
+     ]
+ }
+ 
 diff --git a/components/island/IslandPopupLayer.qml b/components/island/IslandPopupLayer.qml
 index 696c7b0..a5c0c5a 100644
 --- a/components/island/IslandPopupLayer.qml
@@ -2016,6 +2239,21 @@ index 0000000..0e3059e
 +        }
 +    }
 +}
+diff --git a/components/services/KeybindingsManager.qml b/components/services/KeybindingsManager.qml
+index e1334e9..d7ad2de 100644
+--- a/components/services/KeybindingsManager.qml
++++ b/components/services/KeybindingsManager.qml
+@@ -225,8 +225,8 @@ QtObject {
+ 
+         root.report(
+             p.kind === "action"
+-            ? p.spec + " moved from " + p.label + "."
+-            : p.spec + " now belongs to DynoShell.",
++            ? Keybindings.shownSpec(p.spec) + " moved from " + p.label + "."
++            : Keybindings.shownSpec(p.spec) + " now belongs to DynoShell.",
+             false, p.id
+         )
+ 
 diff --git a/components/services/SunWatch.qml b/components/services/SunWatch.qml
 new file mode 100644
 index 0000000..b859391
@@ -2307,6 +2545,108 @@ index 4dd948c..8227e24 100644
                  daily.interval = 60000
                  daily.restart()
              }
+diff --git a/components/settings/CharacterPicker.qml b/components/settings/CharacterPicker.qml
+index 5d3c87b..fc1fd26 100644
+--- a/components/settings/CharacterPicker.qml
++++ b/components/settings/CharacterPicker.qml
+@@ -54,7 +54,7 @@ Column {
+ 
+             SettingsHint {
+                 settings: root.settings
+-                text: "Click a character to copy it, then paste it anywhere with Ctrl + V."
++                text: "Click a character to copy it, then paste it anywhere with \u2318V."
+             }
+         }
+ 
+diff --git a/components/settings/KeyTester.qml b/components/settings/KeyTester.qml
+index 1aec378..81f0148 100644
+--- a/components/settings/KeyTester.qml
++++ b/components/settings/KeyTester.qml
+@@ -37,10 +37,10 @@ Column {
+         root.lastCode = Number(key)
+ 
+         const mods = []
+-        if (modifiers & Qt.ControlModifier) mods.push("Ctrl")
+-        if (modifiers & Qt.ShiftModifier) mods.push("Shift")
+-        if (modifiers & Qt.AltModifier) mods.push("Alt")
+-        if (modifiers & Qt.MetaModifier) mods.push("Super")
++        if (modifiers & Qt.ControlModifier) mods.push("\u2303 Control")
++        if (modifiers & Qt.ShiftModifier) mods.push("\u21e7 Shift")
++        if (modifiers & Qt.AltModifier) mods.push("\u2325 Option")
++        if (modifiers & Qt.MetaModifier) mods.push("\u2318 Command")
+         root.lastMods = mods.join(" + ")
+ 
+         if (id === "" || autoRepeat)
+diff --git a/components/settings/KeyboardPreview.qml b/components/settings/KeyboardPreview.qml
+index cb03270..e4f8a28 100644
+--- a/components/settings/KeyboardPreview.qml
++++ b/components/settings/KeyboardPreview.qml
+@@ -2,7 +2,7 @@ import QtQuick
+ import "../data/XkbSymbols.js" as XkbSymbols
+ 
+ // A picture of a keyboard layout: what every key types on the plain, Shift,
+-// AltGr and Shift+AltGr levels, read from the system's XKB symbols files by
++// Option and Shift+Option levels, read from the system's XKB symbols files by
+ // LanguageManager. Dead keys (press them, then a letter, for an accent) are
+ // marked; the pointer over a key shows all it types; a click on a key copies
+ // its character.
+@@ -19,7 +19,7 @@ Column {
+     property string spec: "us"
+     property string layoutName: ""
+ 
+-    // 0 plain, 1 Shift, 2 AltGr, 3 Shift+AltGr.
++    // 0 plain, 1 Shift, 2 Option, 3 Shift+Option.
+     property int level: 0
+     // "ansi" or "iso"; follows the layout until the person picks one.
+     property string form: XkbSymbols.defaultForm(root.spec)
+@@ -42,12 +42,12 @@ Column {
+     readonly property var keyRows: XkbSymbols.rows(root.resolved.keys, root.form)
+     readonly property var deadKeys: XkbSymbols.deadKeys(root.resolved.keys)
+     readonly property int typedCount: XkbSymbols.typedCount(root.resolved.keys, root.level)
+-    readonly property bool hasAltGr: XkbSymbols.typedCount(root.resolved.keys, 2) > 0
++    readonly property bool hasOption: XkbSymbols.typedCount(root.resolved.keys, 2) > 0
+ 
+     // The key under the pointer ({ id, levels }) or null.
+     property var hoveredKey: null
+ 
+-    readonly property var levelNames: ["Plain", "Shift", "AltGr", "Shift + AltGr"]
++    readonly property var levelNames: ["Plain", "Shift", "Option", "Shift + Option"]
+ 
+     width: parent ? parent.width : 560
+     spacing: 10
+@@ -120,11 +120,11 @@ Column {
+                     required property int index
+ 
+                     settings: root.settings
+-                    label: index === 0 ? "Plain" : index === 1 ? "⇧" : index === 2 ? "AltGr" : "⇧ AltGr"
++                    label: index === 0 ? "Plain" : index === 1 ? "⇧" : index === 2 ? "Option" : "⇧ Option"
+                     hint: "Show what the keys type with " + modelData
+                     selected: root.level === index
+-                    // AltGr levels only where the layout has them.
+-                    enabled: index < 2 || root.hasAltGr
++                    // Option levels only where the layout has them.
++                    enabled: index < 2 || root.hasOption
+ 
+                     onClicked: root.level = index
+                 }
+@@ -255,7 +255,7 @@ Column {
+                                 font.weight: Font.Medium
+                             }
+ 
+-                            // On the plain level, small Shift and AltGr
++                            // On the plain level, small Shift and Option
+                             // characters in the corners, as printed keys show.
+                             Text {
+                                 id: cornerShift
+@@ -419,7 +419,7 @@ Column {
+ 
+                 anchors.verticalCenter: parent.verticalCenter
+                 textFormat: Text.PlainText
+-                text: root.level === 0 && root.hasAltGr ? "Small corner characters: Shift (top left), AltGr (bottom right). Click a key to copy it."
++                text: root.level === 0 && root.hasOption ? "Small corner characters: Shift (top left), Option (bottom right). Click a key to copy it."
+                     : "Click a key to copy its character."
+                 color: root.colors.secondaryText
+                 font.family: root.settings.fontFamily
 diff --git a/components/settings/PageStage.qml b/components/settings/PageStage.qml
 index 4c422e0..094d7a0 100644
 --- a/components/settings/PageStage.qml
@@ -2330,7 +2670,7 @@ index 4c422e0..094d7a0 100644
          }
      }
 diff --git a/components/settings/SettingsCatalog.js b/components/settings/SettingsCatalog.js
-index 8c7e87a..065c1cb 100644
+index 8c7e87a..8c776cf 100644
 --- a/components/settings/SettingsCatalog.js
 +++ b/components/settings/SettingsCatalog.js
 @@ -122,7 +122,7 @@ var PAGES = [
@@ -2351,6 +2691,17 @@ index 8c7e87a..065c1cb 100644
      { page: "appearance", title: "Accent theme", keywords: "colour color accent palette theme blue green pink amber purple red orange yellow teal cyan grey neutral" },
      { page: "appearance", title: "Custom colour", keywords: "color hex rgb own accent pick picker" },
      { page: "appearance", title: "Custom colour hue", keywords: "color hue wheel rainbow slider accent" },
+@@ -464,8 +464,8 @@ var ENTRIES = [
+     { page: "accessibility", tab: "typing", title: "Repeat delay", keywords: "key repeat wait typing hold delay" },
+     { page: "keyboard", title: "Num Lock at start", keywords: "numlock numpad number keys boot start" },
+     { page: "keyboard", title: "Caps Lock key", keywords: "capslock escape ctrl control remap swap" },
+-    { page: "keyboard", title: "Alt and Super keys", keywords: "swap alt super windows command mac remap xkb altwin" },
+-    { page: "keyboard", title: "Ctrl keys", keywords: "swap ctrl control caps alt remap xkb emacs" },
++    { page: "keyboard", title: "Option and Command keys", keywords: "swap alt super windows command mac remap xkb altwin" },
++    { page: "keyboard", title: "Control keys", keywords: "swap ctrl control caps alt remap xkb emacs" },
+     { page: "keyboard", title: "Compose key", keywords: "accents special characters compose multi key alt menu" },
+     { page: "keyboard", title: "Switch layout with", keywords: "language switch shortcut alt shift super space toggle layout" },
+     { page: "keyboard", title: "Reset typing options", keywords: "default restore clear keyboard typing" },
 @@ -607,9 +607,8 @@ var ENTRIES = [
  
      // About
@@ -2362,6 +2713,101 @@ index 8c7e87a..065c1cb 100644
      { page: "about", tab: "dynoshell", title: "About DynoShell", keywords: "version license info", top: true },
      { page: "about", tab: "dynoshell", title: "DynoShell on GitHub", keywords: "developer author made by credits github source code project badges" },
      { page: "about", tab: "dynoshell", title: "All releases", keywords: "release notes changelog whats new what's new versions" }
+diff --git a/components/settings/ShortcutCheatSheet.qml b/components/settings/ShortcutCheatSheet.qml
+index 9ff8c26..85153da 100644
+--- a/components/settings/ShortcutCheatSheet.qml
++++ b/components/settings/ShortcutCheatSheet.qml
+@@ -4,7 +4,7 @@ import "../data/Keybindings.js" as Keybindings
+ // Settings > Keyboard > Shortcuts: every shortcut on one sheet.
+ //   * DynoShell's own shortcuts (accent) and the ones in your Hyprland config
+ //     (grey), each row also says where it comes from;
+-//   * hold Super, Shift, Ctrl or Alt over the sheet (or tap the chips) to see
++//   * hold Command, Shift, Control or Option over the sheet (or tap the chips) to see
+ //     only the shortcuts that use them.
+ // Reads what KeybindingsManager already knows; nothing runs in the background.
+ Column {
+@@ -22,7 +22,7 @@ Column {
+     width: parent ? parent.width : 400
+     spacing: 10
+ 
+-    readonly property var modifierNames: ["SUPER", "SHIFT", "CTRL", "ALT"]
++    readonly property var modifierNames: ["CTRL", "ALT", "SHIFT", "SUPER"]
+ 
+     // Held on the keyboard, and picked by tapping a chip.
+     property var heldMods: []
+@@ -39,9 +39,7 @@ Column {
+         : Keybindings.cheatSheet(root.keybindingsManager.bindings, root.keybindingsManager.foreign)
+     readonly property var shown: Keybindings.cheatFilter(root.sheet, root.activeMods)
+ 
+-    function modName(m) {
+-        return m === "SUPER" ? "Super" : m === "SHIFT" ? "Shift" : m === "CTRL" ? "Ctrl" : "Alt"
+-    }
++    function modName(m) { return Keybindings.modifierName(m) }
+ 
+     function togglePicked(m) {
+         const list = root.pickedMods.slice()
+@@ -170,7 +168,7 @@ Column {
+                     Repeater {
+                         model: [
+                             { label: "DynoShell", own: true },
+-                            { label: "Your Hyprland config", own: false }
++                            { label: "dynOS, and your own", own: false }
+                         ]
+ 
+                         delegate: Row {
+@@ -265,7 +263,7 @@ Column {
+                                     anchors.centerIn: parent
+                                     textFormat: Text.PlainText
+                                     text: root.modifierNames.indexOf(keyCap.modelData) >= 0
+-                                        ? root.modName(keyCap.modelData) : keyCap.modelData
++                                        ? Keybindings.sign(keyCap.modelData) : keyCap.modelData
+ 
+                                     color: root.colors.text
+ 
+@@ -296,7 +294,7 @@ Column {
+ 
+                         anchors.verticalCenter: parent.verticalCenter
+                         textFormat: Text.PlainText
+-                        text: entry.own ? "DynoShell" : "Hyprland"
++                        text: entry.own ? "DynoShell" : "dynOS"
+ 
+                         color: root.colors.secondaryText
+ 
+diff --git a/components/settings/ShortcutField.qml b/components/settings/ShortcutField.qml
+index a020984..be74245 100644
+--- a/components/settings/ShortcutField.qml
++++ b/components/settings/ShortcutField.qml
+@@ -2,7 +2,7 @@ import QtQuick
+ import "../data/Keybindings.js" as Keybindings
+ 
+ // The field of one shortcut: click it and press the keys, or type e.g.
+-// SUPER+SHIFT+space and press Enter. Shortcuts for windows also take a mouse
++// Command+Shift+Space and press Enter. Shortcuts for windows also take a mouse
+ // button or the wheel.
+ //
+ // It always shows the stored shortcut (a Binding, restored whenever the field
+@@ -76,7 +76,7 @@ Rectangle {
+         Binding {
+             target: input
+             property: "text"
+-            value: root.current
++            value: Keybindings.shownSpec(root.current)
+             when: !input.edited
+         }
+ 
+diff --git a/components/settings/WindowShortcutList.qml b/components/settings/WindowShortcutList.qml
+index 5a240c2..a064687 100644
+--- a/components/settings/WindowShortcutList.qml
++++ b/components/settings/WindowShortcutList.qml
+@@ -136,7 +136,7 @@ Column {
+     SettingsTabIntro {
+         settings: root.settings
+         text: (root.settings.hyprlandOurs ? "" : "Nothing is set until you choose it, and the shortcuts in your hyprland.lua keep working. ")
+-            + "Click a field and press the keys, or type them, for example SUPER+SHIFT+left. They need Super, Ctrl or Alt."
++            + "Click a field and press the keys, or type them, for example Command+Shift+left. They need \u2318, \u2303 or \u2325."
+     }
+ 
+     Flow {
 diff --git a/components/settings/pages/AppearancePage.qml b/components/settings/pages/AppearancePage.qml
 index 9b57d98..8c2b686 100644
 --- a/components/settings/pages/AppearancePage.qml
@@ -2393,6 +2839,134 @@ index 9b57d98..8c2b686 100644
      }
  
      SettingsTabPane {
+diff --git a/components/settings/pages/HyprlandPage.qml b/components/settings/pages/HyprlandPage.qml
+index 3177f3f..115f8dd 100644
+--- a/components/settings/pages/HyprlandPage.qml
++++ b/components/settings/pages/HyprlandPage.qml
+@@ -130,7 +130,7 @@ Column {
+             tone: "info"
+             icon: "reset"
+             heading: "It starts after your next login"
+-            detail: "Hyprland runs your hyprland.conf now and cannot change that while it runs. Log out and in again, and DynoShell's config is loaded.\n\nIf something is wrong then, sign in to a text console (Ctrl+Alt+F3) and run:  sh \"" + root.status.script + "\" back"
++            detail: "Hyprland runs your hyprland.conf now and cannot change that while it runs. Log out and in again, and DynoShell's config is loaded.\n\nIf something is wrong then, sign in to a text console (⌃⌥F3) and run:  sh \"" + root.status.script + "\" back"
+         }
+ 
+         SettingsInfoRow {
+diff --git a/components/settings/pages/KeybindingsPage.qml b/components/settings/pages/KeybindingsPage.qml
+index e792e7d..7e5bf5a 100644
+--- a/components/settings/pages/KeybindingsPage.qml
++++ b/components/settings/pages/KeybindingsPage.qml
+@@ -229,7 +229,7 @@ Column {
+         size: 10
+         text: (root.settings.hyprlandOurs ? "Shortcuts are applied at once, and Hyprland loads them itself, also when DynoShell does not run."
+             : "Shortcuts are applied to the running Hyprland at once (Hyprland 0.55+ with a Lua config) and re-applied after a reload while DynoShell runs. To have them without DynoShell running, add  pcall(dofile, \"" + root.configDirectory + "/keybinds.lua\")  to hyprland.lua (pcall keeps a missing file from breaking the config).")
+-            + "\n\nClick a field and press the keys. While a field listens, Hyprland's own shortcuts are paused, so keys like SUPER+Q or SUPER+L reach the field instead of closing a window or locking the screen; Escape cancels. You can also type a shortcut, for example SUPER+SHIFT+space, and press Enter.\n\nA shortcut needs SUPER, CTRL or ALT; Print and the media keys work alone. If another action or your own Hyprland config already uses the keys, DynoShell asks before it takes them."
++            + "\n\nClick a field and press the keys. While a field listens, Hyprland's own shortcuts are paused, so keys like \u2318Q or \u2303\u2318Q reach the field instead of closing a window or locking the screen; Escape cancels. You can also type a shortcut, for example Command+Shift+Space, and press Enter.\n\nA shortcut needs ⌘, ⌃ or ⌥; Print and the media keys work alone. If another action or your own Hyprland config already uses the keys, DynoShell asks before it takes them."
+     }
+ 
+     SettingsHint {
+@@ -396,7 +396,7 @@ Column {
+         settings: root.settings
+         heading: "Volume, brightness and media keys"
+         icon: "sound"
+-        description: "The keys on your keyboard for these need no Super, Ctrl or Alt. They also work on the lock screen."
++        description: "The keys on your keyboard for these need no \u2318, \u2303 or \u2325. They also work on the lock screen."
+     }
+ 
+     Column {
+diff --git a/components/settings/pages/KeyboardPage.qml b/components/settings/pages/KeyboardPage.qml
+index c3b46a4..e4e278c 100644
+--- a/components/settings/pages/KeyboardPage.qml
++++ b/components/settings/pages/KeyboardPage.qml
+@@ -623,9 +623,9 @@ Column {
+             icon: "swap"
+             options: [
+                 { value: "off", label: "No shortcut" },
+-                { value: "altshift", label: "Alt + Shift" },
+-                { value: "ctrlshift", label: "Ctrl + Shift" },
+-                { value: "winspace", label: "Super + Space" },
++                { value: "altshift", label: "\u2325\u21e7" },
++                { value: "ctrlshift", label: "\u2303\u21e7" },
++                { value: "winspace", label: "\u2318Space" },
+                 { value: "caps", label: "Caps Lock" }
+             ]
+             value: root.effective.layoutSwitch || "off"
+@@ -744,7 +744,7 @@ Column {
+                     { value: "normal", label: "Caps Lock" },
+                     { value: "escape", label: "Escape" },
+                     { value: "swapescape", label: "Swap with Escape" },
+-                    { value: "ctrl", label: "Ctrl" },
++                    { value: "ctrl", label: "Control" },
+                     { value: "backspace", label: "Backspace" },
+                     { value: "off", label: "Nothing" }
+                 ]
+@@ -757,13 +757,13 @@ Column {
+             SettingsChoice {
+                 settings: root.settings
+ 
+-                title: "Alt and Super keys"
++                title: "Option and Command keys"
+                 icon: "keyboard"
+                 description: "Swap them for a Mac keyboard, where the Command key sits next to the space bar."
+                 options: [
+                     { value: "normal", label: "As printed" },
+-                    { value: "swap", label: "Swap Alt and Super" },
+-                    { value: "ctrlwin", label: "Super acts as Ctrl" }
++                    { value: "swap", label: "Swap Option and Command" },
++                    { value: "ctrlwin", label: "Command acts as Control" }
+                 ]
+                 value: root.effective.altWinKeys || "normal"
+ 
+@@ -774,12 +774,12 @@ Column {
+             SettingsChoice {
+                 settings: root.settings
+ 
+-                title: "Ctrl keys"
++                title: "Control keys"
+                 icon: "keyboard"
+                 options: [
+                     { value: "normal", label: "As printed" },
+-                    { value: "swapcaps", label: "Swap Ctrl and Caps Lock" },
+-                    { value: "swapalt", label: "Swap left Alt and left Ctrl" }
++                    { value: "swapcaps", label: "Swap Control and Caps Lock" },
++                    { value: "swapalt", label: "Swap left Option and left Control" }
+                 ]
+                 value: root.effective.ctrlKeys || "normal"
+ 
+@@ -807,9 +807,9 @@ Column {
+             icon: "compose"
+             options: [
+                 { value: "off", label: "Off" },
+-                { value: "ralt", label: "Right Alt" },
++                { value: "ralt", label: "Right Option" },
+                 { value: "menu", label: "Menu key" },
+-                { value: "rctrl", label: "Right Ctrl" }
++                { value: "rctrl", label: "Right Control" }
+             ]
+             value: root.effective.composeKey || "off"
+ 
+diff --git a/components/settings/pages/LockScreenPage.qml b/components/settings/pages/LockScreenPage.qml
+index 0e380f7..caa293a 100644
+--- a/components/settings/pages/LockScreenPage.qml
++++ b/components/settings/pages/LockScreenPage.qml
+@@ -96,7 +96,7 @@ Column {
+ 
+         title: "Lock shortcut"
+         icon: "keyboard"
+-        description: "Keys that lock the screen, for example SUPER+L. Leave empty for none. Also listed under Keyboard."
++        description: "Keys that lock the screen, beside \u2303\u2318Q. Leave empty for none. Also listed under Keyboard."
+         placeholder: Keybindings.LOCK_SHORTCUT
+         value: root.lockShortcut
+         problem: root.shortcutProblem
+@@ -160,7 +160,7 @@ Column {
+         settings: root.settings
+         heading: "If something goes wrong"
+         icon: "shield"
+-        description: "If DynoShell stops while the screen is locked, the screen stays locked: Hyprland shows its own warning instead of your desktop. Start DynoShell again and it locks at once and asks for your password. To do that, press Ctrl+Alt+F3, log in, and run:  hyprctl --instance 0 eval 'hl.exec_cmd(\"qs -c dynoshell --no-duplicate\")'  then go back with Ctrl+Alt+F1 (or the number your desktop was on)."
++        description: "If DynoShell stops while the screen is locked, the screen stays locked: Hyprland shows its own warning instead of your desktop. Start DynoShell again and it locks at once and asks for your password. To do that, press ⌃⌥F3, log in, and run:  hyprctl --instance 0 eval 'hl.exec_cmd(\"qs -c dynoshell --no-duplicate\")'  then go back with ⌃⌥F1 (or the number your desktop was on)."
+     }
+ 
+     SettingsInfoRow {
 diff --git a/components/settings/pages/UpdatesPage.qml b/components/settings/pages/UpdatesPage.qml
 index 815ab87..dc95991 100644
 --- a/components/settings/pages/UpdatesPage.qml

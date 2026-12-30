@@ -58,7 +58,7 @@ class Speech(unittest.TestCase):
     def test_plain_words(self):
         for text, want in (("It costs £1,250.", "It costs 1250 pounds."), ("**Yes**, 21 °C and 80%", "Yes, 21 degrees Celsius and 80 percent"),
                            ("See [the page](https://a.org/b?c)", "See the page"), ("https://www.bbc.co.uk/news/1", "bbc.co.uk"), ("- wind 9 km/h", "wind 9 kilometres per hour"),
-                           ("17 * 23 = 391", "17 times 23 is 391"), ("(9 - 3) / 2 = 3", "(9 minus 3) divided by 2 is 3"), ("pages 3–5", "pages 3 to 5"), ("It is: また明日 (mata ashita). Café über alles", "It is: (mata ashita). Café über alles"), ("감사합니다", ""), ("Rp 50.000", "50.000 rupiah")):
+                           ("17 * 23 = 391", "17 times 23 is 391"), ("(9 − 3) ÷ 2 × 4 = 12", "(9 minus 3) divided by 2 times 4 is 12"), ("−5 + 2^3 = 3", "minus 5 + 2 to the power of 3 is 3"), ("(9 - 3) / 2 = 3", "(9 minus 3) divided by 2 is 3"), ("pages 3–5", "pages 3 to 5"), ("It is: また明日 (mata ashita). Café über alles", "It is: (mata ashita). Café über alles"), ("감사합니다", ""), ("Rp 50.000", "50.000 rupiah")):
             self.assertEqual(speech.plain(text), want)
 
     def test_long_sentences_are_cut_at_pauses(self):
@@ -107,6 +107,7 @@ class Sums(unittest.TestCase):
         for text, want in (("17 * 23", "391"), ("0.1 + 0.2", "0.3"), ("15% of 80", "12"), ("15 % of 80", "12"), ("80 + 20%", "96"), ("80 - 12.5%", "70"), ("2^10", "1,024"), ("sqrt(2)", "1.414213562"),
                            ("1/3", "0.3333333333"), ("1,250.50 * 3", "3,751.5"), ("-3 + 5", "2"), ("(2+3)*4", "20"), ("sin(30)", "0.5"), ("10 // 3", "3"), ("2 ** 0.5", "1.414213562")):
             self.assertEqual(facts.calculate(text).split(" = ")[1], want, text)
+        self.assertEqual(facts.calculate("(17 - 2) * 4 / 2 ** 2"), "(17 − 2) × 4 ÷ 2^2 = 15")
 
     def test_refused(self):
         for text in ("9**9**9", "10/0", "__import__('os')", "a + 1", "().__class__", "1 if 1 else 2", "x" * 400, "", "2**99999", "'a'*9", "sqrt(-1)", "ln(0)", "(" * 200):

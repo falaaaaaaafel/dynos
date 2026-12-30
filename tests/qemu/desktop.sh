@@ -107,6 +107,11 @@ say "and closes them" bash -c "[[ '$(desk state | jq -r .open)' != bar* ]]"
 as sh -c 'libreoffice --writer --norestore & sleep 0.1' >/dev/null 2>&1; for _ in {1..60}; do [[ $(active .class) == libreoffice-writer ]] && break; sleep 1; done; sleep 12
 note "LibreOffice: $(menus)"; say "LibreOffice hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Styles* ]]"
 key alt; sleep 1.5; photo $U 17-option-libreoffice; note "Option: $(menus)"; say "and what is in them" bash -c "(( $(desk state | jq '.items|length') > 5 ))"; key alt
+# Another popup of the island: the names of the menus make room for it, Option brings them back, and so does closing it.
+for p in dashboard calendar; do as qs -c dynoshell ipc call island toggle $p; sleep 2; photo $U 17-popup-$p; as qs -c dynoshell ipc call island toggle $p; sleep 1.5; done; photo $U 17-popup-gone
+as qs -c dynoshell ipc call island toggle dashboard; sleep 1.5; key alt; sleep 1.5; photo $U 17-popup-option; say "Option opens the menus from another popup" bash -c "[[ '$(desk state | jq -r .open)' == bar* ]]"; key alt
+as qs -p /usr/share/dynos/shell ipc call desktop shortcuts; sleep 1.5; photo $U 17-shortcuts; key esc
+as qs -c dynoshell ipc call island settingsPage updates; sleep 4; photo $U 17-updates; key meta_l-w; sleep 1
 # What an app draws has to lie whole inside the round corners, whatever it was made with (dynos/Room.cpp)
 corners libreoffice
 read -r x y w h <<< "$(body)"; for i in 0 6; do as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((x+668+i)), y = $((y+80)) }))" >/dev/null; sleep 1.5; done; photo $U 17a-libreoffice-keys

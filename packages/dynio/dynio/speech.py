@@ -90,13 +90,13 @@ def plain(text):
     text = re.sub(r"https?://(?:www\.)?([^\s/]+)\S*", r"\1", text)
     text = re.sub(r"^\s*(?:#+|[-*•]|>)\s+", "", text, flags=re.M)
     if "=" in text:                                  # a sum
-        for sign, word in (("*", "times"), ("/", "divided by"), ("-", "minus")):
+        for sign, word in (("^", "to the power of"), ("*", "times"), ("×", "times"), ("/", "divided by"), ("÷", "divided by"), ("-", "minus"), ("−", "minus")):
             text = re.sub(rf"(?<=[\d)])\s*{re.escape(sign)}\s*(?=[\d(])", f" {word} ", text)
     text = re.sub(r"[*_`#|]+", "", text)
     text = re.sub(r"(£|\$|€|¥|\bRp)\s?(\d[\d,.]*\d|\d)(\s(?:thousand|million|billion|trillion))?",
                   lambda m: f"{m[2]}{m[3] or ''} {MONEY[m[1]]}", text)
     text = re.sub(r"(\d)\s?°\s?([CF])\b", lambda m: m[1] + (" degrees Celsius" if m[2] == "C" else " degrees Fahrenheit"), text)
-    text = text.replace("°", " degrees").replace("%", " percent").replace("&", " and ").replace("≈", "about ").replace("=", " is ").replace("×", " times ")
+    text = text.replace("°", " degrees").replace("%", " percent").replace("&", " and ").replace("≈", "about ").replace("=", " is ").replace("×", " times ").replace("÷", " divided by ").replace("−", " minus ")
     text = re.sub(r"(\d)\s?(" + "|".join(map(re.escape, UNITS)) + r")(?![\w/²])", lambda m: f"{m[1]} {UNITS[m[2]]}", text)
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
     text = re.sub(r"(\d)\s?[–-]\s?(\d)", r"\1 to \2", text) if not re.search(r"\d{4}-\d\d", text) else text
