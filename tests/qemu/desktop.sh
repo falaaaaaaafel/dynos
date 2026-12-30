@@ -64,7 +64,7 @@ as ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -t 20 -c:v libx264 -p
 as sh -c 'dynos-render --encode --report /tmp/render.json /tmp/film.mp4 /tmp/export.mp4 > /tmp/render.txt 2>&1 & sleep 0.1'; where=""
 for _ in {1..40}; do p=$(pgrep -u $U -nx ffmpeg) && where=$(cat "/proc/$p/cgroup" 2>/dev/null; chrt -p "$p" 2>/dev/null) && [[ $where == *render.slice* ]] && break; sleep 0.2; done
 note "an export runs in ${where//$'\n'/ }"; say "an export stands behind the desktop" bash -c "[[ '$where' == *render.slice*SCHED_IDLE* ]]"
-wait_for "test -s /tmp/render.json" 120; note "$(tail -1 /tmp/render.txt)"; say "it is as good as asked" bash -c "jq -e '.proof.vmaf >= 95' /tmp/render.json >/dev/null"
+wait_for "test -s /tmp/render.json" 120; note "$(tail -1 /tmp/render.txt)"; say "it is as good as asked" bash -c "jq -e '.proof.vmaf >= .proof.target' /tmp/render.json >/dev/null"
 p=$(pgrep -u $U -x Hyprland | head -1); p=$(sed -n 's/.*\(session-[^/]*\.scope\).*/\1/p' "/proc/$p/cgroup"); note "the desktop's window manager runs in $p"; say "the window manager comes first" test "$(systemctl show "$p" -p CPUWeight --value)" = 1000
 # Read again first: every `hyprctl eval` empties the list, and the desktop has used it by now.
 as hyprctl --batch "reload ; configerrors" > "$r/config-errors.txt"; say "the compositor's settings have no mistakes" bash -c "! grep -vx ok $r/config-errors.txt | grep -q '[^[:space:]]'"; sleep 2
