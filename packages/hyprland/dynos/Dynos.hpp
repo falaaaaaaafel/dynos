@@ -1,0 +1,34 @@
+// What DynOS adds to Hyprland: Command as on a Mac, windows that go into the Dock, glass in the shape of
+// a panel, and title bars. `hyprctl dynos` is how the desktop talks to it.
+#pragma once
+
+#include "../desktop/DesktopTypes.hpp"
+#include "../helpers/math/Math.hpp"
+
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+class CWLSurfaceResource;
+
+namespace Dynos {
+    void                  start();
+    void                  stop();
+
+    // Between Hyprland and the app with the keyboard (SeatManager.cpp).
+    std::vector<uint32_t> keyboardEnters(SP<CWLSurfaceResource> surface, const std::vector<uint32_t>& down);
+    void                  keyboardLeaves();
+    void                  key(uint32_t timeMs, uint32_t key, bool down);
+    uint32_t              modifiers(uint32_t depressed); // in the bits of xkb
+
+    // Into the Dock and back. Without `dock`: where the Dock said, or the bottom of the screen.
+    void                  minimize(PHLWINDOW window, std::optional<CBox> dock = std::nullopt);
+    void                  restore(PHLWINDOW window, std::optional<CBox> dock = std::nullopt);
+    bool                  minimized(PHLWINDOW window);
+}
+
+// titlebars.cpp
+namespace Titlebars {
+    void start();
+    void stop();
+}

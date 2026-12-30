@@ -15,7 +15,7 @@ n=0; while read -r f; do bash -n "$f" && n=$((n+1)) || fail "syntax $f"; done \
     < <(grep -rlE '^#!.*bash$' build tests profile mac; ls packages/*/PKGBUILD tests/qemu/*.sh); ok "$n bash scripts have valid syntax"
 n=0; while read -r f; do python3 -c 'import ast,sys; ast.parse(open(sys.argv[1],encoding="utf-8").read())' "$f" && n=$((n+1)) || fail "syntax $f"; done \
     < <(grep -rlE '^#!.*python3$' profile; echo tests/test_space.py); ok "$n Python scripts have valid syntax"
-ruby -ryaml -e 'YAML.load(File.read(ARGV[0])) or exit 1' .github/workflows/build-iso.yml && jq -e . profile/airootfs/etc/firefox/policies/policies.json >/dev/null && ok "YAML and JSON are valid" || fail "YAML/JSON"
+ruby -ryaml -e 'ARGV.each { |f| YAML.load(File.read(f)) or exit 1 }' .github/workflows/*.yml && jq -e . profile/airootfs/etc/firefox/policies/policies.json >/dev/null && ok "YAML and JSON are valid" || fail "YAML/JSON"
 python3 -B tests/test_space.py >"$t/space" 2>&1 && ok "disk rules: $(grep -oE 'Ran [0-9]+' "$t/space" | cut -d' ' -f2) tests passed" || { fail "disk rules"; cat "$t/space"; }
 
 # 2. Repo data, fetched in parallel
@@ -46,7 +46,7 @@ for variant in full safe; do
     [[ -z ${twice// } ]] || fail "variant $variant, listed twice: $twice"
 done
 for d in $(bash -c 'for f in packages/*/PKGBUILD; do ( . "$f"; printf "%s\n" "${depends[@]}" "${makedepends[@]}" ); done' | sort -u); do
-    grep -qx "$d" "$t/available" || case $d in ncurses|glib2|openssl|wayland|dbus|git|cmake) ;; *) fail "local package dependency does not exist: $d";; esac; done
+    grep -qx "$d" "$t/available" || case $d in opengl-driver|ncurses|glib2|openssl|wayland|dbus|git|cmake) ;; *) fail "local package dependency does not exist: $d";; esac; done
 
 # 4. Files that refer to each other
 A=profile/airootfs

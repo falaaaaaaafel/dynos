@@ -1,0 +1,375 @@
+#include "Dynos.hpp"
+#include "Genie.hpp"
+#include "KeyMap.hpp"
+#include "Throw.hpp"
+
+#include "../Compositor.hpp"
+#include "../animation/AnimationManager.hpp"
+#include "../config/shared/actions/ConfigActions.hpp"
+#include "../desktop/state/FocusState.hpp"
+#include "../desktop/state/ViewState.hpp"
+#include "../desktop/state/WindowState.hpp"
+#include "../desktop/view/LayerSurface.hpp"
+#include "../desktop/view/WLSurface.hpp"
+#include "../desktop/view/window/Window.hpp"
+#include "../desktop/view/window/WindowEffectsController.hpp"
+#include "../desktop/view/window/WindowMetadata.hpp"
+#include "../devices/IKeyboard.hpp"
+#include "../event/EventBus.hpp"
+#include "../ipc/s1/S1.hpp"
+#include "../ipc/s2/S2.hpp"
+#include "../managers/SeatManager.hpp"
+#include "../managers/eventLoop/EventLoopManager.hpp"
+#include "../managers/fullscreen/FullscreenController.hpp"
+#include "../managers/input/InputManager.hpp"
+#include "../output/Monitor.hpp"
+#include "../render/Renderer.hpp"
+#include "../render/transformer/TransformerList.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+#include <format>
+#include <fstream>
+#include <map>
+#include <sstream>
+
+using namespace Dynos;
+
+static constexpr const char* HIDDEN  = "special:hidden"; // DynoShell looks for minimized windows there
+static constexpr const char* VERSION = "1";
+
+namespace {
+    struct SState {
+        CKeyMap                        map;
+        std::string                    keyProblems;
+        CKeyTranslator                 keys{map,
+                            {.key = [](uint32_t key, bool down) { g_pSeatManager->tellKey(SState::time, key, down ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED); },
+                             .mods =
+                                 [](uint8_t mods) {
+                                     const auto KEYBOARD = g_pSeatManager->m_keyboard.lock();
+                                     if (!KEYBOARD)
+                                         return;
+                                     const auto& NOW = KEYBOARD->m_modifiersState;
+                                     g_pSeatManager->tellMods(modifiers(NOW.depressed), NOW.latched, NOW.locked, NOW.group);
+                                 }}};
+        std::map<std::string, CBox>    places; // address of a window, or "default"
+        eDockEffect                    effect  = DOCK_EFFECT_GENIE;
+        float                          seconds = 0.45F;
+        std::vector<PHLWINDOWREF>      moving;
+        std::vector<CHyprSignalListener> listeners;
+        SP<IPC::Socket1::SCommand>     command;
+
+        static inline uint32_t         time = 0;
+    };
+    UP<SState> g_state;
+}
+
+// ---- keys ----------------------------------------------------------------------
+static void readKeys() {
+    g_state->map.clear();
+    g_state->keyProblems.clear();
+    const char* CONFIG = getenv("XDG_CONFIG_HOME");
+    const char* HOME   = getenv("HOME");
+    const auto  OWN    = std::string(CONFIG && *CONFIG ? CONFIG : std::string(HOME ? HOME : "") + "/.config") + "/dynos/keys.conf";
+    for (const auto& path : {std::string("/usr/share/dynos/keys.conf"), OWN}) {
+        std::ifstream in(path);
+        if (!in)
+            continue;
+        std::stringstream text;
+        text << in.rdbuf();
+        if (const auto PROBLEMS = g_state->map.add(text.str()); !PROBLEMS.empty())
+            g_state->keyProblems += path + ":\n" + PROBLEMS;
+    }
+}
+
+static std::string appOf(SP<CWLSurfaceResource> surface) {
+    const auto OURS = Desktop::View::CWLSurface::fromResource(surface);
+    const auto VIEW = OURS ? OURS->view() : nullptr;
+    if (!VIEW)
+        return "";
+    if (const auto WINDOW = Desktop::View::CWindow::fromView(VIEW); WINDOW)
+        return WINDOW->metadata().appID();
+    if (const auto PANEL = Desktop::View::CLayerSurface::fromView(VIEW); PANEL)
+        return "layer:" + PANEL->m_namespace;
+    return "";
+}
+
+std::vector<uint32_t> Dynos::keyboardEnters(SP<CWLSurfaceResource> surface, const std::vector<uint32_t>& down) {
+    return g_state ? g_state->keys.enter(appOf(surface), down) : down;
+}
+
+void Dynos::keyboardLeaves() {
+    if (g_state)
+        g_state->keys.leave();
+}
+
+void Dynos::key(uint32_t timeMs, uint32_t key, bool down) {
+    SState::time = timeMs;
+    if (g_state)
+        g_state->keys.key(key, down);
+    else
+        g_pSeatManager->tellKey(timeMs, key, down ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
+}
+
+// The app's idea of the four modifiers, everything else (Caps Lock, AltGr, …) as it is.
+uint32_t Dynos::modifiers(uint32_t depressed) {
+    constexpr uint32_t SHIFT = 1 << 0, CTRL = 1 << 2, ALT = 1 << 3, SUPER = 1 << 6;
+    if (!g_state)
+        return depressed;
+    const auto TOLD = g_state->keys.told();
+    return (depressed & ~(SHIFT | CTRL | ALT | SUPER)) | (TOLD & MOD_SHIFT ? SHIFT : 0) | (TOLD & MOD_CTRL ? CTRL : 0) | (TOLD & MOD_ALT ? ALT : 0) | (TOLD & MOD_SUPER ? SUPER : 0);
+}
+
+// ---- the Dock ------------------------------------------------------------------
+static std::string address(PHLWINDOW window) {
+    return std::format("0x{:x}", reinterpret_cast<uintptr_t>(window.get()));
+}
+
+static CBox placeOf(PHLWINDOW window, const std::optional<CBox>& given) {
+    if (given)
+        return *given;
+    for (const auto& name : {address(window), std::string("default")}) {
+        if (const auto PLACE = g_state->places.find(name); PLACE != g_state->places.end())
+            return PLACE->second;
+    }
+    const auto MONITOR = window->m_monitor.lock();
+    if (!MONITOR)
+        return {0, 0, 48, 48};
+    return {MONITOR->m_position.x + MONITOR->m_size.x / 2 - 24, MONITOR->m_position.y + MONITOR->m_size.y - 56, 48, 48};
+}
+
+static void tell(const std::string& what, PHLWINDOW window) {
+    IPC::Socket2::sock()->postEvent({.event = "dynos", .data = what + "," + address(window)});
+}
+
+static CGenieTransformer* genieOf(PHLWINDOW window) {
+    return window->effects().transformers()->get<CGenieTransformer>();
+}
+
+static void tickGenies() {
+    if (!g_state || g_state->moving.empty())
+        return;
+    bool any = false;
+    for (const auto& ref : std::vector(g_state->moving)) {
+        const auto WINDOW = ref.lock();
+        auto*      genie  = WINDOW ? genieOf(WINDOW) : nullptr;
+        if (genie && genie->tick()) {
+            any = true;
+            continue;
+        }
+        std::erase(g_state->moving, ref);
+        if (genie)
+            g_pEventLoopManager->doLater([ref] {
+                if (const auto WINDOW = ref.lock(); WINDOW) {
+                    if (auto* genie = genieOf(WINDOW); genie)
+                        genie->finish();
+                }
+            });
+    }
+    if (any && Animation::mgr())
+        Animation::mgr()->requestTick();
+}
+
+static void takeGenieOff(PHLWINDOW window) {
+    g_pHyprRenderer->damageWindow(window);
+    window->effects().transformers()->remove<CGenieTransformer>();
+    g_pHyprRenderer->damageWindow(window);
+}
+
+static void send(PHLWINDOW window, const CBox& dock, bool into, std::function<void()> then) {
+    if (auto* genie = genieOf(window); genie)
+        genie->turn(dock, into, std::move(then));
+    else
+        window->effects().transformers()->emplace<CGenieTransformer>(PHLWINDOWREF{window}, dock, into, g_state->effect, g_state->seconds, std::move(then));
+    if (!std::ranges::contains(g_state->moving, PHLWINDOWREF{window}))
+        g_state->moving.emplace_back(window);
+    g_pHyprRenderer->damageWindow(window);
+    if (window->m_monitor)
+        window->m_monitor->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_ANIMATION);
+    if (Animation::mgr())
+        Animation::mgr()->requestTick();
+}
+
+static bool animates() {
+    static auto ON = CConfigValue<Config::INTEGER>("animations:enabled");
+    return *ON && g_state->effect != DOCK_EFFECT_NONE;
+}
+
+bool Dynos::minimized(PHLWINDOW window) {
+    return window && window->m_workspace && window->m_workspace->addressableName() == HIDDEN;
+}
+
+void Dynos::minimize(PHLWINDOW window, std::optional<CBox> dock) {
+    if (!g_state || !validMapped(window) || minimized(window))
+        return;
+    const auto MOVE = [ref = PHLWINDOWREF{window}] {
+        const auto WINDOW = ref.lock();
+        if (!validMapped(WINDOW))
+            return;
+        Config::Actions::moveToWorkspace(HIDDEN, true, WINDOW);
+        takeGenieOff(WINDOW);
+        tell("minimized", WINDOW);
+    };
+    // On a Mac a full-screen window cannot go into the Dock. Here it can, without a show.
+    if (!animates() || Fullscreen::controller()->isFullscreen(window) || !window->m_workspace || !window->m_workspace->visible())
+        MOVE();
+    else {
+        tell("minimizing", window);
+        send(window, placeOf(window, dock), true, MOVE);
+    }
+}
+
+void Dynos::restore(PHLWINDOW window, std::optional<CBox> dock) {
+    if (!g_state || !validMapped(window))
+        return;
+    const bool ON_ITS_WAY = genieOf(window) != nullptr;
+    const bool WAS        = minimized(window);
+    if (WAS) {
+        const auto MONITOR = Desktop::focusState()->monitor();
+        if (!MONITOR || !MONITOR->m_activeWorkspace)
+            return;
+        if (animates()) // before it is seen for the first time
+            send(window, placeOf(window, dock), false, nullptr);
+        Config::Actions::moveToWorkspace(MONITOR->m_activeWorkspace, true, window);
+    }
+    if ((WAS || ON_ITS_WAY) && animates())
+        send(window, placeOf(window, dock), false, [ref = PHLWINDOWREF{window}] {
+            if (const auto WINDOW = ref.lock(); WINDOW)
+                takeGenieOff(WINDOW);
+        });
+    // An app that asks for attention makes Hyprland open the place where minimized windows are.
+    if (const auto MONITOR = window->m_monitor.lock(); MONITOR && MONITOR->m_activeSpecialWorkspace && MONITOR->m_activeSpecialWorkspace->addressableName() == HIDDEN)
+        MONITOR->setSpecialWorkspace(nullptr);
+    Desktop::focusState()->fullWindowFocus(window, Desktop::FOCUS_REASON_DISPATCH_FOCUSWINDOW);
+    if (window->isFloating())
+        Desktop::windowState()->raise(window);
+    if (WAS)
+        tell("restored", window);
+}
+
+// ---- hyprctl dynos … -------------------------------------------------------------
+static std::optional<CBox> readBox(std::istringstream& in) {
+    CBox box;
+    return in >> box.x >> box.y >> box.w >> box.h ? std::optional{box} : std::nullopt;
+}
+
+static std::string onCommand(const std::string& request) {
+    std::istringstream in(request);
+    std::string        self, verb, what;
+    in >> self >> verb >> what;
+
+    if (verb == "state") {
+        std::string windows;
+        for (const auto& w : Desktop::windowState()->windows()) {
+            if (validMapped(w) && minimized(w))
+                windows += (windows.empty() ? "\"" : ", \"") + address(w) + "\"";
+        }
+        std::string problems;
+        for (const auto C : g_state->keyProblems)
+            problems += C == '\n' ? std::string("\\n") : C == '"' || C == '\\' ? std::string("\\") + C : std::string(1, C);
+        return std::format("{{\"version\": \"{}\", \"effect\": {}, \"seconds\": {:.2f}, \"minimized\": [{}], \"keyProblems\": \"{}\"}}", VERSION, static_cast<int>(g_state->effect),
+                           g_state->seconds, windows, problems);
+    }
+    if (verb == "keys" && what == "reload") {
+        readKeys();
+        return g_state->keyProblems.empty() ? "ok" : g_state->keyProblems;
+    }
+    if (verb == "press") {
+        const auto CHORD = parseChord(what);
+        if (!CHORD || !CHORD->key)
+            return "not a shortcut: " + what;
+        g_state->keys.press(*CHORD);
+        return "ok";
+    }
+    if (verb == "effect") {
+        if (what == "genie" || what == "scale" || what == "none")
+            g_state->effect = what == "genie" ? DOCK_EFFECT_GENIE : what == "scale" ? DOCK_EFFECT_SCALE : DOCK_EFFECT_NONE;
+        else
+            return "effect genie | scale | none [seconds]";
+        if (float seconds = 0; in >> seconds)
+            g_state->seconds = std::clamp(seconds, 0.05F, 5.F);
+        return "ok";
+    }
+    if (verb == "places") { // "0x… x y w h; default x y w h"
+        g_state->places.clear();
+        std::istringstream all(request.substr(std::min(request.size(), request.find("places") + 6)));
+        for (std::string one; std::getline(all, one, ';');) {
+            std::istringstream part(one);
+            std::string        name;
+            part >> name;
+            if (const auto BOX = readBox(part); BOX)
+                g_state->places[name] = *BOX;
+        }
+        return "ok";
+    }
+    if (verb == "physics") { // "gravity 1.62", "amount 0"
+        auto&      w      = world();
+        const auto VALUES = std::map<std::string, std::pair<double*, std::pair<double, double>>>{{"gravity", {&w.gravity, {0.3, 30}}},
+                                                                                                    {"friction", {&w.friction, {0.02, 2}}},
+                                                                                                    {"film", {&w.film, {0.02, 1}}},
+                                                                                                    {"restitution", {&w.restitution, {0, 0.95}}},
+                                                                                                    {"amount", {&w.amount, {0, 1}}}};
+        const auto WHICH  = VALUES.find(what);
+        double     value  = 0;
+        if (WHICH == VALUES.end() || !(in >> value))
+            return "physics gravity | friction | film | restitution | amount <number>";
+        *WHICH->second.first = std::clamp(value, WHICH->second.second.first, WHICH->second.second.second);
+        makeSprings();
+        return "ok";
+    }
+    if (verb == "throw") {
+        const auto WINDOW = what == "active" ? Desktop::focusState()->window() : Desktop::viewState()->query().selector("address:" + what).runWindow();
+        Vector2D   speed;
+        if (!WINDOW || !(in >> speed.x >> speed.y))
+            return "throw active|<address> <px/s to the right> <px/s down>";
+        slide(WINDOW, speed);
+        return "ok";
+    }
+    if (verb == "minimize" || verb == "restore") {
+        const auto WINDOW = what.empty() || what == "active" ? Desktop::focusState()->window() : Desktop::viewState()->query().selector("address:" + what).runWindow();
+        if (!WINDOW)
+            return "no such window";
+        const auto BOX = readBox(in);
+        verb == "minimize" ? minimize(WINDOW, BOX) : restore(WINDOW, BOX);
+        return "ok";
+    }
+    return "usage: hyprctl dynos state | keys reload | press <shortcut> | effect genie|scale|none [seconds] | physics <what> <number> | throw active|<address> <x> <y> | places <address|default> x y w h; … | "
+           "minimize|restore [active|<address>] [x y w h]";
+}
+
+void Dynos::start() {
+    g_state = makeUnique<SState>();
+    readKeys();
+    auto& events = Event::bus()->m_events;
+    g_state->listeners.push_back(events.tick.listen([] {
+        tickGenies();
+        tickSlides();
+    }));
+    makeSprings();
+    // DynoShell opens a submap while it records a shortcut, and has to see the keys as they are.
+    g_state->listeners.push_back(events.keybinds.submap.listen([](const std::string& name) { g_state->keys.plain(!name.empty()); }));
+    // Whatever gives a minimized window the focus means to see it.
+    g_state->listeners.push_back(events.window.active.listen([](PHLWINDOW window, Desktop::eFocusReason) {
+        if (minimized(window))
+            g_pEventLoopManager->doLater([ref = PHLWINDOWREF{window}] {
+                if (const auto WINDOW = ref.lock(); WINDOW && minimized(WINDOW))
+                    restore(WINDOW);
+            });
+    }));
+    g_state->command = IPC::Socket1::sock()->registerCommand(
+        {.name = "dynos", .match = IPC::Socket1::COMMAND_MATCH_PREFIX, .handler = [](const IPC::Socket1::SRequest& request) { return IPC::Socket1::SResponse(onCommand(request.command)); }});
+    Titlebars::start();
+}
+
+void Dynos::stop() {
+    if (!g_state)
+        return;
+    Titlebars::stop();
+    stopSlides();
+    for (const auto& ref : g_state->moving) {
+        if (const auto WINDOW = ref.lock(); WINDOW)
+            WINDOW->effects().transformers()->remove<CGenieTransformer>();
+    }
+    IPC::Socket1::sock()->unregisterCommand(g_state->command);
+    g_state.reset();
+}

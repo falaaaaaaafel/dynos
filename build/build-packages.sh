@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Builds the packages in packages/ that are not there yet. Must run as root on Arch Linux.
+# Usage: build/build-packages.sh FOLDER [PACKAGE...]
+#   PREBUILT=dir   take finished packages from there instead (the CI builds hyprland in a job of its own)
+#   CCACHE_DIR=dir keep what was compiled for the next time
+set -Eeuo pipefail
+root=$(cd -- "$(dirname -- "$0")/.." && pwd); to=$(realpath "$1"); shift
+[[ $# -gt 0 ]] || set -- hyprland uxplay tether-bin phoneuse binder_linux-dkms
+id builder >/dev/null 2>&1 || useradd -m builder
+echo 'builder ALL=(root) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
+for d in "$@"; do
+    if ready=$(compgen -G "${PREBUILT:-/nowhere}/$d-*.pkg.tar.zst"); then cp $ready "$to/"; echo "PACKAGE ready: $d"; continue; fi
+    b=$(mktemp -d /home/builder/package.XXXX); cp -r "$root/packages/$d/." "$b/"
+    [[ $d == hyprland ]] && cp "$root/profile/airootfs/usr/share/dynos/keys.conf" "$b/"
+    chown -R builder: "$b"
+    options=(-d --noconfirm); case $d in hyprland|uxplay) options=(-s --noconfirm);; esac   # the others are not compiled
+    if [[ -n ${CCACHE_DIR:-} ]]; then pacman -S --noconfirm --needed ccache; mkdir -p "$CCACHE_DIR"; chown -R builder: "$CCACHE_DIR"; fi
+    ( cd "$b" && sudo -u builder env ${CCACHE_DIR:+CCACHE_DIR="$CCACHE_DIR" CCACHE_MAXSIZE=2G CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime CCACHE_NOHASHDIR=1 CCACHE_BASEDIR="$b"} MAKEFLAGS="-j$(nproc)" makepkg "${options[@]}" )
+    cp "$b"/*.pkg.tar.zst "$to/"; echo "PACKAGE built: $d"
+done

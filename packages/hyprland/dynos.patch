@@ -1,0 +1,280 @@
+diff --git a/src/Compositor.cpp b/src/Compositor.cpp
+index 63a5d77..481a53d 100644
+--- a/src/Compositor.cpp
++++ b/src/Compositor.cpp
+@@ -1,5 +1,6 @@
+ 
+ #include "Compositor.hpp"
++#include "dynos/Dynos.hpp"
+ #include "helpers/MiscFunctions.hpp"
+ #include "render/decorations/DecorationPositioner.hpp"
+ #include "config/supplementary/executor/Executor.hpp"
+@@ -590,6 +591,8 @@ void CCompositor::cleanup() {
+     if (g_pHyprRenderer)
+         g_pHyprRenderer->context().m_pass.clear();
+ 
++    Dynos::stop();
++
+     // unload all remaining plugins while the compositor is
+     // still in a normal working state.
+     g_pPluginSystem->unloadAllPlugins();
+@@ -767,6 +770,9 @@ void CCompositor::initManagers(eManagersInitStage stage) {
+             LOG(Log::DEBUG, "Creating the ANRManager!");
+             g_pANRManager = makeUnique<CANRManager>();
+ 
++            LOG(Log::DEBUG, "Starting the parts of DynOS");
++            Dynos::start();
++
+             LOG(Log::DEBUG, "Starting XWayland");
+             g_pXWayland = makeUnique<CXWayland>(g_pCompositor->m_wantsXwayland);
+         } break;
+diff --git a/src/config/shared/actions/ConfigActions.cpp b/src/config/shared/actions/ConfigActions.cpp
+index 69adc22..3fd80e7 100644
+--- a/src/config/shared/actions/ConfigActions.cpp
++++ b/src/config/shared/actions/ConfigActions.cpp
+@@ -1536,22 +1536,22 @@ ActionResult Actions::pass(std::optional<PHLWINDOW> w) {
+             g_pSeatManager->setPointerFocus(window->wlSurface()->resource(), {1, 1});
+     }
+ 
+-    g_pSeatManager->sendKeyboardMods(g_pInputManager->hyprlandModsToXkb(g_pSeatManager->m_keyboard.lock(), g_pInputManager->getModsFromAllKBs()), 0, 0, 0);
++    g_pSeatManager->tellMods(g_pInputManager->hyprlandModsToXkb(g_pSeatManager->m_keyboard.lock(), g_pInputManager->getModsFromAllKBs()), 0, 0, 0);
+ 
+     if (S.m_passPressed == 1) {
+         if (S.m_lastCode != 0)
+-            g_pSeatManager->sendKeyboardKey(S.m_timeLastMs, S.m_lastCode - 8, WL_KEYBOARD_KEY_STATE_PRESSED);
++            g_pSeatManager->tellKey(S.m_timeLastMs, S.m_lastCode - 8, WL_KEYBOARD_KEY_STATE_PRESSED);
+         else
+             g_pSeatManager->sendPointerButton(S.m_timeLastMs, S.m_lastMouseCode, WL_POINTER_BUTTON_STATE_PRESSED);
+     } else if (S.m_passPressed == 0) {
+         if (S.m_lastCode != 0)
+-            g_pSeatManager->sendKeyboardKey(S.m_timeLastMs, S.m_lastCode - 8, WL_KEYBOARD_KEY_STATE_RELEASED);
++            g_pSeatManager->tellKey(S.m_timeLastMs, S.m_lastCode - 8, WL_KEYBOARD_KEY_STATE_RELEASED);
+         else
+             g_pSeatManager->sendPointerButton(S.m_timeLastMs, S.m_lastMouseCode, WL_POINTER_BUTTON_STATE_RELEASED);
+     } else {
+         if (S.m_lastCode != 0) {
+-            g_pSeatManager->sendKeyboardKey(S.m_timeLastMs, S.m_lastCode - 8, WL_KEYBOARD_KEY_STATE_PRESSED);
+-            g_pSeatManager->sendKeyboardKey(S.m_timeLastMs, S.m_lastCode - 8, WL_KEYBOARD_KEY_STATE_RELEASED);
++            g_pSeatManager->tellKey(S.m_timeLastMs, S.m_lastCode - 8, WL_KEYBOARD_KEY_STATE_PRESSED);
++            g_pSeatManager->tellKey(S.m_timeLastMs, S.m_lastCode - 8, WL_KEYBOARD_KEY_STATE_RELEASED);
+         } else {
+             g_pSeatManager->sendPointerButton(S.m_timeLastMs, S.m_lastMouseCode, WL_POINTER_BUTTON_STATE_PRESSED);
+             g_pSeatManager->sendPointerButton(S.m_timeLastMs, S.m_lastMouseCode, WL_POINTER_BUTTON_STATE_RELEASED);
+@@ -1608,29 +1608,29 @@ ActionResult Actions::pass(Input::ModifierMask modMask, uint32_t key, std::optio
+             window = nullptr;
+     }
+ 
+-    g_pSeatManager->sendKeyboardMods(g_pSeatManager->m_keyboard ? g_pInputManager->hyprlandModsToXkb(g_pSeatManager->m_keyboard.lock(), modMask) : 0, 0, 0, 0);
++    g_pSeatManager->tellMods(g_pSeatManager->m_keyboard ? g_pInputManager->hyprlandModsToXkb(g_pSeatManager->m_keyboard.lock(), modMask) : 0, 0, 0, 0);
+ 
+     if (S.m_passPressed == 1) {
+         if (!isMouse)
+-            g_pSeatManager->sendKeyboardKey(S.m_timeLastMs, key - 8, WL_KEYBOARD_KEY_STATE_PRESSED);
++            g_pSeatManager->tellKey(S.m_timeLastMs, key - 8, WL_KEYBOARD_KEY_STATE_PRESSED);
+         else
+             g_pSeatManager->sendPointerButton(S.m_timeLastMs, key, WL_POINTER_BUTTON_STATE_PRESSED);
+     } else if (S.m_passPressed == 0) {
+         if (!isMouse)
+-            g_pSeatManager->sendKeyboardKey(S.m_timeLastMs, key - 8, WL_KEYBOARD_KEY_STATE_RELEASED);
++            g_pSeatManager->tellKey(S.m_timeLastMs, key - 8, WL_KEYBOARD_KEY_STATE_RELEASED);
+         else
+             g_pSeatManager->sendPointerButton(S.m_timeLastMs, key, WL_POINTER_BUTTON_STATE_RELEASED);
+     } else {
+         if (!isMouse) {
+-            g_pSeatManager->sendKeyboardKey(S.m_timeLastMs, key - 8, WL_KEYBOARD_KEY_STATE_PRESSED);
+-            g_pSeatManager->sendKeyboardKey(S.m_timeLastMs, key - 8, WL_KEYBOARD_KEY_STATE_RELEASED);
++            g_pSeatManager->tellKey(S.m_timeLastMs, key - 8, WL_KEYBOARD_KEY_STATE_PRESSED);
++            g_pSeatManager->tellKey(S.m_timeLastMs, key - 8, WL_KEYBOARD_KEY_STATE_RELEASED);
+         } else {
+             g_pSeatManager->sendPointerButton(S.m_timeLastMs, key, WL_POINTER_BUTTON_STATE_PRESSED);
+             g_pSeatManager->sendPointerButton(S.m_timeLastMs, key, WL_POINTER_BUTTON_STATE_RELEASED);
+         }
+     }
+ 
+-    g_pSeatManager->sendKeyboardMods(0, 0, 0, 0);
++    g_pSeatManager->tellMods(0, 0, 0, 0);
+ 
+     if (!window)
+         return {};
+diff --git a/src/desktop/view/window/Window.cpp b/src/desktop/view/window/Window.cpp
+index 0c96988..5bf88c6 100644
+--- a/src/desktop/view/window/Window.cpp
++++ b/src/desktop/view/window/Window.cpp
+@@ -16,6 +16,7 @@
+ #include <fstream>
+ #include <string_view>
+ #include "Window.hpp"
++#include "../../../dynos/Throw.hpp"
+ #include "WindowEffectsController.hpp"
+ #include "WindowFullscreenPolicy.hpp"
+ #include "WindowGroupMembership.hpp"
+@@ -1146,7 +1147,8 @@ static void setVector2DAnimToMove(WP<CBaseAnimatedVariable> pav) {
+         return;
+ 
+     CAnimatedVariable<Vector2D>* animvar = dc<CAnimatedVariable<Vector2D>*>(pav.get());
+-    animvar->setConfig(Config::animationTree()->getAnimationPropertyConfig("windowsMove"));
++    const auto WINDOW = animvar->m_Context.pWindow.lock();
++    animvar->setConfig(WINDOW ? Dynos::springFor("windowsMove", WINDOW->sizeAnimation()->goal()) : Config::animationTree()->getAnimationPropertyConfig("windowsMove"));
+ 
+     if (animvar->m_Context.pWindow) {
+         animvar->m_Context.pWindow->presentation().setAnimatingIn(false);
+@@ -1581,8 +1583,8 @@ void CWindow::mapWindow() {
+     layoutTarget()->recalc();
+ 
+     // do animations
+-    m_realPosition->setConfig(Config::animationTree()->getAnimationPropertyConfig("windowsIn"));
+-    m_realSize->setConfig(Config::animationTree()->getAnimationPropertyConfig("windowsIn"));
++    m_realPosition->setConfig(Dynos::springFor("windowsIn", m_realSize->goal()));
++    m_realSize->setConfig(Dynos::springFor("windowsIn", m_realSize->goal()));
+     m_presentation->alpha(WINDOW_ALPHA_FADE)->setConfig(Config::animationTree()->getAnimationPropertyConfig("fadeIn"));
+     m_presentation->applyAnimateIn();
+ 
+diff --git a/src/layout/supplementary/DragController.cpp b/src/layout/supplementary/DragController.cpp
+index 5d64764..d942a96 100644
+--- a/src/layout/supplementary/DragController.cpp
++++ b/src/layout/supplementary/DragController.cpp
+@@ -17,6 +17,7 @@
+ #include "../../desktop/view/Group.hpp"
+ #include "../../render/Renderer.hpp"
+ #include "../../state/MonitorState.hpp"
++#include "../../dynos/Throw.hpp"
+ 
+ #include <hyprutils/utils/ScopeGuard.hpp>
+ #include <string_view>
+@@ -238,6 +239,7 @@ void CDragStateController::dragBegin(SP<ITarget> target, eMouseBindMode mode, st
+         g_pSeatManager->setPointerFocus(nullptr, {});
+ 
+     DRAGGINGTARGET->damageEntire();
++    Dynos::windowGrabbed(DRAGGINGTARGET->window());
+ 
+     Keybinds::mgr()->shadowBinds();
+ 
+@@ -325,6 +327,8 @@ bool CDragStateController::dragEnd() {
+     m_wasDraggingWindow = false;
+     if (isResizeMode(m_dragMode))
+         setClientResizingState(draggingTarget, false);
++    else if (m_dragMode == MBIND_MOVE)
++        Dynos::windowReleased(draggingTarget->window());
+ 
+     m_dragMode            = MBIND_INVALID;
+     m_exclusiveDeviceGrab = false;
+@@ -410,6 +414,7 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
+ 
+         DRAGGINGTARGET->setPositionGlobal({newPos, newSize});
+         DRAGGINGTARGET->warpPositionSize();
++        Dynos::windowDragged(DRAGGINGTARGET->window());
+     } else if (isResizeMode(m_dragMode)) {
+         if (DRAGGINGTARGET->floating()) {
+ 
+diff --git a/src/managers/SeatManager.cpp b/src/managers/SeatManager.cpp
+index 8e91638..206c01c 100644
+--- a/src/managers/SeatManager.cpp
++++ b/src/managers/SeatManager.cpp
+@@ -13,6 +13,7 @@
+ #include "../desktop/view/LayerSurface.hpp"
+ #include "../managers/input/InputManager.hpp"
+ #include "../state/MonitorState.hpp"
++#include "../dynos/Dynos.hpp"
+ #include "devices/IHID.hpp"
+ #include "managers/SessionLockManager.hpp"
+ #include "wlr-layer-shell-unstable-v1.hpp"
+@@ -260,6 +261,7 @@ void CSeatManager::setKeyboardFocus(SP<CWLSurfaceResource> surf) {
+ 
+     m_state.keyboardFocusResource.reset();
+     m_state.keyboardFocus = surf;
++    Dynos::keyboardLeaves();
+ 
+     if (!surf) {
+         m_events.keyboardFocusChange.emit();
+@@ -270,7 +272,7 @@ void CSeatManager::setKeyboardFocus(SP<CWLSurfaceResource> surf) {
+     wl_array_init(&keys);
+     CScopeGuard x([&keys] { wl_array_release(&keys); });
+ 
+-    const auto& PRESSED = g_pInputManager->getKeysFromAllKBs();
++    const auto PRESSED = Dynos::keyboardEnters(surf, g_pInputManager->getKeysFromAllKBs());
+     static_assert(std::is_same_v<std::decay_t<decltype(PRESSED)>::value_type, uint32_t>, "Element type different from keycode type uint32_t");
+ 
+     const auto PRESSEDARRSIZE = PRESSED.size() * sizeof(uint32_t);
+@@ -301,7 +303,7 @@ void CSeatManager::setKeyboardFocus(SP<CWLSurfaceResource> surf) {
+                 latched |= kb->m_modifiersState.latched;
+                 locked |= kb->m_modifiersState.locked;
+             }
+-            k->sendMods(depressed, latched, locked, m_keyboard->m_modifiersState.group);
++            k->sendMods(Dynos::modifiers(depressed), latched, locked, m_keyboard->m_modifiersState.group);
+         }
+     }
+ 
+@@ -311,6 +313,14 @@ void CSeatManager::setKeyboardFocus(SP<CWLSurfaceResource> surf) {
+ }
+ 
+ void CSeatManager::sendKeyboardKey(uint32_t timeMs, uint32_t key, wl_keyboard_key_state state_) {
++    Dynos::key(timeMs, key, state_ == WL_KEYBOARD_KEY_STATE_PRESSED);
++}
++
++void CSeatManager::sendKeyboardMods(uint32_t depressed, uint32_t latched, uint32_t locked, uint32_t group) {
++    tellMods(Dynos::modifiers(depressed), latched, locked, group);
++}
++
++void CSeatManager::tellKey(uint32_t timeMs, uint32_t key, wl_keyboard_key_state state_) {
+     if (!m_state.keyboardFocusResource)
+         return;
+ 
+@@ -327,7 +337,7 @@ void CSeatManager::sendKeyboardKey(uint32_t timeMs, uint32_t key, wl_keyboard_ke
+     }
+ }
+ 
+-void CSeatManager::sendKeyboardMods(uint32_t depressed, uint32_t latched, uint32_t locked, uint32_t group) {
++void CSeatManager::tellMods(uint32_t depressed, uint32_t latched, uint32_t locked, uint32_t group) {
+     if (!m_state.keyboardFocusResource)
+         return;
+ 
+diff --git a/src/managers/SeatManager.hpp b/src/managers/SeatManager.hpp
+index b7a9e7e..255ebeb 100644
+--- a/src/managers/SeatManager.hpp
++++ b/src/managers/SeatManager.hpp
+@@ -83,6 +83,9 @@ class CSeatManager {
+     void                       setKeyboardFocus(SP<CWLSurfaceResource> surf);
+     void                       sendKeyboardKey(uint32_t timeMs, uint32_t key, wl_keyboard_key_state state);
+     void                       sendKeyboardMods(uint32_t depressed, uint32_t latched, uint32_t locked, uint32_t group);
++    // DynOS: straight to the app, without looking at what Command is for it.
++    void                       tellKey(uint32_t timeMs, uint32_t key, wl_keyboard_key_state state);
++    void                       tellMods(uint32_t depressed, uint32_t latched, uint32_t locked, uint32_t group);
+ 
+     CKeyboardEventHandlerStack m_keyboardEventHandlers;
+ 
+diff --git a/src/render/ElementRenderer.cpp b/src/render/ElementRenderer.cpp
+index e6ffe0f..fb537a7 100644
+--- a/src/render/ElementRenderer.cpp
++++ b/src/render/ElementRenderer.cpp
+@@ -1,3 +1,4 @@
++#include "../dynos/Glass.hpp"
+ #include "ElementRenderer.hpp"
+ #include "SceneResources.hpp"
+ #include "Renderer.hpp"
+@@ -527,6 +528,10 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+                         .radius        = std::max(sc<float>(element->m_data.round), 0.F),
+                         .roundingPower = element->m_data.roundingPower,
+                     };
++                // DynOS: the glass of a panel has the shape of the panel, not of its surface.
++                if (const auto OURS = element->m_data.currentLS && shape ? Desktop::View::CWLSurface::fromResource(surface) : nullptr;
++                    OURS && OURS->m_hasBackgroundEffect && !OURS->m_blurRegion.empty())
++                    shape = Dynos::glassOf(OURS->m_blurRegion, shapeBox, m_renderData.pMonitor->m_scale);
+             }
+             blurredFB = g_pHyprRenderer->blurMainFramebuffer(
+                 ctx, element->m_data.a, inverseOpaque,
+diff --git a/src/render/transformer/TransformerList.hpp b/src/render/transformer/TransformerList.hpp
+index 83e2a6c..2e4d056 100644
+--- a/src/render/transformer/TransformerList.hpp
++++ b/src/render/transformer/TransformerList.hpp
+@@ -38,6 +38,11 @@ namespace Render {
+             return nullptr;
+         }
+ 
++        template <typename T>
++        void remove() {
++            std::erase_if(m_transformers, [](auto const& transformer) { return dc<T*>(transformer.get()) != nullptr; });
++        }
++
+         bool                 empty() const;
+         bool                 blocksDirectScanout() const;
+         CBox                 transformedExtents(const CBox& currentBox) const;

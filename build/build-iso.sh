@@ -30,14 +30,7 @@ git -C "$work/archiso-t2" checkout -q "$ARCHISO_T2"
 # 1. Packages that are not in the Arch repos, built as a normal user.
 local_repo=$work/repo; mkdir -p "$local_repo"
 if [[ ! -f $local_repo/dynos.db ]]; then
-    id builder >/dev/null 2>&1 || useradd -m builder
-    echo 'builder ALL=(root) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
-    for d in uxplay tether-bin phoneuse binder_linux-dkms; do
-        b=$(mktemp -d /home/builder/package.XXXX); cp "$root/packages/$d/PKGBUILD" "$b/"; chown -R builder: "$b"
-        options=(-d --noconfirm); [[ $d == uxplay ]] && options=(-s --noconfirm)   # only uxplay is compiled
-        ( cd "$b" && sudo -u builder makepkg "${options[@]}" )
-        cp "$b"/*.pkg.tar.zst "$local_repo/"
-    done
+    bash "$root/build/build-packages.sh" "$local_repo"
     repo-add -q "$local_repo/dynos.db.tar.gz" "$local_repo"/*.pkg.tar.zst
 fi
 

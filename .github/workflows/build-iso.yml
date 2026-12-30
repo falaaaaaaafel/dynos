@@ -20,8 +20,12 @@ jobs:
       - run: bash tests/check.sh
         env:
           GH_TOKEN: ${{ github.token }}
-  iso:
+  packages:
     needs: check
+    if: inputs.use_run == ''
+    uses: ./.github/workflows/build-packages.yml
+  iso:
+    needs: packages
     if: inputs.use_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -35,9 +39,14 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/.ghcup
           docker image prune -af >/dev/null; df -h /
+      - uses: actions/cache/restore@v4
+        with:
+          path: prebuilt
+          key: ${{ needs.packages.outputs.key }}
+          fail-on-cache-miss: true
       - name: Build the ISO
         run: |
-          docker run --rm --privileged -v "$PWD:/dynos" -v /mnt:/work -e WORK=/work/dynos archlinux:latest \
+          docker run --rm --privileged -v "$PWD:/dynos" -v /mnt:/work -e WORK=/work/dynos -e PREBUILT=/dynos/prebuilt archlinux:latest \
             bash -c 'pacman-key --init && pacman-key --populate && pacman -Sy --noconfirm squashfs-tools && bash /dynos/build/build-iso.sh ${{ matrix.variant }}'
       - uses: actions/cache/save@v4
         with:
