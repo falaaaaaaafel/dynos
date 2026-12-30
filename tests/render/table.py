@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-import films
+import films  # noqa: E402
 
 FOLDER = os.path.abspath(sys.argv[1])
 PROGRAM = os.environ.get("DYNOS_RENDER", "/usr/local/bin/dynos-render")
