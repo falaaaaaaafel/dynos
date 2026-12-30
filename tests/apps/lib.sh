@@ -6,6 +6,7 @@ get() {  # address, sha256 or -, name: a file of others, into Downloads
     [[ $2 == - ]] && note "$3: $(sha256sum "$to" | cut -d' ' -f1), $(stat -c %s "$to") bytes" || echo "$2  $to" | sha256sum -c --quiet || { echo "FAILED $3 is not what it was"; rm -f "$to"; return 1; }
     chown $U: "$to"
 }
+kind() { local t; t=$(as gio info -a standard::content-type "$F/$1" | sed -n 's/.*content-type: //p'); note "$1 is $t, opened by $(as env LC_ALL=C gio mime "$t" | sed -n '1s/.*: //p')"; }
 now() { date +%s.%N; }
 since() { awk -v a="$1" -v b="$(now)" 'BEGIN { printf "%.1f", b - a }'; }
 clients() { as hyprctl -j clients | jq -c '[.[] | {class, title, at, size, xwayland, tags}]'; }

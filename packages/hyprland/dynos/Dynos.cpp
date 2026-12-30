@@ -29,9 +29,11 @@
 #include "../managers/fullscreen/FullscreenController.hpp"
 #include "../managers/input/InputManager.hpp"
 #include "../output/Monitor.hpp"
+#include "../protocols/core/Compositor.hpp"
 #include "../render/Renderer.hpp"
 #include "../render/transformer/TransformerList.hpp"
 #include "../state/MonitorState.hpp"
+#include "../xwayland/XWayland.hpp"
 
 #include <linux/input-event-codes.h>
 
@@ -148,11 +150,21 @@ void Dynos::key(uint32_t timeMs, uint32_t key, bool down) {
         g_pSeatManager->tellKey(timeMs, key, down ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
 }
 
-std::string Dynos::resources() {
+static float sharpest() {
     float scale = 1;
     for (const auto& screen : State::monitorState()->monitors())
         scale = std::max(scale, screen->m_scale);
-    return std::format("Xft.dpi:\t{}\nXcursor.size:\t{}\n", std::lround(96 * scale), std::lround(24 * scale));
+    return scale;
+}
+
+std::string Dynos::resources() {
+    return std::format("Xft.dpi:\t{}\nXcursor.size:\t{}\n", std::lround(96 * sharpest()), std::lround(24 * sharpest()));
+}
+
+float Dynos::pointerScale(SP<CWLSurfaceResource> pointer) {
+    static auto DOTS = CConfigValue<Config::INTEGER>("xwayland:force_zero_scaling");
+    const bool  X11  = g_pXWayland && g_pXWayland->m_server && pointer->client() == g_pXWayland->m_server->m_xwaylandClient;
+    return X11 && *DOTS ? sharpest() : pointer->m_current.scale;
 }
 
 // The app's idea of the four modifiers, everything else (Caps Lock, AltGr, …) as it is.

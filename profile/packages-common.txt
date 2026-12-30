@@ -147,7 +147,6 @@ android-tools
 waydroid
 # Apps from elsewhere (dynos-app): a room without the secrets of the person, and types of files by their names too
 bubblewrap
-perl-file-mimeinfo
 # Windows apps and games (packages/windows)
 dynos-windows
 wine

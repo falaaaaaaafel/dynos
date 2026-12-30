@@ -88,7 +88,9 @@ def enter(app, name, kind, file, window="", icon="", about="", types=(), group="
     if to.exists() and to.read_text(encoding="utf-8") == text:
         return False
     ENTRIES.mkdir(parents=True, exist_ok=True)
-    to.write_text(text, encoding="utf-8")
+    new = to.with_suffix(".new")                 # the shell looks again when a name in the folder changes, not when a file does
+    new.write_text(text, encoding="utf-8")
+    new.replace(to)
     if types:
         subprocess.run(["update-desktop-database", "-q", str(ENTRIES)], capture_output=True)
     return True

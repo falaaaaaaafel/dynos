@@ -145,6 +145,15 @@ namespace {
     }
 }
 
+void Dynos::grew(PHLWINDOW window) {
+    const auto TARGET = validMapped(window) ? window->layoutTarget() : nullptr;
+    if (!TARGET || !TARGET->space())
+        return;
+    const CBox FREE = TARGET->space()->workArea(true), APP = TARGET->position();
+    if (APP.w > FREE.w || APP.h > FREE.h)
+        g_pEventLoopManager->doLater([ref = PHLWINDOWREF{window}] { fit(ref.lock()); });
+}
+
 Room Dynos::roomOf(PHLWINDOW window) {
     for (const auto& room : g_rooms) {
         if (room && room->m_of == window)

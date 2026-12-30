@@ -10,17 +10,17 @@ get $GH/icsharpcode/ILSpy/releases/download/v11.3/ILSpy_windows_selfcontained_11
 get https://download.kde.org/stable/krita/5.3.5/krita-x64-5.3.5.zip 9a14d5c6330516d803f8a67c7edde50a49261064ec1e0f8318c75f35dfcf3e50 krita.zip
 get https://download.documentfoundation.org/libreoffice/stable/26.8.4/win/x86_64/LibreOffice_26.8.4_Win_x86-64.msi ee44cbdb322e78eb730ccc4f6a3363443f71918b8ac7970dd3297a44da4588db LibreOffice.msi
 for z in npp keepass imgui ilspy ilspy-whole krita; do as mkdir -p "$F/$z" && as unzip -qo "$F/$z.zip" -d "$F/$z"; done
-pacman -S --noconfirm --needed bubblewrap perl-file-mimeinfo vulkan-swrast vulkan-tools ttf-carlito ttf-caladea 7zip > "$r/windows-pacman.log" 2>&1 || tail -5 "$r/windows-pacman.log"
+pacman -S --noconfirm --needed bubblewrap vulkan-swrast vulkan-tools ttf-carlito ttf-caladea 7zip > "$r/windows-pacman.log" 2>&1 || tail -5 "$r/windows-pacman.log"
 update-mime-database /usr/share/mime; update-desktop-database -q /usr/share/applications; systemctl restart systemd-binfmt; fc-cache; grep -h interpreter /proc/sys/fs/binfmt_misc/DOSWin
-for f in 7z2607-x64.msi npp.8.9.9.1.Installer.x64.exe; do note "$f is $(as xdg-mime query filetype "$F/$f"), opened by $(as xdg-mime query default "$(as xdg-mime query filetype "$F/$f")")"; done
+for f in 7z2607-x64.msi npp.8.9.9.1.Installer.x64.exe; do kind "$f"; done
 P=$H/.local/share/dynos/windows; kept() { as cat "$H/.local/share/applications/$1.desktop" 2>/dev/null; }
 note "before: $(used) MB, nothing of Windows runs: $(pgrep -u $U -fc 'wine|\.exe' || true)"
 
 # 1. An installer of the kind .msi, the first Windows file of all
 SHOW=w-00-vault twice "$F/7z2607-x64.msi"; appears '^dynos-windows$' 30; note "the first window of dynOS after $SECS s"; sleep 2; photo $U w-01-first-time
 appears '^msiexec' 240; note "from the first double click to the installer, with the making of C: $SECS s"; sleep 4; photo $U w-02-msi
-note "$(clients)"; press alt-n; press alt-a alt-n; photo $U w-03-msi-licence; press alt-n alt-n; sleep 1; press alt-i; sleep 15; photo $U w-04-msi-end; press alt-f
-gone '^msiexec' 60; sleep 4; photo $U w-05-msi-notice; note "entries: $(ls "$H/.local/share/applications")"; kept dynos-windows-7-zip-file-manager
+note "$(clients)"; press alt-n; press alt-a spc; photo $U w-03-msi-licence; press alt-n alt-n alt-n; sleep 1; press alt-i; sleep 15; photo $U w-04-msi-end; press alt-f
+gone '^msiexec' 60 || as dynos-app stop windows; sleep 4; photo $U w-05-msi-notice; note "entries: $(ls "$H/.local/share/applications")"; kept dynos-windows-7-zip-file-manager
 note "C: takes $(du -sm "$P" | cut -f1) MB"; cp "$P/user.reg" "$r/user.reg"; cp "$H/.local/state/dynos/windows.log" "$r/windows-1.log"
 
 # 2. It is in the launcher: from Spotlight, by its name
@@ -44,7 +44,8 @@ start dynos-app run "$app"; shut 'notepad\+\+'; gone 'notepad\+\+' 10; sleep 5
 # 4. .NET: an old one (Wine's own mono), a new one that asks for a runtime, and a new one that brings it
 twice "$F/keepass/KeePass.exe"; appears '^keepass' 90; note "KeePass (.NET Framework) after $SECS s"; sleep 6; photo $U w-13-keepass; press meta_l-n; sleep 3; photo $U w-14-keepass-new; note "$(clients)"; press esc; shut keepass; sleep 3
 il=$(find "$F/ilspy" -name ILSpy.exe | head -1); twice "$il"; appears '^dynos-windows$' 60; sleep 2; photo $U w-15-dotnet-question; note "asked after $SECS s"; press esc; sleep 2; say "No is a no" gone '^dynos-windows$' 3
-il=$(find "$F/ilspy-whole" -name 'ILSpy*.exe' | head -1); twice "$il"; appears '^ilspy' 120; note "ILSpy (.NET 10, WPF) after $SECS s"; sleep 15; photo $U w-16-ilspy; note "$(clients); $(weight 'wine|\.exe|winedevice') MB"; shut ilspy; sleep 3
+il=$(find "$F/ilspy-whole" -name 'ILSpy*.exe' | head -1); twice "$il"; appears '^ilspy' 120; note "ILSpy (.NET 10, WPF) after $SECS s"; sleep 15; photo $U w-16-ilspy; note "$(clients); $(weight 'wine|\.exe|winedevice') MB"; shut ilspy; sleep 6
+start env DYNOS_DXVK=1 dynos-app open "$il"; appears '^ilspy' 120; sleep 15; photo $U w-16b-ilspy-dxvk; shut ilspy; sleep 6
 
 # 5. Direct3D 11: over Vulkan (here a card made of software), and Wine's own way
 as vulkaninfo --summary 2>/dev/null | grep -E 'deviceName|apiVersion' | head -4
@@ -53,14 +54,14 @@ at=$(now); start env DYNOS_DXVK=1 DXVK_HUD=devinfo,fps,api DXVK_LOG_LEVEL=info d
 twice "$dx"; appears 'directx11' 60; note "Direct3D 11 with Wine's own after $SECS s"; sleep 6; photo $U w-18-d3d11-wine; shut directx11; sleep 3
 
 # 6. An app for drawing
-kr=$(find "$F/krita" -name krita.exe | head -1); twice "$kr"; appears '^krita' 180; note "Krita after $SECS s"; sleep 40; photo $U w-19-krita; press meta_l-n; sleep 5; press ret; sleep 8
+kr=$(find "$F/krita" -name krita.exe | head -1); twice "$kr"; appears '^krita' 180; note "Krita after $SECS s"; for _ in {1..60}; do sleep 4; as hyprctl -j clients | jq -e 'any(.[]; (.class | test("krita"; "i")) and (.title | test("Krita")) and .size[0] > 700)' >/dev/null && break; done; note "its main window after $(since $CLICK) s"; sleep 10; photo $U w-19-krita; press meta_l-n; sleep 5; press ret; sleep 8
 read -r x y w h <<< "$(body)"; as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((x+w/2-60)), y = $((y+h/2-40)) }))" >/dev/null; sleep 0.5
 { echo 'mouse_button 1'; for i in {1..12}; do echo 'mouse_move 22 14'; done; for i in {1..8}; do echo 'mouse_move 20 -30'; done; echo 'mouse_button 0'; } > /run/test/keys/m.tmp; mv /run/test/keys/m.tmp /run/test/keys/m.key; sleep 6
 photo $U w-20-krita-line; note "$(clients); $(weight 'wine|\.exe|winedevice') MB with Krita"; shut krita; sleep 2; press alt-n; press meta_l-d; sleep 4; pkill -u $U -f krita.exe
 
 # 7. An office, from an .msi of 376 MB
-twice "$F/LibreOffice.msi"; appears '^msiexec' 120; note "the installer after $SECS s"; sleep 12; photo $U w-21-office-installer; press alt-n; sleep 3; press alt-n; sleep 3; press alt-i; at=$(now)
-for _ in {1..90}; do sleep 5; ls "$P/drive_c/Program Files/LibreOffice/program/soffice.exe" >/dev/null 2>&1 && ! pgrep -u $U -f 'msiexec.exe.*-Embedding' >/dev/null && break; done; sleep 10; photo $U w-22-office-end; note "installed in $(since $at) s"; press alt-f; gone '^msiexec' 60; sleep 6; photo $U w-22b-office-notice
+twice "$F/LibreOffice.msi"; appears '^msiexec' 120; note "the installer after $SECS s"; sleep 20; photo $U w-21-office-installer; for _ in 1 2 3 4; do press alt-n; sleep 4; done; press alt-i; at=$(now)
+for _ in {1..90}; do sleep 5; ls "$P/drive_c/Program Files/LibreOffice/program/soffice.exe" >/dev/null 2>&1 && ! pgrep -u $U -f 'msiexec.exe.*-Embedding' >/dev/null && break; done; sleep 10; photo $U w-22-office-end; note "installed in $(since $at) s"; press alt-f; gone '^msiexec' 60 || as dynos-app stop windows; sleep 6; photo $U w-22b-office-notice
 note "entries: $(ls "$H/.local/share/applications" | tr '\n' ' ')"; w=$(basename "$(ls "$H"/.local/share/applications/dynos-windows-libreoffice-writer*.desktop | head -1)" .desktop)
 start dynos-app run "$w"; appears 'soffice|swriter|libreoffice' 180; note "Writer after $SECS s"; sleep 20; photo $U w-23-writer; typed "Every action has an equal and opposite reaction."; press meta_l-s; sleep 5; photo $U w-24-writer-save
 press meta_l-a; typed 'Z:\home\liveuser\Downloads\newton.odt'; press ret; sleep 6; photo $U w-25-writer-saved; note "$(clients); $(weight 'wine|\.exe|winedevice') MB with Writer"; say "Writer saved a document" test -s "$F/newton.odt"

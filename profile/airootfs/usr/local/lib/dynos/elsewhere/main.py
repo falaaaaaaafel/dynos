@@ -125,7 +125,9 @@ try:
     sys.exit(main(sys.argv[1:]))
 except desk.Problem as e:
     if sys.argv[1:2] in (["open"], ["run"], ["show"], ["in-macos"], ["in-vm"]) and not desk.SAY_YES:
-        desk.tell("That cannot be opened", str(e))
+        what = sys.argv[2].lower() if len(sys.argv) > 2 else ""
+        app = next((f"dynos-{k}" for k, ends in KINDS.items() if k in what.split("-") or what == k or what.endswith(ends)), "dynos-mac" if sys.argv[1].startswith("in-") else "dynos-windows")
+        desk.tell("That cannot be opened", str(e), app=app)
     else:
         print(e, file=sys.stderr)
     sys.exit(1)

@@ -21,6 +21,7 @@ file_permissions=(
   ["/usr/local/bin/dynos-session"]="0:0:755"
   ["/usr/local/bin/dynos-hub"]="0:0:755"
   ["/usr/local/bin/dynos-app"]="0:0:755"
+  ["/usr/local/bin/xdg-open"]="0:0:755"
   ["/usr/local/bin/dynos-check"]="0:0:755"
   ["/usr/local/bin/dynos-update"]="0:0:755"
   ["/usr/local/bin/dynos-airdrop"]="0:0:755"

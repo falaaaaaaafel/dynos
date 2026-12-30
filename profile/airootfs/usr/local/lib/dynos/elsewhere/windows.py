@@ -27,7 +27,7 @@ SECRETS = (".ssh", ".gnupg", ".password-store", ".aws", ".kube", ".netrc", ".moz
 # Free fonts with the same widths, and what is nearest where there are none.
 FONTS = {"Arial": "Liberation Sans", "Helvetica": "Liberation Sans", "Times New Roman": "Liberation Serif", "Courier New": "Liberation Mono", "Calibri": "Carlito", "Cambria": "Caladea",
          "Segoe UI": "Selawik", "Segoe UI Semibold": "Selawik Semibold", "Segoe UI Light": "Selawik Light", "Segoe UI Symbol": "Noto Sans Symbols 2", "Segoe UI Emoji": "Noto Color Emoji",
-         "Segoe UI Variable": "Selawik", "Microsoft Sans Serif": "Liberation Sans", "MS Shell Dlg": "Tahoma", "MS Shell Dlg 2": "Tahoma", "Verdana": "DejaVu Sans", "Georgia": "Liberation Serif",
+         "Segoe UI Variable": "Selawik", "Microsoft Sans Serif": "Liberation Sans", "MS Shell Dlg": "Tahoma", "MS Shell Dlg 2": "Tahoma", "Verdana": "Noto Sans", "Georgia": "Liberation Serif",
          "Consolas": "Liberation Mono", "Lucida Console": "Liberation Mono", "Trebuchet MS": "Selawik"}
 # Runtimes that belong to Microsoft: they come from its own server, and only when the person says so.
 VC_FILES = re.compile(r"^(mfc|atl|vcamp|vcomp)1[4]\d", re.I)
@@ -200,14 +200,16 @@ def stamp():
 
 
 def suit():
-    """Sharp on this screen, and light or dark as the desktop. While an app runs both stay: it has read them already."""
+    """Sharp on this screen, light or dark as the desktop, and apps with WPF drawn by the processor where there is no card for DXVK:
+    over OpenGL they stay half black. While an app runs all stays: it has read it already."""
     if desk.remember("windows").get("brought") != stamp() and not awake():
         brought()
-    now, kept = {"dots": round(96 * desk.scale()), "dark": desk.dark()}, desk.remember("windows")
+    now, kept = {"dots": round(96 * desk.scale()), "dark": desk.dark(), "card": vulkan()}, desk.remember("windows")
     if {k: kept.get(k) for k in now} == now or awake():
         return
     light = 0 if now["dark"] else 1
-    write("user.reg", {"Control Panel\\Desktop": {"LogPixels": now["dots"]}, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize": {"AppsUseLightTheme": light, "SystemUsesLightTheme": light}})
+    write("user.reg", {"Control Panel\\Desktop": {"LogPixels": now["dots"]}, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize": {"AppsUseLightTheme": light, "SystemUsesLightTheme": light},
+                       "Software\\Microsoft\\Avalon.Graphics": {"DisableHWAcceleration": 0 if now["card"] else 1}})
     desk.remember("windows", {**kept, **now})
 
 

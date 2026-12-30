@@ -206,7 +206,7 @@ index 0c96988..d815bf7 100644
  #include "WindowEffectsController.hpp"
  #include "WindowFullscreenPolicy.hpp"
  #include "WindowGroupMembership.hpp"
-@@ -629,7 +631,7 @@ bool CWindow::shouldBlur() const {
+@@ -629,7 +631,7 @@ bool CWindow::shouldBlur(const Render::SWindowRenderPr
  
  bool CWindow::shouldBlur(const Render::SWindowRenderPresentation& presentation) const {
      static auto PBLUR = CConfigValue<Config::INTEGER>("decoration:blur:enabled");
@@ -215,7 +215,15 @@ index 0c96988..d815bf7 100644
          return false;
  
      const bool DONT_BLUR = m_ruleApplicator->noBlur().valueOrDefault() || m_ruleApplicator->RGBX().valueOrDefault() || this->presentation().opaque(presentation);
-@@ -1146,7 +1148,8 @@ static void setVector2DAnimToMove(WP<CBaseAnimatedVariable> pav) {
+@@ -989,6 +991,7 @@ void CWindow::onConfigureRequest(const CBox& box) {
+     m_backend->configure(box, m_monitor.lock());
+     acknowledgeClientGeometry(box);
+     m_presentation->updateDecorations();
++    Dynos::grew(m_self.lock());
+ 
+     if (!m_workspace || !m_workspace->visible())
+         return; // further things are only for visible windows
+@@ -1146,7 +1149,8 @@ static void setVector2DAnimToMove(WP<CBaseAnimatedVari
          return;
  
      CAnimatedVariable<Vector2D>* animvar = dc<CAnimatedVariable<Vector2D>*>(pav.get());
@@ -225,7 +233,7 @@ index 0c96988..d815bf7 100644
  
      if (animvar->m_Context.pWindow) {
          animvar->m_Context.pWindow->presentation().setAnimatingIn(false);
-@@ -1581,8 +1584,8 @@ void CWindow::mapWindow() {
+@@ -1581,8 +1585,8 @@ void CWindow::mapWindow() {
      layoutTarget()->recalc();
  
      // do animations
@@ -1149,3 +1157,52 @@ diff --git a/src/xwayland/XWM.cpp b/src/xwayland/XWM.cpp
      setActiveWindow(XCB_WINDOW_NONE);
      initSelection();
  
+diff --git a/src/pointer/PointerManager.cpp b/src/pointer/PointerManager.cpp
+--- a/src/pointer/PointerManager.cpp
++++ b/src/pointer/PointerManager.cpp
+@@ -23,6 +23,7 @@
+ #include "../helpers/Drm.hpp"
+ #include "../event/EventBus.hpp"
+ #include "../state/MonitorState.hpp"
++#include "../dynos/Dynos.hpp"
+ #include <climits>
+ #include <cstring>
+ #include <gbm.h>
+@@ -255,13 +256,16 @@
+     m_events.cursorChanged.emit();
+ }
+ 
+-void CPointerManager::setCursorSurface(SP<Desktop::View::CWLSurface> surf, const Vector2D& hotspot) {
++void CPointerManager::setCursorSurface(SP<Desktop::View::CWLSurface> surf, const Vector2D& at) {
+     damageIfSoftware();
+ 
++    const auto SCALE   = surf && surf->resource() ? Dynos::pointerScale(surf->resource()) : 1.F; // dynOS: an X11 app draws it in dots of the screen
++    const auto hotspot = surf && surf->resource() ? at * surf->resource()->m_current.scale / SCALE : at;
++
+     if (m_cursorImages.empty() && !m_currentCursorImage.pBuffer && surf == m_currentCursorImage.surface) {
+-        if (hotspot != m_currentCursorImage.hotspot || (surf && surf->resource() ? surf->resource()->m_current.scale : 1.F) != m_currentCursorImage.scale) {
++        if (hotspot != m_currentCursorImage.hotspot || SCALE != m_currentCursorImage.scale) {
+             m_currentCursorImage.hotspot = hotspot;
+-            m_currentCursorImage.scale   = surf && surf->resource() ? surf->resource()->m_current.scale : 1.F;
++            m_currentCursorImage.scale   = SCALE;
+             recheckEnteredOutputs();
+             updateCursorBackend();
+             damageIfSoftware();
+@@ -275,7 +279,7 @@
+ 
+     if (surf) {
+         m_currentCursorImage.surface = surf;
+-        m_currentCursorImage.scale   = surf->resource()->m_current.scale;
++        m_currentCursorImage.scale   = SCALE;
+ 
+         surf->resource()->m_pending.updated.bits.cursor = true;
+ 
+@@ -285,7 +289,7 @@
+         m_currentCursorImage.commitSurface  = surf->resource()->m_events.commit.listen([this] {
+             damageIfSoftware();
+             m_currentCursorImage.size  = m_currentCursorImage.surface->resource()->m_current.texture ? m_currentCursorImage.surface->resource()->m_current.bufferSize : Vector2D{};
+-            m_currentCursorImage.scale = m_currentCursorImage.surface ? m_currentCursorImage.surface->resource()->m_current.scale : 1.F;
++            m_currentCursorImage.scale = m_currentCursorImage.surface ? Dynos::pointerScale(m_currentCursorImage.surface->resource()) : 1.F;
+             recheckEnteredOutputs();
+             updateCursorBackend();
+             damageIfSoftware();

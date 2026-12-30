@@ -6,7 +6,7 @@ get $FD/stack.tower3d_1.apk ba5b0a48d74e33483d9dcb04e2e22ec745ee8e9266188bf9c59f
 get $FD/space.avinal.nikki_80.apk 91f8deb81c907b19bbf40c2058b5e47aa200d3471a3c89f7875875e9ce13405e nikki-arm64.apk
 get $FD/com.wrmndfzzy.atomize_1.apk e5204bf5bf5d6d7cf7a323955431972f7ca1206f567a896d9dd7a29d51924af1 atomize-arm32.apk
 get $FD/net.gsantner.markor_164.apk - markor.apk
-pacman -S --noconfirm --needed perl-file-mimeinfo $(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi apklayer | sed -n 's/^Depends On *: //p')) > "$r/android-pacman.log" 2>&1 || tail -5 "$r/android-pacman.log"
+pacman -S --noconfirm --needed $(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi apklayer | sed -n 's/^Depends On *: //p')) > "$r/android-pacman.log" 2>&1 || tail -5 "$r/android-pacman.log"
 note "$(LC_ALL=C pacman -Qi apklayer | grep 'Installed Size'); not started at login: $(as systemctl --user is-enabled apklayerd 2>&1)"
 usermod -aG video,render $U; modprobe vkms; sleep 1; ls -l /dev/dri > "$r/dri.txt"; vk=$(for c in /sys/class/drm/card?; do [[ $(readlink -f "$c/device") == *vkms* ]] && echo "/dev/dri/${c##*/}"; done | head -1); setfacl -m u:$U:rw "$vk"
 as apklayer gpu set "$vk"; as apklayer gpus | tee "$r/gpus.txt"; note "screens: $(as hyprctl -j monitors | jq -c '[.[] | .name]')"
@@ -21,7 +21,7 @@ with zipfile.ZipFile(f + "/markor.xapk", "w") as z:
     z.writestr("manifest.json", json.dumps({"xapk_version": 2, "package_name": "net.gsantner.markor", "name": "Markor", "version_code": "164", "version_name": "2", "split_apks": [{"file": "net.gsantner.markor.apk", "id": "base"}]}))
 P
 chown $U: "$F"/markor.*
-for f in editor.apk markor.apks markor.xapk; do note "$f is $(as xdg-mime query filetype "$F/$f"), opened by $(as xdg-mime query default "$(as xdg-mime query filetype "$F/$f")")"; done
+for f in editor.apk markor.apks markor.xapk; do kind "$f"; done
 E=$H/.local/share/applications; A=$H/.local/share/apklayer; here() { pgrep -u $U -fc 'apklayer|app_process' || true; }
 keep() { mkdir -p "$r/apklayer-state"; for f in "$H"/.local/state/apklayer/default/*.log "$H"/.local/state/dynos/*.log; do [[ -f $f ]] && tail -c 60000 "$f" > "$r/apklayer-state/$(basename "$f")"; done; }
 note "before: $(used) MB; Android's processes: $(here)"

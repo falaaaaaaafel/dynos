@@ -25,6 +25,7 @@ namespace Dynos {
 
     // What an X11 app reads first (XWM.cpp): the dots per inch of the sharpest screen, and a pointer of the same size on it.
     std::string           resources();
+    float                 pointerScale(SP<CWLSurfaceResource> pointer); // (PointerManager.cpp)
 
     // Into the Dock and back. Without `dock`: where the Dock said, or the bottom of the screen.
     void                  minimize(PHLWINDOW window, std::optional<CBox> dock = std::nullopt);

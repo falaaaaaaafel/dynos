@@ -20,10 +20,10 @@ get $GH/MacDownApp/macdown/releases/download/v0.7.3/MacDown.app.zip - MacDown.zi
 get $GH/textmate/textmate/releases/download/v2.0.23/TextMate_2.0.23.tbz f8dba933209bd01070028892474bf0b72f36c673f7bcb8da5973f93ddc387420 TextMate.tbz
 get $GH/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-apple-darwin.tar.gz aa9183b0e0bfac03c5818895ad18b75001c402d230063898abfe5a58cd413caa ripgrep.tar.gz
 get $GH/ip7z/7zip/releases/download/26.07/7z2607-mac.tar.xz - 7z-mac.tar.xz
-pacman -S --noconfirm --needed 7zip fuse2 glu ocl-icd libxkbfile giflib vulkan-swrast perl-file-mimeinfo > "$r/mac-pacman.log" 2>&1 || tail -5 "$r/mac-pacman.log"
+pacman -S --noconfirm --needed 7zip fuse2 glu ocl-icd libxkbfile giflib vulkan-swrast > "$r/mac-pacman.log" 2>&1 || tail -5 "$r/mac-pacman.log"
 update-mime-database /usr/share/mime; update-desktop-database -q /usr/share/applications
 for z in luanti Boop Platypus Sloth MacPass MacDown; do as mkdir -p "$F/$z" && as bsdtar -xf "$F/$z.zip" -C "$F/$z"; done; as mkdir -p "$F/TextMate"; as tar -xjf "$F/TextMate.tbz" -C "$F/TextMate"; as mkdir -p "$F/cli"; as tar -xzf "$F/ripgrep.tar.gz" -C "$F/cli" --strip-components=1; as tar -xJf "$F/7z-mac.tar.xz" -C "$F/cli"
-for f in Hex_Fiend_2.18.1.dmg vlc-3.0.24-intel64.dmg; do note "$f is $(as xdg-mime query filetype "$F/$f"), opened by $(as xdg-mime query default "$(as xdg-mime query filetype "$F/$f")")"; done
+for f in Hex_Fiend_2.18.1.dmg vlc-3.0.24-intel64.dmg; do kind "$f"; done
 E=$H/.local/share/applications; M=$H/.local/share/dynos/mac; here() { pgrep -u $U -fc 'darling|mldr|launchd' || true; }
 D() { as env DARLING_ROOTLESS=1 DPREFIX="$M/prefix" timeout "${T:-60}" "$M/darling/bin/darling" "$@" < /dev/null; }
 keep() { cp "$H/.local/state/dynos/mac.log" "$r/mac.log" 2>/dev/null; tail -c 200000 "$M/prefix/private/var/log/dserver.log" > "$r/dserver.log" 2>/dev/null; }
