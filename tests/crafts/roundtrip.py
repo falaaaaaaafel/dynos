@@ -305,7 +305,8 @@ def momentum(to):
     level = float(re.search(r"mean_volume: (-?[\d.]+) dB", subprocess.run(["ffmpeg", "-i", film, "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True).stderr).group(1))
     check("mp4: the sound is audible", level, lambda db: db > -40)
     run(cli, *data, "--project", project, "render", "--seconds", "1", "--out", f"{to}/momentum-frame.png")
-    run(cli, *data, "--project", project, "--save-as", f"{to}/cut2.fcproj", "inspect")
+    # Saved under another name by a change that is far from the frame.
+    run(cli, *data, "--project", project, "--save-as", f"{to}/cut2.fcproj", "exec", "timeline.razor", json.dumps({"seconds": 5}))
     run(cli, *data, "--project", f"{to}/cut2.fcproj", "render", "--seconds", "1", "--out", f"{to}/again.png")
     check("project: saved and opened again, the frame is the same", differ(f"{to}/momentum-frame.png", f"{to}/again.png", "0.5%"), 0.0)
     # What the monitor shows and what is exported are the same picture, compared without a lossy codec between them.
