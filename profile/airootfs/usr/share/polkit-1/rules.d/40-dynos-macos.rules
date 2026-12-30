@@ -1,0 +1,15 @@
+// macOS stays whole. Formatting, deleting, resizing, a new partition table, an image written over it: for the disk inside this
+// Mac all of that is refused, with a password too, as long as macOS is on it. Disks that are plugged in are free (their actions
+// have no "-system"), and the installer of dynOS has rules of its own (/usr/local/lib/dynos/space.py).
+polkit.addRule(function (action, subject) {
+    if (!/^org\.freedesktop\.udisks2\.((modify|open)-device-system|modify-drive-settings|ata-secure-erase|nvme-sanitize|nvme-format-namespace)$/.test(action.id)) return polkit.Result.NOT_HANDLED;
+    var name = String(action.lookup("device") || "").replace("/dev/", ""), rows, disk = name, mac = false;
+    try {
+        rows = polkit.spawn(["/usr/bin/lsblk", "--noheadings", "--raw", "--output", "KNAME,PKNAME,PARTTYPE,FSTYPE"]).split("\n").map(function (row) { return row.split(" "); });
+    } catch (error) { return polkit.Result.NO; } // whoever cannot see what is there does not write over it
+    rows.forEach(function (row) { if (row[0] === name && row[1]) disk = row[1]; });
+    rows.forEach(function (row) { // every type of partition that Apple made up ends like this
+        if ((row[0] === disk || row[1] === disk || !name) && (/-11aa-aa11-00306543ecac$/i.test(row[2]) || row[3] === "apfs" || row[3] === "hfsplus")) mac = true;
+    });
+    return mac ? polkit.Result.NO : polkit.Result.NOT_HANDLED;
+});

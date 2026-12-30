@@ -105,6 +105,19 @@ flatpak
 thunderbird
 chromium
 gnome-keyring
+# What a new Mac has too, one app for each job (names: usr/share/dynos/apps.conf; tests/essentials). Calendar and contacts: Thunderbird. Music from a Mac is AAC or ALAC: gst-libav.
+bazaar
+resources
+gnome-disk-utility
+gnome-clocks
+shotwell
+lollypop
+gst-libav
+iotas
+gnome-maps
+pika-backup
+gnome-font-viewer
+bitwarden
 # The apps of dynOS and its voice assistant (packages/apps, packages/dynio)
 dynos-apps
 dynio

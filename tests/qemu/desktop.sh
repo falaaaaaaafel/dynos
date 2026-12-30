@@ -49,6 +49,7 @@ compgen -G '/run/test/packages/*.pkg.tar.zst' >/dev/null && { pacman -Udd --noco
 # The ISO may be older than Dynio, and than Firefox handing over its menus: what they need comes from the network.
 missing=$(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi dynio dynos-apps | sed -n 's/^Depends On *: //p')); note "fetched: ${missing//$'\n'/ }"
 pacman -Sy --noconfirm --needed $missing libdbusmenu-glib libdbusmenu-gtk3 kitty nautilus xdg-terminal-exec ripgrep imagemagick speedcrunch electron >> "$r/pacman.log" 2>&1 || echo "FAILED to fetch them"
+. /run/test/essentials.sh; essentials_come
 rm -rf "$H/.config/quickshell" "$H/.config/dynoshell" "$H/.config/hypr"
 systemctl daemon-reload; began=$(date '+%F %T'); systemctl start sddm
 wait_for "pgrep -u $U Hyprland" 60; wait_for "pgrep -u $U -f dynos-installer" 90; sleep 8; pkill -u $U -f dynos-installer; sleep 6
@@ -281,6 +282,7 @@ key ctrl-meta_l-f; sleep 2; note "full screen: $(active '[.at,.size,.fullscreen]
 corners firefox-again
 read -r x y w h <<< "$(body)"; click $((x+w-30)) $((y+72)); sleep 1; photo $U 17e-firefox-keys; key esc
 say "corners of windows are 32 px" bash -c "[[ $(as hyprctl -j getoption decoration:rounding | jq .int) == 32 ]]"
+essentials_work
 # Light and dark: what the sun or the user says reaches every app
 mode() { jq -r "$1" $H/.config/dynoshell/settings.json; }
 note "the sun: $(mode .appearanceSun), $(readlink -f /etc/localtime), $(date +%H:%M)"; say "light and dark follow the sun" bash -c "[[ '$(mode .appearanceAuto)' == true && '$(mode .appearanceSun)/$(mode .appearanceMode)' =~ ^(day/light|night/dark)$ ]]"
