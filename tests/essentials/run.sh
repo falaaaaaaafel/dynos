@@ -25,6 +25,7 @@ if [[ $(id -u) == 0 ]]; then
     export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
     ( /usr/lib/polkit-1/polkitd > "$out/polkit.log" 2>&1 & ); sleep 1
     [[ -x /usr/lib/udisks2/udisksd ]] && ( /usr/lib/udisks2/udisksd > "$out/udisks.log" 2>&1 & )
+    [[ -x /usr/lib/accounts-daemon ]] && ( /usr/lib/accounts-daemon > "$out/accounts.log" 2>&1 & )
     ( /usr/lib/flatpak-system-helper > "$out/flatpak-helper.log" 2>&1 & )
     if [[ " $* " == *" mass "* ]]; then
         # A stick, and the disk inside a Mac with macOS on it. The computer takes the second for a disk of its own.

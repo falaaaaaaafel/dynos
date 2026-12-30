@@ -13,8 +13,8 @@ WORDS, OUR_WORDS = ROOT / "usr/share/locale", ROOT / "usr/share/locale/en_US.UTF
 MARK, OUR_MARK = "X-dynOS-Name=true", b"X-dynOS-Name: true"
 
 
-def changed(text, name, kind, picture, more=""):
-    """The file with another name. The old one still finds the app."""
+def changed(text, name, kind, picture, more="", before=""):
+    """The file with another name. The old one still finds the app. `before` stands before its command, which then starts it, not D-Bus."""
     out, main, old, words = [], False, "", ""
     for line in text.splitlines():
         if line.startswith("["):
@@ -25,8 +25,10 @@ def changed(text, name, kind, picture, more=""):
             old = line.split("=", 1)[1].strip()
         if key == "Keywords":
             words = line.split("=", 1)[1].strip().strip(";")
-        if base in ("Name", "GenericName", "Keywords") or key == "Icon" and picture or key == "NoDisplay" and not name:
+        if base in ("Name", "GenericName", "Keywords") or key == "Icon" and picture or key == "NoDisplay" and not name or key == "DBusActivatable" and before:
             continue
+        if before and line.startswith("Exec="):
+            line = f"Exec={before} {line[5:]}"
         out.append(line)
         if line.strip() == "[Desktop Entry]":
             out.append(MARK)
@@ -71,19 +73,19 @@ def main():
     for line in CONF.read_text(encoding="utf-8").splitlines():
         if line.strip() and not line.startswith("#"):
             app, value = (part.strip() for part in line.split("=", 1))
-            wanted[app + ".desktop"] = [None] * 5 if value == "hidden" else ([part.strip() for part in value.split("|")] + [""] * 2)[:5]
+            wanted[app + ".desktop"] = [None] * 6 if value == "hidden" else ([part.strip() for part in value.split("|")] + [""] * 3)[:6]
     OURS.mkdir(parents=True, exist_ok=True)
     for file in OURS.glob("*.desktop"):  # what dynOS wrote for an app that is gone
         if MARK in file.read_text(encoding="utf-8", errors="replace") and (file.name not in wanted or not (APPS / file.name).exists()):
             file.unlink()
     for file in OUR_WORDS.glob("*.mo") if OUR_WORDS.is_dir() else ():
         if OUR_MARK in file.read_bytes(): file.unlink()
-    for name, (title, kind, picture, more, domain) in wanted.items():
+    for name, (title, kind, picture, more, domain, before) in wanted.items():
         source = APPS / name
         if picture and not (PICTURES / f"{picture}.svg").exists():
             picture = None  # the app keeps its own
         if source.is_file():
-            (OURS / name).write_text(changed(source.read_text(encoding="utf-8", errors="replace"), title, kind, picture, more), encoding="utf-8")
+            (OURS / name).write_text(changed(source.read_text(encoding="utf-8", errors="replace"), title, kind, picture, more, before or ""), encoding="utf-8")
             if domain:
                 old = re.search(r"^Name=(.*)$", source.read_text(encoding="utf-8", errors="replace"), re.M)[1].strip()
                 OUR_WORDS.mkdir(parents=True, exist_ok=True)

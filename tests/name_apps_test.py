@@ -30,6 +30,7 @@ with tempfile.TemporaryDirectory() as d:
     for domain, all_ in said.items():
         for lang in ["de"] + ["en_US"] * (domain == "shotwell"): f = words / lang / "LC_MESSAGES" / f"{domain}.mo"; f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(kit.catalogue({"": "", **{t: "x" for t in all_}}))
     for app, old in (("org.gnome.World.Iotas", "Iotas"), ("org.gnome.Maps", "Maps")): f = source / f"{app}.desktop"; f.write_text(f.read_text().replace(f"Name=Old {app}", f"Name={old}"))
+    f = source / "org.gnome.Resources.desktop"; f.write_text(f.read_text().replace("Exec=", "DBusActivatable=true\nExec=", 1))
     def english(domain, text):
         with open(words / "en_US.UTF-8/LC_MESSAGES" / f"{domain}.mo", "rb") as f: return gettext.GNUTranslations(f)._catalog.get(text, text)
     run = lambda: subprocess.run([sys.executable, str(ROOT / "usr/local/lib/dynos/name-apps"), d], check=True)
@@ -38,11 +39,12 @@ with tempfile.TemporaryDirectory() as d:
         text = (ours / f"{app}.desktop").read_text(); main = text.split("[Desktop Action")[0]
         if value == ["hidden"]: good = "NoDisplay=true" in main
         else: good = all(re.search(f"^{k}={re.escape(v)}$", main, re.M) for k, v in zip(("Name", "GenericName", "Icon"), value)) and "Name[de]" not in main and (f"Old {app}" in main or value[0] in ("Quark", "Meridian")) and all(w in main for w in value[3:4])
-        if not good or "Name=New Window" not in text or "Exec=run %U" not in main: bad.append(app)
+        if not good or "Name=New Window" not in text or f"\nExec={value[5] + ' ' if len(value) > 5 else ''}run %U\n" not in main: bad.append(app)
     ok("each app has its name, its picture and its old name to search for", not bad, bad)
     ok("it calls itself by its new name", [english("iotas", t) for t in said["iotas"]] == ["Quark", "Welcome to Quark", "Open {0} in Quark", "Quark", "https://iotas.example/Iotas", "Note"], [english("iotas", t) for t in said["iotas"]])
     ok("a name that is an ordinary word stays a word", [english("gnome-maps", t) for t in said["gnome-maps"]] == ["Meridian", "About Meridian", "Maps are drawn by many", "Heatmaps"])
     theirs = words / "en_US/LC_MESSAGES/shotwell.mo"; ok("English texts that came with an app stay", theirs.is_file() and not list(theirs.parent.glob("iotas*")))
+    text = (ours / "org.gnome.Resources.desktop").read_text(); ok("Entropy is started with our names last, and not by D-Bus", re.search(r"^Exec=env XDG_DATA_DIRS=\S*:/usr/local/share \S", text, re.M) and "DBusActivatable" not in text, text)
     before = {p.name: p.read_text() for p in ours.iterdir()}; run()
     ok("a second time changes nothing", before == {p.name: p.read_text() for p in ours.iterdir()})
     (source / "mpv.desktop").unlink(); (ours / "mine.desktop").write_text("[Desktop Entry]\nName=Mine\n"); run()
