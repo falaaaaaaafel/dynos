@@ -108,13 +108,31 @@ def place(thing):
 def point(x, y, button="button1", times=1):
     sway("seat", "seat0", "cursor", "set", str(int(x)), str(int(y))); time.sleep(0.3)
     for _ in range(times): sway("seat", "seat0", "cursor", "press", button); sway("seat", "seat0", "cursor", "release", button); time.sleep(0.08)
-    time.sleep(0.8)
+    time.sleep(0.4); sway("seat", "seat0", "cursor", "set", "1279", "799"); time.sleep(0.6)       # into the corner: nothing stays lit under it
 
 
 def click(what, kind=None, seconds=10, app=".", times=1):
     thing = find(what, kind, seconds, app)
     if not thing: print("INFO   not there to click:", what); return False
     point(*place(thing), times=times); return True
+
+
+def step(what):
+    """To it with Tab and the arrows, then Return, as without a mouse."""
+    before = None
+    for _ in range(50):
+        at = next((t for t, _ in everything() if state(t, "FOCUSED") and role(t) not in ("frame", "window", "dialog", "application")), None)
+        inside = [name(t) for t, _ in walk(at)] if at else []
+        if len(inside) < 16 and any(re.search(what, n) for n in inside): key("-k", "Return"); return True
+        key("-k", "Down" if at and before != inside and re.search("list|row|cell", role(at)) else "Tab"); before = inside
+    return False
+
+
+def go(what, then, kind=None):
+    """To the page that shows `then`: with the mouse, and if that does not get there, with the keyboard."""
+    for way, how in ((lambda: click(what, kind, 4), "mouse"), (lambda: step(what), "keyboard")):
+        if way() and find(then, seconds=5): print(f"INFO   to {then} with the {how}"); return True
+    print("INFO   does not get to", then); return False
 
 
 def tree(app="."):

@@ -112,9 +112,9 @@ def nova():
 
 
 def entropy():
-    victim = subprocess.Popen([shutil.copy("/usr/bin/sleep", "/tmp/newtons-apple"), "900"])
+    victim = subprocess.Popen([shutil.copy("/usr/bin/sleep", "/tmp/newtons-apple"), "900"]); time.sleep(0.5); info("the program to end runs:", victim.poll() is None)
     a = App("gio", "launch", "/usr/local/share/applications/org.gnome.Resources.desktop", wait="Processor", settle=4); lights(); both(); keys()
-    click("^Processes$", "label"); time.sleep(2); shot("list"); press("Toggle search field"); time.sleep(0.5); write("newtons"); time.sleep(3); shot("search")
+    go("^Processes$", "^Process$", "label"); time.sleep(1); shot("list"); press("Toggle search field"); time.sleep(0.5); write("newtons"); time.sleep(3); shot("search")
     click("newtons-apple"); time.sleep(1); shot("chosen"); (OUT / "entropy-chosen.txt").write_text(tree()); press("End Process", "button"); time.sleep(1.5); shot("asks"); press("End Process", "button", seconds=3)
     ok("a program is ended from it", until(lambda: victim.poll() is not None, 10)); shot("ended"); a.close()
 
@@ -206,7 +206,7 @@ def tachyon():
     condition = lambda: subprocess.run(["bash", "-c", re.search(r"^ExecCondition=(.*)$", unit, re.M)[1].replace("%E", str(HOME / ".config")).replace("%%", "%")]).returncode
     work = HOME / "Documents/thesis.txt"; work.write_text("An apple falls.\n"); word = "apples-fall-9.81"
     a = App("pika-backup", wait="Setup Backup"); lights(); both(); keys(); ok("nothing runs in the background without a schedule", condition())
-    press("Setup Backup", "button"); time.sleep(1); shot("setup"); click("^Create New Repository$"); time.sleep(1.5); shot("where"); click("Gravity", seconds=4) or click("^Location on Disk$"); time.sleep(2); shot("folder")
+    press("Setup Backup", "button"); time.sleep(1); shot("setup"); go("^Create New Repository$", "^Location on Disk$"); shot("where"); go("Gravity", "^Configure Repository$"); time.sleep(1); shot("folder")
     press("Continue$", "button"); time.sleep(1.5); shot("password"); click("^Encryption Password$"); write(word); click("^Repeat Password$"); write(word); shot("password-typed"); press("Create$", "button"); find("Back Up .?Now", seconds=40); time.sleep(2); shot("ready")
     press("Back Up .?Now", "button"); done = lambda: [f for f in HOME.rglob("history*.json") if '"Completed"' in f.read_text()] if not find("Abort", "button", seconds=0) else None
     ok("files are backed up to the drive", until(done, 60), [str(f) for f in HOME.rglob("*.json")][:9]); time.sleep(2); shot("done"); info("on the drive:", sh("du", "-sh", *map(str, Path("/run/media/tester").glob("*/*"))).replace("\n", " | "))

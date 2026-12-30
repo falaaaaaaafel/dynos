@@ -58,7 +58,6 @@ default_border none
 default_floating_border none
 focus_follows_mouse no
 xwayland enable
-seat * hide_cursor 100
 for_window [title=".*"] floating enable
 C
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 GSK_RENDERER=cairo LIBGL_ALWAYS_SOFTWARE=1 MOZ_ENABLE_WAYLAND=1 GNOME_ACCESSIBILITY=1
@@ -67,5 +66,5 @@ sway > "$out/sway.log" 2>&1 & for _ in {1..50}; do SWAYSOCK=$(ls "$XDG_RUNTIME_D
 export SWAYSOCK WAYLAND_DISPLAY DISPLAY=:0; WAYLAND_DISPLAY=$(cd "$XDG_RUNTIME_DIR" && ls -d wayland-? | head -1); sleep 1
 dbus-update-activation-environment WAYLAND_DISPLAY DISPLAY SWAYSOCK GSK_RENDERER XDG_CURRENT_DESKTOP XDG_RUNTIME_DIR
 pipewire & sleep 0.5; wireplumber & pipewire-pulse & sleep 1; printf '\n' | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1
-python3 -W ignore "$root/tests/essentials/mouse.py" > "$out/mouse.log" 2>&1 & for _ in {1..50}; do grep -q "a mouse is there" "$out/mouse.log" && break; sleep 0.2; done; grep -q "a mouse is there" "$out/mouse.log" || { cat "$out/mouse.log"; exit 1; }
+python3 -W ignore "$root/tests/essentials/mouse.py" > "$out/mouse.log" 2>&1 & for _ in {1..50}; do grep -q "a mouse is there" "$out/mouse.log" && break; sleep 0.2; done; grep -q "a mouse is there" "$out/mouse.log" || { cat "$out/mouse.log"; exit 1; }; swaymsg seat seat0 cursor set 1279 799 > /dev/null
 exec python3 -W ignore "$root/tests/essentials/apps_test.py" "$out" "$@"
