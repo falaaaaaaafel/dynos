@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>Keys</title>
+<style>
+@font-face { font-family: Own; src: url(own.woff2); }
+body { font: 17px system-ui; margin: 20px 28px; columns: 2; } h2 { font-size: 15px; margin: 12px 0 4px; } p { margin: 3px 0; }
+kbd { border: 1px solid #999; border-radius: 4px; padding: 1px 6px; background: #f2f2f2; } .own, .own * { font-family: Own; }
+</style>
+<h2>Words of a page</h2>
+<p>Press <kbd>Ctrl</kbd> + <kbd>K</kbd> to search</p><p>Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd></p>
+<p>Copy is Ctrl+C, paste is CTRL+V</p><p>Ctrl+Click to follow, Ctrl + K to search</p><p>ctrl-c stops, Ctrl alone does nothing</p>
+<p>Shift+Ctrl+P, Ctrl+Alt+Shift+X, Shift+F3</p><p>Next tab Ctrl+Tab, replace Ctrl+H, Ctrl+Left</p>
+<p style="letter-spacing: 1px">Ctrl+K with letters apart</p><p style="font-family: Arial">Arial Ctrl+K</p><p style="font-family: Georgia, serif">Serif Ctrl+K</p>
+<p style="font-family: monospace">monospace Ctrl+K</p><p style="font-variant-ligatures: none; font-weight: 700">Ctrl+K without ligatures</p>
+<div class="own"><h2>A font of the page</h2>
+<p>Press <kbd>Ctrl</kbd> + <kbd>K</kbd> to search</p><p>Copy is Ctrl+C, paste is CTRL+V</p><p>Ctrl+Click to follow</p><p>Ctrl+Shift+P opens all</p>
+<p id="later"></p><p><input placeholder="Search (Ctrl+K)" size="18"></p></div>
+<h2>Drawn by a script</h2><canvas width="300" height="34"></canvas>
+<script>
+setTimeout(() => { later.textContent = "Later: Ctrl+S saves" }, 700)
+const pen = document.querySelector("canvas").getContext("2d"); pen.font = "17px system-ui"; pen.fillText("Canvas: Ctrl+Z", 0, 22)
+document.addEventListener("keydown", e => { if (e.ctrlKey && e.key === "k") { e.preventDefault(); document.title = "heard" ; document.body.style.background = "#d8f5d0" } })
+</script>

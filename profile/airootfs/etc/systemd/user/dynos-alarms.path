@@ -1,0 +1,8 @@
+[Unit]
+Description=Sees when an alarm is set or changed (Pendulum)
+PartOf=dynos-session.target
+
+[Path]
+PathChanged=%E/dconf/user
+Unit=dynos-alarms.service
+TriggerLimitIntervalSec=0

@@ -50,3 +50,23 @@ function sorted(files, by) {
     const order = { name: name, kind: (a, b) => a.group.localeCompare(b.group) || endingOf(a.name).localeCompare(endingOf(b.name)) || name(a, b), added: (a, b) => b.time - a.time || name(a, b) }
     return files.filter(f => !unfinished(f.name)).sort(order[by] || order.added)
 }
+
+// What `gio mime` says of one kind of file after another ("= text/plain" before each): the apps that open all of them, those that name
+// the kind itself first, and the one that does it by itself, if it is the same for all.
+function openers(text) {
+    const kinds = []
+    let part = ""
+    for (const line of String(text).split("\n")) {
+        const kind = /^= (\S+)$/.exec(line), app = /^\s+(\S+)\.desktop$/.exec(line), own = /^\S.*: (\S+)\.desktop$/.exec(line)
+        if (kind) { kinds.push({ kind: kind[1], standard: "", all: [], close: [] }); part = "" }
+        else if (!kinds.length) continue
+        else if (own) kinds[kinds.length - 1].standard = own[1]
+        else if (/^Registered/.test(line)) part = "all"
+        else if (/^Recommended/.test(line)) part = "close"
+        else if (app && part) kinds[kinds.length - 1][part].push(app[1])
+    }
+    if (!kinds.length) return { kinds: [], apps: [], standard: "" }
+    const every = id => kinds.every(k => k.all.includes(id) || k.close.includes(id) || k.standard === id), first = kinds[0]
+    const apps = [first.standard].concat(first.close, first.all).filter((id, i, list) => id && list.indexOf(id) === i && every(id))
+    return { kinds: kinds.map(k => k.kind), apps: apps.slice(0, 16), standard: kinds.every(k => k.standard === first.standard) ? first.standard : "" }
+}

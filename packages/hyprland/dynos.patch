@@ -194,19 +194,20 @@ index 6940696..0a25148 100644
          void                           onCommit();
          void                           onDestroy();
 diff --git a/src/desktop/view/window/Window.cpp b/src/desktop/view/window/Window.cpp
-index 0c96988..d815bf7 100644
+index 0c96988..eddae90 100644
 --- a/src/desktop/view/window/Window.cpp
 +++ b/src/desktop/view/window/Window.cpp
-@@ -16,6 +16,8 @@
+@@ -16,6 +16,9 @@
  #include <fstream>
  #include <string_view>
  #include "Window.hpp"
++#include "../../../dynos/Part.hpp"
 +#include "../../../dynos/Room.hpp"
 +#include "../../../dynos/Throw.hpp"
  #include "WindowEffectsController.hpp"
  #include "WindowFullscreenPolicy.hpp"
  #include "WindowGroupMembership.hpp"
-@@ -629,7 +631,7 @@ bool CWindow::shouldBlur() const {
+@@ -629,7 +632,7 @@ bool CWindow::shouldBlur() const {
  
  bool CWindow::shouldBlur(const Render::SWindowRenderPresentation& presentation) const {
      static auto PBLUR = CConfigValue<Config::INTEGER>("decoration:blur:enabled");
@@ -215,7 +216,25 @@ index 0c96988..d815bf7 100644
          return false;
  
      const bool DONT_BLUR = m_ruleApplicator->noBlur().valueOrDefault() || m_ruleApplicator->RGBX().valueOrDefault() || this->presentation().opaque(presentation);
-@@ -1146,7 +1148,8 @@ static void setVector2DAnimToMove(WP<CBaseAnimatedVariable> pav) {
+@@ -897,10 +900,13 @@ void CWindow::requestClientFullscreen(const SClientFullscreenRequest& request) {
+             if (!BACKEND_REQUEST || !m_fullscreenPolicy->consumeExpectedMaximizeEcho(request.maximized.value())) {
+                 const auto WINDOW       = m_self.lock();
+                 const auto CLIENT_STATE = Fullscreen::controller()->getFullscreenModes(WINDOW).client;
+-                if (request.maximized.value() && CLIENT_STATE != Fullscreen::FSMODE_FULLSCREEN)
+-                    Fullscreen::controller()->setFullscreenMode(WINDOW, std::nullopt, Fullscreen::FSMODE_MAXIMIZED);
+-                else if (CLIENT_STATE == Fullscreen::FSMODE_MAXIMIZED)
+-                    Fullscreen::controller()->setFullscreenMode(WINDOW, std::nullopt, Fullscreen::FSMODE_NONE);
++                // all of the free screen as one size among others, not a state that keeps the window from being moved
++                if (CLIENT_STATE != Fullscreen::FSMODE_FULLSCREEN) {
++                    if (request.maximized.value())
++                        Dynos::zoomLater(WINDOW);
++                    else
++                        Dynos::placeBack(WINDOW);
++                }
+             }
+         } else if (request.maximized.value())
+             m_fullscreenPolicy->setPendingClientRequest(Fullscreen::FSMODE_MAXIMIZED);
+@@ -1146,7 +1152,8 @@ static void setVector2DAnimToMove(WP<CBaseAnimatedVariable> pav) {
          return;
  
      CAnimatedVariable<Vector2D>* animvar = dc<CAnimatedVariable<Vector2D>*>(pav.get());
@@ -225,7 +244,27 @@ index 0c96988..d815bf7 100644
  
      if (animvar->m_Context.pWindow) {
          animvar->m_Context.pWindow->presentation().setAnimatingIn(false);
-@@ -1581,8 +1584,8 @@ void CWindow::mapWindow() {
+@@ -1500,7 +1507,8 @@ void CWindow::mapWindow() {
+     // check LS focus grab
+     const auto PFORCEFOCUS  = Desktop::viewState()->query().forceFocus().runWindow();
+     const auto PLSFROMFOCUS = Desktop::viewState()->query().type(VIEW_TYPE_LAYER_SURFACE).surface(Desktop::focusState()->surface()).runLayer();
+-    if (PLSFROMFOCUS && PLSFROMFOCUS->m_layerSurface->m_current.keyboardInteractivity != ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE)
++    // a new window comes before the desktop below it, not before a panel that somebody types into
++    if (PLSFROMFOCUS && PLSFROMFOCUS->m_layer > ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM && PLSFROMFOCUS->m_layerSurface->m_current.keyboardInteractivity != ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE)
+         m_state |= WINDOW_STATE_NO_INITIAL_FOCUS;
+ 
+     // emit the hook event here after basic stuff has been initialized
+@@ -1533,7 +1541,8 @@ void CWindow::mapWindow() {
+ 
+     if (requestedClientFSMode == Fullscreen::FSMODE_FULLSCREEN && m_fullscreenPolicy->requestSuppression().fullscreen)
+         requestedClientFSMode.reset();
+-    if (requestedClientFSMode == Fullscreen::FSMODE_MAXIMIZED && m_fullscreenPolicy->requestSuppression().maximize)
++    const bool OPENS_ZOOMED = requestedClientFSMode == Fullscreen::FSMODE_MAXIMIZED && !m_fullscreenPolicy->requestSuppression().maximize;
++    if (requestedClientFSMode == Fullscreen::FSMODE_MAXIMIZED)
+         requestedClientFSMode.reset();
+ 
+     if (!(m_state & WINDOW_STATE_NO_INITIAL_FOCUS) && (requestedInternalFSMode.has_value() || requestedClientFSMode.has_value() || requestedFSState.has_value())) {
+@@ -1581,14 +1590,17 @@ void CWindow::mapWindow() {
      layoutTarget()->recalc();
  
      // do animations
@@ -235,6 +274,43 @@ index 0c96988..d815bf7 100644
 +    m_realSize->setConfig(Dynos::springFor("windowsIn", m_realSize->goal()));
      m_presentation->alpha(WINDOW_ALPHA_FADE)->setConfig(Config::animationTree()->getAnimationPropertyConfig("fadeIn"));
      m_presentation->applyAnimateIn();
+ 
+     m_realPosition->setCallbackOnEnd(setVector2DAnimToMove);
+     m_realSize->setCallbackOnEnd(setVector2DAnimToMove);
+ 
++    if (OPENS_ZOOMED)
++        Dynos::zoomLater(m_self.lock());
++
+     // recalc the values for this window
+     m_presentation->refreshValues();
+     // avoid this window being visible if it's not the current covering FS window in workspace
+diff --git a/src/desktop/view/window/WindowMetadata.cpp b/src/desktop/view/window/WindowMetadata.cpp
+index a7cbe75..9007c89 100644
+--- a/src/desktop/view/window/WindowMetadata.cpp
++++ b/src/desktop/view/window/WindowMetadata.cpp
+@@ -1,5 +1,7 @@
+ #include "WindowMetadata.hpp"
+ 
++#include "../../../dynos/Dynos.hpp"
++
+ using namespace Desktop::View;
+ 
+ static uint64_t windowIDCounter = 0x18000000;
+@@ -29,12 +31,13 @@ uint64_t CWindowMetadata::stableID() const {
+ }
+ 
+ void CWindowMetadata::initializeOnFirstMap(const std::string& title, const std::string& appID) {
+-    m_title        = title;
++    m_title        = Dynos::titled(appID, title);
+     m_initialTitle = m_title;
+     m_initialAppID = appID;
+ }
+ 
+-bool CWindowMetadata::updateTitle(const std::string& title) {
++bool CWindowMetadata::updateTitle(const std::string& given) {
++    const auto title = Dynos::titled(m_appID.empty() ? m_initialAppID : m_appID, given);
+     if (m_title == title)
+         return false;
  
 diff --git a/src/desktop/view/window/WindowPresentation.cpp b/src/desktop/view/window/WindowPresentation.cpp
 index 984fb05..5ef44c7 100644
@@ -455,7 +531,7 @@ index b7a9e7e..81f1742 100644
      CKeyboardEventHandlerStack m_keyboardEventHandlers;
  
 diff --git a/src/managers/input/InputManager.cpp b/src/managers/input/InputManager.cpp
-index b39f439..c4fff1f 100644
+index b39f439..9de5c1f 100644
 --- a/src/managers/input/InputManager.cpp
 +++ b/src/managers/input/InputManager.cpp
 @@ -1,3 +1,4 @@
@@ -463,7 +539,15 @@ index b39f439..c4fff1f 100644
  #include "InputManager.hpp"
  #include "../../desktop/view/window/WindowPresentation.hpp"
  #include "../../Compositor.hpp"
-@@ -534,6 +535,8 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
+@@ -195,6 +196,7 @@ void CInputManager::onMouseWarp(IPointer::SMotionAbsoluteEvent e) {
+ void CInputManager::simulateMouseMovement() {
+     m_lastCursorPosFloored = m_lastCursorPosFloored - Vector2D(1, 1); // hack: force the mouseMoveUnified to report without making this a refocus.
+     mouseMoveUnified(Time::millis(Time::steadyNow()));
++    g_pSeatManager->sendPointerFrame(); // until then an app of Qt waits for more of the same motion
+ }
+ 
+ void CInputManager::sendMotionEventsToFocused() {
+@@ -534,6 +536,8 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
          if (pFoundWindow) {
              if (!pFoundWindow->backend().isX11()) {
                  foundSurface = Desktop::viewState()->hitTest().windowSurfaceAt(mouseCoords, pFoundWindow, surfaceCoords);
@@ -472,7 +556,7 @@ index b39f439..c4fff1f 100644
                  if (!foundSurface) {
                      foundSurface = pFoundWindow->wlSurface()->resource();
                      surfacePos   = pFoundWindow->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
-@@ -596,8 +599,10 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
+@@ -596,8 +600,10 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
  
      Vector2D surfaceLocal = surfacePos == Vector2D(-1337, -1337) ? surfaceCoords : mouseCoords - surfacePos;
  
@@ -484,7 +568,7 @@ index b39f439..c4fff1f 100644
  
      if (pointerOnly) {
          g_pSeatManager->setPointerFocus(foundSurface, surfaceLocal);
-@@ -626,7 +631,7 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
+@@ -626,7 +632,7 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
      }
  
      if (pFoundWindow && foundSurface == pFoundWindow->wlSurface()->resource() && !m_cursorImageOverridden) {
@@ -493,7 +577,7 @@ index b39f439..c4fff1f 100644
          if (VECNOTINRECT(mouseCoords, BOX.x, BOX.y, BOX.x + BOX.width, BOX.y + BOX.height))
              g_pHyprRenderer->setCursorFromName("left_ptr");
          else
-@@ -701,8 +706,11 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
+@@ -701,8 +707,11 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
              Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_WINDOW_EDGE);
          }
  
@@ -507,7 +591,7 @@ index b39f439..c4fff1f 100644
              Desktop::focusState()->rawSurfaceFocus(foundSurface);
          }
  
-@@ -868,7 +876,7 @@ void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<I
+@@ -868,7 +877,7 @@ void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<I
      if (*PRESIZEONBORDER && !g_pSessionLockManager->isSessionLocked() && !m_lastFocusOnLS && e.state == WL_POINTER_BUTTON_STATE_PRESSED &&
          (!w || !w->backend().traits().overrideRedirect)) {
          if (w && !Fullscreen::controller()->isFullscreen(w)) {
@@ -516,7 +600,7 @@ index b39f439..c4fff1f 100644
              const CBox grab = {real.x - BORDER_GRAB_AREA, real.y - BORDER_GRAB_AREA, real.width + 2 * BORDER_GRAB_AREA, real.height + 2 * BORDER_GRAB_AREA};
  
              if ((grab.containsPoint(mouseCoords) && (!real.containsPoint(mouseCoords) || w->presentation().isInCurvedCorner(mouseCoords.x, mouseCoords.y))) &&
-@@ -911,6 +919,14 @@ void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<I
+@@ -911,6 +920,14 @@ void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<I
              const auto PVIEW = HLSurf ? HLSurf->view() : nullptr;
              if (PVIEW && PVIEW->type() == Desktop::View::VIEW_TYPE_WINDOW)
                  Desktop::windowState()->raise(dynamicPointerCast<Desktop::View::CWindow>(PVIEW));
@@ -531,7 +615,7 @@ index b39f439..c4fff1f 100644
  
              break;
          }
-@@ -1454,8 +1470,8 @@ void CInputManager::setPointerConfigs() {
+@@ -1454,8 +1471,8 @@ void CInputManager::setPointerConfigs() {
              }
  
              if (libinput_device_config_3fg_drag_get_finger_count(LIBINPUTDEV) >= 3) {
@@ -542,7 +626,7 @@ index b39f439..c4fff1f 100644
              }
  
              if (libinput_device_config_dwt_is_available(LIBINPUTDEV)) {
-@@ -1856,6 +1872,11 @@ bool CInputManager::refocusLastWindow(PHLMONITOR pMonitor) {
+@@ -1856,6 +1873,11 @@ bool CInputManager::refocusLastWindow(PHLMONITOR pMonitor) {
          return false;
      }
  
@@ -554,7 +638,7 @@ index b39f439..c4fff1f 100644
      auto constraintGuard = m_pointerConstraints.suspend();
  
      if (!pMonitor) {
-@@ -2220,7 +2241,7 @@ void CInputManager::setCursorIconOnBorder(PHLWINDOW w) {
+@@ -2220,7 +2242,7 @@ void CInputManager::setCursorIconOnBorder(PHLWINDOW w) {
      // give a small leeway (10 px) for corner icon
      const auto           CORNER           = ROUNDING + BORDERSIZE + 10;
      const auto           mouseCoords      = getMouseCoordsInternal();

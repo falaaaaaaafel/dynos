@@ -69,6 +69,8 @@ class Queue : public QObject {
     bool             busy() const;
     double           fraction() const;
     QString          undoText() const { return m_undo.isEmpty() ? QString() : m_undo.last().title; }
+    // Vault ends when nothing is left to do, but Undo is for all of the session: what was done waits in this file until it is back.
+    void             keepIn(const QString& file);
     QString          redoText() const { return m_redo.isEmpty() ? QString() : m_redo.last().title; }
 
   signals:
@@ -87,9 +89,11 @@ class Queue : public QObject {
     Job* start(const Order& order, bool again = false);
     void reverse(QList<Deed>& stack, bool again);
     void over(Job* job, bool again);
+    void write() const;
 
     QThreadPool     m_slow, m_fast;
     QList<QObject*> m_jobs;
     QList<Deed>     m_undo, m_redo;
     QTimer          m_tick;
+    QString         m_file;
 };

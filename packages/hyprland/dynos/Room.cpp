@@ -20,7 +20,7 @@ namespace {
     Room wanted(PHLWINDOW window, bool evenFull = false) {
         static auto ROUNDING = CConfigValue<Config::INTEGER>("decoration:rounding");
         static auto POWER    = CConfigValue<Config::FLOAT>("decoration:rounding_power");
-        if (!valid(window) || window->backend().traits().overrideRedirect || (!evenFull && fullscreen(window)) || !window->m_ruleApplicator->decorate().valueOrDefault() ||
+        if (!valid(window) || window->backend().traits().overrideRedirect || (!evenFull && fullscreen(window)) || Dynos::picture(window) || !window->m_ruleApplicator->decorate().valueOrDefault() ||
             windowClass(window).starts_with("org.dynos.") || windowClass(window) == "org.quickshell")
             return {};
         const auto   SIZE   = window->sizeAnimation()->goal();
@@ -169,6 +169,10 @@ std::optional<double> Dynos::menuOf(const Desktop::View::CWindow& window) {
     const auto VIEW = window.wlSurface();
     const auto SEEN = VIEW && VIEW->resource() ? VIEW->resource()->m_current.texture : nullptr;
     return SEEN && SEEN->m_opaque ? MENU : 0;
+}
+
+bool Dynos::picture(PHLWINDOW window) {
+    return window->m_ruleApplicator->m_tagKeeper.isTagged("dynos-picture");
 }
 
 Vector2D Dynos::intoApp(PHLWINDOW window, const Vector2D& at) {

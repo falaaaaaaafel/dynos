@@ -5,6 +5,7 @@
 #include "Glass.hpp"
 #include "Hand.hpp"
 #include "KeyMap.hpp"
+#include "Names.hpp"
 #include "Part.hpp"
 #include "Room.hpp"
 #include "Throw.hpp"
@@ -52,6 +53,7 @@ static constexpr uint32_t    OPTION_TAP = 400; // ms
 namespace {
     struct SState {
         CKeyMap                        map;
+        std::vector<SName>             names;
         std::string                    keyProblems;
         CKeyTranslator                 keys{map,
                             {.key = [](uint32_t key, bool down) { g_pSeatManager->tellKey(SState::time, key, down ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED); },
@@ -100,6 +102,19 @@ static void readKeys() {
         if (const auto PROBLEMS = g_state->map.add(text.str()); !PROBLEMS.empty())
             g_state->keyProblems += path + ":\n" + PROBLEMS;
     }
+}
+
+// name-apps writes them whenever an app is installed or updated.
+static void readNames() {
+    std::ifstream     in("/usr/local/share/dynos/names");
+    std::stringstream text;
+    if (in)
+        text << in.rdbuf();
+    g_state->names = namesOf(text.str());
+}
+
+std::string Dynos::titled(const std::string& app, const std::string& title) {
+    return g_state ? named(g_state->names, app, title) : title;
 }
 
 static std::string appOf(SP<CWLSurfaceResource> surface) {
@@ -306,6 +321,7 @@ static std::string onCommand(const std::string& request) {
     }
     if (verb == "keys" && what == "reload") {
         readKeys();
+        readNames();
         return g_state->keyProblems.empty() ? "ok" : g_state->keyProblems;
     }
     if (verb == "press") {
@@ -437,6 +453,7 @@ static void sayCall(const std::vector<CCall::eWord>& words) {
 void Dynos::start() {
     g_state = makeUnique<SState>();
     readKeys();
+    readNames();
     auto& events = Event::bus()->m_events;
     g_state->listeners.push_back(events.tick.listen([] {
         tickGenies();

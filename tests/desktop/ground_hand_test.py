@@ -3,7 +3,7 @@
 they do on a Mac. Needs PySide6: python3 tests/desktop/ground_hand_test.py"""
 import json, os, pathlib, shutil, sys, tempfile
 os.environ["QT_QPA_PLATFORM"] = "offscreen"; os.environ["QT_QUICK_BACKEND"] = "software"
-from PySide6.QtCore import QObject, QPoint, Qt, QUrl
+from PySide6.QtCore import QObject, QPoint, Qt, QTimer, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickView
 from PySide6.QtTest import QTest
@@ -30,6 +30,9 @@ Item {
     function spot(name) { const p = Ground.at(view.grid, view.places[name]); return JSON.stringify([p.x, p.y]) }
     function carry(name, dx, dy, urls) { view.carriedFrom = Qt.point(0, 0); const p = Ground.at(view.grid, view.places[name]); view.carriedFrom = Qt.point(p.x + 50, p.y + 40); view.carrying = !urls; view.drop(p.x + 50 + dx, p.y + 40 + dy, urls || []); view.carrying = false }
     function rename(name) { view.rename(name) }
+    property int times: 0
+    Connections { target: view; function onCarryingChanged() { if (view.carrying) times++ } }
+    function carriedTimes() { return times }
     function dark(x, y) { return view.dark(x, y, 80, 28) }
     function bodies() { let n = 0; const look = o => { if (o.moving === true && o.goal !== undefined) ++n; for (const c of o.data || []) look(c) }; look(view); return n }
     Look { id: theme; dark: false }
@@ -102,7 +105,7 @@ scene.rename("c.txt"); QTest.qWait(30); write("a/b"); key(Qt.Key_Return); say("a
 scene.rename("c.txt"); QTest.qWait(30); write("new"); click(QPoint(300, 400)); say("a click beside it means yes", [h for h in heard() if h.startswith("rename")] == ["rename c.txt>new.txt"], "")
 
 click(at("a.txt")); heard()
-for k, mods, what in ((Qt.Key_O, CMD, "open a.txt"), (Qt.Key_Down, CMD, "open a.txt"), (Qt.Key_C, CMD, "copy a.txt"), (Qt.Key_V, CMD, "paste "), (Qt.Key_D, CMD, "duplicate a.txt"), (Qt.Key_I, CMD, "info a.txt"), (Qt.Key_N, CMD | SHIFT, "folder "), (Qt.Key_Backspace, CMD, "trash a.txt"), (Qt.Key_Space, NO, "look a.txt")):
+for k, mods, what in ((Qt.Key_O, CMD, "open a.txt"), (Qt.Key_Down, CMD, "open a.txt"), (Qt.Key_C, CMD, "copy a.txt"), (Qt.Key_V, CMD, "paste "), (Qt.Key_Z, CMD, "undo "), (Qt.Key_Z, CMD | SHIFT, "redo "), (Qt.Key_D, CMD, "duplicate a.txt"), (Qt.Key_I, CMD, "info a.txt"), (Qt.Key_N, CMD | SHIFT, "folder "), (Qt.Key_Backspace, CMD, "trash a.txt"), (Qt.Key_Space, NO, "look a.txt")):
     key(k, mods); h = heard(); say(f"key: {what}", h == [what], h)
 key(Qt.Key_Backspace); key(Qt.Key_Delete); say("a key alone throws nothing away", heard() == [], "")
 key(Qt.Key_Down); say("the arrows go on to the next", state()["chosen"] == ["b.txt"], state()); key(Qt.Key_Down, SHIFT); say("and with Shift take it in", state()["chosen"] == ["b.txt", "c.txt"], state())
@@ -113,6 +116,13 @@ was = state()["kept"]; click(at("a.txt")); scene.carry("a.txt", -420, 115, 0); n
 say("carried: it lies there, and the others where they were", now["a.txt"] == {"c": was["a.txt"]["c"] + 4, "r": was["a.txt"]["r"] + 1} and all(now[n] == was[n] for n in ("b.txt", "c.txt", "Folder")), str(now)); heard()
 b, f = json.loads(scene.spot("b.txt")), json.loads(scene.spot("Folder")); scene.carry("b.txt", f[0] - b[0], f[1] - b[1], ["file:///x/y.pdf"]); say("dropped on a folder: into it", heard() == ["drop file:///x/y.pdf>/d/Folder"], "")
 scene.carry("b.txt", -500, 200, ["file:///x/y.pdf"]); say("dropped beside: onto the desktop", heard() == ["drop file:///x/y.pdf>"], "")
+# A real drag begins after a few pixels. The screen of this test ends it at once, so where it lands is for the virtual machine.
+click(QPoint(300, 400)); pause(); p = at("c.txt"); steps = [p + QPoint(-20 * i, 6 * i) for i in range(1, 8)]
+def on():
+    if steps: QTest.mouseMove(view, steps.pop(0)); QTimer.singleShot(20, on)
+    else: QTest.mouseRelease(view, L, NO, p + QPoint(-140, 42))
+QTest.mousePress(view, L, NO, p); QTimer.singleShot(20, on); QTest.qWait(900)
+say("held and moved: it is carried", scene.carriedTimes() > 0)
 QTest.qWait(1500); say("then nothing moves any more", sum(o.metaObject().className().startswith("QQuickFrameAnimation") and o.property("running") for o in scene.findChildren(QObject)) == 0)
 say("nothing was complained about", not told, told[:3])
 shutil.rmtree(stage); print(f"{failed} failed." if failed else "All passed."); sys.stdout.flush(); os._exit(failed > 0)

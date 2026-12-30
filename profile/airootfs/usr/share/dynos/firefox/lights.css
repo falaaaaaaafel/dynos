@@ -72,6 +72,8 @@
   #unifiedToolbarContainer { anchor-name: --dynos-toolbar; padding-block-end: 10px !important; }
   #unifiedToolbar { padding-block: 0 !important; }
   #unifiedToolbarContent { min-block-size: 32px !important; padding-block: 0 !important; padding-inline-start: 16px !important; }
+  /* The field is as high as its letters and this padding (search-bar.css): 28 px, with 2 px free above it as above the tabs. */
+  #unifiedToolbarContent :is(global-search-bar, search-bar) { --search-padding: calc((28px - 1.2em) / 2) !important; }
   #spacesToolbar:not([hidden]) {
     inset-block-start: 42px !important;
     inset-block-start: anchor(--dynos-toolbar bottom, 42px) !important;
