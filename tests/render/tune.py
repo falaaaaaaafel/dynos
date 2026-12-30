@@ -3,7 +3,7 @@
 looks for the value at which the VMAF is what is asked, and prints there: pictures in a second, size, and what VMAF does not see
 (SSIM, colour planes, banding by CAMBI), so that no set wins only because it pleases one measure. The settings in render/ways.py come
 from this.
-    tune.py FOLDER FILM TARGET [ENCODER...]"""
+    tune.py FOLDER FILM TARGET,TARGET [ENCODER...]"""
 import json
 import os
 import subprocess
@@ -12,12 +12,9 @@ import time
 
 import films
 
-U = "no-deblock=0"
 SETS = {
-    "x264": [("medium", ""), ("ultrafast", ""), ("ultrafast", U), ("ultrafast", U + ":cabac=1"), ("ultrafast", U + ":cabac=1:aq-mode=1"), ("ultrafast", U + ":cabac=1:bframes=2:b-adapt=0:weightb=1"),
-             ("ultrafast", U + ":cabac=1:subme=1:8x8dct=1:partitions=i8x8,i4x4"), ("ultrafast", U + ":cabac=1:subme=1:bframes=3:b-adapt=1:weightb=1:8x8dct=1:partitions=i8x8,i4x4"),
-             ("superfast", ""), ("superfast", "aq-mode=0"), ("superfast", "deadzone-inter=8:deadzone-intra=6"), ("superfast", "aq-mode=0:deadzone-inter=8:deadzone-intra=6"),
-             ("veryfast", ""), ("veryfast", "aq-mode=0"), ("veryfast", "aq-mode=0:deadzone-inter=8:deadzone-intra=6"), ("veryfast", "trellis=1"), ("faster", ""), ("faster", "aq-mode=0")],
+    "x264": [("medium", ""), ("superfast", ""), ("superfast", "aq-mode=0"), ("superfast", "aq-strength=0.3"), ("superfast", "aq-strength=0.5"), ("superfast", "aq-mode=3:aq-strength=0.3"),
+             ("superfast", "aq-strength=0.3:trellis=1:deadzone-inter=12:deadzone-intra=8"), ("veryfast", "aq-mode=0"), ("veryfast", "aq-strength=0.3"), ("veryfast", "aq-strength=0.5"), ("veryfast", "aq-strength=0.3:trellis=1"), ("faster", "aq-strength=0.3")],
     "x265": [("ultrafast", ""), ("superfast", ""), ("superfast", "aq-mode=0"), ("superfast", "aq-mode=0:cutree=0"), ("fast", "")],
     "svtav1": [("10", ""), ("9", ""), ("8", "")],
     "vp9": [("8", ""), ("7", ""), ("6", "")],
@@ -62,7 +59,7 @@ def together(arguments, reference, folder, count, frames):
 
 
 def main():
-    folder, kind, target, names = sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4:] or list(SETS)
+    folder, kind, targets, names = sys.argv[1], sys.argv[2], [float(t) for t in sys.argv[3].split(",")], sys.argv[4:] or list(SETS)
     os.makedirs(folder, exist_ok=True)
     os.environ["SVT_LOG"] = "0"
     source = os.path.join(folder, kind + ".mp4")
@@ -75,26 +72,26 @@ def main():
     print(f"{kind}: {frames} frames; against itself VMAF %.2f SSIM %.4f colour %.1f CAMBI %.2f" % score(reference, reference), flush=True)
     spent = encode(how("x264", "medium", "", 19), reference, out)
     print(f"{kind} ordinary x264 medium CRF 19: VMAF %.2f SSIM %.4f colour %.1f CAMBI %.2f {frames / spent:.1f} fps {os.path.getsize(out) / 1e6:.3f} MB" % score(out, reference), flush=True)
-    for name in names:
-        for preset, more in SETS[name]:
-            (value, lean), seen = START[name], []
-            for _ in range(5):
-                spent = encode(how(name, preset, more, value), reference, out)
-                seen.append((value, score(out, reference), spent, os.path.getsize(out)))
-                got = seen[-1][1][0]
-                if abs(got - target) < 0.2:
-                    break
-                if len(seen) > 1 and seen[-1][0] != seen[-2][0]:
-                    measured = (seen[-2][1][0] - got) / (seen[-1][0] - seen[-2][0])
-                    lean = measured if measured > 0.05 else lean
-                value = min(55, max(4, value + max(-8, min(8, (got - target) / lean))))
-                if name in ("svtav1", "vp9") and round(value) in [round(v) for v, *_ in seen]:
-                    break
-            value, got, spent, size = min(seen, key=lambda x: abs(x[1][0] - target))
-            line = f"{kind} {target:.0f} {name:6} {preset:9} {more:80} value {value:5.2f} VMAF {got[0]:6.2f} SSIM {got[1]:.4f} colour {got[2]:4.1f} CAMBI {got[3]:5.2f} {frames / spent:6.1f} fps {size / 1e6:8.3f} MB"
-            if kind == "real":
-                line += "   2 at once %.1f fps, 4 at once %.1f fps" % tuple(together(how(name, preset, more, value), reference, folder, n, frames) for n in (2, 4))
-            print(line, flush=True)
-
+    for target in targets:
+        for name in names:
+            for preset, more in SETS[name]:
+                (value, lean), seen = START[name], []
+                for _ in range(5):
+                    spent = encode(how(name, preset, more, value), reference, out)
+                    seen.append((value, score(out, reference), spent, os.path.getsize(out)))
+                    got = seen[-1][1][0]
+                    if abs(got - target) < 0.2:
+                        break
+                    if len(seen) > 1 and seen[-1][0] != seen[-2][0]:
+                        measured = (seen[-2][1][0] - got) / (seen[-1][0] - seen[-2][0])
+                        lean = measured if measured > 0.05 else lean
+                    value = min(55, max(4, value + max(-8, min(8, (got - target) / lean))))
+                    if name in ("svtav1", "vp9") and round(value) in [round(v) for v, *_ in seen]:
+                        break
+                value, got, spent, size = min(seen, key=lambda x: abs(x[1][0] - target))
+                line = f"{kind} {target:.1f} {name:6} {preset:9} {more:80} value {value:5.2f} VMAF {got[0]:6.2f} SSIM {got[1]:.4f} colour {got[2]:4.1f} CAMBI {got[3]:5.2f} {frames / spent:6.1f} fps {size / 1e6:8.3f} MB"
+                if kind == "real":
+                    line += "   2 at once %.1f fps, 4 at once %.1f fps" % tuple(together(how(name, preset, more, value), reference, folder, n, frames) for n in (2, 4))
+                print(line, flush=True)
 
 main()
