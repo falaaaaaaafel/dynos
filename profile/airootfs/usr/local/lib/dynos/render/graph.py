@@ -63,7 +63,7 @@ class Graph(Export):
         """The films among the inputs; not pictures, sound, or lists."""
         found = []
         for i, word in enumerate(self.inputs):
-            path = self.inputs[i + 1] if word == "-i" else ""
+            path = self.inputs[i + 1].removeprefix("file:") if word == "-i" else ""
             before = self.inputs[:i][max([0] + [j + 2 for j, w in enumerate(self.inputs[:i]) if w == "-i"]):]
             if path and "-f" not in before and not re.match(r"[a-z]+:", path):
                 try:

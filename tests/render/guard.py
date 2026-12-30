@@ -134,7 +134,7 @@ def judge(name, made, film, log, least, change="null", depth=8, colour=33.0, fra
 @case
 def grain():
     film = films.make("grain", at("grain.mp4"), seconds=8, rate=30)
-    log, spent = render(film, at("grain-high.mp4"))
+    log, spent = render("--encode", film, at("grain-high.mp4"))
     judge("grain", at("grain-high.mp4"), film, log, HIGH)
     ok("grain", log["way"].startswith("H.264"), f"{log['all']} s, of that {log['seconds']} s encoding ({spent:.1f} s with everything)")
 
@@ -142,7 +142,7 @@ def grain():
 @case
 def motion():
     film = films.make("motion", at("motion.mp4"), seconds=14, rate=60)
-    log, _ = render("--quality", "best", film, at("motion-best.mp4"))
+    log, _ = render("--encode", "--quality", "best", film, at("motion-best.mp4"))
     judge("motion, best", at("motion-best.mp4"), film, log, BEST)
     log, _ = render("--codec", "hevc", film, at("motion-hevc.mp4"))
     judge("motion, HEVC", at("motion-hevc.mp4"), film, log, HIGH)
@@ -293,7 +293,7 @@ def composed():
     films.ffmpeg("-f", "lavfi", "-i", "color=red@0.6:s=400x200,format=rgba", "-frames:v", 1, at("title.png"))
     graph = ("[0:v:0]trim=0:5,setpts=PTS-STARTPTS,fade=out:st=4.5:d=0.5[a];[1:v:0]trim=1:9,setpts=PTS-STARTPTS,hue=s=0.8[b];[a][b]concat=n=2:v=1[c];[c][2:v]overlay=100:100[v];"
              "[0:a:0]atrim=0:5,asetpts=PTS-STARTPTS[x];[1:a:0]atrim=1:9,asetpts=PTS-STARTPTS[y];[x][y]concat=n=2:v=0:a=1[s]")
-    inputs = ["-i", "grain.mp4", "-i", "flat.mp4", "-i", "title.png"]
+    inputs = ["-protocol_whitelist", "file,pipe", "-i", "file:grain.mp4", "-i", "flat.mp4", "-i", "title.png"]
     here = os.getcwd()
     os.chdir(FOLDER)                                            # names in the arguments mean files from where the app stands
     try:

@@ -15,7 +15,7 @@ from fractions import Fraction
 
 from . import Missed, Trouble, judge
 from .film import HDR, HOLDS, SAFE, TEXTS, Film, holds
-from .machine import PATIENCE, Memory, threads
+from .machine import PATIENCE, Memory, darker, threads
 from .run import ffmpeg, side_by_side
 from .ways import ways
 
@@ -86,8 +86,8 @@ def shape_of(film, wish, ending):
         filters.append(f"crop={wide}:{high}:0:0")
     if wish.rate and wish.rate < float(v.rate) * 0.999:
         filters.append(f"fps={wish.rate:g}")
-    if v.hdr and depth == 8:                                    # a screen without HDR: brought down as BT.2390 says
-        filters.append(f"libplacebo=w={wide}:h={high}:tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=yuv420p")
+    if v.hdr and depth == 8:                                    # for a screen without HDR
+        filters.append(darker(wide, high))
         tags = ("tv", "bt709", "bt709", "bt709")
     elif v.rgb:
         filters.append(f"scale={wide}:{high}:{SOFT}:out_color_matrix=bt709:out_range=tv")

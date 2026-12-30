@@ -29,6 +29,21 @@ def card():
     return None
 
 
+@functools.lru_cache(None)
+def darker(wide, high):
+    """The filters that bring a film in HDR to a screen without it: by the graphics processor as BT.2390 says, or by the processor where
+    Vulkan does not run."""
+    how = f"libplacebo=w={wide}:h={high}:tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=yuv420p"
+    test = ["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i", "color=gray:s=64x64:d=0.1,format=yuv420p10le,setparams=range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc", "-vf", how, "-f", "null", "-"]
+    try:
+        if subprocess.run(test, capture_output=True, timeout=20, check=False).returncode == 0:
+            return how
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return (f"zscale=w={wide}:h={high}:filter=lanczos:t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0,"
+            "zscale=t=bt709:m=bt709:r=tv:d=error_diffusion,format=yuv420p")
+
+
 PATIENCE = float(os.environ.get("DYNOS_RENDER_PATIENCE", 60))  # seconds without a new picture, then a graphics processor is given up
 
 

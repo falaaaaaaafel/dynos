@@ -4,7 +4,7 @@ import os
 
 from . import Trouble
 from .film import SAFE, Film
-from .machine import PATIENCE, card
+from .machine import PATIENCE, card, darker
 from .run import ffmpeg
 from .ways import Way
 
@@ -13,8 +13,7 @@ def proxy(film, name, folder, progress, high=540):
     v = film.video
     small = min(1.0, high / min(v.wide, v.high))
     wide, high = max(2, 2 * round(v.wide * small / 2)), max(2, 2 * round(v.high * small / 2))
-    light = [] if not v.hdr else [f"libplacebo=w={wide}:h={high}:tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"]
-    chain = ",".join([*(light or [f"scale={wide}:{high}:flags=bilinear"]), "format=yuv420p"])
+    chain = (darker(wide, high) if v.hdr else f"scale={wide}:{high}:flags=bilinear") + ",format=yuv420p"
     sound = ["-map", "0:a?", "-c:a", "aac", "-b:a", "160k"]
     out = ["-map_metadata", "0", "-movflags", "+faststart", name]
     heard = lambda t: progress.tell(t / max(film.length, 0.001))
