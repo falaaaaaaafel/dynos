@@ -84,6 +84,8 @@ class Work:
         for listener in self.listeners:
             listener.join(5)
         _running.discard(self.process)
+        if os.environ.get("DYNOS_RENDER_TRACE"):
+            print(f"{time.monotonic() - self.begin:7.2f} s  {self.frames:5} pictures  {' '.join(self.process.args)[52:]}"[:330], file=sys.stderr, flush=True)
         if code:
             raise Trouble(next((s for s in reversed(self.said) if "Conversion failed" not in s and "Nothing was written" not in s), f"ffmpeg ended with {code}."))
         return time.monotonic() - self.begin
