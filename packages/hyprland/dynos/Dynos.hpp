@@ -10,6 +10,7 @@
 #include <vector>
 
 class CWLSurfaceResource;
+struct wl_global;
 
 namespace Dynos {
     void                  start();
@@ -25,6 +26,9 @@ namespace Dynos {
     void                  minimize(PHLWINDOW window, std::optional<CBox> dock = std::nullopt);
     void                  restore(PHLWINDOW window, std::optional<CBox> dock = std::nullopt);
     bool                  minimized(PHLWINDOW window);
+
+    // What tells us where the menus of an app are: one in a sandbox (Flatpak) may use it as well (ProtocolManager.cpp).
+    bool                  forMenus(const wl_global* global);
 }
 
 // titlebars.cpp

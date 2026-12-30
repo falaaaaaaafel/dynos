@@ -101,7 +101,8 @@ int main(int, char** argv) {
     b.check("firefox", "+alt -alt", "+alt [A] +ctrl [CA] -ctrl -alt [] menus");
     b.check("firefox", "+alt +f -f -alt", "+alt [A] +33 -33 -alt []");
     b.check("firefox", "+super +alt -alt -super", "+ctrl [C] +alt [CA] -alt [C] -ctrl []");
-    b.check("qemu-system-x86_64", "+alt -alt", "+alt [A] -alt []");
+    b.check("org.dynos.Quantum", "+alt -alt", "+alt [A] +ctrl [CA] -ctrl -alt [] menus");
+    b.check("qemu-system-x86_64", "+alt -alt", "+alt [A] +ctrl [CA] -ctrl -alt [] menus");
     b.keys.enter("firefox", {});
     b.heard.str("");
     b.keys.key(KEY_LEFTALT, true);

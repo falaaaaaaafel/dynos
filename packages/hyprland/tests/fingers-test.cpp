@@ -1,15 +1,16 @@
 // Three fingers that hold (dynos/Fingers.hpp).
 #include "Fingers.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <string>
 
 int main() {
     int               failed = 0;
     std::string       log;
-    double            x = 0, y = 0, waits = -1;
+    double            x = 0, y = 0, waits = -1, vx = 0, vy = 0;
     bool              window = false;
-    Dynos::CFingers   hand({.press = [&] { log += "press "; }, .release = [&] { log += "release "; }, .move = [&](double a, double b) { x += a; y += b; }, .wait = [&](double s) { waits = s; }, .window = [&] { return window; }});
+    Dynos::CFingers   hand({.press = [&] { log += "press "; }, .release = [&] { log += "release "; }, .move = [&](double a, double b) { x += a; y += b; }, .wait = [&](double s) { waits = s; }, .window = [&] { return window; }, .thrown = [&](double a, double b) { vx = a, vy = b; }});
     const auto        OK = [&](const char* what, bool good) {
         failed += !good;
         std::printf("%s %s (%s)\n", good ? "OK    " : "FAILED", what, log.c_str());
@@ -47,10 +48,12 @@ int main() {
     MOVES(20, 12); // 1500 px/s
     hand.end(time += 0.008);
     OK("a thrown window is free at once", log == "press release ");
+    OK("at the speed of the fingers", std::abs(vx - 1500) < 1 && vy == 0);
+    vx = 0;
     hand.begin(3, time);
     MOVES(20, 12);
     hand.end(time += 0.12);
-    OK("one that came to rest first waits", log == "press " && waits == Dynos::CFingers::GRACE);
+    OK("one that came to rest first waits", log == "press " && waits == Dynos::CFingers::GRACE && vx == 0);
     hand.waited();
     log.clear();
     window = false;

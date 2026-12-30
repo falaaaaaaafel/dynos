@@ -283,7 +283,7 @@ void CKeyTranslator::press(const SChord& chord) {
 void CKeyTranslator::key(uint32_t key, bool down) {
     if (modifierOf(key)) {
         const bool OPTION = !down && m_alone == key;
-        m_alone           = down && m_down.empty() && modifierOf(key) == MOD_ALT && !m_plain && m_map.command(m_app) != MOD_SUPER ? key : 0;
+        m_alone           = down && m_down.empty() && modifierOf(key) == MOD_ALT && !m_plain ? key : 0;
         if (down)
             m_down.insert(key);
         else

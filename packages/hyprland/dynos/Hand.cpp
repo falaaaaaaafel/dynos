@@ -1,5 +1,6 @@
 #include "Hand.hpp"
 #include "Fingers.hpp"
+#include "Throw.hpp"
 
 #include "../config/ConfigValue.hpp"
 #include "../desktop/state/ViewState.hpp"
@@ -41,10 +42,6 @@ namespace {
     UP<SHandState> g_hand;
 }
 
-static double now() {
-    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
-
 static SP<IPointer> trackpad() {
     const auto& all = g_pInputManager->m_pointers;
     const auto  IT  = std::ranges::find_if(all, [](const auto& each) { return each && each->m_isTouchpad; });
@@ -59,9 +56,21 @@ static void button(bool down) {
     g_hand->ours = false;
 }
 
-static void move(double x, double y) {
+static void move(Vector2D way) {
+    static auto THRESHOLD = CConfigValue<Config::INTEGER>("binds:drag_threshold");
+    const auto  STEP      = [](const Vector2D& by) {
+        g_pInputManager->onMouseMoved({.timeMs = static_cast<uint32_t>(Time::millis(Time::steadyNow())), .delta = by, .unaccel = by, .mouse = true, .device = trackpad()});
+    };
     g_hand->ours = true;
-    g_pInputManager->onMouseMoved({.timeMs = static_cast<uint32_t>(Time::millis(Time::steadyNow())), .delta = {x, y}, .unaccel = {x, y}, .mouse = true, .device = trackpad()});
+    // A window begins to follow where the pointer is once it has gone further than the threshold. A flick may be one single
+    // step: only as much of it as the threshold needs is lost.
+    const auto& DRAG = g_layoutManager->dragController();
+    if (const double FIRST = *THRESHOLD + 1.0; DRAG->target() && !DRAG->dragThresholdReached() && way.size() > FIRST) {
+        const auto BEGIN = way * (FIRST / way.size());
+        STEP(BEGIN);
+        way = way - BEGIN;
+    }
+    STEP(way);
     g_hand->ours = false;
 }
 
@@ -88,14 +97,15 @@ void Dynos::startHand() {
     g_hand = makeUnique<SHandState>(SHandState{
         .fingers = CFingers({.press   = [] { button(true); },
                              .release = [] { button(false); },
-                             .move    = [](double x, double y) { move(x, y); },
+                             .move    = [](double x, double y) { move({x, y}); },
                              .wait =
                                  [](double seconds) {
                                      g_hand->left = g_pInputManager->getMouseCoordsInternal();
                                      if (g_hand->back)
                                          g_hand->back->updateTimeout(seconds > 0 ? std::optional{std::chrono::milliseconds(std::lround(seconds * 1000))} : std::nullopt);
                                  },
-                             .window = [] { return !!g_layoutManager->dragController()->target(); }}),
+                             .window = [] { return !!g_layoutManager->dragController()->target(); },
+                             .thrown = [](double x, double y) { windowThrown({x, y}); }}),
     });
     g_hand->back = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { g_hand->fingers.waited(); }, nullptr);
     g_pEventLoopManager->addTimer(g_hand->back);
@@ -107,10 +117,10 @@ void Dynos::startHand() {
     const auto BEGIN = [](const auto& event, Event::SCallbackInfo& info) {
         static auto HOLD = CConfigValue<Config::INTEGER>("input:touchpad:drag_3fg");
         g_hand->fingers.hold(*HOLD ? static_cast<int>(*HOLD) + 2 : 0);
-        info.cancelled |= g_hand->fingers.begin(static_cast<int>(event.fingers), now());
+        info.cancelled |= g_hand->fingers.begin(static_cast<int>(event.fingers), event.timeMs / 1000.0);
     };
-    const auto UPDATE = [](const auto& event, Event::SCallbackInfo& info) { info.cancelled |= g_hand->fingers.update(event.delta.x, event.delta.y, now()); };
-    const auto END    = [](const auto& event, Event::SCallbackInfo& info) { info.cancelled |= g_hand->fingers.end(now(), event.cancelled); };
+    const auto UPDATE = [](const auto& event, Event::SCallbackInfo& info) { info.cancelled |= g_hand->fingers.update(event.delta.x, event.delta.y, event.timeMs / 1000.0); };
+    const auto END    = [](const auto& event, Event::SCallbackInfo& info) { info.cancelled |= g_hand->fingers.end(event.timeMs / 1000.0, event.cancelled); };
     LISTEN(events.gesture.swipe.begin.listen([BEGIN](const IPointer::SSwipeBeginEvent& e, Event::SCallbackInfo& i) { BEGIN(e, i); }));
     LISTEN(events.gesture.swipe.update.listen([UPDATE](const IPointer::SSwipeUpdateEvent& e, Event::SCallbackInfo& i) { UPDATE(e, i); }));
     LISTEN(events.gesture.swipe.end.listen([END](const IPointer::SSwipeEndEvent& e, Event::SCallbackInfo& i) { END(e, i); }));
