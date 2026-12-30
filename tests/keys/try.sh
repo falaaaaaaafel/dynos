@@ -1,17 +1,10 @@
-# What Electron needs to draw in here. For now.
-t() { local n=$1; shift; begin "$n" 8 "$@"; shot "$n-8"; sleep 8; shot "$n-16"; swaymsg -t get_tree > "$out/$n.json"; finish; }
-rm -rf "$HOME/.config/Code - OSS"
-t code-a code --disable-gpu --ozone-platform=wayland --disable-workspace-trust ~/work
-t code-b code --disable-gpu --ozone-platform=wayland --disable-workspace-trust --skip-welcome ~/work
-mkdir -p "$HOME/.config/Code - OSS/User"; echo '{"workbench.startupEditor": "none", "window.titleBarStyle": "custom"}' > "$HOME/.config/Code - OSS/User/settings.json"
-t code-c code --disable-gpu --ozone-platform=wayland --disable-workspace-trust ~/work
-echo '{"workbench.startupEditor": "none", "chat.disableAIFeatures": true}' > "$HOME/.config/Code - OSS/User/settings.json"
-t code-d code --disable-gpu --ozone-platform=wayland --disable-workspace-trust ~/work
-cp -r /usr/lib/code/product.json "$out/" 2>/dev/null
-f=com.vscodium.codium
-t codium-a flatpak run $f --ozone-platform=wayland --disable-workspace-trust ~/work
-t codium-b flatpak run $f --no-sandbox --ozone-platform=wayland --disable-workspace-trust ~/work
-t codium-c flatpak run --env=ZYPAK_DISABLE_SANDBOX=1 $f --no-sandbox --disable-gpu --in-process-gpu --ozone-platform=wayland ~/work
-t codium-d flatpak run --socket=x11 --nosocket=wayland $f --no-sandbox --disable-gpu ~/work
-t obs-a flatpak run md.obsidian.Obsidian --ozone-platform=wayland
-t obs-b flatpak run --socket=x11 --nosocket=wayland md.obsidian.Obsidian --no-sandbox --disable-gpu
+# What keeps Electron from drawing in here. For now.
+state() { echo "== $1"; free -m | sed -n 2p; df -h /dev/shm /tmp | tail -2; ps -eo pid,ppid,etimes,pcpu,rss,args --sort=-pcpu | head -12 | cut -c1-150; swaymsg -t get_outputs | grep -E '"(power|dpms|active|scale)"'; }
+code_() { state "$1"; begin "$1" "${2:-10}" code --disable-gpu --ozone-platform=wayland --disable-workspace-trust --skip-welcome ~/work ~/work/note.txt; shot "$1-1"; sleep 1; shot "$1-2"; swaymsg -t get_tree | grep -E '"(rect|visible|focused|app_id|name)"' | tail -8; finish; }
+code_ a-first
+code_ b-late 20
+begin kitty 3 kitty -o allow_remote_control=no sh -c 'cat; exec sleep 100'; finish; code_ c-kitty
+begin kate 5 kate ~/work/note.txt; key alt f; finish; code_ d-kate
+begin firefox 9 firefox --new-instance --profile ~/fox "$page"; finish; code_ e-firefox
+rm -rf ~/.config/chromium; begin chromium 9 chromium --ozone-platform=wayland "$page"; finish; code_ f-chromium
+pkill -9 chromium; code_ g-killed

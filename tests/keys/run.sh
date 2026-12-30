@@ -5,7 +5,7 @@
 #   docker run --rm --privileged --shm-size=2g -v "$PWD:/dynos" -v /mnt/flatpak:/var/lib/flatpak archlinux:latest bash /dynos/tests/keys/run.sh /dynos/keys-results [apps]
 set -uo pipefail
 out=$1; only=${2:-}; here=$(cd -- "$(dirname -- "$0")" && pwd); root=$(cd -- "$here/../.." && pwd); mkdir -p "$out"; flatpaks=${flatpaks:-}
-[[ $only == try ]] && { export try=1; only="code kitty"; }
+[[ $only == try ]] && { export try=1; only="code kitty kate firefox chromium"; }
 export LANG=en_US.UTF-8
 echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
 only=${only:-thunderbird firefox chromium writer editor files mousepad featherpad kate code obsidian kitty}
