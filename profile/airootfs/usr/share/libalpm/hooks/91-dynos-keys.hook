@@ -5,10 +5,16 @@ Operation = Upgrade
 Target = usr/lib/*/locales/en-*.pak
 Target = usr/share/*/locales/en-*.pak
 Target = opt/*/locales/en-*.pak
+Target = usr/lib/*/app.asar
+Target = usr/lib/*/resources/app.asar
+Target = usr/share/*/app.asar
+Target = usr/share/*/resources/app.asar
+Target = opt/*/resources/app.asar
+Target = */resources/app/package.json
+Target = usr/lib/code*/code.mjs
 Target = usr/lib/firefox/omni.ja
 Target = usr/lib/firefox/browser/omni.ja
 Target = usr/lib/thunderbird/omni.ja
-Target = usr/lib/libreoffice/program/libvclplug_genlo.so
 
 [Action]
 Description = Giving keys the names of a Mac in apps...

@@ -1,0 +1,9 @@
+[Unit]
+Description=Mounts the disks that are plugged in
+PartOf=dynos-session.target
+Before=dynos-desktop.service
+
+[Service]
+ExecStart=/usr/lib/dynos/drives
+Restart=on-failure
+Slice=session.slice

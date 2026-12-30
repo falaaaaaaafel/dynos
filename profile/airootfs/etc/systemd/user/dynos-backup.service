@@ -1,0 +1,15 @@
+[Unit]
+Description=Backups by schedule (Tachyon)
+PartOf=dynos-session.target
+After=dynos-desktop.service
+# Runs only for someone who has turned a schedule on; the app starts it itself at that moment, and this at every login after it.
+ConditionPathExists=%E/pika-backup/backup.json
+
+[Service]
+Type=dbus
+BusName=org.gnome.World.PikaBackup.Monitor
+ExecCondition=/usr/bin/jq -e "[.. | objects | .schedule? | objects | .enabled] | any" %E/pika-backup/backup.json
+ExecStart=/usr/bin/pika-backup-monitor
+Restart=on-failure
+RestartSec=30
+Slice=background.slice

@@ -47,4 +47,5 @@ switch { min-width: 40px; min-height: 22px; }
 switch:checked { background-color: #34c759; }
 switch > slider { min-width: 20px; min-height: 18px; margin: 2px; }
 tabbar tab, tabbar .tab { border-radius: 9999px; }
+headerbar viewswitcher { min-height: 0; } /* no higher than the other controls: the lights stay in the middle */
 toast { border-radius: 9999px; }

@@ -11,7 +11,7 @@ function press(act, label, key, shortcut) { return { label: label, key: key, run
 function system(act) {
     return [
         { label: "About This Mac", run: act.about }, LINE,
-        { label: "System Settings…", run: act.settings },
+        { label: "Constants…", run: () => act.settings() },
         { label: "Software Update…", run: act.update },
         { label: "iPhone, Android & Apps…", run: () => act.start("dynos-hub") }, LINE,
         { label: "Recent Items", items: act.recents().length ? act.recents() : [{ label: "None", off: true }] }, LINE,
@@ -55,7 +55,8 @@ function of(app, act) {
         { title: "Window", items: off([{ label: "Minimize", key: "⌘M", run: act.minimize }, { label: "Zoom", run: act.zoom }, { label: "Center", run: act.center }, { label: "Move & Resize", items: [
             where("Left", "panel-left", "⌃⌘←", 0, 0, 0.5, 1), where("Right", "panel-right", "⌃⌘→", 0.5, 0, 0.5, 1), where("Top", "rows-2", "⌃⌘↑", 0, 0, 1, 0.5), where("Bottom", "panel-bottom", "⌃⌘↓", 0, 0.5, 1, 0.5), LINE,
             where("Top Left", "square", "", 0, 0, 0.5, 0.5), where("Top Right", "square", "", 0.5, 0, 0.5, 0.5), where("Bottom Left", "square", "", 0, 0.5, 0.5, 0.5), where("Bottom Right", "square", "", 0.5, 0.5, 0.5, 0.5), LINE,
-            where("Left Third", "columns-3", "", 0, 0, 1 / 3, 1), where("Middle Third", "columns-3", "", 1 / 3, 0, 1 / 3, 1), where("Right Third", "columns-3", "", 2 / 3, 0, 1 / 3, 1)] }])
+            where("Left Third", "columns-3", "", 0, 0, 1 / 3, 1), where("Middle Third", "columns-3", "", 1 / 3, 0, 1 / 3, 1), where("Right Third", "columns-3", "", 2 / 3, 0, 1 / 3, 1), LINE,
+            { label: "Return to Previous Size", glyph: "undo-2", run: act.placeBack }] }])
             .concat([LINE, { label: "Mission Control", key: "F3", run: act.mission }, { label: "App Windows", key: "⌃↓", run: act.expose }, { label: "Show Desktop", run: act.desktop }], open.length ? [LINE] : [], open) },
         { title: "Help", items: [{ label: "Keyboard Shortcuts", run: act.shortcuts }, { label: "dynOS Help", run: act.help }] }
     ]

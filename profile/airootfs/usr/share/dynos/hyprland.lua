@@ -39,6 +39,9 @@ hl.animation({ leaf = "layers", enabled = false }) -- the desktop moves its pane
 -- Windows float, as on a Mac -------------------------------------------------------------------------------------
 hl.window_rule({ name = "dynos-floating", match = { class = ".+" }, float = true })
 hl.window_rule({ name = "dynos-drop", match = { class = "org\\.dynos\\.Quantum", title = "Drop-down Quantum" }, pin = true, move = { "monitor_w*0.14", 52 } })
+-- A film out of a page stays in sight on every desktop, above the Dock at the right, and keeps its shape (dynos/Room.hpp).
+hl.window_rule({ name = "dynos-picture", match = { title = "Picture[- ]in[- ][Pp]icture" }, tag = "+dynos-picture", float = true, pin = true, keep_aspect_ratio = true,
+    no_initial_focus = true, move = { "monitor_w-window_w-20", "monitor_h-window_h-96" } })
 
 DYNOS_GESTURES = nil -- Settings may say it (InputSettings.js)
 return function()

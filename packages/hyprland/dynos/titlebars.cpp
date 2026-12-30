@@ -16,6 +16,7 @@
 #include "titlebar-paint.hpp"
 #include "Dynos.hpp"
 #include "Lights.hpp"
+#include "Part.hpp"
 #include "Room.hpp"
 
 #include "../devices/IKeyboard.hpp"
@@ -410,7 +411,10 @@ namespace {
                 default: {
                     const auto KEYBOARD = g_pSeatManager->m_keyboard.lock();
                     const bool OPTION   = KEYBOARD && (KEYBOARD->m_modifiersState.depressed & (1 << 3));
-                    dispatchLater(std::string("hl.dsp.window.fullscreen({ mode = \"") + (OPTION ? "maximized" : "fullscreen") + "\", " + luaWindow(WINDOW) + " })");
+                    if (OPTION)
+                        Dynos::zoomLater(WINDOW);
+                    else
+                        dispatchLater("hl.dsp.window.fullscreen({ mode = \"fullscreen\", " + luaWindow(WINDOW) + " })");
                     break;
                 }
             }
@@ -470,7 +474,7 @@ namespace {
             m_app             = APP ? std::optional<App>(*APP) : std::nullopt;
             const auto SHOW   = APP ? APP->show : SHOW_AUTO;
 
-            if (SHOW == SHOW_NEVER || windowClass(WINDOW).starts_with("org.dynos.") || noBorder(WINDOW) || fullscreen(WINDOW) || !WINDOW->m_ruleApplicator->decorate().valueOrDefault())
+            if (SHOW == SHOW_NEVER || windowClass(WINDOW).starts_with("org.dynos.") || noBorder(WINDOW) || fullscreen(WINDOW) || Dynos::picture(WINDOW) || !WINDOW->m_ruleApplicator->decorate().valueOrDefault())
                 return;
             if (g_options.floatingOnly && !floating(WINDOW) && SHOW != SHOW_ALWAYS)
                 return;
@@ -547,7 +551,7 @@ namespace {
                 g_lastClick = {};
                 g_press     = {};
                 if (g_options.doubleClick == DOUBLE_MAXIMISE)
-                    dispatchLater("hl.dsp.window.fullscreen({ mode = \"maximized\", " + luaWindow(WINDOW) + " })");
+                    Dynos::zoomLater(WINDOW);
                 else if (g_options.doubleClick == DOUBLE_MINIMISE)
                     minimise();
                 return;
