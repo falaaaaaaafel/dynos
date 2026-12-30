@@ -410,7 +410,9 @@ def apps():
     for name, do in (("GTK 3", lambda: close(look("x", "python /tmp/gtk.py print", None, 6))), ("GTK 4", lambda: close(look("x", "python /tmp/gtk4.py print", None, 6))), ("Qt 6", lambda: close(look("x", "python /tmp/qt.py print", None, 5))),
                      ("LibreOffice", lambda: sh("soffice --headless --norestore -p /tmp/a.txt", "tester", 90)), ("Chromium", lambda: close(look("x", chromium % ("2", "--kiosk-printing"), control, 9, 8))),
                      ("Firefox", lambda: ((profile / "user.js").open("a").write('user_pref("print.always_print_silent",true);\n'), close(look("x", "firefox --no-remote --profile /home/tester/fox file:///tmp/a.html", control, 12, 9)))),
-                     ("dynos-printers print", lambda: sh(["dynos-printers", "print", "/tmp/a.txt"], "tester"))):
+                     ("dynos-printers print (what Vault calls), a text,", lambda: sh(["dynos-printers", "print", "/tmp/a.txt"], "tester")),
+                     ("the same with a WebP picture", lambda: sh("magick -size 600x400 gradient:red-blue /tmp/a.webp; dynos-printers print /tmp/a.webp", "tester")),
+                     ("the same with a page of HTML", lambda: sh(["dynos-printers", "print", "/tmp/a.html"], "tester", 90))):
         clean(8001); do(); path = printed(8001, 40); check(f"{name} prints on the printer in the network", path, f"{path.name}, {language.language(path.read_bytes())}" if path else "")
     for path in OUT.glob("x.png"):
         path.unlink()

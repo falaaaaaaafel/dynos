@@ -37,6 +37,7 @@ def one(kind, drivers):
             data, note = b"", "took longer than four minutes"
     name = language.language(data)
     if name in ("", "text", "PDF") or len(data) < 200:
+        (out / "samples" / (re.sub(r"\W+", "_", driver.nick)[:60] + ".txt")).write_text(note[-20000:])
         note = " / ".join(re.findall(r"(?:ERROR|CRIT|EMERG|stopped|crashed|failed|Unable|unable|cannot|not found).*", note)[-4:])[:400] or note[-300:].replace("\n", " / ")
         (out / "samples" / (re.sub(r"\W+", "_", driver.nick)[:60] + ".bin")).write_bytes(data[:4000])
         return kind, driver, len(drivers), "", len(data), note
@@ -51,6 +52,6 @@ with open(out / "filters.tsv", "w") as f:
         print("OK" if name else "maker" if maker else "FAILED", family, needs, speaks, brand, many, driver.nick, name, size, note, sep="\t", file=f)
 broken = [r for r in results if not r[3] and not r[0][4]]
 print(json.dumps({"kinds": len(results), "work": sum(bool(r[3]) for r in results), "PPDs of kinds that work": good, "PPDs of kinds that do not": bad, "failed": len(broken)}))
-for r in broken[:60]:
+for r in broken[:200]:
     print("FAILED", r[0][0], r[1].nick, r[2], r[5][:200])
 sys.exit(bool(broken))

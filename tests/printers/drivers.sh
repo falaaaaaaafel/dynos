@@ -2,7 +2,7 @@
 # Runs in a container with Arch Linux: which printers have a driver (models.py), and does each driver print (filters.py).
 # Usage: tests/printers/drivers.sh FOLDER-WITH-THE-PACKAGE RESULTS
 set -uo pipefail
-here=$(dirname "$(realpath "$0")"); out=$2; mkdir -p "$out"; export LC_ALL=C.UTF-8; failed=0
+here=$(dirname "$(realpath "$0")"); mkdir -p "$2"; out=$(realpath "$2"); export LC_ALL=C.UTF-8; failed=0
 wanted=$(sed -n '/^# Print and scan/,/^# iPhone/p' "$here/../../profile/packages-common.txt" | grep -vE '^#|^dynos-')
 pacman -Syu --noconfirm --needed $wanted foomatic-db ttf-dejavu inter-font python-pillow poppler > "$out/pacman.log" 2>&1 && pacman -U --noconfirm "$1"/dynos-printing-*.zst >> "$out/pacman.log" 2>&1 || { tail -30 "$out/pacman.log"; exit 1; }
 grep -A3 'Listing the printers' "$out/pacman.log"

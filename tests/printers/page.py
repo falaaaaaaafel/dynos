@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The page that is printed in the tests: page.py OUT.pdf [WIDTH HEIGHT in mm]. Words, thin lines, a photo-like area and colours, to see what is lost."""
+import os
 import subprocess
 import sys
 
-out, width, height = sys.argv[1], *(float(v) * 72 / 25.4 for v in (sys.argv[2:4] or (210, 297)))
+out, width, height = os.path.abspath(sys.argv[1]), *(float(v) * 72 / 25.4 for v in (sys.argv[2:4] or (210, 297)))
 page = f"""%!PS-Adobe-3.0
 << /PageSize [{width:.2f} {height:.2f}] >> setpagedevice
 /W {width:.2f} def /H {height:.2f} def

@@ -8,8 +8,8 @@ pacman -Syu --noconfirm --needed arch-install-scripts qemu-system-x86 e2fsprogs 
 r=$work/root; mkdir -p "$r"
 wanted=$(sed -n '/^# Print and scan/,/^# iPhone/p' "$here/../../profile/packages-common.txt" | grep -vE '^#|^dynos-')
 # The apps are there to look at their print dialogs, and hplip's friends because a real dynOS has them.
-pacstrap -c -K "$r" base linux polkit python python-gobject python-pillow poppler iproute2 openssl acl usbutils $wanted \
-    ttf-dejavu inter-font adwaita-icon-theme gtk3 gtk4 pyside6 sway grim wtype mako libnotify firefox chromium libreoffice-fresh > "$out/pacstrap.log" 2>&1 || { tail -30 "$out/pacstrap.log"; exit 1; }
+pacstrap -c -K -P "$r" base linux polkit python python-gobject python-pillow poppler iproute2 openssl acl usbutils $wanted \
+    ttf-dejavu inter-font adwaita-icon-theme gtk3 gtk4 pyside6 sway grim wtype mako libnotify firefox chromium libreoffice-fresh imagemagick > "$out/pacstrap.log" 2>&1 || { tail -30 "$out/pacstrap.log"; exit 1; }
 cp "$package" "$r/root/package.pkg.tar.zst"; arch-chroot "$r" pacman -U --noconfirm /root/package.pkg.tar.zst > "$out/install.log" 2>&1 || { tail "$out/install.log"; exit 1; }
 # The same units that build/build-iso.sh switches on, read from there, so that the test cannot know better than the image.
 units=$(sed -nE 's/^enable_unit ((cups|dynos-printer)[^ ]*) .*/\1/p' "$here/../../build/build-iso.sh"); arch-chroot "$r" systemctl enable avahi-daemon $units
