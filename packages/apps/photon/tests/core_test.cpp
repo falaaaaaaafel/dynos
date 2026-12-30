@@ -8,6 +8,7 @@
 #include "Sound.hpp"
 #include "Take.hpp"
 
+#include <QGuiApplication>
 #include <QPainter>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -171,6 +172,8 @@ class CoreTest : public QObject {
         QImage full(320, 180, QImage::Format_RGB32);
         full.fill(Qt::white);
         QVERIFY(Light::within({a, full}).isEmpty());           // one picture fills it: then those were no bars
+        QPainter(&full).fillRect(0, 0, 60, 180, QColor(0, 0, 191)); // hardly any light, but no bar
+        QVERIFY(Light::within({full}).isEmpty());
     }
 
     void cuts() {
@@ -584,8 +587,8 @@ class CoreTest : public QObject {
         QTest::qWait(100);
         t.stop();
         QTRY_COMPARE(trouble, QStringLiteral("Stopped."));
-        t.start({"sh", {"-c", "trap 'exit 0' INT; while :; do sleep 0.05; done"}, {}});
-        QTest::qWait(200);
+        t.start({"sh", {"-c", "trap 'exit 0' INT; echo listening; while :; do sleep 0.05; done"}, {}});
+        QTRY_VERIFY(lines.contains("listening"));              // a busy computer needs its time until then
         trouble = "none";
         t.finish();
         QTRY_COMPARE(trouble, QString());
@@ -598,5 +601,11 @@ class CoreTest : public QObject {
         QCOMPARE(data, QByteArray("a\nb"));
     }
 };
-QTEST_MAIN(CoreTest)
+
+int main(int argc, char** argv) {
+    qputenv("QT_QPA_PLATFORM", "offscreen");                   // titles are drawn, but there need not be a screen
+    QGuiApplication app(argc, argv);
+    CoreTest        test;
+    return QTest::qExec(&test, argc, argv);
+}
 #include "core_test.moc"

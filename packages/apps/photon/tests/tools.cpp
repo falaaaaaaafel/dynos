@@ -60,7 +60,11 @@ namespace {
     }
     int still() {
         const auto   f = film(after("-i"));
-        const double t = after("-ss").toDouble();
+        double       t = after("-ss").toDouble();
+        // "keys": a picture stands by itself every so many seconds. The one before the start has a time below zero, and at
+        // a constant rate ffmpeg throws that away.
+        if (const double keys = f["keys"].toDouble(); keys > 0 && args.contains("nokey"))
+            t = (args.contains("passthrough") ? std::floor(t / keys) : std::ceil(t / keys)) * keys;
         static const QRegularExpression scale("scale=trunc\\(dar\\*(\\d+)");
         const auto   m = scale.match(after("-vf"));
         const int    w = f["wide"].toInt(1920), h = f["high"].toInt(1080), high = m.hasMatch() ? m.captured(1).toInt() : h;

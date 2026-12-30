@@ -131,13 +131,14 @@ QRect Light::within(const QList<QImage>& pictures) {
         size = given.size();
         const auto picture = given.convertToFormat(QImage::Format_RGB32);
         const int  w = size.width(), h = size.height();
-        // A line belongs to a bar if hardly one in a hundred of its pixels is lighter than video black with its noise.
+        // A line belongs to a bar if hardly one in a hundred of its pixels is lighter than video black with its noise, or
+        // has a colour: pure blue is dark, but it is a part of the picture.
         const auto dark = [&](bool row, int at) {
             int       lit = 0;
             const int n = row ? w : h;
             for (int i = 0; i < n; ++i) {
                 const QRgb p = row ? reinterpret_cast<const QRgb*>(picture.constScanLine(at))[i] : reinterpret_cast<const QRgb*>(picture.constScanLine(i))[at];
-                lit += 2126 * qRed(p) + 7152 * qGreen(p) + 722 * qBlue(p) > 20 * 10000;
+                lit += 2126 * qRed(p) + 7152 * qGreen(p) + 722 * qBlue(p) > 20 * 10000 || std::max({qRed(p), qGreen(p), qBlue(p)}) > 48;
             }
             return lit * 100 <= n;
         };

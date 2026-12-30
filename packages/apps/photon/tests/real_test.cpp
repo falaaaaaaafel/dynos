@@ -23,6 +23,18 @@
 #include <cmath>
 #include <cstring>
 
+namespace {
+    // A piece of a source. A cut lies half a picture before the picture it means, so a piece from the start begins below 0:
+    // there is nothing there, and what follows is later by as much.
+    struct Part {
+        double      from = 0, length = -1;                     // without a length: all of it
+        double      start() const { return std::max(0., from); }
+        double      late() const { return start() - from; }
+        QStringList args() const { return length < 0 ? QStringList() : QStringList{"-ss", QString::number(start(), 'f', 6), "-t", QString::number(length - late(), 'f', 6)}; }
+    };
+    struct Shown { double at; QByteArray sum; };
+}
+
 class RealTest : public QObject {
     Q_OBJECT
     QTemporaryDir home;
@@ -43,13 +55,15 @@ class RealTest : public QObject {
     QString film(const QString& name, double length, const QString& size = "1280x720", const QStringList& how = {}, const QString& rate = "30000/1001") {
         const auto path = at(name);
         ffmpeg(QStringList{"-f", "lavfi", "-i", QStringLiteral("testsrc2=s=%1:r=%2:d=%3,noise=alls=10:allf=t").arg(size, rate).arg(length), "-f", "lavfi", "-i", QStringLiteral("anoisesrc=d=%1:c=pink:r=48000:a=0.4:seed=7").arg(length)}
-            + (how.isEmpty() ? QStringList{"-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "90", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"} : how)
+            + (how.isEmpty() ? QStringList{"-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-g", "90", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"} : how)
             + QStringList{"-c:a", "aac", "-b:a", "192k", "-ac", "2", path});
         return path;
     }
-    struct Shown { double at; QByteArray sum; };
-    static QList<Shown> pictures(const QString& path, double from = -1, double length = -1) { // decoded, one after the other
-        const auto   all = ffmpeg(QStringList{"-noautorotate"} + (from >= 0 ? QStringList{"-ss", QString::number(from, 'f', 6), "-t", QString::number(length, 'f', 6)} : QStringList()) + QStringList{"-i", path, "-map", "0:v:0", "-fps_mode", "passthrough", "-enc_time_base", "demux", "-f", "framemd5", "-"});
+    QString minute() {                                           // 1080p with few pictures that stand by themselves
+        return QFile::exists(at("long.mp4")) ? at("long.mp4") : film("long.mp4", 60, "1920x1080", {"-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-crf", "24", "-g", "250", "-profile:v", "high", "-pix_fmt", "yuv420p"}, "30");
+    }
+    static QList<Shown> pictures(const QString& path, const Part& piece = {}) { // decoded, one after the other
+        const auto   all = ffmpeg(QStringList{"-noautorotate"} + piece.args() + QStringList{"-i", path, "-map", "0:v:0", "-fps_mode", "passthrough", "-enc_time_base", "demux", "-f", "framemd5", "-"});
         QList<Shown> list;
         double       tick = 1;
         for (const auto& line : all.split('\n')) {
@@ -59,9 +73,24 @@ class RealTest : public QObject {
             }
             const auto f = line.split(',');
             if (!line.startsWith('#') && f.size() >= 6)
-                list << Shown{f[2].trimmed().toDouble() * tick, f[5].trimmed()};
+                list << Shown{f[2].trimmed().toDouble() * tick + piece.late(), f[5].trimmed()};
         }
         return list;
+    }
+    static QImage picture(const QString& path, double when, const QString& scale = {}) { // the first one from `when` on
+        return QImage::fromData(ffmpeg({"-ss", QString::number(std::max(0., when), 'f', 6), "-i", path, "-map", "0:v:0", "-frames:v", "1", "-vf", scale + "format=bgr24", "-c:v", "bmp", "-f", "image2pipe", "-"}), "BMP").convertToFormat(QImage::Format_RGB32);
+    }
+    static double unlike(const QImage& a, const QImage& given) { // steps of 255 per pixel and colour
+        const auto b = given.convertToFormat(QImage::Format_RGB32), c = a.convertToFormat(QImage::Format_RGB32);
+        if (a.isNull() || a.size() != given.size())
+            return 999;
+        double sum = 0;
+        for (int y = 0; y < b.height(); ++y)
+            for (int x = 0; x < b.width(); ++x) {
+                const auto p = b.pixel(x, y), q = c.pixel(x, y);
+                sum += std::abs(qRed(p) - qRed(q)) + std::abs(qGreen(p) - qGreen(q)) + std::abs(qBlue(p) - qBlue(q));
+            }
+        return sum / 3 / b.width() / b.height();
     }
     static std::vector<float> sound(const QString& path, double from = 0, double length = 1e4) { // on its own clock: a gap is silence
         const auto         raw = ffmpeg({"-ss", QString::number(from, 'f', 6), "-t", QString::number(length, 'f', 6), "-i", path, "-map", "0:a:0", "-af", "aresample=48000:async=1:first_pts=0", "-ac", "1", "-f", "f32le", "-"});
@@ -87,8 +116,8 @@ class RealTest : public QObject {
         }
         return lag / 48.;
     }
-    static double measured(const QString& what, const QString& a, const QString& b, double from, double length, const QString& same = "null") { // ssim or psnr
-        const auto said = run("ffmpeg", {"-nostdin", "-i", a, "-ss", QString::number(from, 'f', 6), "-t", QString::number(length, 'f', 6), "-i", b, "-filter_complex", QStringLiteral("[0:v]setpts=N/25/TB[x];[1:v]%1,setpts=N/25/TB[y];[x][y]%2").arg(same, what), "-f", "null", "-"}, true);
+    static double measured(const QString& what, const QString& a, const QString& b, const Part& piece, const QString& same = "null") { // ssim or psnr
+        const auto said = run("ffmpeg", QStringList{"-nostdin", "-i", a} + piece.args() + QStringList{"-i", b, "-filter_complex", QStringLiteral("[0:v]setpts=N/25/TB[x];[1:v]%1,setpts=N/25/TB[y];[x][y]%2").arg(same, what), "-f", "null", "-"}, true);
         static const QRegularExpression ssim("All:([\\d.]+)"), psnr("average:([\\d.]+|inf)");
         const auto m = (what == "ssim" ? ssim : psnr).match(QString::fromUtf8(said));
         return m.captured(1) == "inf" ? 99 : m.captured(1).toDouble();
@@ -128,7 +157,7 @@ class RealTest : public QObject {
         QList<Shown> was;
         double       begin = 0;
         for (const auto& p : c.film.pieces) {
-            for (auto s : pictures(p.source, p.from - c.still, p.to - p.from))
+            for (auto s : pictures(p.source, {p.from - c.still, p.to - p.from}))
                 was << Shown{s.at - c.still + begin, s.sum};
             begin += p.length();
         }
@@ -150,7 +179,7 @@ class RealTest : public QObject {
         }
         QVERIFY(copied > 0 && same >= copied);
         if (film.pieces.size() == 1) {
-            const auto ssim = measured("ssim", target, source, c.film.pieces[0].from - c.still, c.film.length());
+            const auto ssim = measured("ssim", target, source, {c.film.pieces[0].from - c.still, c.film.length()});
             QVERIFY2(ssim > least, qPrintable(QString::number(ssim)));
         }
         // The sound: as long, and at its place, at the beginning, around the cuts and at the end.
@@ -219,8 +248,8 @@ class RealTest : public QObject {
         q.put(plan, at("open cut.mp4"), "film", {}, [&](const QString& t) { wrong = t, over = true; });
         QVERIFY(QTest::qWaitFor([&] { return over; }, 120000));
         QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
-        QCOMPARE(pictures(at("open cut.mp4")).size(), pictures(at("open.mp4"), c.film.pieces[0].from - c.still, c.film.length()).size());
-        QVERIFY(measured("ssim", at("open cut.mp4"), at("open.mp4"), c.film.pieces[0].from - c.still, c.film.length()) > 0.95);
+        QCOMPARE(pictures(at("open cut.mp4")).size(), pictures(at("open.mp4"), {c.film.pieces[0].from - c.still, c.film.length()}).size());
+        QVERIFY(measured("ssim", at("open cut.mp4"), at("open.mp4"), {c.film.pieces[0].from - c.still, c.film.length()}) > 0.95);
     }
 
     void encoded_data() {
@@ -244,9 +273,9 @@ class RealTest : public QObject {
         const auto target = at("encoded " + codec + ".mp4");
         const auto took   = make(Bake::plan(f, known, w), target, &wrong);
         QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
-        const auto is = pictures(target), was = pictures(path, from - gap / 4, to - from);
+        const auto is = pictures(target), was = pictures(path, {from - gap / 4, to - from});
         QCOMPARE(is.size(), was.size());
-        const auto ssim = measured("ssim", target, path, from - gap / 4, to - from), psnr = measured("psnr", target, path, from - gap / 4, to - from);
+        const auto ssim = measured("ssim", target, path, {from - gap / 4, to - from}), psnr = measured("psnr", target, path, {from - gap / 4, to - from});
         QVERIFY2(ssim > least && psnr > 32, qPrintable(QStringLiteral("SSIM %1, PSNR %2").arg(ssim).arg(psnr))); // another range would cost much more
         const auto now = sound(target), old = sound(path, from, to - from);
         for (const double where : {0.3, 3., 6.})
@@ -327,13 +356,13 @@ class RealTest : public QObject {
             const auto took = make(Bake::plan(f, known, w), at("card.mp4"), &wrong);
             QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
             QCOMPARE(pictures(at("card.mp4")).size(), pictures(path).size());
-            const auto ssim = measured("ssim", at("card.mp4"), path, 0, 100, turn ? "transpose=1" : "null");
+            const auto ssim = measured("ssim", at("card.mp4"), path, {0, 100}, turn ? "transpose=1" : "null");
             QVERIFY2(ssim > 0.93, qPrintable(QString::number(ssim)));
             qInfo().noquote() << QStringLiteral("NUMBER encoded 20 s of 720p with the graphics processor%1: %2 s, SSIM %3").arg(turn ? " after turning" : "").arg(took, 0, 'f', 2).arg(ssim, 0, 'f', 4);
         }
     }
     void howLongItTakes() {                                    // a minute of 1080p, saved after one cut
-        const auto  path = film("long.mp4", 60, "1920x1080", {"-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-crf", "24", "-g", "250", "-profile:v", "high", "-pix_fmt", "yuv420p"}, "30");
+        const auto  path = minute();
         Bake::Known known{{path, facts(path)}};
         auto        f = Film::of(path, known[path].length);
         f.keepRange(10.1, 55.3);
@@ -359,6 +388,22 @@ class RealTest : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(!got.isNull(), 15000);
         QCOMPARE(got.size(), QSize(160, 90));
         qInfo().noquote() << QStringLiteral("NUMBER a still of 720p: %1 ms").arg(clock.elapsed());
+        // Of 7 s it is the picture that stands by itself before (every 90 pictures: at 6.006 s), and behind the last of these
+        // (18.018 s) there is one too.
+        const double group = 90 * 1001 / 30000.;
+        const auto   key   = [&](int i) { return picture(at("a.mp4"), i * group - 0.01, "scale=160:90:flags=fast_bilinear,"); };
+        QVERIFY2(unlike(got, key(2)) < 1 && unlike(got, key(3)) > 3, qPrintable(QStringLiteral("%1 %2").arg(unlike(got, key(2))).arg(unlike(got, key(3)))));
+        got = {};
+        f.want(at("a.mp4"), 19.8, 90, false, [&](const QImage& p) { got = p; });
+        QTRY_VERIFY_WITH_TIMEOUT(!got.isNull(), 15000);
+        QVERIFY2(unlike(got, key(6)) < 1, qPrintable(QString::number(unlike(got, key(6)))));
+        const auto lengthy = minute();
+        int        came    = 0;                                // a strip of them, as below the film
+        clock.restart();
+        for (int i = 0; i < 24; ++i)
+            f.want(lengthy, 60 * (i + 0.5) / 24, 64, false, [&](const QImage& p) { came += !p.isNull(); });
+        QTRY_COMPARE_WITH_TIMEOUT(came, 24, 60000);
+        qInfo().noquote() << QStringLiteral("NUMBER a strip of 24 stills of 1080p: %1 ms").arg(clock.elapsed());
         QRectF seen(9, 9, 9, 9);
         ffmpeg({"-i", at("a.mp4"), "-t", "8", "-vf", "pad=iw:ih+160:0:80:black", "-c:v", "libx264", "-preset", "ultrafast", at("bars.mp4")});
         f.bars(at("bars.mp4"), 8, 0, [&](const QRectF& r) { seen = r; });
@@ -380,14 +425,62 @@ class RealTest : public QObject {
         QSKIP("There is no libmpv.");
 #else
         std::shared_ptr<Engine::Canvas> canvas;
+        Engine*                         engine = nullptr;
+        double                          to = -1, landed = -1, first = 0; // where it shall go; when its picture was there
+        QElapsedTimer                   clock;
+        QList<double>                   drawn;                 // how long each picture took
         Engine::maker = [&](QObject* parent) -> Engine* {
-            auto* e = new Mpv(parent);
-            e->set("ao", "null");
-            canvas = e->canvas(false);                         // drawn into memory, as where there is no OpenGL
-            return e;
+            engine = new Mpv(parent);
+            engine->set("ao", "null");
+            canvas = engine->canvas(false);                    // drawn into memory, as where there is no OpenGL
+            connect(engine, &Engine::redraw, engine, [&] {
+                QElapsedTimer one;
+                one.start();
+                if (canvas)
+                    canvas->paint(QSize(640, 360)), drawn << double(one.nsecsElapsed()) / 1e6;
+            }, Qt::QueuedConnection);
+            connect(engine, &Engine::changed, engine, [&](const QString& name, const QVariant& v) {
+                // It says at once where it goes, and then the time of the picture that it has found, which is never quite the same here.
+                if (name == "time-pos" && v.isValid() && landed < 0 && std::abs(v.toDouble() - to) > 0.003)
+                    first = v.toDouble(), landed = double(clock.nsecsElapsed()) / 1e6;
+            });
+            return engine;
+        };
+        const auto seek = [&](double where, const char* how) { // ms until the picture of that time is there
+            QTest::qWait(60);
+            to = where, landed = -1;
+            clock.restart();
+            engine->command({"seek", where, how});
+            return QTest::qWaitFor([&] { return landed >= 0; }, 20000) ? landed : -1.;
+        };
+        // Goes to 24 places far from each other, exactly and roughly. `rate` and `group` tell where the pictures are.
+        const auto seeks = [&](const QString& name, int count, double rate, int group) {
+            for (const bool exact : {true, false}) {
+                QList<double> took;
+                for (int i = 0; i < 24; ++i) {
+                    const int    frame = (i * 197 + 41) % (count - 2) + 1;
+                    const double is = (exact ? frame : frame / group * group) / rate;
+                    took << seek((frame - (exact ? 0.5 : 0.4)) / rate, exact ? "absolute+exact" : "absolute+keyframes");
+                    if (!exact && frame % group == 0)
+                        continue;                              // just before that one: the group before it may be meant
+                    QVERIFY2(took.last() >= 0 && std::abs(first - is) < 0.002, qPrintable(QStringLiteral("picture %1: at %2 instead of %3").arg(frame).arg(first).arg(is)));
+                }
+                std::sort(took.begin(), took.end());
+                qInfo().noquote() << QStringLiteral("NUMBER %1, %2 seek: half within %3 ms, the slowest %4 ms").arg(name, exact ? "exact" : "rough").arg(took[12], 0, 'f', 0).arg(took.last(), 0, 'f', 0);
+            }
+        };
+        // The picture on show is number `frame` of the source: more like it than like its neighbours.
+        const auto shows = [&](Player& p, const QString& source, int frame, double rate) {
+            const auto still = p.still();
+            const auto far   = [&](int i) { return unlike(still, picture(source, (i - 0.5) / rate)); };
+            const double is = far(frame), before = far(frame - 1), after = far(frame + 1);
+            if (is < before && is < after && is < 8)
+                return QString();
+            return QStringLiteral("picture %1: %2 from it, %3 and %4 from its neighbours").arg(frame).arg(is).arg(before).arg(after);
         };
         {
-            Player p;
+            const double rate = 30000 / 1001.;
+            Player       p;
             QVERIFY(canvas);
             p.ready(true);
             p.load({at("a.mp4")});
@@ -395,21 +488,50 @@ class RealTest : public QObject {
             QTRY_VERIFY(std::abs(p.length() - 20) < 0.1);
             QTRY_VERIFY(p.film() && p.natural() == QSize(1280, 720));
             QTRY_VERIFY_WITH_TIMEOUT(p.at() > 0.3, 15000);     // it runs
-            p.play(false), p.go(5);
-            QTRY_VERIFY(std::abs(p.at() - 5) < 0.05);
+            p.play(false);
             QTest::qWait(300);
+            to = 5, landed = -1;
+            p.go(5);
+            QTRY_VERIFY_WITH_TIMEOUT(landed >= 0, 15000);
+            QVERIFY2(std::abs(p.at() - 150 / rate) < 0.002, qPrintable(QString::number(p.at(), 'f', 4)));
             const auto seen = canvas->paint(QSize(640, 360));
             QVERIFY(seen.pixelColor(320, 180) != QColor(Qt::black) || seen.pixelColor(100, 100) != QColor(Qt::black));
-            const auto still = p.still();
-            QCOMPARE(still.size(), QSize(1280, 720));
-            p.step(1);
-            QTRY_VERIFY(p.at() > 5.02 && p.at() < 5.08);
+            QCOMPARE(p.still().size(), QSize(1280, 720));
+            QCOMPARE(shows(p, at("a.mp4"), 150, rate), QString());
+            p.frame(1);                                        // one picture on, and one back
+            QTRY_VERIFY2_WITH_TIMEOUT(std::abs(p.at() - 151 / rate) < 0.002, qPrintable(QString::number(p.at(), 'f', 4)), 15000);
+            QCOMPARE(shows(p, at("a.mp4"), 151, rate), QString());
+            p.frame(-1);
+            QTRY_VERIFY2_WITH_TIMEOUT(std::abs(p.at() - 150 / rate) < 0.002, qPrintable(QString::number(p.at(), 'f', 4)), 15000);
+            seeks("720p, key pictures 3 s apart", 600, rate, 90);
             // An edited film plays as one, although nothing was written.
             QTRY_VERIFY(!p.cutter()->facts().isEmpty());
             QVERIFY(p.cutter()->removeRange(6, 12));
             QTRY_VERIFY_WITH_TIMEOUT(p.open() && std::abs(p.length() - 14) < 0.1, 15000);
+            QTest::qWait(300);
+            to = 10, landed = -1;
             p.go(10);
-            QTRY_VERIFY(std::abs(p.at() - 10) < 0.05);
+            QTRY_VERIFY_WITH_TIMEOUT(landed >= 0 && std::abs(p.at() - 10) < 1 / rate, 15000);
+            QCOMPARE(shows(p, at("a.mp4"), 480, rate), QString()); // 16 s of the source
+            // The film with few pictures that stand by themselves, and how evenly it runs.
+            p.load({minute()});
+            QTRY_VERIFY_WITH_TIMEOUT(p.open() && std::abs(p.length() - 60) < 0.1 && p.natural() == QSize(1920, 1080), 15000);
+            p.play(false);
+            seeks("1080p, key pictures 8 s apart", 1800, 30, 250);
+            p.go(1);
+            QTest::qWait(1000);
+            const auto   lost = [&] { return engine->get("frame-drop-count").toInt() + engine->get("decoder-frame-drop-count").toInt(); };
+            const int    before = lost();
+            const double begun  = p.at();
+            drawn.clear();
+            p.play(true);
+            QTest::qWait(8000);
+            const double ran = p.at() - begun;
+            p.play(false);
+            std::sort(drawn.begin(), drawn.end());
+            QVERIFY(drawn.size() > 100);
+            qInfo().noquote() << QStringLiteral("NUMBER 8 s of 1080p30, drawn by the processor: %1 s played, %2 of 240 pictures dropped, one takes %3 ms (95 of 100: %4 ms)").arg(ran, 0, 'f', 2).arg(lost() - before).arg(drawn[drawn.size() / 2], 0, 'f', 1).arg(drawn[drawn.size() * 95 / 100], 0, 'f', 1);
+            QVERIFY2(ran > 6 && ran < 8.5, qPrintable(QString::number(ran)));
             // And what cannot be played says so.
             QFile bad(at("bad.mp4"));
             QVERIFY(bad.open(QIODevice::WriteOnly) && bad.write(QByteArray(5000, 'x')) > 0);

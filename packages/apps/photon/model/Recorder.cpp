@@ -67,6 +67,7 @@ Recorder::~Recorder() {
 }
 
 void Recorder::go(const QString& state) {
+    m_wanted = false;
     if (state == m_state)
         return;
     m_state = state;
@@ -181,6 +182,8 @@ void Recorder::choose(const QString& what) {
 }
 
 void Recorder::look() {
+    if (m_wanted)                                              // a late answer about the devices: the recording goes first
+        return;
     m_picture = {};
     if (m_tool.running()) {                                    // first the camera must be free
         m_next = "look";
@@ -208,7 +211,7 @@ void Recorder::launch(const Call& call) {
 // ---- while -----------------------------------------------------------------------------------------------------------------
 
 void Recorder::start() {
-    if (m_state != "ready")
+    if (m_state != "ready" || m_wanted)
         return;
     m_trouble.clear();
     const auto shot = Take::Shot::fromMap(m_shot);
@@ -231,6 +234,7 @@ void Recorder::start() {
     if (no.isEmpty() && !QDir().mkpath(m_folder))
         no = "Nothing may be written in the folder for recordings.";
     if (!no.isEmpty()) {
+        m_folder.clear();
         m_trouble = no;
         return emit stateChanged();
     }
@@ -242,6 +246,7 @@ void Recorder::start() {
     emit counted();
     if (m_count > 0)
         go("counting");
+    m_wanted = true;
     if (shot.kind == "screen") {
         if (m_tool.running())                                  // nothing of ours listens while it is recorded
             m_next = "none", m_tool.stop();
@@ -375,7 +380,7 @@ void Recorder::over(const QString& trouble) {
     if (next == "close" || next == "giveUp") {
         mixers(false);
         m_picture = {};
-        if (next == "giveUp" && !m_folder.isEmpty())
+        if (!m_folder.isEmpty())                               // it had not begun, or nobody wants it
             QDir(m_folder).removeRecursively();
         m_folder.clear(), m_parts.clear();
         m_before = m_bytes = 0;
@@ -483,10 +488,10 @@ void Recorder::mixers(bool on, std::function<void()> then) {
     auto wanted = std::make_shared<QStringList>(Take::mixing(Take::Shot::fromMap(m_shot)));
     auto step   = std::make_shared<std::function<void()>>();
     *step       = [this, wanted, then, step] {
-        if (wanted->isEmpty() || (m_state != "counting" && m_state != "ready")) {
+        if (wanted->isEmpty() || !m_wanted) {                  // all are there, or it was given up meanwhile
             const auto go = then;
             QMetaObject::invokeMethod(this, [step] { *step = nullptr; }, Qt::QueuedConnection);
-            return go();
+            return m_wanted ? go() : mixers(false);
         }
         auto* tool = new Tool(this);
         connect(tool, &Tool::done, this, [this, tool, step](const QString& trouble) {

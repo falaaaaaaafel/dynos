@@ -507,7 +507,7 @@ class ModelTest : public QObject {
         QSignalSpy saved(r, &Recorder::saved);
         r->start();
         QTRY_COMPARE(r->state(), QStringLiteral("recording"));
-        QTest::qWait(200);
+        QTRY_VERIFY(r->bytes() > 0);
         r->finish();
         QTRY_COMPARE(saved.size(), 1);
         const auto log = ground.log();
@@ -523,7 +523,7 @@ class ModelTest : public QObject {
         QTRY_VERIFY(ground.log().contains("format=yuv420p"));
         QCOMPARE(r->state(), QStringLiteral("recording"));
         QVERIFY(ground.log().contains("h264_vaapi"));
-        QTest::qWait(200);
+        QTRY_VERIFY(r->bytes() > 0);
         r->finish();
         QTRY_COMPARE(saved.size(), 2);
         QVERIFY2(saved[1][1].toString().isEmpty(), qPrintable(saved[1][1].toString()));
@@ -538,6 +538,42 @@ class ModelTest : public QObject {
         QTRY_COMPARE(r->state(), QStringLiteral("ready"));
         r->close();
         QTRY_VERIFY(r->state().isEmpty());
+        QCOMPARE(QDir(Recorder::place("screen")).entryList({".photon*"}, QDir::Dirs | QDir::Hidden), QStringList());
+    }
+    // Between "Record" and the first picture other answers still come in: the list of microphones, a switch. None of them may
+    // take the recorder away from what was asked for.
+    void nothingComesBetween() {
+        qputenv("HYPRLAND_INSTANCE_SIGNATURE", "x");
+        Photon photon;
+        qunsetenv("HYPRLAND_INSTANCE_SIGNATURE");
+        auto*      r = photon.recorder();
+        QSignalSpy saved(r, &Recorder::saved);
+        int        times = 0;
+        for (const auto* kind : {"sound", "screen"}) {
+            r->prepare(kind);
+            QTRY_COMPARE(r->microphones().size(), 2);
+            r->set("countdown", 0), r->set("what", "screen"), r->set("system", false), r->set("microphone", "usb.mic");
+            QTRY_VERIFY(r->rms() > -100);                      // something of ours listens, and must be ended first
+            r->start();
+            r->start();                                        // pressed twice is pressed once
+            r->set("mirror", ++times % 2 == 1);                // it would listen again
+            QTRY_COMPARE(r->state(), QStringLiteral("recording"));
+            QTRY_VERIFY(r->bytes() > 0);
+            r->finish();
+            QTRY_COMPARE(saved.size(), times);
+            QVERIFY2(saved.last()[1].toString().isEmpty(), qPrintable(saved.last()[1].toString()));
+            QCOMPARE(QDir(Recorder::place(kind)).entryList({".photon*"}, QDir::Dirs | QDir::Hidden), QStringList());
+        }
+        // Closed while the sounds are still being put together: nothing begins behind the back, and no mixer stays.
+        r->prepare("screen");
+        r->set("system", true);
+        ground.clearLog();
+        r->start();
+        r->close();
+        QTRY_VERIFY(r->state().isEmpty());
+        QTRY_VERIFY2(ground.log().contains(" unload-module") && ground.log().count(" unload-module") == ground.log().count(" load-module"), qPrintable(ground.log()));
+        QTest::qWait(200);
+        QVERIFY2(!ground.log().contains("wf-recorder") && ground.log().count(" load-module") == 1, qPrintable(ground.log()));
         QCOMPARE(QDir(Recorder::place("screen")).entryList({".photon*"}, QDir::Dirs | QDir::Hidden), QStringList());
     }
     void recordsAFilm() {
@@ -603,6 +639,12 @@ class ModelTest : public QObject {
         f.drop(id);
         QTest::qWait(300);
         QCOMPARE(calls, 0);
+        QImage before, late;                                   // the picture is one from before that time, and there is one behind the last that stands by itself
+        const auto sparse = ground.film("sparse.mp4", R"({"length": 70, "keys": 60})");
+        f.want(sparse, 40, 90, false, [&](const QImage& p) { before = p; }), f.want(sparse, 65, 90, false, [&](const QImage& p) { late = p; });
+        QTRY_VERIFY(!before.isNull() && !late.isNull());
+        QCOMPARE(before.pixel(5, 5), QColor::fromHsv(0, 90, 170).rgb());
+        QCOMPARE(late.pixel(5, 5), QColor::fromHsv(180, 90, 170).rgb());
         f.want("/nowhere.mp4", 6, 90, false, [&](const QImage& p) { calls += p.isNull(); });
         QTRY_COMPARE(calls, 1);
     }

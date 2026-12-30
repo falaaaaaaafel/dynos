@@ -17,11 +17,12 @@ bool Fetcher::Door::tell(std::function<void(Fetcher*)> what) {
 
 Call Fetcher::call(const QString& path, double at, int high, bool exact) {
     QStringList a{"-nostdin", "-v", "error"};
-    if (!exact)                                                // the next picture that stands by itself is near enough, and fast
+    if (!exact)                                                // the last picture that stands by itself before it is near enough, and fast
         a << "-skip_frame" << "nokey" << "-noaccurate_seek";
     a << "-ss" << QString::number(std::max(0., at), 'f', 3);
     a += Input::of(path);
-    a << "-map" << "0:v:0" << "-frames:v" << "1" << "-vf" << (high > 0 ? QStringLiteral("scale=trunc(dar*%1/2)*2:%1:flags=fast_bilinear,").arg(high) : QString()) + "format=bgr24";
+    // Its time is then before the start: at a constant rate it would be thrown away, and the one after it, if any, be shown.
+    a << "-map" << "0:v:0" << "-frames:v" << "1" << "-fps_mode" << "passthrough" << "-vf" << (high > 0 ? QStringLiteral("scale=trunc(dar*%1/2)*2:%1:flags=fast_bilinear,").arg(high) : QString()) + "format=bgr24";
     a << "-c:v" << "bmp" << "-f" << "image2pipe" << "pipe:1";
     return {"ffmpeg", a, {}, true};
 }

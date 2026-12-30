@@ -109,6 +109,7 @@ class Recorder : public QObject {
     double        m_rms = -120, m_peak = -120, m_hold = -120, m_top = -120;
     qint64        m_held = 0;
     bool          m_clipped = false, m_writes = false, m_begins = false, m_shows = false, m_asked = false;
+    bool          m_wanted = false;                            // "Record" was pressed and nothing is written yet: until then nobody else may have the devices
     bool          m_card = false, m_soft = false;              // the graphics processor encodes; it was tried and could not
     QString       m_next;                                      // what comes when the program has ended: look, begin, wrap, close, giveUp
     QList<float>  m_past;

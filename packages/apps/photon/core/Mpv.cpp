@@ -3,6 +3,7 @@
 #include <QGuiApplication>
 #include <QOpenGLContext>
 #include <clocale>
+#include <cstdlib>
 #include <list>
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
@@ -117,11 +118,17 @@ namespace {
             mpv_render_context_render(m_at, all);
         }
         QImage paint(const QSize& size) override {
-            QImage out(size, QImage::Format_RGB32);
+            // Rows and their beginning at multiples of 64: otherwise mpv draws elsewhere and copies all of it.
+            const size_t each = (size_t(size.width()) * 4 + 63) & ~size_t(63);
+            auto*        own = size.isEmpty() ? nullptr : static_cast<uchar*>(std::aligned_alloc(64, each * size_t(size.height())));
+            if (!own)
+                return {};
+            QImage out(own, size.width(), size.height(), qsizetype(each), QImage::Format_RGB32, [](void* p) { std::free(p); }, own);
             out.fill(Qt::black);
             int    wide[2] = {size.width(), size.height()};
             size_t row     = size_t(out.bytesPerLine());
-            mpv_render_param all[] = {{MPV_RENDER_PARAM_SW_SIZE, wide}, {MPV_RENDER_PARAM_SW_FORMAT, const_cast<char*>("bgr0")}, {MPV_RENDER_PARAM_SW_STRIDE, &row}, {MPV_RENDER_PARAM_SW_POINTER, out.bits()}, {MPV_RENDER_PARAM_INVALID, nullptr}};
+            int    no      = 0;                                // the interface does not wait until the picture is due
+            mpv_render_param all[] = {{MPV_RENDER_PARAM_SW_SIZE, wide}, {MPV_RENDER_PARAM_SW_FORMAT, const_cast<char*>("bgr0")}, {MPV_RENDER_PARAM_SW_STRIDE, &row}, {MPV_RENDER_PARAM_SW_POINTER, out.bits()}, {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &no}, {MPV_RENDER_PARAM_INVALID, nullptr}};
             mpv_render_context_render(m_at, all);
             return out;
         }
