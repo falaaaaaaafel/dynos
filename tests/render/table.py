@@ -54,6 +54,15 @@ def ours(film, out, *how):
     return ["python3", PROGRAM, "--replace", "--encode", *how, film, out]
 
 
+def minute():
+    """A film as people cut them: grain, motion and text one after the other."""
+    parts = [films.make(kind, at(f"part-{kind}.mp4"), rate=30, seconds=20) for kind in ("grain", "motion", "text")]
+    with open(at("parts.txt"), "w", encoding="utf-8") as file:
+        file.writelines(f"file {os.path.basename(p)}\n" for p in parts)
+    films.ffmpeg("-f", "concat", "-i", at("parts.txt"), "-c", "copy", at("minute.mp4"))
+    return at("minute.mp4")
+
+
 X264 = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "19", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
 X265 = ["-c:v", "libx265", "-crf", "21", "-x265-params", "log-level=error", "-tag:v", "hvc1", "-c:a", "aac", "-b:a", "192k"]
 VP9 = ["-c:v", "libvpx-vp9", "-b:v", "0", "-row-mt", "1", "-crf", "23", "-c:a", "libopus"]
@@ -61,7 +70,7 @@ VP9 = ["-c:v", "libvpx-vp9", "-b:v", "0", "-row-mt", "1", "-crf", "23", "-c:a", 
 real = films.real(at("real.mp4"), 8)
 sources = [(real, "real footage 1080p50", 8, 1080)] if real else []
 sources += [(films.make("grain", at("grain.mp4"), rate=60, seconds=24), "grain 1080p60", 8, 1080), (films.make("motion", at("motion.mp4"), rate=60, seconds=24), "fast motion 1080p60", 8, 1080),
-            (films.make("text", at("text.mp4"), rate=60, seconds=24), "text of a screen 1080p60", 8, 1080)]
+            (films.make("text", at("text.mp4"), rate=60, seconds=24), "text of a screen 1080p60", 8, 1080), (minute(), "a minute of all 1080p30", 8, 1080)]
 for film, what, depth, high in sources:
     measure(film, what, "ordinary, H.264", ordinary(film, X264, at("a.mp4")), depth=depth, high=high)
     if film is real:

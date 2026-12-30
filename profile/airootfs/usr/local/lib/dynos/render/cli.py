@@ -85,7 +85,7 @@ def tell(log, film, made):
         return f"{log['way']}: {log['all']:.1f} s."
     proof, was = log["proof"], os.path.getsize(film.path) if film else 0
     size = f"{os.path.getsize(made) / 1e6:.1f} MB" + (f" (the film: {was / 1e6:.1f} MB)" if was else "")
-    return f"{log['way']}: {log['all']:.1f} s, {size}, VMAF {proof['vmaf']:.1f} where it is hardest."
+    return f"{log['way']}: {log['all']:.1f} s, {size}, VMAF {proof['vmaf']:.1f}, {proof['worst']:.1f} where it is hardest."
 
 
 def export(asked, words):

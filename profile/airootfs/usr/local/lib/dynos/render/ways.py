@@ -91,17 +91,22 @@ class Way:
         return ["-c:v", "libvpx-vp9", *rated, *([] if bits else ["-b:v", 0]), "-g", often, "-row-mt", 1, "-tile-columns", 2, "-threads", threads(), "-deadline", "realtime", "-cpu-used", self.preset]
 
 
-def ways(codec, best, by, full):
-    """All ways for this codec, in the order in which they are tried. full: the film can stay on the graphics processor from end to end."""
-    slow = int(bool(best))
-    preset = PRESETS[codec][slow]
-    cpu = {"h264": Way(codec, "cpu", 21, 0.75, 6, 40, False), "hevc": Way(codec, "cpu", 20, 0.9, 6, 40, False),
-           "av1": Way(codec, "cpu", 29, 0.4, 8, 60), "vp9": Way(codec, "cpu", 30, 0.4, 8, 60)}[codec]
-    cpu.preset = preset
+# How far a value may go for less than "high", for "high" and for "best". It is a limit for pictures that stand still: VMAF finds them good
+# long after the eye does.
+MOST = {"h264": (40, 32, 26), "hevc": (40, 32, 27), "av1": (60, 48, 38), "vp9": (60, 48, 38), "gpu": (44, 36, 29)}
+
+
+def ways(codec, vmaf, by, full):
+    """All ways for this codec and this VMAF, in the order in which they are tried. full: the film can stay on the graphics processor from
+    end to end."""
+    grade = 2 if vmaf >= 96.9 else 1 if vmaf >= 94 else 0
+    most, slow = MOST[codec][grade], int(grade == 2)
+    cpu = {"h264": Way(codec, "cpu", 21, 0.75, 6, most, False), "hevc": Way(codec, "cpu", 20, 0.9, 6, most, False),
+           "av1": Way(codec, "cpu", 29, 0.4, 8, most), "vp9": Way(codec, "cpu", 30, 0.4, 8, most)}[codec]
+    cpu.preset = PRESETS[codec][slow]
     hard = []
     if card() and codec in ("h264", "hevc"):
-        sync, vaapi = "slow" if best else "medium", ""
         for whole in ([True] if full else []) + [False]:
-            hard.append(Way(codec, "sync", 24, 1.3, full=whole, preset=sync))
-            hard.append(Way(codec, "vaapi", 24, 1.3, full=whole, preset=vaapi))
+            hard.append(Way(codec, "sync", 24, 1.3, 1, MOST["gpu"][grade], full=whole, preset=("medium", "slow")[slow]))
+            hard.append(Way(codec, "vaapi", 24, 1.3, 1, MOST["gpu"][grade], full=whole))
     return {"gpu": hard, "cpu": [cpu]}.get(by, hard + [cpu])
