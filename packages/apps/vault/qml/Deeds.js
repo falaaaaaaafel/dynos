@@ -23,6 +23,7 @@ const ACTS = {
     "extract": w => w.jobs.start("extract", w.pane.list.paths(), w.pane.list.folder),
     "tag": (w, name) => { const all = w.pane.list.chosen(); w.tag(name, w.pane.list.paths(), !all.every(e => e.tags.indexOf(name) >= 0)) },
     "favourite": w => { const all = w.pane.list.chosen().filter(e => e.folder).map(e => e.path); (all.length ? all : [w.pane.list.folder]).forEach(p => w.vault.places.addFavourite(p)) },
+    "print": w => w.vault.print(w.pane.list.chosen(256).map(e => e.path)),
     "airdrop": w => w.vault.airDrop(w.pane.list.chosen(256).map(e => e.path)),
     "terminal": w => { const e = w.pane.list.chosen(1)[0]; w.vault.terminal(e && e.folder ? e.path : w.pane.list.folder) },
     "restore": w => w.jobs.start("restore", w.pane.list.paths()),

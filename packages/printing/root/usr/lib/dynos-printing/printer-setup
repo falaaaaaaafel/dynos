@@ -58,9 +58,12 @@ def add(name, uri, title, driver=None, where=""):
     options = ["-p", name, "-v", uri, "-D", title, "-o", "printer-error-policy=retry-job", "-o", "printer-is-shared=false"] + (["-L", where] if where else [])
     if driver is None:
         lpadmin(*options, "-m", "everywhere", "-E")          # CUPS asks the printer itself: AirPrint, IPP Everywhere, Mopria
+        before = printers.queue_ppd(name); text = printers.for_this_country(before)
     else:
+        before, text = "", printers.for_this_country(printers.ppd(driver))
+    if text != before:
         path = printers.STATE / "new.ppd"
-        path.write_text(printers.for_this_country(printers.ppd(driver)), encoding="utf-8", errors="replace")
+        path.write_text(text, encoding="utf-8", errors="replace")
         try:
             lpadmin(*options, "-P", str(path), "-E")
         finally:

@@ -41,6 +41,8 @@ class Vault : public QObject {
     Q_INVOKABLE void         terminal(const QString& folder);
     Q_INVOKABLE bool         hasAirDrop() const;
     Q_INVOKABLE void         airDrop(const QStringList& paths);
+    Q_INVOKABLE bool         canPrint(const QStringList& mimes) const;
+    Q_INVOKABLE void         print(const QStringList& paths);
 
     Q_INVOKABLE QVariantList targets(const QStringList& mimes) const; // see Convert
     Q_INVOKABLE QStringList  formats() const;                  // of archives

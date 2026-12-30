@@ -45,12 +45,16 @@ def near():
 
 
 def print_files(files):
+    if not printers.queues():
+        raise SystemExit("There is no printer yet. Plug one in, or join the Wi-Fi it is in.")
     for name in files:
         path = Path(name).resolve(strict=True)
         kind = mimetypes.guess_type(path.name)[0] or ""
         with tempfile.TemporaryDirectory() as folder:
-            if re.search(r"officedocument|msword|ms-excel|ms-powerpoint|opendocument|rtf", kind):
+            if re.search(r"officedocument|msword|ms-excel|ms-powerpoint|opendocument|rtf|html", kind):
                 run("soffice", "--headless", "--convert-to", "pdf", "--outdir", folder, str(path)); path = next(Path(folder).glob("*.pdf"))
+            elif kind.startswith("image/") and kind not in ("image/png", "image/jpeg", "image/tiff"):      # what CUPS does not read
+                run("magick", f"{path}[0]", "-auto-orient", "-background", "white", "-flatten", f"{folder}/picture.png"); path = Path(folder, "picture.png")
             run("lp", "-t", Path(name).name, *(["-o", "print-scaling=fit"] if kind.startswith("image/") else []), "--", str(path))
 
 

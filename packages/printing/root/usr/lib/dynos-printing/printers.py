@@ -238,7 +238,8 @@ def ask(operation, *more, path="/", uri="ipp://localhost/", groups=b""):
     body = struct.pack(">BBHI", 2, 0, operation, 1) + b"\x01" + attribute(0x47, "attributes-charset", "utf-8") + attribute(0x48, "attributes-natural-language", "en") \
         + attribute(0x45, "printer-uri", uri) + b"".join(more) + groups + b"\x03"
     c = Local(); c.request("POST", path, body, {"Content-Type": "application/ipp"})
-    return ipp(c.getresponse().read())
+    ask.answer = c.getresponse().read()
+    return ipp(ask.answer)
 
 
 def ipp(data):
@@ -246,7 +247,7 @@ def ipp(data):
     while at < len(data):
         tag = data[at]; at += 1
         if tag == 3:
-            break
+            ipp.rest = data[at:]; break                       # a file may follow
         if tag < 0x10:
             groups.append((tag, {})); continue
         n = struct.unpack(">H", data[at:at + 2])[0]; name = data[at + 2:at + 2 + n].decode("utf-8", "replace") or name; at += 2 + n
@@ -262,6 +263,12 @@ def queues():
     status, groups = ask(0x4002, attribute(0x44, "requested-attributes", "printer-name", "printer-info", "device-uri", "printer-state", "printer-is-accepting-jobs",
                                            "printer-state-reasons", "printer-is-temporary", "queued-job-count", "printer-make-and-model"))
     return {g["printer-name"][0]: g for tag, g in groups if tag == 4 and "printer-name" in g and not g.get("printer-is-temporary", [False])[0]}
+
+
+def queue_ppd(name):
+    """The PPD that CUPS has for a queue."""
+    status, _ = ask(0x400F, uri=f"ipp://localhost/printers/{name}")
+    return ipp.rest.decode("utf-8", "replace") if status < 0x100 and ipp.rest.startswith(b"*PPD") else ""
 
 
 # ---- what is remembered, and what is told

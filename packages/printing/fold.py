@@ -20,6 +20,7 @@ GROUP = 6 << 20                                 # text in one group: more is sma
 SHELL = set("if then else elif fi do done while for in case esac echo test printf cat sed perl awk sh bash read print my exit true false exec tr cut head tail grep export set eval unset length rm mktemp".split())
 HEAD = re.compile(r'^\*(1284DeviceID|ModelName|NickName|ShortNickName|Product|Manufacturer|LanguageVersion|FileVersion|cupsFilter2?|cupsLanguages|hpPrinterLanguage|driverName|DefaultPageSize)\s*:\s*(.*)$', re.M)
 COMMAND = re.compile(r'^\*FoomaticRIPCommandLine[^:]*:\s*"([^"]*)"', re.M)
+OPTION = re.compile(r'^\*FoomaticRIPOption[^"\n]*"([^"]*\|[^"]*)"', re.M)          # an option can hold the program that comes last
 
 
 def programs(line):
@@ -55,8 +56,11 @@ def head(text):
         if name != "-" and "cups-command" not in value:
             needs.add("f:" + name.rsplit("/", 1)[-1])
     if "f:foomatic-rip" in needs:
+        text = re.sub(r"&&\r?\n", "", text)      # foomatic folds long lines, in the middle of words
         for line in COMMAND.findall(text):
             needs |= programs(line)
+        for line in OPTION.findall(text):
+            needs |= programs(line[line.index("|"):])
         needs |= {"g:" + d for d in re.findall(r"-sDEVICE=([\w-]+)", text)}      # some choose the device by an option
     flags = {"language": (found.get("LanguageVersion") or ["English"])[0].lower(), "speaks": (found.get("hpPrinterLanguage") or [""])[0]}
     sizes = [tuple(float(n) for n in m) for m in re.findall(r'^\*PaperDimension [^:]+:\s*"\s*([\d.]+)\s+([\d.]+)', text, re.M)]
