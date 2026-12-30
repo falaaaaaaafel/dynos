@@ -99,7 +99,8 @@ def run(patched, steps):
                 replaced(template, ("    Island {\n        id: island\n", f"""    Image {{ width: 1600; height: 1000; fillMode: Image.PreserveAspectCrop; asynchronous: false; source: "file://{HERE.parents[1]}/profile/airootfs/usr/share/backgrounds/dynos/newton-prism-dark.jpg" }}
     Island {{
         id: island
-"""), ("    width: 1600\n    height: 900\n", "    width: 1280\n    height: 800\n"))
+"""), ("    width: 1600\n    height: 900\n", "    width: 1280\n    height: 800\n"),
+                    ("connectivityService: connM }", 'connectivityService: connM; quickToggleAirDropEnabled: true; function toggleNote(id) { return "" } }'))
         (work / "tests/harness/scenarios/dynos.json").write_text(json.dumps([{"name": n, "actions": a} for n, a in steps]))
         spec = importlib.util.spec_from_file_location("harness", work / "tests/harness/run.py")
         harness = importlib.util.module_from_spec(spec); spec.loader.exec_module(harness)

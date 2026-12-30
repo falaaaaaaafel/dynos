@@ -12,4 +12,5 @@ t2-kbd-backlight
 t2-power-tune
 t2-power-explorer
 t2-drop
+dynos-wifi-awdl
 fprintd

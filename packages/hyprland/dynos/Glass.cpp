@@ -4,7 +4,10 @@
 #include "Throw.hpp"
 
 #include "../config/ConfigValue.hpp"
+#include "../desktop/view/WLSurface.hpp"
 #include "../output/Monitor.hpp"
+#include "../protocols/XDGShell.hpp"
+#include "../protocols/core/Compositor.hpp"
 #include "../render/Renderer.hpp"
 #include "../render/Shader.hpp"
 
@@ -42,6 +45,25 @@ std::optional<Render::SBlurShape> Dynos::glassOf(const CRegion& region, const CB
     // Round ends are half circles; everything else has the corner without a break.
     const bool ROUND = 2 * PANEL->radius > std::min(PANEL->box.w, PANEL->box.h) - 1;
     return Render::SBlurShape{.box = box, .radius = static_cast<float>(PANEL->radius * scale), .roundingPower = ROUND ? 2.F : LAME};
+}
+
+CRegion Dynos::glassRegion(SP<CWLSurfaceResource> surface) {
+    if (const auto VIEW = Desktop::View::CWLSurface::fromResource(surface); VIEW && VIEW->m_hasBackgroundEffect && !VIEW->m_blurRegion.empty())
+        return VIEW->m_blurRegion.copy();
+    if (!surface || !surface->m_role || surface->m_role->role() != SURFACE_ROLE_XDG_SHELL)
+        return {};
+    const auto XDG = static_cast<CXDGSurfaceRole*>(surface->m_role.get())->m_xdgSurface.lock();
+    if (!XDG || !XDG->m_popup)
+        return {};
+    const CBox WHOLE = {{}, surface->m_current.size};
+    CBox       menu  = XDG->m_current.geometry.empty() ? WHOLE : XDG->m_current.geometry.intersection(WHOLE);
+    menu.round();
+    if (menu.w < 4 || menu.h < 4)
+        return {};
+    CRegion      region{menu};
+    const double SHORTER = std::floor(std::min(MENU_RADIUS, std::min(menu.w, menu.h) / 2 - 1)); // of the top row: see panelIn
+    region.subtract(CBox{menu.x, menu.y, SHORTER, 1}).subtract(CBox{menu.x + menu.w - SHORTER, menu.y, SHORTER, 1});
+    return region;
 }
 
 CRegion Dynos::glassArea(const CRegion& region) {

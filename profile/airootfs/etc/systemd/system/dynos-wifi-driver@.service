@@ -1,0 +1,8 @@
+[Unit]
+Description=The driver of Wi-Fi and Bluetooth: %i
+ConditionVirtualization=no
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/dynos/wifi-driver %i
+TimeoutStartSec=150
