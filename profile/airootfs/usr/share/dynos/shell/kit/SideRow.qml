@@ -32,7 +32,13 @@ Item {
         color: row.chosen ? Qt.rgba(1, 1, 1, 0.22) : row.look.hover
         Glyph { anchors.centerIn: parent; name: row.glyph; size: 13; line: 2.1; filled: row.tint.a > 0; color: row.tint.a > 0 ? row.tint : row.chosen ? "#ffffff" : row.look.text }
     }
-    AppIcon { visible: String(row.picture) !== ""; x: 6; anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24; source: row.picture; plate: row.plate; dark: row.look.dark; sharp: 72 }
+    Loader {                              // only then: the apps of dynOS have no need of it
+        active: String(row.picture) !== ""
+        x: 6
+        anchors.verticalCenter: parent.verticalCenter
+        source: active ? "../look/AppIcon.qml" : ""
+        onLoaded: { item.width = item.height = 24; item.sharp = 72; item.source = Qt.binding(() => row.picture); item.plate = Qt.binding(() => row.plate); item.dark = Qt.binding(() => row.look.dark) }
+    }
     Text {
         anchors { left: parent.left; leftMargin: row.heading ? 8 : 34 + row.depth * 14; right: tail.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
         text: row.text
