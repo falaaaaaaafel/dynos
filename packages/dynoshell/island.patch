@@ -694,7 +694,7 @@ index 0000000..4475d2d
 +    return null
 +}
 diff --git a/components/data/TitleBars.js b/components/data/TitleBars.js
-index fad060d..c79f983 100644
+index fad060d..7636d3f 100644
 --- a/components/data/TitleBars.js
 +++ b/components/data/TitleBars.js
 @@ -13,28 +13,30 @@
@@ -744,7 +744,7 @@ index fad060d..c79f983 100644
  
      OPTIONS.forEach(function (o) { out[o.key] = has(chosen, o.key) ? chosen[o.key] : o.def })
      return out
-@@ -235,19 +237,47 @@ var LIGHTS = [["close", "#ff5f57", "#4d0503"], ["minimize", "#febc2e", "#5c3300"
+@@ -235,19 +237,55 @@ var LIGHTS = [["close", "#ff5f57", "#4d0503"], ["minimize", "#febc2e", "#5c3300"
  function gtkCss(text, version) {
      var v = values(text)
      var old = version === 3
@@ -790,19 +790,46 @@ index fad060d..c79f983 100644
 +    out.push("headerbar .title { font-size: " + v.size + "px; font-weight: " + v.weight + "; " + (old ? "" : "line-height: 18px; ") + "}")
 +    out.push("headerbar .subtitle { font-size: 11px; " + (old ? "" : "line-height: 13px; ") + "}")
 +
-+    if (old)
++    if (old) {
++        // GTK 3 asks two labels that stand in no window how high a title is, in the font of the system, so none of the
++        // rules above reach them. Two such lines are higher than the bar. What is in a window gets its own size back.
++        var titles = ["window", "messagedialog", "dialog"]
++        out.push("box > label.title, box > label.subtitle { font-size: 8px; }")
++        out.push(titles.map(function (w) { return w + " box > label.title, " + w + " box > label.subtitle" }).join(", ") + " { font-size: inherit; }")
++        out.push("window row label.subtitle { font-size: smaller; }")
++        out.push(titles.map(function (w) { return w + " headerbar box > label.title" }).join(", ") + " { font-size: " + v.size + "px; }")
++        out.push(titles.map(function (w) { return w + " headerbar box > label.subtitle" }).join(", ") + " { font-size: 11px; }")
 +        out.push("headerbar separator.titlebutton { min-width: 0; margin: 0 " + (EDGE - (v.gap - 6) - 12) + "px 0 0; background: none; }")
-+    else
++    } else
 +        // A window with one light keeps the place of the others, so what follows begins where it does everywhere.
 +        out.push(controls("") + " { border-spacing: " + v.gap + "px; margin: 0; padding: 0; }",
 +            "windowcontrols" + strong("start") + ":not(.empty) { margin-right: " + (EDGE - 6) + "px; min-width: " + (3 * v.button + 2 * v.gap) + "px; }")
  
      LIGHTS.forEach(function (light) {
          var name = strong(light[0])
-@@ -266,6 +296,24 @@ function gtkCss(text, version) {
-             out.push(idle + " { background: rgba(128, 128, 128, 0.55); }")
-     })
+@@ -258,12 +296,39 @@ function gtkCss(text, version) {
+         var idle = old ? button + ":backdrop:not(:hover)" + picture : "windowcontrols:not(:hover) button" + name + ":backdrop" + picture
  
+         out.push(button + " { background: none; box-shadow: none; border: none; outline: none; transition: none; padding: 0; margin: " + margin + "; " + size + "}")
+-        out.push(button + picture + " { background: " + light[1] + "; color: transparent; box-shadow: none; transition: none; border-radius: 99px; padding: 0; margin: 0; "
++        // A picture in GTK 3 is never smaller than 16 px. So the light is a circle painted in the middle of it, and the
++        // picture hangs over the edges of its button.
++        var paint = function (colour) {
++            return old ? "radial-gradient(circle 8px at center, " + colour + " " + (v.button / 2 - 0.35) + "px, alpha(" + colour + ", 0) " + (v.button / 2 + 0.35) + "px)" : colour
++        }
++
++        if (old) {
++            out.push(button + picture + " { background: " + paint(light[1]) + "; color: transparent; box-shadow: none; transition: none; border-radius: 0; padding: 0; margin: "
++                + (v.button - 16) / 2 + "px; min-width: 16px; min-height: 16px; -gtk-icon-transform: scale(" + Math.max(6, v.button - 4) / 16 + "); }")
++        } else out.push(button + picture + " { background: " + light[1] + "; color: transparent; box-shadow: none; transition: none; border-radius: 99px; padding: 0; margin: 0; "
+             + size + (old ? "" : "-gtk-icon-size: " + Math.max(6, v.button - 4) + "px; ") + "}")
+         out.push(pointed + " { color: " + light[2] + "; }")
+-        out.push(button + ":active" + picture + " { background: shade(" + light[1] + ", 0.8); }")
++        out.push(button + ":active" + picture + " { background: " + paint("shade(" + light[1] + ", 0.8)") + "; }")
++        if (v.grey)
++            out.push(idle + " { background: " + paint("rgba(128, 128, 128, 0.55)") + "; }")
++    })
++
 +    // Chromium and Electron ask GTK for the picture of `windowcontrols button.titlebutton`, which no GTK app has. Of the
 +    // sign they take the colour only, and it needs 16 px. The light is a picture of that size with a circle in the middle:
 +    // smaller ones and gradients they would enlarge. GTK 3 reads pictures from files only.
@@ -815,15 +842,14 @@ index fad060d..c79f983 100644
 +            + "color: transparent; border: none; box-shadow: none; outline: none; padding: 0; margin: 0 0 0 " + (light[0] === "close" ? 2 : 0) + "px; min-width: 16px; min-height: 16px; }")
 +        out.push(button + ":hover { color: " + light[2] + "; }")
 +        out.push(button + ":active { " + picture(light[0] + "-pressed") + "}")
-+        if (v.grey)
+         if (v.grey)
+-            out.push(idle + " { background: rgba(128, 128, 128, 0.55); }")
 +            out.push(button + ":backdrop:not(:hover) { " + picture("idle") + "}")
 +        if (!old)
 +            out.push(button + " > image { background: none; }")
-+    })
-+
-     return out.join("\n")
- }
+     })
  
+     return out.join("\n")
 diff --git a/components/data/TypingTest.js b/components/data/TypingTest.js
 index 0f49c5a..126a224 100644
 --- a/components/data/TypingTest.js

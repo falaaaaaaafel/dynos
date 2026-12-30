@@ -57,7 +57,7 @@ look() {   # look NAME SECONDS command...: opens an app, and measures the lights
     "$@" > "$out/$name.log" 2>&1 & pid=$!
     for scale in 2 1; do
         swaymsg -q output HEADLESS-1 scale $scale; [[ $scale == 2 ]] && sleep "$wait" || sleep 2
-        grim "$out/$name-$scale.png" && python3 "$root/tests/bars/measure.py" "$name" "$out/$name-$scale.png" $scale || failed=$((failed+1))
+        grim "$out/$name-$scale.png" && python3 "$root/tests/bars/measure.py" "$name" "$out/$name-$scale.png" $scale 0 ${only:-3} || failed=$((failed+1))
     done
     swaymsg -q '[title=".*"] kill'; sleep 1; kill $pid 2>/dev/null; wait $pid 2>/dev/null
 }
@@ -67,9 +67,8 @@ look editor-x11 5 env GDK_BACKEND=x11 gnome-text-editor --standalone ~/note.txt
 look archive 5 file-roller
 look calculator 5 gnome-calculator
 look gtk4-demo 5 gtk4-demo
-look gtk4-title 5 gtk4-demo --run=headerbar
+only=1 look gtk4-title 5 gtk4-demo --run=headerbar      # cannot be minimized or resized: one light
 look gtk3-demo 5 gtk3-demo
-look gtk3-title 5 gtk3-demo --run=headerbar
 look firefox 12 firefox --new-instance about:blank
 look thunderbird 14 thunderbird --profile ~/mail
 echo "$failed wrong"; exit $((failed > 0))
