@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Menyalakan ISO di mesin virtual, memasang DynOS ke tiruan disk Mac ini, lalu menyalakan hasilnya.
+# Pakai (root, Arch): tests/uji-qemu.sh out/dynos-fitur-*.iso
+# Yang TIDAK bisa diuji di sini: Wi-Fi, Bluetooth, Touch ID, Touch Bar, suara, kamera, sleep.
+set -Eeuo pipefail
+iso=$(realpath "$1"); sini=$(cd -- "$(dirname -- "$0")" && pwd)
+dasar=${KERJA:-/tmp/dynos}; mkdir -p "$dasar"; kerja=$(mktemp -d "$dasar/uji.XXXX")
+hasil=${HASIL:-$PWD/hasil-uji}; mkdir -p "$hasil"
+pacman -S --noconfirm --needed qemu-system-x86 qemu-hw-display-virtio-gpu qemu-hw-display-virtio-vga edk2-ovmf gptfdisk dosfstools exfatprogs mtools >/dev/null
+[[ -e /dev/kvm ]] && kvm=(-enable-kvm -cpu host) || kvm=(-cpu max)
+
+# Disk tiruan: sektor 4096 seperti SSD Apple, EFI berisi folder APPLE, APFS palsu, exFAT, sisanya kosong.
+d=$kerja/mac.img; S=4096; truncate -s 100G "$d"
+loop=$(losetup -b $S --show -f "$d")
+sgdisk -n 1:0:+300M -t 1:ef00 -c 1:"EFI System Partition" -n 2:0:+8G -t 2:7C3457EF-0000-11AA-AA11-00306543ECAC \
+       -n 3:0:+2G -t 3:0700 -c 3:UNTITLED "$loop" >/dev/null
+awal() { sgdisk -i "$1" "$loop" | sed -nE 's/^First sector: ([0-9]+).*/\1/p'; }
+a1=$(awal 1); a2=$(awal 2); a3=$(awal 3)
+truncate -s 300M "$kerja/efi.img"; mkfs.fat -F 32 -S $S -s 1 -n EFI "$kerja/efi.img" >/dev/null
+echo asli > "$kerja/penanda"; mmd -i "$kerja/efi.img" ::EFI ::EFI/APPLE; mcopy -i "$kerja/efi.img" "$kerja/penanda" ::EFI/APPLE/penanda
+dd if="$kerja/efi.img" of="$loop" bs=$S seek="$a1" conv=notrunc status=none
+dd if=/dev/urandom of="$loop" bs=$S count=16384 seek="$a2" conv=notrunc iflag=fullblock status=none
+sync; losetup -d "$loop"
+ex=$(losetup -b $S --show -f -o $((a3 * S)) --sizelimit $((2 * 1024 ** 3)) "$d"); mkfs.exfat -L UNTITLED "$ex" >/dev/null
+mkdir -p "$kerja/ex"; mount "$ex" "$kerja/ex"; mkdir "$kerja/ex/dynos-firmware"
+echo tiruan > "$kerja/ex/dynos-firmware/brcmfmac4377b3-pcie.apple,formosa.bin"; ( cd "$kerja/ex/dynos-firmware" && sha256sum brcm* > SHA256SUMS )
+umount "$kerja/ex"; losetup -d "$ex"
+sidik() { dd if="$d" bs=$S skip="$1" count="$2" status=none | sha256sum | cut -c1-64; }
+efi0=$(sidik "$a1" $((300 * 256))); apfs0=$(sidik "$a2" $((8 * 1024 * 256)))
+
+# Skrip uji dimasukkan lewat kredensial systemd, jadi ISO tidak berisi pintu belakang apa pun.
+cat > "$kerja/uji.service" <<'U'
+[Unit]
+Description=Uji DynOS
+After=multi-user.target
+[Service]
+Type=oneshot
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+ExecStart=/bin/bash -c 'mkdir -p /run/uji; modprobe 9pnet_virtio; mount -t 9p -o trans=virtio,version=9p2000.L uji /run/uji && bash /run/uji/$$(cat /run/uji/tahap).sh; sync; systemctl poweroff'
+U
+printf '[Unit]\nWants=uji.service\n' > "$kerja/mau.conf"
+jalan() {  # tahap, batas detik, opsi QEMU tambahan
+    local tahap=$1 batas=$2 b; shift 2
+    b=$kerja/bagi-$tahap; mkdir -p "$b/hasil"; cp "$sini"/qemu/*.sh "$b/"; echo "$tahap" > "$b/tahap"; chmod -R a+rwX "$b"
+    cp /usr/share/edk2/x64/OVMF_VARS.4m.fd "$kerja/vars-$tahap.fd"    # NVRAM kosong: harus bisa menyala tanpa catatan boot
+    echo "=== Tahap: $tahap"
+    timeout "$batas" qemu-system-x86_64 -machine q35 "${kvm[@]}" -m 6G -smp 2 -display none -device virtio-vga,xres=1440,yres=900 \
+        -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd -drive if=pflash,format=raw,file="$kerja/vars-$tahap.fd" \
+        -drive if=none,id=mac,format=raw,file="$d",cache=unsafe -device nvme,serial=uji,drive=mac,logical_block_size=$S,physical_block_size=$S,bootindex=2 \
+        -virtfs local,path="$b",mount_tag=uji,security_model=none -nic user,model=virtio-net-pci \
+        -fw_cfg name=opt/io.systemd.credentials/systemd.extra-unit.uji.service,file="$kerja/uji.service" \
+        -fw_cfg name=opt/io.systemd.credentials/systemd.unit-dropin.multi-user.target,file="$kerja/mau.conf" \
+        -serial file:"$hasil/$tahap.log" "$@" || echo "QEMU berhenti dengan kode $?"
+    cp -r "$b/hasil/." "$hasil/"; grep -aE '^(OK|GAGAL|INFO) ' "$hasil/$tahap.log" || true
+    [[ -f $b/hasil/$tahap.lulus ]] || { echo "TAHAP $tahap TIDAK LULUS"; tail -c 6000 "$hasil/$tahap.log"; return 1; }
+}
+jalan live 1800 -drive if=none,id=iso,format=raw,readonly=on,file="$iso" -device qemu-xhci -device usb-storage,drive=iso,bootindex=1,removable=on
+g=0
+[[ $(sidik "$a1" $((300 * 256))) == "$efi0" ]] && echo "OK     EFI macOS tidak berubah" || { echo "GAGAL  EFI macOS berubah"; g=1; }
+[[ $(sidik "$a2" $((8 * 1024 * 256))) == "$apfs0" ]] && echo "OK     partisi APFS tidak berubah" || { echo "GAGAL  APFS berubah"; g=1; }
+(( g == 0 ))
+jalan terpasang 900
+echo "Semua tahap mesin virtual lulus."

@@ -1,0 +1,10 @@
+[Unit]
+Description=Menyiapkan sesi live DynOS
+ConditionPathExists=/run/archiso
+Before=display-manager.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/dynos/siapkan-live
+[Install]
+WantedBy=multi-user.target

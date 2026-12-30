@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034
+iso_name="dynos-@VARIAN@"
+iso_label="DYNOS_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
+iso_publisher="DynOS"
+iso_application="DynOS live dan installer untuk Mac dengan chip T2"
+iso_version="$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)"
+install_dir="arch"
+buildmodes=('iso')
+bootmodes=('uefi.grub')
+pacman_conf="pacman.conf"
+airootfs_image_type="squashfs"
+airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '15' '-b' '1M')
+# archiso menghapus izin eksekusi saat menyalin, jadi harus disebut di sini.
+file_permissions=(
+  ["/etc/shadow"]="0:0:400"
+  ["/etc/gshadow"]="0:0:400"
+  ["/etc/sudoers.d"]="0:0:750"
+  ["/etc/sudoers.d/99-dynos-live"]="0:0:440"
+  ["/etc/sudoers.d/20-dynos-iphone"]="0:0:440"
+  ["/usr/local/bin/dynos-session"]="0:0:755"
+  ["/usr/local/bin/dynos-installer"]="0:0:755"
+  ["/usr/local/bin/dynos-pusat"]="0:0:755"
+  ["/usr/local/bin/dynos-app"]="0:0:755"
+  ["/usr/local/bin/dynos-cek"]="0:0:755"
+  ["/usr/local/lib/dynos/"]="0:0:755"
+  ["/usr/share/dynos/dynoshell/scripts/"]="0:0:755"
+  ["/usr/share/dynos/dynoshell/plugins/"]="0:0:755"
+)

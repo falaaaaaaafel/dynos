@@ -1,0 +1,31 @@
+. /run/uji/umum.sh
+echo "INFO   $(. /etc/os-release; echo "$PRETTY_NAME"), kernel $(uname -r)"
+tunggu 'systemctl is-active sddm' 60
+tunggu 'pgrep -u sddm -f sddm-greeter' 60; sleep 10
+cek "layar masuk (SDDM) tampil" 'systemctl is-active sddm && pgrep -u sddm -f sddm-greeter && pgrep -u sddm weston'
+cek "akun dibuat" 'id uji | grep -q wheel'
+cek "akun live dan sudo tanpa sandi dibuang" '! id liveuser && ! test -e /etc/sudoers.d/99-dynos-live && visudo -c'
+cek "root terkunci" 'passwd -S root | grep -qE "^root L"'
+cek "sandi akun benar" 'printf "rahasia1\n" | runuser -u uji -- sudo -S -k -p "" true'
+cek "installer tidak tertinggal" '! test -e /usr/share/applications/dynos-installer.desktop'
+cek "firmware terbawa" 'test -s "/usr/lib/firmware/brcm/brcmfmac4377b3-pcie.apple,formosa.bin"'
+cek "zona waktu dan bahasa" 'readlink /etc/localtime | grep -q Jakarta && locale -a | grep -qi id_ID'
+cek "layanan cetak" 'lpstat -r | grep -q running'
+cek "printer jaringan (mDNS)" 'systemctl is-active avahi-daemon && grep -q mdns_minimal /etc/nsswitch.conf'
+cek "kamera virtual HP Android" 'test -e /dev/video10'
+cek "binder untuk aplikasi Android" 'modprobe binder_linux; mkdir -p /run/b; mount -t binder binder /run/b || test -e /dev/binder || grep -qw binder /proc/filesystems'
+cek "sleep memakai mode deep" 'systemd-analyze cat-config systemd/sleep.conf | grep -q MemorySleepMode=deep'
+cek "alat layar iPhone" 'cd /opt/phoneuse && python3 -c "import phoneuse.cli" && command -v uxplay && command -v tether'
+cek "Wine, Steam, scrcpy, KDE Connect" 'pacman -Q wine steam scrcpy kdeconnect'
+printf '[Autologin]\nUser=uji\nSession=dynos\n' > /etc/sddm.conf.d/99-uji.conf; systemctl restart sddm
+tunggu 'pgrep -u uji Hyprland' 120; tunggu 'pgrep -u uji -f dynos-pusat' 120; sleep 20
+cek "sesi pengguna: Hyprland" 'pgrep -u uji Hyprland'
+cek "sesi pengguna: DynoShell" 'pgrep -u uji "quickshell|qs"'
+cek "sesi pengguna: penghubung iPhone" 'pgrep -u uji tetherd'
+cek "sesi pengguna: penghubung Android" 'pgrep -u uji kdeconnectd'
+cek "sesi pengguna: kunci sebelum tidur" 'pgrep -u uji hypridle'
+cek "Pusat DynOS terbuka" 'pgrep -u uji -f dynos-pusat'
+foto uji 2-terpasang
+cp /home/uji/.local/state/dynos/*.log "$h/" 2>/dev/null
+catat terpasang
+(( gagal == 0 )) && touch "$h/terpasang.lulus"

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Mengaktifkan layanan yang dibawa paket driver T2, apa pun nama unitnya.
+# t2-power-tune sengaja tidak disentuh: pembuatnya menandainya "use with caution".
+set -u
+mulai=${1:-}
+paket=(t2-services t2-touchid t2-touchbar t2-force-click t2-fan-control t2-kbd-backlight t2-dsp kait2en-rtc-sync t2fanrd tiny-dfr)
+for p in "${paket[@]}"; do
+    pacman -Q "$p" >/dev/null 2>&1 || continue
+    while read -r berkas; do
+        unit=${berkas##*/}
+        [[ $unit == *@* ]] && continue
+        grep -q '^\[Install\]' "$berkas" || continue
+        case $berkas in
+            */systemd/system/*) systemctl enable "$unit"
+                [[ $mulai == --mulai ]] && systemctl start --no-block "$unit" ;;
+            */systemd/user/*) systemctl --global enable "$unit" ;;
+        esac
+    done < <(pacman -Qlq "$p" | grep -E '/systemd/(system|user)/[^/]+\.(service|socket|timer)$')
+done
+# Akses perangkat Touch Bar untuk pengguna yang sudah ada.
+if getent group kait2en-touchbar >/dev/null; then
+    while IFS=: read -r nama _ uid _; do
+        (( uid >= 1000 && uid < 60000 )) && usermod -aG kait2en-touchbar "$nama"
+    done < /etc/passwd
+fi
+exit 0

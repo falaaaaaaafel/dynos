@@ -1,0 +1,10 @@
+[Unit]
+Description=Memasang firmware Wi-Fi dan Bluetooth Apple dari partisi EFI atau macOS
+ConditionPathExistsGlob=!/usr/lib/firmware/brcm/brcmfmac4377*
+Before=NetworkManager.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/dynos/pasang-firmware
+TimeoutStartSec=120
+[Install]
+WantedBy=multi-user.target

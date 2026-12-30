@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Pusat DynOS
+Comment=iPhone, Android, Windows, dan printer
+Exec=dynos-pusat
+Icon=preferences-system
+Categories=System;Settings;

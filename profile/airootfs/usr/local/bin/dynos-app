@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Pekerjaan di balik Pusat DynOS.
+set -uo pipefail
+tunggu() { echo; read -rsp "Tekan Enter untuk menutup. " _; }
+gagal() { echo; echo "Gagal: $*" >&2; tunggu; exit 1; }
+hp_siap() {
+    echo "Sambungkan HP Android dengan kabel USB, lalu ketuk Izinkan di HP."
+    echo "Belum menyala? Setelan > Tentang ponsel > ketuk Nomor build 7 kali, lalu Opsi developer > USB debugging."
+    timeout 120 adb wait-for-usb-device || gagal "HP tidak terdeteksi dalam 2 menit."
+}
+case ${1:-} in
+iphone)
+    m=/usr/local/lib/dynos/mode-iphone
+    echo "Mode iPhone nyala. Mouse dan keyboard Bluetooth kembali normal setelah jendela ini ditutup."
+    trap 'sudo -n $m mati' EXIT; trap 'exit 0' INT TERM HUP
+    sudo -n "$m" nyala || gagal "Bluetooth tidak bisa masuk mode iPhone."
+    [[ -f ~/.local/state/dynos/iphone ]] || cat <<'T'
+
+Pemasangan pertama di iPhone (sekali saja):
+  1. Pasang aplikasi Phone Use dari App Store.
+  2. Settings > Bluetooth > ketuk DynOS.
+  3. Settings > Accessibility > Touch > AssistiveTouch: nyalakan. Dwell Control: matikan.
+  4. Buka http://localhost:8777 di laptop ini untuk memasangkan aplikasinya.
+  5. Control Center > Screen Mirroring > pilih laptop ini.
+
+iPhone dan laptop harus memakai Wi-Fi yang sama.
+T
+    mkdir -p ~/.local/state/dynos; touch ~/.local/state/dynos/iphone
+    phoneuse up || gagal "Phone Use berhenti." ;;
+hp-layar) hp_siap; scrcpy --stay-awake || gagal "Layar HP tidak bisa dibuka." ;;
+hp-kamera)
+    hp_siap; [[ -e /dev/video10 ]] || gagal "Kamera virtual belum tersedia di kernel ini."
+    echo "Kamera HP aktif. Pilih \"Kamera HP\" di aplikasi rapat. Tutup jendela ini untuk berhenti."
+    scrcpy --video-source=camera --camera-facing=back --camera-size=1920x1080 --no-audio --no-window --v4l2-sink=/dev/video10 || gagal "Butuh Android 12 atau lebih baru." ;;
+android)
+    if [[ ! -f /var/lib/waydroid/waydroid.cfg ]]; then
+        echo "Menyiapkan Android (sekali saja). Butuh internet, unduhan sekitar 1 GB."
+        sudo waydroid init -s GAPPS || gagal "Android tidak bisa disiapkan. Periksa internet dan dukungan binder di kernel."
+        sudo systemctl enable --now waydroid-container || gagal "Layanan Android tidak menyala."
+        waydroid session start >/dev/null 2>&1 &
+        for _ in {1..60}; do waydroid status | grep -q 'Session:.*RUNNING' && break; sleep 1; done
+        waydroid prop set persist.waydroid.multi_windows true
+        sleep 20
+        id=$(sudo waydroid shell -- sh -c 'sqlite3 /data/data/com.google.android.gsf/databases/gservices.db "select value from main where name = \"android_id\""' 2>/dev/null | tr -d '\r')
+        echo; echo "Supaya Play Store menerima laptop ini, daftarkan nomor berikut di halaman Google yang terbuka:"
+        echo "  ${id:-(belum muncul; buka lagi menu ini beberapa menit lagi)}"
+        firefox --new-window https://www.google.com/android/uncertified >/dev/null 2>&1 &
+        tunggu
+    fi
+    setsid -f waydroid show-full-ui >/dev/null 2>&1 ;;
+cek) dynos-cek; tunggu ;;
+*) echo "Pakai: dynos-app iphone | hp-layar | hp-kamera | android | cek"; exit 2 ;;
+esac

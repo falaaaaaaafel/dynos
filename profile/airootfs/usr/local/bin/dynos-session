@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Menyiapkan DynoShell untuk pengguna ini saat login pertama, lalu masuk Hyprland.
+set -u
+conf=${XDG_CONFIG_HOME:-$HOME/.config}; log=${XDG_STATE_HOME:-$HOME/.local/state}/dynos; skel=/usr/share/dynos/skel
+mkdir -p "$conf/dynoshell" "$conf/hypr" "$log"
+if [[ ! -d $conf/quickshell/dynoshell ]]; then
+    ( cd /usr/share/dynos/dynoshell && bash scripts/install.sh --yes --hyprland-config --no-autostart --mako ) >"$log/dynoshell.log" 2>&1
+fi
+[[ -e $conf/dynoshell/custom.lua ]] || cp "$skel/custom.lua" "$conf/dynoshell/custom.lua"
+[[ -e $conf/hypr/hyprlock.conf ]] || cp "$skel/hyprlock.conf" "$conf/hypr/hyprlock.conf"
+[[ -e $conf/hypr/hypridle.conf ]] || cp "$skel/hypridle.conf" "$conf/hypr/hypridle.conf"
+# Dengan Touch ID, layar kunci memakai hyprlock karena bisa membaca sidik jari dan sandi bersamaan.
+if [[ ! -e $conf/dynoshell/settings.json ]]; then
+    touchid=true; pacman -Q t2-touchid >/dev/null 2>&1 && touchid=false
+    printf '{"schemaVersion": 4, "lockScreenEnabled": %s, "powerSaverOnBattery": true, "idleScreensOffMinutes": 10, "idleSleepMinutes": 20, "idleSleepOnBatteryOnly": true}\n' "$touchid" > "$conf/dynoshell/settings.json"
+fi
+
+# Aplikasi latar belakang, dijalankan setelah Hyprland siap.
+(
+    for _ in {1..120}; do
+        s=$(find "$XDG_RUNTIME_DIR/hypr" -maxdepth 2 -name .socket.sock -newer "$log/mulai" 2>/dev/null | head -1)
+        [[ -n $s ]] && break; sleep 0.5
+    done
+    [[ -n ${s:-} ]] || exit 0
+    sleep 2
+    HYPRLAND_INSTANCE_SIGNATURE=$(basename "$(dirname "$s")"); export HYPRLAND_INSTANCE_SIGNATURE
+    WAYLAND_DISPLAY=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'wayland-[0-9]' -printf '%f\n' | head -1); export WAYLAND_DISPLAY
+    export XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_TYPE=wayland
+    dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE
+    systemctl --user start hyprpolkitagent.service
+    [[ -d /run/archiso ]] && { dynos-installer & exit 0; }
+    hypridle & kdeconnectd & kdeconnect-indicator &
+    dynos-pusat --pertama &
+) >>"$log/latar.log" 2>&1 &
+touch "$log/mulai"
+command -v start-hyprland >/dev/null && exec start-hyprland
+exec Hyprland

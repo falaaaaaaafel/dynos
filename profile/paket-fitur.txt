@@ -1,0 +1,15 @@
+# Varian FITUR: kernel Arch standar + driver KaiT2en (Touch ID, Touch Bar, trackpad presisi)
+linux
+linux-headers
+kait2en-modules-meta
+kait2en-audio-meta
+t2-touchid
+t2-touchbar
+t2-dfr-creator
+t2-force-click
+t2-fan-control
+t2-kbd-backlight
+t2-power-tune
+t2-power-explorer
+t2-drop
+fprintd

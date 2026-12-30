@@ -1,0 +1,17 @@
+# Dari AUR binder_linux-dkms. Hanya dipakai bila kernel belum menyediakan binder untuk Waydroid.
+_commit=ecbdfe64c72a38cd775aa151aae3301bdb69e741
+pkgname=binder_linux-dkms
+pkgver=7.2
+pkgrel=1
+pkgdesc="Android binder kernel driver in DKMS format"
+arch=('any')
+url="https://github.com/choff/anbox-modules"
+options=('!debug')
+license=('GPL-2.0-only')
+depends=('dkms')
+source=("anbox-modules-$_commit.tar.gz::$url/archive/$_commit.tar.gz")
+sha256sums=('722b40df2ad1c2d1597f20ad110edfb20321aeff934e2a21e12abd2afc949aef')
+package() {
+    cd "anbox-modules-$_commit/binder"
+    install -Dm644 -t "$pkgdir/usr/src/binder-1" ./*.c ./*.h dkms.conf Makefile
+}

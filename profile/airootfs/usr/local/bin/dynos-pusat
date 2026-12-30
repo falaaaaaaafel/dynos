@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Pusat DynOS: satu jendela untuk iPhone, Android, Windows, dan printer."""
+import os
+import subprocess
+import sys
+
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gtk  # noqa: E402
+
+web = lambda alamat: ["firefox", "--new-window", alamat]
+app_ = lambda *a: ["kitty", "--class", "dynos", "dynos-app", *a]
+MENU = [
+    ("iPhone", [
+        ("Hubungkan iPhone", "Pesan, notifikasi, telepon, clipboard, file, dan kamera sebagai webcam", ["tether-gtk"]),
+        ("Layar dan aplikasi iPhone", "Kendalikan iPhone dari trackpad. Mouse dan keyboard Bluetooth berhenti sementara", app_("iphone")),
+        ("FaceTime", "Buka tautan undangan FaceTime di sini, atau menelepon lewat layar iPhone", ["chromium", "--new-window"]),
+    ]),
+    ("Akun Apple", [
+        ("iCloud", "Foto, Drive, Catatan, Pengingat, dan Find My", web("https://www.icloud.com")),
+        ("Langganan Apple", "Lihat dan batalkan langganan", web("https://account.apple.com/account/manage/section/subscriptions")),
+        ("Paket penyimpanan iCloud", "Lihat paket. Pembelian diselesaikan di iPhone", web("https://www.icloud.com/plan")),
+        ("Mail, kalender, dan kontak", "Tambahkan akun iCloud dengan sandi khusus aplikasi", ["thunderbird"]),
+    ]),
+    ("HP Android", [
+        ("Hubungkan HP Android", "Notifikasi, SMS, file, dan clipboard", ["kdeconnect-app"]),
+        ("Layar HP Android", "Lewat kabel USB dengan USB debugging menyala", app_("hp-layar")),
+        ("Kamera HP sebagai webcam", "Pilih \"Kamera HP\" di aplikasi rapat", app_("hp-kamera")),
+    ]),
+    ("Aplikasi", [
+        ("Aplikasi Android", "Pertama kali mengunduh sekitar 1 GB", app_("android")),
+        ("Aplikasi Windows", "Klik dua kali file .exe. Tombol ini membuka pengaturannya", ["winecfg"]),
+        ("Game", "Steam dengan Proton", ["steam"]),
+    ]),
+    ("Perangkat", [
+        ("Printer", "Printer Wi-Fi dan USB modern muncul sendiri saat mencetak. Buka ini untuk model lama", ["system-config-printer"]),
+        ("Pindai dokumen", "Pemindai Wi-Fi dan USB", ["simple-scan"]),
+        ("Periksa hardware", "Uji cepat semua perangkat laptop ini", app_("cek")),
+    ]),
+]
+TANDA = os.path.expanduser("~/.local/state/dynos/pusat-dibuka")
+
+
+def buka(jendela, perintah):
+    try:
+        subprocess.Popen(perintah, start_new_session=True)
+    except OSError as e:
+        Adw.AlertDialog(heading="Tidak bisa dibuka", body=str(e)).present(jendela)
+
+
+def tampil(app):
+    lama = app.get_active_window()
+    if lama:
+        return lama.present()
+    laman = Adw.PreferencesPage()
+    j = Adw.ApplicationWindow(application=app, title="Pusat DynOS", default_width=680, default_height=720)
+    for judul, isi in MENU:
+        grup = Adw.PreferencesGroup(title=judul)
+        for nama, ket, perintah in isi:
+            baris = Adw.ActionRow(title=nama, subtitle=ket, activatable=True, use_markup=False)
+            baris.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+            baris.connect("activated", lambda _b, p=perintah: buka(j, p))
+            grup.add(baris)
+        laman.add(grup)
+    tampilan = Adw.ToolbarView(content=laman)
+    tampilan.add_top_bar(Adw.HeaderBar())
+    j.set_content(tampilan)
+    j.present()
+
+
+if "--pertama" in sys.argv:   # dibuka otomatis hanya sekali, saat login pertama
+    if os.path.exists(TANDA):
+        sys.exit(0)
+    os.makedirs(os.path.dirname(TANDA), exist_ok=True)
+    open(TANDA, "w").close()
+app = Adw.Application(application_id="id.dynos.Pusat")
+app.connect("activate", tampil)
+sys.exit(app.run(None))

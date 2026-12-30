@@ -1,0 +1,57 @@
+name: Bangun ISO DynOS
+on:
+  workflow_dispatch:
+    inputs:
+      varian:
+        description: Varian
+        type: choice
+        options: [keduanya, fitur, aman]
+        default: keduanya
+permissions:
+  contents: write   # untuk menaruh ISO di halaman Releases repo ini
+jobs:
+  cek:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/cek.sh
+  iso:
+    needs: cek
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        varian: ${{ fromJSON(inputs.varian == 'keduanya' && '["fitur","aman"]' || format('["{0}"]', inputs.varian)) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kosongkan ruang disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/.ghcup
+          docker image prune -af >/dev/null
+          df -h / /mnt; ls -l /dev/kvm || true
+      - name: Bangun ISO
+        run: |
+          docker run --rm --privileged -v "$PWD:/dynos" -v /mnt:/kerja -e KERJA=/kerja/dynos archlinux:latest \
+            bash -c 'pacman-key --init && pacman-key --populate && pacman -Sy --noconfirm squashfs-tools && bash /dynos/build/build-iso.sh ${{ matrix.varian }}'
+      - name: Uji di mesin virtual
+        run: |
+          docker run --rm --privileged -v /dev:/dev -v "$PWD:/dynos" -v /mnt:/kerja -e KERJA=/kerja/dynos -e HASIL=/dynos/hasil-uji archlinux:latest \
+            bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm && bash /dynos/tests/uji-qemu.sh /dynos/out/dynos-${{ matrix.varian }}-*.iso'
+      - name: Simpan hasil uji
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hasil-uji-${{ matrix.varian }}
+          path: hasil-uji/
+          retention-days: 14
+      - name: Simpan ISO di Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: uji-${{ github.run_number }}-${{ matrix.varian }}
+        run: |
+          sudo chown -R "$USER" out && cd out
+          split -b 1900M -d dynos-${{ matrix.varian }}-*.iso dynos-${{ matrix.varian }}.iso.bagian-
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "DynOS ${{ matrix.varian }} (lulus uji mesin virtual)" \
+            --notes "Belum diuji di Mac asli. Tulis ke USB dengan mac/tulis-usb.command." \
+            dynos-${{ matrix.varian }}.iso.bagian-* dynos-${{ matrix.varian }}.sha256

@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Memasang DynOS ke ruang yang dipilih. Dipanggil installer grafis; bisa juga manual:
+#   printf '%s' "$SANDI" | sudo /usr/local/lib/dynos/pasang ID NAMA_LENGKAP PENGGUNA ZONA
+# ID berasal dari `ruang.py daftar`. Baris "@@ persen pesan" dibaca installer.
+set -Eeuo pipefail
+lib=/usr/local/lib/dynos; t=/mnt/dynos; log=/run/dynos/pasang.log
+id=$1 lengkap=$2 pengguna=$3 zona=$4
+sandi=$(cat)
+mkdir -p /run/dynos; : > "$log"; chmod 600 "$log"
+exec 3>&1 >>"$log" 2>&1
+langkah() { tahap=$2; echo "@@ $1 $2" >&3; echo "=== $2"; }
+tahap="Memeriksa"; diubah=
+bersih() { sync; umount -R "$t" 2>/dev/null || true; }
+gagal() { trap - ERR; bersih; echo "@! Gagal saat: $tahap.${diubah:+ Partisi lain di disk tidak disentuh.} Catatan: $log" >&3; exit 1; }
+trap gagal ERR
+
+langkah 1 "Memeriksa pilihan"
+[[ $EUID -eq 0 ]]
+[[ $pengguna =~ ^[a-z][a-z0-9_-]{0,30}$ && $pengguna != root && $pengguna != liveuser && -n $sandi && $sandi != *$'\n'* && $lengkap != *[:,$'\n']* ]]
+[[ -f /usr/share/zoneinfo/$zona ]]
+sfs=; for f in /run/archiso/bootmnt/arch/x86_64/airootfs.sfs /run/archiso/copytoram/airootfs.sfs; do [[ -f $f ]] && sfs=$f; done
+[[ -n $sfs ]]
+hasil=$(python3 "$lib/ruang.py" cek "$id")     # gagal bila disk berubah sejak dipilih
+read -r disk sektor mulai akhir hapus <<<"$hasil"
+
+langkah 3 "Menyiapkan partisi"
+sgdisk --backup=/run/dynos/gpt-sebelum.bin "$disk"
+esp=$((512 * 1024 * 1024 / sektor)); diubah=1
+opsi=()
+for p in $hapus; do umount "$p" 2>/dev/null || true; wipefs -a "$p"; opsi+=(-d "$(cat "/sys/class/block/${p##*/}/partition")"); done
+(( ${#opsi[@]} )) && sgdisk "${opsi[@]}" "$disk"
+sgdisk -n "0:$mulai:$((mulai + esp - 1))" -t 0:ef00 -c 0:DYNOS-EFI "$disk"
+sgdisk -n "0:$((mulai + esp)):$akhir" -t 0:8304 -c 0:DYNOS "$disk"
+partprobe "$disk"; udevadm settle
+p_esp=$(python3 "$lib/ruang.py" cari "$disk" "$mulai")
+p_root=$(python3 "$lib/ruang.py" cari "$disk" "$((mulai + esp))")
+[[ -b $p_esp && -b $p_root ]]
+wipefs -a "$p_esp" "$p_root"
+mkfs.fat -F 32 -n DYNOS-EFI "$p_esp"
+mkfs.btrfs -f -L DynOS "$p_root"
+
+langkah 6 "Memasang sistem file"
+mkdir -p "$t"; mount "$p_root" "$t"
+for s in @ @home @cache @log; do btrfs subvolume create "$t/$s"; done
+umount "$t"; o=noatime,compress=zstd:1
+mount -o "$o,subvol=@" "$p_root" "$t"
+mkdir -p "$t"/{home,var/cache,var/log,boot/efi}
+mount -o "$o,subvol=@home" "$p_root" "$t/home"
+mount -o "$o,subvol=@cache" "$p_root" "$t/var/cache"
+mount -o "$o,subvol=@log" "$p_root" "$t/var/log"
+mount -o umask=0077 "$p_esp" "$t/boot/efi"
+
+langkah 8 "Menyalin DynOS"
+unsquashfs -f -quiet -percentage -d "$t" "$sfs" 2>>"$log" | while read -r n; do
+    [[ $n =~ ^[0-9]+$ ]] && (( n % 5 == 0 )) && echo "@@ $((8 + n * 62 / 100)) Menyalin DynOS" >&3; true; done
+for m in "$t"/usr/lib/modules/*/; do
+    [[ -f $m/vmlinuz && -f $m/pkgbase ]] && install -m 644 "$m/vmlinuz" "$t/boot/vmlinuz-$(<"$m/pkgbase")"; done
+genfstab -U "$t" | grep -v zram > "$t/etc/fstab"
+mkdir -p "$t/var/lib/dynos"; cp /run/dynos/gpt-sebelum.bin "$t/var/lib/dynos/"
+
+langkah 72 "Membawa Wi-Fi dan firmware"
+mkdir -p "$t/usr/lib/firmware/brcm"
+find /usr/lib/firmware/brcm -maxdepth 1 -name 'brcm*4377*' -exec cp -a {} "$t/usr/lib/firmware/brcm/" \;
+for d in /var/lib/iwd /etc/NetworkManager/system-connections; do
+    [[ -d $d ]] && mkdir -p "$t$d" && cp -a "$d/." "$t$d/"; done
+
+langkah 75 "Membuat akun"
+ln -sf "/usr/share/zoneinfo/$zona" "$t/etc/localtime"
+arch-chroot "$t" userdel -rf liveuser || true
+grup=wheel; for g in video audio input lp users; do grep -q "^$g:" "$t/etc/group" && grup+=,$g; done
+arch-chroot "$t" useradd -m -s /bin/bash -G "$grup" -c "$lengkap" "$pengguna"
+printf '%s:%s\n' "$pengguna" "$sandi" | arch-chroot "$t" chpasswd; unset sandi
+
+langkah 80 "Menyelesaikan pemasangan"
+arch-chroot "$t" /usr/local/lib/dynos/finalisasi "$pengguna"
+[[ -s $t/boot/grub/grub.cfg && -s $t/boot/efi/EFI/BOOT/BOOTX64.EFI ]]
+langkah 98 "Menutup disk"
+install -m 600 "$log" "$t/var/log/dynos-pasang.log"
+trap - ERR; bersih
+echo "@@ 100 Selesai" >&3

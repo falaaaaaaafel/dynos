@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Memasang firmware Wi-Fi dan Bluetooth yang disiapkan mac/siapkan-mac.command.
+# Firmware milik Apple, jadi tidak ikut di ISO; diambil dari partisi di Mac ini.
+set -u
+fw=/usr/lib/firmware/brcm; m=$(mktemp -d); trap 'umount "$m" 2>/dev/null; rmdir "$m"' EXIT
+ketemu=
+while read -r dev; do
+    mount -o ro "$dev" "$m" 2>/dev/null || continue
+    if [[ -f $m/dynos-firmware/SHA256SUMS ]] && ( cd "$m/dynos-firmware" && sha256sum -c --quiet SHA256SUMS ); then
+        mkdir -p "$fw"; install -m 644 "$m"/dynos-firmware/brcm* "$fw/" && ketemu=$dev
+    fi
+    umount "$m"; [[ -n $ketemu ]] && break
+done < <(blkid -o device -t TYPE=exfat; blkid -o device -t TYPE=vfat)
+if [[ -z $ketemu ]]; then
+    echo "Firmware belum ada. Di macOS, klik dua kali siapkan-mac.command lalu nyalakan ulang." >&2; exit 1
+fi
+echo "Firmware dipasang dari $ketemu"
+modprobe -r brcmfmac_wcc brcmfmac hci_bcm4377 2>/dev/null
+modprobe brcmfmac; modprobe hci_bcm4377
+exit 0

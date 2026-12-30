@@ -1,0 +1,19 @@
+# Dari AUR uxplay. Penerima AirPlay untuk layar iPhone.
+pkgname=uxplay
+pkgver=1.73.7
+epoch=1
+pkgrel=3
+pkgdesc="AirPlay Unix mirroring server"
+arch=('x86_64')
+url="https://github.com/FDH2/UxPlay"
+options=('!debug')
+license=('GPL-3.0-or-later' 'LGPL-2.1-or-later' 'MIT')
+depends=('openssl' 'libplist' 'avahi' 'libx11' 'dbus' 'gstreamer' 'gst-plugins-base' 'gst-plugins-good' 'gst-plugins-bad' 'gst-libav')
+makedepends=('cmake')
+source=("UxPlay-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('65feb8732de666a7161a9e562aa603a7f5fe0ebb890c2a30c5e1a9c85c76309f')
+build() {
+    cmake -B build -S "UxPlay-$pkgver" -W no-dev -D CMAKE_BUILD_TYPE=None -D CMAKE_INSTALL_PREFIX=/usr
+    cmake --build build
+}
+package() { DESTDIR="$pkgdir" cmake --install build; }
