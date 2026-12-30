@@ -193,5 +193,5 @@ QVariantMap Colour::words(const QColor& given) {
             {"wavelength", s.wavelength},
             {"opposite", s.opposite},
             {"purity", s.purity},
-            {"spectral", s.wavelength <= 0 ? QStringLiteral("None (gray)") : (s.opposite ? QStringLiteral("Purple, complement of %1 nm") : QStringLiteral("%1 nm")).arg(std::lround(s.wavelength)) + QStringLiteral(", %1 pure").arg(pc(s.purity))}};
+            {"spectral", s.wavelength <= 0 ? QStringLiteral("None (gray)") : (s.opposite ? QStringLiteral("Purple, complement of %1 nm") : QStringLiteral("%1 nm")).arg(std::lround(s.wavelength)) + QStringLiteral(", %1 purity").arg(pc(s.purity))}};
 }

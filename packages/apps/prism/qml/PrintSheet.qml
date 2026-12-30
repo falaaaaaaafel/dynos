@@ -41,13 +41,13 @@ Sheet {
     Connections { target: sheet.p; function onPrinted(number) { sheet.open = false; sheet.space.notice("Sent to the printer.", "Job " + number) } }
     wide: 760
     title: "Print"
-    buttons: [{ id: "", label: "Cancel" }, { id: "go", label: p.busy ? "Wait…" : "Print", accent: true, off: !now || !p.sheets || p.busy }]
+    buttons: [{ id: "", label: "Cancel" }, { id: "go", label: p.busy ? "Printing…" : "Print", accent: true, off: !now || !p.sheets || p.busy }]
     onCancelled: open = false
     onPressed: id => { if (!id) open = false; else p.print({ printer: now.id, media: paper.id, copies: copies, colour: !grey, sides: sides, title: folio.title }) }
 
     Item {
         width: parent.width
-        height: sheet.narrow ? view.height : 372
+        height: sheet.narrow ? view.height : Math.min(Math.max(372, column.height), sheet.height - 150)
         Item {
             id: look_
             visible: !sheet.narrow
