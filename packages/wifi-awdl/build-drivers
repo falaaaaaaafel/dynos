@@ -1,0 +1,34 @@
+#!/bin/bash
+# Builds the Wi-Fi and Bluetooth drivers with AirDrop for every kernel that is here, into its folder updates/dynos.
+# Not by DKMS: that moves the kernel's own driver of the same name away, and this one is only to stand beside it (wifi.conf).
+# A kernel that it cannot be built for goes on with its own driver, without AirDrop: never an error for the update that runs this.
+# usage: build-drivers [FOLDER OF THE MODULES]     root; pacman runs it after a kernel or this package came or went
+set -uo pipefail
+here=$(dirname "$(readlink -f "$0")"); all=${1:-/usr/lib/modules}
+part() { make -s -j"$(nproc)" -C "$tree/build" M="$work/$1" "${flags[@]}" modules; }
+series=$(<"$here/series"); version=$(<"$here/version")
+for tree in "$all"/*/; do
+    tree=${tree%/}; kernel=${tree##*/}; to=$tree/updates/dynos
+    if [[ ! -d $tree/kernel ]]; then            # the kernel is gone: nothing of ours keeps its folder
+        rm -rf "$to"; rmdir "$tree/updates" "$tree" 2>/dev/null; continue
+    fi
+    [[ $(cat "$to/version" 2>/dev/null) == "$version" ]] && continue
+    rm -rf "$to"
+    if [[ $kernel != "$series".* ]]; then echo "$kernel: no AirDrop, its driver is made for $series"
+    elif [[ ! -e $tree/build/Makefile ]]; then echo "$kernel: no AirDrop, the headers of this kernel are not here"
+    else
+        work=$(mktemp -d); cp -r "$here"/{brcmfmac,include,bluetooth} "$work/"; flags=()
+        # A kernel with the debug part of this driver builds it with DEBUG set (in a Makefile above, which is not here).
+        grep -qs '^CONFIG_BRCMDBG=y' "$tree/build/.config" && flags=(KCFLAGS=-DDEBUG)
+        if { part brcmfmac && part bluetooth; } > "$work/log" 2>&1; then
+            mkdir -p "$work/new"; find "$work/brcmfmac" "$work/bluetooth" -name '*.ko' -exec cp -t "$work/new" {} +
+            strip -g "$work/new/"*.ko; zstd -q --rm -19 "$work/new/"*.ko; echo "$version" > "$work/new/version"
+            mkdir -p "$tree/updates"; cp -r "$work/new" "$to.part" && mv "$to.part" "$to" && echo "$kernel: the driver with AirDrop is ready"
+        else
+            echo "$kernel: no AirDrop, its driver could not be built:"; grep -E 'error|Error' "$work/log" | head -5
+        fi
+        rm -rf "$work"
+    fi
+    depmod "$kernel"
+done
+exit 0

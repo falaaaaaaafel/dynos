@@ -1,5 +1,5 @@
 diff --git a/IslandSettings.qml b/IslandSettings.qml
-index 1d4903e..2d5e1ae 100644
+index 1d4903e..cd88d7b 100644
 --- a/IslandSettings.qml
 +++ b/IslandSettings.qml
 @@ -579,7 +579,7 @@ QtObject {
@@ -30,6 +30,30 @@ index 1d4903e..2d5e1ae 100644
  
      property int controlCentreQuickToggleHeight: 76
  
+@@ -1289,9 +1284,9 @@ QtObject {
+             accessibleName: "Screen Recording"
+         },
+         {
+-            id: "localsend",
+-            icon: "network",
+-            accessibleName: "LocalSend"
++            id: "airdrop",
++            icon: "airdrop",
++            accessibleName: "AirDrop"
+         },
+         {
+             id: "darkmode",
+diff --git a/assets/icons/control-centre/airdrop.svg b/assets/icons/control-centre/airdrop.svg
+new file mode 100644
+index 0000000..28bc888
+--- /dev/null
++++ b/assets/icons/control-centre/airdrop.svg
+@@ -0,0 +1,5 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M4.5 8.2a10.6 10.6 0 0 1 15 0"/>
++  <path d="M7.9 11.7a5.8 5.8 0 0 1 8.2 0"/>
++  <path d="M12 13.6c2 2.2 3 3.6 3 5.1a3 3 0 0 1-6 0c0-1.5 1-2.9 3-5.1Z"/>
++</svg>
 diff --git a/components/Island.qml b/components/Island.qml
 index 7326833..b9774d0 100644
 --- a/components/Island.qml
@@ -969,6 +993,19 @@ index fad060d..431bebc 100644
      })
  
      return out.join("\n")
+diff --git a/components/data/ToggleRequirements.js b/components/data/ToggleRequirements.js
+index c6e0ca7..8500992 100644
+--- a/components/data/ToggleRequirements.js
++++ b/components/data/ToggleRequirements.js
+@@ -11,7 +11,7 @@ var REQUIRED = {
+     caffeine: ["systemd-inhibit"],
+     screenshot: ["grim", "wl-copy"],
+     recording: ["wf-recorder"],
+-    localsend: ["localsend"],
++    airdrop: ["t2drop"],
+     darkmode: []
+ }
+ 
 diff --git a/components/data/TypingTest.js b/components/data/TypingTest.js
 index 0f49c5a..126a224 100644
 --- a/components/data/TypingTest.js
@@ -2682,6 +2719,50 @@ index 6ba5952..f87d644 100644
 -        strength: root.settings.controlCentreDeviceEdgeFadeStrength
      }
  }
+diff --git a/components/popup/controlCentre/QuickToggleGrid.qml b/components/popup/controlCentre/QuickToggleGrid.qml
+index 92c583c..f4d6654 100644
+--- a/components/popup/controlCentre/QuickToggleGrid.qml
++++ b/components/popup/controlCentre/QuickToggleGrid.qml
+@@ -9,7 +9,8 @@ Item {
+     required property var settings
+     required property var manager
+ 
+-    readonly property var toggleItems: settings.controlCentreQuickToggleItems
++    // AirDrop needs the drivers of one edition of dynOS: without them there is no switch for it.
++    readonly property var toggleItems: settings.controlCentreQuickToggleItems.filter(item => item.id !== "airdrop" || manager.toggleNote("airdrop") === "")
+ 
+     implicitHeight: settings.controlCentreQuickToggleHeight
+ 
+@@ -27,6 +28,8 @@ Item {
+ 
+         case "recording": return manager.quickToggleRecordingActive
+ 
++        case "airdrop": return manager.quickToggleAirDropEnabled
++
+         case "darkmode": return settings.appearanceMode !== "light"
+ 
+         default: return false
+@@ -46,6 +49,9 @@ Item {
+         case "recording":
+             return manager.quickToggleRecordingStopping
+ 
++        case "airdrop":
++            return manager.quickToggleAirDropBusy
++
+         default:
+             return false
+         }
+@@ -75,8 +81,8 @@ Item {
+             manager.toggleQuickRecording()
+             break
+ 
+-        case "localsend":
+-            manager.openQuickLocalSend()
++        case "airdrop":
++            manager.toggleQuickAirDrop()
+             break
+ 
+         case "darkmode":
 diff --git a/components/popup/input/ClipboardPage.qml b/components/popup/input/ClipboardPage.qml
 index 6d2dab4..8bfb57e 100644
 --- a/components/popup/input/ClipboardPage.qml
@@ -2868,6 +2949,45 @@ index 0000000..21393a0
 +        }
 +    }
 +}
+diff --git a/components/services/CapabilityManager.qml b/components/services/CapabilityManager.qml
+index feb2bfd..e625aea 100644
+--- a/components/services/CapabilityManager.qml
++++ b/components/services/CapabilityManager.qml
+@@ -33,7 +33,7 @@ QtObject {
+         { name: "playerctl", feature: "Play, pause and track keys" },
+         { name: "ddcutil", feature: "Brightness slider and keys (external monitors)" },
+         { name: "lspci", feature: "GPU name in Dashboard" },
+-        { name: "localsend", feature: "LocalSend" },
++        { name: "t2drop", feature: "AirDrop" },
+         { name: "python3", feature: "Updates" },
+         { name: "git", feature: "Updates from the main branch" }
+     ]
+diff --git a/components/services/ControlCentreManager.qml b/components/services/ControlCentreManager.qml
+index 967aec1..36c218f 100644
+--- a/components/services/ControlCentreManager.qml
++++ b/components/services/ControlCentreManager.qml
+@@ -135,6 +135,10 @@ QtObject {
+ 
+     readonly property bool quickToggleCaffeineEnabled: quickToggleService.caffeineEnabled
+ 
++    readonly property bool quickToggleAirDropEnabled: quickToggleService.airDropEnabled
++
++    readonly property bool quickToggleAirDropBusy: quickToggleService.airDropBusy
++
+     readonly property bool quickToggleScreenshotBusy: quickToggleService.screenshotBusy
+ 
+     readonly property bool quickToggleRecordingActive: quickToggleService.recordingActive
+@@ -167,7 +171,7 @@ QtObject {
+         return quickToggleService.setRecordingMicEnabled(enabled)
+     }
+ 
+-    function openQuickLocalSend() {
+-        quickToggleService.openLocalSend()
++    function toggleQuickAirDrop() {
++        quickToggleService.toggleAirDrop()
+     }
+ }
+\ No newline at end of file
 diff --git a/components/services/DynioService.qml b/components/services/DynioService.qml
 new file mode 100644
 index 0000000..0e3059e
@@ -3114,6 +3234,77 @@ index e1334e9..d7ad2de 100644
              false, p.id
          )
  
+diff --git a/components/services/QuickToggleManager.qml b/components/services/QuickToggleManager.qml
+index f96ea7f..7a273db 100644
+--- a/components/services/QuickToggleManager.qml
++++ b/components/services/QuickToggleManager.qml
+@@ -508,14 +508,42 @@ QtObject {
+     }
+ 
+     // =================================
+-    // LOCALSEND
++    // AIRDROP
+     // =================================
+ 
+-    function openLocalSend() {
++    // dynos-airdrop turns it on and off (radio, service) and says how it is.
++    property bool airDropEnabled: false
++    readonly property bool airDropBusy: airDropProcess.running
+ 
+-        localSendProcess.command = ["localsend"]
++    function refreshAirDrop() {
++        if (!airDropQuery.running)
++            airDropQuery.running = true
++    }
++
++    function toggleAirDrop() {
++        if (airDropProcess.running)
++            return
++
++        airDropProcess.command = ["dynos-airdrop", root.airDropEnabled ? "off" : "on"]
++        airDropProcess.running = true
++    }
++
++    property var airDropQuery: Process {
++        command: ["dynos-airdrop", "status"]
++
++        stdout: StdioCollector {
++            onStreamFinished: {
++                try {
++                    root.airDropEnabled = JSON.parse(this.text).state === "on"
++                } catch (error) {
++                    root.airDropEnabled = false
++                }
++            }
++        }
++    }
+ 
+-        localSendProcess.startDetached()
++    property var airDropProcess: Command {
++        onExited: root.refreshAirDrop()
+     }
+ 
+     // =================================
+@@ -610,18 +638,13 @@ QtObject {
+         }
+     }
+ 
+-    // =================================
+-    // LOCALSEND PROCESS
+-    // =================================
+-
+-    property var localSendProcess: Process {}
+-
+     // =================================
+     // INITIALIZATION / CLEANUP
+     // =================================
+ 
+     Component.onCompleted: {
+         refreshDndState()
++        refreshAirDrop()
+     }
+ 
+     Component.onDestruction: {
 diff --git a/components/services/SunWatch.qml b/components/services/SunWatch.qml
 new file mode 100644
 index 0000000..b859391
@@ -4570,10 +4761,16 @@ index bf2fdfe..af14398 100644
      }
  }
 diff --git a/components/windows/CaptureOptions.qml b/components/windows/CaptureOptions.qml
-index 0554592..c575d18 100644
+index 0554592..9645ace 100644
 --- a/components/windows/CaptureOptions.qml
 +++ b/components/windows/CaptureOptions.qml
-@@ -65,7 +65,17 @@ Item {
+@@ -1,4 +1,5 @@
+ import QtQuick
++import "../popup"
+ import "../theme"
+ import "../data/Capture.js" as Capture
+ 
+@@ -65,7 +66,17 @@ Item {
          onWheel: wheel => wheel.accepted = true
      }
  
@@ -4622,6 +4819,89 @@ index 997628e..f0184d5 100644
  -- When Hyprland starts --------------------------------------------------------
  
  part("start", function()
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 0c3b1fa..b67087a 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -98,7 +98,7 @@ program that cannot be started, so "busy" would never end. `Command` ends such a
+ |---|---|
+ | `CommandManager`, `ApplicationManager`, `SystemActionsManager` | Spotlight commands (streamed, bounded output), application launching, power/lock/logout actions |
+ | `ConnectivityManager` | Quickshell Networking (NetworkManager) and Bluetooth |
+-| `QuickToggleManager`, `ControlCentreManager` | Screenshot (`grim`), recording (`wf-recorder` into an MKV, then `ffmpeg` puts it into an MP4 without encoding it again; `Recording.js`), DND (`makoctl`; the optional time-window schedule sets a Mako mode of its own, `dynoshell-schedule`, so it never takes back what a person switched on, and both come back when Mako restarts), caffeine (`systemd-inhibit`, with an optional auto-stop), LocalSend; facade for the control-centre popup |
++| `QuickToggleManager`, `ControlCentreManager` | Screenshot (`grim`), recording (`wf-recorder` into an MKV, then `ffmpeg` puts it into an MP4 without encoding it again; `Recording.js`), DND (`makoctl`; the optional time-window schedule sets a Mako mode of its own, `dynoshell-schedule`, so it never takes back what a person switched on, and both come back when Mako restarts), caffeine (`systemd-inhibit`, with an optional auto-stop), AirDrop; facade for the control-centre popup |
+ | `InputManager` | `hyprctl` keyboard layouts and their variants (`"de(nodeadkeys)"`; add, remove, move, replace; written to `input.lua` as `kb_layout` and `kb_variant`), the system's list of every layout (the XKB rules file, read on demand by `XkbRegistry.js`), the layout remembered per window (`LayoutMemory.js`, from Hyprland's `activewindowv2`, `closewindow` and `activelayout` events), clipboard history (`wl-paste` + `cliphist`) |
+ | `ClipboardPicker` | Part of `InputManager`: puts an entry of the history or an emoji on the clipboard (the entry is read completely first, so one that is gone never empties the clipboard; its new id is looked up after a copy), then closes the popup and pastes with Hyprland's `send_shortcut`. Reads the pictures and files of the rows on show, only while the popup is open (`ClipboardItems.js`) |
+ | `ClipboardFiles` | Which files an entry of the history stands for, and whether they are still there |
+diff --git a/docs/COMPATIBILITY.md b/docs/COMPATIBILITY.md
+index 413ca7c..d66c00e 100644
+--- a/docs/COMPATIBILITY.md
++++ b/docs/COMPATIBILITY.md
+@@ -49,7 +49,7 @@ just the feature listed.
+ | `playerctl` | The media keys (play, next, previous) as DynoShell shortcuts |
+ | `ddcutil` | The brightness slider and keys also drive external monitors over DDC/CI. Needs the `i2c-dev` kernel module and access to `/dev/i2c-*` (usually the `i2c` group). Monitors are probed once (it takes seconds), and again when one is plugged in; each is scaled to its own maximum. Written against 2.x and 3.0 |
+ | `lspci` | GPU name in the System Dashboard |
+-| `localsend` | Optional LocalSend toggle |
++| `t2drop`, `dynos-airdrop` | Optional AirDrop toggle |
+ | `g++`, `pkg-config` and Hyprland's headers (part of the `hyprland` package on Arch; they read those of `glslang`) | Building the title bars of app windows, only when they are turned on. Hyprland 0.55, 0.56 and 0.57 |
+ | `gsettings` | The side of the window buttons in GTK apps, only while title bars are on. GTK 4 reads it through a desktop portal; without one it reads `settings.ini`, which DynoShell writes too |
+ | `python3` | Settings > Updates and `dynoshell-update` (also its self-test) |
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 9379625..2c03ae6 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -163,7 +163,7 @@ table below shows which program each feature uses.
+ | `wpctl`, `brightnessctl` | The volume and brightness sliders in the Control Centre |
+ | `ddcutil` | The brightness slider also changes external monitors |
+ | `lspci` | The graphics card name in the System Dashboard |
+-| `localsend` | The LocalSend button in the Control Centre |
++| `t2drop` | The AirDrop switch in the Control Centre |
+ | `python3` | Settings > Updates and the `dynoshell-update` command |
+ | `git` | Updates that follow the main branch |
+ 
+@@ -725,7 +725,7 @@ From top to bottom:
+    | **Caffeine** (cup) | Keeps the computer from going idle (no automatic sleep or screen lock). Highlighted while on. | `systemd-inhibit` |
+    | **Screenshot** | Takes a picture of the whole screen, saves it and copies it to the clipboard. | `grim`, `wl-copy` |
+    | **Screen Recording** | Starts or stops a screen recording. Right click for options. | `wf-recorder` |
+-   | **LocalSend** | Opens the LocalSend app. | `localsend` |
++   | **AirDrop** | Lets Apple devices nearby send files to this computer. Each one is asked for. | `t2drop` |
+    | **Dark Mode** | Switches between dark and light. Highlighted while dark. | nothing |
+ 
+    Do Not Disturb and Caffeine show a crossed-out icon while off. A tile whose program is missing is dimmed and does
+@@ -5339,7 +5339,7 @@ The optional programs and what each one is for:
+ | playerctl | Play, pause and track keys |
+ | ddcutil | Brightness slider and keys (external monitors) |
+ | lspci | GPU name in Dashboard |
+-| localsend | LocalSend |
++| t2drop | AirDrop |
+ | python3 | Updates |
+ | git | Updates from the main branch |
+ 
+diff --git a/docs/TRANSPARENCY.md b/docs/TRANSPARENCY.md
+index 4af05ee..3a1cd20 100644
+--- a/docs/TRANSPARENCY.md
++++ b/docs/TRANSPARENCY.md
+@@ -21,7 +21,7 @@ There is no account, no telemetry and no advertising. DynoShell opens no network
+ As with every website, the other side sees your internet address. DynoShell never looks up where you are: the weather is
+ for Jakarta until you choose a place.
+ 
+-Links open in your browser only when you click them. Programs that DynoShell starts for you, such as LocalSend, and your
++Links open in your browser only when you click them. Programs that DynoShell starts for you, such as AirDrop, and your
+ apps have connections of their own.
+ 
+ **What stays on your computer, in plain files that are not encrypted:**
+diff --git a/scripts/check-dependencies.sh b/scripts/check-dependencies.sh
+index c61cb51..91bd627 100755
+--- a/scripts/check-dependencies.sh
++++ b/scripts/check-dependencies.sh
+@@ -67,7 +67,7 @@ check_command python3    optional "Settings > Updates and dynoshell-update"
+ check_command git        optional "updates from the main branch"
+ 
+ printf '\nOptional integrations\n'
+-check_command localsend  optional "Control Centre > LocalSend"
++check_command t2drop     optional "Control Centre > AirDrop"
+ check_command qmllint    optional "development only: static QML checks"
+ 
+ printf '\nIcon theme\n'
 diff --git a/shell.qml b/shell.qml
 index 66ce6ba..8e59652 100644
 --- a/shell.qml

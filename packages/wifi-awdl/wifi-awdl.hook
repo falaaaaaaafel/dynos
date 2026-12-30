@@ -1,0 +1,14 @@
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = usr/lib/modules/*/vmlinuz
+Target = usr/lib/modules/*/build/Makefile
+Target = usr/lib/dynos/wifi-awdl/version
+
+[Action]
+Description = Building the Wi-Fi driver with AirDrop...
+When = PostTransaction
+Depends = make
+Exec = /usr/lib/dynos/wifi-awdl/build-drivers

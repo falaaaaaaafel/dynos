@@ -52,7 +52,7 @@ Item {
         return { picks: l ? l.picks : 0, entries: entries, folder: l ? l.folder : "", trash: location === "trash:", search: location.startsWith("search:"), folders: entries.length > 0 && entries.every(e => e.folder), archives: entries.length > 0 && entries.every(e => vault.isArchive(e.mime)),
             converts: entries.length > 0 && entries.every(e => !e.folder) && vault.targets(entries.map(e => e.mime)).length > 0, canPaste: vault.canPaste, undo: jobs.undoText, redo: jobs.redoText, view: pane ? pane.view : "icons", sort: o.sort, backwards: o.backwards === true, grouping: o.grouping || "",
             foldersFirst: o.foldersFirst !== false, hidden: o.hidden === true, sidebar: sidebar, split: page ? page.split : false, tabs: tabs.count, back: pane ? pane.back.length > 0 : false, ahead: pane ? pane.ahead.length > 0 : false, up: location.startsWith("/") && location !== "/",
-            formats: vault.formats(), templates: vault.templates(), colours: vault.colours(), terminal: vault.hasTerminal() }
+            formats: vault.formats(), templates: vault.templates(), colours: vault.colours(), terminal: vault.hasTerminal(), airdrop: vault.hasAirDrop() }
     }
     readonly property var menus: Menus.all(now)
 

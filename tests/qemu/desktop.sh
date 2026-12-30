@@ -23,6 +23,9 @@ corners() {
     local x y w h i=0 at; read -r x y w h <<< "$(body)"; note "$1: $x $y $w $h, $(active '[.tags, .xwayland] | tostring')"
     for at in "$x,$y" "$((x+w-160)),$y" "$x,$((y+h-120))" "$((x+w-160)),$((y+h-120))"; do i=$((i+1)); as grim -g "$at 160x120" "/tmp/corner-$1-$i.png" && cp "/tmp/corner-$1-$i.png" "$r/"; done
     say "$1 has the three lights ($(lights "$1"))" grep -q ok /tmp/lights.txt
+    # The compositor goes on with the first row of the app up to the edge of the window: what stands in that row would be a smear.
+    local colours; colours=$(as grim -g "$((x+130)),$((y+4)) $((w-170))x1" - | magick - -unique-colors -format %w info:); note "colours above the bar of $1: $colours"
+    [[ $1 != firefox* ]] || say "nothing is smeared above the tabs of $1" test "$colours" = 1
     [[ $(active .class) =~ ^org\.(dynos\..*|quickshell)$ ]] || say "$1 has room beside its corners" test "$(active '[.tags[] | select(startswith("dynos-room-"))] | length')" = 1
 }
 # Close, minimize and zoom, in red, yellow and green, where the law of the bar puts them in every window (shell/look/Corner.js,
@@ -175,7 +178,7 @@ cat > /tmp/fingers.html <<'H'
 <script>document.onselectionchange = () => { const n = String(getSelection()).length; if (n) document.title = 'selected ' + n }
 for (let i = 0; i < 40; i++) document.write('What goes up must come down, says the apple to the tree. '.repeat(4) + '<br>')</script>
 H
-chmod 666 /tmp/fingers.html; as sh -c 'firefox --new-window file:///tmp/fingers.html & sleep 0.1' >/dev/null 2>&1; for _ in {1..40}; do [[ $(active .title) == waiting* ]] && break; sleep 1; done; sleep 6
+chmod 666 /tmp/fingers.html; as sh -c 'firefox --new-window file:///tmp/fingers.html & sleep 0.1' >/dev/null 2>&1; for _ in {1..40}; do [[ $(active .title) == waiting* ]] && break; as hyprctl eval 'hl.dispatch(hl.dsp.focus({ window = "title:^waiting" }))' >/dev/null; sleep 1; done; sleep 6; note "the page for the fingers: $(active .title)"
 as hyprctl eval 'hl.dispatch(hl.dsp.window.resize({ x = 760, y = 440 }))' >/dev/null; as hyprctl eval 'hl.dispatch(hl.dsp.window.move({ x = 260, y = 140, relative = false }))' >/dev/null; sleep 2; quick
 note "screen: $(as hyprctl -j monitors | jq -r '.[0] | [.width, .height, .scale] | tostring'), window: $(body)"
 read -r x y w h <<< "$(body)"; mx=$((x+w/2)); my=$((y+h/2)); note "trackpad: $(as hyprctl -j devices | jq -c '[.mice[].name]')"
