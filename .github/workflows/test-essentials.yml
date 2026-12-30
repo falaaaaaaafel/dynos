@@ -2,8 +2,6 @@ name: Test the essential apps
 # The apps of other people that dynOS brings along: each opened with our look and used once, its lights measured. No virtual machine.
 on:
   workflow_dispatch:
-  push:
-    branches: [essentials]
 permissions:
   contents: read
 jobs:
@@ -13,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        apps: [tachyon]
+        apps: [nova, entropy mass pendulum, epoch meridian, spectra resonance, quark tachyon lattice bitwarden]
     steps:
       - uses: actions/checkout@v4
       - run: |
