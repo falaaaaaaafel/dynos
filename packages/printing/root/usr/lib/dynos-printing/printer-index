@@ -2,7 +2,8 @@
 """Lists every printer that a driver of this system is for: /var/lib/dynos-printers/index.tsv.
 
 Runs after a driver was installed, renewed or removed. Then a printer that is plugged in finds its driver in a moment,
-and without CUPS having to read thousands of files. What a driver needs and is not here is not listed."""
+and without CUPS having to read thousands of files. What a driver needs and is not here is not listed; with --why it says
+what that was."""
 import re
 import shutil
 import subprocess
@@ -27,10 +28,12 @@ def main():
     for line in re.findall(r"^   (\S.*)$", help_text, re.M):
         devices |= set(line.split())
 
-    def usable(needs, closed=()):
+    def usable(needs, nick):
         for need in needs:
             kind, name = need.split(":", 1)
             if (kind == "f" and not (FILTERS / name).exists()) or (kind == "c" and not shutil.which(name)) or (kind == "g" and name not in devices):
+                if "--why" in sys.argv:
+                    print("left out", need, nick, sep="\t")
                 return False
         return True
 
@@ -38,7 +41,7 @@ def main():
         for line in table:
             family, place, names, nick, needs, flags = line.rstrip("\n").split("\t")
             wanted = [n for n in needs.split(",") if n]
-            if not usable(wanted):
+            if not usable(wanted, f"{family}\t{nick}"):
                 continue
             extra = ["m:canon-ij"] if family == "canon-ij" else []
             if family == "foo2zjs":
@@ -48,7 +51,7 @@ def main():
     for folder, family in (("/usr/share/ppd/HP", "hpcups"), ("/usr/share/ppd/cupsfilters", "cupsfilters"), ("/usr/share/ppd/dynos-makers", "makers")):
         for path in sorted(Path(folder).rglob("*.ppd*")) if Path(folder).is_dir() else []:
             h = fold.head(fold.read(path))
-            if not usable(h["needs"]):
+            if not usable(h["needs"], f"{family}\t{h['nick']}"):
                 continue
             here = "ps" if family == "hpcups" and "f:hpps" in h["needs"] else family
             if h["flags"].get("speaks") in CLOSED:

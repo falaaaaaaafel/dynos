@@ -8,6 +8,7 @@ pacman -Syu --noconfirm --needed $wanted foomatic-db ttf-dejavu inter-font pytho
 grep -A3 'Listing the printers' "$out/pacman.log"
 { pacman -Qi dynos-printing hplip gutenprint ghostscript cups cups-filters ipp-usb sane sane-airscan simple-scan | grep -E '^(Name|Installed Size)'; du -sh /usr/share/dynos-printing/* /var/lib/dynos-printers/index.tsv; } | tee "$out/size.txt"
 cp /var/lib/dynos-printers/index.tsv /usr/share/dynos-printing/ppds.bin "$out/"; xz -9f "$out/index.tsv"
+/usr/lib/dynos-printing/printer-index --why | sort > "$out/left-out.tsv"; cut -f2,3 "$out/left-out.tsv" | sort | uniq -c | sort -rn | head -40
 # Is every file of ours what its place wants it to be?
 for u in cups.service dynos-printer-{usb@1-1,network,again,finder}.service dynos-printer-get@hp.service dynos-printer-network.path; do systemd-analyze verify "$u" 2>&1; done | grep -i dynos | tee "$out/units.txt"
 udevadm verify /usr/lib/udev/rules.d/71-dynos-printers.rules /etc/udev/rules.d/56-hpmud.rules || failed=1
