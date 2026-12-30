@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=AirDrop
+GenericName=Send to a device nearby
+Comment=Sends files to an iPhone, iPad or Mac nearby
+Exec=dynos-airdrop share %F
+Icon=dynos-airdrop
+NoDisplay=true
+TryExec=t2drop
+MimeType=application/octet-stream;application/pdf;application/zip;image/jpeg;image/png;image/heif;image/gif;image/webp;video/mp4;video/quicktime;audio/mpeg;audio/mp4;text/plain;text/vcard;

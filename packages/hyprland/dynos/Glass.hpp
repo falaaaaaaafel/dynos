@@ -11,6 +11,7 @@
 #include <string>
 
 class CShader;
+class CWLSurfaceResource;
 namespace Render {
     class CRenderContext;
 }
@@ -24,6 +25,11 @@ namespace Dynos {
     };
     std::optional<SPanel>             panelIn(const CRegion& region);
     std::optional<Render::SBlurShape> glassOf(const CRegion& region, const CBox& surface, double scale);
+
+    // Where a surface wants glass. A panel says it. A menu of an app comes with its shadow around it and only says where it is
+    // itself: the glass ends there too, or it would show around the menu as a second one.
+    CRegion                           glassRegion(SP<CWLSurfaceResource> surface);
+    inline constexpr double           MENU_RADIUS = 12; // a menu does not tell how round it is; its own corners cover the rest
 
     // The glass draws what is beside the pane as it was, so it is cut out as a box and its round edge is smooth.
     CRegion                           glassArea(const CRegion& region);

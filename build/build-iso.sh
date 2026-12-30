@@ -57,7 +57,7 @@ else
     echo "KERNEL: binder is missing in $kernel, adding binder_linux-dkms."
     echo binder_linux-dkms >> "$p/packages.x86_64"; required_modules+=(binder_linux)
 fi
-[[ $variant == full ]] && required_modules+=(apple-t2-bridge t2hid)
+[[ $variant == full ]] && required_modules+=(apple-t2-bridge t2hid updates/dynos/brcmfmac updates/dynos/hci_bcm4377)
 
 r=$p/airootfs
 fill_conf "" > "$r/etc/pacman.conf"
@@ -82,6 +82,7 @@ enable_unit systemd-timesyncd.service sysinit.target "$u"
 enable_unit fstrim.timer timers.target "$u"
 enable_unit dynos-keys.path multi-user.target /etc/systemd/system
 mkdir -p "$r/etc/systemd/user/default.target.wants"; ln -sf /etc/systemd/user/dynos-keys.path "$r/etc/systemd/user/default.target.wants/dynos-keys.path"
+[[ $variant == full ]] && enable_unit dynos-wifi-driver@check.service multi-user.target /etc/systemd/system dynos-wifi-driver@.service
 global tetherd.service default.target
 global gnome-keyring-daemon.socket sockets.target
 ln -sf "$u/sddm.service" "$r/etc/systemd/system/display-manager.service"
