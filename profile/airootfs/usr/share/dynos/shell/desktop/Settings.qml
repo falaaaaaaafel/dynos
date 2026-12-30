@@ -65,7 +65,7 @@ Item {
     onToldChanged: if (known) tell.restart()
     property bool known: false            // DynoShell's file has been read
     onKnownChanged: tell.restart()
-    Timer { id: tell; interval: 200; onTriggered: for (const [key, value] of settings.told) Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", key, value]) }
+    Timer { id: tell; interval: 200; onTriggered: { for (const [key, value] of settings.told) Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", key, value]) } }
 
     readonly property string look: JSON.stringify({ dark: dark, accent: String(kept.accent), solid: kept.solid, physics: { gravity: kept.gravity, friction: kept.friction, amount: kept.amount } })
     onLookChanged: if (ready) out.setText(look)

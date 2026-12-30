@@ -12,10 +12,10 @@ PanelWindow {
     property var place: null              // { x, y, up }: where it hangs
     property var items: []
     readonly property bool open: owner !== ""
-    signal closed(string owner)
+    signal gone(string owner)
 
     function show(who, what, at) { place = at; items = what; owner = who; sheet.open = false; sheet.open = true }
-    function close() { if (!open) return; const was = owner; owner = ""; sheet.open = false; closed(was) }
+    function close() { if (!open) return; const was = owner; owner = ""; sheet.open = false; gone(was) }
 
     anchors { top: true; bottom: true; left: true; right: true }
     visible: open || sheet.there
