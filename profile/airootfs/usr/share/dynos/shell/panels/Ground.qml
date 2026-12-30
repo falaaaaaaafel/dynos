@@ -39,7 +39,7 @@ PanelWindow {
         onCarried: now => panel.lying.carry(now)
         onRenamed: (file, name) => panel.lying.rename(file, name)
         onDropped: (urls, into) => panel.lying.take(urls, into)
-        onMenuWanted: (some, x, y) => { panel.desk.menus.screen = panel.screen; panel.desk.menus.show("ground", panel.lying.menuOf(some), { x: x, y: y }) }
+        onMenuWanted: (some, x, y) => panel.lying.withMenu(some, () => { panel.desk.menus.screen = panel.screen; panel.desk.menus.show("ground", panel.lying.menuOf(some), { x: x, y: y }) })
     }
     Connections { target: panel.lying; function onNaming(name) { view.rename(name) } }
 }

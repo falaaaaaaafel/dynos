@@ -88,15 +88,18 @@ key shift-meta_l-n; sleep 1; note "a new folder, named next: $(ground .naming)";
 read -r x y <<< "$(spot new.txt)"; read -r a b <<< "$(spot Work)"; go $x $y; mouse 1; for i in 1 2 3 4 5 6 7 8; do go $((x + (a-x)*i/8)) $((y + (b-y)*i/8)); [[ $i != 5 ]] || photo $U 01f-ground-carried; done; sleep 0.5; mouse 0; sleep 2
 say "a file is carried into a folder" test -e "$H/Desktop/Work/new.txt" -a ! -e "$H/Desktop/new.txt"
 read -r x y <<< "$(spot Sunset.png)"; was=$(ground '.places["Sunset.png"]|tostring'); go $x $y; mouse 1; for i in 1 2 3 4 5 6; do go $((x - 100*i)) $((y + 30*i)); done; sleep 0.5; mouse 0; sleep 1; note "Sunset.png: $was, then $(ground '.places["Sunset.png"]|tostring')"; say "and another one to another place" test "$(ground '.places["Sunset.png"]|tostring')" != "$was"
-go $(spot Budget.xlsx); mouse 2; mouse 0; sleep 1; photo $U 01g-ground-menu; key esc
+go $(spot Budget.xlsx); mouse 2; mouse 0; sleep 1; photo $U 01g-ground-menu; note "its menu: $(desk state | jq -c .items)"; say "the menu says which apps open it" has '.items | index("Open With") != null' true
+key down; key down; key right; sleep 0.5; photo $U 01g-ground-openers; key esc; key esc
 click $(spot Budget.xlsx); key meta_l-backspace; say "Command and Backspace put it into the Trash" test ! -e "$H/Desktop/Budget.xlsx" -a -e "$H/.local/share/Trash/files/Budget.xlsx"
+for _ in {1..10}; do pgrep -u $U -x dynos-vault >/dev/null || break; sleep 1; done; note "Vault after it: $(pgrep -u $U -x dynos-vault || echo has ended), deeds: $(stat -c '%a %s' "$X/dynos-vault-deeds" 2>&1)"
+key meta_l-z; sleep 2; say "and Command Z brings it back, although Vault had ended" test -e "$H/Desktop/Budget.xlsx" -a ! -e "$H/.local/share/Trash/files/Budget.xlsx"
 click $(spot Sunset.png); PAUSE=5 key spc; photo $U 01h-ground-look; say "Space shows what is in it" test "$(active .class)" = org.dynos.Vault; pkill -u $U -x dynos-vault; sleep 1
 # A stick that is plugged in lies on the desktop at once; it is ejected, plugged in again, and pulled out while it is in use.
 plug() { printf 'device_add usb-storage,drive=stick,id=stick,bus=usb.0,removable=on\n' > /run/test/keys/m.tmp; mv /run/test/keys/m.tmp /run/test/keys/m.key; }
 pull() { printf 'device_del stick\n' > /run/test/keys/m.tmp; mv /run/test/keys/m.tmp /run/test/keys/m.key; }
 lies() { for _ in {1..40}; do [[ $(ground '.files|any(. == "/NEWTON")') == "$1" ]] && return; sleep 0.5; done; return 1; }
 say "the watch for disks runs" as systemctl --user is-active dynos-drives.service
-plug; say "a stick lies on the desktop at once" lies true; sleep 1; stick=$(findmnt -no TARGET -S LABEL=NEWTON); note "the stick: $stick, $(cat /run/user/$U/dynos-drives.json)"; photo $U 01i-disk
+plug; say "a stick lies on the desktop at once" lies true; sleep 1; stick=$(findmnt -no TARGET -S LABEL=NEWTON); note "the stick: $stick, $(cat "$X/dynos-drives.json")"; photo $U 01i-disk
 say "and what is on it can be read" test "$(cat "$stick/Apple.txt")" = "It falls."
 go $(spot /NEWTON); mouse 2; mouse 0; sleep 1; photo $U 01j-disk-menu; key esc
 click $(spot /NEWTON); key meta_l-e; say "Command E ejects it" lies false; say "and it is mounted no more" bash -c '! findmnt -S LABEL=NEWTON'; note "drives: $(lsblk -rno NAME,LABEL,MOUNTPOINT | tr '\n' ',')"

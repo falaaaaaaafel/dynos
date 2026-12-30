@@ -120,8 +120,9 @@ Scope {
     }
     function dropped(id, urls) {
         const files = urls.map(u => decodeURIComponent(String(u).replace(/^file:\/\//, "")))
-        if (id === "trash") Quickshell.execDetached(["gio", "trash", "--", ...files])
-        else if (id === "downloads") Quickshell.execDetached(["mv", "-n", "--", ...files, desk.settings.home + "/Downloads/"])
+        // Vault does it, so Command Z takes it back. A disk is not thrown away, it is ejected.
+        if (id === "trash") desk.lying.act("trash", files.map(f => desk.lying.files.find(d => d.disk && d.path === f.replace(/\/$/, "")) || { path: f }))
+        else if (id === "downloads") desk.lying.take(files, desk.settings.home + "/Downloads")
         else { const entry = apps.entryOf(id); if (entry) Quickshell.execDetached(["gtk-launch", entry.id, ...files]) }
     }
 

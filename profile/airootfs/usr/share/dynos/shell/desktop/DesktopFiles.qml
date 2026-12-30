@@ -76,6 +76,7 @@ Item {
     function act(what, some) {
         if (what === "eject" || what === "trash") for (const f of some) if (f.disk) disks.eject(f)
         if (what === "trash" || what === "duplicate") some = some.filter(f => !f.disk)
+        if (what === "undo" || what === "redo") return order(what, [], "")
         if (what === "eject" || !some.length && !["paste", "folder"].includes(what)) return
         const paths = some.map(f => f.path)
         if (what === "copy") Quickshell.execDetached(["wl-copy", "--type", "text/uri-list", some.map(f => f.url + "\r\n").join("")])
@@ -96,11 +97,38 @@ Item {
         }
     }
 
+    // ---- which apps open them: gio knows, and says it in a few hundredths of a second ---------------------------------------
+    property var able: ({ kinds: [], apps: [] })
+    property var waiting: null
+    function withMenu(some, show) {       // `show` comes when it is known, or when it takes too long
+        able = { kinds: [], apps: [] }
+        if (!some.length || some.some(f => f.folder || f.disk)) return show()
+        waiting = show
+        openers.exec(["sh", "-c", 'for f; do gio info -a standard::content-type -- "$f" | sed -n "s/.*content-type: //p"; done | sort -u | while read -r kind; do echo "= $kind"; gio mime "$kind"; done', "openers"].concat(some.slice(0, 20).map(f => f.path)))
+        late.restart()
+    }
+    function known() { late.stop(); const show = waiting; waiting = null; if (show) show() }
+    Timer { id: late; interval: 400; onTriggered: lying.known() }
+    Process {
+        id: openers
+        environment: ({ LC_ALL: "C" })
+        stdout: StdioCollector { onStreamFinished: { lying.able = Files.openers(text); lying.known() } }
+    }
+    function withs(some) {
+        const paths = some.map(f => f.path), apps = able.apps.filter(id => { const entry = desk.apps.entryOf(id); return entry && !entry.noDisplay }), first = able.standard
+        if (!apps.length) return [{ label: "No app is known for this", off: true }]
+        const item = id => ({ label: desk.apps.nameOf(id) + (id === first ? " (default)" : ""), run: () => Quickshell.execDetached(["gtk-launch", id].concat(paths)) })
+        const rest = apps.filter(id => id !== first).sort((a, b) => desk.apps.nameOf(a).localeCompare(desk.apps.nameOf(b)))
+        return (apps.includes(first) ? [item(first)].concat(rest.length ? [{ line: true }] : []) : []).concat(rest.map(item), [{ line: true },
+            { label: "Always Open With", items: apps.map(id => ({ label: desk.apps.nameOf(id), checked: id === first || undefined, run: () => { for (const kind of able.kinds) Quickshell.execDetached(["gio", "mime", kind, id + ".desktop"]); Quickshell.execDetached(["gtk-launch", id].concat(paths)) } })) }])
+    }
+
     function menuOf(some) {
         const by = (id, label) => ({ label: label, checked: prefs.desktopSort === id, run: () => prefs.desktopSort = id })
         if (!some.length) return [
             { label: "New Folder", key: "⇧⌘N", run: () => act("folder", []) },
-            { label: "Paste", key: "⌘V", run: () => act("paste", []) }, { line: true },
+            { label: "Paste", key: "⌘V", run: () => act("paste", []) },
+            { label: "Undo", key: "⌘Z", run: () => act("undo", []) }, { line: true },
             { label: "Sort By", items: [by("", "None"), { line: true }, by("name", "Name"), by("kind", "Kind"), by("added", "Date Added")] },
             { label: "Clean Up", off: prefs.desktopSort !== "", run: () => place(Ground.arrange(files.map(f => f.name), {}, lying.grid, false)) }, { line: true },
             { label: "Open Desktop in Vault", run: () => Quickshell.execDetached(["dynos-vault", folder]) },
@@ -110,9 +138,9 @@ Item {
         if (out.length) return [{ label: "Open", key: "⌘O", run: () => open(some) }, { line: true },
             { label: out.length > 1 ? "Eject " + out.length + " Disks" : "Eject “" + Ground.shownAs(out[0].name) + "”", key: "⌘E", run: () => act("eject", some) }, { line: true },
             { label: "Get Info", key: "⌘I", run: () => act("info", some) }]
-        return [{ label: "Open", key: "⌘O", run: () => open(some) },
+        return [{ label: "Open", key: "⌘O", run: () => open(some) }].concat(some.some(f => f.folder) ? [] : [{ label: "Open With", items: withs(some) }], [
             { label: "Show in Vault", run: () => vault("ShowItems", urls) }, { line: true },
-            { label: "Get Info", key: "⌘I", run: () => act("info", some) }, { label: "Quick Look", key: "Space", run: () => act("look", some) }].concat(one ? [{ label: "Rename", key: "↩", run: () => naming(some[0].name) }] : [], [
+            { label: "Get Info", key: "⌘I", run: () => act("info", some) }, { label: "Quick Look", key: "Space", run: () => act("look", some) }], one ? [{ label: "Rename", key: "↩", run: () => naming(some[0].name) }] : [], [
             { label: "Duplicate", key: "⌘D", run: () => act("duplicate", some) },
             { label: one ? "Compress" : "Compress " + some.length + " Items", run: () => order("compress", some.map(f => f.path), folder, [one ? some[0].name : "Archive"]) }, { line: true },
             { label: one ? "Copy" : "Copy " + some.length + " Items", key: "⌘C", run: () => act("copy", some) },
