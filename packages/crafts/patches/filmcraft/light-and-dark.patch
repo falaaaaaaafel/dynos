@@ -1,0 +1,88 @@
+Light or dark follows the settings of dynOS, also while the app runs.
+
+diff --git a/apps/filmcraft/src/appearance.rs b/apps/filmcraft/src/appearance.rs
+--- a/apps/filmcraft/src/appearance.rs
++++ b/apps/filmcraft/src/appearance.rs
+@@ -88,6 +88,10 @@ fn publish(value: &std::sync::atomic::AtomicU8, code: u8, repaint: impl FnOnce()
+ 
+ /// The host hook (`HostHooks::system_theme`), or `None` where egui's own report is used.
+ pub fn service() -> Option<filmcraft_ui_egui::SystemThemeFn> {
++    // The settings of dynOS say it themselves (`craft_dynos::look`).
++    if craft_dynos::here() {
++        return None;
++    }
+     #[cfg(target_os = "linux")]
+     {
+         use std::sync::atomic::{AtomicU8, Ordering};
+diff --git a/crates/engine/Cargo.toml b/crates/engine/Cargo.toml
+--- a/crates/engine/Cargo.toml
++++ b/crates/engine/Cargo.toml
+@@ -19,6 +19,8 @@ speech-download = ["filmcraft-speech/download"]
+ neural-voices = ["filmcraft-tts/kokoro", "speech-download"]
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a4db799563c9ccd7217e1731ec34c58f6ba57248" }
+ filmcraft-time = { workspace = true }
+ filmcraft-geom = { workspace = true }
+ filmcraft-color = { workspace = true }
+diff --git a/crates/engine/src/settings/prefs.rs b/crates/engine/src/settings/prefs.rs
+--- a/crates/engine/src/settings/prefs.rs
++++ b/crates/engine/src/settings/prefs.rs
+@@ -92,7 +92,8 @@ impl Default for AppearancePrefs {
+     fn default() -> Self {
+         Self {
+             color_theme: "darkest".into(),
+-            appearance_mode: "dark".into(),
++            // dynOS has one switch for light and dark.
++            appearance_mode: if craft_dynos::here() { "auto".into() } else { "dark".into() },
+             dark_theme: "darkest".into(),
+             light_theme: "light".into(),
+             favorite_themes: Vec::new(),
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -129,6 +129,7 @@ impl FilmcraftApp {
+             job_text: None,
+             steady_texts: Default::default(),
+             applied_prefs: None,
++            look_changes: craft_dynos::look::changes(),
+             applied_ui_scale: None,
+             workspace_restored: false,
+             engine_call: false,
+diff --git a/crates/ui-egui/src/app/prefs.rs b/crates/ui-egui/src/app/prefs.rs
+--- a/crates/ui-egui/src/app/prefs.rs
++++ b/crates/ui-egui/src/app/prefs.rs
+@@ -13,7 +13,8 @@ impl FilmcraftApp {
+ 
+     /// The system appearance: the host's reading, else what the windowing toolkit reports.
+     pub fn system_theme(&self, ctx: &egui::Context) -> Option<egui::Theme> {
+-        self.hooks.system_theme.as_ref().and_then(|read| read(ctx)).or_else(|| ctx.system_theme())
++        let dynos = craft_dynos::look::dark().map(|dark| if dark { egui::Theme::Dark } else { egui::Theme::Light });
++        dynos.or_else(|| self.hooks.system_theme.as_ref().and_then(|read| read(ctx))).or_else(|| ctx.system_theme())
+     }
+ 
+     /// The theme Settings ▸ Appearance selects: the light or dark theme of the Appearance Mode,
+@@ -91,7 +92,9 @@ impl FilmcraftApp {
+         // changes as they happen (no polling) and wakes the UI only when the value changes.
+         if self.applied_prefs.is_some() {
+             let k = self.appearance_kind(ctx);
+-            if k != self.tokens.kind {
++            let look = craft_dynos::look::changes();
++            if k != self.tokens.kind || look != self.look_changes {
++                self.look_changes = look;
+                 self.set_theme(ctx, k);
+             }
+         }
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -421,6 +421,8 @@ pub struct FilmcraftApp {
+     steady_texts: panels::SteadyTexts,
+     /// Settings last applied to the UI (theme, tooltips, frame cache, audio device).
+     applied_prefs: Option<filmcraft_engine::autosave::Preferences>,
++    /// The look of dynOS the tokens were made for.
++    look_changes: u64,
+     /// Settings ▸ Appearance ▸ UI Scale last applied, with the system scale it was applied for.
+     applied_ui_scale: Option<(Option<f32>, f32)>,
+     workspace_restored: bool,

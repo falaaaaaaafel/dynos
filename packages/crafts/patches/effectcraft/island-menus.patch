@@ -1,0 +1,158 @@
+The menus of the Mac version in the island of dynOS; the window drops its own bar once the island has asked for them.
+
+diff --git a/apps/effectcraft/src/island.rs b/apps/effectcraft/src/island.rs
+new file mode 100644
+--- /dev/null
++++ b/apps/effectcraft/src/island.rs
+@@ -0,0 +1,88 @@
++//! The menus of the app in the island of dynOS, from the same description as the Mac's menu bar
++//! ([`effectcraft_ui_egui::native_menu`]). It is written again when what decides it changed, never on a timer.
++
++use std::sync::mpsc::Receiver;
++
++use craft_dynos::menus::{self, Entry};
++use craft_dynos::signs;
++use effectcraft_ui_egui::EffectcraftApp;
++use effectcraft_ui_egui::native_menu::{self, NativeMenu, NativeNode};
++
++pub(crate) struct Island {
++    chosen: Receiver<String>,
++    menu: NativeMenu,
++    /// What `menu` was made from; `None` before the first time.
++    state: Option<(u64, bool)>,
++}
++
++impl Island {
++    /// `None` on another desktop.
++    pub(crate) fn start(app: &mut EffectcraftApp, ctx: &egui::Context) -> Option<Island> {
++        let window = ctx.clone();
++        let chosen = menus::inbox(&[], move || window.request_repaint())?;
++        // Until the island asks for them, the menus are in the window, whatever was saved.
++        app.ui.show_menu_bar = true;
++        Some(Island { chosen, menu: NativeMenu::default(), state: None })
++    }
++
++    /// Runs what was chosen and hands the menus over again when something in them changed.
++    pub(crate) fn update(&mut self, app: &mut EffectcraftApp, ctx: &egui::Context) {
++        if menus::taken() {
++            app.ui.show_menu_bar = false;
++        }
++        for id in self.chosen.try_iter() {
++            if let Err(error) = native_menu::activate(app, ctx, &self.menu, &id) {
++                log::warn!("menu: {error}");
++                app.ui.status = error;
++            }
++            self.state = None;
++        }
++        // While a text field has the keyboard, the Edit items it takes can be chosen.
++        let state = (native_menu::state_key(app), native_menu::text_field_window(ctx).is_some());
++        if self.state != Some(state) {
++            self.state = Some(state);
++            self.menu = native_menu::build_now(app, ctx);
++            menus::publish(&nodes(&self.menu.menus));
++        }
++    }
++}
++
++fn nodes(nodes: &[NativeNode]) -> Vec<Entry> {
++    nodes.iter().filter_map(entry).collect()
++}
++
++fn entry(node: &NativeNode) -> Option<Entry> {
++    match node {
++        NativeNode::Separator => Some(Entry::line()),
++        // A menu with nothing in it cannot be opened.
++        NativeNode::Submenu { label, children } if children.is_empty() => Some(Entry::item("", label.clone()).off(true)),
++        NativeNode::Submenu { label, children } => Some(Entry::menu(label.clone(), self::nodes(children))),
++        // Hide, Services and the like: macOS does these itself, and dynOS has its own.
++        NativeNode::Predefined { .. } => None,
++        NativeNode::Item(item) => {
++            let key = item.shortcut.as_deref().map(signs::key).unwrap_or_default();
++            // The ids are places in the menu; the command says what the item is.
++            menus::belongs(&item.command).then(|| Entry::item(item.id.clone(), item.label.clone()).key(key).checked(item.checked).off(!item.enabled))
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn the_island_gets_every_menu_of_the_app() {
++        let app = EffectcraftApp::new(effectcraft_engine::Session::default());
++        let menu = native_menu::build(&app);
++        let all = nodes(&menu.menus);
++        assert_eq!(all.len(), menu.menus.len());
++        let text = format!("{all:?}");
++        for label in ["File", "Edit", "Composition", "Layer"] {
++            assert!(text.contains(&format!("\"{label}\"")), "no {label}");
++        }
++        for item in menu.items().into_iter().filter(|item| !menus::belongs(&item.command)) {
++            assert!(!text.contains(&format!("\"{}\"", item.id)), "{} is not for dynOS", item.command);
++        }
++    }
++}
+diff --git a/apps/effectcraft/src/main.rs b/apps/effectcraft/src/main.rs
+--- a/apps/effectcraft/src/main.rs
++++ b/apps/effectcraft/src/main.rs
+@@ -29,6 +29,8 @@ mod crash_report;
+ mod diagnostic_state;
+ mod launch_guard;
+ mod launch_profile;
++#[cfg(target_os = "linux")]
++mod island;
+ #[cfg(target_os = "macos")]
+ mod native_menu;
+ mod nightly_session;
+@@ -690,6 +692,8 @@ fn run_desktop(reporter: &crash_report::Shutdown, arguments: &[std::ffi::OsStrin
+             }
+             log::info!("app created; the window shows after its first frame");
+             Ok(Box::new(Desktop {
++                #[cfg(target_os = "linux")]
++                island: island::Island::start(&mut app, &cc.egui_ctx),
+                 #[cfg(target_os = "macos")]
+                 menu: native_menu::NativeBar::new(&cc.egui_ctx),
+                 #[cfg(target_os = "macos")]
+@@ -790,6 +794,8 @@ struct Desktop {
+     file_dialogs: Option<std::sync::mpsc::Receiver<file_dialogs::Asked>>,
+     /// Why a blocking picker couldn't open (#3084), for the status line.
+     dialog_errors: std::sync::mpsc::Receiver<String>,
++    #[cfg(target_os = "linux")]
++    island: Option<island::Island>,
+     #[cfg(target_os = "macos")]
+     menu: native_menu::NativeBar,
+     #[cfg(target_os = "macos")]
+@@ -816,6 +822,10 @@ impl eframe::App for Desktop {
+     /// The desktop host's logic tick: update the macOS menu bar, run the shared app tick, close the IME pass, show the
+     /// file dialogs asked for and, last, the root window's close path.
+     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
++        #[cfg(target_os = "linux")]
++        if let Some(island) = &mut self.island {
++            island.update(&mut self.app, ctx);
++        }
+         #[cfg(target_os = "macos")]
+         self.menu_sync.before(&mut self.app, |app| self.menu.update(app, ctx));
+         self.app.tick(ctx, frame);
+diff --git a/crates/ui-egui/src/native_menu.rs b/crates/ui-egui/src/native_menu.rs
+--- a/crates/ui-egui/src/native_menu.rs
++++ b/crates/ui-egui/src/native_menu.rs
+@@ -491,6 +491,9 @@ fn send_to_text_field(app: &mut EffectcraftApp, ctx: &egui::Context, window: egu
+                 egui::Event::Key { key: egui::Key::V, .. } => {
+                     if let Some(text) = app.hooks.clipboard_text.as_ref().and_then(|f| f()) {
+                         app.synthetic.push(egui::Event::Paste(text));
++                    } else {
++                        // Without a clipboard of its own the window is asked for it, as Paste on the keyboard does.
++                        ctx.send_viewport_cmd_to(window, egui::ViewportCommand::RequestPaste);
+                     }
+                 }
+                 event => app.synthetic.push(event),
+@@ -507,6 +510,8 @@ fn send_to_text_field(app: &mut EffectcraftApp, ctx: &egui::Context, window: egu
+             egui::Event::Key { key: egui::Key::V, .. } => {
+                 if let Some(text) = app.hooks.clipboard_text.as_ref().and_then(|f| f()) {
+                     host.inject_text(window, &text);
++                } else {
++                    ctx.send_viewport_cmd_to(window, egui::ViewportCommand::RequestPaste);
+                 }
+                 continue;
+             }

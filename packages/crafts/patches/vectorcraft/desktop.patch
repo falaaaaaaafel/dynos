@@ -1,0 +1,25 @@
+Starts as a part of dynOS.
+
+diff --git a/apps/vectorcraft/Cargo.toml b/apps/vectorcraft/Cargo.toml
+--- a/apps/vectorcraft/Cargo.toml
++++ b/apps/vectorcraft/Cargo.toml
+@@ -15,6 +15,8 @@ wgpu = ["eframe/wgpu", "dep:winsafe"]
+ accessibility = ["eframe/accesskit"]
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8" }
+ vectorcraft-engine = { workspace = true, features = ["bundled-fonts", "heif"] }
+ vectorcraft-ui-egui = { workspace = true }
+ vectorcraft-text = { workspace = true }
+diff --git a/apps/vectorcraft/src/main.rs b/apps/vectorcraft/src/main.rs
+--- a/apps/vectorcraft/src/main.rs
++++ b/apps/vectorcraft/src/main.rs
+@@ -748,6 +748,7 @@ fn queue_open_handoff() -> Option<String> {
+ }
+ 
+ fn main() -> std::process::ExitCode {
++    craft_dynos::start();
+     // A copy of this program started with `--dwg-worker` alone converts one DWG drawing and exits,
+     // before the launch profile, the logger or any window.
+     if let Some(code) = vectorcraft_engine::dwg::serve_if_asked() {

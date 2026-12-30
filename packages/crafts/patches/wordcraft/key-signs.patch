@@ -1,0 +1,26 @@
+The key that follows a link, in the signs of dynOS.
+
+diff --git a/crates/ui-egui/Cargo.toml b/crates/ui-egui/Cargo.toml
+--- a/crates/ui-egui/Cargo.toml
++++ b/crates/ui-egui/Cargo.toml
+@@ -9,6 +9,8 @@ description = "WordCraft egui front end (Word-style ribbon UI); swappable: nothi
+ workspace = true
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
+ # The craft libraries through their one facade (`craft::ui`, `craft::i18n`, `craft::window`, `craft::update`, ...),
+ # at the workspace's one craft-libs pin.
+ craft = { workspace = true, features = [
+diff --git a/crates/ui-egui/src/canvas/input.rs b/crates/ui-egui/src/canvas/input.rs
+--- a/crates/ui-egui/src/canvas/input.rs
++++ b/crates/ui-egui/src/canvas/input.rs
+@@ -131,7 +131,7 @@ impl<'a> PageTextTool<'a> {
+     // PLAN: the sheet's `pass` and `ctx` parameters are not taken: the page's keys run from `run_page_tool` (S-L240) and the tip goes through `ToolContext::tip`; canvas-w9 drops both from its call.
+     pub(crate) fn new(app: &'a mut WordApp, layout: Arc<DocLayout>, body: &'a PageBody<'a>, shell: &ShellInfo) -> Self {
+         let text_cursor = text_cursor(shell);
+-        let link_key = if shell.os == Os::Mac { "⌘" } else { "Ctrl" };
++        let link_key = if shell.os == Os::Mac || craft_dynos::here() { "⌘" } else { "Ctrl" };
+         PageTextTool { app, layout, body, text_cursor, link_key }
+     }
+ 

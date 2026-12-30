@@ -1,0 +1,37 @@
+Light or dark follows the settings of dynOS, also while the app runs. The app's own switch still works until they change.
+
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -148,6 +148,7 @@ impl SlideApp {
+             autosave: None,
+             notices,
+             palette_open: false,
++            dynos_dark: None,
+             palette_recents: Vec::new(),
+             palette_state: Default::default(),
+             guide_selection: Default::default(),
+@@ -395,6 +396,11 @@ impl SlideApp {
+         }
+         #[cfg(target_arch = "wasm32")]
+         let _ = raw;
++        let dark = craft_dynos::look::dark();
++        if dark.is_some() && dark != self.dynos_dark {
++            self.dynos_dark = dark;
++            self.ui.brightness = if dark == Some(true) { crate::Brightness::Dark } else { crate::Brightness::Light };
++        }
+         embed::before_input(ctx, |output| {
+             for fired in &output.fired {
+                 self.fire(ctx, fired);
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -144,6 +144,8 @@ struct InputTarget {
+ 
+ /// Presentation sessions and the transient state of their window.
+ pub struct SlideApp {
++    /// Light or dark as the settings of dynOS last said it: when they change, the app changes with them.
++    dynos_dark: Option<bool>,
+     /// Shared services also installed on the window context.
+     pub(crate) host: craft::host::Host,
+     control: Option<craft::automation::control::ControlChannel>,

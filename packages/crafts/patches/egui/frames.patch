@@ -1,0 +1,54 @@
+For the tests: DYNOS_FRAMES=FILE lists how long every frame of the interface took, so that they can tell whether an app is smooth.
+
+diff --git a/crates/egui/src/context.rs b/crates/egui/src/context.rs
+--- a/crates/egui/src/context.rs
++++ b/crates/egui/src/context.rs
+@@ -44,6 +44,32 @@
+ };
+ 
+ use crate::IdMap;
++
++/// With `DYNOS_FRAMES=FILE` in the environment, every frame writes there how long it took to work out: `ui` and `mesh`, each
++/// with its microseconds. The tests of dynOS measure an app with it. Without it, nothing is measured or written.
++static FRAMES: std::sync::LazyLock<Option<std::fs::File>> = std::sync::LazyLock::new(|| {
++    let path = std::env::var_os("DYNOS_FRAMES")?;
++    std::fs::File::options().create(true).append(true).open(path).ok()
++});
++
++/// Writes how long it lived when it is dropped.
++struct Timed(&'static str, Option<std::time::Instant>);
++
++impl Timed {
++    fn new(name: &'static str) -> Self {
++        Self(name, FRAMES.is_some().then(std::time::Instant::now))
++    }
++}
++
++impl Drop for Timed {
++    fn drop(&mut self) {
++        use std::io::Write as _;
++        if let (Some(began), Some(mut file)) = (self.1, FRAMES.as_ref()) {
++            let line = format!("{} {}\n", self.0, began.elapsed().as_micros());
++            file.write_all(line.as_bytes()).ok();
++        }
++    }
++}
+ 
+ /// Information given to the backend about when it is time to repaint the ui.
+ ///
+@@ -1152,6 +1178,7 @@
+     #[must_use]
+     fn run_dyn(&self, mut new_input: RawInput, run_ui: &mut dyn FnMut(&Self)) -> FullOutput {
+         profiling::function_scope!();
++        let _timed = Timed::new("ui");
+         let viewport_id = new_input.viewport_id;
+         let max_passes = self.write(|ctx| ctx.memory.options.max_passes.get());
+ 
+@@ -3647,6 +3674,7 @@
+         pixels_per_point: f32,
+     ) -> Vec<ClippedPrimitive> {
+         profiling::function_scope!();
++        let _timed = Timed::new("mesh");
+ 
+         // A tempting optimization is to reuse the tessellation from last frame if the
+         // shapes are the same, but just comparing the shapes takes about 50% of the time

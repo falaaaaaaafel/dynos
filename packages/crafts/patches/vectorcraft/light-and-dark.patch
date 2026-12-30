@@ -1,0 +1,28 @@
+The look of dynOS, unless a brightness or colour scheme was chosen in the settings of the app.
+
+diff --git a/crates/ui-egui/Cargo.toml b/crates/ui-egui/Cargo.toml
+--- a/crates/ui-egui/Cargo.toml
++++ b/crates/ui-egui/Cargo.toml
+@@ -20,6 +20,8 @@ bundled-fonts = ["vectorcraft-engine/bundled-fonts"]
+ interface-fonts = []
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8" }
+ craft = { workspace = true, features = [
+     "ui",
+     "automation",
+diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
+--- a/crates/ui-egui/src/theme.rs
++++ b/crates/ui-egui/src/theme.rs
+@@ -120,6 +120,10 @@ pub fn root_theme(prefs: &Prefs) -> (ThemeId, ModeChoice, Option<Rgba>) {
+     let brightness = Brightness::parse(&prefs.ui_brightness).unwrap_or_default();
+     let accent = Accent::parse(&prefs.ui_accent).unwrap_or_default();
+     let scheme = Scheme::parse(&prefs.ui_color_scheme).unwrap_or_default();
++    if craft_dynos::here() && brightness == Brightness::default() && scheme == Scheme::default() {
++        // Nobody chose another look: it is the one of dynOS, with its switch for light and dark and its accent.
++        return (theme_id("craft.artcraft"), ModeChoice::System, None);
++    }
+     let dark = matches!(brightness, Brightness::Dark | Brightness::MediumDark);
+     let mode = if dark { ModeChoice::Dark } else { ModeChoice::Light };
+     match scheme {

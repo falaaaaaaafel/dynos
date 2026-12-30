@@ -1,0 +1,207 @@
+The menu bar goes to the island of dynOS, where macOS has its own.
+
+diff --git a/crates/window/Cargo.toml b/crates/window/Cargo.toml
+--- a/crates/window/Cargo.toml
++++ b/crates/window/Cargo.toml
+@@ -19,6 +19,7 @@ appkit = ["dep:objc2", "dep:objc2-app-kit", "dep:objc2-core-graphics", "dep:objc
+ wayland = ["dep:craft-wayland", "dep:raw-window-handle"]
+ 
+ [dependencies]
++craft-dynos = { path = "../dynos" }
+ egui = { workspace = true, optional = true }
+ craft-atomic = { workspace = true }
+ craft-behavior = { workspace = true }
+diff --git a/crates/window/src/native_menu.rs b/crates/window/src/native_menu.rs
+--- a/crates/window/src/native_menu.rs
++++ b/crates/window/src/native_menu.rs
+@@ -32,6 +32,8 @@ mod mac;
+ #[cfg(all(target_os = "macos", feature = "appkit"))]
+ use mac as imp;
+ #[cfg(not(all(target_os = "macos", feature = "appkit")))]
++mod dynos;
++#[cfg(not(all(target_os = "macos", feature = "appkit")))]
+ mod other;
+ #[cfg(not(all(target_os = "macos", feature = "appkit")))]
+ use other as imp;
+diff --git a/crates/window/src/native_menu/dynos.rs b/crates/window/src/native_menu/dynos.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/window/src/native_menu/dynos.rs
+@@ -0,0 +1,115 @@
++//! The menu bar of dynOS: its island shows the menus of the window in front and reads them from the app over the session bus
++//! ([`craft_dynos::menus`]). Only the description of the menus is handed over; nothing is built here, so nothing can fail or
++//! be open.
++
++use craft_dynos::menus::{self, Entry};
++use craft_dynos::signs;
++
++use super::{Bar, Chosen, Handler, Item, Node, Options, Wake};
++
++/// Built while the session bus carries the menus.
++pub(super) struct Installed(());
++
++#[allow(dead_code)] // The revisions of the framework ask for different sets of these.
++impl Installed {
++    pub(super) fn install(bar: &Bar, _: Options, wake: Wake) -> Option<Installed> {
++        menus::publish(&entries(bar));
++        menus::start(move || wake()).then_some(Installed(()))
++    }
++
++    pub(super) fn set_handler(&self, handler: Handler) {
++        menus::on_choose(move |id| handler(id, Chosen::default()));
++    }
++
++    /// The menus are written anew every time, so their ids are always those of `bar`.
++    pub(super) fn apply(&mut self, bar: &Bar) -> bool {
++        menus::publish(&entries(bar));
++        true
++    }
++
++    pub(super) fn update_in_place(&mut self, bar: &Bar) -> bool {
++        self.apply(bar)
++    }
++
++    pub(super) fn failed(&self) -> bool {
++        false
++    }
++
++    pub(super) fn tracking(&self) -> bool {
++        false
++    }
++
++    pub(super) fn system_panel_has_keys(&self) -> bool {
++        false
++    }
++
++    pub(super) fn take_began(&self) -> bool {
++        false
++    }
++
++    pub(super) fn cancel_tracking(&self) {}
++}
++
++fn entries(bar: &Bar) -> Vec<Entry> {
++    // A menu that only had the items of macOS has nothing left to show.
++    let filled = bar.menus.iter().map(|menu| (menu.title.clone(), nodes(&menu.children))).filter(|(_, items)| !items.is_empty());
++    filled.map(|(title, items)| Entry::menu(title, items)).collect()
++}
++
++fn nodes(nodes: &[Node]) -> Vec<Entry> {
++    nodes.iter().filter_map(entry).collect()
++}
++
++fn entry(node: &Node) -> Option<Entry> {
++    match node {
++        Node::Separator => Some(Entry::line()),
++        // A menu with nothing in it cannot be opened.
++        Node::Submenu { label, children } if children.is_empty() => Some(Entry::item("", label.clone()).off(true)),
++        Node::Submenu { label, children } => Some(Entry::menu(label.clone(), self::nodes(children))),
++        // The items macOS supplies itself. dynOS has them in the menu of its lights and in its own app menu.
++        Node::Platform { .. } => None,
++        Node::Item(item) if item.id.starts_with("craft-menu.hide") || item.id.starts_with("craft-menu.minimize") => None,
++        Node::Item(item) => Some(chosen(item)),
++    }
++}
++
++fn chosen(item: &Item) -> Entry {
++    let key = item.shortcut.map(|key| {
++        let held = key.held;
++        signs::prefix(held.control, held.option, held.shift, held.command) + signs::code_sign(key.code)
++    });
++    Entry::item(item.id.clone(), item.label.clone()).key(key.unwrap_or_default()).checked(item.checked).off(!item.enabled)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::super::{Held, Menu, MenuKind, Platform, Shortcut};
++    use super::*;
++
++    #[test]
++    fn the_island_gets_what_the_app_can_do() {
++        let save = Shortcut { held: Held { command: true, shift: true, ..Held::default() }, code: "KeyS" };
++        let file = vec![
++            Node::Item(Item::new("file.save_as", "Save As…").shortcut(Some(save))),
++            Node::Platform { kind: Platform::Zoom, title: "Zoom".into() },
++            Node::Item(Item::new("craft-menu.hide-others", "Hide Others")),
++            Node::Separator,
++            Node::Item(Item::new("view.grid", "Grid").checked(Some(true)).enabled(false)),
++            Node::Submenu { label: "Open Recent".into(), children: Vec::new() },
++            Node::Submenu { label: "Export".into(), children: vec![Node::Item(Item::new("file.pdf", "PDF"))] },
++        ];
++        let window = vec![Node::Platform { kind: Platform::Zoom, title: "Zoom".into() }];
++        let bar = Bar::new(vec![Menu::new("File", MenuKind::Plain, file), Menu::new("Window", MenuKind::Plain, window)], 0, 0);
++        let expected = Entry::menu(
++            "File",
++            vec![
++                Entry::item("file.save_as", "Save As…").key("⇧⌘S"),
++                Entry::line(),
++                Entry::item("view.grid", "Grid").checked(Some(true)).off(true),
++                Entry::item("", "Open Recent").off(true),
++                Entry::menu("Export", vec![Entry::item("file.pdf", "PDF")]),
++            ],
++        );
++        assert_eq!(entries(&bar), vec![expected]);
++    }
++}
+diff --git a/crates/window/src/native_menu/other.rs b/crates/window/src/native_menu/other.rs
+--- a/crates/window/src/native_menu/other.rs
++++ b/crates/window/src/native_menu/other.rs
+@@ -1,8 +1,6 @@
+-//! Platforms without an application menu bar: every call does nothing.
++//! Without AppKit: the menus go to the desktop ([`super::dynos`]), every other call does nothing.
+ 
+-use std::convert::Infallible;
+-
+-use super::{AppMenu, Bar, Handler, Options, Wake};
++use super::{AppMenu, Handler};
+ 
+ /// No menu bar here, so no menu is ever open.
+ pub(super) fn menu_tracking() -> bool {
+@@ -14,46 +12,7 @@ pub(super) fn take_menu_began() -> bool {
+     false
+ }
+ 
+-/// Never built: [`Installed::install`] returns `None`.
+-pub(super) struct Installed(Infallible);
+-
+-impl Installed {
+-    pub(super) fn install(_: &Bar, _: Options, _: Wake) -> Option<Installed> {
+-        None
+-    }
+-
+-    pub(super) fn set_handler(&self, _: Handler) {
+-        match self.0 {}
+-    }
+-
+-    pub(super) fn apply(&mut self, _: &Bar) -> bool {
+-        match self.0 {}
+-    }
+-
+-    pub(super) fn update_in_place(&mut self, _: &Bar) -> bool {
+-        match self.0 {}
+-    }
+-
+-    pub(super) fn failed(&self) -> bool {
+-        match self.0 {}
+-    }
+-
+-    pub(super) fn tracking(&self) -> bool {
+-        match self.0 {}
+-    }
+-
+-    pub(super) fn system_panel_has_keys(&self) -> bool {
+-        false
+-    }
+-
+-    pub(super) fn take_began(&self) -> bool {
+-        match self.0 {}
+-    }
+-
+-    pub(super) fn cancel_tracking(&self) {
+-        match self.0 {}
+-    }
+-}
++pub(super) use super::dynos::Installed;
+ 
+ /// A minimal application menu whose Quit asks the app first. Does nothing here.
+ pub fn install_app_menu(_app_name: &str, _quit_id: &str, _handler: Handler) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {

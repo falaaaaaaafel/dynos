@@ -1,0 +1,201 @@
+Menus in the island of dynOS. They fire the commands of the ribbon.
+
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -149,6 +149,8 @@ impl SlideApp {
+             notices,
+             palette_open: false,
+             dynos_dark: None,
++            #[cfg(target_os = "linux")]
++            island: Default::default(),
+             palette_recents: Vec::new(),
+             palette_state: Default::default(),
+             guide_selection: Default::default(),
+@@ -431,6 +433,10 @@ impl SlideApp {
+ 
+     /// Pumps background work even while the window is hidden, then runs its one close path.
+     pub fn logic(&mut self, ctx: &egui::Context) {
++        #[cfg(target_os = "linux")]
++        if let Some(island) = self.island.get_or_init(|| crate::island::Island::start(ctx)) {
++            island.poll(ctx);
++        }
+         let roots = self.agent_scope();
+         deckcraft_engine::file_access::confine(roots.as_ref(), || self.logic_pass(ctx));
+     }
+diff --git a/crates/ui-egui/src/island.rs b/crates/ui-egui/src/island.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/ui-egui/src/island.rs
+@@ -0,0 +1,149 @@
++//! The menus of the app in the island of dynOS. They fire the same commands as the ribbon and the palette, through the
++//! framework, so its rules for disabled commands and open dialogs hold here too.
++
++use std::sync::mpsc::Receiver;
++
++use craft::ui::runtime::commands::{self, CommandRef, FireSource};
++use craft_dynos::menus::{self, Entry};
++use serde_json::Value;
++
++/// (label, command, or command and its parameters after a space, keys). An empty label is a line.
++type Line = (&'static str, &'static str, &'static str);
++
++const LINE: Line = ("", "", "");
++
++const TREE: [(&str, &[Line]); 6] = [
++    (
++        "DeckCraft",
++        &[
++            ("About DeckCraft", "app.about", ""),
++            LINE,
++            ("Settings…", "app.preferences", "⌘,"),
++        ],
++    ),
++    (
++        "File",
++        &[
++            ("New Presentation", "file.new", "⌘N"),
++            ("Open…", "app.openDialog", "⌘O"),
++            LINE,
++            ("Close", "app.closePresentation", "⌘W"),
++            ("Save", "file.save", "⌘S"),
++            ("Save As…", "app.saveAsDialog", "⇧⌘S"),
++            ("Export…", "app.exportDialog", ""),
++            LINE,
++            ("Compare…", "app.compareDialog", ""),
++            LINE,
++            ("Print…", r#"app.backstage {"page":"print"}"#, "⌘P"),
++        ],
++    ),
++    (
++        "Edit",
++        &[
++            ("Undo", "edit.undo", "⌘Z"),
++            ("Redo", "edit.redo", "⇧⌘Z"),
++            LINE,
++            ("Cut", "edit.cut", "⌘X"),
++            ("Copy", "edit.copy", "⌘C"),
++            ("Paste", "edit.paste", "⌘V"),
++            ("Paste Special…", "app.pasteSpecial", "⌥⌘V"),
++            ("Select All", "edit.select_all", "⌘A"),
++            LINE,
++            ("Find…", "app.find", "⌘F"),
++            ("Replace…", "app.replace", "⌘H"),
++        ],
++    ),
++    (
++        "View",
++        &[
++            ("Normal", "view.normal", ""),
++            ("Outline View", "view.outline", ""),
++            ("Slide Sorter", "view.sorter", ""),
++            ("Notes Page", "view.notesPage", ""),
++            ("Reading View", "view.reading", ""),
++            LINE,
++            ("Notes", "view.notes", ""),
++            ("Ruler", "view.ruler", ""),
++            ("Gridlines", "view.gridlines", "⇧F9"),
++            ("Guides", "view.guides", "⌥F9"),
++            LINE,
++            ("Zoom In", "view.zoomIn", "⌘="),
++            ("Zoom Out", "view.zoomOut", "⌘-"),
++            ("Fit to Window", "view.fit", "⌘0"),
++            LINE,
++            ("Collapse the Ribbon", "view.collapseRibbon", "⌘F1"),
++            ("New Window", "view.newWindow", ""),
++        ],
++    ),
++    (
++        "Insert",
++        &[
++            ("Picture from File…", "app.insertPictureDialog", ""),
++            ("Video from File…", "app.insertVideoDialog", ""),
++            ("Audio from File…", "app.insertAudioDialog", ""),
++            LINE,
++            ("Reuse Slides…", "app.reuseSlidesDialog", ""),
++            LINE,
++            ("Hyperlink…", r#"app.dialog {"id":"hyperlink"}"#, "⌘K"),
++        ],
++    ),
++    (
++        "Slide Show",
++        &[
++            ("Play from Start", "show.start", "F5"),
++            ("Play from Current Slide", "show.fromCurrent", "⇧F5"),
++            ("Presenter View", "show.presenter", ""),
++            LINE,
++            ("Preview Animations", "animation.preview", ""),
++        ],
++    ),
++];
++
++fn entries() -> Vec<Entry> {
++    let line = |(label, id, key): &Line| if label.is_empty() { Entry::line() } else { Entry::item(*id, *label).key(*key) };
++    TREE.iter().map(|(title, lines)| Entry::menu(*title, lines.iter().map(line).collect())).collect()
++}
++
++fn command(id: &str) -> CommandRef {
++    match id.split_once(' ') {
++        Some((id, params)) => CommandRef::with_params(id, serde_json::from_str(params).unwrap_or(Value::Null)),
++        None => CommandRef::new(id),
++    }
++}
++
++pub(crate) struct Island {
++    chosen: Receiver<String>,
++}
++
++impl Island {
++    /// `None` on another desktop.
++    pub(crate) fn start(ctx: &egui::Context) -> Option<Island> {
++        let window = ctx.clone();
++        menus::inbox(&entries(), move || window.request_repaint()).map(|chosen| Island { chosen })
++    }
++
++    /// Fires what was chosen.
++    pub(crate) fn poll(&self, ctx: &egui::Context) {
++        for id in self.chosen.try_iter() {
++            commands::fire(ctx, command(&id), FireSource::Menu);
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn every_item_is_a_command_of_the_app() {
++        let catalog = crate::app::catalog::build(&deckcraft_engine::Session::new(), 0).unwrap();
++        let known = |id: &str| catalog.defs().iter().any(|def| def.command.id == id) || id == "edit.select_all";
++        for (title, lines) in TREE {
++            for (label, id, _) in lines.iter().filter(|line| !line.0.is_empty()) {
++                let command = command(id);
++                assert!(known(&command.id), "{title} › {label}: no command {}", command.id);
++                assert!(!id.contains(' ') || command.params.is_object(), "{title} › {label}: {id}");
++            }
++        }
++    }
++}
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -34,6 +34,8 @@ pub mod eyedropper;
+ pub mod flavor;
+ pub mod i18n;
+ pub mod icons;
++#[cfg(target_os = "linux")]
++mod island;
+ pub mod media;
+ pub mod menus;
+ pub mod opening;
+@@ -146,6 +148,9 @@ struct InputTarget {
+ pub struct SlideApp {
+     /// Light or dark as the settings of dynOS last said it: when they change, the app changes with them.
+     dynos_dark: Option<bool>,
++    /// The menus in the island of dynOS, from the first pass on.
++    #[cfg(target_os = "linux")]
++    island: std::cell::OnceCell<Option<island::Island>>,
+     /// Shared services also installed on the window context.
+     pub(crate) host: craft::host::Host,
+     control: Option<craft::automation::control::ControlChannel>,

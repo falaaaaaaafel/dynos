@@ -1,0 +1,39 @@
+About says which project the app is based on. The buttons for the project's Discord and the update question are gone from the window; the links stay in About.
+
+diff --git a/crates/ui-egui/src/backstage/files.rs b/crates/ui-egui/src/backstage/files.rs
+--- a/crates/ui-egui/src/backstage/files.rs
++++ b/crates/ui-egui/src/backstage/files.rs
+@@ -231,6 +231,9 @@ pub(super) fn home(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs: &m
+     if app.ui.recent.len() > 8 && clicked(&Link::new(tl!("More presentations")).show(ui)) {
+         out.page = Some(Page::Open);
+     }
++    if craft_dynos::here() {
++        return;
++    }
+     let _ = Link::new(tl!("Join the ArtCraft community on Discord")).url(deckcraft_engine::links::DISCORD).show(ui);
+ }
+ 
+diff --git a/crates/ui-egui/src/backstage/info.rs b/crates/ui-egui/src/backstage/info.rs
+--- a/crates/ui-egui/src/backstage/info.rs
++++ b/crates/ui-egui/src/backstage/info.rs
+@@ -237,7 +237,7 @@ pub(super) fn about(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>) {
+             if task_row(ui, Icon::Help, "Credits", "Credits", "The people and models who built DeckCraft.", true) {
+                 let _ = app.run("app.about", json!({}));
+             }
+-            if !app.hide_about_community_link {
++            if !app.hide_about_community_link && !craft_dynos::here() {
+                 Link::new(tl!("Join our community on Discord")).url(deckcraft_engine::links::DISCORD).show(ui);
+             }
+             Link::new(tl!("Source on GitHub")).url(deckcraft_engine::links::GITHUB).show(ui);
+diff --git a/crates/ui-egui/src/dialogs/about.rs b/crates/ui-egui/src/dialogs/about.rs
+--- a/crates/ui-egui/src/dialogs/about.rs
++++ b/crates/ui-egui/src/dialogs/about.rs
+@@ -14,7 +14,7 @@ fn about_info(show_community: bool) -> AboutInfo {
+             tl!("Presentations and slide shows, rebuilt from scratch in pure Rust."),
+             tl!("An open-source, clean-room project. Not affiliated with Microsoft.")
+         ),
+-        build_version(),
++        craft_dynos::about(build_version()),
+     )
+     .mark(AboutImage::svg(crate::flavor::app_name(), include_bytes!("../../../../assets/app-icon/deckcraft-mark.svg")));
+     let info = if show_community { info.community(AboutLink::new(tl!("Join our community on Discord"), links::DISCORD)) } else { info };

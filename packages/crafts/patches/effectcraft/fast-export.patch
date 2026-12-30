@@ -1,0 +1,166 @@
+H.264 is encoded by VA-API or x264 through ffmpeg where they work, from the same pictures; otherwise by the built-in encoder.
+
+diff --git a/apps/effectcraft-cli/Cargo.toml b/apps/effectcraft-cli/Cargo.toml
+--- a/apps/effectcraft-cli/Cargo.toml
++++ b/apps/effectcraft-cli/Cargo.toml
+@@ -13,6 +13,8 @@ name = "effectcraft-cli"
+ path = "src/main.rs"
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a754ce614e68eaa6f767c8ede383085666f89264" }
+ effectcraft-engine = { workspace = true }
+ effectcraft-host = { workspace = true }
+ effectcraft-automation = { workspace = true }
+diff --git a/apps/effectcraft-cli/src/main.rs b/apps/effectcraft-cli/src/main.rs
+--- a/apps/effectcraft-cli/src/main.rs
++++ b/apps/effectcraft-cli/src/main.rs
+@@ -337,6 +337,7 @@ fn utf8_args(raw: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Vec<St
+ }
+ 
+ fn main() {
++    craft_dynos::start_if_asked();
+     // Warnings and errors to standard error (`RUST_LOG` overrides), so a GPU that declines
+     // frames or runs out of memory says so instead of silently rendering on the CPU.
+     effectcraft_engine::logging::install_with("warn");
+diff --git a/crates/export/Cargo.toml b/crates/export/Cargo.toml
+--- a/crates/export/Cargo.toml
++++ b/crates/export/Cargo.toml
+@@ -10,6 +10,8 @@ rust-version.workspace = true
+ workspace = true
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a754ce614e68eaa6f767c8ede383085666f89264" }
+ effectcraft-time = { workspace = true }
+ effectcraft-project = { workspace = true }
+ effectcraft-raster = { workspace = true }
+diff --git a/crates/export/src/dynos_encode.rs b/crates/export/src/dynos_encode.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/export/src/dynos_encode.rs
+@@ -0,0 +1,76 @@
++//! dynOS: H.264 by a program of the system ([`craft_dynos::encode`]) in place of the encoder that is built in, where such a
++//! program works and the colours are BT.709. It gets the job's own 4:2:0 pictures, as the built-in encoder does.
++
++use craft_dynos::encode::{Job, Stream, Unit};
++use craft_media::isobmff::{AvcConfig, SampleEntry};
++use effectcraft_raster::yuv::rgba_to_yuv420;
++use effectcraft_time::FrameRate;
++
++use crate::encode::{Codes, Packet, VideoEncoder, Yuv420, tag_nclx_limited};
++use crate::{ExportError, Result};
++
++struct ByProgram {
++    stream: Stream,
++    width: u16,
++    height: u16,
++    codes: Codes,
++}
++
++pub(crate) fn open(w: u32, h: u32, rate: FrameRate, kbps: u32, codes: Codes) -> Option<Box<dyn VideoEncoder>> {
++    if codes != (Codes { primaries: 1, transfer: 1, matrix: 1 }) {
++        return None;
++    }
++    let (width, height) = (u16::try_from(w).ok()?, u16::try_from(h).ok()?);
++    let kbps = kbps.max(100);
++    // The rate, the peaks and a key frame every two seconds are those of the built-in encoder.
++    let job = Job {
++        width: w,
++        height: h,
++        rate: (u32::try_from(rate.num).ok()?, u32::try_from(rate.den).ok()?),
++        kbps,
++        max_kbps: kbps.saturating_add(kbps / 2),
++        constant: false,
++        key_every: (rate.as_f64() * 2.0).round().max(1.0) as u32,
++        high: true,
++    };
++    Some(Box::new(ByProgram { stream: Stream::open(&job)?, width, height, codes }))
++}
++
++impl ByProgram {
++    fn packets(&self, units: std::result::Result<Vec<Unit>, String>) -> Result<Vec<Packet>> {
++        match units {
++            Ok(units) => Ok(units.into_iter().map(|u| Packet { data: u.data, key: u.key, cto: 0 }).collect()),
++            Err(why) => Err(ExportError::Encode(format!("{}: {why}", self.stream.name()))),
++        }
++    }
++}
++
++impl VideoEncoder for ByProgram {
++    fn sample_entry(&self) -> SampleEntry {
++        let (sequence, picture) = self.stream.parameter_sets();
++        let mut entry = SampleEntry::avc(AvcConfig::new(vec![sequence.to_vec()], vec![picture.to_vec()], 4), self.width, self.height);
++        tag_nclx_limited(&mut entry, self.codes);
++        entry
++    }
++
++    fn encode(&mut self, rgba: &[u8], index: u64) -> Result<Vec<Packet>> {
++        let (mut y, mut u, mut v) = (Vec::new(), Vec::new(), Vec::new());
++        rgba_to_yuv420(rgba, self.width.into(), self.height.into(), &mut y, &mut u, &mut v);
++        self.encode_yuv420(&Yuv420::Planes { y, u, v }, index)
++    }
++
++    fn takes_yuv420(&self) -> bool {
++        true
++    }
++
++    fn encode_yuv420(&mut self, frame: &Yuv420, _index: u64) -> Result<Vec<Packet>> {
++        let (y, u, v) = frame.slices(self.width.into(), self.height.into());
++        let units = self.stream.push([y, u, v]);
++        self.packets(units)
++    }
++
++    fn flush(&mut self) -> Result<Vec<Packet>> {
++        let units = self.stream.finish();
++        self.packets(units)
++    }
++}
+diff --git a/crates/export/src/encode.rs b/crates/export/src/encode.rs
+--- a/crates/export/src/encode.rs
++++ b/crates/export/src/encode.rs
+@@ -86,7 +86,7 @@ impl Yuv420 {
+         rgba_to_yuv420(rgba, w, h, &mut y, &mut u, &mut v);
+         Yuv420::Planes { y, u, v }
+     }
+-    fn slices(&self, w: usize, h: usize) -> (&[u8], &[u8], &[u8]) {
++    pub(crate) fn slices(&self, w: usize, h: usize) -> (&[u8], &[u8], &[u8]) {
+         match self {
+             Yuv420::Planes { y, u, v } => (y, u, v),
+             Yuv420::Packed(p) => {
+@@ -375,7 +375,10 @@ pub(crate) async fn movie(job: &Cx<'_>, comp: &Comp, w: u32, h: u32, st: &mut St
+     };
+     let codes = output_codes(&job.project.settings, channels);
+     let mut venc: Box<dyn VideoEncoder> = match fmt {
+-        OutputFormat::H264 => Box::new(H264::new(w, h, rate, job.output.bitrate_kbps, codes)?),
++        OutputFormat::H264 => match crate::dynos_encode::open(w, h, rate, job.output.bitrate_kbps, codes) {
++            Some(program) => program,
++            None => Box::new(H264::new(w, h, rate, job.output.bitrate_kbps, codes)?),
++        },
+         OutputFormat::Hevc => Box::new(crate::hevc_av1::Hevc::new(w, h, rate, job.output, codes)?),
+         OutputFormat::Av1 => Box::new(crate::hevc_av1::Av1::new(w, h, rate, job.output, codes)?),
+         OutputFormat::Uncompressed => Box::new(crate::uncompressed::Raw::new(w, h, channels == Channels::Rgba)?),
+diff --git a/crates/export/src/lib.rs b/crates/export/src/lib.rs
+--- a/crates/export/src/lib.rs
++++ b/crates/export/src/lib.rs
+@@ -33,6 +33,7 @@
+ 
+ #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+ 
++mod dynos_encode;
+ mod encode;
+ pub mod exr_out;
+ mod hevc_av1;
+diff --git a/crates/export/src/pipeline.rs b/crates/export/src/pipeline.rs
+--- a/crates/export/src/pipeline.rs
++++ b/crates/export/src/pipeline.rs
+@@ -1200,6 +1200,9 @@ pub(crate) fn describe_encoder(om: &OutputModule) -> String {
+         OutputFormat::WebM => format!(", {:?}{}", om.webm_codec, if om.webm_bitrate { format!(", {} kbps", om.bitrate_kbps) } else { String::new() }),
+         _ => String::new(),
+     };
++    if craft_dynos::here() && om.format == OutputFormat::H264 {
++        return format!("{label}{settings}, by VA-API or x264 where they work");
++    }
+     format!("{label}{settings}, built-in software encoder (not a hardware encoder)")
+ }
+ 

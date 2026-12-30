@@ -1,0 +1,73 @@
+A workbook that was saved is in the Recent list, as one that was opened (upstream issue 3519).
+
+diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
+--- a/crates/ui-egui/src/app/commands.rs
++++ b/crates/ui-egui/src/app/commands.rs
+@@ -60,6 +60,15 @@ impl SheetApp {
+         let before = self.session.active_window();
+         let zoom_from = matches!(id, "view.zoom" | "view.zoom100" | "view.zoomToSelection").then(|| crate::grid::Trace::key(self));
+         let r = self.session.run(id, params);
++        // A workbook that was saved is as recent as one that was opened (upstream issue 3519). A copy in another format is not:
++        // the workbook keeps its own file then.
++        if matches!(id, "file.save" | "file.saveAs")
++            && let Ok(saved) = &r
++            && let Some(path) = self.session.active().and_then(|d| d.path.clone())
++            && saved.get("path").and_then(Json::as_str) == Some(path.as_str())
++        {
++            self.note_recent(&path);
++        }
+         if let Some(from) = zoom_from {
+             crate::grid::Trace::keep_through_zoom(self, from);
+         }
+diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
+--- a/crates/ui-egui/src/app/files.rs
++++ b/crates/ui-egui/src/app/files.rs
+@@ -20,13 +20,18 @@ impl SheetApp {
+     pub fn after_open(&mut self, path: Option<&str>, r: &Json) {
+         self.backstage = None;
+         if let Some(path) = path {
+-            self.ui.recent.retain(|p| p != path);
+-            self.ui.recent.insert(0, path.to_string());
+-            self.ui.recent.truncate(20);
++            self.note_recent(path);
+         }
+         self.show_open_warnings(r);
+     }
+ 
++    /// Puts a file first in the Recent list.
++    pub(super) fn note_recent(&mut self, path: &str) {
++        self.ui.recent.retain(|p| p != path);
++        self.ui.recent.insert(0, path.to_string());
++        self.ui.recent.truncate(20);
++    }
++
+     /// Turns the `warnings` a `file.open` result carries into an info-bar notice, choosing the
+     /// most important one (a preserved VBA project outranks, say, a skipped optional part).
+     /// Kept deliberately generic: any open-time warning can reach the user this way.
+@@ -132,3 +137,26 @@ impl SheetApp {
+         self.ui.autosave = !self.ui.autosave;
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use crate::{Services, SheetApp};
++    use serde_json::json;
++
++    #[test]
++    fn a_saved_workbook_is_a_recent_one() {
++        let folder = std::env::temp_dir().join(format!("gridcraft-recent-{}", std::process::id()));
++        std::fs::create_dir_all(&folder).unwrap();
++        let path = |name: &str| folder.join(name).to_string_lossy().into_owned();
++        let mut session = gridcraft_engine::Session::default();
++        session.new_workbook();
++        let mut app = SheetApp::new(session, Services::default());
++        for name in ["one.xlsx", "two.xlsx", "one.xlsx"] {
++            app.run("file.save", json!({"path": path(name)})).unwrap();
++        }
++        assert_eq!(app.ui.recent, [path("one.xlsx"), path("two.xlsx")]);
++        app.run("file.save", json!({"path": path("copy.csv")})).unwrap();
++        assert_eq!(app.ui.recent.len(), 2, "a copy in another format is not the workbook's file");
++        std::fs::remove_dir_all(&folder).ok();
++    }
++}
