@@ -27,7 +27,9 @@ Tahan **Option** saat menyalakan, lalu pilih **Pasang DynOS** atau **EFI Boot**.
 ## 4. Pasang
 Buka **Pasang DynOS**: pilih tempat, buat akun, pasang. Partisi macOS, EFI, dan partisi yang dipakai installer tidak pernah ditawarkan.
 
-Setelah DynOS berjalan baik, `dynos.iso` di partisi exFAT boleh dihapus. Selama masih ada, installer bisa dipakai lagi untuk memperbaiki.
+Setelah DynOS berjalan baik, `dynos.iso` di partisi exFAT boleh dihapus. Selama masih ada, installer bisa dipakai lagi untuk memasang ulang.
+
+Setelah dipasang, menu Option berisi dua entri DynOS: sistemnya dan installernya. Kalau keduanya bernama **EFI Boot**, pilih salah satu; kalau yang terbuka installer, nyalakan ulang dan pilih yang lain. Mac tetap menyala ke macOS bila Option tidak ditahan.
 
 ## Setelah terpasang
 **Pusat DynOS** terbuka sendiri saat login pertama: iPhone, akun Apple, HP Android, aplikasi, printer. Beberapa langkah tetap harus dilakukan di HP, misalnya menyetujui pasangan Bluetooth.

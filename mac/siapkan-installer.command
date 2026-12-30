@@ -51,6 +51,8 @@ echo "4/4 Memasang bootloader installer..."
 tar -xzf "$paket" -C "$b"
 isi=$(mktemp -d); tar -xzf "$paket" -C "$isi"
 for f in EFI/BOOT/BOOTX64.EFI dynos/vmlinuz dynos/initramfs.img dynos/grub.cfg; do cmp -s "$isi/$f" "$b/$f" || berhenti "$f gagal disalin."; done
+# Nama di menu Option. Tidak mengubah sistem yang menyala otomatis (tanpa --setBoot).
+bless --folder "$b/EFI/BOOT" --label "Pasang DynOS" || echo "Nama menu gagal dipasang. Di menu Option namanya jadi \"EFI Boot\"."
 sync
 cat <<T
 
