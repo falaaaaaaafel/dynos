@@ -446,10 +446,10 @@ class RealTest : public QObject {
             });
             return engine;
         };
+        const auto aim  = [&](double where) { to = where, landed = -1, clock.start(); };
         const auto seek = [&](double where, const char* how) { // ms until the picture of that time is there
             QTest::qWait(60);
-            to = where, landed = -1;
-            clock.restart();
+            aim(where);
             engine->command({"seek", where, how});
             return QTest::qWaitFor([&] { return landed >= 0; }, 20000) ? landed : -1.;
         };
@@ -490,8 +490,7 @@ class RealTest : public QObject {
             QTRY_VERIFY_WITH_TIMEOUT(p.at() > 0.3, 15000);     // it runs
             p.play(false);
             QTest::qWait(300);
-            to = 5, landed = -1;
-            p.go(5);
+            aim(5), p.go(5);
             QTRY_VERIFY_WITH_TIMEOUT(landed >= 0, 15000);
             QVERIFY2(std::abs(p.at() - 150 / rate) < 0.002, qPrintable(QString::number(p.at(), 'f', 4)));
             const auto seen = canvas->paint(QSize(640, 360));
@@ -507,16 +506,15 @@ class RealTest : public QObject {
             // An edited film plays as one, although nothing was written.
             QTRY_VERIFY(!p.cutter()->facts().isEmpty());
             QVERIFY(p.cutter()->removeRange(6, 12));
-            QTRY_VERIFY_WITH_TIMEOUT(p.open() && std::abs(p.length() - 14) < 0.1, 15000);
-            QTest::qWait(300);
-            to = 10, landed = -1;
-            p.go(10);
-            QTRY_VERIFY_WITH_TIMEOUT(landed >= 0 && std::abs(p.at() - 10) < 1 / rate, 15000);
+            p.go(10);                                          // at once: the engine is still opening it
+            QCOMPARE(p.at(), 10.);
+            QTRY_VERIFY2_WITH_TIMEOUT(p.at() - 10 > 0.003 && p.at() - 10 < 1 / rate && std::abs(p.length() - 14) < 0.1, qPrintable(QStringLiteral("%1 of %2").arg(p.at()).arg(p.length())), 15000);
             QCOMPARE(shows(p, at("a.mp4"), 480, rate), QString()); // 16 s of the source
             // The film with few pictures that stand by themselves, and how evenly it runs.
             p.load({minute()});
             QTRY_VERIFY_WITH_TIMEOUT(p.open() && std::abs(p.length() - 60) < 0.1 && p.natural() == QSize(1920, 1080), 15000);
             p.play(false);
+            QTest::qWait(500);                                 // the last times of the running film have come in
             seeks("1080p, key pictures 8 s apart", 1800, 30, 250);
             p.go(1);
             QTest::qWait(1000);

@@ -443,6 +443,21 @@ class ModelTest : public QObject {
         QTRY_VERIFY(photon.queue()->checked());
         QCOMPARE(photon.queue()->hardware(), QStringList{"h264"});
     }
+    void goesOnWhileItLoads() {                                // cut, and at once a click elsewhere on the line
+        Photon photon;
+        auto*  p = photon.make();
+        open(p, {ground.film("hasty.mp4")});
+        QTRY_VERIFY(!p->cutter()->facts().isEmpty());
+        QVERIFY(p->cutter()->removeRange(6, 12));
+        p->go(50);
+        QTRY_COMPARE(p->engine()->get("time-pos").toDouble(), 50.);
+        QCOMPARE(p->at(), 50.);
+        QVERIFY(p->cutter()->removeRange(20, 25));
+        p->go(30, false), p->go(31, false);                    // dragged
+        QTRY_COMPARE(p->engine()->get("time-pos").toDouble(), 31.);
+        p->go(32);
+        QTRY_COMPARE(p->engine()->get("time-pos").toDouble(), 32.);
+    }
     void savesOverTheOriginal() {
         Photon     photon;
         auto*      p    = photon.make();

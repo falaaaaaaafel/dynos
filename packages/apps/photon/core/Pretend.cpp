@@ -109,6 +109,8 @@ void Pretend::command(const QVariantList& words) {
         say("idle-active", true);
         emit ended("stop");
     } else if (name == "seek") {
+        if (!m_later.isEmpty())                                // while a film is being opened mpv refuses it
+            return;
         const double by = words.value(1).toDouble();
         const auto   how = words.value(2).toString();
         go(how.contains("absolute-percent") ? by / 100 * m_length : how.contains("absolute") ? by : m_at + by);

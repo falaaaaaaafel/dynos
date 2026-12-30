@@ -45,6 +45,9 @@ Player::Player(Memory* memory, QObject* parent) : QObject(parent), m_memory(memo
         applyGain();
         for (const auto& w : std::exchange(m_later, {}))
             addWords(w);
+        m_again = false;
+        if (m_late >= 0)                                       // after the engine has gone to where the film was
+            QMetaObject::invokeMethod(this, [this] { if (m_late >= 0) go(m_late, !m_scrubbing); }, Qt::QueuedConnection);
         emit fileChanged();
         emit playingChanged();
         // The file may have become shorter since it was left: then it begins at its beginning.
@@ -167,7 +170,7 @@ void Player::begin() {
     m_open  = m_film = m_cover = false;
     m_ended = m_waiting = false;
     m_at = m_length = m_resumed = m_rate = 0;
-    m_a = m_b = -1, m_goal = -1, m_piece = -1;
+    m_a = m_b = -1, m_goal = -1, m_piece = -1, m_late = -1, m_again = false;
     m_meta.clear(), m_video.clear(), m_audio.clear();
     m_voices.clear(), m_words.clear(), m_chapters.clear(), m_signs.clear();
     m_natural = {};
@@ -549,6 +552,7 @@ void Player::go(double to, bool exact) {
         return;
     to     = std::clamp(to, 0., std::max(0., m_length));
     m_goal = to;
+    m_late = m_again ? to : -1;
     m_since.start();
     m_scrubbing = !exact;
     if (exact) {
@@ -645,6 +649,7 @@ void Player::reload() {
         m_since.start();
         m_scrubbing = false;
         m_piece     = -1;
+        m_again = true, m_late = -1;
         m_engine->command({"loadfile", edl, "replace", -1, QVariantMap{{"start", QString::number(engineTime(std::max(0., m_at - 0.001)), 'f', 3)}}});
         if (!f.sound.isEmpty())
             m_engine->command({"audio-add", f.sound, "select"});

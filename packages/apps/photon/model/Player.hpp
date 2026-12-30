@@ -221,6 +221,8 @@ class Player : public QObject {
     QStringList  m_later;                                      // subtitles for the film that is being opened
     bool         m_scrubbing = false;
     QTimer       m_scrub;
+    double       m_late = -1;                                  // where it was sent while an edited film was being opened again: the engine hears nothing then
+    bool         m_again = false;
     double       m_goal = -1;                                  // where it goes, until the engine says that it is there
     QElapsedTimer m_since;
     QTimer       m_told;                                       // facts change often: they are told twice a second
