@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory() as d:
     ok("a module is imported", json.loads((module / "package.json").read_text())["main"] == "dynos-keys.mjs" and (module / "dynos-keys.mjs").read_text().endswith('import "./out/main.js";\n') and (module / "dynos-keys.cjs").exists())
     ok("Code, whose first line is for the shell", (code / "code.mjs").read_text().startswith('#!/usr/bin/electron\nimport "./dynos-keys.cjs";\nimport { app }') and (code / "dynos-keys.cjs").exists())
     ok("what is no archive is named and stays", "Broken" in first.stderr and (broken / "app.asar").read_bytes() == b"nothing of the kind", first.stderr)
-    told = list((root / "opt/Browser/extensions").glob("*.json")) if made else []
+    told = list((root / "opt/Browser/extensions").glob("*.json")) if made and (root / "opt/Browser/initial_preferences").exists() else []
     if made: ok("a browser is told about the extension", len(told) == 1 and re.fullmatch("[a-p]{32}", told[0].stem) and Path(json.loads(told[0].read_text())["external_crx"]).read_bytes()[:4] == b"Cr24", made.stderr or told)
     ok("and says ⌘ in its texts", pak.read_bytes().endswith("⌘".encode()), pak.read_bytes())
     before = {f: f.read_bytes() for f in root.rglob("*") if f.is_file()}; second = run()

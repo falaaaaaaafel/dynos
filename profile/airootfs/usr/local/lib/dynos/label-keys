@@ -107,6 +107,9 @@ def extension(folder):
         path = "/".join(("/app", *place.parts[place.parts.index("active") + 2:], packed.name))
         shutil.copyfile(packed, place / packed.name)
     (place / f"{packed.stem}.json").write_text(json.dumps({"external_crx": path, "external_version": "1.0"}) + "\n")
+    first = folder / "initial_preferences"  # of a new person: without it the browser gives each extension a button
+    if not first.exists() and not (folder / "master_preferences").exists():
+        first.write_text(json.dumps({"extensions": {"pinned_by_default": False}}) + "\n")
 
 
 def files_in(jar):

@@ -51,7 +51,7 @@ page=http://localhost:8900/page.html
 if [[ -n ${try:-} ]]; then . "$here/try.sh"; kill $server $mouse $keyboard $sway; exit 0; fi
 if wanted thunderbird; then begin thunderbird 14 thunderbird --profile ~/mail; shot thunderbird; key alt f; shot thunderbird-menu; finish; fi
 if wanted firefox; then begin firefox 9 firefox --new-instance --profile ~/fox "$page"; shot firefox-page; key alt f; shot firefox-menu; heard_page firefox; finish; fi
-if wanted chromium; then begin chromium 9 chromium --no-first-run --ozone-platform=wayland "$page"; again; shot chromium-page; key alt f; sleep 1; shot chromium-menu; heard_page chromium; finish; fi
+if wanted chromium; then rm -rf ~/.config/chromium; begin chromium 9 chromium --ozone-platform=wayland "$page"; again; shot chromium-page; key alt f; sleep 1; shot chromium-menu; heard_page chromium; finish; fi
 if wanted writer; then
     begin writer 14 soffice --norestore --nologo --writer; key alt f; shot writer-menu; key Escape; key Escape
     pointer 130 60; pointer 134 62; sleep 2.5; shot writer-tooltip; finish
@@ -83,7 +83,7 @@ for app in ${flatpaks:-}; do
         *TextEditor) begin "$name" 6 flatpak run "$app" --standalone ~/work/note.txt; heard "$name"; key ctrl z; key F10; shot "$name-menu"; key Escape; key ctrl question; sleep 1; shot "$name-shortcuts";;
         *kwrite|*kate) begin "$name" 7 flatpak run "$app" ~/work/note.txt; key alt f; shot "$name-menu"; key Escape; key Escape; heard "$name";;
         *firefox) own=~/.var/app/$app/fox; mkdir -p "$own"; cp ~/fox/user.js "$own/"; begin "$name" 14 flatpak run "$app" --new-instance --profile "$own" "$page"; shot "$name-page"; key alt f; shot "$name-menu"; heard_page "$name";;
-        *Chromium) begin "$name" 12 flatpak run "$app" --no-first-run --ozone-platform=wayland "$page"; again; shot "$name-page"; key alt f; sleep 1; shot "$name-menu"; heard_page "$name";;
+        *Chromium) rm -rf ~/.var/app/$app/config/chromium; begin "$name" 14 flatpak run "$app" --ozone-platform=wayland "$page"; again; shot "$name-page"; key alt f; sleep 1; shot "$name-menu"; heard_page "$name";;
         *codium) begin "$name" 20 flatpak run "$app" --ozone-platform=wayland --disable-workspace-trust --skip-welcome ~/work; key Escape; shot "$name-start"; key alt f; shot "$name-menu";;
         *Obsidian) own=~/.var/app/$app/config/obsidian; mkdir -p "$own" "$own/vault/.obsidian"; echo '{"vaults":{"0123456789abcdef":{"path":"'"$own"'/vault","ts":1,"open":true}}}' > "$own/obsidian.json"
             begin "$name" 18 flatpak run "$app" --ozone-platform=wayland; shot "$name";;
