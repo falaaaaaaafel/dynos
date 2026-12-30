@@ -41,6 +41,9 @@ Item {
             property real soundLevel: 0.6
             property string downloadsView: "auto"  // or fan, grid, list
             property string downloadsSort: "added" // or name, kind
+            property bool edgeTiling: true         // a window that is carried to an edge of the screen fills that part of it
+            property bool desktopFiles: true       // what is in the folder Desktop lies on the screen
+            property string desktopSort: ""        // by hand, or name, kind, added
             // What a corner of the screen does when the pointer is pushed into it (panels/Corners.qml); "": nothing.
             property string cornerTopLeft: ""
             property string cornerTopRight: ""

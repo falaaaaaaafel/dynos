@@ -83,6 +83,7 @@ int main(int, char** argv) {
     b.check("org.dynos.Quantum", "+super +up -up -super", "+super [W] +103 -103 -super []");
     b.check("org.dynos.Vault", "+super +backspace -backspace -super", "+ctrl [C] +backspace -backspace -ctrl []");
     b.check("org.dynos.Vault", "+alt +backspace -backspace -alt", "+alt [A] +backspace -backspace -alt []");
+    b.check("layer:dynos-ground", "+super +backspace -backspace -super", "+ctrl [C] +backspace -backspace -ctrl []");
     b.check("firefox", "+c -c", "+c -c");
 
     // Focus moves while Command is down, as after Command+Tab.
