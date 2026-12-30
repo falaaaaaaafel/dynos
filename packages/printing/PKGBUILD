@@ -131,7 +131,7 @@ _build_zj() {
     cmake -B b -DCMAKE_BUILD_TYPE=Release; cmake --build b; install -m755 "$(find b -name rastertozj -type f)" "$out$filter/"; _drv zj zjdrv.drv
 }
 _build_kpsl() {
-    cmake -B b -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5; cmake --build b; install -m755 "$(find . -name rastertokpsl-re -type f -perm -u+x | head -1)" "$out$filter/rastertokpsl-re"
+    cmake -B b -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5; cmake --build b; install -m755 bin/rastertokpsl-re "$out$filter/rastertokpsl-re"
     sed -i 's#rastertokpsl"#rastertokpsl-re"#; s#/Library/Printers/[^" ]*/##' Kyocera_FS-1020MFPGDI*.ppd; _ppd kpsl Kyocera_FS-1020MFPGDI*.ppd
 }
 _build_c2esp() {
@@ -210,5 +210,9 @@ package() {
     install -d "$pkgdir/usr/lib/cups/notifier"; ln -s /usr/lib/dynos-printing/printer-notifier "$pkgdir/usr/lib/cups/notifier/dynos"
     rm -rf "$pkgdir"/usr/share/{man,doc,locale,applications,foomatic,cups/model,pixmaps,foo2zjs/firmware}; find "$pkgdir" \( -name '*.la' -o -name '*.a' \) -delete
     chmod -R u+w "$pkgdir"; chmod 755 "$pkgdir"/usr/lib/cups/filter/*
+    # A program for another system would be a queue that prints nothing.
+    local f n; for f in "$pkgdir"/usr/lib/cups/filter/* "$pkgdir"/usr/bin/* "$pkgdir"/usr/lib/dynos-printing/finder; do
+        n=$(head -c 20 "$f" | od -An -tx1 | tr -d ' \n'); [[ $n == 7f454c4602*3e00 || $n == 2321* ]] || { echo "not a program for this computer: $f"; return 1; }
+    done
     local d l; for d in "$srcdir"/*/; do for l in COPYING LICENSE debian/copyright; do if [[ -f $d$l ]]; then install -Dm644 "$d$l" "$pkgdir/usr/share/licenses/$pkgname/$(basename "$d")-$(basename "$l")"; fi; done; done
 }

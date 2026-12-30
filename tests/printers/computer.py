@@ -206,7 +206,7 @@ def maker():
         if found:
             printer.data = b""; sh(["lp", "-d", found, PAGE], "tester"); got = language.language(printer.got(60)); check("and then a page", "ZjStream" in got, got)
             printer.unplug(); off = wait(lambda: queues()[found]["printer-state"][0] == 5, 20); check("switched off: its queue waits", off)
-            sh(["lp", "-d", found, PAGE], "tester"); time.sleep(3); printer.data = b""; printer.plug(); got = printer.got(90, 8); first, page = got.find(b"STAND-IN FIRMWARE"), got.find(b"JZJZ")
+            sh(["lp", "-d", found, PAGE], "tester"); time.sleep(3); printer.data = b""; printer.plug(); got = printer.got(90, 25); first, page = got.find(b"STAND-IN FIRMWARE"), got.find(b"JZJZ")
             check("a page that was sent meanwhile comes after the firmware, when the printer is on again", 0 <= first < page, f"firmware at byte {first}, page at byte {page}"); sh(["lpadmin", "-x", found])
         printer.unplug()
     finally:
@@ -218,10 +218,11 @@ class Office:
 
     def __init__(self):
         for line in ("ip netns add office", "ip link add home0 type veth peer name office0", "ip link set office0 netns office", "ip addr add 192.168.77.1/24 dev home0", "ip link set home0 up",
-                     "ip netns exec office ip addr add 192.168.77.2/24 dev office0", "ip netns exec office ip link set office0 up", "ip netns exec office ip link set lo up", "ip netns exec office ip route add default via 192.168.77.1"):
+                     "ip addr add fd77::1/64 dev home0 nodad", "ip netns exec office ip addr add 192.168.77.2/24 dev office0", "ip netns exec office ip addr add fd77::2/64 dev office0 nodad", "ip netns exec office ip link set office0 up", "ip netns exec office ip link set lo up", "ip netns exec office ip route add default via 192.168.77.1"):
             code, text = sh(line); assert code == 0, (line, text)
+        Path("/tmp/office.hosts").write_text("127.0.0.1 localhost\n::1 localhost\n192.168.77.2 office.local office\nfd77::2 office.local office\n")      # ippeveprinter wants an address of both kinds
         self.keep = subprocess.Popen(["ip", "netns", "exec", "office", "unshare", "-m", "-u", "--propagation", "private", "sh", "-c",
-                                      "mount -t tmpfs none /run && echo office > /proc/sys/kernel/hostname && mkdir -p /run/dbus /run/avahi-daemon /tmp/office && chown avahi /run/avahi-daemon && dbus-daemon --system --fork && avahi-daemon --no-drop-root -D; exec sleep infinity"])
+                                      "mount -t tmpfs none /run && mount --bind /tmp/office.hosts /etc/hosts && echo office > /proc/sys/kernel/hostname && mkdir -p /run/dbus /run/avahi-daemon /tmp/office && chown avahi /run/avahi-daemon && dbus-daemon --system --fork && avahi-daemon --no-drop-root -D; exec sleep infinity"])
         time.sleep(3); self.running = []
 
     def run(self, *command, **more):
@@ -338,7 +339,7 @@ def scanner(office):
 def cable_ipp():
     """A modern printer on USB: ipp-usb runs while it is plugged in, one queue, no driver."""
     spool = Path("/tmp/usbipp"); spool.mkdir(exist_ok=True)
-    behind = subprocess.Popen(["ippeveprinter", "-p", "8010", "-r", "off", "-2", "-s", "20,15", "-M", "HP", "-m", "DeskJet 4155", "-f", "image/urf,image/pwg-raster,image/jpeg", "-d", str(spool), "-k", "DeskJet 4155"], stdout=open(OUT / "ippeveprinter-usb.txt", "w"), stderr=subprocess.STDOUT)
+    behind = subprocess.Popen(["ippeveprinter", "-p", "8010", "-n", "localhost", "-r", "off", "-2", "-s", "20,15", "-M", "HP", "-m", "DeskJet 4155", "-f", "image/urf,image/pwg-raster,image/jpeg", "-d", str(spool), "-k", "DeskJet 4155"], stdout=open(OUT / "ippeveprinter-usb.txt", "w"), stderr=subprocess.STDOUT)
     time.sleep(2); printer = gadgets.Printer("MFG:HP;MDL:DeskJet 4155;CMD:PCL3GUI,PJL,URF,PWG,PCLM;CLS:PRINTER;", serial="IPPUSB1", ipp=8010).plug()
     check("ipp-usb starts when it is plugged in", wait(lambda: sh("systemctl is-active ipp-usb")[0] == 0, 20))
     found = wait(lambda: next(((n, q) for n, q in queues().items() if "DeskJet" in n and "4155" in n), None), 60); time.sleep(30)
@@ -452,8 +453,9 @@ def quiet(office):
 
 
 def sleep():
-    """The computer sleeps: everything is halted and woken again, by the kernel's own test of sleep. Last, because a virtual machine may not wake up."""
-    test = Path("/sys/power/pm_test")
+    """Told on the serial line: the folder with the results is a device too, and does not come back after sleep. The computer sleeps: everything is halted and woken again, by the kernel's own test of sleep. Last, because a virtual machine may not wake up."""
+    global result
+    result = sys.stdout = open("/dev/ttyS0", "w", buffering=1); print(); test = Path("/sys/power/pm_test")
     if not test.exists():
         return tell("sleep could not be tried: this kernel has no test of it")
     ident = dict(line.split("\t") for line in (HERE / "wanted.tsv").read_text().splitlines() if not line.startswith("#"))["Epson L3110"]

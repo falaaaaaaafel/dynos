@@ -42,5 +42,6 @@ truncate -s 14G "$work/disk"; mkfs.ext4 -q -d "$r" "$work/disk"; rm -rf "$r"
 timeout 3000 qemu-system-x86_64 -machine q35 "${kvm[@]}" -m 7G -smp 4 -display none -serial "file:$out/serial.txt" -no-reboot -kernel "$work/kernel" \
     -append "root=/dev/vda rw console=ttyS0 systemd.show_status=0 quiet" -drive "file=$work/disk,if=virtio,format=raw,cache=unsafe" \
     -virtfs "local,path=$share,mount_tag=test,security_model=mapped-xattr" -nic user,model=virtio-net-pci || echo "the virtual machine ended with $?"
+grep -aoE "(OK    |FAILED|INFO  ) [^=]*(slept|sleep|the one in the network).*" "$out/serial.txt" | tr -d "\r" >> "$share/results/result.txt"
 mv "$share/results/"* "$out/"; rm -rf "$share"; cat "$out/result.txt" 2>/dev/null || { echo "no result"; tail -40 "$out/serial.txt"; exit 1; }
 ! grep -q '^FAILED' "$out/result.txt" && grep -q '^DONE' "$out/result.txt"
