@@ -36,6 +36,8 @@ Arch has `hplip` (HP), `gutenprint` (Epson, Canon and others), `cups` and `cups-
 
 11,600 PPDs are 800 MB as text. `fold.py` folds them into one file of 8 MB, from which one is read in a tenth of a second.
 What a driver needs and is not in the system is not listed, so that no printer gets a queue that cannot print.
+Some LaserJets (1018, 1020, P1005 and relatives) forget their own program when they are switched off. Their queue waits while they are off
+(`dynos-printer-gone.service`), and when they are back they get HP's file before the first page.
 
 ## What runs
 

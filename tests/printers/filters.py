@@ -6,6 +6,7 @@ whose device is a file. The page is printed, and then an empty page. What comes 
 and the two have to differ: some drivers answer an error of Ghostscript with a perfect, empty page. A driver that fails would
 let a queue be made and then print nothing: it must not be in the list."""
 import collections
+import itertools
 import json
 import os
 import re
@@ -57,7 +58,7 @@ def cupsd():
     raise SystemExit("cupsd does not run: " + (log.read_text()[-600:] if log.exists() else ""))
 
 
-def send(queue, path, to, seconds=240):
+def send(queue, path, to, seconds=150):
     """Prints a file. Returns what came out, the state of the job (9 is good), and its number."""
     done = subprocess.run(["lp", "-d", queue, "-t", "page", path], capture_output=True, text=True); number = re.search(r"-(\d+) \(", done.stdout)
     if not number:
@@ -72,7 +73,7 @@ def send(queue, path, to, seconds=240):
 
 
 def differ(a, b):
-    return abs(len(a) - len(b)) > 300 or sum(x != y for x, y in zip(a, b)) > 300
+    return abs(len(a) - len(b)) > 300 or next(itertools.islice((True for x, y in zip(a, b) if x != y), 300, None), False)
 
 
 def one(numbered):
@@ -101,7 +102,16 @@ subprocess.run(["gs", "-q", "-dBATCH", "-dNOPAUSE", "-dSAFER", "-sDEVICE=pdfwrit
 server, log = cupsd()
 try:
     with ThreadPoolExecutor(os.cpu_count() or 4) as pool:
-        results = sorted(pool.map(one, enumerate(kinds.items())), key=lambda r: (r[3] == "OK", r[0]))
+        results, begin = [], time.time(); first = one(next(iter(enumerate(kinds.items())))); print(f"the first one took {time.time() - begin:.0f} s:", first[3], first[6][:300], flush=True)
+        if "did not end" in first[6]:
+            print(log.read_text(errors="replace")[-6000:]); raise SystemExit("the print service of the test does not print")
+        for r in pool.map(one, enumerate(kinds.items())):
+            results.append(r)
+            if time.time() - begin > 2400:
+                print("this takes too long"); pool.shutdown(wait=False, cancel_futures=True); break
+            if r[3] == "FAILED" or len(results) % 40 == 0:
+                print(f"{len(results)} of {len(kinds)}, {time.time() - begin:.0f} s:", r[3], r[0][0], r[1].nick, r[4], r[6][:200], sep=" | ", flush=True)
+    results.sort(key=lambda r: (r[3] == "OK", r[0]))
 finally:
     server.terminate()
 with open(out / "filters.tsv", "w") as f:

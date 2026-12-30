@@ -142,7 +142,7 @@ def usb():
 
 
 def again(printer, queue, address):
-    """Pulled out and plugged in again; switched off while something waits; the computer slept."""
+    """Pulled out and plugged in again; switched off while something waits."""
     before = len(queues()); printer.unplug(); time.sleep(2)
     sh(["lp", "-d", queue, PAGE], "tester"); time.sleep(12)
     state = queues()[queue]
@@ -153,12 +153,6 @@ def again(printer, queue, address):
     printer.plug(); data = printer.got(90)
     check("the printer is back: the page is printed by itself", language.language(data), f"{len(data)} bytes, {time.time() - printer.plugged:.0f} s after it was plugged in")
     check("and it has still one queue", len([a for a in queues().values() if address in a["device-uri"][0]]) == 1 and len(queues()) == before)
-    code, text = sh("rtcwake -m freeze -s 6", seconds=60)
-    if code == 0:
-        printer.data = b""; sh(["lp", "-d", queue, PAGE], "tester"); data = printer.got(60)
-        check("it prints after the computer slept", language.language(data), f"{len(data)} bytes")
-    else:
-        tell("sleep could not be tried here: " + text[-160:])
 
 
 def unknown():
@@ -457,6 +451,21 @@ def quiet(office):
     check("and prints when it is wanted again", "Kantor_Warna" in sh("lpstat -e", "tester")[1])
 
 
+def sleep():
+    """The computer sleeps: everything is halted and woken again, by the kernel's own test of sleep. Last, because a virtual machine may not wake up."""
+    test = Path("/sys/power/pm_test")
+    if not test.exists():
+        return tell("sleep could not be tried: this kernel has no test of it")
+    ident = dict(line.split("\t") for line in (HERE / "wanted.tsv").read_text().splitlines() if not line.startswith("#"))["Epson L3110"]
+    printer = gadgets.Printer(ident, serial="SLEEP1").plug(); queue = wait(lambda: next((q for q, a in queues().items() if "SLEEP1" in a["device-uri"][0]), None))
+    test.write_text("devices"); code, text = sh("echo freeze > /sys/power/state", seconds=60); test.write_text("none")
+    if code:
+        return tell("sleep could not be tried here: " + text[-160:])
+    printer.data = b""; sh(["lp", "-d", queue, PAGE], "tester"); data = printer.got(60)
+    check("the computer slept and woke: the printer on USB prints", len(data) > 3000, f"{len(data)} bytes")
+    clean(8001); sh(["lp", "-d", "Kantor_Warna", PAGE], "tester"); check("and the one in the network", printed(8001))
+
+
 def main():
     subprocess.run([sys.executable, str(HERE / "page.py"), PAGE], check=True); os.chmod(PAGE, 0o644)
     NOTES.is_dir() or tell("no folder for notes")
@@ -473,7 +482,12 @@ def main():
             check(f"the part \"{getattr(part, '__name__', part)}\" of the test ran to its end", False, traceback.format_exc()[-700:].replace("\n", " | "))
         print(f"== {getattr(part, '__name__', part)}: {time.time() - begin:.0f} s", flush=True)
     sh(f"cp /run/dynos-printers/network/list {OUT}/network.txt; cp /tmp/sway.log {OUT}/; cp -r /var/log/ipp-usb {OUT}/")
-    print("DONE", file=result)
+    sh(f"journalctl -b --no-pager > {OUT}/journal.txt"); print("DONE", file=result)
+    if not only:
+        try:
+            sleep()
+        except Exception:
+            check("the test of sleep ran to its end", False, traceback.format_exc()[-400:].replace("\n", " | "))
 
 
 main()

@@ -55,7 +55,13 @@ class Printer:
             if os.path.exists(self.path):
                 break
             time.sleep(0.1)
-        fd = os.open(self.path, os.O_RDWR | os.O_NONBLOCK)
+        for _ in range(200):                                  # until the computer has chosen a configuration there is "no such device"
+            try:
+                fd = os.open(self.path, os.O_RDWR | os.O_NONBLOCK); break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            return print("==", self.path, "cannot be opened")
         try:
             while self.on:
                 if select.select([fd], [], [], 0.3)[0]:

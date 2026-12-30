@@ -37,6 +37,8 @@ rm -rf "$r"/var/cache/pacman/pkg/* "$r"/usr/share/{man,doc}; du -sh "$r" | cut -
 cp "$r/boot/vmlinuz-linux" "$work/kernel"; share=$out/share; mkdir -p "$share/results"; cp "$here"/*.py "$here"/*.tsv "$share/"; chmod -R a+rwX "$share"
 truncate -s 14G "$work/disk"; mkfs.ext4 -q -d "$r" "$work/disk"; rm -rf "$r"
 [[ -e /dev/kvm ]] && kvm=(-enable-kvm -cpu host) || kvm=(-cpu max)
+# The last part of the test lets the machine sleep. If it does not wake up it is switched off: everything else has been written by then.
+( while sleep 10; do ! grep -q '^DONE' "$share/results/result.txt" 2>/dev/null || { sleep 200; pkill qemu-system; break; }; done ) &
 timeout 3000 qemu-system-x86_64 -machine q35 "${kvm[@]}" -m 7G -smp 4 -display none -serial "file:$out/serial.txt" -no-reboot -kernel "$work/kernel" \
     -append "root=/dev/vda rw console=ttyS0 systemd.show_status=0 quiet" -drive "file=$work/disk,if=virtio,format=raw,cache=unsafe" \
     -virtfs "local,path=$share,mount_tag=test,security_model=mapped-xattr" -nic user,model=virtio-net-pci || echo "the virtual machine ended with $?"
