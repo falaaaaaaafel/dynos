@@ -824,18 +824,18 @@ index 86f402e..f68152a 100644
    private:
      bool m_texBoxCached = false;
 diff --git a/src/render/pass/TexPassElement.hpp b/src/render/pass/TexPassElement.hpp
-index 15f3946..0f8786c 100644
+index 15f3946..6df9910 100644
 --- a/src/render/pass/TexPassElement.hpp
 +++ b/src/render/pass/TexPassElement.hpp
-@@ -47,6 +47,8 @@ class CTexPassElement : public IPassElement {
+@@ -44,6 +44,8 @@ class CTexPassElement : public IPassElement {
+         int                               round             = 0;
+         float                             roundingPower     = 2.0f;
+         CBox                              clipBox;
++        std::optional<CBox>               roundBox;   // dynOS: whose corners are round, if not those of `box`
++        std::optional<CBox>               surfaceBox; // dynOS: where the surface itself is, if `box` goes on around it
          bool                              blur           = false;
          bool                              forceBlurBlend = false;
          std::optional<CBox>               blurPatternBox;
-+        std::optional<CBox>               roundBox;   // dynOS: whose corners are round, if not those of `box`
-+        std::optional<CBox>               surfaceBox; // dynOS: where the surface itself is, if `box` goes on around it
-         std::optional<float>              ignoreAlpha;
-         std::optional<bool>               blockBlurOptimization;
-         std::optional<bool>               liveBlurOverride;
 diff --git a/src/render/shaders/glsl/ext.frag b/src/render/shaders/glsl/ext.frag
 index 1c614bd..448d955 100644
 --- a/src/render/shaders/glsl/ext.frag

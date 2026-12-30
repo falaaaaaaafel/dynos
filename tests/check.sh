@@ -17,6 +17,7 @@ n=0; while read -r f; do python3 -c 'import ast,sys; ast.parse(open(sys.argv[1],
     < <(grep -rlE '^#!.*python3$' profile; echo tests/test_space.py); ok "$n Python scripts have valid syntax"
 ruby -ryaml -e 'ARGV.each { |f| YAML.load(File.read(f)) or exit 1 }' .github/workflows/*.yml && jq -e . profile/airootfs/etc/firefox/policies/policies.json >/dev/null && ok "YAML and JSON are valid" || fail "YAML/JSON"
 python3 -B tests/test_space.py >"$t/space" 2>&1 && ok "disk rules: $(grep -oE 'Ran [0-9]+' "$t/space" | cut -d' ' -f2) tests passed" || { fail "disk rules"; cat "$t/space"; }
+python3 -B tests/name_apps_test.py >"$t/names" 2>&1 && ok "app names and pictures" || { fail "app names"; cat "$t/names"; }
 
 # 2. Repo data, fetched in parallel
 R=https://geo.mirror.pkgbuild.com
