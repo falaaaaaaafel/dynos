@@ -89,6 +89,10 @@ aktif fstrim.timer timers.target "$u"
 global tetherd.service default.target
 global gnome-keyring-daemon.socket sockets.target
 ln -sf "$u/sddm.service" "$r/etc/systemd/system/display-manager.service"
+# Nama lain yang dibuat "systemctl enable", supaya layanan ini juga bisa dipanggil lewat D-Bus.
+for x in bluez:bluetooth freedesktop.Avahi:avahi-daemon freedesktop.timesync1:systemd-timesyncd freedesktop.nm-dispatcher:NetworkManager-dispatcher; do
+    ln -sf "$u/${x#*:}.service" "$r/etc/systemd/system/dbus-org.${x%%:*}.service"
+done
 
 mkarchiso -v -r -w "$mk" -o "$keluar" "$p" || { echo "mkarchiso gagal" >&2; exit 1; }
 

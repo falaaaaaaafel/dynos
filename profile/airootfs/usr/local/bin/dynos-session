@@ -11,8 +11,8 @@ fi
 [[ -e $conf/hypr/hypridle.conf ]] || cp "$skel/hypridle.conf" "$conf/hypr/hypridle.conf"
 # Dengan Touch ID, layar kunci memakai hyprlock karena bisa membaca sidik jari dan sandi bersamaan.
 if [[ ! -e $conf/dynoshell/settings.json ]]; then
-    touchid=true; pacman -Q t2-touchid >/dev/null 2>&1 && touchid=false
-    printf '{"schemaVersion": 4, "lockScreenEnabled": %s, "powerSaverOnBattery": true, "idleScreensOffMinutes": 10, "idleSleepMinutes": 20, "idleSleepOnBatteryOnly": true}\n' "$touchid" > "$conf/dynoshell/settings.json"
+    latar=/usr/share/backgrounds/dynos; touchid=true; pacman -Q t2-touchid >/dev/null 2>&1 && touchid=false
+    printf '{"schemaVersion": 4, "lockScreenEnabled": %s, "powerSaverOnBattery": true, "idleScreensOffMinutes": 10, "idleSleepMinutes": 20, "idleSleepOnBatteryOnly": true, "wallpaperEnabled": true, "wallpaperPath": "%s/bukit-petang.jpg", "wallpaperFolder": "%s"}\n' "$touchid" "$latar" "$latar" > "$conf/dynoshell/settings.json"
 fi
 
 # Aplikasi latar belakang, dijalankan setelah Hyprland siap.
@@ -28,7 +28,6 @@ fi
     export XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_TYPE=wayland
     dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE
     systemctl --user start dynos-session.target
-    systemctl --user start hyprpolkitagent.service
     [[ -d /run/archiso ]] && { dynos-installer & exit 0; }
     hypridle & kdeconnectd & kdeconnect-indicator &
     dynos-pusat --pertama &

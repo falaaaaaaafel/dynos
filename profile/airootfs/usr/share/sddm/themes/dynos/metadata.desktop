@@ -1,0 +1,11 @@
+[SddmGreeterTheme]
+Name=DynOS
+Description=Layar masuk DynOS, senada dengan layar kunci DynoShell
+Type=sddm-theme
+Version=1.0
+License=GPL-3.0-or-later
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=dynos
+Theme-API=2.0
+QtVersion=6

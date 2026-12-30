@@ -3,6 +3,7 @@ echo "INFO   $(. /etc/os-release; echo "$PRETTY_NAME"), kernel $(uname -r)"
 tunggu 'systemctl is-active sddm' 60
 tunggu 'pgrep -u sddm -f sddm-greeter' 60; sleep 10
 cek "layar masuk (SDDM) tampil" 'systemctl is-active sddm && pgrep -u sddm -f sddm-greeter && pgrep -u sddm weston'
+cek "layar masuk memakai tema DynOS" '! journalctl -b --no-pager | grep -E "sddm-greeter.*(Main.qml:[0-9]+|[Ff]allback|not installed)"'
 cek "akun dibuat" 'id uji | grep -q wheel'
 cek "akun live dan sudo tanpa sandi dibuang" '! id liveuser && ! test -e /etc/sudoers.d/99-dynos-live && visudo -c'
 cek "root terkunci" 'passwd -S root | grep -qE "^root L"'
@@ -29,7 +30,12 @@ cek "Pusat DynOS terbuka" 'pgrep -u uji -f dynos-pusat'
 uji_t2 uji
 cek "portal berbagi layar" 'systemctl --user -M uji@ start xdg-desktop-portal.service && systemctl --user -M uji@ is-active xdg-desktop-portal.service'
 [[ $V == fitur ]] && cek "Touch ID untuk akun dan sudo" 'grep -qx T2_TOUCHID_BIND_USER=uji /etc/kait2en/t2-touchid.conf && grep -qE "^auth.*pam_fprintd.so max-tries=2 timeout=10" /etc/pam.d/sudo'
+cek "wallpaper DynOS" '[[ $(ls /usr/share/backgrounds/dynos/*.jpg | wc -l) == 28 ]] && grep -q bukit-petang /home/uji/.config/dynoshell/settings.json'
+cek "nama D-Bus layanan" 'for s in org.bluez org.freedesktop.Avahi org.freedesktop.timesync1 org.freedesktop.nm-dispatcher; do systemctl cat dbus-$s.service >/dev/null || exit 1; done'
 foto uji 2-terpasang
+pkill -u uji -f dynos-pusat; sleep 3; foto uji 3-desktop
+x=/run/user/$(id -u uji); w=$(find "$x" -maxdepth 1 -name "wayland-[0-9]" -printf "%f\n" | head -1)
+runuser -u uji -- env XDG_RUNTIME_DIR="$x" WAYLAND_DISPLAY="$w" USER=uji timeout 45 hyprlock > "$h/hyprlock.log" 2>&1 || true    # difoto dari luar oleh QEMU
 cp /home/uji/.local/state/dynos/*.log "$h/" 2>/dev/null
 catat terpasang
 (( gagal == 0 )) && touch "$h/terpasang.lulus"

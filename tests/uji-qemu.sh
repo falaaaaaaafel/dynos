@@ -57,7 +57,7 @@ jalan() {  # tahap, batas detik, opsi QEMU tambahan
     ( monitor() { echo "$1" | socat -t2 - "unix-connect:$kerja/mon-$tahap"; }
       for i in {01..80}; do sleep 28; monitor "screendump $hasil/layar-$tahap-$i.png -f png" > "$kerja/mon.txt" 2>&1 || cat "$kerja/mon.txt"
           [[ $i == 12 ]] && ! grep -aq '^INFO ' "$hasil/$tahap.log" && { echo "Skrip uji belum mulai setelah 6 menit."; monitor quit >/dev/null; }; done ) & local pemotret=$!
-    timeout "$batas" qemu-system-x86_64 -machine q35 "${kvm[@]}" -m 8G -smp 2 -display none -device virtio-vga,xres=1440,yres=900 \
+    timeout "$batas" qemu-system-x86_64 -machine q35 "${kvm[@]}" -m 8G -smp 2 -display none -device virtio-vga,xres=2560,yres=1600 \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd -drive if=pflash,format=raw,file="$kerja/vars-$tahap.fd" \
         -drive if=none,id=mac,format=raw,file="$d",cache=unsafe -device nvme,serial=uji,drive=mac,logical_block_size=$S,physical_block_size=$S,bootindex=2 \
         -virtfs local,path="$b",mount_tag=uji,security_model=none -nic user,model=virtio-net-pci \
