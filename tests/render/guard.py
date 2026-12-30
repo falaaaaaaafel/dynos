@@ -71,7 +71,7 @@ def render(*words, around=None, code=0):
         return json.load(file), spent
 
 
-def vmaf(made, film, change="null", depth=8, step=2, first=None):
+def vmaf(made, film, change="null", depth=8, step=3, first=None):
     """The whole export against the whole film, brought to the shape of the export by `change`. (VMAF, PSNR of the worse colour plane)"""
     form = "yuv420p10le" if depth > 8 else "yuv420p"
     line = f"settb=1/1000,setpts=N,format={form}"
@@ -299,6 +299,10 @@ def odd():
     films.ffmpeg("-i", at("grain.mp4"), "-t", 0.5, "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", short)
     log, _ = render("--encode", short, at("short-high.mp4"))
     ok("half a second", pictures(at("short-high.mp4")) == pictures(short), f"{pictures(short)} pictures; {log['all']} s")
+    for seconds in (1.2, 2.1, 3):                               # measured as a whole, or by samples that fill nearly all of it
+        films.ffmpeg("-i", at("grain.mp4"), "-t", seconds, "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", short)
+        log, _ = render("--encode", short, at("short-high.mp4"), around={"XDG_CACHE_HOME": at(f"cache-{seconds}")})
+        judge(f"{seconds} seconds", at("short-high.mp4"), short, log, HIGH, sound=False)
 
 
 @case

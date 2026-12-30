@@ -392,7 +392,7 @@ class Export:
         most bits."""
         total, rate = len(shown), float(self.shape.rate)
         count = min(total, max(12, round(min(rate / 2, total / 60))))
-        if total <= 6 * count:
+        if total <= 6 * count and not self.sampled():
             return [(0, total)], []
         at = lambda t: min(bisect.bisect_left(shown, t - 0.25 / rate, key=lambda p: p[0]), total - count)
         if self.sampled():
