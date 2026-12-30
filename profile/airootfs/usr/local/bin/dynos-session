@@ -12,7 +12,7 @@ fi
 # With Touch ID the lock screen is hyprlock, because it can read fingerprint and password at the same time.
 if [[ ! -e $conf/dynoshell/settings.json ]]; then
     wallpapers=/usr/share/backgrounds/dynos; touchid=true; pacman -Q t2-touchid >/dev/null 2>&1 && touchid=false
-    printf '{"schemaVersion": 4, "lockScreenEnabled": %s, "powerSaverOnBattery": true, "idleScreensOffMinutes": 10, "idleSleepMinutes": 20, "idleSleepOnBatteryOnly": true, "wallpaperEnabled": true, "wallpaperPath": "%s/hills-dusk.jpg", "wallpaperFolder": "%s"}\n' "$touchid" "$wallpapers" "$wallpapers" > "$conf/dynoshell/settings.json"
+    printf '{"schemaVersion": 4, "lockScreenEnabled": %s, "powerSaverOnBattery": true, "idleScreensOffMinutes": 10, "idleSleepMinutes": 20, "idleSleepOnBatteryOnly": true, "wallpaperEnabled": true, "wallpaperPath": "%s/newton-prism-dark.jpg", "wallpaperFolder": "%s"}\n' "$touchid" "$wallpapers" "$wallpapers" > "$conf/dynoshell/settings.json"
 fi
 
 # Background apps, started once Hyprland is ready.

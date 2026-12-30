@@ -30,7 +30,7 @@ check "dynOS Hub is open" 'pgrep -u tester -f dynos-hub'
 test_t2 tester
 check "screen sharing portal" 'systemctl --user -M tester@ start xdg-desktop-portal.service && systemctl --user -M tester@ is-active xdg-desktop-portal.service'
 [[ $V == full ]] && check "Touch ID for the account and sudo" 'grep -qx T2_TOUCHID_BIND_USER=tester /etc/kait2en/t2-touchid.conf && grep -qE "^auth.*pam_fprintd.so max-tries=2 timeout=10" /etc/pam.d/sudo'
-check "dynOS wallpaper" '[[ $(ls /usr/share/backgrounds/dynos/*.jpg | wc -l) == 28 ]] && grep -q hills-dusk /home/tester/.config/dynoshell/settings.json'
+check "dynOS wallpaper" '[[ $(ls /usr/share/backgrounds/dynos/*.jpg | wc -l) == 38 ]] && grep -q newton-prism /home/tester/.config/dynoshell/settings.json'
 check "D-Bus names of the services" 'for s in org.bluez org.freedesktop.Avahi org.freedesktop.timesync1 org.freedesktop.nm-dispatcher; do systemctl cat dbus-$s.service >/dev/null || exit 1; done'
 photo tester 2-installed
 pkill -u tester -f dynos-hub; sleep 3; photo tester 3-desktop
