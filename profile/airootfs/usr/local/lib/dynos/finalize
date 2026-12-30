@@ -52,8 +52,8 @@ P
 pacman -Rns --noconfirm mkinitcpio-archiso || true
 mkinitcpio -P
 
-sed -i -e 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="dynOS"/' -e 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' \
-    -e 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3 intel_iommu=on iommu=pt pcie_ports=compat pm_async=off mem_sleep_default=deep"/' /etc/default/grub
+sed -i -e 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="dynOS"/' -e 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' -e 's/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=hidden/' \
+    -e 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 vt.global_cursor_default=0 intel_iommu=on iommu=pt pcie_ports=compat pm_async=off mem_sleep_default=deep"/' /etc/default/grub
 grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=dynOS --removable --no-nvram
 grub-mkconfig -o /boot/grub/grub.cfg
 # The name in the Mac's Option menu. If this fails, the name is just "EFI Boot".

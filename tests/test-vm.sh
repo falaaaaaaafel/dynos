@@ -29,7 +29,7 @@ echo fake > "$work/ex/dynos-firmware/brcmfmac4377b3-pcie.apple,formosa.bin"; ( c
 cp "$iso" "$work/ex/dynos.iso"; umount "$work/ex"; losetup -d "$ex"
 fb=$(losetup -b $S --show -f -o $((a4 * S)) --sizelimit $((1024 ** 3)) "$d"); mkfs.fat -F 32 -S $S -n DYNOSBOOT "$fb" >/dev/null
 mount "$fb" "$work/ex"; tar -C "$work/ex" --no-same-owner -xzf "$boot"
-c=$work/ex/dynos/grub.cfg; sed -i -E 's/^( *linux .*)/\1 console=tty0 console=ttyS1,115200/' "$c"    # boot log to the second serial port
+c=$work/ex/dynos/grub.cfg; sed -i -E 's/^( *linux .*)/\1 console=tty0 console=ttyS1,115200 plymouth.ignore-serial-consoles/' "$c"    # boot log to the second serial port
 grep -q copytoram "$c" || { echo "INFO   old ISO without copytoram=n, added for this test"; sed -i -E 's/^( *linux .*)/\1 copytoram=n cow_spacesize=1G systemd.firstboot=no systemd.mask=systemd-firstboot.service systemd.mask=systemd-homed-firstboot.service systemd.mask=systemd-networkd-wait-online.service/' "$c"; }
 umount "$work/ex"; losetup -d "$fb"
 digest() { dd if="$d" bs=$S skip="$1" count="$2" status=none | sha256sum | cut -c1-64; }
@@ -55,7 +55,8 @@ run() {  # stage, limit in seconds, extra QEMU options
     echo "=== Stage: $stage"
     # A screenshot every 30 seconds. If the test script has not started after 6 minutes, the machine is stopped: waiting longer tells nothing new.
     ( monitor() { echo "$1" | socat -t2 - "unix-connect:$work/mon-$stage"; }
-      for i in {01..80}; do sleep 28; monitor "screendump $results/screen-$stage-$i.png -f png" > "$work/mon.txt" 2>&1 || cat "$work/mon.txt"
+      for i in {01..14}; do sleep 4; monitor "screendump $results/start-$stage-$i.png -f png" >/dev/null 2>&1; done # the boot screen
+      for i in {03..80}; do sleep 28; monitor "screendump $results/screen-$stage-$i.png -f png" > "$work/mon.txt" 2>&1 || cat "$work/mon.txt"
           [[ $i == 12 && ! -f $b/results/started ]] && { echo "The test script has not started after 6 minutes."; monitor quit >/dev/null; }; done ) & local camera=$!
     timeout "$limit" qemu-system-x86_64 -machine q35 "${kvm[@]}" -m 8G -smp 2 -display none -device virtio-vga,xres=2560,yres=1600 \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd -drive if=pflash,format=raw,file="$work/vars-$stage.fd" \

@@ -47,7 +47,7 @@ Item {
             const hit = /^(dynoshell-bar|dynos-room)-([0-9]{1,3})\*?$/.exec(tag)
             if (hit) hit[1] === "dynos-room" ? room = Number(hit[2]) : bar = Number(hit[2])
         }
-        return { side: room, top: bar || room }
+        return { side: room, top: bar || room, bar: bar }
     }
     // On the work area of its screen, as parts of it: place("0x…", 0, 0, 0.5, 1) is the left half.
     function place(address, x, y, w, h) {
