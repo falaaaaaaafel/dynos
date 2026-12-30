@@ -10,3 +10,7 @@ font-antialiasing='grayscale'
 font-hinting='none'
 overlay-scrolling=true
 enable-hot-corners=false
+
+[org.gnome.desktop.sound]
+theme-name='dynos'
+input-feedback-sounds=false

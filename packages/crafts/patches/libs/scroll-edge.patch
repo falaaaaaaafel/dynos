@@ -1,0 +1,42 @@
+The edges of the framework's lists and pages follow the one formula of dynOS (patches/egui/scroll-edge.patch).
+
+diff --git a/crates/ui-contract/src/primitives/scroll_bar.rs b/crates/ui-contract/src/primitives/scroll_bar.rs
+--- a/crates/ui-contract/src/primitives/scroll_bar.rs
++++ b/crates/ui-contract/src/primitives/scroll_bar.rs
+@@ -68,9 +68,26 @@ impl ScrollBar {
+         }
+     }
+ 
++    /// The edges of dynOS, the same in every app ([`Shape::scroll_edge`]).
++    fn edges(view: Rect, hidden: HiddenContent, background: Color32) -> Vec<Shape> {
++        [
++            (Direction::LeftToRight, hidden.left),
++            (Direction::RightToLeft, hidden.right),
++            (Direction::TopDown, hidden.top),
++            (Direction::BottomUp, hidden.bottom),
++        ]
++        .into_iter()
++        .filter(|(_, hidden)| *hidden > 0.0)
++        .map(|(direction, hidden)| Shape::scroll_edge(view, direction, hidden, background))
++        .collect()
++    }
++
+     /// The fades over `view` at each edge past which content is hidden: `FADE_LENGTH` long, from `background` at the
+     /// edge to clear inward, the more opaque the more is hidden, up to `FADE_STRENGTH` once a fade's length is.
+     pub fn fades(view: Rect, hidden: HiddenContent, background: Color32) -> Vec<Shape> {
++        if craft_dynos::here() {
++            return Self::edges(view, hidden, background);
++        }
+         Self::fades_of(view, hidden, background, (FADE_STRENGTH, FADE_LENGTH))
+     }
+ 
+@@ -102,6 +119,9 @@ impl ScrollBar {
+     ///
+     /// [`ScrollFades::Slight`]: crate::style::ScrollFades::Slight
+     pub fn slight_edges(view: Rect, hidden: HiddenContent, background: Color32, line: (f32, Color32)) -> Vec<Shape> {
++        if craft_dynos::here() {
++            return Self::edges(view, hidden, background);
++        }
+         let (width, color) = line;
+         let mut shapes = Self::fades_of(view, hidden, background, SLIGHT_FADE);
+         let width = width.min(view.width()).min(view.height());

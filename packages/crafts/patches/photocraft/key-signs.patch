@@ -1,0 +1,28 @@
+Shortcuts in the signs of dynOS.
+
+diff --git a/crates/engine-core/src/shortcut_sets.rs b/crates/engine-core/src/shortcut_sets.rs
+--- a/crates/engine-core/src/shortcut_sets.rs
++++ b/crates/engine-core/src/shortcut_sets.rs
+@@ -149,6 +149,9 @@ pub fn describe(p: &Preferences) -> Value {
+ /// `Alt+Shift+Ctrl+K`).
+ fn key_label(sc: &str, mac: bool) -> String {
+     let Some(n) = normalize_shortcut(sc) else { return sc.to_string() };
++    if craft_dynos::here() {
++        return craft_dynos::signs::key(&n);
++    }
+     // `Cmd++` splits into an empty part before the key, which joins back as `++`.
+     let mut parts: Vec<&str> = Vec::new();
+     for part in n.split('+') {
+diff --git a/crates/ui-egui/src/input/shortcuts.rs b/crates/ui-egui/src/input/shortcuts.rs
+--- a/crates/ui-egui/src/input/shortcuts.rs
++++ b/crates/ui-egui/src/input/shortcuts.rs
+@@ -43,6 +43,9 @@ pub fn parse(s: &str) -> Option<KeyboardShortcut> {
+ /// macOS, `Shift+Ctrl+N` elsewhere). Works for lone keys too: `pretty("Alt")` is `⌥`/`Alt`,
+ /// `pretty("Enter")` is `↩`/`Enter`.
+ pub fn pretty(s: &str) -> String {
++    if craft_dynos::here() {
++        return craft_dynos::signs::key(s);
++    }
+     match Chord::parse(s) {
+         Ok(chord) => {
+             let display = chord.display(Platform::current());

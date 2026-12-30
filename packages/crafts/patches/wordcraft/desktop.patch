@@ -1,0 +1,34 @@
+Starts as a part of dynOS, and on Wayland: XWayland windows are drawn at half the resolution of the screen.
+
+diff --git a/apps/wordcraft/Cargo.toml b/apps/wordcraft/Cargo.toml
+--- a/apps/wordcraft/Cargo.toml
++++ b/apps/wordcraft/Cargo.toml
+@@ -11,6 +11,8 @@ description = "WordCraft desktop app"
+ workspace = true
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
+ wordcraft-doc = { workspace = true }
+ wordcraft-engine = { workspace = true }
+ wordcraft-proof = { workspace = true }
+diff --git a/apps/wordcraft/src/main.rs b/apps/wordcraft/src/main.rs
+--- a/apps/wordcraft/src/main.rs
++++ b/apps/wordcraft/src/main.rs
+@@ -347,6 +347,8 @@ fn uses_x11(
+             (DisplayServer::X11, "WORDCRAFT_WAYLAND")
+         }
+         Some(_) => (DisplayServer::Wayland, "WORDCRAFT_WAYLAND"),
++        // dynOS shows an X11 window at half its resolution, so only a wish for X11 brings one.
++        None if craft_dynos::here() && setting == DisplayServer::Auto => (DisplayServer::Wayland, "dynOS"),
+         None => (setting, "the setting"),
+     };
+     let missing = if wanted != DisplayServer::Wayland && set("DISPLAY") { x11_libraries().err() } else { None };
+@@ -673,6 +675,7 @@ fn run_with_visible_root_fallback(
+ /// geometry, opens requested documents or the Start screen, starts the control server when
+ /// asked, and runs the eframe event loop.
+ fn main() -> eframe::Result {
++    craft_dynos::start();
+     // Windows: the print helper is a copy of this program that runs one job in its own process.
+     // It reads only its own job folder, so it runs before the launch profile is parsed: a Nightly
+     // wants a profile on every start, and the helper must print without one.

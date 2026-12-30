@@ -1,0 +1,208 @@
+The application, File and Edit menus go to the island of dynOS. They run what the ribbon runs.
+
+diff --git a/apps/wordcraft/Cargo.toml b/apps/wordcraft/Cargo.toml
+--- a/apps/wordcraft/Cargo.toml
++++ b/apps/wordcraft/Cargo.toml
+@@ -68,6 +68,8 @@ winit = { version = "0.30", default-features = false }
+ winit = { version = "0.30", default-features = false, features = ["x11"] }
+ 
+ [target.'cfg(target_os = "linux")'.dependencies]
++# The menus of dynOS's island.
++craft = { workspace = true, features = ["menu"] }
+ # Retain X11 fallback; draw Wayland client-side controls without bundled title fonts.
+ winit = { version = "0.30", default-features = false, features = ["x11", "wayland-csd-adwaita-notitle"] }
+ 
+diff --git a/apps/wordcraft/src/main.rs b/apps/wordcraft/src/main.rs
+--- a/apps/wordcraft/src/main.rs
++++ b/apps/wordcraft/src/main.rs
+@@ -21,7 +21,7 @@ mod control_server;
+ mod default_apps;
+ mod gpu_memory;
+ mod launch_profile;
+-#[cfg(any(target_os = "macos", test))]
++#[cfg(any(target_os = "macos", target_os = "linux", test))]
+ mod native_menu;
+ mod nightly_session;
+ mod prefs;
+@@ -59,7 +59,7 @@ use wordcraft_ui_egui::{Services, WordApp, prefs::Prefs};
+ /// exit, the print spool it waits for at exit and the control server it stops at exit.
+ struct App {
+     app: WordApp,
+-    #[cfg(target_os = "macos")]
++    #[cfg(any(target_os = "macos", target_os = "linux"))]
+     native_menu: Option<craft::menu::NativeMenu>,
+     /// The native panels behind the file service the app reaches through `Host::files`.
+     panels: FilePanels,
+@@ -81,7 +81,7 @@ struct App {
+ 
+ impl App {
+     fn before_input(&mut self, ctx: &egui::Context) {
+-        #[cfg(target_os = "macos")]
++        #[cfg(any(target_os = "macos", target_os = "linux"))]
+         if let Some(menu) = &mut self.native_menu {
+             menu.poll(ctx);
+         }
+@@ -92,7 +92,7 @@ impl App {
+     /// path. Without `frame` (a test over no window) the dialogs have no parent window.
+     fn logic_pass(&mut self, ctx: &egui::Context, frame: Option<&eframe::Frame>) {
+         self.app.logic(ctx);
+-        #[cfg(target_os = "macos")]
++        #[cfg(any(target_os = "macos", target_os = "linux"))]
+         if let Some(menu) = &mut self.native_menu {
+             native_menu::update(menu, &mut self.app, ctx);
+         }
+@@ -1097,7 +1097,7 @@ fn main() -> eframe::Result {
+         #[cfg(target_os = "linux")]
+         let app = if x11 { app.with_window_file_panels() } else { app };
+         Ok(Box::new(App {
+-            #[cfg(target_os = "macos")]
++            #[cfg(any(target_os = "macos", target_os = "linux"))]
+             native_menu: native_menu::install(&ctx, &app),
+             app,
+             panels,
+@@ -1319,7 +1319,7 @@ mod smoke {
+             let app = WordApp::new(session, services(spool.clone(), intake, false)).with_host(host).with_settings(settings.clone());
+             Run {
+                 app: App {
+-                    #[cfg(target_os = "macos")]
++                    #[cfg(any(target_os = "macos", target_os = "linux"))]
+                     native_menu: None,
+                     app,
+                     panels,
+diff --git a/apps/wordcraft/src/native_menu.rs b/apps/wordcraft/src/native_menu.rs
+--- a/apps/wordcraft/src/native_menu.rs
++++ b/apps/wordcraft/src/native_menu.rs
+@@ -4,13 +4,13 @@
+ 
+ use craft::keymap::{Chord, Key, Keymap, Mods};
+ use craft::menu::{CommandRef, Gate, Item, ItemRole, Layout, LayoutOptions, Menu, MenuBar, MenuRole, ModalRules, NativeMenu, Node, mac_layout};
+-#[cfg(target_os = "macos")]
++#[cfg(any(target_os = "macos", target_os = "linux"))]
+ use craft::ui::runtime::commands::ClipboardHandle;
+ use craft::ui::runtime::windows::KeyEquivalent;
+-#[cfg(target_os = "macos")]
++#[cfg(any(target_os = "macos", target_os = "linux"))]
+ use craft::ui::runtime::windows::WindowHost;
+ use serde_json::json;
+-#[cfg(target_os = "macos")]
++#[cfg(any(target_os = "macos", target_os = "linux"))]
+ use wordcraft_ui_egui::{WordApp, i18n};
+ 
+ const APP_NAME: &str = "WordCraft";
+@@ -56,7 +56,7 @@ fn enabled_mask(field: bool, read_mode: bool, enabled: impl Fn(&str) -> bool) ->
+     mask
+ }
+ 
+-#[cfg(target_os = "macos")]
++#[cfg(any(target_os = "macos", target_os = "linux"))]
+ fn edit_enabled_mask(app: &WordApp, field: bool) -> u8 {
+     enabled_mask(field, app.session.view.read_mode, |id| app.command_enabled(id))
+ }
+@@ -69,6 +69,35 @@ fn edit_chords(keymap: Option<&Keymap>) -> [Option<Chord>; 7] {
+     chords
+ }
+ 
++/// The File menu of dynOS, where the menus are in the island. Each item runs what the File view of the ribbon runs, so
++/// unsaved work is asked about in the same way.
++fn file_menu(tr: &dyn Fn(&'static str) -> String) -> Menu {
++    let page = |page: &str| CommandRef::with_params("ui.backstage", json!({"value": true, "page": page}));
++    let item = |command: CommandRef, label: &'static str, key: Option<Chord>| {
++        let item = Item::new(command, tr(label));
++        Node::from(match key {
++            Some(key) => item.shortcut(key),
++            None => item,
++        })
++    };
++    let shift = Mods { shift: true, ..Mods::CMD };
++    Menu::new(
++        tr("File"),
++        vec![
++            item(CommandRef::new("file.new"), "New", Some(Chord::new(Mods::CMD, Key::N))),
++            item(page("open"), "Open", Some(Chord::new(Mods::CMD, Key::O))),
++            Node::Separator,
++            item(CommandRef::new("file.save"), "Save", Some(Chord::new(Mods::CMD, Key::S))),
++            item(page("saveAs"), "Save As", Some(Chord::new(shift, Key::S))),
++            item(page("export"), "Export", None),
++            Node::Separator,
++            item(page("print"), "Print", Some(Chord::new(Mods::CMD, Key::P))),
++            Node::Separator,
++            item(CommandRef::new("file.close"), "Close", Some(Chord::new(Mods::CMD, Key::W))),
++        ],
++    )
++}
++
+ /// The application and Edit menus, with `tr` the translation of an English string.
+ #[cfg(test)]
+ pub(super) fn layout(tr: &dyn Fn(&'static str) -> String) -> Layout {
+@@ -98,7 +127,11 @@ fn layout_with(tr: &dyn Fn(&'static str) -> String, enabled_mask: u8, chords: &[
+     }
+     let edit_menu = Menu::new(tr("Edit"), edit_children).role(MenuRole::Edit);
+ 
+-    let bar = MenuBar::new(vec![app_menu, edit_menu]);
++    let mut menus = vec![app_menu, edit_menu];
++    if craft_dynos::here() {
++        menus.insert(1, file_menu(tr));
++    }
++    let bar = MenuBar::new(menus);
+     // `mac_layout` words About as the template; WordCraft's catalogs translate the whole label.
+     let label = |s: &'static str| {
+         tr(match s {
+@@ -109,16 +142,16 @@ fn layout_with(tr: &dyn Fn(&'static str) -> String, enabled_mask: u8, chords: &[
+     };
+     let mut layout = mac_layout(&bar, &LayoutOptions::new(APP_NAME).label(&label));
+     // WordCraft's document menus live in its ribbon; keep only the application and Edit menus.
+-    layout.bar.menus.retain(|menu| matches!(menu.role, MenuRole::App | MenuRole::Edit));
++    layout.bar.menus.retain(|menu| matches!(menu.role, MenuRole::App | MenuRole::Edit) || craft_dynos::here() && !matches!(menu.role, MenuRole::Window | MenuRole::Help));
+     layout
+ }
+ 
+-#[cfg(target_os = "macos")]
++#[cfg(any(target_os = "macos", target_os = "linux"))]
+ fn lang(app: &WordApp) -> i18n::Lang {
+     i18n::Lang::from_pref(&app.ui.language)
+ }
+ 
+-#[cfg(target_os = "macos")]
++#[cfg(any(target_os = "macos", target_os = "linux"))]
+ fn layout_in(lang: i18n::Lang, enabled_mask: u8, chords: &[Option<Chord>; 7]) -> Layout {
+     layout_with(&|s| i18n::tr(lang, s).to_owned(), enabled_mask, chords)
+ }
+@@ -195,14 +228,14 @@ fn page_command(
+ /// Whether a real text field has the keys in the window that has them. egui keeps focus per viewport and the menu is
+ /// updated in the root one, where a field focused in a document window does not show; the page, which the framework
+ /// counts as a text editor, is told apart by [`WordApp::page_has_keys`].
+-#[cfg(target_os = "macos")]
++#[cfg(any(target_os = "macos", target_os = "linux"))]
+ fn field_focused(ctx: &egui::Context, app: &WordApp) -> bool {
+     let host = WindowHost::of(ctx);
+     in_field(host.typing(), app.page_has_keys(host.key_window()))
+ }
+ 
+ /// Sends `input` to the window that has the keys, as craft's menu driver sends key equivalents and ⌘V.
+-#[cfg(target_os = "macos")]
++#[cfg(any(target_os = "macos", target_os = "linux"))]
+ fn send_to_field(ctx: &egui::Context, input: FieldInput) {
+     let host = WindowHost::of(ctx);
+     let window = host.key_window();
+@@ -213,8 +246,11 @@ fn send_to_field(ctx: &egui::Context, input: FieldInput) {
+     ctx.request_repaint_of(window);
+ }
+ 
+-#[cfg(target_os = "macos")]
++#[cfg(any(target_os = "macos", target_os = "linux"))]
+ pub(super) fn install(ctx: &egui::Context, app: &WordApp) -> Option<NativeMenu> {
++    if cfg!(target_os = "linux") && !craft_dynos::here() {
++        return None;
++    }
+     let keymap = craft::ui::runtime::commands::keymap(ctx);
+     let field = field_focused(ctx, app);
+     let enabled = edit_enabled_mask(app, field);
+@@ -228,7 +264,7 @@ pub(super) fn install(ctx: &egui::Context, app: &WordApp) -> Option<NativeMenu>
+     menu
+ }
+ 
+-#[cfg(target_os = "macos")]
++#[cfg(any(target_os = "macos", target_os = "linux"))]
+ pub(super) fn update(menu: &mut NativeMenu, app: &mut WordApp, ctx: &egui::Context) {
+     let field = field_focused(ctx, app);
+     menu.set_modal_rules(modal_rules(field));

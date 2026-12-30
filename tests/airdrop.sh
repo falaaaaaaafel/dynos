@@ -28,7 +28,8 @@ mods=$(mktemp -d); mkdir -p "$mods"/{8.0.1-x,7.3.12-bare}/kernel "$mods/7.3.10-g
 echo 'modules: ; @echo "x.c:1: error: broken" >&2; exit 1' > "$mods/7.3.13-broken/build/Makefile"
 said=$(/usr/lib/dynos/wifi-awdl/build-drivers "$mods" 2>/dev/null); echo "$said"
 ok "another kernel goes on without it" test "$(grep -c 'no AirDrop' <<< "$said")" = 3
-ok "and gets nothing half made" test -z "$(find "$mods" -name '*.ko*' -o -name '*.part')"
+half=$(cd "$mods" && find . -mindepth 1 -name '*.ko*' -o -name '*.part'); [[ -z $half ]] || ls -lR "$mods"      # not the name of $mods itself, which is made up
+ok "and gets nothing half made${half:+: $half}" test -z "$half"
 ok "the folder of a kernel that is gone goes too" test ! -e "$mods/7.3.10-gone"
 ok "dynos-airdrop asks, saves, refuses and sends" dbus-run-session -- python3 "$root/tests/airdrop_test.py"
 exit $bad

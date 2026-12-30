@@ -1,8 +1,8 @@
-# The apps that dynOS brings itself: Vault (files), Quantum (terminal), Sigma (calculator).
+# The apps that dynOS brings itself: Vault (files), Quantum (terminal), Sigma (calculator), and the installer.
 pkgname=dynos-apps
 pkgver=1.0
 pkgrel=1
-pkgdesc='Files, terminal and calculator of dynOS'
+pkgdesc='Files, terminal, calculator and installer of dynOS'
 arch=(x86_64)
 url='https://github.com/falaaaaaaafel/dynos'
 license=(MIT)

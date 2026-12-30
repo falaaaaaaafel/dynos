@@ -1,0 +1,157 @@
+The colours of dynOS, with the accent of its settings. The sheet stays white.
+
+diff --git a/crates/ui-egui/Cargo.toml b/crates/ui-egui/Cargo.toml
+--- a/crates/ui-egui/Cargo.toml
++++ b/crates/ui-egui/Cargo.toml
+@@ -9,6 +9,8 @@ description = "GridCraft egui frontend (Excel-style UI); swappable — nothing b
+ workspace = true
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21" }
+ # The UI runtime that hosts this egui UI (`src/framework.rs`) and the framework dialogs, from the
+ # one craft-libs revision every craft-libs dependency uses (see the root Cargo.toml).
+ craft-ui = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21" }
+diff --git a/crates/ui-egui/src/dynos.rs b/crates/ui-egui/src/dynos.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/ui-egui/src/dynos.rs
+@@ -0,0 +1,71 @@
++//! The colours of dynOS over GridCraft's own. The sheet stays white, as it is in every spreadsheet; what lies on it takes
++//! the accent in the depth that can be read on white.
++
++use craft_dynos::look::Rgb;
++use craft_dynos::palette::{Palette, mix, palette, with_accent};
++use egui::Color32;
++
++use crate::theme::Tokens;
++
++/// `own` in the look of the desktop.
++pub(crate) fn theme(own: Tokens) -> Tokens {
++    let look = palette(own.dark);
++    over(own, &look, &with_accent(false, look.accent))
++}
++
++/// `own` with the colours of `look`; `sheet` is the look on white.
++fn over(own: Tokens, look: &Palette, sheet: &Palette) -> Tokens {
++    let solid = |c: Rgb| Color32::from_rgb(c.0, c.1, c.2);
++    let clear = |c: Rgb, alpha: u8| Color32::from_rgba_unmultiplied(c.0, c.1, c.2, alpha);
++    // The panels of dynOS are a little darker than GridCraft's in light: the coloured parts of icons follow.
++    let deeper = |c: Color32| if own.dark { c } else { solid(mix(Rgb(c.r(), c.g(), c.b()), Rgb(0, 0, 0), 0.08)) };
++    let on_sheet = solid(sheet.accent_ink);
++    Tokens {
++        window: solid(look.side),
++        ribbon: solid(look.sheet),
++        ribbon_border: solid(look.line),
++        text: solid(look.ink),
++        text_dim: solid(look.quiet),
++        text_disabled: solid(look.off),
++        accent: solid(look.mark),
++        accent_dark: solid(look.accent_ink),
++        accent_soft: solid(look.accent_soft),
++        hover: solid(look.hover),
++        pressed: solid(look.pressed),
++        separator: solid(look.line),
++        desk: solid(look.canvas),
++        header_bg: solid(look.side),
++        header_text: solid(look.quiet),
++        header_line: solid(look.line),
++        header_sel_bg: solid(look.selected),
++        header_sel_text: solid(look.ink),
++        header_all_bg: solid(look.accent_soft),
++        sel_fill: clear(sheet.accent, 0x1c),
++        active_row: clear(sheet.accent, 0x24),
++        sel_border: on_sheet,
++        input_bg: solid(look.paper),
++        input_border: solid(look.edge),
++        tab_bar: solid(look.side),
++        tab_active: solid(look.paper),
++        status_bar: solid(look.side),
++        menu_bg: solid(look.sheet),
++        danger: deeper(own.danger),
++        // On the row of the current step, which is tinted with the accent.
++        breakpoint: if own.dark { own.danger } else { own.breakpoint },
++        on_accent: solid(look.on_mark),
++        cat: own.cat.map(deeper),
++        paper: solid(if own.dark { look.pressed } else { look.paper }),
++        sheet_fill: on_sheet,
++        sheet_focus: on_sheet,
++        ..own
++    }
++}
++
++#[cfg(test)]
++pub(crate) fn themes(own: Tokens) -> impl Iterator<Item = (&'static str, Tokens)> {
++    const ACCENTS: [&str; 9] = ["#0a84ff", "#30b0c7", "#34c759", "#ffcc00", "#ff9500", "#ff3b30", "#ff2d55", "#af52de", "#8e8e93"];
++    ACCENTS.into_iter().map(move |name| {
++        let accent = Rgb::parse(name).unwrap();
++        (name, over(own, &with_accent(own.dark, accent), &with_accent(false, accent)))
++    })
++}
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -30,6 +30,7 @@ mod craft_fonts_policy;
+ pub mod credits;
+ pub mod dialogs;
+ pub mod dnd;
++mod dynos;
+ #[cfg(not(target_arch = "wasm32"))]
+ pub mod doc_windows;
+ pub mod editor;
+diff --git a/crates/ui-egui/src/macro_editor.rs b/crates/ui-egui/src/macro_editor.rs
+--- a/crates/ui-egui/src/macro_editor.rs
++++ b/crates/ui-egui/src/macro_editor.rs
+@@ -1405,7 +1405,7 @@ fn step_list(app: &mut SheetApp, ui: &mut Ui, ed: &mut Editor, debugging: bool)
+             }
+             if is_current {
+                 let c = pos2(gutter.right() + 1.0, gutter.center().y);
+-                p.add(egui::Shape::convex_polygon(vec![c + vec2(-6.0, -5.0), c + vec2(1.0, 0.0), c + vec2(-6.0, 5.0)], t.accent, Stroke::NONE));
++                p.add(egui::Shape::convex_polygon(vec![c + vec2(-6.0, -5.0), c + vec2(1.0, 0.0), c + vec2(-6.0, 5.0)], if craft_dynos::here() { t.accent_dark } else { t.accent }, Stroke::NONE));
+             }
+             g.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, st.breakpoint, format!("Breakpoint {}", row.key)));
+             if g.on_hover_text("Breakpoint: the debugger stops before this step").clicked()
+diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
+--- a/crates/ui-egui/src/theme.rs
++++ b/crates/ui-egui/src/theme.rs
+@@ -212,8 +212,13 @@ impl Tokens {
+         Tokens::palette(true)
+     }
+ 
+-    /// One palette for both modes: each colour is written once, with its light and dark values.
+     fn palette(dark: bool) -> Tokens {
++        let own = Tokens::own(dark);
++        if craft_dynos::here() { crate::dynos::theme(own) } else { own }
++    }
++
++    /// One palette for both modes: each colour is written once, with its light and dark values.
++    fn own(dark: bool) -> Tokens {
+         Tokens {
+             dark,
+             window: pick(dark, Color32::from_rgb(0xF3, 0xF3, 0xF3), Color32::from_rgb(0x29, 0x29, 0x29)),
+@@ -489,6 +494,25 @@ mod contrast_tests {
+         assert!(failures.is_empty(), "contrast failures:\n{}", failures.join("\n"));
+     }
+ 
++    /// dynOS draws its accent as the user chose it wherever it stands out from the panels (3:1), also as text.
++    #[test]
++    fn the_colours_of_dynos_can_be_read_with_every_accent() {
++        let mut failures = Vec::new();
++        for (accent, t) in [false, true].into_iter().flat_map(|dark| crate::dynos::themes(Tokens::own(dark))) {
++            for (name, fg, bg, min) in pairs(&t) {
++                let min = if name.contains("accent") { GLYPH } else { min };
++                let ratio = contrast(fg, bg);
++                // On hover the row's own tint says it too, and the arrow takes the accent for text there.
++                let eased = ["accent glyph on hover", "current step arrow"].contains(&name.as_str()) || name.starts_with("popup control focus ring");
++                if ratio < min && !eased {
++                    failures.push(format!("{accent}, dark {}: {name} is {ratio:.2}:1, needs {min}:1", t.dark));
++                }
++            }
++            assert!(contrast(t.accent_dark, t.accent_soft) >= GLYPH, "{accent}: the arrow of the current step");
++        }
++        assert!(failures.is_empty(), "contrast failures:\n{}", failures.join("\n"));
++    }
++
+     #[test]
+     fn contrast_matches_wcag_reference_values() {
+         assert!((contrast(Color32::BLACK, Color32::WHITE) - 21.0).abs() < 0.01);

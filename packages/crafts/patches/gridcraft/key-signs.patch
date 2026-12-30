@@ -1,0 +1,56 @@
+Shortcuts in the signs of dynOS where the interface writes them itself.
+
+diff --git a/crates/ui-egui/src/dialogs/command_search.rs b/crates/ui-egui/src/dialogs/command_search.rs
+--- a/crates/ui-egui/src/dialogs/command_search.rs
++++ b/crates/ui-egui/src/dialogs/command_search.rs
+@@ -28,7 +28,7 @@ pub(super) fn command_search(app: &mut SheetApp, ui: &mut egui::Ui, d: &mut Dial
+         .into_iter()
+         .filter(|c| c.enabled)
+         .filter(|c| q.is_empty() || c.label.to_ascii_lowercase().contains(&q) || c.id.to_ascii_lowercase().contains(&q))
+-        .map(|c| (c.id.to_string(), c.label.to_string(), c.menu.join(" › "), c.shortcut_for_platform(mac)))
++        .map(|c| (c.id.to_string(), c.label.to_string(), c.menu.join(" › "), c.shortcut_for_platform(mac).map(|keys| craft_dynos::signs::shown(&keys))))
+         .take(40)
+         .collect();
+ 
+diff --git a/crates/ui-egui/src/macro_ui.rs b/crates/ui-egui/src/macro_ui.rs
+--- a/crates/ui-egui/src/macro_ui.rs
++++ b/crates/ui-egui/src/macro_ui.rs
+@@ -94,7 +94,7 @@ pub fn stop_recording(app: &mut SheetApp) {
+                 let mut text = lang.tr_fill(saved, &[("name", name), ("steps", &steps.to_string())]);
+                 if let Some(k) = v["shortcutDropped"].as_str() {
+                     text.push(' ');
+-                    text.push_str(&lang.tr_fill("without {key}: another macro took it while recording", &[("key", k)]));
++                    text.push_str(&lang.tr_fill("without {key}: another macro took it while recording", &[("key", &craft_dynos::signs::shown(k))]));
+                 }
+                 app.toast = Some((text, crate::now_ms()));
+             }
+@@ -430,7 +430,7 @@ pub fn macros_dialog(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &mut
+                     }
+                     for e in &list {
+                         let label = match (e.kind, &e.shortcut) {
+-                            (Kind::Macro, Some(k)) => format!("{}    {k}", e.name),
++                            (Kind::Macro, Some(k)) => format!("{}    {}", e.name, craft_dynos::signs::shown(k)),
+                             (Kind::Macro, None) => e.name.clone(),
+                             (Kind::Script, _) => format!("{}    (script, {} step{})", e.name, e.steps, if e.steps == 1 { "" } else { "s" }),
+                         };
+@@ -573,7 +573,7 @@ fn options(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog) {
+ /// The shortcut letter box, after "Ctrl+Shift+" (or "⌘⇧" on a Mac). Keeps one capital letter.
+ fn shortcut_field(ui: &mut Ui, key: &mut String, id: &str) {
+     ui.horizontal(|ui| {
+-        let label = ui.label(if ui.ctx().os() == egui::os::OperatingSystem::Mac { "⌘ ⇧ +" } else { "Ctrl+Shift+" });
++        let label = ui.label(if ui.ctx().os() == egui::os::OperatingSystem::Mac || craft_dynos::here() { "⌘ ⇧ +" } else { "Ctrl+Shift+" });
+         ui.add(egui::TextEdit::singleline(key).char_limit(1).desired_width(24.0).id_salt(id)).labelled_by(label.id);
+     });
+     *key = key.to_ascii_uppercase();
+diff --git a/crates/ui-egui/src/widgets.rs b/crates/ui-egui/src/widgets.rs
+--- a/crates/ui-egui/src/widgets.rs
++++ b/crates/ui-egui/src/widgets.rs
+@@ -48,7 +48,7 @@ fn tip_text(ui: &Ui, tip: &str) -> String {
+     // A name shared with a two-line ribbon label (Czech "Automatický\nsoučet") reads as one line.
+     let name = tr(ui, tip).replace('\n', " ");
+     let text = match tooltip_shortcut(tip, ui.ctx().os() == egui::os::OperatingSystem::Mac) {
+-        Some(keys) => format!("{name} ({keys})"),
++        Some(keys) => format!("{name} ({})", craft_dynos::signs::shown(keys)),
+         None => name,
+     };
+     // A tooltip must not paint a tofu box on a host whose faces lack one of its symbols.

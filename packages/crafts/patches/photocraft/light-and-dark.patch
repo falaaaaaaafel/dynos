@@ -1,0 +1,127 @@
+The theme of dynOS in both modes in place of the app's own greys, with the accent and the switch of its settings, also while the app runs.
+
+diff --git a/crates/engine-core/Cargo.toml b/crates/engine-core/Cargo.toml
+--- a/crates/engine-core/Cargo.toml
++++ b/crates/engine-core/Cargo.toml
+@@ -12,6 +12,8 @@ workspace = true
+ failpoints = []
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a7a019e1a4b923a2cd3d75f367214e3d56f92c6f" }
+ craft-tracked = { workspace = true }
+ # `#[derive(PlainData)]` for the session areas held in `Tracked`.
+ craft-ui-macros = { workspace = true }
+diff --git a/crates/engine-core/src/prefs.rs b/crates/engine-core/src/prefs.rs
+--- a/crates/engine-core/src/prefs.rs
++++ b/crates/engine-core/src/prefs.rs
+@@ -733,9 +733,10 @@ impl Interface {
+ impl Default for Interface {
+     fn default() -> Self {
+         Self {
+-            appearance_mode: AppearanceMode::Dark,
++            // One theme in both modes, and one switch for them: those of dynOS.
++            appearance_mode: if craft_dynos::here() { AppearanceMode::Auto } else { AppearanceMode::Dark },
+             dark_theme: "craft.artcraft".into(),
+-            light_theme: "craft.pro".into(),
++            light_theme: if craft_dynos::here() { "craft.artcraft" } else { "craft.pro" }.into(),
+             favorite_themes: Vec::new(),
+             density: UiDensity::Compact,
+             highlight_color: HighlightColor::Default,
+diff --git a/crates/ui-egui/Cargo.toml b/crates/ui-egui/Cargo.toml
+--- a/crates/ui-egui/Cargo.toml
++++ b/crates/ui-egui/Cargo.toml
+@@ -14,6 +14,8 @@ workspace = true
+ suite = ["craft/suite"]
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a7a019e1a4b923a2cd3d75f367214e3d56f92c6f" }
+ chrono = { workspace = true, features = ["clock"] }
+ craft-print = { workspace = true }
+ craft-xml = { workspace = true }
+diff --git a/crates/ui-egui/src/app/framework.rs b/crates/ui-egui/src/app/framework.rs
+--- a/crates/ui-egui/src/app/framework.rs
++++ b/crates/ui-egui/src/app/framework.rs
+@@ -201,6 +201,8 @@ pub struct Framework {
+     /// Whether the theme on screen is one the open Preferences window picked and has not saved: a library theme the
+     /// suite is loading must not keep it on screen once the pick is gone (#25942).
+     pub(crate) preview_shown: bool,
++    /// The look of dynOS the theme on screen was resolved for.
++    pub(crate) look_changes: u64,
+     /// How many times `theme_for` ran, for tests that count resolves.
+     #[cfg(test)]
+     pub(crate) theme_resolves: std::sync::atomic::AtomicUsize,
+@@ -323,8 +325,9 @@ const DEFAULT_LIGHT: &str = "craft.pro";
+ fn defaults() -> AppDefaults {
+     let theme = |id: &str| ThemeId::parse(id).unwrap_or_else(|_| ThemeId::suite_default());
+     AppDefaults {
+-        theme: ThemePair { light: theme(DEFAULT_LIGHT), dark: theme(DEFAULT_DARK) },
+-        mode: ModeChoice::Dark,
++        // As `Interface::default` says it.
++        theme: ThemePair { light: theme(if craft_dynos::here() { DEFAULT_DARK } else { DEFAULT_LIGHT }), dark: theme(DEFAULT_DARK) },
++        mode: if craft_dynos::here() { ModeChoice::System } else { ModeChoice::Dark },
+         size: Size::default(),
+         set: ComponentSet::Creative,
+         sizes: (**app_sizes()).clone(),
+@@ -511,6 +514,7 @@ impl Framework {
+             synced_rev: None,
+             started: false,
+             preview_shown: false,
++            look_changes: 0,
+             #[cfg(test)]
+             theme_resolves: Default::default(),
+         }
+@@ -686,6 +690,10 @@ impl Framework {
+             let defaults = defaults().theme;
+             return AppTheme::palette(if dark { &defaults.dark } else { &defaults.light }, dark).unwrap_or_default();
+         };
++        let def = match craft_dynos::look::accent() {
++            Some(accent) => def.with_accent(craft::theme::Rgba::rgb(accent.0, accent.1, accent.2)),
++            None => def,
++        };
+         let root = base_root().mode(if dark { ModeChoice::Dark } else { ModeChoice::Light });
+         let resolved = resolve_sized(&def, root.appearance(ctx), None, &root.sizes);
+         AppTheme::resolved(Arc::new(def), dark, &resolved)
+@@ -711,7 +719,7 @@ impl Framework {
+     /// `shown`'s mode because the suite can't resolve it: the mode's default palette, and `slot`
+     /// a theme the suite doesn't know. Checked without resolving or copying a theme.
+     pub(crate) fn shows_fallback_for(&self, slot: &str, shown: &AppTheme) -> bool {
+-        let default = if shown.is_dark() { DEFAULT_DARK } else { DEFAULT_LIGHT };
++        let default = if shown.is_dark() || craft_dynos::here() { DEFAULT_DARK } else { DEFAULT_LIGHT };
+         shown.id().as_str() == default
+             && shown.library().is_none()
+             && ThemeId::parse(slot).is_ok_and(|id| self.theme_availability(&id) == Err(ThemeUnavailable::Unknown))
+diff --git a/crates/ui-egui/src/prefs/prefs_ui/appearance.rs b/crates/ui-egui/src/prefs/prefs_ui/appearance.rs
+--- a/crates/ui-egui/src/prefs/prefs_ui/appearance.rs
++++ b/crates/ui-egui/src/prefs/prefs_ui/appearance.rs
+@@ -283,12 +283,14 @@ pub(crate) fn sync_appearance(app: &mut PhotocraftApp, ctx: &egui::Context) {
+     let shown = &app.ui.theme;
+     let on_screen = dark == shown.is_dark() && (slot == shown.id().as_str() || app.framework.shows_fallback_for(slot, shown));
+     drop(interface);
+-    if on_screen {
++    let look = craft_dynos::look::changes();
++    if on_screen && look == app.framework.look_changes {
+         // The look stays, but whether it is still a pick may have changed: the saved appearance can have come to select
+         // it (an outside write, or the desktop's mode), and Cancel can have ended the window's pick.
+         app.framework.preview_shown = picked;
+         return;
+     }
++    app.framework.look_changes = look;
+     show_selected_theme(app, ctx);
+ }
+ 
+diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
+--- a/crates/ui-egui/src/theme.rs
++++ b/crates/ui-egui/src/theme.rs
+@@ -125,6 +125,10 @@ impl Palette {
+ 
+     /// The palette that draws suite theme `id` in the dark or light mode, if PhotoCraft has one.
+     fn of(id: &ThemeId, dark: bool) -> Option<Palette> {
++        if craft_dynos::here() && id.as_str() == "craft.artcraft" {
++            // The look of dynOS is resolved from the framework's theme, in both modes.
++            return None;
++        }
+         Palette::ALL.into_iter().find(|p| p.theme() == (id.as_str(), dark))
+     }
+ 

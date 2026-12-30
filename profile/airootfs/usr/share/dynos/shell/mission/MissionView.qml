@@ -12,7 +12,7 @@ import "Spread.js" as Spread
 Item {
     id: mission
     required property var look
-    property var windows: []              // [{ address, title, x, y, w, h, source, plate, handle, desktop }], the last used first
+    property var windows: []              // [{ address, title, x, y, w, h, edge, active, full, source, plate, handle, desktop }], the last used first; `edge`: WindowPicture.qml
     property var desktops: []             // [{ id, name }]
     property int desktop: 1
     property string mode: "all"           // all | app | desktop
@@ -168,8 +168,19 @@ Item {
             transformOrigin: Item.Center
             Body { id: light; size: 100; fine: 0.01; goal: win.lit ? 1 : 0 }
 
-            Loader { anchors.fill: parent; sourceComponent: mission.picture; onLoaded: item.handle = win.modelData.handle }
-            Rectangle { anchors { fill: parent; margins: -3 } color: "transparent"; radius: Corner.around(12 * win.width / win.modelData.w, 3); visible: win.lit && mission.mode !== "desktop"; border { width: 3; color: mission.look.accent } }
+            WindowPicture {
+                anchors.fill: parent
+                look: mission.look
+                picture: mission.picture
+                handle: win.modelData.handle
+                wide: win.modelData.w
+                high: win.modelData.h
+                edge: win.modelData.edge
+                title: win.modelData.title
+                active: win.modelData.active
+                full: win.modelData.full
+                chosen: win.lit && mission.mode !== "desktop"
+            }
             Column {
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: -26 }
                 visible: mission.mode !== "desktop"

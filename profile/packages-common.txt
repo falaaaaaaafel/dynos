@@ -1,6 +1,7 @@
 # Base system
 base
 mkinitcpio
+plymouth
 mkinitcpio-archiso
 linux-firmware
 intel-ucode
@@ -89,7 +90,6 @@ libdbusmenu-gtk3
 libreoffice-fresh
 papers
 gnome-text-editor
-nautilus
 gvfs
 gvfs-smb
 gvfs-gphoto2
@@ -104,7 +104,6 @@ zstd
 file-roller
 loupe
 mpv
-kitty
 xdg-terminal-exec
 flatpak
 thunderbird

@@ -163,6 +163,14 @@ CBox Dynos::wholeOf(PHLWINDOW window) {
     return g_pDecorationPositioner->getBoxWithIncludedDecos(window);
 }
 
+std::optional<double> Dynos::menuOf(const Desktop::View::CWindow& window) {
+    if (!window.backend().isX11() || !window.backend().traits().overrideRedirect)
+        return std::nullopt;
+    const auto VIEW = window.wlSurface();
+    const auto SEEN = VIEW && VIEW->resource() ? VIEW->resource()->m_current.texture : nullptr;
+    return SEEN && SEEN->m_opaque ? MENU : 0;
+}
+
 Vector2D Dynos::intoApp(PHLWINDOW window, const Vector2D& at) {
     const CBox APP = box(window);
     if (APP.w < 1 || APP.h < 1 || APP.containsPoint(at) || !bodyOf(window).containsPoint(at))
