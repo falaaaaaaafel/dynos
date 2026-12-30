@@ -1,0 +1,6 @@
+# Pada penyalaan pertama systemd mengaktifkan layanan bawaannya. Jaringan di DynOS hanya diurus NetworkManager,
+# mDNS oleh Avahi, dan akun oleh installer, jadi yang ini tidak boleh ikut menyala.
+disable systemd-networkd*
+disable systemd-network-generator.service
+disable systemd-resolved*
+disable systemd-homed*

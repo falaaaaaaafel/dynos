@@ -29,7 +29,7 @@ cp "$iso" "$kerja/ex/dynos.iso"; umount "$kerja/ex"; losetup -d "$ex"
 fb=$(losetup -b $S --show -f -o $((a4 * S)) --sizelimit $((1024 ** 3)) "$d"); mkfs.fat -F 32 -S $S -n DYNOSBOOT "$fb" >/dev/null
 mount "$fb" "$kerja/ex"; tar -C "$kerja/ex" --no-same-owner -xzf "$boot"
 c=$kerja/ex/dynos/grub.cfg; sed -i -E 's/^( *linux .*)/\1 console=tty0 console=ttyS1,115200/' "$c"    # catatan menyala ke port serial kedua
-grep -q copytoram "$c" || { echo "INFO   ISO lama tanpa copytoram=n, ditambahkan untuk uji ini"; sed -i -E 's/^( *linux .*)/\1 copytoram=n cow_spacesize=1G/' "$c"; }
+grep -q copytoram "$c" || { echo "INFO   ISO lama tanpa copytoram=n, ditambahkan untuk uji ini"; sed -i -E 's/^( *linux .*)/\1 copytoram=n cow_spacesize=1G systemd.firstboot=no systemd.mask=systemd-firstboot.service systemd.mask=systemd-homed-firstboot.service systemd.mask=systemd-networkd-wait-online.service/' "$c"; }
 umount "$kerja/ex"; losetup -d "$fb"
 sidik() { dd if="$d" bs=$S skip="$1" count="$2" status=none | sha256sum | cut -c1-64; }
 efi0=$(sidik "$a1" $((300 * 256))); apfs0=$(sidik "$a2" $((8 * 1024 * 256)))
