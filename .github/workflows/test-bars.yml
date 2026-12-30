@@ -1,5 +1,4 @@
 name: Measure the bars of apps
-# Where the three lights are in apps that draw their own bar, to a tenth of a pixel. No virtual machine: a few minutes.
 on:
   workflow_dispatch:
 permissions:
@@ -7,15 +6,15 @@ permissions:
 jobs:
   bars:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - run: |
-          mkdir -p bars-results
-          docker run --rm --shm-size=1g --privileged -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/bars/run.sh /dynos/bars-results
+          mkdir -p results
+          docker run --rm --shm-size=1g --privileged -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/printers/explore.sh /dynos/results
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bars
-          path: bars-results
-          retention-days: 14
+          name: printers
+          path: results
+          retention-days: 7
