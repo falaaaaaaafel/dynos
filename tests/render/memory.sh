@@ -15,20 +15,21 @@ echo "== $(uname -r); $((all)) MB, of which $((all - 7700)) MB are held"
 fresh() { sudo swapoff /dev/zram0 2>/dev/null; echo 1 | sudo tee /sys/block/zram0/reset >/dev/null; echo zstd | sudo tee /sys/block/zram0/comp_algorithm >/dev/null; echo 7700M | sudo tee /sys/block/zram0/disksize >/dev/null; sudo mkswap /dev/zram0 >/dev/null; sudo swapon -p 100 /dev/zram0; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null; }
 try() {  # NAME SWAPPINESS PAGE-CLUSTER WATERMARK-SCALE BOOST, and what starts the render
     local name=$1; sudo sysctl -q vm.swappiness="$2" vm.page-cluster="$3" vm.watermark_scale_factor="$4" vm.watermark_boost_factor="$5"; shift 5; fresh
-    ./memory apps 4200 > apps.txt & local a=$!; until grep -q ready apps.txt 2>/dev/null; do sleep 0.3; done
+    ./memory apps 5000 > apps.txt & local a=$!; until grep -q ready apps.txt 2>/dev/null; do sleep 0.3; done
     ./memory front 500 > front.txt & local f=$!; until grep -q ready front.txt 2>/dev/null; do sleep 0.3; done
     local s; s=$(date +%s.%N); systemd-run --user --quiet --wait --collect --unit="load$RANDOM" "$@" ffmpeg -nostdin -v error -y -i "$t/load4k.mp4" -an -c:v libx265 -preset medium -x265-params log-level=error -f null - ; s=$(echo "$(date +%s.%N)-$s" | bc)
     local swapped; swapped=$(awk '/^SwapTotal/{a=$2} /^SwapFree/{print int((a-$2)/1024)}' /proc/meminfo)
     kill -TERM $f; wait $f 2>/dev/null; kill -USR1 $a; wait $a 2>/dev/null
     printf '%-44s render %5.1f s; app in front: %s; the apps behind it: %s; %s MB were swapped\n' "$name" "$s" "$(tail -1 front.txt)" "$(tail -1 apps.txt)" "$swapped"
 }
-for turn in 1 2; do
+# Earlier watermarks (watermark_scale_factor 125, watermark_boost_factor 0), which many recommend for zram, were tried first: the apps
+# behind took 900 to 2500 ms instead of 10 to 700. So the kernel keeps its own.
+for turn in 1 2 3; do
     try "as the kernel comes" 60 3 10 15000
     try "single pages" 60 0 10 15000
     try "single pages, swaps readily" 180 0 10 15000
-    try "single pages, swaps readily, early" 180 0 125 0
-    try "single pages, early" 60 0 125 0
-    try "all of that, render.slice" 180 0 125 0 --slice=render.slice
-    try "as the kernel comes, render.slice" 60 3 10 15000 --slice=render.slice
+    try "render.slice" 60 3 10 15000 --slice=render.slice
+    try "render.slice, single pages" 60 0 10 15000 --slice=render.slice
+    try "render.slice, single pages, swaps readily" 180 0 10 15000 --slice=render.slice
 done
 sudo pkill memory

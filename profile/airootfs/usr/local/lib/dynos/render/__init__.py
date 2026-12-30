@@ -7,3 +7,7 @@ class Trouble(Exception):
 
 class Missed(Trouble):
     """A way of encoding that does not work here, or does not reach the quality: the next one is tried."""
+
+
+class Poor(Missed):
+    """It works, but not as well as asked. The same encoder does not do better in another way."""

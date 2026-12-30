@@ -15,7 +15,7 @@ import films
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROGRAM = os.environ.get("DYNOS_RENDER", "/usr/local/bin/dynos-render")
 FOLDER, failed, CASES = "", [], {}
-HIGH, BEST = 95.0, 97.5
+HIGH, BEST = 95.0, 96.8
 
 
 def case(run):
@@ -266,7 +266,7 @@ def odd():
     bare = at("bare.mkv")
     films.ffmpeg("-f", "lavfi", "-i", "mandelbrot=s=1279x719:r=30,format=bgr0", "-t", 4, "-c:v", "ffv1", "-pix_fmt", "bgr0", bare)
     log, _ = render(bare, at("bare.mp4"))
-    judge("a screen of 1279 × 719 in RGB", at("bare.mp4"), bare, log, HIGH, change="scale=1278:718:flags=lanczos+accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv", sound=False, frames=120)
+    judge("a screen of 1279 × 719 in RGB", at("bare.mp4"), bare, log, HIGH, change="crop=1278:718:0:0,scale=flags=lanczos+accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv", sound=False, frames=120)
     later = at("later.mp4")
     films.ffmpeg("-i", films.make("grain", at("grain.mp4"), seconds=8, rate=30), "-itsoffset", 0.5, "-i", at("grain.mp4"), "-map", "0:v", "-map", "1:a", "-t", 6, "-c:v", "libx264", "-preset", "ultrafast", "-crf", 14, "-c:a", "aac", later)
     log, _ = render(later, at("later-high.mp4"))

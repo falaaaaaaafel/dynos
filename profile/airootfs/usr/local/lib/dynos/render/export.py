@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
-from . import Missed, Trouble, judge
+from . import Missed, Poor, Trouble, judge
 from .film import HDR, HOLDS, SAFE, TEXTS, Film, holds
 from .machine import PATIENCE, Memory, darker, threads
 from .run import ffmpeg, side_by_side
@@ -157,7 +157,7 @@ class Export:
         if self.length <= 6:
             return [(self.film, self.begin, max(1, int(self.length * self.shape.rate)))]
         count = 3 if self.length < 90 else 4 if self.length < 300 else 5
-        long = min(2.0, max(1.0, self.length / 12))
+        long = min(2.0, max(1.0, self.length / 30))
         frames = max(6, round(long * self.shape.rate))
         return [(self.film, self.begin + self.length * (i + 0.5) / count - long / 2, frames) for i in range(count)]
 
@@ -236,7 +236,7 @@ class Export:
         good = [s for s in seen if s[1] <= 0]
         if not good:
             best = min(seen, key=lambda s: s[1])
-            raise Missed(f"It reaches VMAF {best[2].vmaf:.1f} instead of {self.target.vmaf:.1f}.")
+            raise Poor(f"It reaches VMAF {best[2].vmaf:.1f} instead of {self.target.vmaf:.1f}.")
         value, _, score, work, size = max(good, key=lambda s: s[0])
         return {"value": value, "vmaf": round(score.vmaf, 2), "worst": round(score.worst, 2), "colour": round(score.colour, 1), "times": len(seen),
                 "seconds": round(work * self.length, 1), "bytes": round(size * self.length)}
@@ -447,32 +447,42 @@ class Export:
         self.log.update({"way": "copied, nothing is encoded", "seconds": round(spent, 2), "frames": want})
 
     def candidates(self):
-        """The ways that are good enough on the samples, with the value each needs: the fastest first."""
-        found, best = [], judge.level(self.wish.quality)[0] >= 97
-        self.progress.begin("Looking at samples", 0.12)
-        if not self.wish.bits:
-            self.make_reference()
+        """The ways that are good enough on the samples, each with the value it needs, the fastest first. One after the other: the next
+        is only looked at when the one before has failed on the whole film."""
+        best, found, done = judge.level(self.wish.quality)[0] >= 96.9, [], set()
+        self.log["costs"] = []
         for way in ways(self.shape.codec, best, self.wish.by, self.shape.full):
-            if way.hard and any(f["way"].by == way.by for f in found):
-                continue                                        # the same encoder, only fed in a slower way
+            if way.by in done:                                  # the same encoder, only fed in a slower way
+                continue
             if way.hard and not self.works(way):
                 self.log["tried"].append({"way": way.says(), "why": "It does not run here: " + self.memory.failed[f"{way.codec}-{way.by}-{self.shape.depth}"]})
-                continue
-            if self.wish.bits:
-                found.append({"way": way, "value": 0})
+                done.add(way.by)
                 continue
             try:
-                found.append({"way": way, **self.find(way)})
+                self.progress.begin("Looking at samples", 0.10)
+                if self.wish.bits:
+                    f = {"way": way, "value": 0}
+                else:
+                    if not hasattr(self, "target"):
+                        self.make_reference()
+                    f = {"way": way, **self.find(way)}
+                    self.log["costs"].append({**f, "way": way.says()})
             except Trouble as why:
                 self.log["tried"].append({"way": way.says(), "why": str(why)})
+                if isinstance(why, Poor):                       # and VA-API is the same encoder as Quick Sync
+                    done.update({"sync", "vaapi"})
                 continue
-            if way.hard and not best:                           # it is good enough, and nothing here is faster
-                break
-        self.log["costs"] = [{**f, "way": f["way"].says()} for f in found]
-        if best and len(found) > 1:                             # the best is the fastest whose file is not much larger than the smallest
-            small = min(f["bytes"] for f in found)
-            found.sort(key=lambda f: (f["bytes"] > 1.5 * small, f["seconds"]))
-        return found
+            done.add(way.by)
+            if best and way.hard:
+                found.append(f)
+                done.update({"sync", "vaapi"})
+            elif best:
+                found.append(f)
+            else:
+                yield f
+        if found:                                               # the best is the fastest whose file is not much larger than the smallest
+            small = min(f.get("bytes", 0) for f in found)
+            yield from sorted(found, key=lambda f: (f.get("bytes", 0) > 1.5 * small, f.get("seconds", 0)))
 
     def make(self, way, value, name):
         """The whole export in one file: the seconds it took, and its pictures."""
@@ -482,10 +492,9 @@ class Export:
 
     def encode(self, name):
         """Tries the ways until one gives a file that is as good as asked."""
-        found = self.candidates()
-        self.progress.begin("Encoding", 0.80)
-        for f in found:
+        for f in self.candidates():
             way, value = f["way"], f["value"]
+            self.progress.begin("Encoding", 0.80)
             for _ in range(3):
                 try:
                     spent, wrote = self.make(way, value, name)
@@ -503,7 +512,7 @@ class Export:
                     return
                 self.log["tried"].append({"way": way.says(), "value": value, "why": f"The finished film has VMAF {score.vmaf:.1f}, its worst place {score.worst:.1f}."})
                 lower = way.fit(value - max(1.0, (short + 0.6) / way.lean))
-                if lower >= value:
+                if lower >= value or short > 10:                # that is no matter of the value
                     break
                 value = lower
         raise Trouble("This quality is not reached here. " + " ".join(f"{t['way']}: {t['why']}" for t in self.log["tried"][-3:]))

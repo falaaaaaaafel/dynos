@@ -95,10 +95,11 @@ class Graph(Export):
         return super().windows()
 
     def candidates(self):
-        found = super().candidates()
-        for f in found:                                         # the film only stands in for the pictures of the app: a little better than it needs
-            f["value"] = f["way"].fit(f["value"] - 0.6 / f["way"].lean) if f["value"] else 0
-        return found
+        for f in super().candidates():                          # the film only stands in for the pictures of the app: a little better than it needs
+            yield {**f, "value": f["way"].fit(f["value"] - 0.6 / f["way"].lean) if f["value"] else 0}
+
+    def can_copy(self):
+        return False                                            # what comes out is nowhere yet
 
     def make(self, way, value, name):
         """The film as the app wants it, and beside it, without loss, some seconds of what came out of its graph."""

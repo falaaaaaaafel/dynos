@@ -10,11 +10,13 @@ from . import Missed
 from .machine import threads
 from .run import ffmpeg
 
+# "high" is the point from which most people see no difference at an ordinary distance; "best" is half of what half of all people notice.
 # For each step: the VMAF that the samples must have on the whole, how far a film whose pictures stand almost still may stay below
 # what VMAF gives it for itself (97.4, not 100), and the least PSNR of the colour planes in dB.
-LEVELS = {"small": (88.0, 6.0, 30.0), "good": (92.0, 4.0, 32.0), "high": (95.0, 2.0, 34.0), "best": (98.0, 0.8, 37.0)}
+LEVELS = {"small": (88.0, 6.0, 30.0), "good": (92.0, 4.0, 32.0), "high": (95.0, 2.0, 34.0), "best": (97.0, 1.5, 37.0)}
 WORST = 2.0                                                     # so far below may the worst sample be: a third of what can be noticed
-ENOUGH = 1.5                                                    # so far above is no reason to try again
+SPARE = 0.3                                                     # aimed at above what is asked: only some pictures are measured, all must be good
+ENOUGH = 1.8                                                    # so far above is no reason to try again
 
 
 def level(quality):
@@ -22,7 +24,7 @@ def level(quality):
     if quality in LEVELS:
         return LEVELS[quality]
     value = min(100.0, max(1.0, float(quality)))
-    steps = [(1, (70.0, 12.0, 26.0)), (30, LEVELS["small"]), (50, LEVELS["good"]), (70, LEVELS["high"]), (95, LEVELS["best"]), (100, (98.8, 0.4, 39.0))]
+    steps = [(1, (70.0, 12.0, 26.0)), (30, LEVELS["small"]), (50, LEVELS["good"]), (70, LEVELS["high"]), (95, LEVELS["best"]), (100, (98.5, 0.6, 40.0))]
     for (a, low), (b, high) in zip(steps, steps[1:]):
         if value <= b:
             t = (value - a) / (b - a)
@@ -52,9 +54,9 @@ class Target:
         def far(each):
             worst = max(e - p[0] for e, p in zip(each, score.pieces)) - WORST
             return max(sum(each) / len(each) - score.vmaf, worst, (self.asked[2] - score.colour) if score.colour < self.asked[2] else -99)
-        if not self.each and far([self.asked[0]] * len(score.pieces)) > 0:
+        if not self.each and far([self.asked[0]] * len(score.pieces)) > -SPARE:
             self.each = [min(self.asked[0], p[0] - self.asked[1]) for p in self.itself().pieces]
-        return far(self.each or [self.asked[0]] * len(score.pieces))
+        return far(self.each or [self.asked[0]] * len(score.pieces)) + SPARE
 
 
 def compare(made, reference, counts, high, depth, folder, step=1):

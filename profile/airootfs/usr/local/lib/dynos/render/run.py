@@ -22,7 +22,7 @@ class Progress:
 
     def begin(self, part, share):
         self.done = min(1.0, self.done + self.share)
-        self.part, self.share = part, share
+        self.part, self.share = part, min(share, (1 - self.done) * 0.9)     # begun again in another way, the rest gets shorter steps
         self.tell(0)
 
     def tell(self, within):

@@ -47,7 +47,7 @@ def make(kind, path, size="1920x1080", rate=60, seconds=12, bits=8, codec="h264"
         how = ["-c:v", "libx265", "-preset", "ultrafast", "-crf", "14", "-tag:v", "hvc1", "-x265-params", "log-level=error:keyint=%d" % (rate * 2)
                + (":hdr10=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400" if hdr else "")]
     else:
-        how = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "12", "-g", rate]
+        how = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "12", "-g", rate, "-sc_threshold", 0]
     ffmpeg("-f", "lavfi", "-i", graph, "-f", "lavfi", "-i", BEEP, "-t", seconds, *how, "-c:a", "aac", "-b:a", "192k", *extra, path)
     return path
 

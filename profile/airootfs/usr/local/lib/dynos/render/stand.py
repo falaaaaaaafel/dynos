@@ -126,7 +126,7 @@ def lasting(source, folder, seconds=180):
     for by in (("gpu", "cpu") if card() else ("cpu",)):
         work = Export(source, "x.mkv", Wish("high", "h264", by=by, copy=False), folder, Progress(1, False))
         try:
-            found = work.candidates()
+            found = next(work.candidates(), None)
         except Trouble as why:
             say(f"  {by}: {why}")
             continue
@@ -134,9 +134,9 @@ def lasting(source, folder, seconds=180):
             continue
         watch, turns, begin = Watch(), [], time.monotonic()
         while time.monotonic() - begin < seconds:
-            spent, frames = work.whole(found[0]["way"], found[0]["value"], "again.mkv")
+            spent, frames = work.whole(found["way"], found["value"], "again.mkv")
             turns.append(frames / spent)
-        say(f"  {found[0]['way'].says()}: {turns[0]:.0f} pictures in a second at first, {turns[-1]:.0f} after {time.monotonic() - begin:.0f} s; {watch.end()}")
+        say(f"  {found['way'].says()}: {turns[0]:.0f} pictures in a second at first, {turns[-1]:.0f} after {time.monotonic() - begin:.0f} s; {watch.end()}")
 
 
 def measure(asked):
