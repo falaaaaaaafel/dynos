@@ -9,18 +9,19 @@ if [[ $(id -u) == 0 ]]; then
         [quark]=iotas [meridian]=gnome-maps [tachyon]=pika-backup [lattice]=gnome-font-viewer [bitwarden]=bitwarden)
     printf '[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf; sed -i '/^NoExtract/d' /etc/pacman.conf
     want=(); for a in "$@"; do want+=(${package[$a]}); done
-    pacman -Syu --noconfirm --needed git patch nodejs jq sway swaybg grim wtype dbus python-pillow python-gobject python-numpy python-fonttools libheif at-spi2-core xdg-user-dirs xdg-desktop-portal-gtk flatpak gnome-keyring \
+    pacman -Syu --noconfirm --needed git patch nodejs jq sway swaybg grim wtype dbus python-pillow python-gobject python-numpy python-fonttools libheif python-pywayland wlr-protocols at-spi2-core xdg-user-dirs xdg-desktop-portal-gtk flatpak gnome-keyring \
         adwaita-icon-theme adwaita-icon-theme-legacy papirus-icon-theme inter-font noto-fonts gsettings-desktop-schemas xorg-xwayland ffmpeg gvfs gptfdisk dosfstools exfatprogs btrfs-progs \
         pipewire pipewire-pulse wireplumber playerctl libnotify "${want[@]}" > "$out/pacman.log" 2>&1 || { tail -20 "$out/pacman.log"; exit 1; }
     echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen; locale-gen >/dev/null
     git clone -q --depth 1 -b "$(sed -n 's/^DYNOSHELL=//p' "$root/build/build-iso.sh")" https://github.com/falaaaaaaafel/dynoshell /tmp/dynoshell || exit 1
     bash "$root/build/desktop-parts.sh" /tmp/dynoshell /tmp/parts || exit 1
     a=$root/profile/airootfs; cp -r "$a/usr/share/." /usr/share/; cp -r "$a/usr/lib/thunderbird" /usr/lib/; cp "$a/etc/xdg/mimeapps.list" /etc/xdg/; mkdir -p /usr/local/lib/dynos; cp "$a"/usr/local/lib/dynos/* /usr/local/lib/dynos/
-    chmod 755 /usr/local/lib/dynos/*; python3 "$root/build/make-labels.py" /; /usr/local/lib/dynos/label-keys; glib-compile-schemas /usr/share/glib-2.0/schemas; /usr/local/lib/dynos/name-apps
+    chmod 755 /usr/local/lib/dynos/*; python3 "$root/build/make-labels.py" /; /usr/local/lib/dynos/label-keys; glib-compile-schemas /usr/share/glib-2.0/schemas; /usr/local/lib/dynos/name-apps; gtk-update-icon-cache -qf /usr/share/icons/hicolor
     bash -c "$(sed -n 's/^Exec = //p' /usr/share/libalpm/hooks/92-dynos-store.hook)"; echo "the store's hook: $?"      # pacman does it in the image
     useradd -m -G wheel tester; chmod -R a+rwX "$out" /tmp/parts; install -d -m 700 -o tester /tmp/run-tester; cp /usr/bin/sway /usr/local/bin/sway
     # The services of the system. There is no seat here, so everybody counts as sitting at the computer; the rule of dynOS comes first.
     echo 'polkit.addRule(function (action, subject) { if (subject.user === "tester") return polkit.Result.YES; });' > /etc/polkit-1/rules.d/99-test.rules; chmod 644 /etc/polkit-1/rules.d/99-test.rules
+    [[ -s /etc/machine-id ]] || dbus-uuidgen > /etc/machine-id
     mkdir -p /run/dbus; dbus-daemon --system --fork; /usr/lib/systemd/systemd-udevd --daemon
     export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
     ( /usr/lib/polkit-1/polkitd > "$out/polkit.log" 2>&1 & ); sleep 1
@@ -66,4 +67,5 @@ sway > "$out/sway.log" 2>&1 & for _ in {1..50}; do SWAYSOCK=$(ls "$XDG_RUNTIME_D
 export SWAYSOCK WAYLAND_DISPLAY DISPLAY=:0; WAYLAND_DISPLAY=$(cd "$XDG_RUNTIME_DIR" && ls -d wayland-? | head -1); sleep 1
 dbus-update-activation-environment WAYLAND_DISPLAY DISPLAY SWAYSOCK GSK_RENDERER XDG_CURRENT_DESKTOP XDG_RUNTIME_DIR
 pipewire & sleep 0.5; wireplumber & pipewire-pulse & sleep 1; printf '\n' | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1
+python3 -W ignore "$root/tests/essentials/mouse.py" & sleep 2
 exec python3 -W ignore "$root/tests/essentials/apps_test.py" "$out" "$@"

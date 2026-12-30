@@ -1,7 +1,7 @@
 # The apps of other people that dynOS brings along, on the real desktop (tests/essentials uses each of them more, without it). Used by
 # desktop.sh, which has the helpers: `essentials_come` installs what an older ISO does not have, `essentials_work` opens and tries them.
 ESSENTIALS="bazaar resources gnome-disk-utility gnome-clocks shotwell lollypop gst-libav iotas gnome-maps pika-backup gnome-font-viewer bitwarden"
-ALIVE='bazaar|resources|gnome-disks|disk-utility|gnome-clocks|shotwell|lollypop|iotas|gnome-maps|pika-backup|font-viewer|bitwarden'
+ALIVE='(^|[/ ])(bazaar(-daemon)?|resources|gnome-disks|gsd-disk-utility-notify|gnome-clocks|shotwell|lollypop|iotas|gnome-maps|pika-backup(-monitor)?|gnome-font-viewer|bitwarden(-desktop)?)( |$)|bitwarden/app\.asar'
 units() { { systemctl list-unit-files --state=enabled --no-legend; systemctl --global list-unit-files --state=enabled --no-legend; } | awk '{print $1}' | sort; }
 essentials_come() {
     units > /tmp/units-1; pacman -S --noconfirm --needed $ESSENTIALS >> "$r/pacman.log" 2>&1; say "the essential apps install" pacman -Q $ESSENTIALS; units > /tmp/units-2; rm -f /var/cache/pacman/pkg/*.pkg.tar.zst

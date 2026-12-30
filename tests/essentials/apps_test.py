@@ -9,7 +9,7 @@ import measure
 OUT, HOME = Path(sys.argv[1]), Path.home(); failed = 0; now = ""
 # Belongs to every desktop (portals, accessibility, sound, passwords, volumes), not to the app
 OLD = {"nova": "Bazaar", "entropy": "Resources", "mass": "Disks", "pendulum": "Clocks", "spectra": "Shotwell", "resonance": "Lollypop", "quark": "Iotas", "meridian": "Maps", "tachyon": "Pika Backup", "lattice": "Fonts"}
-COMMON = re.compile(r"xdg-|at-spi|dbus-|gvfs|gvfsd|udisks2-volume|keyring|<defunct>|pipewire|wireplumber|sway|dconf|fusermount|Xwayland|glycin|bwrap|p11-kit|python3 -W|\bps\b|wtype|grim")
+COMMON = re.compile(r"mouse\.py|xdg-|at-spi|dbus-|gvfs|gvfsd|udisks2-volume|keyring|<defunct>|pipewire|wireplumber|sway|dconf|fusermount|Xwayland|glycin|bwrap|p11-kit|python3 -W|\bps\b|wtype|grim")
 
 
 def ok(what, good, seen=""):
@@ -112,10 +112,10 @@ def nova():
 
 
 def entropy():
-    victim = subprocess.Popen(["bash", "-c", "exec -a newtons-apple sleep 900"])
+    victim = subprocess.Popen([shutil.copy("/usr/bin/sleep", "/tmp/newtons-apple"), "900"])
     a = App("gio", "launch", "/usr/local/share/applications/org.gnome.Resources.desktop", wait="Processor", settle=4); lights(); both(); keys()
-    row = find("^Processes$", "label"); info("Processes is at", place(row), "of", [w["rect"] for w in windows()]); go("^Processes$", "label"); time.sleep(2); shot("list"); press("Toggle search field"); time.sleep(0.5); write("newtons"); time.sleep(3); shot("search")
-    go("newtons-apple"); time.sleep(1); shot("chosen"); (OUT / "entropy-chosen.txt").write_text(tree()); press("End Process", "button"); time.sleep(1.5); shot("asks"); press("End Process", "button", seconds=3)
+    click("^Processes$", "label"); time.sleep(2); shot("list"); press("Toggle search field"); time.sleep(0.5); write("newtons"); time.sleep(3); shot("search")
+    click("newtons-apple"); time.sleep(1); shot("chosen"); (OUT / "entropy-chosen.txt").write_text(tree()); press("End Process", "button"); time.sleep(1.5); shot("asks"); press("End Process", "button", seconds=3)
     ok("a program is ended from it", until(lambda: victim.poll() is not None, 10)); shot("ended"); a.close()
 
 
@@ -140,12 +140,13 @@ def mass():
 def pendulum():
     a = App("gnome-clocks", wait="World"); press("^Alarms$", "page tab"); lights(); press("Add Alarm"); time.sleep(1); shot("new")
     bare = [t for t, _ in everything() if role(t) == "button" and not name(t) and state(t, "SHOWING") and "click" in actions(t)]; Atspi.Action.do_action(bare[-1], actions(bare[-1]).index("click")); time.sleep(1.5); both(); keys()
-    kept = sh("gsettings", "get", "org.gnome.clocks", "alarms"); ok("an alarm is set", "ring_time" in kept, kept); left = a.close(leaves=True)
+    kept = sh("gsettings", "get", "org.gnome.clocks", "alarms"); ok("an alarm is set", "ring_time" in kept, kept); left = a.close(seconds=45, leaves=True)
     a = App("gnome-clocks", wait="World"); press("^Alarms$", "page tab"); shot("again"); ok("and is there again", sh("gsettings", "get", "org.gnome.clocks", "alarms") == kept); a.end()
     # What the timer of dynOS does (usr/local/lib/dynos/alarms): it opens the closed app when the alarm is due.
     at = datetime.datetime.now().astimezone().replace(microsecond=0) + datetime.timedelta(seconds=3)
     sh("gsettings", "set", "org.gnome.clocks", "alarms", f"[{{'name': <'Tea'>, 'id': <'newton'>, 'hour': <{at.hour}>, 'minute': <{at.minute}>, 'ring_time': <'{at.isoformat()}'>, 'days': <@ai []>, 'snooze_minutes': <10>, 'ring_minutes': <5>}}]")
-    time.sleep(4); a = App("gapplication", "launch", "org.gnome.clocks", settle=3); ok("an alarm that is due rings when the app is opened", find("Snooze", seconds=5)); shot("rings"); press("^Stop$"); a.end()
+    time.sleep(4); a = App("gapplication", "launch", "org.gnome.clocks", settle=3); ok("an alarm that is due rings when the app is opened", find("Snooze", seconds=5)); shot("rings"); press("^Stop$"); a.end(); sh("gsettings", "reset", "org.gnome.clocks", "alarms")
+    a = App("gnome-clocks", wait="World"); press("^Timer$", "page tab"); time.sleep(1); (OUT / "pendulum-timer.txt").write_text(tree()); press("^1 ?m|^Start|minute", "button", seconds=3); time.sleep(1); shot("timer"); left = a.close(seconds=6, leaves=True); info("a countdown goes on after the window was closed:", bool(left))
 
 
 def epoch():
@@ -155,7 +156,7 @@ def epoch():
     ok("it opens at the calendar", find("New Event", seconds=8)); ok("without a yellow bar", not find("calendars are currently disabled", seconds=1)); press("New Event", "button"); time.sleep(5); shot("event"); write("Lunch with Newton"); time.sleep(1); shot("written")
     press("Save and Close|^Save$", "button") or key("-M", "ctrl", "-k", "l", "-m", "ctrl"); time.sleep(3); shot("saved")
     rows = lambda: sqlite3.connect(f"file:{glob.glob(str(d / 'calendar-data/local.sqlite'))[0]}?mode=ro", uri=True).execute("select title from cal_events").fetchall()
-    ok("an event is kept", until(lambda: "Newton" in str(rows()), 8), glob.glob(str(d / "calendar-data/*"))); a.close(seconds=15)
+    a.close(seconds=15); ok("an event is kept", until(lambda: "Newton" in str(rows()), 8), glob.glob(str(d / "calendar-data/*")))
     a = App(*line, "--profile", str(d), seconds=40, settle=14); shot("again"); ok("and is shown again", find("Lunch with Newton", seconds=8)); a.end()
 
 
@@ -187,6 +188,7 @@ def resonance():
     shot("plays")
     info("players:", sh("playerctl", "-l"), sh("playerctl", "metadata")[:400]); one = sh("playerctl", "position"); time.sleep(2); two = sh("playerctl", "position")
     ok("music plays", sh("playerctl", "status") == "Playing" and one != two, (one, two, sh("playerctl", "status"))); a.close()
+    r = subprocess.run(["gst-launch-1.0", "-q", "filesrc", f"location={HOME}/Music/7.m4a", "!", "decodebin", "!", "audioconvert", "!", "fakesink"], capture_output=True, text=True); ok("a song from a Mac (AAC) is decoded", not r.returncode and not r.stderr.strip(), r.stderr)
 
 
 def quark():
@@ -204,16 +206,16 @@ def tachyon():
     condition = lambda: subprocess.run(["bash", "-c", re.search(r"^ExecCondition=(.*)$", unit, re.M)[1].replace("%E", str(HOME / ".config")).replace("%%", "%")]).returncode
     work = HOME / "Documents/thesis.txt"; work.write_text("An apple falls.\n"); word = "apples-fall-9.81"
     a = App("pika-backup", wait="Setup Backup"); lights(); both(); keys(); ok("nothing runs in the background without a schedule", condition())
-    press("Setup Backup", "button"); time.sleep(1); shot("setup"); go("^Create New Repository$"); time.sleep(1.5); shot("where"); go("Gravity", seconds=4) or go("^Location on Disk$"); time.sleep(2); shot("folder")
-    press("Continue$", "button"); time.sleep(1.5); shot("password"); focus("^Encryption Password$"); write(word); focus("^Repeat Password$"); write(word); shot("password-typed"); press("Create$", "button"); find("Back Up .?Now", seconds=40); time.sleep(2); shot("ready")
+    press("Setup Backup", "button"); time.sleep(1); shot("setup"); click("^Create New Repository$"); time.sleep(1.5); shot("where"); click("Gravity", seconds=4) or click("^Location on Disk$"); time.sleep(2); shot("folder")
+    press("Continue$", "button"); time.sleep(1.5); shot("password"); click("^Encryption Password$"); write(word); click("^Repeat Password$"); write(word); shot("password-typed"); press("Create$", "button"); find("Back Up .?Now", seconds=40); time.sleep(2); shot("ready")
     press("Back Up .?Now", "button"); done = lambda: [f for f in HOME.rglob("history*.json") if '"Completed"' in f.read_text()] if not find("Abort", "button", seconds=0) else None
     ok("files are backed up to the drive", until(done, 60), [str(f) for f in HOME.rglob("*.json")][:9]); time.sleep(2); shot("done"); info("on the drive:", sh("du", "-sh", *map(str, Path("/run/media/tester").glob("*/*"))).replace("\n", " | "))
-    work.unlink(); press("Archives$") or go("Archives$"); time.sleep(3); shot("archives"); rows = [t for t, _ in everything() if role(t) in ("list item", "button") and re.search(r"minute|second|now|ago|today", name(t), re.I)]; info("rows:", [name(t) for t in rows][:6])
-    if rows: go(re.escape(name(rows[0])))
-    time.sleep(1); shot("archive"); press("Browse Saved Files", seconds=3) or go("Browse Saved Files"); saved = until(lambda: [f for m in Path("/proc/mounts").read_text().splitlines() if "borg" in m for f in Path(m.split()[1].replace("\\040", " ")).rglob("thesis.txt")], 40); shot("browse")
+    work.unlink(); press("Archives$") or click("Archives$"); time.sleep(3); shot("archives"); rows = [t for t, _ in everything() if role(t) in ("list item", "button") and re.search(r"minute|second|now|ago|today", name(t), re.I)]; info("rows:", [name(t) for t in rows][:6])
+    if rows: point(*place(rows[0]))
+    time.sleep(1); shot("archive"); press("Browse Saved Files", seconds=3) or click("Browse Saved Files"); saved = until(lambda: [f for m in Path("/proc/mounts").read_text().splitlines() if "borg" in m for f in Path(m.split()[1].replace("\\040", " ")).rglob("thesis.txt")], 40); shot("browse")
     ok("a deleted file is there in the backup", saved and saved[0].read_text() == "An apple falls.\n", Path("/proc/mounts").read_text()[-300:])
     if saved: shutil.copy(saved[0], work); ok("and comes back", work.read_text() == "An apple falls.\n")
-    press("Schedule$") or go("Schedule$"); time.sleep(1); shot("schedule"); press("Regularly Create Backups", seconds=3) or go("Regularly Create Backups"); time.sleep(2); shot("schedule-on"); ok("with a schedule its watcher starts", not condition(), sh("bash", "-c", "jq -c .[].schedule ~/.config/pika-backup/backup.json")); a.close()
+    press("Schedule$") or click("Schedule$"); time.sleep(1); shot("schedule"); press("Regularly Create Backups", seconds=3) or click("Regularly Create Backups"); time.sleep(2); shot("schedule-on"); ok("with a schedule its watcher starts", not condition(), sh("bash", "-c", "jq -c .[].schedule ~/.config/pika-backup/backup.json")); a.close()
     w = App("pika-backup-monitor", seconds=4, settle=2); info("the watcher takes", w.memory(), "MB"); ok("and stays", w.run.poll() is None); w.end()
 
 

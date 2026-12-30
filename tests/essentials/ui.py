@@ -117,24 +117,6 @@ def click(what, kind=None, seconds=10, app=".", times=1):
     point(*place(thing), times=times); return True
 
 
-def focus(what, kind=None, seconds=10, app="."):
-    """The keyboard goes to it, or to the row that it is in."""
-    thing = find(what, kind, seconds, app)
-    for _ in range(8):
-        if not thing or role(thing) in ("dialog", "frame", "application"): break
-        try:
-            if Atspi.Component.grab_focus(thing): time.sleep(0.3); return True
-        except Exception: pass
-        thing = thing.get_parent()
-    print("INFO   the keyboard does not reach:", what); return False
-
-
-def go(what, kind=None, seconds=10, app="."):
-    """Opens a row the way the keyboard does."""
-    if not focus(what, kind, seconds, app): return False
-    key("-k", "Return"); time.sleep(0.8); return True
-
-
 def tree(app="."):
     rows = []
     for thing, depth in everything(app):
