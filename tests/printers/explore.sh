@@ -1,54 +1,45 @@
 #!/usr/bin/env bash
 # Temporary: facts about the packages. Not kept.
 set -uo pipefail
-out=$1; mkdir -p "$out"; export LC_ALL=C.UTF-8
-pacman -Syu --noconfirm --needed git jq base-devel cups cups-filters hplip gutenprint foomatic-db foomatic-db-engine foomatic-db-ppds foomatic-db-nonfree foomatic-db-nonfree-ppds ghostscript usb_modeswitch cmake python dpkg rpm-tools unzip rsync > "$out/pacman.log" 2>&1
+out=$1; mkdir -p "$out"; export LC_ALL=C.UTF-8; exec 2> >(tee "$out/errors.txt" >&2)
+pacman -Syu --noconfirm --needed git jq base-devel cups cups-filters hplip gutenprint foomatic-db foomatic-db-engine foomatic-db-ppds foomatic-db-nonfree foomatic-db-nonfree-ppds ghostscript python cpio avahi libtiff jbigkit 2>&1 | tail -3
+pacman -S --noconfirm --needed base-devel cups cups-filters hplip gutenprint foomatic-db-ppds foomatic-db-nonfree-ppds ghostscript python git jq avahi jbigkit > "$out/pacman.log" 2>&1
 cd /tmp; curl -fsS https://deb.debian.org/debian/dists/sid/main/source/Sources.xz | xz -d > Sources
-curl -fsS https://deb.debian.org/debian/dists/sid/main/binary-amd64/Packages.xz | xz -d > Packages
 python3 - "$out" <<'P'
-import re,sys
+import sys
 out=sys.argv[1]
-def parse(f):
-    for b in open(f,encoding="utf-8").read().split("\n\n"):
+want="brlaser c2050 c2esp cjet dymo-cups-drivers epson-inkjet-printer-escpr foo2zjs fxlinuxprint m2300w min12xxw pnm2ppa printer-driver-indexbraille printer-driver-oki ptouch-driver pxljr rastertosag-gdi splix foomatic-db".split()
+with open(out+"/debian-sources.txt","w") as o:
+    for b in open("/tmp/Sources",encoding="utf-8").read().split("\n\n"):
         r={};k=None
         for l in b.split("\n"):
-            if l[:1]in" \t": r[k]=r.get(k,"")+"\n"+l
+            if not l: continue
+            if l[0] in " \t": r[k]=r.get(k,"")+"\n"+l
             elif ":" in l: k,v=l.split(":",1); r[k]=v.strip()
-        if r: yield r
-names={}
-for r in parse("/tmp/Packages"):
-    if r["Package"].startswith("printer-driver") or r["Package"] in("openprinting-ppds","foomatic-db-compressed-ppds","hpijs-ppds","magicfilter","cups-filters"): names[r.get("Source",r["Package"]).split()[0]]=1; print(r["Package"],r["Version"],r.get("Installed-Size"),r["Size"],r.get("Source",""),"|",r.get("Description",""),file=open(out+"/debian-packages.txt","a"))
-with open(out+"/debian-sources.txt","w") as o:
-    for r in parse("/tmp/Sources"):
-        if r["Package"] in names: print(r["Package"],r["Version"],r["Directory"],r["Checksums-Sha256"],file=o)
+        if r.get("Package") in want:
+            for l in r["Checksums-Sha256"].split("\n"):
+                if l.strip(): s,n,f=l.split(); print(r["Package"],r["Version"],s,n,r["Directory"]+"/"+f,file=o)
 P
-mkdir -p "$out/debian"; while read -r p v d; do for f in $(awk -v p="$p" '$1==p{on=1} on&&/^ [0-9a-f]{64}/{print $3} on&&!/^ /&&$1!=p{on=0}' "$out/debian-sources.txt" | grep -E 'debian.tar|diff.gz|orig.tar'); do
-    curl -fsS -o "/tmp/$f" "https://deb.debian.org/debian/$d/$f"; case $f in *.debian.tar.*) mkdir -p "/tmp/deb-$p"; tar -C "/tmp/deb-$p" -xf "/tmp/$f"; mkdir -p "$out/debian/$p"; cp -r /tmp/deb-$p/debian/{copyright,control,rules,patches} "$out/debian/$p/" 2>/dev/null;; esac; done; done < <(grep -vE '^ ' "$out/debian-sources.txt" | awk '{print $1,$2,$3}')
-rm -rf "$out/debian/cups-filters" "$out/debian/hplip" "$out/debian/gutenprint"
-ls -la /tmp/*.tar.* > "$out/debian-files.txt"
-# the free ones that Debian has not
-mkdir -p "$out/other"; cd /tmp; for r in ondrej-zary/carps-cups madlynx/ricoh-sp100 sv99/rastertokpsl-re mounaiban/captdriver agalakhov/captdriver RinWate/zj-58 klirichek/zj-58 philpem/printer-driver-ptouch OpenPrinting/splix Truenomaxs/canon-ufrii-lt matrix-org/none alexpevzner/none; do n=${r/\//_}; git clone -q "https://github.com/$r" "o-$n" 2>/dev/null || { echo "none $r"; continue; }
-  git -C "o-$n" log -1 --format="$r %H %ci" >> "$out/other/commits.txt"; mkdir -p "$out/other/$n"; ( cd "o-$n"; ls -R | head -150 > "$out/other/$n/ls.txt"; find . -maxdepth 2 \( -iname 'read*' -o -iname 'copy*' -o -iname 'licen*' -o -iname 'news*' \) -size -100k -exec cp --parents {} "$out/other/$n/" \; ); done
-# device IDs in the packages: hplip's models, the PPDs
-cp /usr/share/hplip/data/models/models.dat "$out/"; tar -xOf /usr/share/usb_modeswitch/configPack.tar.gz 2>/dev/null | head -5; tar -tf /usr/share/usb_modeswitch/configPack.tar.gz | grep -iE '^(\./)?(03f0|04b8|04a9|04f9|0924|04e8)' > "$out/modeswitch.txt"; grep -n -iE 'hp |laserjet|printer' -A3 /usr/lib/udev/rules.d/40-usb_modeswitch.rules >> "$out/modeswitch.txt"
-cat /usr/share/licenses/foomatic-db-nonfree-ppds/COPYING > "$out/nonfree-copying.txt" ; ls -R /usr/share/cups/model | head -100 > "$out/models-ls.txt"; find /usr/share/cups/model /usr/share/ppd -type f | awk -F/ '{print $5"/"$6"/"$7}' | sort | uniq -c > "$out/ppd-dirs.txt"
-# how small they fold
-mkdir /tmp/fold; cd /tmp/fold; i=0; find /usr/share/cups/model /usr/share/ppd -type f -name '*.gz' | sort | while read -r f; do n=$(echo "${f#/usr/share/}" | tr / +); zcat "$f" > "/tmp/fold/${n%.gz}"; done; du -sb /tmp/fold; ls | wc -l
-{ du -sb /tmp/fold; echo "tar.xz -9e all:"; tar -c . | xz -9e -T0 --lzma2=dict=128MiB | wc -c; echo "zstd -19 --long=27:"; tar -c . | zstd -19 --long=27 -T0 | wc -c; } > "$out/fold.txt" 2>&1
-grep -hoaE '^\*(1284DeviceID|NickName|cupsFilter2?|FoomaticRIPCommandLine):.*' -r /tmp/fold | sed 's/:.*filter\///' | grep cupsFilter | sort | uniq -c | sort -rn | head -60 > "$out/ppd-filters.txt"
-gs -h > "$out/gs.txt"; mkdir -p "$out/foomatic"; cp -r /usr/share/foomatic/db/source/driver "$out/foomatic/"; tar -C /usr/share/foomatic/db/source -cJf "$out/foomatic/printer.tar.xz" printer
-# closed drivers from their makers
-mkdir -p "$out/makers" /tmp/m; cd /tmp/m; UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-take() { curl -A "$UA" -fsSL --retry 2 -m 300 -o "$1" "$2" && echo "$1 $(stat -c %s "$1") $(sha256sum < "$1" | cut -c1-64) $2" || echo "FAILED $1 $2"; }
-{ take hplip-plugin.run https://developers.hp.com/sites/default/files/2026-12/hplip-3.26.10-plugin.run; take hplip-plugin-op.run https://www.openprinting.org/download/printdriver/auxfiles/HP/plugins/hplip-3.26.10-plugin.run
-take ufr2.tar.gz http://gdlp01.c-wss.com/gds/8/0100007658/51/linux-UFRII-drv-v640-m17n-05.tar.gz; take cnij2.tar.gz https://gdlp01.c-wss.com/gds/4/0100012534/01/cnijfilter2-source-6.81-1.tar.gz
-take capt.tar.gz http://gdlp01.c-wss.com/gds/6/0100004596/05/linux-capt-drv-v271-uken.tar.gz
-take uld.tar.gz http://downloadcenter.samsung.com/content/DR/201704/20170407143829533/uld_V1.00.39_01.17.tar.gz; take uld-hp.tar.gz https://ftp.hp.com/pub/softlib/software13/printers/SS/SL-M4580FX/uld_V1.00.39_01.17.tar.gz
-take dcpt310.deb https://download.brother.com/welcome/dlf103618/dcpt310pdrv-1.0.1-0.i386.deb; take dcpt310.rpm https://download.brother.com/welcome/dlf103619/dcpt310pdrv-1.0.1-0.i386.rpm; take dcpt420w.deb https://download.brother.com/welcome/dlf105168/dcpt420wpdrv-3.5.0-1.i386.deb; take brscan4.deb https://download.brother.com/welcome/dlf105200/brscan4-0.4.11-1.amd64.deb
-take escpr.rpm https://download-center.epson.com/f/module/d3003be6-1230-4495-a683-b627604d565c/epson-inkjet-printer-escpr-1.8.10-1.src.rpm; take escpr2.tar.gz https://download-center.epson.com/f/module/9d94d78a-8f8c-44da-adbb-4b9026bcf218/epson-inkjet-printer-escpr2-1.2.44-1.tar.gz
-take e201207w.rpm https://download-center.epson.com/f/module/b8a33304-c230-438f-9802-5b67fc912996/epson-inkjet-printer-201207w-1.0.2-1.src.rpm; take e201401w.rpm https://download-center.epson.com/f/module/ca9fe1cd-31cc-4ebb-ae11-def0fbe7ac6e/epson-inkjet-printer-201401w-1.0.2-1.src.rpm; take e201310w.rpm https://download3.ebz.epson.net/dsc/f/03/00/15/64/77/6f825c323a9f4b8429e3f9f0f4e9c50b1b15f583/epson-inkjet-printer-201310w-1.0.1-1.src.rpm
-take pantum.zip https://github.com/ArticExploit/pantum-driver/releases/download/1.1.123/Pantum.Ubuntu.Driver.V1_1_123.zip; } | tee "$out/makers/taken.txt"
-open_() { mkdir -p "x-$1"; bsdtar -C "x-$1" -xf "$2" 2>/dev/null; ( cd "x-$1"; for _ in 1 2 3; do find . -type f \( -name '*.tar.*' -o -name '*.tgz' -o -name '*.deb' -o -name '*.rpm' \) | while read -r f; do mkdir -p "$f.d"; bsdtar -C "$f.d" -xf "$f" 2>/dev/null && rm "$f"; done; done; find . -type f | head -1500 > "$out/makers/$1.files"; mkdir -p "$out/makers/$1"; find . -type f \( -iname '*licen*' -o -iname 'copying*' -o -iname '*eula*' -o -iname 'readme*' -o -name '*.spec' -o -iname 'plugin.spec' -o -iname 'postinst' -o -iname 'cupswrapper*' \) -size -200k -exec cp --parents {} "$out/makers/$1/" \; ; find . -iname '*.ppd*' -type f | head -400 | while read -r p; do echo "$p | $( (zcat -f "$p") 2>/dev/null | grep -aE '^\*(1284DeviceID|NickName|cupsFilter)' | tr '\n' ' ')"; done > "$out/makers/$1.ppds"; ); }
-for f in ufr2.tar.gz cnij2.tar.gz capt.tar.gz uld.tar.gz uld-hp.tar.gz dcpt310.deb dcpt420w.deb brscan4.deb escpr.rpm escpr2.tar.gz e201207w.rpm e201401w.rpm e201310w.rpm pantum.zip; do [[ -f $f ]] && open_ "${f%%.*}" "$f"; done
-for f in hplip-plugin.run hplip-plugin-op.run; do [[ -f $f ]] && { head -c 20000 "$f" | strings | head -20 > "$out/makers/${f%.run}.head"; sh "$f" --target "/tmp/m/x-${f%.run}" --noexec --nox11 >/dev/null 2>&1; ls -la "x-${f%.run}" > "$out/makers/${f%.run}.files"; cp "x-${f%.run}"/{license.txt,plugin.spec} "$out/makers/" 2>/dev/null; }; done
-chmod -R a+rX "$out"
+while read -r p v s n f; do case $f in *.dsc|*.asc) continue;; esac; b=${f##*/}; curl -fsS -o "/tmp/$b" "https://deb.debian.org/debian/$f"
+  case $b in *.debian.tar.*) mkdir -p "/tmp/deb-$p" "$out/debian/$p"; tar -C "/tmp/deb-$p" -xf "/tmp/$b"; cp -r /tmp/deb-$p/debian/{copyright,control,rules,patches,watch} "$out/debian/$p/";; *) mkdir -p "$out/debian/$p"; tar -tf "/tmp/$b" | head -400 > "$out/debian/$p/$b.list";; esac; done < "$out/debian-sources.txt"
+curl -sS -o /dev/null -w '%{http_code} snapshot HEAD\n' -I "https://snapshot.debian.org/archive/debian/20261229T000000Z/pool/main/f/foo2zjs/" | tee "$out/snapshot.txt"
+# foomatic's PPDs
+{ ls -la /usr/share/cups/model /usr/share/ppd; du -shL /usr/share/ppd/* /usr/share/cups/model/*; } > "$out/ppd-where.txt" 2>&1
+pacman -Ql foomatic-db-ppds | head -40 >> "$out/ppd-where.txt"; pacman -Ql foomatic-db-nonfree-ppds | awk '{print $2}' > "$out/nonfree-files.txt"
+mkdir /tmp/fold; cd /tmp/fold; pacman -Qlq foomatic-db-ppds foomatic-db-nonfree-ppds | grep -E '\.ppd(\.gz)?$' | while read -r f; do n=$(echo "${f#/usr/share/}" | tr / +); zcat -f "$f" > "/tmp/fold/${n%.gz}"; done
+{ ls | wc -l; du -sb .; echo "tar.xz -9e:"; tar -c . | xz -9e -T0 --lzma2=dict=256MiB | wc -c; echo "zstd -19 long:"; tar -c . | zstd -19 --long=28 -T0 | wc -c; } > "$out/fold.txt" 2>&1
+grep -hoaE '^\*cupsFilter2?:.*' -r . | awk '{print $NF}' | sort | uniq -c | sort -rn | head -60 > "$out/ppd-filters.txt"
+grep -hoaE '^\*(1284DeviceID|NickName|ModelName|Product|Manufacturer|cupsFilter2?|FoomaticIDs|driverName|driverType|driverNonFree|hpPrinterLanguage):.*' -r . --with-filename > "$out/ppd-heads.txt"; xz -T0 "$out/ppd-heads.txt"
+{ for f in $(pacman -Qlq hplip | grep -E '\.ppd(\.gz)?$'); do echo "## $f"; zcat -f "$f" | grep -aE '^\*(1284DeviceID|NickName|cupsFilter2?|hpPrinterLanguage|hpPrinterPlatform|cupsVersion|FileVersion|cupsModelNumber|DefaultPageSize):'; done; } > "$out/hp-heads.txt"; xz -T0 "$out/hp-heads.txt"
+grep -rhoaE 'FoomaticRIPCommandLine: *"[^"&]*' . | sed 's/.*: *"//' | tr '|;' '\n\n' | awk '{print $1}' | sort | uniq -c | sort -rn | head -80 > "$out/foomatic-programs.txt"
+# LBP6030's driver, Epson's older ones
+UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+mkdir -p "$out/aur"; for p in cndrvcups-lt cnrdrvcups-sfp epson-inkjet-printer-201401w epson-inkjet-printer-201207w epson-inkjet-printer-escpr samsung-unified-driver pantum-driver xerox-phaser-3020 canon-lbp2900-capt; do git clone -q "https://aur.archlinux.org/$p.git" "/tmp/aur-$p" && { mkdir -p "$out/aur/$p"; cp /tmp/aur-$p/* "$out/aur/$p/" 2>/dev/null; }; done
+git clone -q https://github.com/Truenomaxs/canon-ufrii-lt /tmp/lt; cp /tmp/lt/*.nix "$out/aur/"
+git clone -q https://github.com/mounaiban/captdriver.wiki.git /tmp/captwiki; cp -r /tmp/captwiki "$out/captwiki"; rm -rf "$out/captwiki/.git"; cp -r /tmp/captwiki/../nothing /dev/null 2>/dev/null
+git clone -q https://github.com/mounaiban/captdriver /tmp/capt && { cp /tmp/capt/src/canon-lbp.drv "$out/"; git -C /tmp/capt log --oneline -30 > "$out/capt-log.txt"; git -C /tmp/capt branch -r >> "$out/capt-log.txt"; }
+git clone -q https://github.com/OpenPrinting/splix /tmp/splix && { git -C /tmp/splix tag | tail -5; git -C /tmp/splix log --oneline -20; ls -R /tmp/splix/splix/ppd 2>/dev/null | head -80; } > "$out/splix.txt"
+mkdir -p "$out/zj"; git clone -q https://github.com/RinWate/zj-58 /tmp/zj && cp -r /tmp/zj/* "$out/zj/"; git clone -q https://github.com/sv99/rastertokpsl-re /tmp/kpsl && { mkdir -p "$out/kpsl"; (cd /tmp/kpsl; find . -name '*.ppd*' -o -name '*.c' -o -name 'CMake*' -o -name 'Makefile' | xargs cp --parents -t "$out/kpsl"); }
+git clone -q https://github.com/ondrej-zary/carps-cups /tmp/carps && cp /tmp/carps/*.drv "$out/"
+git clone -q https://github.com/philpem/printer-driver-ptouch /tmp/pt && git -C /tmp/pt tag | tail -3 > "$out/ptouch.txt"
+grep -lE '4A3|hbp' /dev/null; chmod -R a+rX "$out"
