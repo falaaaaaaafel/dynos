@@ -1,5 +1,5 @@
 diff --git a/components/Island.qml b/components/Island.qml
-index 7326833..3258b83 100644
+index 7326833..cf2b586 100644
 --- a/components/Island.qml
 +++ b/components/Island.qml
 @@ -90,6 +90,10 @@ Item {
@@ -13,7 +13,7 @@ index 7326833..3258b83 100644
      signal surfaceMorphFinished()
  
      // =================================
-@@ -288,7 +292,25 @@ Item {
+@@ -288,7 +292,40 @@ Item {
          cornerRadius: settings.notificationsPopupRadius
      }
  
@@ -29,17 +29,32 @@ index 7326833..3258b83 100644
 +        cornerRadius: 30
 +    }
 +
++    // Dynio, the voice assistant of dynOS (services/DynioService.qml); null = none.
++    property var dynio: null
++    readonly property bool dynioHeld: popupLayer.dynioHeld
++
++    readonly property IslandPopup dynioPopup: IslandPopup {
++        island: root
++        moduleId: "dynio"
++        contentWidth: 560
++        contentHeight: popupLayer.dynioContentHeight
++        greatestHeight: popupLayer.dynioMaximumHeight
++        gap: 0
++        outerInset: 14
++        cornerRadius: 30
++    }
++
 +    // Where the name of the open menu starts in that popup.
 +    function menuStart(which) {
 +        return pillModule.menuStart(which)
 +    }
 +
      readonly property var popups: [
-+        menusPopup,
++        menusPopup, dynioPopup,
          dashboardPopup, spotlightPopup, calendarPopup, weatherPopup,
          powerPopup, inputPopup, controlCentrePopup, notificationsPopup
      ]
-@@ -982,6 +1004,9 @@ Item {
+@@ -982,6 +1019,9 @@ Item {
  
              onModuleRequested: (requestedId) =>
                  root.moduleRequested(requestedId)
@@ -228,6 +243,108 @@ index 0000000..aa89052
 +
 +    return -1
 +}
+diff --git a/components/data/VoiceString.js b/components/data/VoiceString.js
+new file mode 100644
+index 0000000..7e6812a
+--- /dev/null
++++ b/components/data/VoiceString.js
+@@ -0,0 +1,96 @@
++.pragma library
++
++// The voice of Dynio as a string between two fixed ends. Its movement is the
++// sum of the shapes such a string can take, u(x, t) = Σ aₙ(t) sin(nπx), and each
++// of them swings on its own: aₙ″ + 2b·aₙ′ + (nω)²·aₙ = fₙ. A voice drives them
++// at their own pitch, so the string swings as wide as the voice is loud; a
++// pluck lets a wave run along it and back from the ends. Pure and unit-tested.
++
++var SHAPES = 12
++var PITCH = 2 * Math.PI * 0.9     // ω of the first shape: a calm swing to look at
++var LOSS = 5                      // b while a voice drives it, 1/s
++var RINGING = 0.7                 // b after a pluck: the wave comes back a few times
++
++// How much of the voice each shape gets. They never all point the same way at
++// once, so together they may be 1.5: the loudest voice then just fits.
++var SHARE = (function () {
++    var all = [], sum = 0
++
++    for (var n = 1; n <= SHAPES; ++n) {
++        all.push(n === 1 ? 0.7 : n <= 6 ? 1 / n : 0)
++        sum += all[n - 1]
++    }
++
++    return all.map(function (part) { return 1.5 * part / sum })
++})()
++
++function rest() {
++    var still = { at: [], speed: [], time: 0 }
++
++    for (var n = 0; n < SHAPES; ++n) {
++        still.at.push(0)
++        still.speed.push(0)
++    }
++
++    return still
++}
++
++// The string `dt` seconds later, exactly: the solution of the equation for a
++// push that is constant that long. level: 0..1.
++function step(string, level, dt, loss) {
++    var next = { at: [], speed: [], time: string.time + dt }
++
++    for (var n = 0; n < SHAPES; ++n) {
++        var pitch = (n + 1) * PITCH
++        // At its own pitch a shape grows to f / (2bω): so this is `level` in the end.
++        var push = 2 * loss * pitch * SHARE[n] * level * Math.cos(pitch * (string.time + dt / 2) + n * 2.4)
++        var middle = push / (pitch * pitch)
++        var swing = Math.sqrt(pitch * pitch - loss * loss)
++        var from = string.at[n] - middle
++        var other = (string.speed[n] + loss * from) / swing
++        var fade = Math.exp(-loss * dt), c = Math.cos(swing * dt), s = Math.sin(swing * dt)
++
++        next.at.push(middle + fade * (from * c + other * s))
++        next.speed.push(fade * ((other * swing - loss * from) * c - (from * swing + loss * other) * s))
++    }
++
++    return next
++}
++
++// Pulled up by `high` at `where` (0..1) and let go.
++function pluck(string, where, high) {
++    var next = { at: [], speed: string.speed.slice(), time: string.time }
++
++    for (var n = 1; n <= SHAPES; ++n)
++        next.at.push(string.at[n - 1] + 2 * high * Math.sin(n * Math.PI * where) / (n * n * Math.PI * Math.PI * where * (1 - where)))
++
++    return next
++}
++
++// How far it is from its line at each of `count` places, both ends included.
++function heights(string, count) {
++    var out = []
++
++    for (var i = 0; i < count; ++i) {
++        var sum = 0
++
++        for (var n = 0; n < SHAPES; ++n)
++            sum += string.at[n] * Math.sin((n + 1) * Math.PI * i / (count - 1))
++
++        out.push(sum)
++    }
++
++    return out
++}
++
++// What is left in it; at rest 0.
++function energy(string) {
++    var sum = 0
++
++    for (var n = 0; n < SHAPES; ++n) {
++        var pitch = (n + 1) * PITCH
++        sum += string.speed[n] * string.speed[n] + pitch * pitch * string.at[n] * string.at[n]
++    }
++
++    return sum / (PITCH * PITCH)
++}
 diff --git a/components/data/WindowShortcuts.js b/components/data/WindowShortcuts.js
 index ea9ea43..386cb34 100644
 --- a/components/data/WindowShortcuts.js
@@ -251,20 +368,24 @@ index ea9ea43..386cb34 100644
  
  function num(v) {
 diff --git a/components/island/IslandPopupLayer.qml b/components/island/IslandPopupLayer.qml
-index 696c7b0..9a3449b 100644
+index 696c7b0..a5c0c5a 100644
 --- a/components/island/IslandPopupLayer.qml
 +++ b/components/island/IslandPopupLayer.qml
-@@ -29,6 +29,9 @@ Item {
+@@ -29,6 +29,13 @@ Item {
  
      readonly property real notificationsMaximumHeight: notificationsContent.maximumHeight
  
 +    readonly property real menusContentHeight: menusContent.implicitHeight
 +    readonly property real menusMaximumHeight: menusContent.maximumHeight
 +
++    readonly property real dynioContentHeight: dynioContent.implicitHeight
++    readonly property real dynioMaximumHeight: dynioContent.maximumHeight
++    readonly property bool dynioHeld: dynioContent.typing || dynioContent.pointed
++
      function requestSpotlightFocus() {
          if (
              !controller.spotlightPopup.open
-@@ -257,6 +260,36 @@ Item {
+@@ -257,6 +264,60 @@ Item {
          }
      }
  
@@ -295,6 +416,30 @@ index 696c7b0..9a3449b 100644
 +                const count = service.titles.length
 +                controller.menuRequested((Math.max(service.which, 0) + way + count) % count)
 +            }
++        }
++    }
++
++    // =================================
++    // DYNIO
++    // =================================
++
++    PopupViewport {
++        id: dynioViewport
++
++        island: root.controller
++        surfaceItem: root.surfaceItem
++        popup: controller.dynioPopup
++
++        DynioPopup {
++            id: dynioContent
++
++            settings: root.settings
++            service: controller.dynio
++
++            active: controller.dynioPopup.open
++
++            width: dynioViewport.innerWidth
++            height: implicitHeight
 +        }
 +    }
 +
@@ -460,6 +605,312 @@ index 5a9cb77..b2771f0 100644
          // Clock and date open Calendar & Clock.
          ClockDate {
  
+diff --git a/components/popup/DynioPopup.qml b/components/popup/DynioPopup.qml
+new file mode 100644
+index 0000000..3ad663d
+--- /dev/null
++++ b/components/popup/DynioPopup.qml
+@@ -0,0 +1,300 @@
++import QtQuick
++import QtQuick.Shapes
++import "../data/VoiceString.js" as VoiceString
++
++// Dynio below the module row: a string that swings with the voice, what was
++// said, and the answer. It asks here before it does anything that matters.
++FocusScope {
++    id: root
++
++    required property var settings
++    property var service: null
++
++    property bool active: false
++    property real maximumHeight: 420
++
++    readonly property color ink: root.settings.pillColors.moduleClockColor
++    readonly property color quiet: root.settings.pillColors.moduleSecondaryColor
++    readonly property color onInk: 0.2126 * ink.r + 0.7152 * ink.g + 0.0722 * ink.b > 0.5 ? "#000000" : "#ffffff"
++    readonly property int size: root.settings.moduleClockFontSize
++    readonly property bool moves: root.settings.motion.global.motionEnabled
++
++    readonly property string state_: root.service ? root.service.state : "idle"
++    readonly property var question: root.service ? root.service.question : null
++    readonly property bool typing: field.text !== ""
++
++    readonly property bool pointed: over.hovered
++
++    readonly property real side: 14
++
++    HoverHandler { id: over; blocking: false }
++
++    implicitHeight: Math.min(root.maximumHeight, wire.height + words.implicitHeight + (foot.visible ? foot.height + 10 : 0) + 6)
++
++    onActiveChanged: if (active) Qt.callLater(root.takeKeys)
++    onQuestionChanged: root.takeKeys()
++
++    function takeKeys() {
++        if (!root.active)
++            return
++
++        if (root.question !== null)
++            root.forceActiveFocus()
++        else
++            field.forceActiveFocus()
++    }
++
++    Keys.onPressed: event => {
++        if (root.question === null)
++            return
++
++        const yes = event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Y
++
++        if (yes || event.key === Qt.Key_N) {
++            event.accepted = true
++            root.service.decide(yes)
++        }
++    }
++
++    // =================================
++    // THE STRING
++    // =================================
++
++    Item {
++        id: wire
++
++        property var string: VoiceString.rest()
++        property var points: []
++        property real level: 0
++        property real since: 0
++
++        // It follows the voice at once and lets go slower, as an ear does.
++        readonly property real aim: root.service && (root.state_ === "listening" || root.state_ === "speaking") ? Math.min(1, root.service.level) : 0
++        readonly property bool thinks: root.state_ === "thinking"
++
++        width: parent.width
++        height: 64
++
++        function draw() {
++            const count = 65
++            const heights = VoiceString.heights(wire.string, count)
++
++            wire.points = heights.map((high, i) => Qt.point(root.side + (width - 2 * root.side) * i / (count - 1), height / 2 - high * (height / 2 - 4)))
++        }
++
++        onWidthChanged: draw()
++        Component.onCompleted: draw()
++
++        FrameAnimation {
++            running: root.active && root.moves && root.visible && (wire.aim > 0 || wire.thinks || wire.level > 0.001 || VoiceString.energy(wire.string) > 1e-5)
++
++            onTriggered: {
++                const dt = Math.min(frameTime, 0.05)
++                const slow = wire.aim > wire.level ? 0.04 : 0.16
++
++                wire.level += (wire.aim - wire.level) * (1 - Math.exp(-dt / slow))
++                wire.since += dt
++
++                if (wire.thinks && wire.since > 1.5) {
++                    wire.since = 0
++                    wire.string = VoiceString.pluck(wire.string, 0.08, 0.5)
++                }
++
++                wire.string = VoiceString.step(wire.string, wire.level, dt, wire.thinks ? VoiceString.RINGING : VoiceString.LOSS)
++                wire.draw()
++            }
++        }
++
++        onThinksChanged: since = 1.4
++
++        Shape {
++            anchors.fill: parent
++            preferredRendererType: Shape.CurveRenderer
++
++            ShapePath {
++                strokeColor: root.ink
++                strokeWidth: 2
++                fillColor: "transparent"
++                capStyle: ShapePath.RoundCap
++                joinStyle: ShapePath.RoundJoin
++
++                PathPolyline { path: wire.points }
++            }
++        }
++
++        // What holds its ends.
++        Repeater {
++            model: 2
++
++            Rectangle {
++                required property int index
++
++                x: index ? wire.width - root.side - width / 2 : root.side - width / 2
++                anchors.verticalCenter: parent.verticalCenter
++                width: 6
++                height: 6
++                radius: 3
++                color: root.ink
++            }
++        }
++    }
++
++    // =================================
++    // WHAT WAS SAID
++    // =================================
++
++    Flickable {
++        anchors.top: wire.bottom
++        width: parent.width
++        height: parent.height - y - (foot.visible ? foot.height + 10 : 0)
++        contentHeight: words.implicitHeight
++        contentY: Math.max(0, contentHeight - height)
++        interactive: contentHeight > height + 1
++        boundsBehavior: Flickable.StopAtBounds
++        clip: interactive
++
++        Column {
++            id: words
++
++            x: root.side
++            width: parent.width - 2 * root.side
++            spacing: 6
++
++            component Line: Text {
++                width: parent.width
++                visible: text !== ""
++                textFormat: Text.PlainText
++                wrapMode: Text.Wrap
++                color: root.ink
++                font.family: root.settings.fontFamily
++                font.pixelSize: root.size
++                font.letterSpacing: root.settings.letterSpacing
++            }
++
++            Line {
++                text: root.service && root.service.heard !== "" ? root.service.heard : root.state_ === "listening" ? "Listening" : ""
++                color: root.quiet
++            }
++
++            Line {
++                text: root.service ? root.service.answer : ""
++                font.pixelSize: root.size + 4
++                lineHeight: 1.18
++            }
++
++            Line {
++                text: root.service ? root.service.doing || root.service.fault : ""
++                color: root.quiet
++            }
++
++            Line {
++                text: root.service && root.service.sources.length ? "From " + root.service.sources.join(", ") : ""
++                color: root.quiet
++                font.pixelSize: root.size - 2
++            }
++
++            Line {
++                text: root.service && root.service.fetched >= 0 ? "Fetching the language model, " + Math.floor(root.service.fetched * 100) + "%" : ""
++                color: root.quiet
++            }
++
++            Line {
++                text: root.question ? root.question.title : ""
++                font.pixelSize: root.size + 4
++                font.weight: Font.DemiBold
++            }
++
++            Line {
++                text: root.question ? root.question.detail : ""
++                color: root.quiet
++                font.family: "monospace"
++                wrapMode: Text.WrapAnywhere
++            }
++        }
++    }
++
++    // =================================
++    // THE ANSWER OF THE USER
++    // =================================
++
++    Item {
++        id: foot
++
++        anchors.bottom: parent.bottom
++        x: root.side
++        width: parent.width - 2 * root.side
++        height: 32
++        visible: root.question !== null || root.state_ === "idle"
++
++        Row {
++            anchors.right: parent.right
++            spacing: 8
++            visible: root.question !== null
++
++            CapsuleButton {
++                settings: root.settings
++                width: 84
++                height: 32
++                color: Qt.alpha(root.ink, 0.14)
++                textColor: root.ink
++                fontSize: root.size
++                text: "No"
++                onTapped: root.service.decide(false)
++            }
++
++            CapsuleButton {
++                settings: root.settings
++                width: 84
++                height: 32
++                color: root.ink
++                textColor: root.onInk
++                fontSize: root.size
++                weight: Font.DemiBold
++                text: "Yes"
++                onTapped: root.service.decide(true)
++            }
++        }
++
++        Rectangle {
++            anchors.fill: parent
++            visible: root.question === null
++            radius: height / 2
++            color: Qt.alpha(root.ink, 0.1)
++
++            TextInput {
++                id: field
++
++                anchors.fill: parent
++                anchors.leftMargin: 14
++                anchors.rightMargin: 14
++                verticalAlignment: TextInput.AlignVCenter
++                color: root.ink
++                selectionColor: root.ink
++                selectedTextColor: root.onInk
++                selectByMouse: true
++                clip: true
++                maximumLength: 2000
++                font.family: root.settings.fontFamily
++                font.pixelSize: root.size
++
++                onAccepted: {
++                    if (text.trim() === "")
++                        return
++
++                    root.service.ask(text.trim())
++                    text = ""
++                }
++            }
++
++            Text {
++                x: 14
++                anchors.verticalCenter: parent.verticalCenter
++                visible: field.text === ""
++                text: "Ask Dynio"
++                color: root.quiet
++                font.family: root.settings.fontFamily
++                font.pixelSize: root.size
++            }
++        }
++    }
++}
 diff --git a/components/popup/MenusPopup.qml b/components/popup/MenusPopup.qml
 new file mode 100644
 index 0000000..74f3298
@@ -887,19 +1338,225 @@ index 0000000..043531f
 +        }
 +    }
 +}
+diff --git a/components/services/DynioService.qml b/components/services/DynioService.qml
+new file mode 100644
+index 0000000..0e3059e
+--- /dev/null
++++ b/components/services/DynioService.qml
+@@ -0,0 +1,199 @@
++import QtQuick
++import Quickshell
++import Quickshell.Hyprland
++import Quickshell.Io
++
++// Dynio, the voice assistant of dynOS (docs/dynio.md there), for the Island:
++// one JSON object a line, both ways. Fn and Command call it; the compositor
++// tells of the keys. Without Dynio there is nothing here.
++Item {
++    id: root
++
++    // Where it listens; "" = not in dynOS.
++    readonly property string path: Quickshell.env("DYNOS_DYNIO") || ""
++    readonly property bool there: socket.connected
++
++    // idle, listening, thinking or speaking.
++    property string state: "idle"
++    property real level: 0
++
++    property string heard: ""
++    property string doing: ""
++    property string answer: ""
++    property var sources: []
++    property string fault: ""
++
++    // What it wants a yes for: { id, title, detail }, or null.
++    property var question: null
++
++    // The language model on its way: 0..1, or -1.
++    property real fetched: -1
++
++    signal showRequested()
++    signal restarted()
++
++    function key(phase) {
++        if (!root.there) {
++            if (phase === "down") {
++                root.clear()
++                root.fault = "Dynio is not running."
++                root.showRequested()
++            }
++
++            return
++        }
++
++        root.say({ do: "key", phase: phase })
++    }
++
++    function ask(text) {
++        root.clear()
++        root.heard = text
++        root.say({ do: "ask", text: text })
++    }
++
++    function decide(yes) {
++        if (root.question === null)
++            return
++
++        root.say({ do: "confirm", id: root.question.id, yes: yes })
++        root.question = null
++    }
++
++    // A question that is closed is answered with no.
++    function stop() {
++        root.decide(false)
++
++        if (root.state !== "idle")
++            root.say({ do: "cancel" })
++    }
++
++    function clear() {
++        root.heard = ""
++        root.doing = ""
++        root.answer = ""
++        root.fault = ""
++        root.sources = []
++        root.restarted()
++    }
++
++    function say(what) {
++        if (!socket.connected)
++            return
++
++        socket.write(JSON.stringify(what) + "\n")
++        socket.flush()
++    }
++
++    function hear(line) {
++        let what
++
++        try {
++            what = JSON.parse(line)
++        } catch (error) {
++            console.warn("[Dynio] not JSON:", line.slice(0, 80))
++            return
++        }
++
++        switch (what.event) {
++        case "state":
++            if (what.state === "listening" && root.question === null)
++                root.clear()
++
++            root.state = what.state
++            root.level = 0
++
++            if (what.state === "idle")
++                root.doing = ""
++            else
++                root.showRequested()
++
++            break
++        case "level":
++            root.level = what.level
++            break
++        case "heard":
++            root.heard = what.text
++            break
++        case "doing":
++            root.doing = what.text
++            break
++        case "answer":
++            root.doing = ""
++
++            if (what.done) {
++                root.answer = what.text
++                root.sources = what.sources || []
++            } else {
++                root.answer += what.text
++            }
++
++            break
++        case "error":
++            root.doing = ""
++            root.fault = what.text
++            root.showRequested()
++            break
++        case "reminder":
++            root.clear()
++            root.answer = what.text || "Your time is up."
++            root.showRequested()
++            break
++        case "confirm":
++            root.question = { id: what.id, title: what.title, detail: what.detail || "" }
++            root.showRequested()
++            break
++        case "confirmed":
++            root.question = null
++            break
++        case "download":
++            root.fetched = what.total > 0 && what.done < what.total ? what.done / what.total : -1
++            break
++        }
++    }
++
++    Connections {
++        target: Hyprland
++        enabled: root.path !== ""
++
++        function onRawEvent(event) {
++            const phase = event.name === "dynos" ? (/^dynio,(down|up|cancel)$/.exec(event.data) || [])[1] : undefined
++
++            if (phase)
++                root.key(phase)
++        }
++    }
++
++    Socket {
++        id: socket
++
++        path: root.path
++        connected: root.path !== ""
++
++        parser: SplitParser {
++            onRead: line => root.hear(line)
++        }
++
++        onConnectedChanged: {
++            if (connected)
++                return root.say({ do: "state" })
++
++            root.state = "idle"
++            root.level = 0
++            root.question = null
++            root.fetched = -1
++        }
++    }
++
++    // It starts after DynoShell, and may start again.
++    Timer {
++        interval: 3000
++        repeat: true
++        running: root.path !== "" && !socket.connected
++
++        onTriggered: {
++            socket.connected = false
++            socket.connected = true
++        }
++    }
++}
 diff --git a/shell.qml b/shell.qml
-index 66ce6ba..de62014 100644
+index 66ce6ba..e517449 100644
 --- a/shell.qml
 +++ b/shell.qml
-@@ -75,6 +75,7 @@ PanelWindow {
+@@ -75,6 +75,8 @@ PanelWindow {
      // popup open the shell never holds the keyboard.
      readonly property bool keyboardExclusive:
          activePopup === "input-keyboard"
 +        || activePopup === "menus"
++        || activePopup === "dynio"
          || activePopup === "spotlight"
          || island.wifiPasswordDialogOpen
          || island.calendarEditorOpen
-@@ -121,7 +122,30 @@ PanelWindow {
+@@ -121,7 +123,55 @@ PanelWindow {
          panel.activePopup = opening ? id : ""
      }
  
@@ -925,21 +1582,47 @@ index 66ce6ba..de62014 100644
 +        }
 +    }
 +
++    // Dynio shows itself when it is called, and goes when it has nothing more
++    // to say. Whoever reads the answer or writes a question keeps it.
++    DynioService {
++        id: dynioBackend
++
++        onShowRequested: {
++            if (!island.moduleOpen)
++                island.openModules()
++
++            panel.activePopup = "dynio"
++        }
++    }
++
++    Timer {
++        interval: 8000
++        running: panel.activePopup === "dynio" && dynioBackend.state === "idle" && dynioBackend.question === null
++            && dynioBackend.fetched < 0 && !island.dynioHeld
++
++        onTriggered: panel.closePopup()
++    }
++
      function closePopup() {
 +        appMenuBackend.close()
++
++        if (panel.activePopup === "dynio")
++            dynioBackend.stop()
++
          panel.activePopup = ""
          island.closeModules()
      }
-@@ -1017,6 +1041,8 @@ PanelWindow {
+@@ -1017,6 +1067,9 @@ PanelWindow {
          commandManager: commandBackend
          applicationManager: applicationBackend
          activePopup: panel.activePopup
 +        appMenus: appMenuBackend
++        dynio: dynioBackend
 +        onMenuRequested: which => panel.openMenu(which)
          powerManager: powerBackend
          inputManager: inputService
          weatherManager: weatherBackend
-@@ -1087,6 +1113,9 @@ PanelWindow {
+@@ -1087,6 +1140,9 @@ PanelWindow {
  
      // SPOTLIGHT INPUT HANDLER
      onActivePopupChanged: {

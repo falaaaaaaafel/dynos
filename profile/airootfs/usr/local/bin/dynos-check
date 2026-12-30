@@ -14,6 +14,7 @@ check "Microphone"              'wpctl status | sed -n "/Sources/,/Filters/p" | 
 check "Webcam"                'ls /dev/video0'
 check "Touch ID (full edition)" 'fprintd-list "$USER" | grep -qi "found 1"'
 check "Low-power sleep (deep)" 'grep -q "\[deep\]" /sys/power/mem_sleep'
+check "Dynio"                 'dynio status'
 check "Battery"       'upower -e | grep -qi battery'
 echo "Failed: $n. Check by hand: play a sound, record the microphone, close the lid for 10 minutes and open it, connect a display."
 exit $((n>0))

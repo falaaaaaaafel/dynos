@@ -24,8 +24,12 @@ jobs:
     needs: check
     if: inputs.use_run == ''
     uses: ./.github/workflows/build-packages.yml
+  apps:
+    needs: check
+    if: inputs.use_run == ''
+    uses: ./.github/workflows/build-apps.yml
   iso:
-    needs: packages
+    needs: [packages, apps]
     if: inputs.use_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -44,8 +48,14 @@ jobs:
           path: prebuilt
           key: ${{ needs.packages.outputs.key }}
           fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: prebuilt-apps
+          key: ${{ needs.apps.outputs.key }}
+          fail-on-cache-miss: true
       - name: Build the ISO
         run: |
+          mv prebuilt-apps/* prebuilt/
           docker run --rm --privileged -v "$PWD:/dynos" -v /mnt:/work -e WORK=/work/dynos -e PREBUILT=/dynos/prebuilt archlinux:latest \
             bash -c 'pacman-key --init && pacman-key --populate && pacman -Sy --noconfirm squashfs-tools && bash /dynos/build/build-iso.sh ${{ matrix.variant }}'
       - uses: actions/cache/save@v4

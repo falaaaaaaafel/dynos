@@ -3,7 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// The menus of the app in front, for the island: DynoShell shows them in its pill bar (packages/dynoshell/app-menus.patch).
+// The menus of the app in front, for the island: DynoShell shows them in its pill bar (packages/dynoshell/island.patch).
 // The two talk over a socket, one JSON object a line. The island says { open: which }, { into: item }, { back }, { choose:
 // item }, { closed }; this says { titles }, { which, inside, items }, { show: which } and { hide }.
 Item {

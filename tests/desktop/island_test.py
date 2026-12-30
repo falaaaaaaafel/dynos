@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """DynoShell's island as dynOS has it: at rest exactly what DynoShell shows, and in its pill bar the menus of the app in front
-(packages/dynoshell/app-menus.patch). Runs DynoShell's own harness on it.
+(packages/dynoshell/island.patch). Runs DynoShell's own harness on it.
 usage: island_test.py DYNOSHELL PYTHON_WITH_PYSIDE6      PHOTOS=folder also keeps a picture of every step"""
 import importlib.util, json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
@@ -16,8 +16,11 @@ MARKS = [item("Bookmark Current Page…", "⌘D"), item("Search Bookmarks"), ite
 FIREFOX = ["Firefox", "File", "Edit", "View", "History", "Bookmarks", "Tools", "Window", "Help"]
 OFFICE = ["LibreOffice Writer", "File", "Edit", "View", "Insert", "Format", "Styles", "Table", "Form", "Tools", "Window", "Help"]
 MENUS = {"file": (FIREFOX, 1, FILE, ""), "view": (FIREFOX, 3, VIEW, ""), "toolbars": (FIREFOX, 3, BARS, "Toolbars"), "bookmarks": (FIREFOX, 5, MARKS, ""), "help": (FIREFOX, 8, [item("Get Help"), item("About Firefox")], ""), "office": (OFFICE, 1, FILE, "")}
+DYNIO = {"listens": {"state": "listening", "level": 0.8, "heard": "Do I need a coat in Leeds on"},
+         "answers": {"state": "idle", "heard": "Do I need a coat in Leeds on Friday?", "answer": "Yes. Open-Meteo expects light rain in Leeds on Friday, and at most 6 degrees.", "sources": ["Open-Meteo"]},
+         "asks": {"state": "thinking", "heard": "Throw away the old installers in Downloads", "question": {"id": 1, "title": "Run this command?", "detail": "gio trash ~/Downloads/installer-1.pkg ~/Downloads/installer-2.pkg"}}}
 STEPS = [("rest", []), ("volume", ["live:hud"]), ("volume-gone", ["live:none"]), ("music", ["live:media"]), ("music-gone", ["live:none"]), ("no-app", ["open"]), ("bar", ["menus:none"]), ("file", ["menus:file"]), ("down-right", ["press:down", "press:down", "press:right"]),
-         ("view", ["menus:view"]), ("toolbars", ["menus:toolbars"]), ("bookmarks", ["menus:bookmarks"]), ("help", ["menus:help"]), ("office", ["menus:office"]), ("dashboard", ["req:dashboard"]), ("closed", ["none", "close"])]
+         ("view", ["menus:view"]), ("toolbars", ["menus:toolbars"]), ("bookmarks", ["menus:bookmarks"]), ("help", ["menus:help"]), ("office", ["menus:office"]), ("listens", ["dynio:listens"]), ("answers", ["dynio:answers"]), ("asks", ["dynio:asks"]), ("dashboard", ["req:dashboard"]), ("closed", ["none", "close"])]
 
 def replaced(path, *pairs):
     text = path.read_text()
@@ -35,9 +38,24 @@ def run(patched, steps):
         if patched:
             for patch in sorted((HERE.parents[1] / "packages/dynoshell").glob("*.patch")):
                 subprocess.run(["patch", "-p1", "-s", "-i", str(patch)], cwd=work, check=True)
-            replaced(template, ("        activePopup: stage.activePopup\n", "        activePopup: stage.activePopup\n        appMenus: menusM\n        onMenuRequested: which => menusM.asked = which\n"),
+            replaced(template, ("        activePopup: stage.activePopup\n", "        activePopup: stage.activePopup\n        appMenus: menusM\n        dynio: dynioM\n        onMenuRequested: which => menusM.asked = which\n"),
                      ("    PowerManagerMock { id: powerM }\n", """    signal keyWanted(int key, string text)
     readonly property var allMenus: (""" + json.dumps(MENUS) + """)
+    readonly property var allDynio: (""" + json.dumps(DYNIO) + """)
+    QtObject {
+        id: dynioM
+        property string state: "idle"
+        property real level: 0
+        property string heard: ""
+        property string doing: ""
+        property string answer: ""
+        property string fault: ""
+        property var sources: []
+        property var question: null
+        property real fetched: -1
+        function ask(text) {}
+        function decide(yes) {}
+    }
     QtObject {
         id: menusM
         readonly property int system: -1
@@ -54,6 +72,12 @@ def run(patched, steps):
     }
     PowerManagerMock { id: powerM }
 """), ('        else if (a.indexOf("req:") === 0) request(a.substring(4))\n', """        else if (a.indexOf("req:") === 0) { menusM.which = menusM.none; request(a.substring(4)) }
+        else if (a.indexOf("dynio:") === 0) {
+            const d = Object.assign({ level: 0, heard: "", answer: "", sources: [], question: null }, allDynio[a.substring(6)])
+            for (const name in d) dynioM[name] = d[name]
+            menusM.which = menusM.none
+            activePopup = "dynio"
+        }
         else if (a === "menus:none") menusM.titles = allMenus.file[0]
         else if (a.indexOf("menus:") === 0) {
             const m = allMenus[a.substring(6)]
@@ -61,7 +85,7 @@ def run(patched, steps):
             activePopup = "menus"
         }
         else if (a.indexOf("press:") === 0) keyWanted({ down: Qt.Key_Down, right: Qt.Key_Right }[a.substring(6)], "")
-"""), ('"notifications"])\n            if (viewport.popup', '"notifications", "menus"])\n            if (viewport.popup'))
+"""), ('"notifications"])\n            if (viewport.popup', '"notifications", "menus", "dynio"])\n            if (viewport.popup'))
             if PHOTOS:
                 shutil.copy(HERE / "photo_runner.py", work / "tests/harness/qt_runner.py")
                 replaced(template, ("    Island {\n        id: island\n", f"""    Image {{ width: 1600; height: 1000; fillMode: Image.PreserveAspectCrop; asynchronous: false; source: "file://{HERE.parents[1]}/profile/airootfs/usr/share/backgrounds/dynos/newton-prism-dark.jpg" }}

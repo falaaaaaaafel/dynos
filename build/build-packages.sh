@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the packages in packages/ that are not there yet. Must run as root on Arch Linux.
 # Usage: build/build-packages.sh FOLDER [PACKAGE...]
-#   PREBUILT=dir   take finished packages from there instead (the CI builds hyprland in a job of its own)
+#   PREBUILT=dir   take finished packages from there instead (the CI builds hyprland, the apps and Dynio in jobs of their own)
 #   CCACHE_DIR=dir keep what was compiled for the next time
 set -Eeuo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd); to=$(realpath "$1"); shift
@@ -9,7 +9,7 @@ root=$(cd -- "$(dirname -- "$0")/.." && pwd); to=$(realpath "$1"); shift
 id builder >/dev/null 2>&1 || useradd -m builder
 echo 'builder ALL=(root) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
 for d in "$@"; do
-    if ready=$(compgen -G "${PREBUILT:-/nowhere}/$d-*.pkg.tar.zst"); then cp $ready "$to/"; echo "PACKAGE ready: $d"; continue; fi
+    if ready=$(compgen -G "${PREBUILT:-/nowhere}/$d-*.pkg.tar.zst" || compgen -G "${PREBUILT:-/nowhere}/dynos-$d-*.pkg.tar.zst"); then cp $ready "$to/"; echo "PACKAGE ready: $d"; continue; fi
     b=$(mktemp -d /home/builder/package.XXXX); cp -r "$root/packages/$d/." "$b/"
     [[ $d == hyprland ]] && cp "$root/profile/airootfs/usr/share/dynos/keys.conf" "$b/"
     chown -R builder: "$b"

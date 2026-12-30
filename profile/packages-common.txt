@@ -95,6 +95,11 @@ flatpak
 thunderbird
 chromium
 gnome-keyring
+# The apps of dynOS and its voice assistant (packages/apps, packages/dynio)
+dynos-apps
+dynio
+dynio-models
+
 # Installer and dynOS Hub
 python-gobject
 gtk4
