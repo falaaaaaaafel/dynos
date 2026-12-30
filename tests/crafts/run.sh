@@ -11,6 +11,8 @@ for app in "$@"; do
     if [[ $app == theorem || $app == tensor || $app == parallax ]]; then tools+=(libreoffice-fresh python-docx python-openpyxl); break; fi
 done
 pacman -S --noconfirm --needed "${tools[@]}"
+# Its right to a higher priority is one that a container cannot give, and with it the program would not start at all.
+setcap -r /usr/bin/sway 2>/dev/null || true
 id tester >/dev/null 2>&1 || useradd -m tester
 install -m755 "$built"/cli/*-cli -t /usr/local/bin/
 failed=()
