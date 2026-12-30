@@ -2,10 +2,21 @@ name: Measure the bars of apps
 # Where the three lights are in apps that draw their own bar, to a tenth of a pixel. No virtual machine: a few minutes.
 on:
   workflow_dispatch:
+    inputs:
+      what:
+        description: bars or keys
+        default: bars
+      apps:
+        description: Only these apps (keys)
+        default: ""
+      flatpaks:
+        description: Apps of Flathub (keys)
+        default: ""
 permissions:
   contents: read
 jobs:
   bars:
+    if: inputs.what == 'bars'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -18,4 +29,22 @@ jobs:
         with:
           name: bars
           path: bars-results
+          retention-days: 14
+  keys:
+    if: inputs.what == 'keys'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          APPS: ${{ inputs.apps }}
+          FLATPAKS: ${{ inputs.flatpaks }}
+        run: |
+          mkdir -p keys-results; sudo mkdir -p /mnt/flatpak; df -h / /mnt
+          docker run --rm --shm-size=2g --privileged -e "flatpaks=$FLATPAKS" -v "$PWD:/dynos" -v /mnt/flatpak:/var/lib/flatpak archlinux:latest bash /dynos/tests/keys/run.sh /dynos/keys-results "$APPS"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keys
+          path: keys-results
           retention-days: 14
