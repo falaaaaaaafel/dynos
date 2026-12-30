@@ -99,18 +99,22 @@ def chromium(file):
         print("keys renamed in", file)
 
 
+def offer(place, inside=None):
+    """Tells a browser of the extension. One that does not see /usr/share of this computer gets it too, and knows PLACE as INSIDE."""
+    packed = next(SHARED.glob("*.crx"), None)
+    if packed:
+        place.mkdir(parents=True, exist_ok=True)
+        if inside:
+            shutil.copyfile(packed, place / packed.name)
+        path = f"{inside}/{packed.name}" if inside else str(packed)
+        (place / f"{packed.stem}.json").write_text(json.dumps({"external_crx": path, "external_version": "1.0"}) + "\n")
+
+
 def extension(folder):
     """A browser takes what is named in the folder beside its program: keys.js as an extension (build/make-extension.py)."""
-    packed = next(SHARED.glob("*.crx"), None)
-    if not packed or not any((folder / name).exists() for name in ("chrome", "chromium", "brave", "msedge", "vivaldi-bin", "opera")):
+    if not any((folder / name).exists() for name in ("chrome", "chromium", "brave", "msedge", "vivaldi-bin", "opera")):
         return
-    place = folder / "extensions"
-    place.mkdir(exist_ok=True)
-    path = str(packed)
-    if "flatpak" in folder.parts:  # which does not see /usr/share of this computer
-        path = "/".join(("/app", *place.parts[place.parts.index("active") + 2:], packed.name))
-        shutil.copyfile(packed, place / packed.name)
-    (place / f"{packed.stem}.json").write_text(json.dumps({"external_crx": path, "external_version": "1.0"}) + "\n")
+    offer(folder / "extensions", "/".join(("/app", *folder.parts[folder.parts.index("active") + 2:], "extensions")) if "flatpak" in folder.parts else None)
     first = folder / "initial_preferences"  # of a new person: without it the browser gives each extension a button
     if not first.exists() and not (folder / "master_preferences").exists():
         first.write_text(json.dumps({"extensions": {"pinned_by_default": False}}) + "\n")
@@ -172,12 +176,13 @@ def as_on_a_mac(text):
     return out + plain(text[done:])
 
 
-def mozilla(folder, name=None, place=None):
+def mozilla(folders, name=None, place=None):
     # The texts stay as they are; dynos.cfg puts these files before them.
-    new, name, place = {}, name or folder.name, place or ROOT / "usr/share/dynos/firefox"
-    for jar in ("omni.ja", "browser/omni.ja"):
-        if (folder / jar).exists():
-            for file, data in files_in((folder / jar).read_bytes()).items():
+    folders = folders if isinstance(folders, list) else [folders]
+    new, name, place = {}, name or folders[0].name, place or ROOT / "usr/share/dynos/firefox"
+    for jar in (folder / jar for folder in folders for jar in ("omni.ja", "browser/omni.ja")):
+        if jar.exists():
+            for file, data in files_in(jar.read_bytes()).items():
                 text = data.decode()
                 if (changed := as_on_a_mac(text)) != text:
                     new[file.removeprefix("localization/")] = changed
@@ -191,25 +196,35 @@ def mozilla(folder, name=None, place=None):
     print("keys renamed in", len(new), "texts of", name)
 
 
-def in_a_flatpak(jar):
-    """Firefox and Thunderbird of Flathub do not see this computer, but each has a place for settings of the system: an extension of
-    Flatpak that is nothing but a folder. In there it is /app/etc/firefox."""
-    files = jar.parents[2]
-    app, arch, inside = files.parents[3].name, files.parents[2].name, f"/app/etc/{jar.parent.name}/dynos/"
-    place = files.parents[5] / "extension" / f"{app}.systemconfig" / arch / "stable"
-    here = lambda text: text.replace("/usr/share/dynos/", inside)
+def settings(place, inside, folders):
+    """What Firefox or Thunderbird reads from a folder for settings of the system, with everything it needs beside it: such a program
+    may not see /usr/share of this computer. INSIDE is what it calls that folder."""
+    name = Path(inside).name
+    here = lambda text: text.replace("/usr/share/dynos/", f"{inside}/dynos/")
     for source, goal in ((SHARED.parent / "firefox", place / "dynos/firefox"), (SHARED, place / "dynos/keys")):
         for file in source.iterdir():
             if file.is_file() and file.suffix not in (".list", ".ttf", ".crx"):
                 goal.mkdir(parents=True, exist_ok=True)
                 (goal / file.name).write_text(here(file.read_text(encoding="utf-8")), encoding="utf-8")
-    ours = SHARED.parents[2] / "lib" / jar.parent.name
+    ours = SHARED.parents[2] / "lib" / name
     (place / "defaults/pref").mkdir(parents=True, exist_ok=True)
     for file in ("dynos.cfg", "defaults/pref/dynos.js"):
         (place / file).write_text(here((ours / file).read_text(encoding="utf-8")), encoding="utf-8")
-    with (place / "dynos.cfg").open("a", encoding="utf-8") as settings:  # a page's process sees /usr/share, and here none of /app/etc
-        settings.write(f'\ndefaultPref("security.sandbox.content.read_path_whitelist", "{inside}");\n')
-    mozilla(jar.parent, jar.parent.name, place / "dynos/firefox")
+    with (place / "dynos.cfg").open("a", encoding="utf-8") as told:  # the process of a page may read /usr/share, but not this
+        told.write(f'\ndefaultPref("security.sandbox.content.read_path_whitelist", "{inside}/dynos/");\n')
+    mozilla(folders, name, place / "dynos/firefox")
+
+
+def in_a_flatpak(jar):
+    """Each from Flathub has a place for settings of the system: an extension of Flatpak that is nothing but a folder."""
+    files, name = jar.parents[2], jar.parent.name
+    settings(files.parents[5] / "extension" / f"{files.parents[3].name}.systemconfig" / files.parents[2].name / "stable", f"/app/etc/{name}", [jar.parent])
+
+
+def from_elsewhere(name):
+    """A snap, an AppImage or a folder from mozilla.org cannot be changed, but they all look into /etc."""
+    folders = [ROOT / place / name for place in (f"snap/{name}/current/usr/lib", f"var/lib/snapd/snap/{name}/current/usr/lib", "usr/lib")]
+    settings(ROOT / "etc" / name, f"/etc/{name}", [folder for folder in folders if (folder / "omni.ja").exists()])
 
 
 # ---- Electron ----
@@ -297,7 +312,11 @@ def main():
     folders = find(["usr/lib/*", "usr/share/*", "opt/*", "opt/*/*"] + deep, ["resources/app/package.json"]) + find(["usr/lib/code*"], ["package.json"])
     browsers = [f.parent for name in ("firefox", "thunderbird") for f in find([f"usr/lib/{name}"], ["omni.ja"])]
     boxed = [f for place in flatpaks for name in ("firefox", "thunderbird") for f in ROOT.glob(f"{place}/lib/{name}/omni.ja") if os.access(f.parent, os.W_OK)]
-    for work, files in ((chromium, apps), (extension, sorted({f.parents[1] for f in apps})), (mozilla, browsers), (asar, archives), (opened, folders), (in_a_flatpak, boxed)):
+    system, home = os.access(ROOT / "etc", os.W_OK), Path.home()
+    # Chromium of a snap keeps its people's settings here, and any other that was not installed looks into /usr/share/chromium.
+    snaps = [] if system else [home / "snap/chromium/common/chromium/External Extensions"] if any((ROOT / place / "chromium").exists() for place in ("snap", "var/lib/snapd/snap")) else []
+    for work, files in ((chromium, apps), (extension, sorted({f.parents[1] for f in apps})), (mozilla, browsers), (asar, archives), (opened, folders), (in_a_flatpak, boxed),
+                        (from_elsewhere, ["firefox", "thunderbird"] if system else []), (offer, [ROOT / "usr/share/chromium/extensions"] if system else []), (lambda place: offer(place, place), snaps)):
         for file in files:
             try:
                 work(file)
