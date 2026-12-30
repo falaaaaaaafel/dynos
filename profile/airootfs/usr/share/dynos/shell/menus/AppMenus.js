@@ -24,10 +24,10 @@ function label(text) { return String(text || "").replace(/_(_?)/g, "$1").replace
 const SIGNS = { return: "↩", kp_enter: "⌤", enter: "⌤", escape: "⎋", tab: "⇥", backspace: "⌫", delete: "⌦", left: "←", right: "→", up: "↑", down: "↓", page_up: "⇞", prior: "⇞", page_down: "⇟", next: "⇟", home: "↖", end: "↘",
     space: "Space", plus: "+", equal: "=", minus: "−", comma: ",", period: ".", slash: "/", backslash: "\\", bracketleft: "[", bracketright: "]", semicolon: ";", apostrophe: "'", grave: "`" }
 const MODIFIERS = { control: "⌘", primary: "⌘", ctrl: "⌘", super: "⌃", meta: "⌃", alt: "⌥", shift: "⇧" }
-// The app hears Control where the person presses Command (keys.conf).
-function keys(words) {
+// The app hears Control where the person presses Command (keys.conf). A Mac app hears Command itself, which it calls Super here.
+function keys(words, mac) {
     const mods = [], rest = []
-    for (const word of words) { const low = String(word).toLowerCase(); if (MODIFIERS[low]) mods.push(MODIFIERS[low]); else rest.push(SIGNS[low] || (word.length === 1 ? word.toUpperCase() : word)) }
+    for (const word of words) { const low = String(word).toLowerCase(); if (MODIFIERS[low]) mods.push(mac && low === "super" ? "⌘" : mac && low === "control" ? "⌃" : MODIFIERS[low]); else rest.push(SIGNS[low] || (word.length === 1 ? word.toUpperCase() : word)) }
     return ["⌃", "⌥", "⇧", "⌘"].filter(m => mods.includes(m)).join("") + rest.join("")
 }
 function accel(text) {                    // "<Primary><Shift>s"
@@ -48,14 +48,14 @@ function own(text) {
 }
 
 // ---- com.canonical.dbusmenu: GetLayout gives [revision, [id, properties, children]] ----
-function dbus(node) {
+function dbus(node, mac) {
     const items = []
     for (const [id, p, children] of node ? node[2] : []) {
         if (p.visible === false) continue
         if (p.type === "separator") { items.push({ line: true }); continue }
-        const item = { label: label(p.label), key: (p.shortcut || []).map(keys)[0] || undefined, off: p.enabled === false || undefined, id: id }
+        const item = { label: label(p.label), key: (p.shortcut || []).map(k => keys(k, mac))[0] || undefined, off: p.enabled === false || undefined, id: id }
         if (p["toggle-type"]) item.checked = p["toggle-state"] === 1
-        if (p["children-display"] === "submenu" || children.length) { item.menu = id; if (children.length) item.items = dbus([id, p, children]) }
+        if (p["children-display"] === "submenu" || children.length) { item.menu = id; if (children.length) item.items = dbus([id, p, children], mac) }
         else item.act = { id: id }
         if (item.label) items.push(item)
     }

@@ -38,6 +38,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <format>
 #include <fstream>
 #include <map>
@@ -102,13 +103,25 @@ static void readKeys() {
     }
 }
 
+// Darling loads the program of a Mac app with a loader of its own, and puts the place of the program first.
+static bool isMac(pid_t pid) {
+    std::error_code none;
+    const auto      PLACE = std::format("/proc/{}/", pid);
+    if (std::filesystem::read_symlink(PLACE + "exe", none).filename().string().starts_with("mldr"))
+        return true;
+    std::ifstream in(PLACE + "cmdline");
+    std::string   first;
+    std::getline(in, first, '\0');
+    return first.contains(".app/Contents/MacOS/");
+}
+
 static std::string appOf(SP<CWLSurfaceResource> surface) {
     const auto OURS = Desktop::View::CWLSurface::fromResource(surface);
     const auto VIEW = OURS ? OURS->view() : nullptr;
     if (!VIEW)
         return "";
     if (const auto WINDOW = Desktop::View::CWindow::fromView(VIEW); WINDOW)
-        return WINDOW->metadata().appID();
+        return (isMac(WINDOW->backend().pid()) ? "mac:" : "") + WINDOW->metadata().appID();
     if (const auto PANEL = Desktop::View::CLayerSurface::fromView(VIEW); PANEL)
         return "layer:" + PANEL->m_namespace;
     return "";
@@ -333,8 +346,8 @@ static std::string onCommand(const std::string& request) {
             const auto  ID   = w->backend().clientID();
             const auto  X    = ID.type == Desktop::View::eBackendType::WINDOW_BACKEND_X11 ? ID.id : 0;
             if (MENU || X)
-                all += std::format("{}{{\"address\": \"{}\", \"service\": \"{}\", \"path\": \"{}\", \"window\": \"{}\", \"app\": \"{}\", \"xid\": {}}}", all.empty() ? "" : ", ", address(w), MENU ? MENU->service : "", MENU ? MENU->path : "",
-                                   MENU ? MENU->window : "", MENU ? MENU->app : "", X);
+                all += std::format("{}{{\"address\": \"{}\", \"service\": \"{}\", \"path\": \"{}\", \"window\": \"{}\", \"app\": \"{}\", \"xid\": {}, \"mac\": {}}}", all.empty() ? "" : ", ", address(w), MENU ? MENU->service : "", MENU ? MENU->path : "",
+                                   MENU ? MENU->window : "", MENU ? MENU->app : "", X, isMac(w->backend().pid()));
         }
         return "[" + all + "]";
     }

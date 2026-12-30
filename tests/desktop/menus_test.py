@@ -33,6 +33,9 @@ ok("names lose the sign of their letter", [i["label"] for i in top], ["File", "V
 ok("items, Command, dots, what is off, lines", top[0]["items"], [{"label": "New Tab", "key": "⌘T", "id": 2, "act": {"id": 2}}, {"line": True}, {"label": "Save Page As…", "key": "⇧⌘S", "off": True, "id": 5, "act": {"id": 5}}])
 ok("a menu that is filled when it opens", (top[1]["menu"], "items" in top[1], "act" in top[1]), (7, False, False))
 ok("a tick", top[2]["checked"], True)
+ok("Command and Control of a Mac app", run("dbus(answer(said)[1], true)")[0]["items"][0]["key"], "⌃T")
+ok("Command of a Mac app", run("[keys(['Super', 'Shift', 's'], true)]"), ["⇧⌘S"])
+ok("a Mac app brings all of its menus", run("join([{title: 'A'}, {title: 'File'}], [{title: 'TextEdit', entry: {mac: true}}, {title: 'Edit', entry: {mac: true}}]).map(m => m.title)"), ["TextEdit", "Edit"])
 ok("an app that does not answer", run("answer('')"), None)
 
 menus = {"type": "a(uuaa{sv})", "data": [[[0, 0, [{"label": v("s", "_File"), ":submenu": v("(uu)", [0, 1])}, {"label": v("s", "_Styles"), ":submenu": v("(uu)", [3, 0])}]],

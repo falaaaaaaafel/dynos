@@ -37,7 +37,7 @@ namespace Dynos {
         std::string           add(const std::string& text);
         void                  clear();
 
-        // What Command is for this app.
+        // What Command is for this app. An app called "mac:…" gets every key as it is.
         uint8_t               command(const std::string& app) const;
         // What to send instead, one chord after the other. Null: only Command changes.
         const std::vector<SChord>* rule(const std::string& app, const SChord& chord) const;

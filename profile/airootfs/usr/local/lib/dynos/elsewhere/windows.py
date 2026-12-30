@@ -92,7 +92,7 @@ def quoted(text):
 
 
 def write(file, wanted):
-    """{key: {name: value}} into system.reg or user.reg while no app runs. A number is a DWORD, None takes the value out."""
+    """{key: {name: value}} into system.reg or user.reg while no app runs. A number is a DWORD, a list one text of a list, None takes the value out."""
     path = PLACE / file
     rows, where, left = path.read_text(encoding="utf-8", errors="surrogateescape").split("\n"), None, {k.lower(): dict(v) for k, v in wanted.items()}
     out = []
@@ -105,7 +105,7 @@ def write(file, wanted):
             out[at:at] = [row(n, v) for n, v in left.pop(where).items() if v is not None]
 
     def row(name, value):
-        return f"{quoted(name)}=" + (f"dword:{value:08x}" if isinstance(value, int) else quoted(value))
+        return f"{quoted(name)}=" + (f"dword:{value:08x}" if isinstance(value, int) else "str(7):" + quoted(value[0])[:-1] + '\\0"' if isinstance(value, list) else quoted(value))
     for text in rows:
         if text.startswith("["):
             close()
@@ -175,29 +175,34 @@ def set_up(far):
         "Software\\Wine\\DllOverrides": {"winemenubuilder.exe": "", **{d: "native,builtin" for d in DIRECT3D}},
         "Software\\Wine\\Fonts\\Replacements": FONTS,
     })
-    direct3d()
+    # The signs of the keys in menus (packages/windows/menus.c) are in the font of dynOS. Wine looks there for what Tahoma lacks, and in
+    # Tahoma for what any other font lacks.
+    write("system.reg", {"Software\\Microsoft\\Windows NT\\CurrentVersion\\FontLink\\SystemLink": {"Tahoma": ["InterVariable.ttf,Inter Variable"]}})
+    brought()
     desk.remember("windows", {**desk.remember("windows"), "set": 1})
     suit()
 
 
-def direct3d():
-    """Direct3D 8 to 11 over Vulkan (DXVK). Again when dynOS brings a newer one."""
-    if not (PARTS / "dxvk").is_dir():
-        return
-    stamp = (PARTS / "dxvk/version").read_text().strip()
-    kept = desk.remember("windows")
-    if kept.get("dxvk") == stamp:
-        return
+def brought():
+    """What packages/windows has for C:, copied there: Direct3D 8 to 11 over Vulkan (DXVK), and the signs of the keys in menus. Again
+    when dynOS brings a newer one, which `suit` sees."""
     for bits, folder in (("x64", "system32"), ("x32", "syswow64")):
-        for name in DIRECT3D:
-            to = C / "windows" / folder / f"{name}.dll"
+        for file in [PARTS / "dxvk" / bits / f"{name}.dll" for name in DIRECT3D] + sorted((PARTS / "menus" / bits).glob("*")):
+            to = C / "windows" / folder / file.name
             to.unlink(missing_ok=True)
-            shutil.copy(PARTS / "dxvk" / bits / f"{name}.dll", to)
-    desk.remember("windows", {**kept, "dxvk": stamp})
+            with contextlib.suppress(FileNotFoundError):
+                shutil.copy(file, to)
+    desk.remember("windows", {**desk.remember("windows"), "brought": stamp()})
+
+
+def stamp():
+    return max((int(f.stat().st_mtime) for f in PARTS.glob("*/*/*")), default=0)
 
 
 def suit():
     """Sharp on this screen, and light or dark as the desktop. While an app runs both stay: it has read them already."""
+    if desk.remember("windows").get("brought") != stamp() and not awake():
+        brought()
     now, kept = {"dots": round(96 * desk.scale()), "dark": desk.dark()}, desk.remember("windows")
     if {k: kept.get(k) for k in now} == now or awake():
         return
@@ -380,7 +385,6 @@ def inside_entry(entry):
 
 def set_up_first(name):
     if ready():
-        direct3d() if not awake() else None
         return True
     return desk.window(f"Getting ready for “{name}”", "dynOS sets up a place for Windows apps. This happens once, takes about a minute and downloads nothing.", job=set_up, icon=HANDLER, app=HANDLER)
 
@@ -404,7 +408,7 @@ def open_file(file, more=()):
         app_of(exe, facts)
         import shlex
         words = [w.strip('"') for w in shlex.split(arguments, posix=False)] if arguments else []
-        return ["wine", outside(exe), *words, *more], inside(folder) or exe.parent
+        return [*wine_app(exe), *words, *more], inside(folder) or exe.parent
     if kind == ".msi":
         suit()
         desk.enter("dynos-windows-installer", "Installer", "windows", file, window="msiexec.exe", icon=HANDLER, hidden=True)
@@ -419,7 +423,12 @@ def open_file(file, more=()):
         return None
     suit()
     app_of(file, exe)
-    return ["wine", outside(file), *more], file.parent
+    return [*wine_app(file), *more], file.parent
+
+
+def wine_app(exe):
+    """With dynos-run (packages/windows/menus.c), which lasts as long as the app and all that it started."""
+    return ["wine", *["dynos-run.exe"] * (C / "windows/system32/dynos-run.exe").exists(), outside(exe)]
 
 
 def run(app, files):

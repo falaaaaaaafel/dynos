@@ -140,7 +140,14 @@ void CKeyMap::clear() {
     m_commands.clear();
 }
 
+// A Mac app has a Command key of its own, and knows what it does in text.
+static bool knowsCommand(const std::string& app) {
+    return app.starts_with("mac:");
+}
+
 uint8_t CKeyMap::command(const std::string& app) const {
+    if (knowsCommand(app))
+        return MOD_SUPER;
     for (auto it = m_commands.rbegin(); it != m_commands.rend(); ++it) {
         if (fits(it->apps, app))
             return it->mods;
@@ -149,6 +156,8 @@ uint8_t CKeyMap::command(const std::string& app) const {
 }
 
 const std::vector<SChord>* CKeyMap::rule(const std::string& app, const SChord& chord) const {
+    if (knowsCommand(app))
+        return nullptr;
     for (auto it = m_rules.rbegin(); it != m_rules.rend(); ++it) {
         if (it->from == chord && fits(it->apps, app))
             return &it->to;

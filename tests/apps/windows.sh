@@ -25,6 +25,7 @@ note "C: takes $(du -sm "$P" | cut -f1) MB"; cp "$P/user.reg" "$r/user.reg"; cp 
 
 # 2. It is in the launcher: from Spotlight, by its name
 PAUSE=0.4 key meta_l-spc; sleep 2; typed "7-zip"; sleep 2; photo $U w-06-spotlight; at=$(now); press ret; appears '7zfm' 60; note "7-Zip after $SECS s"; sleep 4; photo $U w-07-7zip
+press alt-f; photo $U w-07b-menu; press esc esc
 say "7-Zip from an .msi opens from the launcher" test "$SECS" != never; note "$(clients)"; note "7-Zip: $(weight 'wine|\.exe|winedevice') MB with all of Wine, system $(used) MB"
 shut .; gone 7zfm 10; sleep 8; note "closed: Wine's processes: $(pgrep -u $U -fa 'wineserver|\.exe' | wc -l), system $(used) MB"
 
@@ -33,6 +34,7 @@ npp=$F/npp/notepad++.exe
 twice "$npp"; appears '^notepad\+\+' 60; note "Notepad++ after $SECS s (cold)"; sleep 5; photo $U w-08-notepadpp
 press meta_l-n; typed "Force equals mass times acceleration."; photo $U w-09-typed; press meta_l-s; sleep 3; photo $U w-10-save; note "$(clients)"
 press meta_l-a; typed 'Z:\home\liveuser\Downloads\law.txt'; press ret; sleep 3; photo $U w-11-saved
+press alt-f; photo $U w-11b-menu; press esc esc
 say "Notepad++ saved what was typed, with ⌘S" grep -q "Force equals mass" "$F/law.txt"; note "law.txt: $(cat "$F/law.txt")"
 shut 'notepad\+\+'; gone 'notepad\+\+' 10; sleep 5
 app=$(basename "$(grep -l "notepad++.exe" "$H"/.local/share/applications/dynos-windows-*.desktop | head -1)" .desktop); note "its entry: $app"; kept "$app"
