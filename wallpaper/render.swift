@@ -1,4 +1,4 @@
-// Renders the DynOS wallpapers with Metal. macOS only, no extra packages.
+// Renders the dynOS wallpapers with Metal. macOS only, no extra packages.
 // swiftc -O render.swift -o render && ./render series.metal OUTPUT WIDTH HEIGHT SAMPLES jpg|png [number...]
 import Foundation; import Metal; import ImageIO; import UniformTypeIdentifiers
 let names = ["mist-twilight", "mist-dawn", "mist-sea", "mist-peach", "hills-dusk", "hills-dawn", "hills-moon", "hills-forest", "island-eclipse", "island-ripple", "island-tunnel", "island-pearl", "glass-lens", "glass-dew", "glass-rain", "glass-pill",

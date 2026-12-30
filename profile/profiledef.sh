@@ -2,8 +2,8 @@
 # shellcheck disable=SC2034
 iso_name="dynos-@VARIANT@"
 iso_label="DYNOS_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
-iso_publisher="DynOS"
-iso_application="DynOS live and installer for Macs with the T2 chip"
+iso_publisher="dynOS"
+iso_application="dynOS live and installer for Macs with the T2 chip"
 iso_version="$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)"
 install_dir="arch"
 buildmodes=('iso')

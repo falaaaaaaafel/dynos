@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DynOS installer: choose a place, create an account, install."""
+"""dynOS installer: choose a place, create an account, install."""
 import json
 import re
 import subprocess
@@ -21,7 +21,7 @@ def human_size(b):
 
 class Installer(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="Install DynOS", default_width=720, default_height=600)
+        super().__init__(application=app, title="Install dynOS", default_width=720, default_height=600)
         self.choices, self.chosen, self.installing = [], None, False
         self.nav = Adw.NavigationView()
         self.set_content(self.nav)
@@ -47,9 +47,9 @@ class Installer(Adw.ApplicationWindow):
 
     # 1. Welcome
     def welcome(self):
-        content = Adw.StatusPage(icon_name="drive-harddisk-solidstate-symbolic", title="Welcome to DynOS",
+        content = Adw.StatusPage(icon_name="drive-harddisk-solidstate-symbolic", title="Welcome to dynOS",
                                  description="Three steps: choose a place, create your account, install.\nmacOS and its files are not touched.")
-        return self.page("Install DynOS", content, self.button("Get Started", lambda *_: self.nav.push(self.location())))
+        return self.page("Install dynOS", content, self.button("Get Started", lambda *_: self.nav.push(self.location())))
 
     # 2. Location
     def location(self):
@@ -59,9 +59,9 @@ class Installer(Adw.ApplicationWindow):
         next_button = self.button("Continue", lambda *_: self.nav.push(self.account()))
         if not self.choices:
             return self.page("Location", Adw.StatusPage(
-                icon_name="dialog-warning-symbolic", title="No room for DynOS yet",
-                description="DynOS needs at least 43 GB of free space. Create it first in macOS with Disk Utility."))
-        group = Adw.PreferencesGroup(title="Where should DynOS go?", description="macOS partitions are never offered here.")
+                icon_name="dialog-warning-symbolic", title="No room for dynOS yet",
+                description="dynOS needs at least 43 GB of free space. Create it first in macOS with Disk Utility."))
+        group = Adw.PreferencesGroup(title="Where should dynOS go?", description="macOS partitions are never offered here.")
         first = None
         # The choices that erase nothing come first and are selected by default.
         for p in sorted(self.choices, key=lambda x: (bool(x["erase"]), -x["size"])):
@@ -132,8 +132,8 @@ class Installer(Adw.ApplicationWindow):
 
     def confirm(self, *_):
         erase = ", ".join(self.chosen["contents"])
-        d = Adw.AlertDialog(heading="Erase and install?" if erase else "Install DynOS?",
-                            body=("%s will be erased for good and cannot be brought back." % erase) if erase else "DynOS goes into the free space. Nothing will be erased.")
+        d = Adw.AlertDialog(heading="Erase and install?" if erase else "Install dynOS?",
+                            body=("%s will be erased for good and cannot be brought back." % erase) if erase else "dynOS goes into the free space. Nothing will be erased.")
         d.add_response("cancel", "Cancel")
         d.add_response("install", "Erase and Install" if erase else "Install")
         d.set_response_appearance("install", Adw.ResponseAppearance.DESTRUCTIVE if erase else Adw.ResponseAppearance.SUGGESTED)
@@ -145,7 +145,7 @@ class Installer(Adw.ApplicationWindow):
     def start_install(self):
         self.installing = True
         self.bar = Gtk.ProgressBar(show_text=False, margin_start=60, margin_end=60)
-        self.status = Adw.StatusPage(icon_name="folder-download-symbolic", title="Installing DynOS",
+        self.status = Adw.StatusPage(icon_name="folder-download-symbolic", title="Installing dynOS",
                                      description="Keep the charger connected.", child=self.bar)
         self.nav.push(self.page("Installing", self.status, can_go_back=False))
         command = ["sudo", "-n", LIB + "/install", self.chosen["id"], self.full_name.get_text().strip(),
@@ -172,8 +172,8 @@ class Installer(Adw.ApplicationWindow):
     def finish(self, success, message):
         self.installing = False
         if success:
-            content = Adw.StatusPage(icon_name="object-select-symbolic", title="DynOS is installed",
-                                     description="Restart, hold the Option key, then choose DynOS or EFI Boot.")
+            content = Adw.StatusPage(icon_name="object-select-symbolic", title="dynOS is installed",
+                                     description="Restart, hold the Option key, then choose dynOS or EFI Boot.")
             button = self.button("Restart", lambda *_: subprocess.run(["systemctl", "reboot"]))
         else:
             content, button = Adw.StatusPage(icon_name="dialog-error-symbolic", title="Installation failed", description=message), None

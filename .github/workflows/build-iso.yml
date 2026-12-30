@@ -1,4 +1,4 @@
-name: Build DynOS ISO
+name: Build dynOS ISO
 on:
   workflow_dispatch:
     inputs:
@@ -79,6 +79,6 @@ jobs:
         run: |
           sudo chown -R "$USER" out && cd out
           split -b 1900M -d dynos-${{ matrix.variant }}-*.iso dynos-${{ matrix.variant }}.iso.part-
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "DynOS ${{ matrix.variant }} (passed the virtual machine test)" \
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "dynOS ${{ matrix.variant }} (passed the virtual machine test)" \
             --notes "Not tested on a real Mac yet. Prepare it on the Mac with mac/prepare-installer.command (no USB drive)." \
             dynos-${{ matrix.variant }}.iso.part-* dynos-${{ matrix.variant }}-boot.tar.gz dynos-${{ matrix.variant }}.sha256

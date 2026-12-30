@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs DynOS into the chosen space. Called by the graphical installer; also works by hand:
+# Installs dynOS into the chosen space. Called by the graphical installer; also works by hand:
 #   printf '%s' "$PASSWORD" | sudo /usr/local/lib/dynos/install ID FULL_NAME USER ZONE
 # ID comes from `space.py list`. The installer reads the lines "@@ percent message".
 set -Eeuo pipefail
@@ -37,7 +37,7 @@ p_root=$(python3 "$lib/space.py" find "$disk" "$((start + esp))")
 [[ -b $p_esp && -b $p_root ]]
 wipefs -a "$p_esp" "$p_root"
 mkfs.fat -F 32 -n DYNOS-EFI "$p_esp"
-mkfs.btrfs -f -L DynOS "$p_root"
+mkfs.btrfs -f -L dynOS "$p_root"
 
 step 6 "Mounting the file system"
 mkdir -p "$t"; mount "$p_root" "$t"
@@ -50,9 +50,9 @@ mount -o "$o,subvol=@cache" "$p_root" "$t/var/cache"
 mount -o "$o,subvol=@log" "$p_root" "$t/var/log"
 mount -o umask=0077 "$p_esp" "$t/boot/efi"
 
-step 8 "Copying DynOS"
+step 8 "Copying dynOS"
 unsquashfs -f -quiet -percentage -d "$t" "$sfs" 2>>"$log" | while read -r n; do
-    [[ $n =~ ^[0-9]+$ ]] && (( n % 5 == 0 )) && echo "@@ $((8 + n * 62 / 100)) Copying DynOS" >&3; true; done
+    [[ $n =~ ^[0-9]+$ ]] && (( n % 5 == 0 )) && echo "@@ $((8 + n * 62 / 100)) Copying dynOS" >&3; true; done
 for m in "$t"/usr/lib/modules/*/; do
     [[ -f $m/vmlinuz && -f $m/pkgbase ]] && install -m 644 "$m/vmlinuz" "$t/boot/vmlinuz-$(<"$m/pkgbase")"; done
 genfstab -U "$t" | grep -v zram > "$t/etc/fstab"

@@ -2,7 +2,7 @@
 # Quick hardware test. Run it in the live session BEFORE installing.
 set -u
 n=0; check() { if eval "$2" >/dev/null 2>&1; then printf '  OK     %s\n' "$1"; else printf '  FAILED %s\n' "$1"; n=$((n+1)); fi; }
-echo "DynOS: $(cat /sys/class/dmi/id/product_name), kernel $(uname -r)"
+echo "dynOS: $(cat /sys/class/dmi/id/product_name), kernel $(uname -r)"
 check "Internal SSD"          'ls /dev/nvme0n1'
 check "Keyboard and trackpad" 'grep -qi "apple.*keyboard" /proc/bus/input/devices && grep -qiE "trackpad|touchpad" /proc/bus/input/devices'
 check "Graphics acceleration"     'ls /dev/dri/renderD128'

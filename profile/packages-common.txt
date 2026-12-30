@@ -93,7 +93,7 @@ flatpak
 thunderbird
 chromium
 gnome-keyring
-# Installer and DynOS Hub
+# Installer and dynOS Hub
 python-gobject
 gtk4
 libadwaita

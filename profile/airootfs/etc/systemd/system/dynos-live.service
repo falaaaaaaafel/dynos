@@ -1,5 +1,5 @@
 [Unit]
-Description=Prepare the DynOS live session
+Description=Prepare the dynOS live session
 ConditionPathExists=/run/archiso
 Before=display-manager.service
 [Service]

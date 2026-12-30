@@ -1,5 +1,5 @@
 #!/bin/bash
-# Joins the DynOS ISO and writes it to a USB drive. EVERYTHING ON THE USB DRIVE IS ERASED.
+# Joins the dynOS ISO and writes it to a USB drive. EVERYTHING ON THE USB DRIVE IS ERASED.
 # Put the downloaded files (dynos-*.iso.part-* and dynos-*.sha256) in one folder.
 # Usage: ./write-usb.command [download folder]   (default: ~/Downloads)
 set -euo pipefail

@@ -1,4 +1,4 @@
-// DynOS wallpapers. 7 series x 4. Coordinates p: height = 1, center = (0,0), y points down.
+// dynOS wallpapers. 7 series x 4. Coordinates p: height = 1, center = (0,0), y points down.
 #include <metal_stdlib>
 using namespace metal;
 struct U { uint w, h, id, s, n; };

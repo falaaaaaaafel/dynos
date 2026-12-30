@@ -1,4 +1,4 @@
-// DynOS login screen. Sizes, colors, and motion follow DynoShell's lock screen
+// dynOS login screen. Sizes, colors, and motion follow DynoShell's lock screen
 // (components/lock): padlock pill, date, clock, account picture, password field, power buttons.
 import QtQuick
 import QtQuick.Effects

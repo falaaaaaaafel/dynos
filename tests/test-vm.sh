@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Boots the ISO in a virtual machine, installs DynOS on a copy of this Mac's disk layout, then boots the result.
+# Boots the ISO in a virtual machine, installs dynOS on a copy of this Mac's disk layout, then boots the result.
 # Usage (root, Arch): tests/test-vm.sh out/dynos-full-*.iso   (needs dynos-full-boot.tar.gz in the same folder)
 # What can NOT be tested here: Wi-Fi, Bluetooth, Touch ID, Touch Bar, sound, camera, sleep.
 set -Eeuo pipefail
@@ -38,7 +38,7 @@ efi0=$(digest "$a1" $((300 * 256))); apfs0=$(digest "$a2" $((8 * 1024 * 256)))
 # The test script goes in through systemd credentials (SMBIOS type 11; fw_cfg names are limited to 55 characters), so the ISO contains no backdoor at all.
 cat > "$work/test.service" <<'U'
 [Unit]
-Description=DynOS test
+Description=dynOS test
 After=multi-user.target
 [Service]
 Type=oneshot
@@ -75,7 +75,7 @@ failed=0; run live 1800 || failed=1
 [[ $(digest "$a1" $((300 * 256))) == "$efi0" ]] && echo "OK     macOS EFI is unchanged" || { echo "FAILED macOS EFI changed"; failed=1; }
 [[ $(digest "$a2" $((8 * 1024 * 256))) == "$apfs0" ]] && echo "OK     APFS partition is unchanged" || { echo "FAILED APFS changed"; failed=1; }
 grep -aq "^OK     installation finished" "$results/live.log" || { echo "The installation failed, so its result cannot be booted."; exit 1; }
-# On a Mac the user picks "DynOS" in the Option menu. Here the installer's boot loader is hidden so that the installed system boots.
+# On a Mac the user picks "dynOS" in the Option menu. Here the installer's boot loader is hidden so that the installed system boots.
 fb=$(losetup -b $S --show -f -o $((a4 * S)) --sizelimit $((1024 ** 3)) "$d"); mount "$fb" "$work/ex"
 mv "$work/ex/EFI" "$work/ex/EFI-installer"; umount "$work/ex"; losetup -d "$fb"
 run installed 900 || failed=1

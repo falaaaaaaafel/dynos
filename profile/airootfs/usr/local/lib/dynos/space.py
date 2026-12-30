@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decides where DynOS may be installed. It only calculates and never writes anything.
+"""Decides where dynOS may be installed. It only calculates and never writes anything.
 
 Apple partitions, EFI partitions, and unknown types are always protected.
 Only Windows/Linux data partitions and adjacent free space are offered.
@@ -29,7 +29,7 @@ def can_erase(p, i):
     if kind.endswith(APPLE):
         return False
     if kind == ESP:
-        return p.get("name") == "DYNOS-EFI"  # only the EFI partition that DynOS itself made
+        return p.get("name") == "DYNOS-EFI"  # only the EFI partition that dynOS itself made
     return kind in ERASABLE
 
 
@@ -85,7 +85,7 @@ def _json(*command):
 
 
 def read_disks():
-    """All choices on this computer's internal disks, except the medium that DynOS live runs from."""
+    """All choices on this computer's internal disks, except the medium that dynOS live runs from."""
     result = []
     columns = "NAME,PATH,TYPE,LABEL,FSTYPE,MOUNTPOINTS,RM,HOTPLUG,RO"
     for d in _json("lsblk", "--json", "-o", columns)["blockdevices"]:

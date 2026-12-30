@@ -14,8 +14,12 @@ passwd -l root >/dev/null
 
 rm -f /etc/os-release
 cat > /etc/os-release <<OS
-NAME="DynOS"
-PRETTY_NAME="DynOS ($VARIANT)"
+NAME="dynOS"
+PRETTY_NAME="dynOS Newton"
+VERSION="1.0 (Newton)"
+VERSION_ID=1.0
+VERSION_CODENAME=newton
+VARIANT_ID=$VARIANT
 ID=dynos
 ID_LIKE=arch
 BUILD_ID=rolling
@@ -51,10 +55,10 @@ P
 pacman -Rns --noconfirm mkinitcpio-archiso || true
 mkinitcpio -P
 
-sed -i -e 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="DynOS"/' -e 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' \
+sed -i -e 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="dynOS"/' -e 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' \
     -e 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3 intel_iommu=on iommu=pt pcie_ports=compat pm_async=off mem_sleep_default=deep"/' /etc/default/grub
-grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=DynOS --removable --no-nvram
+grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=dynOS --removable --no-nvram
 grub-mkconfig -o /boot/grub/grub.cfg
 # The name in the Mac's Option menu. If this fails, the name is just "EFI Boot".
-grub-render-label -f /usr/share/grub/unicode.pf2 -t DynOS -o /boot/efi/EFI/BOOT/.disk_label || true
-printf DynOS > /boot/efi/EFI/BOOT/.disk_label.contentDetails
+grub-render-label -f /usr/share/grub/unicode.pf2 -t dynOS -o /boot/efi/EFI/BOOT/.disk_label || true
+printf dynOS > /boot/efi/EFI/BOOT/.disk_label.contentDetails

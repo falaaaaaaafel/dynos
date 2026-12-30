@@ -1,5 +1,5 @@
 #!/bin/bash
-# Prepares the DynOS installer on this Mac's SSD, without a USB drive. No partition is deleted.
+# Prepares the dynOS installer on this Mac's SSD, without a USB drive. No partition is deleted.
 # Put all release files (dynos-*) in one folder, then double-click this file.
 # Usage: ./prepare-installer.command [download folder]   (default: ~/Downloads)
 set -euo pipefail
@@ -52,13 +52,13 @@ tar -xzf "$package" -C "$b"
 contents=$(mktemp -d); tar -xzf "$package" -C "$contents"
 for f in EFI/BOOT/BOOTX64.EFI dynos/vmlinuz dynos/initramfs.img dynos/grub.cfg; do cmp -s "$contents/$f" "$b/$f" || stop "$f was not copied correctly."; done
 # The name in the Option menu. This does not change which system starts by default (no --setBoot).
-bless --folder "$b/EFI/BOOT" --label "Install DynOS" || echo "The menu name could not be set. The Option menu shows \"EFI Boot\" instead."
+bless --folder "$b/EFI/BOOT" --label "Install dynOS" || echo "The menu name could not be set. The Option menu shows \"EFI Boot\" instead."
 sync
 cat <<T
 
 Ready. Next steps:
   1. Only once: restart while holding Command-R, open Utilities >
      Startup Security Utility, choose No Security.
-  2. Restart while holding Option, then choose "Install DynOS" or "EFI Boot".
-  3. DynOS starts so you can try it. Nothing is installed until you choose to.
+  2. Restart while holding Option, then choose "Install dynOS" or "EFI Boot".
+  3. dynOS starts so you can try it. Nothing is installed until you choose to.
 T

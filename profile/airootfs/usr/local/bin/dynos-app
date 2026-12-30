@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The work behind DynOS Hub.
+# The work behind dynOS Hub.
 set -uo pipefail
 pause() { echo; read -rsp "Press Return to close. " _; }
 fail() { echo; echo "Failed: $*" >&2; pause; exit 1; }
@@ -18,7 +18,7 @@ iphone)
 
 First setup on the iPhone (only once):
   1. Install the app Phone Use from the App Store.
-  2. Settings > Bluetooth > tap DynOS.
+  2. Settings > Bluetooth > tap dynOS.
   3. Settings > Accessibility > Touch > AssistiveTouch: on. Dwell Control: off.
   4. Open http://localhost:8777 on this Mac to pair the app.
   5. Control Center > Screen Mirroring > choose this Mac.

@@ -15,6 +15,6 @@ check "free space is offered" "[[ '$id' == /dev/nvme0n1:* ]]"
 check "Apple and installer partitions are not offered" "! grep -qE 'nvme0n1p[1-4]\"' $r/space.json"
 check "runs from the SSD, not from USB" 'findmnt -no SOURCE /run/archiso/img_dev | grep -q nvme0n1p3'
 check "fake choice is refused" "! printf secret12 | $L/install /dev/nvme0n1:6:1000000 Test tester Asia/Jakarta"
-if printf 'secret12' | $L/install "$id" "DynOS Test" tester Asia/Jakarta; then echo "OK     installation finished"; else echo "FAILED installation"; failed=$((failed+1)); fi
+if printf 'secret12' | $L/install "$id" "dynOS Test" tester Asia/Jakarta; then echo "OK     installation finished"; else echo "FAILED installation"; failed=$((failed+1)); fi
 cp /run/dynos/install.log "$r/"; save_logs live
 (( failed == 0 )) && touch "$r/live.passed"

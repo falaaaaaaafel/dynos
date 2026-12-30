@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Install DynOS
+Name=Install dynOS
 Exec=dynos-installer
 Icon=drive-harddisk
 Categories=System;

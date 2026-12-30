@@ -3,7 +3,7 @@ echo "INFO   $(. /etc/os-release; echo "$PRETTY_NAME"), kernel $(uname -r)"
 wait_for 'systemctl is-active sddm' 60
 wait_for 'pgrep -u sddm -f sddm-greeter' 60; sleep 10
 check "login screen (SDDM) is shown" 'systemctl is-active sddm && pgrep -u sddm -f sddm-greeter && pgrep -u sddm weston'
-check "login screen uses the DynOS theme" '! journalctl -b --no-pager | grep -E "sddm-greeter.*(Main.qml:[0-9]+|[Ff]allback|not installed)"'
+check "login screen uses the dynOS theme" '! journalctl -b --no-pager | grep -E "sddm-greeter.*(Main.qml:[0-9]+|[Ff]allback|not installed)"'
 check "account is created" 'id tester | grep -q wheel'
 check "live account and passwordless sudo are removed" '! id liveuser && ! test -e /etc/sudoers.d/99-dynos-live && visudo -c'
 check "root is locked" 'passwd -S root | grep -qE "^root L"'
@@ -26,11 +26,11 @@ check "user session: DynoShell" 'pgrep -u tester "quickshell|qs"'
 check "user session: iPhone connector" 'pgrep -u tester tetherd'
 check "user session: Android connector" 'pgrep -u tester kdeconnectd'
 check "user session: lock before sleep" 'pgrep -u tester hypridle'
-check "DynOS Hub is open" 'pgrep -u tester -f dynos-hub'
+check "dynOS Hub is open" 'pgrep -u tester -f dynos-hub'
 test_t2 tester
 check "screen sharing portal" 'systemctl --user -M tester@ start xdg-desktop-portal.service && systemctl --user -M tester@ is-active xdg-desktop-portal.service'
 [[ $V == full ]] && check "Touch ID for the account and sudo" 'grep -qx T2_TOUCHID_BIND_USER=tester /etc/kait2en/t2-touchid.conf && grep -qE "^auth.*pam_fprintd.so max-tries=2 timeout=10" /etc/pam.d/sudo'
-check "DynOS wallpaper" '[[ $(ls /usr/share/backgrounds/dynos/*.jpg | wc -l) == 28 ]] && grep -q hills-dusk /home/tester/.config/dynoshell/settings.json'
+check "dynOS wallpaper" '[[ $(ls /usr/share/backgrounds/dynos/*.jpg | wc -l) == 28 ]] && grep -q hills-dusk /home/tester/.config/dynoshell/settings.json'
 check "D-Bus names of the services" 'for s in org.bluez org.freedesktop.Avahi org.freedesktop.timesync1 org.freedesktop.nm-dispatcher; do systemctl cat dbus-$s.service >/dev/null || exit 1; done'
 photo tester 2-installed
 pkill -u tester -f dynos-hub; sleep 3; photo tester 3-desktop

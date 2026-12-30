@@ -1,4 +1,4 @@
--- DynOS default settings. This file is yours; DynoShell never overwrites it.
+-- dynOS default settings. This file is yours; DynoShell never overwrites it.
 hl.config({
     input = {
         touchpad = {

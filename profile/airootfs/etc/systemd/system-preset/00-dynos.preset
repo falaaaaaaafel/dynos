@@ -1,4 +1,4 @@
-# On the first boot systemd enables its default services. In DynOS only NetworkManager handles the network,
+# On the first boot systemd enables its default services. In dynOS only NetworkManager handles the network,
 # Avahi handles mDNS, and the installer handles accounts, so these must not start as well.
 disable systemd-networkd*
 disable systemd-network-generator.service

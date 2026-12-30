@@ -1,6 +1,6 @@
 #!/bin/bash
 # Double-click this in macOS. It copies this Mac's Wi-Fi and Bluetooth firmware
-# to an exFAT/FAT partition that DynOS can read. It needs no password and does not change macOS.
+# to an exFAT/FAT partition that dynOS can read. It needs no password and does not change macOS.
 # To use another folder: ./prepare-mac.command /Volumes/NAME
 set -euo pipefail
 src=/usr/share/firmware
@@ -35,4 +35,4 @@ ptb=$(ls "$src"/bluetooth/BCM4377B3__PCIE_*_MFG_GEN__PRODK_R_.ptb 2>/dev/null | 
 cp "$bt" "$d/brcmbt4377b3-apple,$board.bin"; cp "$ptb" "$d/brcmbt4377b3-apple,$board.ptb"
 ( cd "$d" && shasum -a 256 brcm* > SHA256SUMS && shasum -a 256 -c SHA256SUMS >/dev/null )
 echo "Done. $(ls "$d" | grep -c '^brcm') firmware files saved in $d"
-echo "DynOS installs them by itself when it starts."
+echo "dynOS installs them by itself when it starts."

@@ -21,7 +21,7 @@ Description=Bluetooth mouse and keyboard for the iPhone
 After=bluetooth.service
 Requires=bluetooth.service
 [Service]
-Environment="PHONEUSE_NAME=DynOS" HID_GID=$(getent group wheel | cut -d: -f3)
+Environment="PHONEUSE_NAME=dynOS" HID_GID=$(getent group wheel | cut -d: -f3)
 WorkingDirectory=/opt/phoneuse
 ExecStart=/usr/bin/python3 -u -m phoneuse.hid_daemon
 Restart=on-failure

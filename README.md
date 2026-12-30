@@ -1,6 +1,6 @@
-# DynOS 0.2
+# dynOS 0.2
 
-Linux for the MacBookPro15,4 (13", 2019, T2 chip) with the [DynoShell](https://github.com/falaaaaaaafel/dynoshell) desktop. macOS stays; DynOS uses the free space next to it.
+Linux for the MacBookPro15,4 (13", 2019, T2 chip) with the [DynoShell](https://github.com/falaaaaaaafel/dynoshell) desktop. macOS stays; dynOS uses the free space next to it.
 
 **Status:** never booted on a real Mac yet. The virtual machine test cannot check Wi-Fi, Bluetooth, Touch ID, Touch Bar, sound, camera, and sleep, so try it first without installing.
 
@@ -10,7 +10,7 @@ Linux for the MacBookPro15,4 (13", 2019, T2 chip) with the [DynoShell](https://g
 | `safe` | [t2linux](https://wiki.t2linux.org) | The more mature fallback, without Touch ID |
 
 ## 1. Build
-On GitHub: **Actions > Build DynOS ISO > Run workflow**. Every ISO is first tested in a virtual machine: it is booted, installed on a mock copy of this Mac's disk, and then the installed system is booted. ISOs that pass appear under **Releases**.
+On GitHub: **Actions > Build dynOS ISO > Run workflow**. Every ISO is first tested in a virtual machine: it is booted, installed on a mock copy of this Mac's disk, and then the installed system is booted. ISOs that pass appear under **Releases**.
 
 On an Arch computer: `sudo build/build-iso.sh full`. Quick check without building: `bash tests/check.sh`
 
@@ -22,23 +22,23 @@ On an Arch computer: `sudo build/build-iso.sh full`. Quick check without buildin
 Prefer a USB drive? Use `mac/write-usb.command`, and also allow **booting from external media**.
 
 ## 3. Try it first
-Hold **Option** while starting up, then choose **Install DynOS** or **EFI Boot**. Open a terminal (Super + Return) and run `dynos-check`, then try the sound, the microphone, and closing the lid for 10 minutes. If something important fails, do not install; try the `safe` variant.
+Hold **Option** while starting up, then choose **Install dynOS** or **EFI Boot**. Open a terminal (Super + Return) and run `dynos-check`, then try the sound, the microphone, and closing the lid for 10 minutes. If something important fails, do not install; try the `safe` variant.
 
 ## 4. Install
-Open **Install DynOS**: choose a place, create an account, install. The macOS partitions, the EFI partition, and the partitions that the installer uses are never offered.
+Open **Install dynOS**: choose a place, create an account, install. The macOS partitions, the EFI partition, and the partitions that the installer uses are never offered.
 
-Once DynOS runs well, you may delete `dynos.iso` from the exFAT partition. As long as it is there, you can use the installer again to reinstall.
+Once dynOS runs well, you may delete `dynos.iso` from the exFAT partition. As long as it is there, you can use the installer again to reinstall.
 
-After the installation the Option menu has two DynOS entries: the system and its installer. If both are called **EFI Boot**, pick one; if the installer opens, restart and pick the other. The Mac still starts macOS when Option is not held.
+After the installation the Option menu has two dynOS entries: the system and its installer. If both are called **EFI Boot**, pick one; if the installer opens, restart and pick the other. The Mac still starts macOS when Option is not held.
 
 ## After installing
-**DynOS Hub** opens by itself at the first login: iPhone, Apple account, Android phone, apps, printers. Some steps still have to be done on the phone, such as accepting the Bluetooth pairing.
+**dynOS Hub** opens by itself at the first login: iPhone, Apple account, Android phone, apps, printers. Some steps still have to be done on the phone, such as accepting the Bluetooth pairing.
 
 - Touch Bar buttons (full variant): `~/.config/kait2en-touchbar/keys.toml`
 - Trackpad gestures: Settings > Mouse & Touchpad
 
 ## Limits that cannot be solved
-- iOS apps keep running on the iPhone and show up in a DynOS window. While that window is open, the laptop's Bluetooth mice and keyboards stop working.
+- iOS apps keep running on the iPhone and show up in a dynOS window. While that window is open, the laptop's Bluetooth mice and keyboards stop working.
 - iCloud works in the browser; calendars, contacts, and mail through Thunderbird. iCloud Keychain and Handoff are not available. Passwords use Bitwarden.
 - Mac apps with a graphical interface cannot run yet.
 - Copyrighted video may show up black on the iPhone screen.

@@ -1,6 +1,6 @@
 [SddmGreeterTheme]
-Name=DynOS
-Description=DynOS login screen in the style of DynoShell's lock screen
+Name=dynOS
+Description=dynOS login screen in the style of DynoShell's lock screen
 Type=sddm-theme
 Version=1.0
 License=GPL-3.0-or-later

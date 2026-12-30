@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the DynOS ISO. Must run as root on Arch Linux (or in an Arch container).
+# Builds the dynOS ISO. Must run as root on Arch Linux (or in an Arch container).
 # Usage: build/build-iso.sh full|safe
 set -Eeuo pipefail
 variant=${1:-full}
@@ -44,7 +44,7 @@ fi
 # 2. The archiso profile. The boot menu comes from t2linux, which is known to work on T2 Macs.
 cp -r "$work/archiso-t2/archiso/grub" "$p/grub"
 # copytoram=n: without it the 3 GB ISO is copied to RAM, and this Mac has only 8 GB. The live session's writable space is raised from 256 MB.
-sed -i -e "s/linux-t2/$kernel/g" -e 's/Arch Linux install medium/DynOS/g' -e 's/ archisobasedir=/ copytoram=n cow_spacesize=1G archisobasedir=/' "$p"/grub/*.cfg
+sed -i -e "s/linux-t2/$kernel/g" -e 's/Arch Linux install medium/dynOS/g' -e 's/ archisobasedir=/ copytoram=n cow_spacesize=1G archisobasedir=/' "$p"/grub/*.cfg
 grep -q 'copytoram=n' "$p/grub/grub.cfg"
 cp -r "$root/profile/airootfs" "$p/airootfs"
 sed "s/@VARIANT@/$variant/" "$root/profile/profiledef.sh" > "$p/profiledef.sh"
@@ -120,7 +120,7 @@ insmod gfxterm
 search --no-floppy --set=isodev --file /dynos.iso
 if [ -n "\$isodev" ]; then
     probe --set=isouuid --fs-uuid (\$isodev)
-    menuentry "Try or install DynOS" {
+    menuentry "Try or install dynOS" {
         linux /dynos/vmlinuz copytoram=n cow_spacesize=1G archisobasedir=arch img_dev=UUID=\$isouuid img_loop=/dynos.iso $t2_options
         initrd /dynos/initramfs.img
     }
@@ -136,8 +136,8 @@ G
 grub-script-check "$b/dynos/grub.cfg"; grub-script-check "$work/initial.cfg"
 # A standalone GRUB does not load part_gpt by itself; without it the partitions on the SSD are not visible.
 grub-mkstandalone -O x86_64-efi --modules="part_gpt fat exfat search search_fs_file configfile" -o "$b/EFI/BOOT/BOOTX64.EFI" "boot/grub/grub.cfg=$work/initial.cfg"
-grub-render-label -f /usr/share/grub/unicode.pf2 -t "Install DynOS" -o "$b/EFI/BOOT/.disk_label" || true
-printf 'Install DynOS' > "$b/EFI/BOOT/.disk_label.contentDetails"
+grub-render-label -f /usr/share/grub/unicode.pf2 -t "Install dynOS" -o "$b/EFI/BOOT/.disk_label" || true
+printf 'Install dynOS' > "$b/EFI/BOOT/.disk_label.contentDetails"
 tar -C "$b" -czf "$out/dynos-$variant-boot.tar.gz" EFI dynos
 ( cd "$out" && sha256sum "$(basename "$iso")" "dynos-$variant-boot.tar.gz" > "dynos-$variant.sha256" )
 ls -lh "$out"
