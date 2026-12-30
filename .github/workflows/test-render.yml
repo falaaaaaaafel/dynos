@@ -1,0 +1,24 @@
+name: Test the exports
+# dynos-render on films of every kind: is the quality as asked, is every picture there, are colours and sound right?
+on:
+  workflow_dispatch:
+  push:
+    branches: [render]
+    paths: [profile/airootfs/usr/local/lib/dynos/render/**, profile/airootfs/usr/local/bin/dynos-render, tests/render/guard.py, tests/render/fake.py, .github/workflows/test-render.yml]
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        films: [grain motion text gradient, hdr smaller, web copied uneven, turned odd sized, composed stand_in stopped hardware]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker run --rm --cpus 4 -v "$PWD:/dynos:ro" archlinux:latest bash -c '
+            pacman -Syu --noconfirm --needed ffmpeg python ttf-liberation vulkan-swrast libplacebo procps-ng > /dev/null 2>&1
+            cp /dynos/profile/airootfs/usr/local/bin/dynos-render /usr/local/bin/ && mkdir -p /usr/local/lib/dynos && cp -r /dynos/profile/airootfs/usr/local/lib/dynos/render /usr/local/lib/dynos/
+            cd /dynos/tests/render && PYTHONDONTWRITEBYTECODE=1 python3 guard.py /tmp/guard ${{ matrix.films }}'

@@ -1,0 +1,516 @@
+"""An export from the first look at the film to the finished file.
+
+    1  What needs no encoding is copied.
+    2  Short samples of the film are made without loss: that is how the export should look.
+    3  The fastest way encodes the samples, they are measured, and its value is corrected until they are as good as asked.
+       If it fails or cannot reach that, the next way does the same. The processor is the last one and always works.
+    4  The whole film is encoded with what was found.
+    5  The finished file is measured where it was hardest to encode, and its pictures, colours and sound are checked. If something
+       is wrong it is not handed over: it is made again, better."""
+import bisect
+import os
+import time
+from dataclasses import dataclass, field, replace
+from fractions import Fraction
+
+from . import Missed, Trouble, judge
+from .film import HDR, HOLDS, SAFE, TEXTS, Film, holds
+from .machine import PATIENCE, Memory, threads
+from .run import ffmpeg, side_by_side
+from .ways import ways
+
+SOFT = "flags=lanczos+accurate_rnd+full_chroma_int"
+FULL_LOSSLESS = ["-c:v", "libx264", "-preset", "ultrafast", "-qp", "0"]
+
+
+@dataclass
+class Wish:
+    quality: object = "high"
+    codec: str = "auto"
+    high: int = 0                                               # the shorter side at most; 0: as it is
+    rate: float = 0                                             # pictures in a second; 0: as it is
+    begin: float = 0
+    end: float = 0                                              # 0: to the end
+    by: str = "auto"                                            # auto, gpu, cpu
+    bits: int = 0                                               # so many in a second instead of a quality
+    depth: int = 0                                              # 8 or 10; 0: as it is
+    silent: bool = False
+    metadata: bool = True
+    copy: bool = True                                           # where nothing changes, nothing is encoded
+
+
+@dataclass
+class Shape:
+    """What the picture of the export is."""
+    codec: str
+    wide: int
+    high: int
+    depth: int
+    rate: Fraction
+    tags: tuple                                                 # range, matrix, primaries, transfer
+    turn: int = 0                                               # said in the file, not done to the picture
+    filters: list = field(default_factory=list)                 # what the processor does to the picture
+    full: bool = False                                          # nothing but a new size: the graphics processor can do that itself
+    resized: bool = False
+
+
+def even(x):
+    return max(2, 2 * round(x / 2))
+
+
+def say_colour(tags):
+    names = ("range", "colorspace", "color_primaries", "color_trc")
+    said = ":".join(f"{n}={t}" for n, t in zip(names, tags) if t)
+    return [f"setparams={said}"] if said else []
+
+
+def shape_of(film, wish, ending):
+    v = film.video
+    codec = wish.codec
+    if codec == "auto":
+        codec = "vp9" if ending == "webm" else "hevc" if v.hdr or v.depth > 8 and not v.rgb else "h264"
+    videos = HOLDS.get(ending, (None,))[0]
+    if videos is not None and codec not in videos:
+        raise Trouble(f"{ending.upper()} cannot hold {codec.upper()}.")
+    depth = 8 if codec in ("h264", "vp9") else wish.depth or (10 if v.depth > 8 and not v.rgb else 8)
+    filters, small = [], min(v.wide, v.high)
+    scale = min(1.0, wish.high / small) if wish.high else 1.0
+    wide, high = even(v.wide * scale), even(v.high * scale)
+    resized = scale < 1
+    tags = v.tags
+    if v.interlaced:
+        filters.append("bwdif=mode=send_frame:deint=interlaced")
+    if not resized and (v.wide % 2 or v.high % 2):              # one line less, so that text stays sharp
+        wide, high = v.wide // 2 * 2, v.high // 2 * 2
+        filters.append(f"crop={wide}:{high}:0:0")
+    if wish.rate and wish.rate < float(v.rate) * 0.999:
+        filters.append(f"fps={wish.rate:g}")
+    if v.hdr and depth == 8:                                    # a screen without HDR: brought down as BT.2390 says
+        filters.append(f"libplacebo=w={wide}:h={high}:tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=yuv420p")
+        tags = ("tv", "bt709", "bt709", "bt709")
+    elif v.rgb:
+        filters.append(f"scale={wide}:{high}:{SOFT}:out_color_matrix=bt709:out_range=tv")
+        tags = ("tv", "bt709", "bt709", "bt709") if v.transfer in (None, "bt709", "iec61966-2-1", "gbr") else ("tv", "bt709", v.primaries, v.transfer)
+    elif resized:
+        filters.append(f"scale={wide}:{high}:{SOFT}")
+        if not v.matrix and v.meant() != ("bt709" if high >= 720 or wide >= 1280 else "smpte170m"):
+            tags = (v.range, v.meant(), v.primaries, v.transfer)    # or the smaller picture would be taken for another colour
+    plain = v.chroma == "420" and not v.rgb and v.codec in ("h264", "hevc", "vp9", "vp8", "mpeg2video") and (v.codec != "h264" or v.depth == 8)
+    simple = plain and all(f.startswith("scale=") for f in filters)
+    rate = Fraction(wish.rate).limit_denominator(1001) if any(f.startswith("fps=") for f in filters) else v.rate
+    return Shape(codec, wide, high, depth, rate, tags, 0, filters, simple, resized)
+
+
+class Export:
+    """One film on its way. `log` is what the report says."""
+    def __init__(self, film, out, wish, folder, progress):
+        self.film, self.out, self.wish, self.folder, self.progress = film, out, wish, folder, progress
+        self.ending = os.path.splitext(out)[1].lstrip(".").lower() or "mp4"
+        self.log, self.memory, self.count = {"tried": []}, Memory(), None
+        self.prepare()
+        self.step = judge.pace(self.shape.rate, min(self.shape.wide, self.shape.high))
+
+    def prepare(self):
+        film, wish, v = self.film, self.wish, self.film.video
+        self.begin = max(0.0, wish.begin)
+        self.end = min(wish.end or film.length, film.length)
+        self.trimmed = self.begin > 0.0005 or self.end < film.length - 0.0005
+        self.length = self.end - self.begin
+        if self.length <= 0:
+            raise Trouble("There is nothing between these two times.")
+        self.shape = shape_of(film, wish, self.ending)
+        # A turn is said in the file, as the camera did, where the file can say it. Then no picture is touched, and the graphics
+        # processor can do all of the work.
+        self.keeps_turn = bool(v.turn) and self.ending in ("mp4", "mov", "m4v")
+        if v.turn and not self.keeps_turn:
+            self.shape.full = False
+            if v.turn % 180:
+                self.shape.wide, self.shape.high = self.shape.high, self.shape.wide
+                self.shape.filters = [f.replace(f"={self.shape.high}:{self.shape.wide}", f"={self.shape.wide}:{self.shape.high}") for f in self.shape.filters]
+
+    # ---- pieces of the command line ----
+    def turned(self):
+        return ["-noautorotate"] if self.keeps_turn else []
+
+    def source(self, at=None, length=None, film=None):
+        """The film as an input, from a time on."""
+        cut = [] if at is None else ["-ss", f"{at:.6f}"]
+        return [*self.turned(), *cut, *([] if length is None else ["-t", f"{length:.6f}"]), *SAFE, "-i", (film or self.film).path]
+
+    def filters(self, way):
+        """What is done to each picture. way None: by the processor, as the export should be."""
+        s = self.shape
+        if way and way.full:
+            form = "p010" if s.depth > 8 else "nv12"
+            if not s.resized and self.film.video.depth == s.depth:
+                return say_colour(s.tags)
+            scaler = "vpp_qsv=w={}:h={}:format={}:scale_mode=hq" if way.by == "sync" else "scale_vaapi=w={}:h={}:format={}:mode=hq"
+            return [scaler.format(s.wide, s.high, form), *say_colour(s.tags)]
+        form = "format=" + ("yuv420p10le" if s.depth > 8 else "yuv420p")
+        parts = [*s.filters, form, *say_colour(s.tags)]
+        return parts + ([way.last(s.depth)] if way and way.hard else [])
+
+    # ---- samples ----
+    def windows(self):
+        """Where samples are taken: evenly over the film, all together at most ten seconds: [(film, time, pictures)]."""
+        if self.length <= 6:
+            return [(self.film, self.begin, max(1, int(self.length * self.shape.rate)))]
+        count = 3 if self.length < 90 else 4 if self.length < 300 else 5
+        long = min(2.0, max(1.0, self.length / 12))
+        frames = max(6, round(long * self.shape.rate))
+        return [(self.film, self.begin + self.length * (i + 0.5) / count - long / 2, frames) for i in range(count)]
+
+    def lined_up(self, inputs, name):
+        """Several inputs one after the other, without loss: [(arguments, stream, filters, pictures)]. How many pictures it holds."""
+        graph = [f"[{i}:{stream}]{','.join([*filters, f'trim=end_frame={count}', 'settb=1/90000', f'setpts=N*90000/({self.shape.rate})'])}[v{i}]" for i, (_, stream, filters, count) in enumerate(inputs)]
+        joined = ";".join(graph) + ";" + "".join(f"[v{i}]" for i in range(len(inputs))) + f"concat=n={len(inputs)}[v]"
+        form = "yuv420p10le" if self.shape.depth > 8 else "yuv420p"
+        return ffmpeg([*[word for arguments, *_ in inputs for word in arguments], "-filter_complex", joined, "-map", "[v]", "-an", *FULL_LOSSLESS, "-pix_fmt", form, "-fps_mode", "passthrough", name], self.folder)
+
+    def make_reference(self):
+        """The samples as they should be, one after the other in one file."""
+        self.spots = self.windows()
+        each = self.spots[0][2]
+        spent, wrote = self.lined_up([(self.source(at, None, film), film.video.index, self.filters(None), count) for film, at, count in self.spots], "reference.mkv")
+        if wrote < each * len(self.spots):                      # the film ends before it says so
+            if len(self.spots) > 1 or not wrote:
+                raise Trouble("The film is shorter than it says, or damaged.")
+            each = wrote
+        self.counts = [each] * len(self.spots)
+        self.log["samples"] = {"seconds": round(spent, 2), "frames": each * len(self.spots), "at": [round(at, 2) for _, at, _ in self.spots]}
+        self.target = judge.Target(judge.level(self.wish.quality), lambda: self.score(["-i", "reference.mkv"]))
+
+    def score(self, made):
+        return judge.compare(made, ["-i", "reference.mkv"], self.counts, min(self.shape.wide, self.shape.high), self.shape.depth, self.folder, self.step)
+
+    def sample(self, way, value):
+        """The samples encoded this way: their score, the seconds of work for one of the film, and their bytes for one."""
+        s, frames = self.shape, sum(self.counts)
+        if way.hard:                                            # by the very path that the whole film will take
+            spent, names = 0.0, []
+            for i, ((film, at, _), count) in enumerate(zip(self.spots, self.counts)):
+                name = f"sample-{i}.mp4"
+                chain = ",".join(self.filters(way)) or "null"
+                took, wrote = ffmpeg([*way.before(), *self.source(at, None, film), "-map", f"0:{film.video.index}", "-an", "-vf", chain, "-frames:v", count,
+                                      *way.encoder(value, s.depth, s.rate), "-fps_mode", "passthrough", name], self.folder, patience=PATIENCE)
+                if wrote != count:
+                    raise Missed(f"It made {wrote} pictures of {count}.")
+                names.append(name)
+                spent += took
+            with open(os.path.join(self.folder, "samples.txt"), "w", encoding="ascii") as file:
+                file.writelines(f"file {n}\n" for n in names)
+            made = ["-f", "concat", "-safe", "0", "-i", "samples.txt"]
+            spent = max(0.05, spent - 0.35 * len(names))        # starting the device, once for the film but here for each sample
+        else:
+            names, made = ["sample.mp4"], ["-i", "sample.mp4"]
+            spent, _ = ffmpeg(["-i", "reference.mkv", *way.encoder(value, s.depth, s.rate), "-force_key_frames", f"expr:eq(mod(n,{self.counts[0]}),0)", "-fps_mode", "passthrough", *names], self.folder)
+        size = sum(os.path.getsize(os.path.join(self.folder, n)) for n in names)
+        return self.score(made), spent / frames * float(s.rate), size / frames * float(s.rate)
+
+    def find(self, way):
+        """The value at which the samples are as good as asked."""
+        value, seen = way.first(self.target.asked[0]), []
+        for _ in range(5):
+            score, work, size = self.sample(way, value)
+            short = self.target.short(score)
+            seen.append((value, short, score, work, size))
+            if -judge.ENOUGH <= short <= 0:
+                break
+            good, bad = [s for s in seen if s[1] <= 0], [s for s in seen if s[1] > 0]
+            lean = way.lean
+            if len(seen) > 1 and seen[-1][0] != seen[-2][0]:
+                measured = (seen[-1][1] - seen[-2][1]) / (seen[-1][0] - seen[-2][0])
+                lean = min(way.lean * 3, max(way.lean / 3, measured)) if measured > 0 else way.lean
+            after = way.fit(value - (short + 0.5) / lean)
+            if good and bad:                                    # between the best that fails and the worst that is good
+                low, top = max(g[0] for g in good), min(b[0] for b in bad)
+                if top - low <= (1 if way.whole else 0.35):
+                    break
+                after = way.fit(min(top - 0.1, max(low + 0.1, after)))
+                if after in (low, top):
+                    after = way.fit((low + top) / 2)
+            if after in [s[0] for s in seen]:
+                break
+            value = after
+        good = [s for s in seen if s[1] <= 0]
+        if not good:
+            best = min(seen, key=lambda s: s[1])
+            raise Missed(f"It reaches VMAF {best[2].vmaf:.1f} instead of {self.target.vmaf:.1f}.")
+        value, _, score, work, size = max(good, key=lambda s: s[0])
+        return {"value": value, "vmaf": round(score.vmaf, 2), "worst": round(score.worst, 2), "colour": round(score.colour, 1), "times": len(seen),
+                "seconds": round(work * self.length, 1), "bytes": round(size * self.length)}
+
+    def works(self, way):
+        """Whether an encoder of the graphics processor runs here at all: some pictures of nothing, remembered. One that refuses
+        only what makes it better is taken without that."""
+        name = f"{way.codec}-{way.by}-{self.shape.depth}"
+        way.plain = name + "-more" in self.memory.failed
+        if name in self.memory.failed:
+            return False
+        test = replace(way, full=False)
+        while True:
+            try:
+                ffmpeg([*test.before(), "-f", "lavfi", "-i", "color=gray:s=640x360:r=30:d=0.4", "-vf", test.last(self.shape.depth), *test.encoder(28, self.shape.depth, 30), "-f", "null", "-"], self.folder, patience=PATIENCE / 2)
+                return True
+            except Trouble as why:
+                self.memory.forget(name if way.plain else name + "-more", str(why))
+                if way.plain:
+                    return False
+                way.plain = test.plain = True
+
+    # ---- the whole film ----
+    def sound_and_words(self, at):
+        """Everything but the picture. at: which input the film is."""
+        how, words = [], HOLDS.get(self.ending, (None, None, None))
+        if not self.wish.silent and self.film.audio:
+            for i, a in enumerate(self.film.audio):
+                how += ["-map", f"{at}:{a.index}"]
+                if not self.trimmed and (words[1] is None or a.codec in words[1]):
+                    how += [f"-c:a:{i}", "copy"]
+                elif self.ending == "webm":
+                    how += [f"-c:a:{i}", "libopus", f"-b:a:{i}", str(80000 * a.channels)]
+                else:
+                    how += [f"-c:a:{i}", "aac", f"-b:a:{i}", str(max(96000 * a.channels, min(int(a.bits), 160000 * a.channels)) if a.channels < 3 else 72000 * a.channels)]
+        kept = [w for w in self.film.words if w.codec in TEXTS] if words[2] else []
+        for i, w in enumerate(kept):
+            how += ["-map", f"{at}:{w.index}", f"-c:s:{i}", words[2] if self.ending != "mkv" else "copy" if w.codec != "mov_text" else "srt"]
+        how += ["-map_metadata", str(at), "-map_chapters", str(at) if not self.trimmed else "-1"] if self.wish.metadata else ["-map_metadata", "-1", "-map_chapters", "-1"]
+        return how
+
+    def file(self):
+        """What the finished file is told."""
+        how = ["-movflags", "+faststart"] if self.ending in ("mp4", "mov", "m4v") else []
+        if self.shape.codec == "hevc" and how:
+            how += ["-tag:v", "hvc1"]                           # or players of Apple do not know it
+        return how
+
+    def whole(self, way, value, name):
+        """The film from beginning to end in one go."""
+        s = self.shape
+        chain = ",".join(self.filters(way)) or "null"
+        cut = (self.begin, self.length) if self.trimmed else (None, None)
+        spent, wrote = ffmpeg([*way.before(), *self.source(*cut), "-map", f"0:{self.film.video.index}", *self.sound_and_words(0), "-vf", chain,
+                               *way.encoder(value, s.depth, s.rate, self.wish.bits), "-fps_mode", "vfr", "-enc_time_base:v", "filter", *self.file(), name],
+                              self.folder, lambda t: self.progress.tell(t / self.length), PATIENCE if way.hard else None)
+        return spent, wrote
+
+    def in_pieces(self, way, value, name):
+        """Several pieces at once, each from a key frame of the film to the next, then joined without encoding."""
+        s, begin = self.shape, time.monotonic()
+        times = [t for t, _, _ in self.packets()]
+        total = len(times)
+        keys = sorted(t for t, key, _ in self.packets() if key)
+        order = sorted(times)
+        at_once = max(2, threads() // 2)
+        long = max(4.0, min(20.0, self.length / at_once / 2))
+        starts = [0]
+        for t in keys:
+            place = bisect.bisect_left(order, t)
+            if order[place] - order[starts[-1]] >= long and order[-1] - order[place] >= long / 2:
+                starts.append(place)
+        if len(starts) < 2:
+            return self.whole(way, value, name)
+        jobs, half = [], 0.5 / float(s.rate)
+        for i, first in enumerate(starts):
+            count = (starts[i + 1] if i + 1 < len(starts) else total) - first
+            seek = [] if first == 0 else ["-ss", f"{order[first] - self.film.start - half:.6f}"]
+            jobs.append(([*self.turned(), *seek, *SAFE, "-i", self.film.path, "-map", f"0:{self.film.video.index}", "-an", "-vf", ",".join(self.filters(way)), "-frames:v", count,
+                          *way.encoder(value, s.depth, s.rate), "-fps_mode", "vfr", "-enc_time_base:v", "filter", f"piece-{i:04}.mp4"], count))
+        wrote = side_by_side(jobs, self.folder, at_once, lambda n: self.progress.tell(n / total))
+        if [n for n, (_, count) in zip(wrote, jobs) if n != count]:
+            raise Missed("A piece has not the pictures it should have.")
+        with open(os.path.join(self.folder, "pieces.txt"), "w", encoding="ascii") as file:
+            for i, first in enumerate(starts):
+                after = order[starts[i + 1]] if i + 1 < len(starts) else None
+                file.write(f"file piece-{i:04}.mp4\n" + (f"duration {after - order[first]:.6f}\n" if after else ""))
+        turn = ["-display_rotation:v:0", str(self.film.video.turn)] if self.keeps_turn else []
+        ffmpeg([*turn, "-f", "concat", "-safe", "0", "-i", "pieces.txt", *SAFE, "-i", self.film.path, "-map", "0:v:0", "-c:v", "copy", *self.sound_and_words(1), *self.file(), name], self.folder)
+        for i in range(len(starts)):
+            os.remove(os.path.join(self.folder, f"piece-{i:04}.mp4"))
+        return time.monotonic() - begin, sum(wrote)
+
+    def packets(self):
+        if not hasattr(self, "_packets"):
+            self._packets = self.film.packets()
+        return self._packets
+
+    # ---- the finished file ----
+    def check(self, name, wrote):
+        """Everything that must be right in the export. Missed says what is not."""
+        made, s, v = Film(os.path.join(self.folder, name)), self.shape, self.film.video
+        m = made.video
+        if not m:
+            raise Missed("The export has no picture.")
+        packets = made.packets()
+        if len(packets) != wrote:
+            raise Missed(f"The export has {len(packets)} pictures, {wrote} were made.")
+        if not self.trimmed and s.rate == v.rate:
+            if wrote != len(self.packets()) and self.count is None:   # damaged, or it says more than it shows: what do we see of it?
+                self.count = ffmpeg([*self.source(), "-map", f"0:{v.index}", "-fps_mode", "passthrough", "-f", "null", "-"], self.folder)[1]
+            want = len(self.packets()) if self.count is None else self.count
+            if wrote != want:
+                raise Missed(f"The export has {wrote} pictures, the film {want}.")
+        elif v.steady and abs(wrote - self.length * float(s.rate)) > 1.01:
+            raise Missed(f"The export has {wrote} pictures instead of {self.length * float(s.rate):.0f}.")
+        if (m.wide, m.high) != (s.wide, s.high):
+            raise Missed(f"The export is {m.wide} × {m.high} instead of {s.wide} × {s.high}.")
+        said = [(what, a, b) for what, a, b in zip(("range", "matrix", "primaries", "transfer"), s.tags, m.tags) if a and a != b and not (what == "range" and a == "tv" and b is None)]
+        if said:
+            raise Missed("The colour is said wrongly: " + ", ".join(f"{what} {b} instead of {a}" for what, a, b in said) + ".")
+        if (s.depth > 8) != (m.depth > 8):
+            raise Missed(f"The export has {m.depth} bits.")
+        if v.lights and s.depth > 8 and s.codec in ("hevc", "av1") and s.tags[3] in HDR and not m.lights:
+            raise Missed("The export does not say how bright the film was made.")
+        if self.keeps_turn and m.turn != v.turn:
+            raise Missed("The export lies on its side.")
+        self.in_time(made)
+        return packets
+
+    def in_time(self, made):
+        """All of the sound is there and begins when it should."""
+        if self.wish.silent or not self.film.audio:
+            return
+        if len(made.audio) != len(self.film.audio):
+            raise Missed("The export has lost sound.")
+        for a, b in zip(self.film.audio, made.audio):
+            off = (b.start - made.video.start) - (0.0 if self.trimmed else a.start - self.film.video.start)
+            if abs(off) > 0.010:
+                raise Missed(f"The sound is {off * 1000:.0f} ms off.")
+
+    def hardest(self, packets):
+        """Where the export needed the most bits, and a place in the middle of the rest: [(first picture, how many)]."""
+        shown = sorted(packets)
+        count, total = min(len(shown), max(6, round(1.5 * self.shape.rate))), len(shown)
+        if total <= 2 * count:
+            return shown, [(0, total)]
+        sums = [0]
+        for _, _, size in shown:
+            sums.append(sums[-1] + size)
+        spots = []
+        for _ in range(3 if total > 8 * count else 1):
+            free = [i for i in range(0, total - count + 1, max(1, count // 4)) if all(abs(i - j) >= count for j, _ in spots)]
+            if free:
+                spots.append((max(free, key=lambda i: sums[i + count] - sums[i]), count))
+        return shown, sorted(spots)
+
+    def prove(self, name, packets):
+        """Measures the finished file against the film. The score, and how many points it is short of the target."""
+        shown, spots = self.hardest(packets)
+        begin = Film(os.path.join(self.folder, name)).start
+        early = min(0.002, 0.25 / float(self.shape.rate))       # a little before the picture, or rounding would skip it
+        times = [shown[first][0] for first, _ in spots]
+        self.lined_up([(self.source(max(0.0, self.begin + at - early)), self.film.video.index, self.filters(None), count) for at, (_, count) in zip(times, spots)], "proof.mkv")
+        self.lined_up([([*self.turned(), "-ss", f"{max(0.0, at - begin - early):.6f}", "-i", name], "v:0", [], count) for at, (_, count) in zip(times, spots)], "made.mkv")
+        return self.verdict([count for _, count in spots], times)
+
+    def verdict(self, counts, times):
+        """made.mkv against proof.mkv."""
+        high = min(self.shape.wide, self.shape.high)
+        against = lambda name: judge.compare(["-i", name], ["-i", "proof.mkv"], counts, high, self.shape.depth, self.folder, self.step)
+        score, target = against("made.mkv"), judge.Target(judge.level(self.wish.quality), lambda: against("proof.mkv"))
+        short = target.short(score)
+        self.log["proof"] = {"vmaf": round(score.vmaf, 2), "worst": round(score.worst, 2), "colour": round(score.colour, 1), "target": round(target.vmaf, 2), "frames": sum(counts), "at": [round(t, 2) for t in times]}
+        return score, short
+
+    # ---- from beginning to end ----
+    def can_copy(self):
+        """Whether the pictures can stay as they are."""
+        s, v, w = self.shape, self.film.video, self.wish
+        return (w.copy and w.codec in ("auto", v.codec) and holds(self.ending, self.film) and not w.bits and w.by == "auto" and not v.interlaced and not s.resized
+                and s.rate == v.rate and (not w.depth or w.depth == v.depth) and judge.level(w.quality)[0] >= 95 and self.between_keys() is not None)
+
+    def between_keys(self):
+        """How many pictures there are from the first time to the last, and when they begin, if both are where nothing outside is
+        needed; or None."""
+        packets, near = self.packets(), 0.5 / float(self.film.video.rate)
+        if not self.trimmed:
+            return len(packets), self.film.video.start
+        shown = [i for i, (t, _, _) in enumerate(packets) if self.begin - near <= t - self.film.start < self.end - near]
+        if not shown or not packets[shown[0]][1] or shown != list(range(shown[0], shown[-1] + 1)):
+            return None                                         # they are not stored in one piece, or do not begin with one that stands by itself
+        first = packets[shown[0]][0]
+        return (len(shown), first) if min(packets[i][0] for i in shown) == first else None
+
+    def copy(self, name):
+        """The same pictures in another container, or some of them: nothing is lost and nothing is encoded."""
+        fast = self.ending in ("mp4", "mov", "m4v")
+        tag = ["-tag:v", "hvc1"] if self.film.video.codec == "hevc" and fast else []
+        want, first = self.between_keys()
+        cut = ["-ss", f"{first - self.film.start + 0.001:.6f}"] if self.trimmed and self.begin > 0 else []
+        spent, _ = ffmpeg([*cut, *self.source(), "-map", f"0:{self.film.video.index}", "-c:v", "copy", *(["-t", f"{self.length:.6f}", "-frames:v", want] if self.trimmed else []),
+                           *self.sound_and_words(0), *tag, *(["-movflags", "+faststart"] if fast else []), name], self.folder, lambda t: self.progress.tell(t / self.length))
+        made, v = Film(os.path.join(self.folder, name)), self.film.video
+        if len(made.packets()) != want or (made.video.wide, made.video.high, made.video.turn) != (v.wide, v.high, v.turn):
+            raise Missed("The copy is not the same film.")
+        self.in_time(made)
+        self.log.update({"way": "copied, nothing is encoded", "seconds": round(spent, 2), "frames": want})
+
+    def candidates(self):
+        """The ways that are good enough on the samples, with the value each needs: the fastest first."""
+        found, best = [], judge.level(self.wish.quality)[0] >= 97
+        self.progress.begin("Looking at samples", 0.12)
+        if not self.wish.bits:
+            self.make_reference()
+        for way in ways(self.shape.codec, best, self.wish.by, self.shape.full):
+            if way.hard and any(f["way"].by == way.by for f in found):
+                continue                                        # the same encoder, only fed in a slower way
+            if way.hard and not self.works(way):
+                self.log["tried"].append({"way": way.says(), "why": "It does not run here."})
+                continue
+            if self.wish.bits:
+                found.append({"way": way, "value": 0})
+                continue
+            try:
+                found.append({"way": way, **self.find(way)})
+            except Trouble as why:
+                self.log["tried"].append({"way": way.says(), "why": str(why)})
+                continue
+            if way.hard and not best:                           # it is good enough, and nothing here is faster
+                break
+        self.log["costs"] = [{**f, "way": f["way"].says()} for f in found]
+        if best and len(found) > 1:                             # the best is the fastest whose file is not much larger than the smallest
+            small = min(f["bytes"] for f in found)
+            found.sort(key=lambda f: (f["bytes"] > 1.5 * small, f["seconds"]))
+        return found
+
+    def make(self, way, value, name):
+        """The whole export in one file: the seconds it took, and its pictures."""
+        v = self.film.video
+        split = way.splits and not self.trimmed and v.steady and self.shape.rate == v.rate and self.length > 12 and not self.wish.bits
+        return (self.in_pieces if split else self.whole)(way, value, name)
+
+    def encode(self, name):
+        """Tries the ways until one gives a file that is as good as asked."""
+        found = self.candidates()
+        self.progress.begin("Encoding", 0.80)
+        for f in found:
+            way, value = f["way"], f["value"]
+            for _ in range(3):
+                try:
+                    spent, wrote = self.make(way, value, name)
+                    score, short = self.prove(name, self.check(name, wrote))
+                except Trouble as why:
+                    self.log["tried"].append({"way": way.says(), "value": value, "why": str(why)})
+                    break
+                if short <= 0 or self.wish.bits:
+                    self.log.update({"way": way.says(), "value": value or None, "seconds": round(spent, 2), "frames": wrote})
+                    return
+                self.log["tried"].append({"way": way.says(), "value": value, "why": f"The finished film has VMAF {score.vmaf:.1f}, its worst place {score.worst:.1f}."})
+                lower = way.fit(value - max(1.0, (short + 0.6) / way.lean))
+                if lower >= value:
+                    break
+                value = lower
+        raise Trouble("This quality is not reached here. " + " ".join(f"{t['way']}: {t['why']}" for t in self.log["tried"][-3:]))
+
+    def run(self, name):
+        begin = time.monotonic()
+        if self.can_copy():
+            try:
+                self.progress.begin("Copying", 0.98)
+                self.copy(name)
+                self.log["all"] = round(time.monotonic() - begin, 2)
+                return
+            except Trouble as why:
+                self.log["tried"].append({"way": "copy", "why": str(why)})
+        self.encode(name)
+        self.log["all"] = round(time.monotonic() - begin, 2)

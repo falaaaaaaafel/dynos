@@ -1,0 +1,87 @@
+"""How good a picture is, measured. VMAF (Netflix) compares each picture with the one it was made from and says how a person would
+rate it: 100 is no difference, six points are one that half of all people notice. It does not see colour, so the distance of the two
+colour planes (PSNR) is measured beside it. The export is always compared with the original as the export should be: the same size
+and colours, made by the processor without loss."""
+import json
+import math
+import os
+
+from . import Missed
+from .machine import threads
+from .run import ffmpeg
+
+# For each step: the VMAF that the samples must have on the whole, how far a film whose pictures stand almost still may stay below
+# what VMAF gives it for itself (97.4, not 100), and the least PSNR of the colour planes in dB.
+LEVELS = {"small": (88.0, 6.0, 30.0), "good": (92.0, 4.0, 32.0), "high": (95.0, 2.0, 34.0), "best": (98.0, 0.8, 37.0)}
+WORST = 2.0                                                     # so far below may the worst sample be: a third of what can be noticed
+ENOUGH = 1.5                                                    # so far above is no reason to try again
+
+
+def level(quality):
+    """What a word or a number from 1 to 100 asks for. 70 is "high", 95 "best"."""
+    if quality in LEVELS:
+        return LEVELS[quality]
+    value = min(100.0, max(1.0, float(quality)))
+    steps = [(1, (70.0, 12.0, 26.0)), (30, LEVELS["small"]), (50, LEVELS["good"]), (70, LEVELS["high"]), (95, LEVELS["best"]), (100, (98.8, 0.4, 39.0))]
+    for (a, low), (b, high) in zip(steps, steps[1:]):
+        if value <= b:
+            t = (value - a) / (b - a)
+            return tuple(x + (y - x) * t for x, y in zip(low, high))
+    return steps[-1][1]
+
+
+class Score:
+    def __init__(self, pieces):
+        self.pieces = pieces                                    # [(VMAF, PSNR of the worse colour plane)] of each piece
+        self.vmaf = sum(p[0] for p in pieces) / len(pieces)
+        self.worst = min(p[0] for p in pieces)
+        self.colour = min(p[1] for p in pieces)
+
+
+class Target:
+    """What a film must reach. `itself` gives, when it is needed, what each piece of it gets when it is compared with itself."""
+    def __init__(self, asked, itself):
+        self.asked, self.itself, self.each = asked, itself, None
+
+    @property
+    def vmaf(self):
+        return sum(self.each) / len(self.each) if self.each else self.asked[0]
+
+    def short(self, score):
+        """How many points a score is short of it; below zero: it is reached, with so much to spare."""
+        def far(each):
+            worst = max(e - p[0] for e, p in zip(each, score.pieces)) - WORST
+            return max(sum(each) / len(each) - score.vmaf, worst, (self.asked[2] - score.colour) if score.colour < self.asked[2] else -99)
+        if not self.each and far([self.asked[0]] * len(score.pieces)) > 0:
+            self.each = [min(self.asked[0], p[0] - self.asked[1]) for p in self.itself().pieces]
+        return far(self.each or [self.asked[0]] * len(score.pieces))
+
+
+def compare(made, reference, counts, high, depth, folder, step=1):
+    """The score of each piece. made and reference hold the same pictures one after the other, counts says how many belong to each piece."""
+    same = "settb=1/1000,setpts=N,format=" + ("yuv420p10le" if depth > 8 else "yuv420p")
+    if high < 1000:                                             # as it is seen: on the whole screen
+        same = "scale=-2:1080:flags=bicubic," + same
+    model = "vmaf_4k_v0.6.1" if high >= 1600 else "vmaf_v0.6.1"
+    graph = f"[0:v]{same}[a];[1:v]{same}[b];[a][b]libvmaf=model=version={model}:feature=name=psnr:n_threads={threads()}:n_subsample={step}:log_fmt=json:log_path=score.json:eof_action=endall"
+    ffmpeg([*made, *reference, "-lavfi", graph, "-an", "-fps_mode", "passthrough", "-enc_time_base:v", "filter", "-f", "null", "-"], folder)
+    log = os.path.join(folder, "score.json")
+    with open(log, encoding="utf-8") as file:
+        frames = json.load(file)["frames"]
+    os.remove(log)
+    pieces, begin = [], 0
+    for count in counts:
+        inside = [f["metrics"] for f in frames if begin <= f["frameNum"] < begin + count]
+        if not inside:
+            raise Missed("The export has too few pictures.")
+        mean = sum(m["vmaf"] for m in inside) / len(inside)
+        planes = [sum(10 ** (-m[p] / 10) for m in inside) / len(inside) for p in ("psnr_cb", "psnr_cr")]
+        pieces.append((mean, -10 * math.log10(max(planes))))
+        begin += count
+    return Score(pieces)
+
+
+def pace(rate, high):
+    """Every how many pictures one is looked at: ten to fifteen in a second are enough to know the mean to a tenth of a point.
+    A picture of 4K has four times the places to look at."""
+    return max(1, round(float(rate) / (6 if high >= 1600 else 12)))
