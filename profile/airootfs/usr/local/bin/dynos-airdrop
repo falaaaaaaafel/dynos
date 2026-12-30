@@ -263,6 +263,10 @@ class Receiver:
         number = notify(f"From {who}", f"{things([at.name for at in made])} in Downloads", actions)
         if number:
             self.shown[number] = made
+        try:
+            subprocess.Popen(["qs", "-p", "/usr/share/dynos/shell", "ipc", "call", "desktop", "sound", "complete"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass                          # the file is there all the same
         print(f"received {len(made)}", flush=True)
 
     def run(self):

@@ -90,6 +90,10 @@ void Desk::tell(double fraction, int count) {
     QDBusConnection::sessionBus().send(said);
 }
 
+void Desk::sound(const QString& name) {
+    QProcess::startDetached("qs", {"-p", "/usr/share/dynos/shell", "ipc", "call", "desktop", "sound", name});
+}
+
 void Desk::remember(const QString& name, const QVariant& value) {
     QSettings().setValue(name, value);
 }

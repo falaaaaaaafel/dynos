@@ -1,0 +1,288 @@
+H.264 is encoded by VA-API or x264 through ffmpeg where they can do what the export asks, from the same full-size pictures of the originals; otherwise by the built-in encoder. Background work stands back behind the window.
+
+diff --git a/apps/filmcraft-cli/Cargo.toml b/apps/filmcraft-cli/Cargo.toml
+--- a/apps/filmcraft-cli/Cargo.toml
++++ b/apps/filmcraft-cli/Cargo.toml
+@@ -18,6 +18,8 @@ default = []
+ whisper = ["filmcraft-engine/whisper", "filmcraft-engine/speech-download"]
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a4db799563c9ccd7217e1731ec34c58f6ba57248" }
+ filmcraft-engine = { workspace = true }
+ filmcraft-export = { workspace = true }
+ filmcraft-project = { workspace = true }
+diff --git a/apps/filmcraft-cli/src/main.rs b/apps/filmcraft-cli/src/main.rs
+--- a/apps/filmcraft-cli/src/main.rs
++++ b/apps/filmcraft-cli/src/main.rs
+@@ -309,6 +309,7 @@ fn absolute(path: &str) -> String {
+ 
+ #[tokio::main]
+ async fn main() {
++    craft_dynos::start_if_asked();
+     cli().await;
+     if STDOUT_ERROR.load(Ordering::Relaxed) {
+         std::process::exit(1);
+diff --git a/crates/export/Cargo.toml b/crates/export/Cargo.toml
+--- a/crates/export/Cargo.toml
++++ b/crates/export/Cargo.toml
+@@ -10,6 +10,8 @@ rust-version.workspace = true
+ workspace = true
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a4db799563c9ccd7217e1731ec34c58f6ba57248" }
+ craft-audio = { workspace = true }
+ craft-jpeg = { git = "https://github.com/storytold/craft-libs", rev = "a4db799563c9ccd7217e1731ec34c58f6ba57248" }
+ craft-exr = { workspace = true }
+diff --git a/crates/export/src/format.rs b/crates/export/src/format.rs
+--- a/crates/export/src/format.rs
++++ b/crates/export/src/format.rs
+@@ -459,7 +459,8 @@ impl Default for ExportSettings {
+             h264_level: None,
+             bitrate_mode: BitrateMode::default(),
+             crf: DEFAULT_CRF,
+-            hardware_encoding: HardwareEncoding::default(),
++            // dynOS comes with the programs for it, so an export starts out fast.
++            hardware_encoding: if craft_dynos::here() { HardwareEncoding::Auto } else { HardwareEncoding::Off },
+             gpu_rendering: GpuRendering::Off,
+             max_bitrate_kbps: None,
+             adaptive_bitrate: None,
+diff --git a/crates/platform/Cargo.toml b/crates/platform/Cargo.toml
+--- a/crates/platform/Cargo.toml
++++ b/crates/platform/Cargo.toml
+@@ -23,6 +23,8 @@ type_complexity = "allow"
+ undocumented_unsafe_blocks = "deny"
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a4db799563c9ccd7217e1731ec34c58f6ba57248" }
+ filmcraft-bitstream = { workspace = true }
+ craft-video = { workspace = true }
+ filmcraft-codecs = { workspace = true }
+diff --git a/crates/platform/src/dynos_encode.rs b/crates/platform/src/dynos_encode.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/platform/src/dynos_encode.rs
+@@ -0,0 +1,157 @@
++//! dynOS: H.264 for an export by a program of the system ([`craft_dynos::encode`]), tried before the encoder that is built
++//! in and after NVENC. It takes the plain case: one pass at a bit rate, 8 bits, BT.709, whole pictures. Everything else, and
++//! every machine where no such program works, keeps the built-in encoder. The pictures are the export's own, rendered from the
++//! originals at full size, and their colours are converted by the same code as for the built-in encoder.
++
++use std::collections::HashMap;
++use std::sync::{Arc, Mutex, PoisonError};
++
++use craft_dynos::encode::{Job, Stream, Unit};
++use filmcraft_export::{
++    BitrateMode, ColorSignal, EncodedPacket, EncoderFrame, ExportError, ExportSettings, FieldOrder, Format, H264Pass, H264Profile, HardwareEncoding,
++    PrepareAhead, Result, Stage, VideoEncoder,
++};
++use filmcraft_isobmff::{AvcConfig, SampleEntry};
++use filmcraft_time::FrameRate;
++
++type Planes = (Vec<u8>, Vec<u8>, Vec<u8>);
++
++struct ByProgram {
++    stream: Stream,
++    width: u16,
++    height: u16,
++    timescale: u32,
++    /// The length of a picture in the timescale.
++    duration: u32,
++    /// Pictures the render threads converted ahead, by their number.
++    ready: Arc<Mutex<HashMap<u64, Planes>>>,
++}
++
++/// What the program is told, or `None` when the export wants something it does not do.
++fn job(format: Format, width: u32, height: u32, rate: FrameRate, s: &ExportSettings) -> Option<Job> {
++    let plain = format == Format::H264
++        && s.hardware_encoding == HardwareEncoding::Auto
++        && !s.format.is_mxf()
++        && matches!(s.h264_pass, H264Pass::Single)
++        && matches!(s.bitrate_mode, BitrateMode::Cbr | BitrateMode::Vbr1Pass)
++        && matches!(s.h264_profile, H264Profile::Main | H264Profile::High)
++        && !s.h264_intra_only
++        && s.h264_level.is_none()
++        && s.field_order == FieldOrder::Progressive
++        && s.pixel_aspect.is_none_or(|(n, d)| n == d)
++        && s.signal == ColorSignal::default();
++    if !plain {
++        return None;
++    }
++    let (num, den) = (u32::try_from(rate.num).ok()?, u32::try_from(rate.den).ok()?);
++    let kbps = s.bitrate_kbps.max(100);
++    // As the built-in encoder: a key frame every two seconds, peaks of one and a half times the rate.
++    let two_seconds = (f64::from(num) / f64::from(den) * 2.0).round().max(1.0) as u32;
++    Some(Job {
++        width,
++        height,
++        rate: (num, den),
++        kbps,
++        max_kbps: s.max_bitrate_kbps.filter(|most| *most >= kbps).unwrap_or_else(|| kbps.saturating_add(kbps / 2)),
++        constant: s.bitrate_mode == BitrateMode::Cbr,
++        key_every: s.keyframe_distance.filter(|n| *n > 0).unwrap_or(two_seconds),
++        high: s.h264_profile == H264Profile::High,
++    })
++}
++
++/// The encoder factory for [`filmcraft_export::register_encoder`].
++pub fn factory(format: Format, w: u32, h: u32, rate: FrameRate, s: &ExportSettings) -> Option<Result<Box<dyn VideoEncoder>>> {
++    let job = job(format, w, h, rate, s)?;
++    let (width, height) = (u16::try_from(w).ok()?, u16::try_from(h).ok()?);
++    let stream = Stream::open(&job)?;
++    filmcraft_export::note_hw_encode_session();
++    Some(Ok(Box::new(ByProgram { stream, width, height, timescale: job.rate.0, duration: job.rate.1, ready: Arc::default() })))
++}
++
++fn planes(f: &EncoderFrame) -> Planes {
++    let (mut y, mut u, mut v) = (Vec::new(), Vec::new(), Vec::new());
++    filmcraft_export::timed(Stage::Convert, || filmcraft_export::rgba_to_yuv420_8(f.rgba, f.width as usize, f.height as usize, &mut y, &mut u, &mut v));
++    (y, u, v)
++}
++
++impl ByProgram {
++    fn packets(&self, units: std::result::Result<Vec<Unit>, String>) -> Result<Vec<EncodedPacket>> {
++        match units {
++            Ok(units) => Ok(units.into_iter().map(|u| EncodedPacket { data: u.data, key: u.key, duration: self.duration, composition_offset: 0 }).collect()),
++            Err(why) => {
++                Err(ExportError::Encode(format!("{}: {why} (turn Export > Hardware Encoding off to use the built-in encoder)", self.stream.name())))
++            }
++        }
++    }
++}
++
++impl VideoEncoder for ByProgram {
++    fn sample_entry(&self) -> SampleEntry {
++        let (sequence, picture) = self.stream.parameter_sets();
++        SampleEntry::avc(AvcConfig::new(vec![sequence.to_vec()], vec![picture.to_vec()], 4), self.width, self.height)
++    }
++
++    fn timescale(&self) -> u32 {
++        self.timescale
++    }
++
++    fn encode(&mut self, f: &EncoderFrame) -> Result<Vec<EncodedPacket>> {
++        if f.hdr.is_some() {
++            return Err(ExportError::Unsupported("an 8-bit encoder does not take HDR pictures".into()));
++        }
++        let ahead = {
++            let mut ready = self.ready.lock().unwrap_or_else(PoisonError::into_inner);
++            let mine = ready.remove(&f.index);
++            // Anything older belongs to a batch that was rendered and then not encoded.
++            ready.retain(|&index, _| index > f.index);
++            mine
++        };
++        let (y, u, v) = ahead.unwrap_or_else(|| planes(f));
++        let units = self.stream.push([&y, &u, &v]);
++        filmcraft_export::note_hw_encode_frame();
++        self.packets(units)
++    }
++
++    fn flush(&mut self) -> Result<Vec<EncodedPacket>> {
++        let units = self.stream.finish();
++        self.packets(units)
++    }
++
++    fn prepare_ahead(&self) -> Option<PrepareAhead> {
++        let ready = self.ready.clone();
++        Some(Arc::new(move |f: &EncoderFrame| {
++            let planes = planes(f);
++            ready.lock().unwrap_or_else(PoisonError::into_inner).insert(f.index, planes);
++        }))
++    }
++
++    fn hardware(&self) -> Option<&'static str> {
++        Some(self.stream.name())
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn it_takes_the_plain_case_and_leaves_the_rest_to_the_built_in_encoder() {
++        let auto = ExportSettings { hardware_encoding: HardwareEncoding::Auto, ..Default::default() };
++        let asked = |s: &ExportSettings| job(Format::H264, 1920, 1080, FrameRate::FPS_29_97, s);
++        let plain = asked(&auto).expect("the plain case");
++        assert_eq!((plain.rate, plain.kbps, plain.max_kbps, plain.key_every, plain.high), ((30_000, 1001), 20_000, 30_000, 60, true));
++        for other in [
++            ExportSettings { hardware_encoding: HardwareEncoding::Off, ..auto.clone() },
++            ExportSettings { bitrate_mode: BitrateMode::Crf, ..auto.clone() },
++            ExportSettings { bitrate_mode: BitrateMode::Vbr2Pass, ..auto.clone() },
++            ExportSettings { h264_pass: H264Pass::First, ..auto.clone() },
++            ExportSettings { h264_profile: H264Profile::High10, ..auto.clone() },
++            ExportSettings { h264_intra_only: true, ..auto.clone() },
++            ExportSettings { field_order: FieldOrder::UpperFirst, ..auto.clone() },
++            ExportSettings { pixel_aspect: Some((4, 3)), ..auto.clone() },
++        ] {
++            assert_eq!(asked(&other), None);
++        }
++        assert_eq!(job(Format::ProRes, 1920, 1080, FrameRate::FPS_24, &auto), None);
++    }
++}
+diff --git a/crates/platform/src/lib.rs b/crates/platform/src/lib.rs
+--- a/crates/platform/src/lib.rs
++++ b/crates/platform/src/lib.rs
+@@ -35,6 +35,7 @@ mod annexb;
+ #[cfg_attr(not(any(target_os = "windows", target_os = "linux")), allow(dead_code))]
+ mod biplanar;
+ pub mod cursor;
++pub mod dynos_encode;
+ #[cfg(target_os = "macos")]
+ pub mod hardware_encode;
+ pub mod hybrid;
+@@ -71,6 +72,10 @@ pub enum Availability {
+ /// harmless). Streams they do not take, and every stream while hardware decoding is Off, keep
+ /// using FilmCraft's own decoders.
+ pub fn register() -> Availability {
++    if craft_dynos::here() {
++        filmcraft_export::register_encoder(dynos_encode::factory);
++        filmcraft_export::register_background_thread_start(craft_dynos::stand_back);
++    }
+     #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+     filmcraft_export::register_encoder(nvenc::export::factory);
+     #[cfg(target_os = "macos")]
+diff --git a/crates/platform/tests/dynos_encode.rs b/crates/platform/tests/dynos_encode.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/platform/tests/dynos_encode.rs
+@@ -0,0 +1,37 @@
++//! dynOS: a stream made by a program of the system comes back whole, whatever was converted ahead. In a process of its own,
++//! because [`craft_dynos::start`] counts for all of it.
++
++use filmcraft_export::{EncoderFrame, ExportSettings, Format, HardwareEncoding};
++use filmcraft_time::FrameRate;
++
++#[test]
++fn every_picture_comes_back_once() {
++    craft_dynos::start();
++    if !std::process::Command::new("ffmpeg").arg("-version").output().is_ok_and(|out| out.status.success()) {
++        eprintln!("skipped: no ffmpeg");
++        return;
++    }
++    let (w, h) = (128u32, 72u32);
++    let settings = ExportSettings { format: Format::H264, hardware_encoding: HardwareEncoding::Auto, ..Default::default() };
++    let pictures: Vec<Vec<u8>> =
++        (0..40u32).map(|t| (0..w * h).flat_map(|i| [(i % w + t * 3) as u8, (i / w * 2) as u8, (i % 251) as u8, 255]).collect()).collect();
++    let picture = |index: usize| EncoderFrame { width: w, height: h, rgba: &pictures[index], hdr: None, index: index as u64 };
++    let run = |ahead: bool| {
++        let mut encoder = filmcraft_platform::dynos_encode::factory(Format::H264, w, h, FrameRate::FPS_24, &settings).unwrap().unwrap();
++        if ahead {
++            let prepare = encoder.prepare_ahead().unwrap();
++            (0..pictures.len()).rev().step_by(2).for_each(|index| prepare(&picture(index)));
++        }
++        let mut packets = Vec::new();
++        for index in 0..pictures.len() {
++            packets.extend(encoder.encode(&picture(index)).unwrap());
++        }
++        packets.extend(encoder.flush().unwrap());
++        assert_eq!((encoder.timescale(), encoder.media_start()), (24, None));
++        packets
++    };
++    let packets = run(false);
++    assert_eq!(packets.len(), pictures.len());
++    assert!(packets[0].key && packets.iter().all(|packet| packet.duration == 1 && packet.composition_offset == 0));
++    assert_eq!(run(true).len(), pictures.len());
++}

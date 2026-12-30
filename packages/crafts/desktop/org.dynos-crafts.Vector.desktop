@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Vector
+GenericName=Illustration
+Comment=Draw with curves: logos, diagrams and print
+Exec=vectorcraft %F
+TryExec=vectorcraft
+Icon=org.dynos-crafts.Vector
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.dynos-crafts.Vector
+Categories=Graphics;2DGraphics;VectorGraphics;
+Keywords=vector;illustration;drawing;logo;curve;svg;ai;eps;pdf;
+MimeType=application/x-vectorcraft;application/x-vectorcraft-template;image/svg+xml;image/svg+xml-compressed;application/illustrator;image/x-eps;application/postscript;application/pdf;application/x-affinity;image/vnd.dxf;image/vnd.dwg;image/emf;image/wmf;

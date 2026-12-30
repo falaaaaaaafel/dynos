@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../kit"
+import "Facts.js" as Facts
 
 // The sheets of the desktop: are you sure, Force Quit, the shortcuts, and About This Mac.
 Scope {
@@ -13,7 +14,7 @@ Scope {
         "restart": { title: "Restart this Mac?", text: "Apps are asked to save first.", word: "Restart", run: () => scope.leave(["systemctl", "reboot"]) },
         "shut down": { title: "Shut down this Mac?", text: "Apps are asked to save first.", word: "Shut Down", run: () => scope.leave(["systemctl", "poweroff"]) },
         "log out": { title: "Log out?", text: "Apps are asked to save first.", word: "Log Out", run: () => scope.leave(["hyprctl", "dispatch", "hl.dsp.exit()"]) },
-        "empty the Trash": { title: "Empty the Trash?", text: "What is in it is gone for good. This cannot be undone.", word: "Empty Trash", run: () => Quickshell.execDetached(["gio", "trash", "--empty"]) } })
+        "empty the Trash": { title: "Empty the Trash?", text: "What is in it is gone for good. This cannot be undone.", word: "Empty Trash", run: () => { Quickshell.execDetached(["gio", "trash", "--empty"]); scope.desk.act.sound("trash-empty") } } })
     property string what: "restart"
     function ask(about) { what = about; question.show() }
 
@@ -65,7 +66,7 @@ Scope {
                 width: 320
                 Repeater {
                     model: scope.desk.apps.running
-                    SideRow { required property string modelData; required property int index; width: 320; look: scope.desk.look; text: scope.desk.apps.nameOf(modelData); glyph: "app-window"; chosen: list.current === index; onClicked: list.current = index }
+                    SideRow { required property string modelData; required property int index; width: 320; look: scope.desk.look; text: scope.desk.apps.nameOf(modelData); picture: scope.desk.apps.iconOf(modelData); plate: !scope.desk.apps.ours(modelData); chosen: list.current === index; onClicked: list.current = index }
                 }
             }
         }
@@ -85,8 +86,8 @@ Scope {
     function about() { facts = ({}); reader.running = true; mac.show() }
     Process {
         id: reader
-        command: ["bash", "-c", "cat /sys/class/dmi/id/product_name; sed -n 's/^model name.*: //p' /proc/cpuinfo | head -1; awk '/MemTotal/ {printf \"%d GB\\n\", $2/1048576+0.9}' /proc/meminfo; . /etc/os-release; echo \"${VERSION:-}\"; uname -r; df -h --output=avail,size / | tail -1 | awk '{print $1\" free of \"$2}'"]
-        stdout: StdioCollector { onStreamFinished: { const l = text.trim().split("\n"); scope.facts = { "Model": l[0], "Processor": l[1], "Memory": l[2], "dynOS": l[3], "Kernel": l[4], "Storage": l[5] } } }
+        command: ["bash", "-c", "cat /sys/class/dmi/id/product_name; sed -n 's/^model name.*: //p' /proc/cpuinfo | head -1; awk '/MemTotal/ {printf \"%d GB\\n\", $2/1048576+0.9}' /proc/meminfo; (. /etc/dynos-release; echo \"${VERSION:-}\"); uname -r; df -B1 --output=avail,size / | tail -1 | awk '{printf \"%.0f GB free of %.0f GB\\n\", $1/1e9, $2/1e9}'"]
+        stdout: StdioCollector { onStreamFinished: scope.facts = Facts.of(text.trim().split("\n")) }
     }
     Sheet {
         id: mac

@@ -271,6 +271,31 @@ class ModelTest : public QObject {
         QCOMPARE(wanted.last()[0].toString(), QString());       // the settings say where it begins
         instance.Open({b});
         QCOMPARE(wanted.last()[1].toStringList(), QStringList{b});
+        QSignalSpy look(&v, &Vault::lookWanted);
+        instance.Look({url});
+        QCOMPARE(look[0][0].toString(), a);
+        // What the desktop asks for: each of it is a job, and nothing that cannot be taken back is one.
+        const auto to = g.path("o/Folder");
+        const auto there = [&](const char* name) { return QFileInfo::exists(g.path("o") + '/' + name); };
+        instance.Do("folder", {}, g.path("o"), {"Folder"});
+        QTRY_VERIFY(QFileInfo(to).isDir() && !v.jobs()->busy());
+        instance.Do("copy", {url}, to, {});
+        QTRY_VERIFY(there("Folder/a b.txt") && !v.jobs()->busy());
+        QVERIFY(there("a b.txt"));
+        instance.Do("take", {QUrl::fromLocalFile(b).toString()}, to, {});
+        QTRY_VERIFY(there("Folder/b.txt") && !there("b.txt") && !v.jobs()->busy()); // on the same disk it moves
+        instance.Do("rename", {url}, "", {"c.txt"});
+        QTRY_VERIFY(there("c.txt") && !there("a b.txt") && !v.jobs()->busy());
+        instance.Do("duplicate", {g.path("o/c.txt")}, g.path("o"), {});
+        QTRY_COMPARE(QDir(g.path("o")).entryList({"c*.txt"}).size(), 2);
+        QTRY_VERIFY(!v.jobs()->busy());
+        for (const auto* no : {"delete", "empty", "convert", "nonsense"}) {
+            QTest::ignoreMessage(QtWarningMsg, qPrintable(QStringLiteral("Vault: %1 cannot be done").arg(no)));
+            instance.Do(no, {g.path("o/c.txt")}, g.path("o"), {});
+        }
+        QTest::ignoreMessage(QtWarningMsg, "Vault: move cannot be done");
+        instance.Do("move", {g.path("o/c.txt")}, g.path("nowhere"), {});
+        QVERIFY(!v.jobs()->busy() && there("c.txt"));
         QCOMPARE(Bus::absolute({"trash:", "x", "file:///a%20b"}), (QStringList{"trash:", QDir::current().absoluteFilePath("x"), "/a b"}));
     }
     // The same over a real bus: dbus-run-session -- vault-model-test, with VAULT_BUS=1.

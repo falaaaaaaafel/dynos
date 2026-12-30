@@ -2962,6 +2962,18 @@ index feb2bfd..e625aea 100644
          { name: "python3", feature: "Updates" },
          { name: "git", feature: "Updates from the main branch" }
      ]
+diff --git a/components/services/CaptureManager.qml b/components/services/CaptureManager.qml
+index 13490e8..a8ce1b2 100644
+--- a/components/services/CaptureManager.qml
++++ b/components/services/CaptureManager.qml
+@@ -385,6 +385,7 @@ Item {
+     function shot(path, target) {
+         root.close()
+         root.recorder.screenshotTaken()
++        Quickshell.execDetached(["qs", "-p", "/usr/share/dynos/shell", "ipc", "call", "desktop", "sound", "screen-capture"])
+         copier.command = Capture.copyCommand(path)
+         copier.running = true
+         root.show(path, target.screen, target.copyOnly || root.options.place === "clipboard")
 diff --git a/components/services/ControlCentreManager.qml b/components/services/ControlCentreManager.qml
 index 967aec1..36c218f 100644
 --- a/components/services/ControlCentreManager.qml

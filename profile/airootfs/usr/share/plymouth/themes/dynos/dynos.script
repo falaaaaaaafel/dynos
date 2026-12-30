@@ -1,0 +1,68 @@
+# While dynOS starts, its logo fills up like a glass: as high as the part of the start that is behind it. The surface follows
+# like that of a thick liquid, without waves (a spring that is damped just enough). When dynOS ends, the glass runs empty
+# through a hole in its floor: after Torricelli the height falls as (1 - t/T)^2, first fast and then ever more slowly.
+
+RATE = 50;                    # pictures a second (Plymouth's own)
+STIFF = 5;                    # 1/s: how fast the surface follows
+EMPTY = 5;                    # s: until the glass has run empty
+FREE = 0.065;                 # of the picture is empty below and above the logo
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+suffix = "";
+if (Window.GetHeight() > 1200) suffix = "-2x";
+lit.image = Image("logo" + suffix + ".png");
+dim.image = Image("dim" + suffix + ".png");
+size = lit.image.GetHeight();
+left = Math.Int(Window.GetX() + (Window.GetWidth() - size) / 2);
+top = Math.Int(Window.GetY() + (Window.GetHeight() - size) / 2);
+
+dim.sprite = Sprite(dim.image);
+dim.sprite.SetPosition(left, top, 1);
+lit.sprite = Sprite();
+
+level = 0;
+speed = 0;
+goal = 0;
+time = 0;
+drawn = -1;
+ends = 0;
+if (Plymouth.GetMode() == "shutdown" || Plymouth.GetMode() == "reboot") ends = 1;
+
+fun draw() {
+    row = Math.Int(size * (1 - FREE - level * (1 - 2 * FREE)));
+    if (row == global.drawn) return;
+    global.drawn = row;
+    lit.sprite.SetImage(lit.image.Crop(0, row, size, size - row));
+    lit.sprite.SetPosition(left, top + row, 2);
+}
+
+fun refresh() {
+    if (ends) {
+        global.time = time + 1 / RATE;
+        rest = 1 - time / EMPTY;
+        if (rest < 0) rest = 0;
+        global.level = rest * rest;
+    } else {
+        global.speed = speed + (STIFF * STIFF * (goal - level) - 2 * STIFF * speed) / RATE;
+        global.level = level + speed / RATE;
+    }
+    draw();
+}
+Plymouth.SetRefreshFunction(refresh);
+
+fun progress(passed, part) {
+    if (part > goal) global.goal = part;
+    if (goal > 1) global.goal = 1;
+}
+Plymouth.SetBootProgressFunction(progress);
+
+# The last picture stays until the login screen covers it.
+fun quit() {
+    if (!ends) {
+        global.level = 1;
+        draw();
+    }
+}
+Plymouth.SetQuitFunction(quit);

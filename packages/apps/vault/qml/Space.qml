@@ -17,6 +17,7 @@ Item {
     property var picks: []                // chosen when the window opens
     property bool front: true             // questions about running jobs come up here
     property bool wantsInfo: false
+    property bool wantsLook: false        // at what is chosen, as soon as it is there
     signal newWindow(string location)
     signal closed()
     signal minimized()
@@ -99,6 +100,10 @@ Item {
             if (s) { const p = air.mapFromItem(s, board.lines ? 20 : (s.width - board.size) / 2, board.lines ? 3 : 6); air.drop(s.entry, p.x, p.y, board.size) }
         }
         jobs.start("trash", list.paths())
+    }
+    Connections {
+        target: space.wantsLook && space.pane ? space.pane.list : null
+        function onPicksChanged() { if (space.pane.list.picks) { space.wantsLook = false; Qt.callLater(space.quickLook) } }
     }
     function quickLook() {
         if (quick.open) return quick.hide()

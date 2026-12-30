@@ -1,0 +1,134 @@
+The menus of the Mac version in the island of dynOS; the window drops its own bar once the island has asked for them.
+
+diff --git a/apps/filmcraft/src/island.rs b/apps/filmcraft/src/island.rs
+new file mode 100644
+--- /dev/null
++++ b/apps/filmcraft/src/island.rs
+@@ -0,0 +1,87 @@
++//! The menus of the app in the island of dynOS, from the same tree as the Mac's menu bar. The app hands them over again
++//! whenever something in them changed.
++
++use std::sync::mpsc::Receiver;
++
++use craft_dynos::menus::{self, Entry};
++use craft_dynos::signs;
++use filmcraft_ui_egui::i18n::t;
++use filmcraft_ui_egui::menus::{MENUS, MenuItem, menu_items};
++use filmcraft_ui_egui::FilmcraftApp;
++
++/// `None` on another desktop.
++pub(crate) fn start(app: &FilmcraftApp, ctx: &egui::Context) -> Option<Receiver<String>> {
++    let window = ctx.clone();
++    menus::inbox(&entries(&menu_items(app)), move || window.request_repaint())
++}
++
++pub(crate) fn update(items: &[MenuItem]) {
++    menus::publish(&entries(items));
++}
++
++fn entries(items: &[MenuItem]) -> Vec<Entry> {
++    let settings = |item: &&MenuItem| item.id.starts_with("app.settings.");
++    let app = [
++        Entry::item("app.about", t("About FilmCraft")),
++        Entry::line(),
++        Entry::menu(t("Settings"), items.iter().filter(settings).map(|item| entry(item, item.label.trim_end_matches('…'))).collect()),
++        Entry::line(),
++        Entry::item("app.quit", t("Quit FilmCraft")).key("⌘Q"),
++    ];
++    let mut out = vec![Entry::menu("FilmCraft", app.into())];
++    for top in MENUS {
++        let mine: Vec<&MenuItem> = items.iter().filter(|item| item.path.first().is_some_and(|first| first == top) && !settings(item)).collect();
++        out.push(Entry::menu(t(top), level(&mine, 1)));
++    }
++    out
++}
++
++/// The items whose path is `depth` long, and the menus below them where their first item stands.
++fn level(items: &[&MenuItem], depth: usize) -> Vec<Entry> {
++    let mut out = Vec::new();
++    let mut seen: Vec<&str> = Vec::new();
++    for item in items {
++        match item.path.get(depth) {
++            None => out.push(entry(item, &item.label)),
++            Some(name) if seen.contains(&name.as_str()) => {}
++            Some(name) => {
++                seen.push(name);
++                let below: Vec<&MenuItem> = items.iter().filter(|other| other.path.get(depth) == Some(name)).copied().collect();
++                out.push(Entry::menu(t(name), level(&below, depth + 1)));
++            }
++        }
++    }
++    out
++}
++
++fn entry(item: &MenuItem, label: &str) -> Entry {
++    let key = item.shortcut.as_deref().map(signs::key).unwrap_or_default();
++    Entry::item(item.id.clone(), label).key(key).checked(item.checked).off(!item.enabled)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn item(id: &str, path: &[&str]) -> MenuItem {
++        let path = path.iter().map(|part| (*part).to_owned()).collect();
++        MenuItem { id: id.into(), label: id.into(), path, shortcut: None, enabled: true, checked: None }
++    }
++
++    #[test]
++    fn a_menu_stands_where_its_first_item_does() {
++        let items = [item("one", &["Clip"]), item("two", &["Clip", "Speed"]), item("three", &["Clip"]), item("four", &["Clip", "Speed"])];
++        let items: Vec<&MenuItem> = items.iter().collect();
++        let speed = Entry::menu("Speed", vec![Entry::item("two", "two"), Entry::item("four", "four")]);
++        assert_eq!(level(&items, 1), vec![Entry::item("one", "one"), speed, Entry::item("three", "three")]);
++    }
++
++    #[test]
++    fn every_menu_of_the_app_has_something_in_it() {
++        let app = FilmcraftApp::new(filmcraft_engine::Session::default());
++        let all = format!("{:?}", entries(&menu_items(&app)));
++        for id in ["app.quit", "app.settings.general", "file.save", "edit.undo"] {
++            assert!(all.contains(&format!("\"{id}\"")), "no {id}");
++        }
++    }
++}
+diff --git a/apps/filmcraft/src/main.rs b/apps/filmcraft/src/main.rs
+--- a/apps/filmcraft/src/main.rs
++++ b/apps/filmcraft/src/main.rs
+@@ -40,6 +40,8 @@ mod launch_profile;
+ mod logging;
+ #[cfg(target_os = "macos")]
+ mod native_color;
++#[cfg(target_os = "linux")]
++mod island;
+ #[cfg(target_os = "macos")]
+ mod native_menu;
+ mod nightly_session;
+@@ -674,6 +676,13 @@ fn app_creator(
+                 .pick_file()
+                 .map(|p| p.to_string_lossy().to_string())
+         }));
++        #[cfg(target_os = "linux")]
++        if let Some(chosen) = island::start(&app, &cc.egui_ctx) {
++            // Until the island asks for them, the menus are in the window, whatever was saved.
++            app.ui.show_menu_bar = true;
++            app.command_inbox = Some(chosen);
++            app.hooks.menu_changed = Some(Box::new(island::update));
++        }
+         #[cfg(target_os = "macos")]
+         {
+             let (rx, update, text_menu) = native_menu::install(&app, cc.egui_ctx.clone());
+diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
+--- a/crates/ui-egui/src/app/commands.rs
++++ b/crates/ui-egui/src/app/commands.rs
+@@ -15,6 +15,10 @@ impl FilmcraftApp {
+         if self.hooks.menu_changed.is_none() {
+             return;
+         }
++        // The island shows them: the window does not need them a second time.
++        if craft_dynos::menus::taken() {
++            self.ui.show_menu_bar = false;
++        }
+         let mut items = menus::menu_items(self);
+         if menus::text_field_window(ctx).is_some() {
+             for it in items.iter_mut().filter(|it| menus::edits_text(&it.id)) {

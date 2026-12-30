@@ -36,8 +36,9 @@ fi
 
 # 2. The archiso profile. The boot menu comes from t2linux, which is known to work on T2 Macs.
 cp -r "$work/archiso-t2/archiso/grub" "$p/grub"
+quiet='quiet splash loglevel=3 vt.global_cursor_default=0' # the logo fills up (themes/dynos), Escape shows the messages
 # copytoram=n: without it the 3 GB ISO is copied to RAM, and this Mac has only 8 GB. The live session's writable space is raised from 256 MB.
-sed -i -e "s/linux-t2/$kernel/g" -e 's/Arch Linux install medium/dynOS/g' -e 's/ archisobasedir=/ copytoram=n cow_spacesize=1G archisobasedir=/' "$p"/grub/*.cfg
+sed -i -e "s/linux-t2/$kernel/g" -e 's/Arch Linux install medium/dynOS/g' -e "s/ archisobasedir=/ $quiet copytoram=n cow_spacesize=1G archisobasedir=/" "$p"/grub/*.cfg
 grep -q 'copytoram=n' "$p/grub/grub.cfg"
 cp -r "$root/profile/airootfs" "$p/airootfs"
 sed "s/@VARIANT@/$variant/" "$root/profile/profiledef.sh" > "$p/profiledef.sh"
@@ -61,7 +62,7 @@ fi
 
 r=$p/airootfs
 fill_conf "" > "$r/etc/pacman.conf"
-printf 'VARIANT=%s\nKERNEL=%s\n' "$variant" "$kernel" > "$r/etc/dynos-release"
+printf 'VARIANT=%s\nKERNEL=%s\nVERSION="1.0 (Newton)"\n' "$variant" "$kernel" > "$r/etc/dynos-release"
 sed -i "s/@MODULES@/$modules/" "$r/etc/mkinitcpio.conf.d/archiso.conf"
 mkdir -p "$r/etc/mkinitcpio.d"
 printf "PRESETS=('archiso')\nALL_kver='/boot/vmlinuz-%s'\narchiso_config='/etc/mkinitcpio.conf.d/archiso.conf'\narchiso_image='/boot/initramfs-%s.img'\n" "$kernel" "$kernel" > "$r/etc/mkinitcpio.d/$kernel.preset"
@@ -115,7 +116,7 @@ search --no-floppy --set=isodev --file /dynos.iso
 if [ -n "\$isodev" ]; then
     probe --set=isouuid --fs-uuid (\$isodev)
     menuentry "Try or install dynOS" {
-        linux /dynos/vmlinuz copytoram=n cow_spacesize=1G archisobasedir=arch img_dev=UUID=\$isouuid img_loop=/dynos.iso $t2_options
+        linux /dynos/vmlinuz $quiet copytoram=n cow_spacesize=1G archisobasedir=arch img_dev=UUID=\$isouuid img_loop=/dynos.iso $t2_options
         initrd /dynos/initramfs.img
     }
 else

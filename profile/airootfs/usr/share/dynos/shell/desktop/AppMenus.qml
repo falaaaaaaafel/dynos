@@ -43,7 +43,7 @@ Item {
         unlisted = !window
         if (!window) return
         if (found[address]) return titles(address)
-        if (window.class.startsWith("org.dynos.")) return take(address, { service: "org.dynos.Menus.p" + window.pid, path: "/org/dynos/Menus", own: true, titles: [] })
+        if (/^org\.dynos(-crafts)?\./.test(window.class)) return take(address, { service: "org.dynos.Menus.p" + window.pid, path: "/org/dynos/Menus", own: true, titles: [] })
         compositor.ask("/dynos menus", text => {
             let all
             try { all = JSON.parse(text) } catch (e) { return }

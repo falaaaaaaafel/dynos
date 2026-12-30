@@ -1,0 +1,26 @@
+Settings that name the Command key as they do on the Mac.
+
+diff --git a/crates/ui-egui/src/dialogs/actions.rs b/crates/ui-egui/src/dialogs/actions.rs
+--- a/crates/ui-egui/src/dialogs/actions.rs
++++ b/crates/ui-egui/src/dialogs/actions.rs
+@@ -240,7 +240,7 @@ pub(crate) fn key_reason(options: &ActionOptions) -> Option<Label> {
+ pub(crate) fn key_and_color(ui: &mut Ui, options: &mut ActionOptions) {
+     let keys: Vec<Entry<u8>> =
+         std::iter::once(Entry::new(0, label("None"))).chain((1..=FUNCTION_KEYS).map(|n| Entry::new(n, Label::from(format!("F{n}"))))).collect();
+-    let modifier = if crate::keymap::platform() == craft::keymap::Platform::Mac { "⌘" } else { "Ctrl" };
++    let modifier = if craft_dynos::here() || crate::keymap::platform() == craft::keymap::Platform::Mac { "⌘" } else { "Ctrl" };
+     Field::new(label("Function Key:")).show(ui, |ui, _| {
+         Row::new().show(ui, |ui, _| {
+             Select::new(label("Function Key:"), Bind::bound(&mut options.key), &keys).show(ui);
+diff --git a/crates/ui-egui/src/prefs_dialog/controls.rs b/crates/ui-egui/src/prefs_dialog/controls.rs
+--- a/crates/ui-egui/src/prefs_dialog/controls.rs
++++ b/crates/ui-egui/src/prefs_dialog/controls.rs
+@@ -71,7 +71,7 @@ pub(super) fn accent_colors(dark: bool) -> Vec<(&'static str, Rgba)> {
+ /// The label of the row `key` where it names a modifier key, Command on a Mac (`mac`) and Ctrl elsewhere; `None` for
+ /// the other rows.
+ pub(super) fn modifier_label(key: &str, mac: bool) -> Option<&'static str> {
+-    Some(match (key, mac) {
++    Some(match (key, mac || craft_dynos::here()) {
+         ("ctrlClickSelectsBehind", true) => tl!("Command-Click to Select Objects Behind"),
+         ("ctrlClickSelectsBehind", false) => tl!("Ctrl-Click to Select Objects Behind"),
+         ("keepDrawingToolDuringSelectionHold", true) => tl!("Switch Selection Tools Keeps the Drawing Tool During a Command Hold"),

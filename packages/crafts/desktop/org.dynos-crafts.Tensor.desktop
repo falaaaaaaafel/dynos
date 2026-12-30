@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Tensor
+GenericName=Spreadsheets
+Comment=Calculate and chart data in tables
+Exec=gridcraft %F
+TryExec=gridcraft
+Icon=org.dynos-crafts.Tensor
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.dynos-crafts.Tensor
+Categories=Office;Spreadsheet;
+Keywords=spreadsheet;table;workbook;formula;chart;xlsx;ods;csv;
+MimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.ms-excel.sheet.macroEnabled.12;application/vnd.ms-excel.sheet.binary.macroEnabled.12;application/vnd.ms-excel;application/vnd.oasis.opendocument.spreadsheet;text/csv;text/tab-separated-values;

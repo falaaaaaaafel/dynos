@@ -25,6 +25,7 @@ Scope {
         color: "transparent"
         exclusionMode: ExclusionMode.Normal
         exclusiveZone: scope.kept.dockHides ? 0 : Math.round(dock.base * 1.24 + 2 * dock.margin)
+        onExclusiveZoneChanged: scope.compositor.measure()
         WlrLayershell.namespace: "dynos-dock"
         WlrLayershell.layer: WlrLayer.Top
         BackgroundEffect.blurRegion: GlassArea { pane: dock.glass }

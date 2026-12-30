@@ -28,6 +28,9 @@ class Instance : public QObject {                              // org.dynos.Vaul
 
   public slots:
     void Open(const QStringList& locations);                   // none: a window as the settings want it
+    void Look(const QStringList& uris);                        // what is in the first of them, without opening it
+    // A job for the desktop, which has no windows. "take": what was dropped, copied or moved as is usual.
+    void Do(const QString& verb, const QStringList& what, const QString& into, const QStringList& names);
 
   private:
     Vault& m_vault;

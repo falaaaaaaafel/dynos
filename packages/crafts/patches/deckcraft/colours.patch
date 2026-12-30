@@ -1,0 +1,129 @@
+The colours of dynOS, with the accent of its settings. The slide stays as it is.
+
+diff --git a/crates/ui-egui/Cargo.toml b/crates/ui-egui/Cargo.toml
+--- a/crates/ui-egui/Cargo.toml
++++ b/crates/ui-egui/Cargo.toml
+@@ -9,6 +9,8 @@ description = "DeckCraft egui frontend (PowerPoint-style UI); swappable — noth
+ workspace = true
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348" }
+ craft = { workspace = true, features = ["ui", "platform", "settings", "window", "color-ui", "menu", "font-manager", "font-catalog", "review", "text", "web-host", "quit", "automation", "drawingml", "pages", "text-find", "timeline", "draw", "table", "color-ui-drawingml"] }
+ chrono = { workspace = true }
+ deckcraft-geom = { workspace = true }
+diff --git a/crates/ui-egui/src/dynos.rs b/crates/ui-egui/src/dynos.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/ui-egui/src/dynos.rs
+@@ -0,0 +1,74 @@
++//! The colours of dynOS over DeckCraft's own. What lies on the slide (handles, guides, the caret) stays as it is.
++
++use craft_dynos::look::Rgb;
++use craft_dynos::palette::{Palette, palette};
++use egui::Color32;
++
++use crate::theme::Tokens;
++
++/// `own` in the look of the desktop.
++pub(crate) fn theme(own: Tokens) -> Tokens {
++    over(own, &palette(own.dark))
++}
++
++fn over(own: Tokens, look: &Palette) -> Tokens {
++    let solid = |c: Rgb| Color32::from_rgb(c.0, c.1, c.2);
++    Tokens {
++        chrome: solid(look.side),
++        card: solid(look.sheet),
++        card_border: solid(look.line),
++        text_field: solid(look.control),
++        canvas: solid(look.canvas),
++        text: solid(look.ink),
++        text_dim: solid(look.quiet),
++        text_faint: solid(look.off),
++        border: solid(look.edge),
++        separator: solid(look.line),
++        hover: solid(look.hover),
++        pressed: solid(look.pressed),
++        selected: solid(look.selected),
++        accent: solid(look.mark),
++        accent_text: solid(look.on_mark),
++        contextual: solid(look.accent_ink),
++        selection: solid(look.mark),
++        guide: solid(look.mark),
++        text_selection: Color32::from_rgba_unmultiplied(look.accent.0, look.accent.1, look.accent.2, 90),
++        field_bg: solid(look.paper),
++        control: solid(look.selected),
++        control_hover: solid(look.pressed),
++        control_pressed: solid(look.edge),
++        ..own
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use craft_dynos::palette::{contrast, with_accent};
++
++    #[test]
++    fn text_and_controls_stand_out_with_every_accent() {
++        let part = |c: Color32| Rgb(c.r(), c.g(), c.b());
++        for name in ["#0a84ff", "#30b0c7", "#34c759", "#ffcc00", "#ff9500", "#ff3b30", "#ff2d55", "#af52de", "#8e8e93"] {
++            let accent = Rgb::parse(name).unwrap();
++            for own in [Tokens::own_light(), Tokens::own_dark()] {
++                let t = over(own, &with_accent(own.dark, accent));
++                for (what, ink, ground, least) in [
++                    ("text on the window", t.text, t.chrome, 4.5),
++                    ("text on the ribbon", t.text, t.card, 4.5),
++                    ("text in a field", t.text, t.text_field, 4.5),
++                    ("quiet text on the window", t.text_dim, t.chrome, 4.5),
++                    ("quiet text on a row under the pointer", t.text_dim, t.hover, 4.5),
++                    ("the name of a contextual tab", t.contextual, t.chrome, 4.5),
++                    ("a primary button", t.accent_text, t.accent, 3.0),
++                    ("the line under the tab", t.accent, t.chrome, 3.0),
++                ] {
++                    let found = contrast(part(ink), part(ground));
++                    assert!(found >= least, "{name}, dark {}: {what} is {found:.2}", t.dark);
++                }
++                assert_ne!(t.control, t.card, "a slider's rail must be seen on the ribbon");
++                assert_ne!(t.control, t.chrome);
++            }
++        }
++    }
++}
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -29,6 +29,7 @@ pub mod confined_files;
+ pub mod control;
+ pub mod dialogs;
+ pub mod doc_window;
++mod dynos;
+ pub mod eyedropper;
+ pub mod flavor;
+ pub mod i18n;
+diff --git a/crates/ui-egui/src/theme.rs b/crates/ui-egui/src/theme.rs
+--- a/crates/ui-egui/src/theme.rs
++++ b/crates/ui-egui/src/theme.rs
+@@ -54,6 +54,10 @@ pub struct Tokens {
+ 
+ impl Tokens {
+     pub fn light() -> Self {
++        let own = Self::own_light();
++        if craft_dynos::here() { crate::dynos::theme(own) } else { own }
++    }
++    pub(crate) fn own_light() -> Self {
+         Tokens {
+             dark: false,
+             chrome: Color32::from_rgb(0xF5, 0xF5, 0xF5),
+@@ -86,6 +90,10 @@ impl Tokens {
+         }
+     }
+     pub fn dark() -> Self {
++        let own = Self::own_dark();
++        if craft_dynos::here() { crate::dynos::theme(own) } else { own }
++    }
++    pub(crate) fn own_dark() -> Self {
+         Tokens {
+             dark: true,
+             chrome: Color32::from_rgb(0x26, 0x26, 0x26),

@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=dynOS
+Comment=Struck glass, steel and wood, worked out by build/make-sounds.py
+Inherits=freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

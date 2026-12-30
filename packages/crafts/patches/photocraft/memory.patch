@@ -1,0 +1,106 @@
+A quarter of the memory by default (it was 70 %), and half as much for the picture on the graphics part.
+
+diff --git a/apps/photocraft-cli/Cargo.toml b/apps/photocraft-cli/Cargo.toml
+--- a/apps/photocraft-cli/Cargo.toml
++++ b/apps/photocraft-cli/Cargo.toml
+@@ -30,6 +30,8 @@ name = "gpu_bench"
+ required-features = ["gpu"]
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "a7a019e1a4b923a2cd3d75f367214e3d56f92c6f" }
+ photocraft-automation = { path = "../../crates/automation" }
+ # The suite's AI-MCP flag (`craft::automation::agents::mcp_flag`): `mcp` reaches the open window only with it.
+ craft = { workspace = true, features = ["automation-agents"] }
+diff --git a/apps/photocraft-cli/src/main.rs b/apps/photocraft-cli/src/main.rs
+--- a/apps/photocraft-cli/src/main.rs
++++ b/apps/photocraft-cli/src/main.rs
+@@ -1,6 +1,7 @@
+ #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+ 
+ fn main() {
++    craft_dynos::start_if_asked();
+     // May re-execute this process with glibc tuned to return freed document memory (#8743).
+     photocraft_engine::malloc_tuning::apply();
+     // The git commit of a dev build's checkout, for `--version` (build.rs, #5247). Before `run`:
+diff --git a/crates/engine-core/src/prefs.rs b/crates/engine-core/src/prefs.rs
+--- a/crates/engine-core/src/prefs.rs
++++ b/crates/engine-core/src/prefs.rs
+@@ -1226,6 +1226,12 @@ pub const DEFAULT_MEMORY_USAGE_MB: u32 = 8192;
+ /// reach ([`crate::memory::reachable_memory`]): also the limit when the percent is unset.
+ pub const DEFAULT_MEMORY_USAGE_PERCENT: u8 = 70;
+ 
++/// [`DEFAULT_MEMORY_USAGE_PERCENT`], or a quarter in dynOS: 2 GB of the 8 GB of its computer. What does not fit goes to the
++/// scratch file, and the rest of the desktop keeps its memory.
++pub fn default_memory_usage_percent() -> u8 {
++    if craft_dynos::here() { 25 } else { DEFAULT_MEMORY_USAGE_PERCENT }
++}
++
+ /// The most Memory Usage the web build honours, in MB: a wasm module's linear memory tops out at
+ /// 4 GiB, so a larger allowance (the desktop default is 8 GiB) would never trim anything. The
+ /// effect cache is capped at it on every 32-bit build ([`SMALL_ADDRESS_SPACE`]).
+@@ -1353,7 +1359,7 @@ impl Performance {
+         let Some(ram) = ram.filter(|&r| r > 0) else { return mb };
+         let share = |percent: u8| ram / 100 * u64::from(percent.clamp(1, photocraft_raster::memory::MAX_PROCESS_PERCENT));
+         if self.memory_usage_mb == DEFAULT_MEMORY_USAGE_MB {
+-            share(self.memory_usage_percent.unwrap_or(DEFAULT_MEMORY_USAGE_PERCENT))
++            share(self.memory_usage_percent.unwrap_or_else(default_memory_usage_percent))
+         } else {
+             mb.min(share(self.memory_usage_percent.unwrap_or(100)))
+         }
+@@ -1413,7 +1419,7 @@ impl Default for Performance {
+     fn default() -> Self {
+         Self {
+             memory_usage_mb: DEFAULT_MEMORY_USAGE_MB,
+-            memory_usage_percent: Some(DEFAULT_MEMORY_USAGE_PERCENT),
++            memory_usage_percent: Some(default_memory_usage_percent()),
+             history_states: 50,
+             cache_levels: 4,
+             cache_tile_size: CacheTileSize::K1028,
+@@ -2921,7 +2927,7 @@ impl Preferences {
+         // Where the machine's memory is known, a limit set in MB is held as the percent, so resetting the MB key has
+         // to reset that too, or the limit would stay.
+         if path == "performance.memoryUsageMb" && crate::memory::reachable_memory().is_some() {
+-            self.performance.memory_usage_percent = Some(DEFAULT_MEMORY_USAGE_PERCENT);
++            self.performance.memory_usage_percent = Some(default_memory_usage_percent());
+         }
+         if matches!(path, validate::GRIDLINE_EVERY | validate::GRID_UNIT) {
+             // Resetting just one field can pair its default with a unit or spacing outside that unit's range.
+diff --git a/crates/engine-core/src/scratch.rs b/crates/engine-core/src/scratch.rs
+--- a/crates/engine-core/src/scratch.rs
++++ b/crates/engine-core/src/scratch.rs
+@@ -316,7 +316,7 @@ impl Settings {
+     pub(crate) fn of(prefs: &Preferences) -> Self {
+         // An old file without a percentage loads as None: with no limit in MB either, that is the default.
+         let unset = prefs.performance.memory_usage_mb == crate::prefs::DEFAULT_MEMORY_USAGE_MB;
+-        let default = unset.then_some(crate::prefs::DEFAULT_MEMORY_USAGE_PERCENT);
++        let default = unset.then(crate::prefs::default_memory_usage_percent);
+         Settings {
+             percent: prefs.performance.memory_usage_percent.or(default),
+             // The limit where the reachable memory is unknown, with the web build's cap.
+diff --git a/crates/ui-egui/src/canvas/gpu_canvas/budget.rs b/crates/ui-egui/src/canvas/gpu_canvas/budget.rs
+--- a/crates/ui-egui/src/canvas/gpu_canvas/budget.rs
++++ b/crates/ui-egui/src/canvas/gpu_canvas/budget.rs
+@@ -63,7 +63,9 @@ pub const DEFER_PX: u64 = 1 << 22;
+ /// canvas at full resolution, so its size follows the declared canvas, not the layer pixels; a
+ /// larger canvas is drawn on the (reduced) CPU canvas instead (#2934).
+ pub fn canvas_budget(ram: Option<u64>, vram: Option<u64>) -> u64 {
+-    (ram.unwrap_or(16 << 30) / 4).min(vram.map_or(u64::MAX, vram_share)).max(MIN_GPU_BUDGET)
++    // The graphics part of dynOS's computer takes its memory from the same 8 GB: 1 GB of them.
++    let share = if craft_dynos::here() { 8 } else { 4 };
++    (ram.unwrap_or(16 << 30) / share).min(vram.map_or(u64::MAX, vram_share)).max(MIN_GPU_BUDGET)
+ }
+ 
+ /// GPU bytes of a display texture set for a `size` canvas in `tile`-sided tiles of `bpp` bytes
+diff --git a/crates/ui-egui/src/prefs/prefs_ui/custom_rows.rs b/crates/ui-egui/src/prefs/prefs_ui/custom_rows.rs
+--- a/crates/ui-egui/src/prefs/prefs_ui/custom_rows.rs
++++ b/crates/ui-egui/src/prefs/prefs_ui/custom_rows.rs
+@@ -1452,7 +1452,7 @@ fn memory_percent_of(mb: f64, available: f64) -> u32 {
+ /// Performance › Memory Usage where the reachable memory is known (#25957): Available RAM, Ideal Range (55 % to 72 % of
+ /// it), then the one limit as an amount in MB with its percent, - and + buttons of 1 % and a bar over the whole range.
+ fn memory_share_rows(ui: &mut egui::Ui, draft: &mut SettingsDraft, available: f64) {
+-    let percent = draft.get::<u32>(MEMORY_PERCENT).unwrap_or_else(|| prefs::DEFAULT_MEMORY_USAGE_PERCENT.into()).clamp(1, 100);
++    let percent = draft.get::<u32>(MEMORY_PERCENT).unwrap_or_else(|| prefs::default_memory_usage_percent().into()).clamp(1, 100);
+     let kept = ui.data(|data| data.get_temp::<MemoryAmount>(memory_amount_id())).filter(|kept| kept.percent == percent);
+     let stored = kept.map_or(available * f64::from(percent) / 100.0, |kept| kept.mb).clamp(MEMORY_LEAST_MB, available);
+     let whole = |mb: f64| format!("{mb:.0}");
