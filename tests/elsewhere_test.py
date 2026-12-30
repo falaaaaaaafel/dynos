@@ -83,7 +83,7 @@ two = b"\xca\xfe\xba\xbe" + struct.pack(">I", 2) + b"".join(struct.pack(">IIIII"
 ok("an app for both processors, and one for Apple's only", mac.Bundle(bundle("m/Both.app", two)).processors == ["x86_64", "arm64"] and mac.Bundle(bundle("m/Arm.app", b"\xcf\xfa\xed\xfe" + struct.pack("<I", 0x0100000C))).processors == ["arm64"])
 try: mac.open_file(home / "m/Arm.app"); ok("an app for Apple's processors only is refused in a sentence", False)
 except desk.Problem as e: ok("an app for Apple's processors only is refused in a sentence", "Intel" in str(e), e)
-mac.enter(b); text = (desk.ENTRIES / "dynos-mac-org-example-great.desktop").read_text(); ok("it has its place, with its window", "StartupWMClass=org.example.great\n" in text and "Categories=Graphics;\n" in text and f"X-dynOS-File={one}\n" in text, text); desk.leave("dynos-mac-org-example-great")
+mac.enter(b); text = (desk.ENTRIES / "dynos-mac-org-example-great.desktop").read_text(); ok("it has its place, with its window", "StartupWMClass=run\n" in text and "Categories=Graphics;\n" in text and f"X-dynOS-File={one}\n" in text, text); desk.leave("dynos-mac-org-example-great")
 tools = home / "bin"; tools.mkdir(); os.environ["PATH"] = f"{tools}:{os.environ['PATH']}"
 def tool(name, text): (tools / name).write_text("#!/bin/sh\n" + text); (tools / name).chmod(0o755)
 tool("update-desktop-database", "")

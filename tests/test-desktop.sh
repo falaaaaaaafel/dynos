@@ -29,7 +29,7 @@ bash "$root/build/desktop-parts.sh" "$work/dynoshell" "$b/new/usr/share/dynos"
 python3 "$root/build/make-labels.py" "$b/new"
 if [[ -n ${PART:-} ]]; then
     cp -r "$here/apps" "$b/apps"; echo "$PART" > "$b/part"
-    pacman -S --noconfirm --needed base-devel >/dev/null; bash "$root/build/build-packages.sh" "$b/packages" windows
+    pacman -S --noconfirm --needed base-devel >/dev/null; p=(windows); [[ $PART == android ]] && p+=(apklayer); bash "$root/build/build-packages.sh" "$b/packages" "${p[@]}"
 fi
 chmod -R a+rwX "$b"
 

@@ -5,6 +5,7 @@ application/x-msdownload=dynos-windows.desktop
 application/x-ms-dos-executable=dynos-windows.desktop
 application/x-msdos-program=dynos-windows.desktop
 application/x-msi=dynos-windows.desktop
+application/vnd.ms-msi=dynos-windows.desktop
 application/x-ms-shortcut=dynos-windows.desktop
 application/vnd.android.package-archive=dynos-android.desktop
 application/x-android-app-bundle=dynos-android.desktop

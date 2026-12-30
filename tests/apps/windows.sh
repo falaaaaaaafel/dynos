@@ -17,7 +17,7 @@ P=$H/.local/share/dynos/windows; kept() { as cat "$H/.local/share/applications/$
 note "before: $(used) MB, nothing of Windows runs: $(pgrep -u $U -fc 'wine|\.exe' || true)"
 
 # 1. An installer of the kind .msi, the first Windows file of all
-twice "$F/7z2607-x64.msi"; appears '^dynos-windows$' 30; note "the first window of dynOS after $SECS s"; sleep 2; photo $U w-01-first-time
+SHOW=w-00-vault twice "$F/7z2607-x64.msi"; appears '^dynos-windows$' 30; note "the first window of dynOS after $SECS s"; sleep 2; photo $U w-01-first-time
 appears '^msiexec' 240; note "from the first double click to the installer, with the making of C: $SECS s"; sleep 4; photo $U w-02-msi
 note "$(clients)"; press alt-n; press alt-a alt-n; photo $U w-03-msi-licence; press alt-n alt-n; sleep 1; press alt-i; sleep 15; photo $U w-04-msi-end; press alt-f
 gone '^msiexec' 60; sleep 4; photo $U w-05-msi-notice; note "entries: $(ls "$H/.local/share/applications")"; kept dynos-windows-7-zip-file-manager
@@ -26,7 +26,7 @@ note "C: takes $(du -sm "$P" | cut -f1) MB"; cp "$P/user.reg" "$r/user.reg"; cp 
 # 2. It is in the launcher: from Spotlight, by its name
 PAUSE=0.4 key meta_l-spc; sleep 2; typed "7-zip"; sleep 2; photo $U w-06-spotlight; at=$(now); press ret; appears '7zfm' 60; note "7-Zip after $SECS s"; sleep 4; photo $U w-07-7zip
 say "7-Zip from an .msi opens from the launcher" test "$SECS" != never; note "$(clients)"; note "7-Zip: $(weight 'wine|\.exe|winedevice') MB with all of Wine, system $(used) MB"
-shut 7zfm; gone 7zfm 10; sleep 6; note "closed: Wine's processes: $(pgrep -u $U -fa 'wineserver|\.exe' | wc -l), system $(used) MB"
+shut .; gone 7zfm 10; sleep 8; note "closed: Wine's processes: $(pgrep -u $U -fa 'wineserver|\.exe' | wc -l), system $(used) MB"
 
 # 3. An app that is only a folder: Notepad++; a line of text, saved with ⌘S, and opened again
 npp=$F/npp/notepad++.exe
@@ -64,11 +64,11 @@ start dynos-app run "$w"; appears 'soffice|swriter|libreoffice' 180; note "Write
 press meta_l-a; typed 'Z:\home\liveuser\Downloads\newton.odt'; press ret; sleep 6; photo $U w-25-writer-saved; note "$(clients); $(weight 'wine|\.exe|winedevice') MB with Writer"; say "Writer saved a document" test -s "$F/newton.odt"
 shut 'soffice|swriter|libreoffice'; sleep 6
 
-# 8. What a person takes away
-start dynos-app remove dynos-windows-7-zip-file-manager; sleep 4; photo $U w-26-remove; press ret; sleep 12; say "7-Zip is gone, with its entry" bash -c "[[ ! -e '$P/drive_c/Program Files/7-Zip/7zFM.exe' && ! -e $H/.local/share/applications/dynos-windows-7-zip-file-manager.desktop ]]"
-as dynos-app list; as dynos-app status --json
-
-# 9. As fast as Linux? The same work by the same program: 7-Zip's own measure
+# 8. As fast as Linux? The same work by the same program: 7-Zip's own measure
 as wine --version; mkdir -p /tmp/seven && cp "$F/7z2607-x64.msi" /tmp/seven/ && (cd /tmp/seven && 7z x -y 7z2607-x64.msi >/dev/null; ls); as sh -c 'cp -r /tmp/seven ~/seven'; seven=$(find "$H/seven" -name '*7z.exe' | head -1); [[ $seven == *_7z.exe ]] && cp "$seven" "$H/seven/7z.exe"; d=$(find "$H/seven" -name '*7z.dll' | head -1); [[ $d == */7z.dll ]] || cp "$d" "$H/seven/7z.dll"; chown -R $U: "$H/seven"
 for i in 1 2 3; do note "Linux:   $(7z b 2 -mmt4 -md25 | grep -E '^Tot|^Avr' | tr '\n' ' ')"; note "Windows: $(as env WINEPREFIX="$P" WINEDEBUG=-all wine "$H/seven/7z.exe" b 2 -mmt4 -md25 2>/dev/null | grep -E '^Tot|^Avr' | tr -d '\r' | tr '\n' ' ')"; done
-as dynos-app stop; sleep 3; note "all closed: $(used) MB, Wine's processes: $(pgrep -u $U -fc 'wineserver|\.exe' || true)"; cp "$H/.local/state/dynos/windows.log" "$r/windows.log"; cp "$H/.local/state/dynos/windows.json" "$r/"; du -sm "$P" "$P"/drive_c/* | sort -n | tail -8
+shut .; speed "7-Zip (Windows)" 7zfm dynos-windows-7-zip-file-manager; speed "Notepad++ (Windows)" 'notepad\+\+' "$app"; speed "Text Editor (Linux)" 'TextEditor' org.gnome.TextEditor
+# 9. What a person takes away
+start dynos-app remove dynos-windows-7-zip-file-manager; sleep 4; photo $U w-26-remove; press ret; sleep 12; say "7-Zip is gone, with its entry" bash -c "[[ ! -e '$P/drive_c/Program Files/7-Zip/7zFM.exe' && ! -e $H/.local/share/applications/dynos-windows-7-zip-file-manager.desktop ]]"
+as dynos-app list; as dynos-app status --json
+as dynos-app stop; shut .; sleep 3; note "all closed: $(used) MB, Wine's processes: $(pgrep -u $U -fc 'wineserver|\.exe' || true)"; cp "$H/.local/state/dynos/windows.log" "$r/windows.log"; cp "$H/.local/state/dynos/windows.json" "$r/"; du -sm "$P" "$P"/drive_c/* | sort -n | tail -8

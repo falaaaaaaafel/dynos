@@ -8,6 +8,8 @@ import re
 import shutil
 import struct
 import subprocess
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -107,8 +109,36 @@ def to_download():
     return 0 if ready() else sum(p["size"] for p in PARTS.get("darling", []))
 
 
+def newest():
+    """Darling's makers keep a build of each day for a week. When the one that dynOS names is gone, the last one takes its place;
+    what it has to be is said by the list of sums beside it."""
+    try:
+        with urllib.request.urlopen(PARTS["nightly"] + "?prefix=nightly/&fields=name,size", timeout=30) as f:
+            sizes = {o["name"]: o["size"] for o in json.load(f)["objects"]}
+        last = max(n for n in sizes if n.endswith("-SHA256SUMS"))
+        address = PARTS["nightly"] + "/" + urllib.parse.quote(last, safe="")
+        with urllib.request.urlopen(address, timeout=30) as f:
+            sums = {name.lstrip("*"): sum_ for sum_, name in (row.split() for row in f.read().decode().splitlines() if row.strip())}
+        base = last.removesuffix("SHA256SUMS")
+        return [{**was, "url": address.removesuffix("SHA256SUMS") + end, "sha256": sums[base.rpartition("/")[2] + end], "size": sizes[base + end]} for was, end in zip(PARTS["darling"], ("macho.tar.xz", "host-x86_64.tar.xz"))]
+    except (OSError, ValueError, KeyError) as e:
+        raise Problem("Darling, which runs Mac apps, could not be reached. Connect to the internet, then try again.") from e
+
+
+def there(part):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(part["url"], method="HEAD"), timeout=30):
+            return True
+    except urllib.error.HTTPError as e:
+        return e.code not in (404, 410)
+    except OSError:
+        return True                               # no connection: desk.fetch says so
+
+
 def set_up(far):
-    parts = PARTS.get("darling") or []
+    parts = PARTS["darling"]
+    if not all(there(p) for p in parts):
+        parts = newest()
     whole, done = sum(p["size"] for p in parts), 0
     files = []
     for part in parts:                            # Darling itself, and the libraries that Arch has only in a newer version
@@ -134,11 +164,10 @@ def set_up(far):
     far(None, "Making a place for Mac apps")
     if darling("prefix", "create", str(PREFIX)).returncode or darling("shell", "true").returncode:
         raise Problem(f"Mac apps could not be set up. What happened is in {LOG}.")
-    suit()
-
-
-def suit():
-    """Light or dark as the desktop, and the menus where a person of dynOS looks for them: in the app's own window."""
+    # Files are chosen in the window that every app of dynOS has for it, and an app without a window is over. Light and dark, the
+    # clipboard and the menus, which go to the island, follow the desktop by themselves.
+    for key in ("DesktopFileChooser", "TerminateAfterLastWindowClosed"):
+        darling("shell", "defaults", "write", "org.darlinghq.AppKit", key, "-bool", "YES")
 
 
 def set_up_first(name):
@@ -239,7 +268,7 @@ def enter(bundle):
     app = entry_of(bundle.id)
     kinds = sorted({t for d in bundle.facts.get("CFBundleDocumentTypes") or [] if isinstance(d, dict) for t in d.get("CFBundleTypeMIMETypes") or []})
     group = str(bundle.facts.get("LSApplicationCategoryType") or "").rpartition(".")[2]
-    desk.enter(app, bundle.name, "mac", bundle.path, window=bundle.id, icon=desk.picture(app, bundle.icon()), types=tuple(kinds)[:40], group=next((g for k, g in GROUPS.items() if k in group), "Utility;"))
+    desk.enter(app, bundle.name, "mac", bundle.path, window=bundle.program.name if bundle.program else bundle.name, icon=desk.picture(app, bundle.icon()), types=tuple(kinds)[:40], group=next((g for k, g in GROUPS.items() if k in group), "Utility;"))
     return app
 
 
@@ -270,8 +299,16 @@ def open_file(file, more=()):
     if not set_up_first(bundle.name):
         return None
     enter(bundle)
-    suit()
-    return [str(DARLING / "bin/darling"), "open", "-W", "-a", str(app), *more] if more else [str(DARLING / "bin/darling"), "open", "-W", str(app)], desk.HOME
+    return launch(bundle, more), desk.HOME
+
+
+def launch(bundle, files):
+    """The command that lasts as long as the app. With files it goes through macOS's own open, which hands them over and is gone at
+    once: then somebody has to look now and then whether the app still runs."""
+    if not files:
+        return [str(DARLING / "bin/darling"), "exec", str(bundle.program)]
+    look = '"$1" open -a "$2" "${@:4}"; for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1; pgrep -u $UID -f "$3" >/dev/null && break; done; while pgrep -u $UID -f "$3" >/dev/null; do sleep 2; done'
+    return ["bash", "-c", look, "sh", str(DARLING / "bin/darling"), str(bundle.path), r"^(\S*mldr\S* )?(/Volumes/SystemRoot)?" + re.escape(str(bundle.program)), *map(str, files)]
 
 
 def run(app, files):

@@ -1,0 +1,6 @@
+# dynos-app opens the files of Windows: this one would only stand beside it when Vault asks "Open With".
+[Desktop Entry]
+Type=Application
+Name=Wine
+Exec=wine
+Hidden=true
