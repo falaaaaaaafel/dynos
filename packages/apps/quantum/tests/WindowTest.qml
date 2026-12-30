@@ -52,7 +52,7 @@ QtObject {
         }],
         ["a profile", () => begun(room.pane), () => {
             is([room.pane.set.size, room.pane.session.here(), room.settings.size], [20, "/", 14], "the profile has its own size and folder")
-            room.pane.session.write("printf '\\033]0;my title\\007'\r")
+            room.pane.session.write("printf '\\033]0;my title\\007'; sleep 1\r") // at its next prompt bash on Arch gives a title of its own
         }],
         ["a title of the program", () => room.pane.session.title === "my title", () => room.pane.session.write("printf '\\033]0;%s@%s:/\\007' $(id -un) $(uname -n)\r")],
         ["what a shell calls itself by habit is no title", () => room.pane.session.title === "/", () => {

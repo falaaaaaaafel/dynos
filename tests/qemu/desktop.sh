@@ -22,7 +22,18 @@ inside() { local x y w h l t R b W H; read -r x y w h <<< "$(body)"; read -r l t
 corners() {
     local x y w h i=0 at; read -r x y w h <<< "$(body)"; note "$1: $x $y $w $h, $(active '[.tags, .xwayland] | tostring')"
     for at in "$x,$y" "$((x+w-160)),$y" "$x,$((y+h-120))" "$((x+w-160)),$((y+h-120))"; do i=$((i+1)); as grim -g "$at 160x120" "/tmp/corner-$1-$i.png" && cp "/tmp/corner-$1-$i.png" "$r/"; done
+    say "$1 has the three lights ($(lights "$1"))" grep -q ok /tmp/lights.txt
     say "$1 has room beside its corners" test "$(active '[.tags[] | select(startswith("dynos-room-"))] | length')" = 1
+}
+# Close, minimize and zoom, in red, yellow and green, in this order and in one line at the upper left of the active window
+lights() {
+    local x y w h; read -r x y w h <<< "$(body)"; as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((x+w/2)), y = $((y+h/2)) }))" >/dev/null; sleep 0.6
+    as grim -g "$x,$y 140x70" /tmp/lights.png && cp /tmp/lights.png "$r/lights-$1.png"
+    magick /tmp/lights.png -depth 8 txt:- | awk -F'[,:() ]+' 'function near(i, r, g, b) { if (($3-r)^2 < 700 && ($4-g)^2 < 700 && ($5-b)^2 < 700) { n[i]++; x[i] += $1; y[i] += $2 } }
+        NR > 1 { near(1, 255, 95, 87); near(2, 254, 188, 46); near(3, 40, 200, 64) }
+        END { for (i = 1; i < 4; i++) { good += (n[i] > 60 && n[i] < 200); if (n[i]) { x[i] /= n[i]; y[i] /= n[i] } }
+              d = x[2] - x[1]; e = x[3] - x[2]; fine = (good == 3 && d > 15 && d < 30 && (d-e)^2 < 5 && (y[1]-y[2])^2 < 3 && (y[2]-y[3])^2 < 3)
+              printf("%s: %d %d %d dots, %.0f and %.0f apart, the first at %.0f %.0f\n", fine ? "ok" : "wrong", n[1], n[2], n[3], d, e, x[1], y[1]) }' | tee /tmp/lights.txt
 }
 has() { [[ $(desk state | jq -r "$1") == "$2" ]]; }
 note() { echo "INFO   $*"; }
@@ -33,7 +44,7 @@ cp -r /run/test/new/. /; chmod 755 /usr/local/bin/* /usr/local/lib/dynos/*; /usr
 compgen -G '/run/test/packages/*.pkg.tar.zst' >/dev/null && { pacman -Udd --noconfirm /run/test/packages/*.pkg.tar.zst > "$r/pacman.log" 2>&1 && echo "OK     newer packages" || echo "FAILED newer packages"; }
 # The ISO may be older than Dynio, and than Firefox handing over its menus: what they need comes from the network.
 missing=$(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi dynio dynos-apps | sed -n 's/^Depends On *: //p')); note "fetched: ${missing//$'\n'/ }"
-pacman -Sy --noconfirm --needed $missing libdbusmenu-glib libdbusmenu-gtk3 xdg-terminal-exec ripgrep imagemagick >> "$r/pacman.log" 2>&1 || echo "FAILED to fetch them"
+pacman -Sy --noconfirm --needed $missing libdbusmenu-glib libdbusmenu-gtk3 xdg-terminal-exec ripgrep imagemagick speedcrunch electron >> "$r/pacman.log" 2>&1 || echo "FAILED to fetch them"
 rm -rf "$H/.config/quickshell" "$H/.config/dynoshell" "$H/.config/hypr"
 systemctl daemon-reload; systemctl start sddm
 wait_for "pgrep -u $U Hyprland" 60; wait_for "pgrep -u $U -f dynos-installer" 90; sleep 8; pkill -u $U -f dynos-installer; sleep 6
@@ -113,9 +124,22 @@ PAUSE=0.2; key l s spc slash ret; key f a l s e ret; key meta_l-d; sleep 2; key 
 say "Quantum hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Shell* ]]"
 key ctrl-meta_l-t; sleep 4; photo $U 17g-quantum-drop; say "the drop window comes" bash -c "[[ '$(active .title)' == 'Quantum Drop' ]]"; note "drop window: $(active '[.at,.size,.pinned]|tostring')"
 key ctrl-meta_l-t; sleep 2; say "and goes" bash -c "[[ '$(active .title)' != 'Quantum Drop' ]]"
-SETTLE=12 opens chromium 'hromium' chromium --no-first-run --password-store=basic --user-data-dir=/tmp/chromium-test about:blank
+SETTLE=12 opens chromium 'hromium' chromium --password-store=basic --user-data-dir=/tmp/chromium-test about:blank
 key alt-f; sleep 1; photo $U 17d-chromium-keys; key esc
-SETTLE=15 opens thunderbird 'hunderbird' thunderbird
+# Apps of all kinds: with a bar from us, with one of their own, and with none
+opens video 'mpv' mpv --idle --force-window
+opens archive 'oller' file-roller
+opens calculator 'peed[Cc]runch' speedcrunch
+mkdir -p /tmp/electron; echo '{"name":"probe","version":"1.0.0","main":"main.js"}' > /tmp/electron/package.json
+cat > /tmp/electron/main.js <<'JS'
+const { app, BrowserWindow } = require("electron")
+app.setName("electron-" + process.env.KIND)
+app.whenReady().then(() => new BrowserWindow({ width: 900, height: 600, frame: process.env.KIND === "plain", title: process.env.KIND }).loadURL("data:text/html,<body style='background:%23ddd'>"))
+JS
+chmod -R a+rX /tmp/electron
+for kind in plain bare; do for on in wayland x11; do opens "electron-$kind-$on" '[Ee]lectron|probe' env KIND=$kind electron --ozone-platform=$on --user-data-dir=/tmp/electron-$kind-$on /tmp/electron; key meta_l-q; sleep 1; done; done
+mkdir -p /tmp/mail; echo 'user_pref("app.use_without_mail_account", true); user_pref("mailnews.start_page.enabled", false);' > /tmp/mail/user.js; chown -R $U /tmp/mail
+SETTLE=15 opens thunderbird 'hunderbird' thunderbird --profile /tmp/mail
 photo $U 17b-corners
 echo '<title>waiting</title><body style="margin:0;height:100vh;overflow:hidden;background:#8ab" onmousedown="document.title=`at ${event.clientX} ${innerWidth-event.clientX} ${innerHeight-event.clientY}`">' > /tmp/click.html; chmod 666 /tmp/click.html
 SETTLE=12 opens firefox 'firefox' firefox --new-window file:///tmp/click.html

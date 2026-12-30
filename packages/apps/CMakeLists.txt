@@ -10,6 +10,17 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick)
 include(GNUInstallDirs)
 enable_testing()
 
+# The windows are tested with the parts of the desktop that their QML takes: from the project, or from what
+# build-packages.sh lays beside the apps. Without them these tests are left out.
+foreach(place ${CMAKE_CURRENT_SOURCE_DIR}/shell ${CMAKE_CURRENT_SOURCE_DIR}/../../profile/airootfs/usr/share/dynos/shell)
+  if(EXISTS ${place}/kit AND NOT DYNOS_SHELL)
+    get_filename_component(DYNOS_SHELL ${place} ABSOLUTE)
+  endif()
+endforeach()
+if(NOT DYNOS_SHELL)
+  message(WARNING "The shell of dynOS is not here: the windows are not tested")
+endif()
+
 add_library(common STATIC common/Desk.cpp common/Desk.hpp)
 target_link_libraries(common PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 target_compile_options(common PUBLIC -Wall -Wextra)

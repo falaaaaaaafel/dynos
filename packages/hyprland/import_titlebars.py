@@ -42,7 +42,7 @@ c=c[:a]+'''    inline SP<IPC::Socket1::SCommand> registerCommand(const std::stri
 c=rep(c,"#define WLR_USE_UNSTABLE\n","#ifndef WLR_USE_UNSTABLE\n#define WLR_USE_UNSTABLE\n#endif\n")
 write("titlebar-compat.hpp",c)
 t=own(inc(read("titlebars.cpp")))
-t=rep(t,'#include "titlebar-paint.hpp"\n','#include "titlebar-paint.hpp"\n#include "Dynos.hpp"\n\n#include "../devices/IKeyboard.hpp"\n#include "../managers/eventLoop/EventLoopTimer.hpp"\n')
+t=rep(t,'#include "titlebar-paint.hpp"\n','#include "titlebar-paint.hpp"\n#include "Dynos.hpp"\n#include "Lights.hpp"\n\n#include "../devices/IKeyboard.hpp"\n#include "../managers/eventLoop/EventLoopTimer.hpp"\n')
 t=rep(t,"    HANDLE                       g_handle = nullptr;\n",f'    constexpr const char*        DYNO_VERSION = "{version}"; // of DynoShell\'s own, which then has nothing to load\n    SP<IPC::Socket1::SCommand>   g_command;\n    SP<CEventLoopTimer>          g_rest;  // the pointer rests on the green button\n')
 t=rep(t,'HyprlandAPI::invokeHyprctlCommand("dispatch", lua);','IPC::Socket1::sock()->invoke("/dispatch " + lua);')
 # The apps of dynOS have their buttons in their own toolbar.
@@ -119,6 +119,39 @@ t=t[:a]+"void Titlebars::stop() {\n    // The listeners are gone first, so nothi
 t=rep(t,"    g_listeners.clear();\n","    g_listeners.clear();\n    IPC::Socket1::sock()->unregisterCommand(g_command);\n    g_pEventLoopManager->removeTimer(g_rest);\n    g_rest.reset();\n")
 t=rep(t,'''            return {.width = box.w, .rounding = rounding(m_window.lock())};
 ''','''            return {.width = box.w, .rounding = rounding(m_window.lock()), .power = roundingPower(m_window.lock())};
+''')
+# Every window has the three lights, see Lights.hpp.
+t=rep(t,'''            m_shown = SHOW == SHOW_ALWAYS || !drawsItsOwn(WINDOW);
+        }
+''','''            m_shown = SHOW == SHOW_ALWAYS || !drawsItsOwn(WINDOW) || lacksLights(WINDOW);
+        }
+
+        // It draws a bar of its own, but without our three lights: then ours comes above it.
+        bool lacksLights(PHLWINDOW w) {
+            if (isPanel(w))
+                return false;
+            if (!m_lights)
+                m_lights = Dynos::drawsLights(w->backend().pid());
+            return !*m_lights;
+        }
+
+        // Without a bar on purpose: a splash screen, a panel that belongs to a window, a game over the whole screen.
+        bool isPanel(PHLWINDOW w) {
+            const auto MIN = w->minSize(), MAX = w->maxSize();
+            if (w->backend().parent() || w->backend().traits().modal || w->backend().traits().transient || (MIN && MAX && *MIN == *MAX))
+                return true;
+#ifndef NO_XWAYLAND
+            const auto X11 = x11Surface(w);
+            const auto ON  = w->m_monitor.lock();
+            if (X11 && ON && !m_fills)
+                m_fills = X11->m_geometry.w >= ON->m_pixelSize.x && X11->m_geometry.h >= ON->m_pixelSize.y;
+#endif
+            return m_fills.value_or(false);
+        }
+''')
+t=rep(t,'''        std::optional<bool> m_x11DrawsItsOwn;
+''','''        std::optional<bool> m_x11DrawsItsOwn;
+        std::optional<bool> m_lights, m_fills; // asked once
 ''')
 write("titlebars.cpp",t)
 print("version",version, "left:", re.findall(r'.*(?:HyprlandAPI|HANDLE|APICALL|hyprland/src).*',t+c))

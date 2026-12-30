@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """The keys of a Mac in the shortcuts that apps show, where an app has no setting for it: Chromium and everything built on
-it, and LibreOffice. The compositor turns Command into the Control that apps listen to (keys.conf), so "Ctrl" on the
+it, Firefox and Thunderbird, and LibreOffice. The compositor turns Command into the Control that apps listen to (keys.conf), so "Ctrl" on the
 screen would name the wrong key. Runs after every update of such an app; a second time changes nothing.
 usage: label-keys [ROOT]"""
 import os
 import re
+import shutil
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/")
@@ -58,6 +60,81 @@ def chromium(file):
         write(file, new)
 
 
+def files_in(jar):
+    """{name: bytes} of an omni.ja. Mozilla puts the list of its files first, which zipfile takes for a mistake."""
+    end = jar.rindex(b"PK\5\6")
+    count, _, at = struct.unpack_from("<HII", jar, end + 10)
+    found = {}
+    for _ in range(count):
+        method, packed_size = struct.unpack_from("<H8xI", jar, at + 10)[0], struct.unpack_from("<I", jar, at + 20)[0]
+        name_size, more, comment = struct.unpack_from("<HHH", jar, at + 28)
+        start = struct.unpack_from("<I", jar, at + 42)[0]
+        name = jar[at + 46:at + 46 + name_size].decode()
+        at += 46 + name_size + more + comment
+        if name.startswith("localization/en-US/") and name.endswith(".ftl"):
+            start += 30 + sum(struct.unpack_from("<HH", jar, start + 26))
+            data = jar[start:start + packed_size]
+            found[name] = zlib.decompress(data, -15) if method == 8 else data
+    return found
+
+
+def branches(text, at):
+    """The choices behind the "->" of a Fluent text: {name: (start, end)}, and where they end."""
+    found, depth, name, start = {}, 0, None, at
+    while True:
+        head = re.compile(r"\s*\*?\[\s*([\w.-]+)\s*\] ?").match(text, at) if depth == 0 and text[at] in "\n " else None
+        if head or (depth == 0 and text[at] == "}"):
+            if name:
+                found[name] = (start, start + len(text[start:at].rstrip()))
+            if not head:
+                return found, at
+            name, start = head[1], head.end()
+            at = start
+            continue
+        depth += {"{": 1, "}": -1}.get(text[at], 0)
+        at += 1
+
+
+def as_on_a_mac(text):
+    """A Fluent file in which each text that names keys is the one for macOS, where it has one."""
+    plain = lambda part: "".join(line if line.startswith("#") else named(line.encode()).decode() for line in part.splitlines(True))
+    out, done = "", 0
+    for choice in re.finditer(r"PLATFORM\(\)\s*->", text):
+        if choice.start() < done:
+            continue
+        found, end = branches(text, choice.end())
+        mac = text[slice(*found["macos"])] if "macos" in found else ""
+        out += plain(text[done:choice.end()])
+        done = choice.end()
+        for name, (start, stop) in sorted(found.items(), key=lambda item: item[1]):
+            old = text[start:stop]
+            keys = name in ("other", "linux") and mac and re.search(r"\b(Ctrl|Control|Alt|Shift|Meta|Win|Super)\b", re.sub(r"\{[^{}]*\}", "", old))
+            out += text[done:start] + (re.sub(r"\b(Cmd|Command)\b", "⌘", mac) if keys else old if mac else plain(old))
+            done = stop
+        out += text[done:end]
+        done = end
+    return out + plain(text[done:])
+
+
+def mozilla(folder):
+    # The texts stay as they are; dynos.cfg puts these files before them.
+    new = {}
+    for jar in ("omni.ja", "browser/omni.ja"):
+        if (folder / jar).exists():
+            for name, data in files_in((folder / jar).read_bytes()).items():
+                text = data.decode()
+                if (changed := as_on_a_mac(text)) != text:
+                    new[name.removeprefix("localization/")] = changed
+    place = ROOT / "usr/share/dynos/firefox/texts" / folder.name
+    place.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(place, ignore_errors=True)
+    for name, text in new.items():
+        (place / name).parent.mkdir(parents=True, exist_ok=True)
+        (place / name).write_text(text, encoding="utf-8")
+    place.with_suffix(".list").write_text("".join(f"{name}\n" for name in sorted(new)))
+    print("keys renamed in", len(new), "texts of", folder.name)
+
+
 def libreoffice(file):
     # A table of C strings. The sign is three bytes and "Ctrl" is four, so it fits with an earlier end.
     old = file.read_bytes()
@@ -68,11 +145,12 @@ def libreoffice(file):
 
 def main():
     apps = [f for place in ("usr/lib/*/locales", "opt/*/locales", "opt/*/*/locales", "usr/share/*/locales") for f in ROOT.glob(f"{place}/en-*.pak")]
-    for work, files in ((chromium, apps), (libreoffice, ROOT.glob("usr/lib/libreoffice/program/libvclplug_genlo.so"))):
+    browsers = [f.parent for name in ("firefox", "thunderbird") for f in ROOT.glob(f"usr/lib/{name}/omni.ja")]
+    for work, files in ((chromium, apps), (mozilla, browsers), (libreoffice, ROOT.glob("usr/lib/libreoffice/program/libvclplug_genlo.so"))):
         for file in files:
             try:
                 work(file)
-            except (OSError, ValueError, struct.error) as error:  # the app keeps its own names
+            except (OSError, ValueError, IndexError, struct.error, zlib.error) as error:  # the app keeps its own names
                 print(f"{file}: {error}", file=sys.stderr)
 
 

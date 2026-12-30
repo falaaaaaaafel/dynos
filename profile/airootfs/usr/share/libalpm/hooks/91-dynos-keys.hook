@@ -5,6 +5,9 @@ Operation = Upgrade
 Target = usr/lib/*/locales/en-*.pak
 Target = usr/share/*/locales/en-*.pak
 Target = opt/*/locales/en-*.pak
+Target = usr/lib/firefox/omni.ja
+Target = usr/lib/firefox/browser/omni.ja
+Target = usr/lib/thunderbird/omni.ja
 Target = usr/lib/libreoffice/program/libvclplug_genlo.so
 
 [Action]

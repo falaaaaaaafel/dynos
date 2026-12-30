@@ -12,6 +12,7 @@ for d in "$@"; do
     if ready=$(compgen -G "${PREBUILT:-/nowhere}/$d-*.pkg.tar.zst" || compgen -G "${PREBUILT:-/nowhere}/dynos-$d-*.pkg.tar.zst"); then cp $ready "$to/"; echo "PACKAGE ready: $d"; continue; fi
     b=$(mktemp -d /home/builder/package.XXXX); cp -r "$root/packages/$d/." "$b/"
     [[ $d == hyprland ]] && cp "$root/profile/airootfs/usr/share/dynos/keys.conf" "$b/"
+    [[ $d == apps ]] && cp -r "$root/profile/airootfs/usr/share/dynos/shell" "$b/shell"   # their windows are tested with it
     chown -R builder: "$b"
     options=(-d --noconfirm); case $d in hyprland|uxplay|apps|dynio) options=(-s --noconfirm);; esac   # the others are not compiled
     if [[ -n ${CCACHE_DIR:-} ]]; then pacman -S --noconfirm --needed ccache; mkdir -p "$CCACHE_DIR"; chown -R builder: "$CCACHE_DIR"; fi

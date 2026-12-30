@@ -15,6 +15,7 @@
 #include "titlebar-options.hpp"
 #include "titlebar-paint.hpp"
 #include "Dynos.hpp"
+#include "Lights.hpp"
 #include "Room.hpp"
 
 #include "../devices/IKeyboard.hpp"
@@ -473,7 +474,30 @@ namespace {
                 return;
             if (g_options.floatingOnly && !floating(WINDOW) && SHOW != SHOW_ALWAYS)
                 return;
-            m_shown = SHOW == SHOW_ALWAYS || !drawsItsOwn(WINDOW);
+            m_shown = SHOW == SHOW_ALWAYS || !drawsItsOwn(WINDOW) || lacksLights(WINDOW);
+        }
+
+        // It draws a bar of its own, but without our three lights: then ours comes above it.
+        bool lacksLights(PHLWINDOW w) {
+            if (isPanel(w))
+                return false;
+            if (!m_lights)
+                m_lights = Dynos::drawsLights(w->backend().pid());
+            return !*m_lights;
+        }
+
+        // Without a bar on purpose: a splash screen, a panel that belongs to a window, a game over the whole screen.
+        bool isPanel(PHLWINDOW w) {
+            const auto MIN = w->minSize(), MAX = w->maxSize();
+            if (w->backend().parent() || w->backend().traits().modal || w->backend().traits().transient || (MIN && MAX && *MIN == *MAX))
+                return true;
+#ifndef NO_XWAYLAND
+            const auto X11 = x11Surface(w);
+            const auto ON  = w->m_monitor.lock();
+            if (X11 && ON && !m_fills)
+                m_fills = X11->m_geometry.w >= ON->m_pixelSize.x && X11->m_geometry.h >= ON->m_pixelSize.y;
+#endif
+            return m_fills.value_or(false);
         }
 
         bool drawsItsOwn(PHLWINDOW w) {
@@ -542,6 +566,7 @@ namespace {
         bool                m_belowPointer   = false;
         std::optional<App>  m_app;
         std::optional<bool> m_x11DrawsItsOwn;
+        std::optional<bool> m_lights, m_fills; // asked once
 
         // What the two textures were painted from.
         struct ButtonsKey {

@@ -22,7 +22,7 @@ jobs:
         run: |
           docker pull -q archlinux:latest
           libraries=$(docker run --rm archlinux:latest bash -c 'pacman -Sy >/dev/null && LC_ALL=C pacman -Si gcc python qt6-base qt6-declarative ggml whisper-cpp | grep -E "^(Name|Version)"' | sha256sum | cut -c1-16)
-          echo "key=apps-$libraries-${{ hashFiles('packages/apps/**', 'packages/dynio/**', 'build/build-packages.sh') }}" >> "$GITHUB_OUTPUT"
+          echo "key=apps-$libraries-${{ hashFiles('packages/apps/**', 'packages/dynio/**', 'build/build-packages.sh', 'profile/airootfs/usr/share/dynos/shell/kit/**', 'profile/airootfs/usr/share/dynos/shell/look/**', 'profile/airootfs/usr/share/dynos/shell/physics/**') }}" >> "$GITHUB_OUTPUT"
       - id: ready
         uses: actions/cache/restore@v4
         with:

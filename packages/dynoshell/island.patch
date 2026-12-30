@@ -243,6 +243,35 @@ index 0000000..aa89052
 +
 +    return -1
 +}
+diff --git a/components/data/TitleBars.js b/components/data/TitleBars.js
+index fad060d..e040295 100644
+--- a/components/data/TitleBars.js
++++ b/components/data/TitleBars.js
+@@ -266,6 +266,24 @@ function gtkCss(text, version) {
+             out.push(idle + " { background: rgba(128, 128, 128, 0.55); }")
+     })
+ 
++    // Chromium and Electron ask GTK for the picture of `windowcontrols button.titlebutton`, which no GTK app has. Of the
++    // sign they take the colour only, and it needs 16 px. The light is a picture of that size with a circle in the middle:
++    // smaller ones and gradients they would enlarge. GTK 3 reads pictures from files only.
++    var picture = function (name) { return "background-image: url(\"file:///usr/share/dynos/lights/" + name + ".svg\"); " }
++
++    LIGHTS.forEach(function (light) {
++        var button = "windowcontrols button.titlebutton" + strong(light[0])
++
++        out.push(button + " { " + picture(light[0]) + "background-color: transparent; background-size: 16px 16px; background-position: center; background-repeat: no-repeat; "
++            + "color: transparent; border: none; box-shadow: none; outline: none; padding: 0; margin: 0 0 0 " + (light[0] === "close" ? 2 : 0) + "px; min-width: 16px; min-height: 16px; }")
++        out.push(button + ":hover { color: " + light[2] + "; }")
++        out.push(button + ":active { " + picture(light[0] + "-pressed") + "}")
++        if (v.grey)
++            out.push(button + ":backdrop:not(:hover) { " + picture("idle") + "}")
++        if (!old)
++            out.push(button + " > image { background: none; }")
++    })
++
+     return out.join("\n")
+ }
+ 
 diff --git a/components/data/VoiceString.js b/components/data/VoiceString.js
 new file mode 100644
 index 0000000..7e6812a
