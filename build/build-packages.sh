@@ -5,7 +5,7 @@
 #   CCACHE_DIR=dir keep what was compiled for the next time
 set -Eeuo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd); to=$(realpath "$1"); shift
-[[ $# -gt 0 ]] || set -- hyprland uxplay tether-bin phoneuse binder_linux-dkms wifi-awdl apps dynio
+[[ $# -gt 0 ]] || set -- hyprland uxplay tether-bin phoneuse binder_linux-dkms wifi-awdl apps dynio printing
 id builder >/dev/null 2>&1 || useradd -m builder
 echo 'builder ALL=(root) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
 for d in "$@"; do

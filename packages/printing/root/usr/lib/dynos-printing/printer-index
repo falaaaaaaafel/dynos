@@ -64,6 +64,11 @@ def main():
                 names = [f"{make}~{re.sub(r' - CUPS.*', '', model)}"] + ([f"{ident.get('MFG', make)}~{ident['MDL']}"] if ident.get("MDL") else [])
                 out.append(fold.line("gutenprint", f"program={uri}", {"names": names, "nick": model, "needs": [], "flags": {"a4": "1", "f4": "1"}}))
 
+    # The printers that need software which only their maker gives away. When it is here, its own PPDs were listed above.
+    for line in (printers.SHARE / "makers-printers.tsv").read_text(encoding="utf-8").splitlines():
+        if not Path("/usr/share/ppd/dynos-makers", line.split("\t")[1].removeprefix("later=")).exists():
+            out.append(line)
+
     printers.STATE.mkdir(parents=True, exist_ok=True)
     fresh = printers.STATE / "index.tsv.new"
     fresh.write_text("\n".join(out) + "\n", encoding="utf-8", errors="replace"); fresh.chmod(0o644); fresh.replace(printers.STATE / "index.tsv")

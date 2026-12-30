@@ -24,7 +24,7 @@ SOCKET = "/run/cups/cups.sock"
 
 # Best first. A driver made for these very printers, then what the maker gives for PostScript, then gutenprint, then foomatic.
 FAMILIES = ["hpcups", "escpr", "splix", "brlaser", "captdriver", "carps", "kpsl", "c2esp", "ptouch", "dymo", "zj", "m2300w", "sag",
-            "foo2zjs", "ps", "oki", "gutenprint", "foomatic", "fx", "canon-ij", "cups", "cupsfilters"]
+            "foo2zjs", "ps", "oki", "gutenprint", "foomatic", "fx", "canon-ij", "makers", "cups", "cupsfilters"]
 MAKES = {"hewlett packard": "hp", "hewlettpackard": "hp", "hp inc": "hp", "seiko epson": "epson", "seiko epson corp": "epson", "canon inc": "canon",
          "brother industries": "brother", "samsung electronics": "samsung", "samsung electronics co ltd": "samsung", "lexmark international": "lexmark",
          "konicaminolta": "konica minolta", "minolta qms": "konica minolta", "minolta": "konica minolta", "kyocera mita": "kyocera", "fujifilm": "fuji xerox",
@@ -57,6 +57,15 @@ def words(text):
 def make_key(make):
     key = words(re.sub(r"\b(co|inc|corp|corporation|ltd)\b\.?", " ", make, flags=re.I))
     return MAKES.get(key, key)
+
+
+def each(model):
+    """One driver for a few printers names them all: "LBP6030/6040/6018L" -> LBP6030, LBP6040, LBP6018L."""
+    word = next((w for w in model.split(" ") if "/" in w), None)
+    if not word or len(word) < 5:
+        return [model]
+    first, *more = word.split("/"); letters = re.match(r"[A-Za-z-]*", first).group()
+    return [model.replace(word, w if not w[:1].isdigit() else letters + w, 1) for w in (first, *more) if w] + [model]
 
 
 def keys(make, model):
@@ -134,9 +143,10 @@ def choose(part, table):
     if by_key is None:
         by_key = {}
         for driver in table:
-            for make, model in driver.names:
-                for n, key in enumerate(keys(make, model)):
-                    by_key.setdefault(key, []).append((n, driver))
+            for make, names in driver.names:
+                for model in each(names):
+                    for n, key in enumerate(keys(make, model)):
+                        by_key.setdefault(key, []).append((n, driver))
         choose.memory = {id(table): by_key}
     wanted = keys(part.get("MFG", ""), part.get("MDL", ""))
     if part.get("DES"):
@@ -236,6 +246,11 @@ def queues():
 
 
 # ---- what is remembered, and what is told
+
+def missing(driver):
+    """What this driver still needs from the maker, or nothing."""
+    return [n[2:] for n in driver.needs if n.startswith("m:") and not (STATE / "makers" / n[2:]).exists()]
+
 
 def load(name, otherwise):
     try:

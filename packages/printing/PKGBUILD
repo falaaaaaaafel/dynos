@@ -109,7 +109,7 @@ _build_foo2zjs() {
     _ppd foo2zjs $(find . -name '*.ppd')
 }
 _build_splix() {
-    make V=1 -j1 drv; make V=1 DRV_ONLY=1 rastertoqpdl_LIBS='-lcupsimage -lcups -lpthread -ljbig' pstoqpdl_LIBS='-lcupsimage -lcups -ljbig'
+    make V=1 -j1 drv; make V=1 DRV_ONLY=1 rastertoqpdl_LIBS='-lcupsimage -lcups -lpthread -ljbig85 -ljbig' pstoqpdl_LIBS='-lcupsimage -lcups -ljbig85 -ljbig'
     install -m755 $(find . -type f -perm -u+x \( -name rastertoqpdl -o -name pstoqpdl \)) "$out$filter/"
     for f in $(find . -name '*.drv'); do _drv splix "$f"; done
 }
@@ -123,31 +123,33 @@ _build_zj() {
     cmake -B b -DCMAKE_BUILD_TYPE=Release; cmake --build b; install -m755 "$(find b -name rastertozj -type f)" "$out$filter/"; _drv zj zjdrv.drv
 }
 _build_kpsl() {
-    cmake -B b -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5; cmake --build b; install -m755 "$(find b -name 'rastertokpsl*' -type f -perm -u+x | head -1)" "$out$filter/rastertokpsl-re"
+    cmake -B b -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5; cmake --build b; install -m755 "$(find . -name rastertokpsl-re -type f -perm -u+x | head -1)" "$out$filter/rastertokpsl-re"
     sed -i 's#rastertokpsl"#rastertokpsl-re"#' Kyocera_FS-1020MFPGDI*.ppd; _ppd kpsl Kyocera_FS-1020MFPGDI*.ppd
 }
 _build_c2esp() {
-    [[ -x configure ]] || autoreconf -fi; ./configure --prefix=/usr --with-cupsfilterdir=$filter; make
+    # The functions it uses from cups-filters have other names since version 2, and those that read a PPD are in a library of their own.
+    sed -i -E 's/cups(Lut|Dither|CMYK)/cf\1/g; s/cups_(lut|dither|cmyk)_t/cf_\1_t/g; s/cfCMYKLoad\((.*)\);/ppdCMYKLoad(\1, NULL, NULL);/; s/cfLutNew\((.*)\);/cfLutNew(\1, NULL, NULL);/; s#^(.include <cupsfilters/driver.h>).*#\1\n\#include <ppd/ppd.h>#' src/*.c
+    sed -i 's/cupsDitherNew/cfDitherNew/g' configure; ./configure --prefix=/usr --with-cupsfilterdir=$filter LIBS="-lppd -lcupsfilters -ljbig85"; make
     install -m755 $(find . -type f -perm -u+x \( -name c2esp -o -name c2espC -o -name command2esp \)) "$out$filter/"; _drv c2esp src/KodakESP_16.drv src/KodakESP_C_07.drv
 }
 _build_dymo-cups-drivers() {
-    ./configure --prefix=/usr; make -C src; make DESTDIR="$srcdir/dymo" install
+    autoreconf -fi; ./configure --prefix=/usr; make -C src; make DESTDIR="$srcdir/dymo" install
     install -m755 $(find "$srcdir/dymo" -path '*filter/*' -type f) "$out$filter/"; _ppd dymo $(find "$srcdir/dymo" -name '*.ppd*')
 }
 _build_ptouch-driver() {
-    ./configure --prefix=/usr --libdir=/usr/lib; make; make DESTDIR="$srcdir/ptouch" install; install -m755 $(find "$srcdir/ptouch" -path '*filter/*' -type f) "$out$filter/"
+    autoreconf -fi; ./configure --prefix=/usr --libdir=/usr/lib; make; make DESTDIR="$srcdir/ptouch" install; install -m755 $(find "$srcdir/ptouch" -path '*filter/*' -type f) "$out$filter/"
     mkdir -p "$srcdir/ptouch-db"; cp -r "$srcdir/ptouch/usr/share/foomatic/." "$srcdir/ptouch-db/"; echo '#' > "$srcdir/ptouch-db/db/oldprinterids"
     ( cd "$srcdir/ptouch-db/db/source/driver"; FOOMATICDB=$srcdir/ptouch-db foomatic-compiledb -j "$(nproc)" -t ppd -d "$srcdir/ppd/ptouch" $(ls ./*ptouch*.xml | sed 's#.*/##; s#\.xml$##') )
 }
 _build_m2300w() {
     ./configure --prefix=/usr; make; make INSTROOT="$srcdir/m23" install; cp -r "$srcdir/m23/usr/bin" "$out/usr/"; mkdir -p "$out/usr/share"; cp -r "$srcdir/m23/usr/share/m2300w" "$out/usr/share/"
-    _ppd m2300w $(find "$srcdir/m23" -name '*.ppd')
+    _ppd m2300w $(find "$srcdir/m23/usr/share/cups" -name '*.ppd')
 }
 _build_min12xxw() {
     ./configure --prefix=/usr; make; install -m755 min12xxw "$out/usr/bin/"
 }
 _build_pnm2ppa() {
-    [[ -x configure ]] || autoreconf -fi; ./configure --prefix=/usr --sysconfdir=/usr/share/pnm2ppa CFLAGS="$CFLAGS -DLANG_ENG"; make; install -m755 pnm2ppa "$out/usr/bin/"; install -Dm644 pnm2ppa.conf "$out/usr/share/pnm2ppa/pnm2ppa.conf"
+    [[ -x configure ]] || autoreconf -fi; ./configure --prefix=/usr --sysconfdir=/usr/share/pnm2ppa CFLAGS="$CFLAGS -DLANG_ENG -include stdbool.h"; make; install -m755 pnm2ppa "$out/usr/bin/"; install -Dm644 pnm2ppa.conf "$out/usr/share/pnm2ppa/pnm2ppa.conf"
 }
 _build_rastertosag-gdi() {
     install -m755 rastertosag-gdi "$out$filter/"; _drv sag rastertosag-gdi.drv
@@ -157,7 +159,7 @@ _build_fxlinuxprint() {
     install -m755 $(find "$srcdir/fx" -path '*filter/*' -type f) "$out$filter/"; mkdir -p "$out/usr/share/cups/mime"; cp $(find "$srcdir/fx" -name 'mimefx.*') "$out/usr/share/cups/mime/"; _ppd fx $(find . -name '*.ppd')
 }
 _build_printer-driver-oki() {
-    mkdir -p "$srcdir/oki"; make PREFIX=/usr DESTDIR="$srcdir/oki" install; _ppd oki $(find . -name '*.ppd'); find "$srcdir/oki" -path '*filter/*' -type f -exec install -m755 {} "$out$filter/" \;
+    mkdir -p "$srcdir"/oki/usr/{lib/cups/filter,share/{cups/model,ppd,doc}}; make PREFIX=/usr DESTDIR="$srcdir/oki" install; _ppd oki $(find . -name '*.ppd'); find "$srcdir/oki" -path '*filter/*' -type f -exec install -m755 {} "$out$filter/" \;
 }
 # These programs of Canon are under the GPL. The libraries they call are not: they come from Canon, on demand.
 _build_cnijfilter2() {
@@ -189,7 +191,7 @@ build() {
     cd "$srcdir"; mkdir -p ppd/foomatic; local db=/usr/share/foomatic/db/source
     gs -h > gs.txt; python3 -I fold.py drivers "$db/driver" gs.txt "$out/usr/bin" > drivers.txt; echo "==> foomatic: $(wc -l < drivers.txt) drivers"
     foomatic-compiledb -j "$(nproc)" -t ppd -f -d "$srcdir/ppd/foomatic" $(cat drivers.txt) > foomatic.log 2>&1 || tail -5 foomatic.log
-    _drv cups /usr/share/cups/drv/*.drv
+    _drv cups -I /usr/share/ppdc -I /usr/share/cups/ppdc /usr/share/cups/drv/*.drv
     mkdir -p "$out/usr/share/dynos-printing"
     python3 -I fold.py fold "$out/usr/share/dynos-printing/ppds" ppd/* /usr/share/foomatic/db/source/PPD
 }
@@ -199,5 +201,5 @@ package() {
     install -Dm755 "$srcdir/finder" "$pkgdir/usr/lib/dynos-printing/finder"; install -m644 "$srcdir/fold.py" "$pkgdir/usr/lib/dynos-printing/"
     rm -rf "$pkgdir"/usr/share/{man,doc,locale,applications,foomatic,cups/model,pixmaps,foo2zjs/firmware}; find "$pkgdir" \( -name '*.la' -o -name '*.a' \) -delete
     chmod -R u+w "$pkgdir"; chmod 755 "$pkgdir"/usr/lib/cups/filter/*
-    local d l; for d in "$srcdir"/*/; do for l in COPYING LICENSE debian/copyright; do [[ -f $d$l ]] && install -Dm644 "$d$l" "$pkgdir/usr/share/licenses/$pkgname/$(basename "$d")-$(basename "$l")"; done; done
+    local d l; for d in "$srcdir"/*/; do for l in COPYING LICENSE debian/copyright; do if [[ -f $d$l ]]; then install -Dm644 "$d$l" "$pkgdir/usr/share/licenses/$pkgname/$(basename "$d")-$(basename "$l")"; fi; done; done
 }

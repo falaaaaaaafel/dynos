@@ -1,0 +1,8 @@
+[Unit]
+Description=Notes about printers
+
+[Path]
+DirectoryNotEmpty=/run/dynos-printers/notes
+
+[Install]
+WantedBy=default.target

@@ -27,7 +27,7 @@ def programs(line):
     line = line.replace("&amp;", "&").replace("&gt;", ">").replace("&lt;", "<").replace("&quot;", '"').replace("&apos;", "'")
     found = {"g:" + d for d in re.findall(r"-sDEVICE=([\w-]+)", line)}
     line = re.sub(r"'[^']*'", " ", line)
-    for name in re.findall(r"(?:^|[|;(`]|&&|\bthen\b|\belse\b)\s*([A-Za-z][\w./+-]*)", line):
+    for name in re.findall(r"(?:^|[|;(`]|&&|\bthen\b|\belse\b)\s*([A-Za-z][\w./+-]*)(?![\w./+=-])", line):
         if name.rsplit("/", 1)[-1] not in SHELL and "=" not in name:
             found.add("c:" + name.rsplit("/", 1)[-1])
     return found
@@ -57,6 +57,7 @@ def head(text):
     if "f:foomatic-rip" in needs:
         for line in COMMAND.findall(text):
             needs |= programs(line)
+        needs |= {"g:" + d for d in re.findall(r"-sDEVICE=([\w-]+)", text)}      # some choose the device by an option
     flags = {"language": (found.get("LanguageVersion") or ["English"])[0].lower(), "speaks": (found.get("hpPrinterLanguage") or [""])[0]}
     sizes = [tuple(float(n) for n in m) for m in re.findall(r'^\*PaperDimension [^:]+:\s*"\s*([\d.]+)\s+([\d.]+)', text, re.M)]
     if any(abs(w - 595) < 2 and abs(h - 842) < 2 for w, h in sizes):

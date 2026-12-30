@@ -1,0 +1,95 @@
+#!/usr/bin/python3
+"""Printers, for Settings, Vault and a terminal.
+
+  dynos-printers list            the printers there are
+  dynos-printers near            older printers in the network, which are added on request (takes a few seconds)
+  dynos-printers add ADDRESS     add one of those
+  dynos-printers remove NAME     take a printer away
+  dynos-printers default NAME    print on this one
+  dynos-printers print FILE...   print files: PDF, pictures, text, and what LibreOffice can read
+  dynos-printers get PIECE       get what a maker lets nobody else pass on (list says when that is needed)
+
+With --json the answer is one line for programs."""
+import json
+import mimetypes
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/dynos-printing")
+import printers  # noqa: E402
+
+STATES = {3: "ready", 4: "printing", 5: "paused"}
+
+
+def run(*command):
+    done = subprocess.run(command, capture_output=True, text=True)
+    if done.returncode:
+        raise SystemExit((done.stderr or done.stdout).strip() or f"{command[0]} did not work")
+    return done.stdout
+
+
+def listed():
+    now = subprocess.run(["lpstat", "-d"], capture_output=True, text=True).stdout.partition(":")[2].strip()
+    out = [{"name": n, "title": (q.get("printer-info") or [n])[0] or n, "state": STATES.get(q.get("printer-state", [3])[0], "ready"), "default": n == now,
+            "jobs": q.get("queued-job-count", [0])[0], "problems": [r for r in q.get("printer-state-reasons", []) if r != "none"], "driver": (q.get("printer-make-and-model") or [""])[0],
+            "address": (q.get("device-uri") or [""])[0]} for n, q in sorted(printers.queues().items())]
+    waiting = [{"title": w["title"], "needs": w["piece"], "address": uri} for uri, w in printers.load("waiting.json", {}).items()]
+    return {"printers": out, "waiting": waiting}
+
+
+def near():
+    return json.loads(run("/usr/lib/dynos-printing/printer-setup", "near") or "[]")
+
+
+def print_files(files):
+    for name in files:
+        path = Path(name).resolve(strict=True)
+        kind = mimetypes.guess_type(path.name)[0] or ""
+        with tempfile.TemporaryDirectory() as folder:
+            if re.search(r"officedocument|msword|ms-excel|ms-powerpoint|opendocument|rtf", kind):
+                run("soffice", "--headless", "--convert-to", "pdf", "--outdir", folder, str(path)); path = next(Path(folder).glob("*.pdf"))
+            run("lp", "-t", Path(name).name, *(["-o", "print-scaling=fit"] if kind.startswith("image/") else []), "--", str(path))
+
+
+def main():
+    words = [a for a in sys.argv[1:] if a != "--json"]; plain = "--json" not in sys.argv
+    command, rest = (words[0] if words else "list"), words[1:]
+    if command == "list" and not rest:
+        got = listed()
+        if not plain:
+            print(json.dumps(got, ensure_ascii=False)); return
+        for p in got["printers"]:
+            print(f"{p['title']}  {p['state']}{'  (default)' if p['default'] else ''}{'  ' + ', '.join(p['problems']) if p['problems'] else ''}")
+        for w in got["waiting"]:
+            print(f"{w['title']}  needs software from its maker: dynos-printers get {w['needs']}")
+        if not got["printers"] and not got["waiting"]:
+            print("No printer yet. Plug one in, or join the Wi-Fi it is in.")
+    elif command == "near" and not rest:
+        got = near(); print(json.dumps(got, ensure_ascii=False) if not plain else "\n".join(f"{p['name']}  {p['uri']}  {p['driver'] or 'no driver'}" for p in got) or "None found.")
+    elif command == "add" and len(rest) == 1:
+        found = next((p for p in near() if p["uri"] == rest[0]), None)
+        if not found:
+            raise SystemExit("That printer is not in the network now.")
+        if not found["driver"] or found["needs"]:
+            raise SystemExit("There is no driver for this printer in dynOS." if not found["driver"] else f"This printer needs software from its maker first: dynos-printers get {found['needs'][0]}")
+        driver, _ = printers.choose(printers.parse_id(found["id"]), printers.index())
+        with tempfile.NamedTemporaryFile("w", suffix=".ppd") as file:
+            file.write(printers.for_this_country(printers.ppd(driver))); file.flush()
+            run("lpadmin", "-p", printers.queue_name(found["name"]), "-v", found["uri"], "-D", found["name"], "-o", "printer-error-policy=retry-job", "-P", file.name, "-E")
+    elif command == "remove" and len(rest) == 1:
+        run("lpadmin", "-x", rest[0])
+    elif command == "default" and len(rest) == 1:
+        run("lpadmin", "-d", rest[0])
+    elif command == "print" and rest:
+        print_files(rest)
+    elif command == "get" and len(rest) == 1 and re.fullmatch(r"[a-z0-9_-]{2,40}", rest[0]):
+        run("systemctl", "start", "--no-block", f"dynos-printer-get@{rest[0]}.service")
+    else:
+        raise SystemExit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

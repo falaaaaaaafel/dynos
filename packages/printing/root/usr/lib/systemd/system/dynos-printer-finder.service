@@ -1,0 +1,34 @@
+[Unit]
+Description=Listen for printers in the network
+After=avahi-daemon.service
+Requires=avahi-daemon.service
+
+[Service]
+ExecStart=/usr/lib/dynos-printing/finder /run/dynos-printers/network/list
+Restart=always
+RestartSec=10
+DynamicUser=yes
+SupplementaryGroups=dynos-printer-list
+UMask=0022
+ReadWritePaths=/run/dynos-printers/network
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectClock=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+LockPersonality=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+MemoryDenyWriteExecute=yes
+MemoryMax=32M
+
+[Install]
+WantedBy=multi-user.target

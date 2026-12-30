@@ -1,0 +1,58 @@
+#!/usr/bin/python3
+"""Shows the notes about printers to the person at the computer. A path unit of their session starts it when there is one."""
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from gi.repository import Gio, GLib
+
+NOTES = Path("/run/dynos-printers/notes")
+HOW_LONG = 600                                  # a question stays as long as this, then the program ends
+
+
+def main():
+    bus, loop, waiting = Gio.bus_get_sync(Gio.BusType.SESSION), GLib.MainLoop(), {}
+    for _ in range(60):                         # after the login the desktop may need a moment
+        if bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", GLib.Variant("(s)", ("org.freedesktop.Notifications",)), None, 0, -1).unpack()[0]:
+            break
+        time.sleep(1)
+
+    def answer(_bus, _from, _path, _interface, signal, values):
+        number, what = values.unpack()
+        actions = waiting.get(number)
+        if actions is None:
+            return
+        if signal == "ActionInvoked" and what.startswith("get:"):
+            started = subprocess.run(["systemctl", "start", "--no-block", f"dynos-printer-get@{what[4:]}.service"])
+            show({"title": "Getting the printer's software", "text": "This takes a minute. The printer is ready when dynOS says so." if started.returncode == 0 else "It could not be started."})
+        del waiting[number]
+        if not waiting:
+            loop.quit()
+
+    def show(note):
+        actions = [x for key, label in note.get("actions", {}).items() for x in (key or "no", label)]
+        number = bus.call_sync("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
+                               GLib.Variant("(susssasa{sv}i)", ("Printers", 0, "printer", note["title"], note["text"], actions,
+                                                              {"urgency": GLib.Variant("y", 2 if note.get("urgent") else 1), "desktop-entry": GLib.Variant("s", "dynos-printers")},
+                                                              0 if actions else -1)), GLib.VariantType("(u)"), 0, -1).unpack()[0]
+        if actions:
+            waiting[number] = note["actions"]
+
+    for signal in ("ActionInvoked", "NotificationClosed"):
+        bus.signal_subscribe("org.freedesktop.Notifications", "org.freedesktop.Notifications", signal, "/org/freedesktop/Notifications", None, 0, answer)
+    for path in sorted((p for p in NOTES.glob("[!.]*")), key=lambda p: p.stat().st_mtime):
+        try:
+            note = json.loads(path.read_text())
+        except (OSError, ValueError):
+            note = None
+        path.unlink(missing_ok=True)
+        if note:
+            show(note)
+    if waiting:
+        GLib.timeout_add_seconds(HOW_LONG, loop.quit); loop.run()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

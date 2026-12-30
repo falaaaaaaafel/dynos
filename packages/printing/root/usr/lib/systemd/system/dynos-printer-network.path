@@ -1,0 +1,8 @@
+[Unit]
+Description=Printers in the network that came or went
+
+[Path]
+PathChanged=/run/dynos-printers/network/list
+
+[Install]
+WantedBy=multi-user.target

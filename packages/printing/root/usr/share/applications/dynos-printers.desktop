@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Printers
+Comment=Notes about printers
+Exec=/usr/bin/dynos-printers list
+Icon=printer
+NoDisplay=true

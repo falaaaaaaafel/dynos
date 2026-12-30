@@ -93,19 +93,27 @@ def on_usb():
 
 
 def driverless():
-    """The device IDs of printers on USB that speak IPP: ipp-usb puts those into the network of this computer, and the finder sees them there."""
+    """The printers on USB that speak IPP themselves (interface 7/1/4), by their serial number. ipp-usb puts those into the
+    network of this computer, where the finder sees them."""
     out = set()
-    for interface in Path("/sys/bus/usb/devices").glob("*:*/bInterfaceProtocol"):
+    for interface in Path("/sys/bus/usb/devices").glob("*:*"):
         with contextlib.suppress(OSError):
-            folder = interface.parent
-            if (folder / "bInterfaceClass").read_text().strip() == "07" and interface.read_text().strip() == "04":
-                out.add((folder.parent / folder.name.split(":")[0] / "serial").read_text().strip() if (folder.parent / folder.name.split(":")[0] / "serial").exists()
-                        else (folder / "../serial").resolve().read_text().strip())
+            if [(interface / f"bInterface{x}").read_text().strip() for x in ("Class", "SubClass", "Protocol")] == ["07", "01", "04"]:
+                out.add((interface.parent / interface.name.split(":")[0] / "serial").read_text().strip())
     return out
 
 
-def closed(driver):
-    return [n[2:] for n in driver.needs if n.startswith("m:") and not (printers.STATE / "makers" / n[2:]).exists()] if driver else []
+def came_by_ipp(part, seconds=25):
+    """Whether ipp-usb brought this printer. Some say they speak IPP and then do not: those get a driver like any other."""
+    wanted = set(printers.keys(part.get("MFG", ""), part.get("MDL", "")))
+    for _ in range(seconds):
+        for name, entry in listed().items():
+            for way in entry["ways"].values() if entry["here"] else ():
+                txt = way["txt"]
+                if everywhere(entry) and wanted & {k for m, n in ((txt.get("usb_mfg", ""), txt.get("usb_mdl", "")), (part.get("MFG", ""), txt.get("ty", "")), (part.get("MFG", ""), name)) if n for k in printers.keys(m, n)}:
+                    return True
+        time.sleep(1)
+    return False
 
 
 def firmware(driver, part, uri):
@@ -130,8 +138,8 @@ def usb():
         part = printers.parse_id(line)
         title = printers.shown(part)
         serial = (re.search(r"serial=([^&]+)", uri) or [None, ""])[1]
-        if serial and serial in ipp:
-            say(f"{title}: speaks IPP over USB, so ipp-usb and the finder take it"); continue
+        if serial and serial in ipp and uri not in known and came_by_ipp(part):
+            say(f"{title}: speaks IPP over USB and needs no driver; ipp-usb brings it"); continue
         table = table or printers.index()
         driver, how = printers.choose(part, table)
         if uri in known:
@@ -146,7 +154,7 @@ def setup(uri, title, part, driver, how, taken, where=""):
         say(f"{title}: no driver. It says: {part}")
         tell(f"{title} cannot be used yet", "There is no driver for this printer in dynOS, and it does not speak a language that all printers share.", "none-" + uri)
         return None
-    need = closed(driver)
+    need = printers.missing(driver)
     if need:
         say(f"{title}: {driver.nick} needs {need[0]}")
         waiting = printers.load("waiting.json", {}); waiting[uri] = {"title": title, "id": part, "piece": need[0]}; printers.save("waiting.json", waiting)
@@ -258,7 +266,7 @@ def near():
     answer = []
     for uri, (name, part) in out.items():
         driver, how = printers.choose(part, table)
-        answer.append({"uri": uri, "name": name, "id": ";".join(f"{k}:{v}" for k, v in part.items()), "driver": driver.nick if driver else "", "found": how, "needs": closed(driver)})
+        answer.append({"uri": uri, "name": name, "id": ";".join(f"{k}:{v}" for k, v in part.items()), "driver": driver.nick if driver else "", "found": how, "needs": printers.missing(driver) if driver else []})
     print(json.dumps(answer, ensure_ascii=False))
 
 
@@ -275,7 +283,7 @@ def main(command, *rest):
             for uri, w in list(waiting.items()):
                 if not rest or w["piece"] == rest[0]:
                     driver, how = printers.choose(w["id"], table)
-                    if not closed(driver):
+                    if driver and not printers.missing(driver):
                         del waiting[uri]; setup(uri, w["title"], w["id"], driver, how, taken)
             printers.save("waiting.json", waiting)
         elif command == "add":
