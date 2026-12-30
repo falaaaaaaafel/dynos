@@ -83,9 +83,20 @@ key shift-meta_l-n; sleep 1; note "a new folder, named next: $(ground .naming)";
 read -r x y <<< "$(spot new.txt)"; read -r a b <<< "$(spot Work)"; go $x $y; mouse 1; for i in 1 2 3 4 5 6 7 8; do go $((x + (a-x)*i/8)) $((y + (b-y)*i/8)); [[ $i != 5 ]] || photo $U 01f-ground-carried; done; sleep 0.5; mouse 0; sleep 2
 say "a file is carried into a folder" test -e "$H/Desktop/Work/new.txt" -a ! -e "$H/Desktop/new.txt"
 read -r x y <<< "$(spot Sunset.png)"; was=$(ground '.places["Sunset.png"]|tostring'); go $x $y; mouse 1; for i in 1 2 3 4 5 6; do go $((x - 100*i)) $((y + 30*i)); done; sleep 0.5; mouse 0; sleep 1; note "Sunset.png: $was, then $(ground '.places["Sunset.png"]|tostring')"; say "and another one to another place" test "$(ground '.places["Sunset.png"]|tostring')" != "$was"
-go $(spot Budget.xlsx); mouse 4; mouse 0; sleep 1; photo $U 01g-ground-menu; key esc
+go $(spot Budget.xlsx); mouse 2; mouse 0; sleep 1; photo $U 01g-ground-menu; key esc
 click $(spot Budget.xlsx); key meta_l-backspace; say "Command and Backspace put it into the Trash" test ! -e "$H/Desktop/Budget.xlsx" -a -e "$H/.local/share/Trash/files/Budget.xlsx"
 click $(spot Sunset.png); PAUSE=5 key spc; photo $U 01h-ground-look; say "Space shows what is in it" test "$(active .class)" = org.dynos.Vault; pkill -u $U -x dynos-vault; sleep 1
+# A stick that is plugged in lies on the desktop at once; it is ejected, plugged in again, and pulled out while it is in use.
+plug() { printf 'device_add usb-storage,drive=stick,id=stick,bus=usb.0,removable=on\n' > /run/test/keys/m.tmp; mv /run/test/keys/m.tmp /run/test/keys/m.key; }
+pull() { printf 'device_del stick\n' > /run/test/keys/m.tmp; mv /run/test/keys/m.tmp /run/test/keys/m.key; }
+disk() { for _ in {1..40}; do [[ $(ground '.files|any(. == "/NEWTON")') == "$1" ]] && return; sleep 0.5; done; return 1; }
+say "the watch for disks runs" as systemctl --user is-active dynos-drives.service
+plug; say "a stick lies on the desktop at once" disk true; sleep 1; stick=$(findmnt -no TARGET -S LABEL=NEWTON); note "the stick: $stick, $(cat /run/user/$U/dynos-drives.json)"; photo $U 01i-disk
+say "and what is on it can be read" test "$(cat "$stick/Apple.txt")" = "It falls."
+go $(spot /NEWTON); mouse 2; mouse 0; sleep 1; photo $U 01j-disk-menu; key esc
+click $(spot /NEWTON); key meta_l-e; say "Command E ejects it" disk false; say "and it is mounted no more" bash -c '! findmnt -S LABEL=NEWTON'; note "drives: $(lsblk -rno NAME,LABEL,MOUNTPOINT | tr '\n' ',')"
+pull; sleep 3; plug; say "plugged in again it is back" disk true; sleep 1; pull; say "pulled out it is gone" disk false; sleep 1.5; photo $U 01k-disk-pulled
+say "with a word about it" bash -c "grep -q 'Not Ejected' <<< '$(as makoctl history 2>/dev/null; as makoctl list 2>/dev/null)'"
 # The keyboard stays with a window when the pointer only passes over the desktop, and leaves it with a click.
 as sh -c 'kitty --class typing sh -c "read -r x; echo \"\$x\" > /tmp/typed; sleep 60" & sleep 0.1' >/dev/null 2>&1; for _ in {1..20}; do [[ $(active .class) == typing ]] && break; sleep 1; done; sleep 2
 go 40 700; PAUSE=0.4 key a; go 60 720; PAUSE=0.4 key b; key ret; say "a pointer over the desktop leaves the keyboard where it is" test "$(cat /tmp/typed)" = ab

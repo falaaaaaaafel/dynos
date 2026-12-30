@@ -26,6 +26,7 @@ names = [f"f{i}" for i in range(room)]
 full = run(f"arrange({J(names)},{{}},{J(grid)},false)")
 check("a full desktop: every file has a cell of its own, and all of them are on the screen", len(set(spots(full))) == room and inside(full))
 check("they begin at the top right and go down", [full[n] for n in names[:2]] == [{"c": 0, "r": 0}, {"c": 0, "r": 1}] and full[names[grid["rows"]]] == {"c": 1, "r": 0})
+check("a disk is no file, so its name begins with a slash; two that are called alike are two", run('[nameOfDisk("NEWTON", []), nameOfDisk("NEWTON", ["/NEWTON"]), nameOfDisk("A/B", []), isDisk("/NEWTON"), isDisk("NEWTON"), shownAs("/NEWTON/2"), shownAs("a.txt")]') == ["/NEWTON", "/NEWTON/2", "/A:B", True, False, "NEWTON", "a.txt"])
 more = run(f"arrange({J(names + ['x', 'y'])},{J(full)},{J(grid)},false)")
 check("more files than cells: nobody is lost, and nobody else moves", len(more) == room + 2 and all(more[n] == full[n] for n in names) and inside(more))
 
@@ -77,7 +78,7 @@ check("and nothing is where nothing is needed", plain == [{"dark": False, "veil"
 # The menu and the keys ask for nothing that Vault does not know, and Vault takes nothing that cannot be taken back.
 lying = (root / "profile/airootfs/usr/share/dynos/shell/desktop/DesktopFiles.qml").read_text(); view = (root / "profile/airootfs/usr/share/dynos/shell/ground/GroundView.qml").read_text()
 bus = (root / "packages/apps/vault/model/Bus.cpp").read_text(); known = set(re.findall(r'"(\w+)"', re.search(r"known\{([^}]*)\}", bus)[1]))
-own = {"paste", "info", "look", "copy"}
+own = {"paste", "info", "look", "copy", "eject"}
 asked = (set(re.findall(r'\bact\("(\w+)"', lying)) | set(re.findall(r'wanted\("(\w+)"', view))) - own | set(re.findall(r'\border\("(\w+)"', lying))
 check(f"Vault knows all of it: {' '.join(sorted(asked))}", asked <= known and not known & {"delete", "empty"})
 sys.exit(failed > 0)

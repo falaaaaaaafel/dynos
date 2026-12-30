@@ -8,7 +8,7 @@ boot=$(echo "$(dirname "$iso")"/dynos-*-boot.tar.gz); [[ -f $boot ]]
 base=${WORK:-/tmp/dynos}; mkdir -p "$base"; work=$(mktemp -d "$base/desktop.XXXX")
 results=${RESULTS:-$PWD/test-results}; mkdir -p "$results"
 trap 'chmod -R a+rX "$results"' EXIT
-pacman -S --noconfirm --needed qemu-system-x86 qemu-hw-display-virtio-gpu qemu-hw-display-virtio-vga socat git patch python >/dev/null
+pacman -S --noconfirm --needed qemu-system-x86 qemu-hw-display-virtio-gpu qemu-hw-display-virtio-vga socat git patch python dosfstools mtools >/dev/null
 [[ -e /dev/kvm ]] && kvm=(-enable-kvm -cpu host) || kvm=(-cpu max)
 
 b=$work/share; mkdir -p "$b/results" "$b/keys" "$b/new/usr/share" "$b/new/etc" "$b/packages"
@@ -19,6 +19,8 @@ git clone -q --depth 1 -b "$(sed -n 's/^DYNOSHELL=//p' "$root/build/build-iso.sh
 bash "$root/build/desktop-parts.sh" "$work/dynoshell" "$b/new/usr/share/dynos"
 python3 "$root/build/make-labels.py" "$b/new"
 chmod -R a+rwX "$b"
+
+truncate -s 64M "$work/stick.img"; mkfs.fat -n NEWTON "$work/stick.img" >/dev/null; echo "It falls." > "$work/Apple.txt"; mcopy -i "$work/stick.img" "$work/Apple.txt" ::
 
 mkdir "$work/boot"; tar -C "$work/boot" -xzf "$boot"
 options=$(grep -m1 -oE 'intel_iommu=on .*' "$work/boot/dynos/grub.cfg")
@@ -43,6 +45,7 @@ timeout 1200 qemu-system-x86_64 -machine q35 "${kvm[@]}" -m 7G -smp "$(nproc)" -
     -cdrom "$iso" -virtfs local,path="$b",mount_tag=test,security_model=none -nic user,model=virtio-net-pci \
     -smbios type=11,value=io.systemd.credential.binary:systemd.extra-unit.test.service="$(base64 -w0 "$work/test.service")" \
     -smbios type=11,value=io.systemd.credential.binary:systemd.unit-dropin.multi-user.target="$(base64 -w0 "$work/wants.conf")" \
+    -device qemu-xhci,id=usb -drive if=none,id=stick,format=raw,file="$work/stick.img" \
     -monitor unix:"$work/monitor",server,nowait -serial file:"$results/desktop.log" -serial file:"$results/desktop-boot.log" || echo "QEMU stopped with code $?"
 kill "$typist" 2>/dev/null || true
 cp -r "$b/results/." "$results/"; grep -aE '^(OK|FAILED|INFO) ' "$results/desktop.log" || true
