@@ -20,7 +20,6 @@ from .run import ffmpeg
 from .ways import ways
 
 SOFT = "flags=lanczos+accurate_rnd+full_chroma_int"
-TAIL = 12                                                       # pictures after each sample
 FULL_LOSSLESS = ["-c:v", "libx264", "-preset", "ultrafast", "-qp", "0"]
 
 
@@ -168,7 +167,7 @@ class Export:
         inside = [p for p in self.shown() if self.begin - near <= p[0] < self.end - near]
         count = 3 if self.length < 90 else 4 if self.length < 300 else 6
         frames = max(12, round(min(4.0, self.length / 20) * self.shape.rate / count))
-        total, need = len(inside), (frames + TAIL if pace == 1 else int((frames + TAIL) / pace) + 2)
+        total, need = len(inside), (frames if pace == 1 else int(frames / pace) + 2)
         if total <= count * need * 1.5:
             return [(self.film, self.begin, max(1, int(total * pace)))]
         spots = []
@@ -200,15 +199,13 @@ class Export:
         return ";".join(parts) + ";" + "".join(f"[{label}{i}]" for i in range(len(inputs))) + f"concat=n={len(inputs)}[{label}]"
 
     def make_reference(self):
-        """The samples as they should be, one after the other in one file; it lies as the film does, so nothing may turn it when it is read.
-        After each come some pictures more: an encoder looks ahead, and gives the last ones that it sees fewer bits than it would in the
-        film. They are encoded, not measured."""
+        """The samples as they should be, one after the other in one file; it lies as the film does, so nothing may turn it when it is read."""
         self.spots = self.windows()
-        each, self.tail = self.spots[0][2], TAIL if len(self.spots) > 1 else 0
-        inputs = [(self.source(at, None, film), film.video.index, self.filters(None), each + self.tail) for film, at, _ in self.spots]
+        each = self.spots[0][2]
+        inputs = [(self.source(at, None, film), film.video.index, self.filters(None), each) for film, at, _ in self.spots]
         spent, wrote = ffmpeg([*[word for arguments, *_ in inputs for word in arguments], "-filter_complex", self.joined(inputs, 0, "v"), "-map", "[v]", "-an", *FULL_LOSSLESS,
                                "-pix_fmt", "yuv420p10le" if self.shape.depth > 8 else "yuv420p", "-fps_mode", "passthrough", "reference.mkv"], self.folder)
-        if wrote < (each + self.tail) * len(self.spots):        # the film ends before it says so
+        if wrote < each * len(self.spots):                      # the film ends before it says so
             if len(self.spots) > 1 or not wrote:
                 raise Trouble("The film is shorter than it says, or damaged.")
             each = wrote
@@ -216,16 +213,12 @@ class Export:
         self.log["samples"] = {"seconds": round(spent, 2), "frames": wrote, "at": [round(at, 2) for _, at, _ in self.spots]}
         self.target = judge.Target(judge.level(self.wish.quality), lambda: self.score(["-i", "reference.mkv"]))
 
-    def measured(self):
-        """The filter that leaves of the samples what is measured."""
-        return f"select='lt(mod(n,{self.counts[0] + self.tail}),{self.counts[0]})'" if self.tail else "null"
-
     def score(self, made):
-        return judge.compare(["-noautorotate", *made, "-noautorotate", "-i", "reference.mkv"], f"[0:v]{self.measured()}[made];[1:v]{self.measured()}[ref]", self.counts, min(self.shape.wide, self.shape.high), self.shape.depth, self.folder)
+        return judge.compare(["-noautorotate", *made, "-noautorotate", "-i", "reference.mkv"], "[0:v]null[made];[1:v]null[ref]", self.counts, min(self.shape.wide, self.shape.high), self.shape.depth, self.folder)
 
     def sample(self, way, value):
         """The samples encoded this way: their score, the seconds of work for one of the film, and their bytes for one."""
-        s, each = self.shape, self.counts[0] + self.tail
+        s, each = self.shape, self.counts[0]
         frames = each * len(self.counts)
         if way.hard:                                            # by the very path that the whole film will take
             spent, names = 0.0, []
@@ -426,7 +419,7 @@ class Export:
         even, hard = self.places(shown)
         begin = Film(os.path.join(self.folder, name)).start
         early = min(0.002, 0.25 / float(self.shape.rate))       # a little before the picture, or rounding would skip it
-        film = [(["-noautorotate", "-i", "reference.mkv"], "v:0", [self.measured()], sum(self.counts))] if self.sampled() else []
+        film = [(["-noautorotate", "-i", "reference.mkv"], "v:0", [], sum(self.counts))] if self.sampled() else []
         for first, count in (hard if self.sampled() else even + hard):
             film.append((self.source(self.cut(self.begin + shown[first][0])), self.film.video.index, self.filters(None), count))
         made = [([*self.turned(), "-ss", f"{max(0.0, shown[first][0] - begin + (0.000001 if shown[first][1] else -early)):.6f}", *SAFE, "-i", name], "v:0", [], count) for first, count in even + hard]

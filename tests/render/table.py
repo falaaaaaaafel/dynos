@@ -29,11 +29,12 @@ def score(made, film, change="null", depth=8, high=1080):
     return round(mean["vmaf"]["mean"], 2), round(mean["float_ssim"]["mean"], 4), round(mean["vmaf"]["min"], 1)
 
 
-def measure(film, what, how, command, change="null", depth=8, high=1080):
+def measure(film, what, how, command, change="null", depth=8, high=1080, first=True):
     out = command[-1]
     if os.path.exists(out):
         os.remove(out)
-    subprocess.run(["rm", "-rf", at("cache")], check=True)      # each export as the first of its kind
+    if first:                                                   # each export as the first of its kind, so nothing is known about it
+        subprocess.run(["rm", "-rf", at("cache")], check=True)
     begin = time.monotonic()
     run = subprocess.run(list(map(str, command)), capture_output=True, text=True, check=False, env={**os.environ, "XDG_CACHE_HOME": at("cache")})
     spent = time.monotonic() - begin
@@ -92,6 +93,10 @@ if real:
     small = films.real(at("short.mp4"), 2)
     measure(small, "real, 6 s, for WebM", "ordinary, WebM", ordinary(small, VP9, at("a.webm")))
     measure(small, "real, 6 s, for WebM", "dynos-render, WebM", ours(small, at("b.webm")))
+    # The usual case: other films of this size were exported before.
+    measure(small, "real, 6 s", "dynos-render, high", ours(small, at("b.mp4")))
+    measure(real, "real footage 1080p50", "dynos-render, a later film", ours(real, at("b.mp4")), first=False)
+    measure(at("grain.mp4"), "grain 1080p60", "dynos-render, a later film", ours(at("grain.mp4"), at("b.mp4")), first=False)
     begin = time.monotonic()
     subprocess.run(["python3", PROGRAM, "--replace", real, at("copy.mkv")], check=True, capture_output=True)
     print(f"another container, nothing encoded: {time.monotonic() - begin:.1f} s", flush=True)

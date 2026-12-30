@@ -67,7 +67,10 @@ def compare(inputs, graph, counts, high, depth, folder, hard=0):
     if high < 1000:                                             # as it is seen: on the whole screen
         same = "scale=-2:1080:flags=bicubic," + same
     model = "vmaf_4k_v0.6.1" if high >= 1600 else "vmaf_v0.6.1"
-    step = max(1, min(min(counts) // 3, round(sum(counts) / (20 if high >= 1600 else 45))))     # so many pictures are enough to know the mean to a few tenths of a point
+    # So many pictures are enough to know the mean to 0.2 points. Every second or fourth would be wrong by up to 1.8: encoders give each
+    # second one fewer bits, each fourth one more, and only those would be seen. An odd step meets all of them in turn.
+    step = max(1, min(min(counts) // 3, round(sum(counts) / (20 if high >= 1600 else 45))))
+    step -= 1 - step % 2
     graph += (f";[made]{same}[a];[ref]{same}[b];[a][b]libvmaf=model=version={model}:feature=name=psnr:n_threads={threads()}:n_subsample={step}"
               ":log_fmt=json:log_path=score.json:eof_action=endall")
     ffmpeg([*inputs, "-filter_complex", graph, "-an", "-fps_mode", "passthrough", "-enc_time_base:v", "filter", "-f", "null", "-"], folder)
