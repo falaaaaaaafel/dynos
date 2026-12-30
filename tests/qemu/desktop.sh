@@ -160,6 +160,28 @@ read -r x y w h <<< "$(body)"
 click $((x+3)) $((y+h/2)); note "a click at the left: $(active .title)"; say "a click in the room at the left reaches the app's edge" bash -c "[[ '$(active .title)' == 'at 0 '* ]]"
 click $((x+w-4)) $((y+h/2)); note "and at the right: $(active .title)"; say "and at the right" bash -c "[[ '$(active .title)' =~ ^at\ [0-9]+\ 1\  ]]"
 click $((x+w/2)) $((y+h-4)); note "and at the bottom: $(active .title)"; say "and at the bottom" bash -c "[[ '$(active .title)' =~ ^at\ [0-9]+\ [0-9]+\ 1( |$) ]]"
+# Fingers on a trackpad: three hold and drag, with Command they move the window below them, with Option too they resize it.
+modprobe uinput; hand() { python3 /run/test/fingers.py "$@" 2>&1 | tail -3; }
+where() { as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $1, y = $2 }))" >/dev/null; sleep 0.3; }
+beside() { echo $(( $(active '.at[0]') - $(as hyprctl cursorpos | cut -d, -f1) )); }     # from the pointer to the window
+desktop() { as hyprctl -j activeworkspace | jq .id; }
+cat > /tmp/fingers.html <<'H'
+<title>waiting</title><body style="margin:0;font:28px sans-serif" onmousedown="last = event.ctrlKey || event.metaKey ? 'with Command' : 'without'; document.title = 'click ' + last">
+<script>document.onselectionchange = () => { const n = String(getSelection()).length; if (n) document.title = 'selected ' + n }
+for (let i = 0; i < 40; i++) document.write('What goes up must come down, says the apple to the tree. '.repeat(4) + '<br>')</script>
+H
+chmod 666 /tmp/fingers.html; as sh -c 'firefox --new-window file:///tmp/fingers.html & sleep 0.1' >/dev/null 2>&1; sleep 7
+read -r x y w h <<< "$(body)"; mx=$((x+w/2)); my=$((y+h/2)); note "trackpad: $(as hyprctl -j devices | jq -c '[.mice[].name]')"
+where $((mx-250)) $my; hand 3 25 0 0.6; note "three fingers: $(active .title)"; say "three fingers select text" bash -c "[[ '$(active .title)' =~ ^selected\ [0-9]{2,} ]]"; photo $U 17m-three-fingers
+where $mx $my; hand --keys meta 1 0 0 0; note "Command and a click: $(active .title)"; say "Command and a click reach the app" bash -c "[[ '$(active .title)' == 'click with Command'* ]]"
+was="$(active '.at|tostring') $(active '.size|tostring')"; where $mx $my; hand --keys meta --rest 0.2 3 -25 6 0.7; is="$(active '.at|tostring') $(active '.size|tostring')"; note "Command and three fingers: $was, then $is"
+say "they move the window from anywhere in it" test "${was% *}" != "${is% *}" -a "${was#* }" = "${is#* }"
+read -r x y w h <<< "$(body)"; was=$(active '.size[0]'); where $((x+w*3/4)) $((y+h*3/4)); hand --keys meta,alt --rest 0.2 3 -20 -8 0.7; note "with Option: $was, then $(active '.size[0]') wide"; say "with Option they resize it" test "$(active '.size[0]')" -lt $((was-30))
+read -r x y w h <<< "$(body)"; where $((x+w/2)) $((y+h/2)); was=$(beside); hand --keys meta 3 30 0 0.12; sleep 1; note "thrown: $was from the pointer, then $(beside)"; say "a window that is thrown flies on" test $(( $(beside) - was )) -gt 40; photo $U 17n-thrown
+was=$(desktop); hand 4 -45 0 0.35; sleep 1; is=$(desktop); note "four fingers: desktop $was, then $is"; say "four fingers go to the next desktop" test "$is" -gt "$was"; hand 4 45 0 0.35; sleep 1; say "and back" test "$(desktop)" = "$was"
+hand --keys meta 4 -45 0 0.35; sleep 1.5; say "with Command they take the window along" test "$(active .title | cut -c1-5)" != null -a "$(desktop)" -gt "$was"; hand --keys meta 4 45 0 0.35; sleep 1.5
+hand 4 0 -40 0.5; sleep 1; photo $U 17o-four-fingers-up; say "four fingers up: Mission Control" has .overview all; key esc
+as sh -c 'firefox --new-window file:///tmp/click.html & sleep 0.1' >/dev/null 2>&1; sleep 6
 key ctrl-meta_l-f; sleep 2; note "full screen: $(active '[.at,.size,.fullscreen]|tostring')"; say "an app that fills the screen gets all of it" bash -c "[[ '$(active '[.at,.size]|tostring')' == '[[0,0],[2560,1600]]' ]]"; photo $U 17c-full-screen; key ctrl-meta_l-f; sleep 2
 corners firefox-again
 read -r x y w h <<< "$(body)"; click $((x+w-30)) $((y+72)); sleep 1; photo $U 17e-firefox-keys; key esc

@@ -11,6 +11,7 @@ PanelWindow {
     readonly property var compositor: desk.compositor
     property string app: ""               // mode "app": whose windows
     readonly property alias shown: view.shown
+    readonly property string showing: view.shown ? view.mode : "" // all, app or desktop
 
     screen: desk.screen
     anchors { top: true; bottom: true; left: true; right: true }

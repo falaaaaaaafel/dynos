@@ -37,7 +37,7 @@ if __name__ == "__main__":
     middle, step = SIDE + LIGHT / 2 - 10 + room, LIGHT + GAP
     off = max(max(abs(x - middle - i * step), abs(y - middle)) for i, (x, y, _) in enumerate(lights))
     wide = max(abs(w - LIGHT) for *_, w in lights)
-    good = off <= 0.55 and wide <= 0.8
+    good = off <= 0.55 and wide <= 0.8 and (after is None or after + 10 - room >= SIDE + 3 * LIGHT + 2 * GAP + SIDE - 1.5)
     print("OK    " if good else "FAILED", f"{name} at {scale}: middles " + " ".join(f"{x + 10 - room:.1f}/{y + 10 - room:.1f}" for x, y, _ in lights)
           + f", {lights[0][2]:.1f} wide" + (f", then something at {after + 10 - room:.0f}" if after else ""))
     sys.exit(not good)

@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           mkdir -p bars-results
-          docker run --rm --shm-size=1g --security-opt seccomp=unconfined -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/bars/run.sh /dynos/bars-results
+          docker run --rm --shm-size=1g --privileged -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/bars/run.sh /dynos/bars-results
       - if: always()
         uses: actions/upload-artifact@v4
         with:

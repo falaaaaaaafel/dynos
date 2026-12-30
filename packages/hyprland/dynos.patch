@@ -304,7 +304,7 @@ index b7a9e7e..81f1742 100644
      CKeyboardEventHandlerStack m_keyboardEventHandlers;
  
 diff --git a/src/managers/input/InputManager.cpp b/src/managers/input/InputManager.cpp
-index b39f439..2e366e1 100644
+index b39f439..aaa01b8 100644
 --- a/src/managers/input/InputManager.cpp
 +++ b/src/managers/input/InputManager.cpp
 @@ -1,3 +1,4 @@
@@ -351,6 +351,17 @@ index b39f439..2e366e1 100644
              const CBox grab = {real.x - BORDER_GRAB_AREA, real.y - BORDER_GRAB_AREA, real.width + 2 * BORDER_GRAB_AREA, real.height + 2 * BORDER_GRAB_AREA};
  
              if ((grab.containsPoint(mouseCoords) && (!real.containsPoint(mouseCoords) || w->presentation().isInCurvedCorner(mouseCoords.x, mouseCoords.y))) &&
+@@ -1454,8 +1459,8 @@ void CInputManager::setPointerConfigs() {
+             }
+ 
+             if (libinput_device_config_3fg_drag_get_finger_count(LIBINPUTDEV) >= 3) {
+-                const auto DRAG_3FG_STATE = sc<libinput_config_3fg_drag_state>(Config::mgr()->getDeviceInt(devname, "drag_3fg", "input:touchpad:drag_3fg"));
+-                libinput_device_config_3fg_drag_set_enabled(LIBINPUTDEV, DRAG_3FG_STATE);
++                // dynos/Hand.cpp does it: libinput would let go of the button only 0.7 s after the fingers are gone
++                libinput_device_config_3fg_drag_set_enabled(LIBINPUTDEV, LIBINPUT_CONFIG_3FG_DRAG_DISABLED);
+             }
+ 
+             if (libinput_device_config_dwt_is_available(LIBINPUTDEV)) {
 @@ -2220,7 +2225,7 @@ void CInputManager::setCursorIconOnBorder(PHLWINDOW w) {
      // give a small leeway (10 px) for corner icon
      const auto           CORNER           = ROUNDING + BORDERSIZE + 10;

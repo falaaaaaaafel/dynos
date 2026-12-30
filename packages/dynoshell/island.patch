@@ -92,7 +92,7 @@ index b4638c6..200deb6 100644
      { k: "surfaceTint", t: "string", d: "none", oneOf: ["none", "subtle", "strong"] },
      { k: "contrastLevel", t: "string", d: "standard", oneOf: ["standard", "high"] },
 diff --git a/components/data/HyprlandSetup.js b/components/data/HyprlandSetup.js
-index 8ed31d0..6a86470 100644
+index 8ed31d0..edf49b9 100644
 --- a/components/data/HyprlandSetup.js
 +++ b/components/data/HyprlandSetup.js
 @@ -403,7 +403,7 @@ function takeOver(readText, now, before) {
@@ -104,6 +104,169 @@ index 8ed31d0..6a86470 100644
  
  // Every action without a shortcut gets its suggested one. What the person set
  // stays. -> { text, added: { action id: shortcut } }
+@@ -426,14 +426,6 @@ function startingShortcuts(bindingsText) {
+     return { text: Keybindings.serialize(bindings), added: added }
+ }
+ 
+-// Three fingers sideways change the workspace, unless a gesture is set already.
+-function startingGestures(optionsText) {
+-    var values = InputSettings.parse(optionsText)
+-
+-    return InputSettings.gestureList(values).length > 0
+-        ? optionsText : InputSettings.serialize(InputSettings.withValue(values, "gestureSwipe", "workspace"))
+-}
+-
+ // =================================
+ // WHAT IS REMEMBERED ABOUT THE CHANGE
+ // =================================
+diff --git a/components/data/InputSettings.js b/components/data/InputSettings.js
+index 5ac5fca..fb9d5b7 100644
+--- a/components/data/InputSettings.js
++++ b/components/data/InputSettings.js
+@@ -46,7 +46,7 @@ var INPUT_OPTIONS = [
+     { key: "touchpadClickFingers", path: ["input", "touchpad", "clickfinger_behavior"], hypr: "input:touchpad:clickfinger_behavior", type: "bool", def: false },
+     { key: "touchpadTapButtonMap", path: ["input", "touchpad", "tap_button_map"], hypr: "input:touchpad:tap_button_map", type: "choice", oneOf: ["lrm", "lmr"], def: "lrm" },
+     { key: "touchpadDragLock", path: ["input", "touchpad", "drag_lock"], hypr: "input:touchpad:drag_lock", type: "int", min: 0, max: 2, def: 0 },
+-    { key: "touchpadThreeFingerDrag", path: ["input", "touchpad", "drag_3fg"], hypr: "input:touchpad:drag_3fg", type: "int", min: 0, max: 2, def: 0 },
++    { key: "touchpadThreeFingerDrag", path: ["input", "touchpad", "drag_3fg"], hypr: "input:touchpad:drag_3fg", type: "int", min: 0, max: 1, def: 1 },
+ 
+     // Gesture fine-tuning (Hyprland's `gestures:` options)
+     { key: "swipeDistance", path: ["gestures", "workspace_swipe_distance"], hypr: "gestures:workspace_swipe_distance", type: "int", min: 100, max: 1000, def: 300 },
+@@ -71,15 +71,15 @@ var OPTIONS = INPUT_OPTIONS.concat(WindowOptions.OPTIONS)
+ 
+ 
+ // Choices DynoShell keeps itself (no Hyprland option to read back): touchpad
+-// gestures and the cursor theme. Gestures are all off until turned on.
+-var GESTURE_UP_DOWN = ["off", "control-centre", "spotlight", "dashboard", "notifications", "scratchpad", "fullscreen", "float"]
++// gestures and the cursor theme. "dynos" is what the desktop does by itself:
++// Mission Control, the windows of the app, all apps.
++var GESTURE_UP_DOWN = ["dynos", "off", "control-centre", "spotlight", "dashboard", "notifications", "scratchpad", "fullscreen", "float"]
+ 
+ var SHELL_OPTIONS = [
+-    { key: "gestureFingers", type: "int", min: 3, max: 4, def: 3 },
+-    { key: "gestureSwipe", type: "choice", oneOf: ["off", "workspace"], def: "off" },
+-    { key: "gestureUp", type: "choice", oneOf: GESTURE_UP_DOWN, def: "off" },
+-    { key: "gestureDown", type: "choice", oneOf: GESTURE_UP_DOWN, def: "off" },
+-    { key: "gesturePinch", type: "choice", oneOf: ["off", "zoom", "fullscreen", "float"], def: "off" },
++    { key: "gestureSwipe", type: "choice", oneOf: ["workspace", "off"], def: "workspace" },
++    { key: "gestureUp", type: "choice", oneOf: GESTURE_UP_DOWN, def: "dynos" },
++    { key: "gestureDown", type: "choice", oneOf: GESTURE_UP_DOWN, def: "dynos" },
++    { key: "gesturePinch", type: "choice", oneOf: ["dynos", "off", "fullscreen", "float"], def: "dynos" },
+     { key: "cursorTheme", type: "text", def: "" },
+     { key: "cursorSize", type: "int", min: 12, max: 96, def: 24 },
+ 
+@@ -133,7 +133,8 @@ var BLOCKS = [
+     { key: "stylePut", clean: function (raw) { return typeof raw === "string" && /^[0-9a-f]{1,8}$/.test(raw) ? raw : undefined } }
+ ]
+ 
+-var GESTURE_KEYS = ["gestureFingers", "gestureSwipe", "gestureUp", "gestureDown", "gesturePinch"]
++// The drag is one of them: without it three fingers swipe, else four.
++var GESTURE_KEYS = ["touchpadThreeFingerDrag", "gestureSwipe", "gestureUp", "gestureDown", "gesturePinch"]
+ 
+ // Settings one mouse or touchpad can have of its own (Hyprland's hl.device).
+ var DEVICE_FIELDS = [
+@@ -704,73 +705,20 @@ function configLua(values, currentKbOptions, info, context) {
+ // ---------------------------------------------------------------------------
+ // Gestures, devices and the cursor theme
+ 
+-// What each gesture choice does, as Lua fields (without fingers/direction).
+-// "popup" choices open a DynoShell popup through `qs ipc`.
+-var GESTURE_ACTIONS = {
+-    "workspace": { action: "workspace" },
+-    "control-centre": { popup: "control-centre" },
+-    "spotlight": { popup: "spotlight" },
+-    "dashboard": { popup: "dashboard" },
+-    "notifications": { popup: "notifications" },
+-    "scratchpad": { action: "special" },
+-    "fullscreen": { action: "fullscreen" },
+-    "float": { action: "float" },
+-    "zoom": { action: "cursor_zoom", zoom_level: "2", mode: "live" }
+-}
+-
+-// The gestures that are on: [{ fingers, direction, choice }], in a fixed order.
+-function gestureList(values) {
++// What dynOS's own gestures are told: only what is not as it has them.
++function gestureLua(values) {
+     var v = values || {}
+-    var fingers = has(v, "gestureFingers") ? v.gestureFingers : 3
+-    var out = []
+-
+-    if (v.gestureSwipe === "workspace")
+-        out.push({ fingers: fingers, direction: "horizontal", choice: "workspace" })
+-
+-    if (v.gestureUp && v.gestureUp !== "off")
+-        out.push({ fingers: fingers, direction: "up", choice: v.gestureUp })
+-
+-    if (v.gestureDown && v.gestureDown !== "off")
+-        out.push({ fingers: fingers, direction: "down", choice: v.gestureDown })
+-
+-    if (v.gesturePinch && v.gesturePinch !== "off")
+-        out.push({ fingers: fingers, direction: "pinch", choice: v.gesturePinch })
+-
+-    return out
+-}
++    var parts = []
+ 
+-// The Lua table of one gesture. `ipcPrefix` is the `qs` command for this shell
+-// (e.g. ["qs", "-c", "dynoshell"]).
+-function gestureTable(gesture, ipcPrefix) {
+-    var a = GESTURE_ACTIONS[gesture.choice]
+-    var parts = ["fingers = " + gesture.fingers, "direction = " + Quote.lua(gesture.direction)]
++    if (v.touchpadThreeFingerDrag === 0)
++        parts.push("drag = false")
+ 
+-    if (!a)
+-        return ""
+-
+-    if (a.popup) {
+-        var command = (ipcPrefix || ["qs"]).concat(["ipc", "call", "island", "toggle", a.popup]).map(Quote.shell).join(" ")
+-
+-        parts.push("action = hl.dsp.exec_cmd(" + Quote.lua(command) + ")")
+-    } else {
+-        parts.push("action = " + Quote.lua(a.action))
+-
+-        if (a.zoom_level) parts.push("zoom_level = " + Quote.lua(a.zoom_level))
+-        if (a.mode) parts.push("mode = " + Quote.lua(a.mode))
+-    }
+-
+-    return "{ " + parts.join(", ") + " }"
+-}
+-
+-// For the running Hyprland: one Lua text per gesture. Each first removes a
+-// gesture with the same fingers and direction (one from an earlier run, or
+-// the person's own one, which comes back with the next reload), so the new
+-// one is never "overshadowed".
+-function gestureEvals(values, ipcPrefix) {
+-    return gestureList(values).map(function (g) {
+-        return "pcall(hl.gesture, { fingers = " + g.fingers + ", direction = " + Quote.lua(g.direction)
+-            + ", action = \"unset\" })\nhl.gesture(" + gestureTable(g, ipcPrefix) + ")"
++    ;[["swipe", "gestureSwipe", "workspace"], ["up", "gestureUp", "dynos"], ["down", "gestureDown", "dynos"], ["pinch", "gesturePinch", "dynos"]].forEach(function (one) {
++        if (v[one[1]] && v[one[1]] !== one[2])
++            parts.push(one[0] + " = " + Quote.lua(v[one[1]]))
+     })
++
++    return parts.length === 0 ? [] : ["DYNOS_GESTURES = { " + parts.join(", ") + " }"]
+ }
+ 
+ // hl.device(...) lines, one per device with own settings, sorted by name.
+@@ -841,7 +789,7 @@ function fileText(values, currentKbOptions, ipcPrefix, extras) {
+     var more = extras || {}
+     var lua = configLua(values, currentKbOptions, more.info, more.context)
+     var devices = deviceLua(values)
+-    var gestures = gestureList(values).map(function (g) { return "pcall(hl.gesture, " + gestureTable(g, ipcPrefix) + ")" })
++    var gestures = gestureLua(values)
+     var cursor = cursorLua(values)
+     var body = []
+ 
+@@ -854,7 +802,7 @@ function fileText(values, currentKbOptions, ipcPrefix, extras) {
+         body.push(lua)
+ 
+     section("-- Mice and touchpads with their own settings", devices)
+-    section("-- Touchpad gestures (pcall: a clash with your own gestures is skipped)", gestures)
++    section("-- Touchpad gestures that are not as dynOS has them (it reads this: /usr/share/dynos/hyprland.lua)", gestures)
+     section("-- Cursor theme and size (used from the next login)", cursor)
+     section("-- Animations, and rules for panels, workspaces and windows", glassLua(more.glass === true, false, more.glassXray === true).concat(windowLua(values, more.info, more.context)))
+     section("-- HyprGlass (Settings > Liquid Glass)", more.glassPlugin || [])
 diff --git a/components/data/Keybindings.js b/components/data/Keybindings.js
 index 4590071..57db3dc 100644
 --- a/components/data/Keybindings.js
@@ -531,7 +694,7 @@ index 0000000..4475d2d
 +    return null
 +}
 diff --git a/components/data/TitleBars.js b/components/data/TitleBars.js
-index fad060d..4466879 100644
+index fad060d..c79f983 100644
 --- a/components/data/TitleBars.js
 +++ b/components/data/TitleBars.js
 @@ -13,28 +13,30 @@
@@ -581,7 +744,7 @@ index fad060d..4466879 100644
  
      OPTIONS.forEach(function (o) { out[o.key] = has(chosen, o.key) ? chosen[o.key] : o.def })
      return out
-@@ -235,19 +237,42 @@ var LIGHTS = [["close", "#ff5f57", "#4d0503"], ["minimize", "#febc2e", "#5c3300"
+@@ -235,19 +237,47 @@ var LIGHTS = [["close", "#ff5f57", "#4d0503"], ["minimize", "#febc2e", "#5c3300"
  function gtkCss(text, version) {
      var v = values(text)
      var old = version === 3
@@ -615,6 +778,9 @@ index fad060d..4466879 100644
 +    if (!old) {
 +        out.push(bars.map(function (b) { return b + box }).join(", ") + " { min-height: " + control + "px; padding: " + pads(0) + "}")
 +        out.push("sheet headerbar, window.fullscreen headerbar { min-height: " + v.height + "px; }")
++        // What else would make the bar higher: two bars in one, and buttons with space above them.
++        out.push("toolbarview > .top-bar .collapse-spacing { padding-top: 0; padding-bottom: 0; }")
++        out.push("headerbar menubutton, headerbar splitbutton, headerbar spinbutton, headerbar separator, headerbar switch { margin-top: 0; margin-bottom: 0; }")
 +        out.push("headerbar:backdrop > windowhandle { filter: none; }")      // the lights have their own grey
 +        out.push("headerbar:backdrop .title, headerbar:backdrop .subtitle { opacity: 0.6; }")
 +    }
@@ -627,11 +793,13 @@ index fad060d..4466879 100644
 +    if (old)
 +        out.push("headerbar separator.titlebutton { min-width: 0; margin: 0 " + (EDGE - (v.gap - 6) - 12) + "px 0 0; background: none; }")
 +    else
-+        out.push(controls("") + " { border-spacing: " + v.gap + "px; margin: 0; padding: 0; }", "windowcontrols" + strong("start") + ":not(.empty) { margin-right: " + (EDGE - 6) + "px; }")
++        // A window with one light keeps the place of the others, so what follows begins where it does everywhere.
++        out.push(controls("") + " { border-spacing: " + v.gap + "px; margin: 0; padding: 0; }",
++            "windowcontrols" + strong("start") + ":not(.empty) { margin-right: " + (EDGE - 6) + "px; min-width: " + (3 * v.button + 2 * v.gap) + "px; }")
  
      LIGHTS.forEach(function (light) {
          var name = strong(light[0])
-@@ -266,6 +291,24 @@ function gtkCss(text, version) {
+@@ -266,6 +296,24 @@ function gtkCss(text, version) {
              out.push(idle + " { background: rgba(128, 128, 128, 0.55); }")
      })
  
@@ -2338,6 +2506,32 @@ index 0000000..0e3059e
 +        }
 +    }
 +}
+diff --git a/components/services/HyprlandConfigManager.qml b/components/services/HyprlandConfigManager.qml
+index 49bb83b..e044b1f 100644
+--- a/components/services/HyprlandConfigManager.qml
++++ b/components/services/HyprlandConfigManager.qml
+@@ -194,7 +194,6 @@ QtObject {
+         const shortcuts = Setup.startingShortcuts(p.keybindingsJson)
+ 
+         p.keybindingsJson = shortcuts.text
+-        p.inputOptionsJson = Setup.startingGestures(p.inputOptionsJson)
+         p.hyprlandConfigJson = JSON.stringify(Object.assign({ started: true, added: shortcuts.added }, also))
+     }
+ 
+diff --git a/components/services/InputOptionsManager.qml b/components/services/InputOptionsManager.qml
+index 129a939..8f97aed 100644
+--- a/components/services/InputOptionsManager.qml
++++ b/components/services/InputOptionsManager.qml
+@@ -523,9 +523,6 @@ Item {
+         if (devices.length > 0)
+             steps.push({ command: HyprEval.command(once(devices.join("\n"))), label: "devices" })
+ 
+-        for (const gesture of InputSettings.gestureEvals(root.sent, root.ipcPrefix))
+-            steps.push({ command: HyprEval.command(once(gesture)), label: "gesture" })
+-
+         // Animations, window rules and the colour filter.
+         if (windowLines.length > 0)
+             steps.push({ command: HyprEval.command(once(windowLines.join("\n"))), label: "windows" })
 diff --git a/components/services/KeybindingsManager.qml b/components/services/KeybindingsManager.qml
 index e1334e9..d7ad2de 100644
 --- a/components/services/KeybindingsManager.qml
@@ -2769,7 +2963,7 @@ index 4c422e0..094d7a0 100644
          }
      }
 diff --git a/components/settings/SettingsCatalog.js b/components/settings/SettingsCatalog.js
-index 8c7e87a..8c776cf 100644
+index 8c7e87a..91c00bb 100644
 --- a/components/settings/SettingsCatalog.js
 +++ b/components/settings/SettingsCatalog.js
 @@ -122,7 +122,7 @@ var PAGES = [
@@ -2801,7 +2995,32 @@ index 8c7e87a..8c776cf 100644
      { page: "keyboard", title: "Compose key", keywords: "accents special characters compose multi key alt menu" },
      { page: "keyboard", title: "Switch layout with", keywords: "language switch shortcut alt shift super space toggle layout" },
      { page: "keyboard", title: "Reset typing options", keywords: "default restore clear keyboard typing" },
-@@ -607,9 +607,8 @@ var ENTRIES = [
+@@ -497,19 +497,18 @@ var ENTRIES = [
+     { page: "pointer", title: "Reset touchpad options", keywords: "default restore clear touchpad trackpad" },
+     { page: "pointer", title: "Drag lock", keywords: "touchpad trackpad drag lift finger sticky" },
+     { page: "pointer", title: "Two- and three-finger taps", keywords: "tap button map right click middle click touchpad trackpad lrm lmr" },
+-    { page: "pointer", title: "Three-finger drag", keywords: "drag 3fg four fingers touchpad trackpad move windows" },
+-    { page: "pointer", title: "Fingers for gestures", keywords: "gesture three four fingers touchpad trackpad" },
++    { page: "pointer", title: "Three fingers", keywords: "gesture three-finger drag select text touchpad trackpad" },
+     { page: "pointer", title: "Swipe left or right", keywords: "gesture workspace swipe switch touchpad trackpad" },
+     { page: "pointer", title: "Swipe up", keywords: "gesture control centre spotlight dashboard swipe touchpad" },
+     { page: "pointer", title: "Swipe down", keywords: "gesture notifications swipe touchpad" },
+-    { page: "pointer", title: "Pinch", keywords: "gesture zoom magnify fullscreen pinch touchpad" },
++    { page: "pointer", title: "Pinch with four fingers", keywords: "gesture all apps launchpad show desktop fullscreen pinch touchpad" },
+     { page: "pointer", title: "Swipe distance", keywords: "gesture workspace swipe distance length fine tuning" },
+     { page: "pointer", title: "Swipe needed to switch", keywords: "gesture cancel ratio snap back fine tuning" },
+     { page: "pointer", title: "Flick speed", keywords: "gesture flick fast swipe speed force" },
+     { page: "pointer", title: "Invert swipe direction", keywords: "gesture reverse direction swipe" },
+-    { page: "pointer", title: "Turn off all gestures", keywords: "gesture reset disable" },
+-    { page: "pointer", title: "New workspace at the end", keywords: "gesture swipe create new workspace last" },
+-    { page: "pointer", title: "Swipe past several workspaces", keywords: "gesture swipe forever long several workspaces" },
++    { page: "pointer", title: "Gestures as they were", keywords: "gesture reset" },
++    { page: "pointer", title: "New desktop at the end", keywords: "gesture swipe create new workspace last" },
++    { page: "pointer", title: "Swipe past several desktops", keywords: "gesture swipe forever long several workspaces" },
+     { page: "accessibility", tab: "vision", title: "Cursor size", keywords: "pointer cursor big small large size accessibility" },
+     { page: "accessibility", tab: "vision", title: "Hide the cursor while typing", keywords: "cursor pointer hide keyboard typing" },
+     { page: "accessibility", tab: "vision", title: "Hide when not moved", keywords: "cursor pointer hide inactive timeout idle" },
+@@ -607,9 +606,8 @@ var ENTRIES = [
  
      // About
      { page: "updates", title: "Updates", keywords: "update upgrade new version check now install", top: true },
@@ -3204,6 +3423,241 @@ index 0e380f7..caa293a 100644
      }
  
      SettingsInfoRow {
+diff --git a/components/settings/pages/PointerPage.qml b/components/settings/pages/PointerPage.qml
+index 83c8bae..13c2447 100644
+--- a/components/settings/pages/PointerPage.qml
++++ b/components/settings/pages/PointerPage.qml
+@@ -44,7 +44,7 @@ Column {
+     readonly property var touchpadOptions: [
+         "touchpadTapToClick", "touchpadTapAndDrag", "touchpadNaturalScroll",
+         "touchpadDisableWhileTyping", "touchpadScrollSpeed", "touchpadMiddleEmulation",
+-        "touchpadClickFingers", "touchpadTapButtonMap", "touchpadDragLock", "touchpadThreeFingerDrag"
++        "touchpadClickFingers", "touchpadTapButtonMap", "touchpadDragLock"
+     ]
+ 
+     readonly property var gestureOptions: InputSettings.GESTURE_KEYS.concat([
+@@ -56,15 +56,18 @@ Column {
+     // What the gesture choices are called on screen.
+     readonly property var upDownChoices: [
+         { value: "off", label: "Nothing" },
+-        { value: "control-centre", label: "Open Control Centre" },
+-        { value: "spotlight", label: "Open Spotlight" },
+-        { value: "dashboard", label: "Open the dashboard" },
+-        { value: "notifications", label: "Open notifications" },
+-        { value: "scratchpad", label: "Show the scratchpad" },
+-        { value: "fullscreen", label: "Fullscreen window" },
+-        { value: "float", label: "Float window" }
++        { value: "control-centre", label: "Control Centre" },
++        { value: "spotlight", label: "Search" },
++        { value: "dashboard", label: "Dashboard" },
++        { value: "notifications", label: "Notifications" },
++        { value: "scratchpad", label: "Hidden workspace" },
++        { value: "fullscreen", label: "Full screen" },
++        { value: "float", label: "Float the window" }
+     ]
+ 
++    // Three fingers drag, so four swipe; or three swipe.
++    readonly property int swipeFingers: root.number("touchpadThreeFingerDrag", 1) === 1 ? 4 : 3
++
+     function number(key, fallback) {
+         const v = root.effective[key]
+ 
+@@ -423,7 +426,7 @@ Column {
+             settings: root.settings
+ 
+             title: "More touchpad options"
+-            description: "Scroll speed, clicks by finger count, three-finger drag and middle button."
++            description: "Scroll speed, clicks by finger count and middle button."
+             icon: "touchpad"
+ 
+             SettingsSlider {
+@@ -453,22 +456,6 @@ Column {
+                 onValueEdited: nextValue => root.change("touchpadClickFingers", nextValue, null, "")
+             }
+ 
+-            SettingsChoice {
+-                settings: root.settings
+-
+-                title: "Three-finger drag"
+-                icon: "cursor"
+-                description: "Drag windows and text by sliding several fingers, without pressing."
+-                options: [
+-                    { value: "0", label: "Off" },
+-                    { value: "1", label: "Three fingers" },
+-                    { value: "2", label: "Four fingers" }
+-                ]
+-                value: String(root.number("touchpadThreeFingerDrag", 0))
+-
+-                onValueEdited: nextValue => root.change("touchpadThreeFingerDrag", Number(nextValue), padStage, "drag")
+-            }
+-
+             SettingsToggle {
+                 settings: root.settings
+ 
+@@ -543,17 +530,15 @@ Column {
+             visible: root.hasOptions
+             settings: root.settings
+             mode: "touchpad"
+-            fingers: root.number("gestureFingers", 3)
++            fingers: root.swipeFingers
+             restFingers: true
+             replayScene: "swipe"
+-            caption: root.number("gestureFingers", 3) + " fingers · "
+-                + (root.effective.gestureSwipe === "workspace" ? "swipe sideways for the next workspace" : "sideways swipe is off")
++            caption: root.swipeFingers + " fingers · " + (root.effective.gestureSwipe === "off" ? "sideways swipe is off" : "swipe sideways for the next desktop")
+         }
+ 
+         SettingsTabIntro {
+             settings: root.settings
+-            text: root.settings.hyprlandOurs ? "Two gestures on the same fingers and direction cannot both work, so leave out those of your own custom.lua."
+-                : "Every gesture is off until you choose one. If your hyprland.lua already has gestures (hl.gesture), turn those off first: two gestures on the same fingers and direction cannot both work."
++            text: "With ⌘ held, three fingers move the window below the pointer, and with ⌥⌘ they resize it."
+         }
+ 
+         SettingsSection {
+@@ -570,13 +555,13 @@ Column {
+             SettingsChoice {
+                 settings: root.settings
+ 
+-                title: "Fingers for gestures"
++                title: "Three fingers"
+                 icon: "touchpad"
+-                description: "Two fingers stay free for scrolling."
+-                options: [{ value: "3", label: "Three fingers" }, { value: "4", label: "Four fingers" }]
+-                value: String(root.number("gestureFingers", 3))
++                description: root.swipeFingers === 4 ? "They select text and drag things as if you held the button. Four fingers swipe." : "Three fingers swipe. Drag by pressing the trackpad."
++                options: [{ value: "1", label: "Drag and select" }, { value: "0", label: "Swipe" }]
++                value: String(root.number("touchpadThreeFingerDrag", 1))
+ 
+-                onValueEdited: nextValue => root.change("gestureFingers", Number(nextValue), gestureStage, "swipe")
++                onValueEdited: nextValue => root.change("touchpadThreeFingerDrag", Number(nextValue), gestureStage, Number(nextValue) === 1 ? "drag" : "swipe")
+             }
+ 
+             SettingsChoice {
+@@ -584,8 +569,8 @@ Column {
+ 
+                 title: "Swipe left or right"
+                 icon: "layouts"
+-                options: [{ value: "off", label: "Nothing" }, { value: "workspace", label: "Switch workspace" }]
+-                value: root.effective.gestureSwipe || "off"
++                options: [{ value: "workspace", label: "Next desktop" }, { value: "off", label: "Nothing" }]
++                value: root.effective.gestureSwipe || "workspace"
+ 
+                 onValueEdited: nextValue => root.change("gestureSwipe", nextValue, gestureStage, "swipe")
+             }
+@@ -595,8 +580,8 @@ Column {
+ 
+                 title: "Swipe up"
+                 icon: "arrow-up"
+-                options: root.upDownChoices
+-                value: root.effective.gestureUp || "off"
++                options: [{ value: "dynos", label: "Mission Control" }].concat(root.upDownChoices)
++                value: root.effective.gestureUp || "dynos"
+ 
+                 onValueEdited: nextValue => root.change("gestureUp", nextValue, gestureStage, "up")
+             }
+@@ -606,8 +591,8 @@ Column {
+ 
+                 title: "Swipe down"
+                 icon: "arrow-down"
+-                options: root.upDownChoices
+-                value: root.effective.gestureDown || "off"
++                options: [{ value: "dynos", label: "Windows of the app" }].concat(root.upDownChoices)
++                value: root.effective.gestureDown || "dynos"
+ 
+                 onValueEdited: nextValue => root.change("gestureDown", nextValue, gestureStage, "down")
+             }
+@@ -615,16 +600,16 @@ Column {
+             SettingsChoice {
+                 settings: root.settings
+ 
+-                title: "Pinch"
++                title: "Pinch with four fingers"
+                 icon: "size"
+-                description: "Zoom magnifies around the cursor while you pinch; pinch back to return."
++                description: "With ⌘ held, two fingers zoom the screen."
+                 options: [
++                    { value: "dynos", label: "All apps, show the desktop" },
+                     { value: "off", label: "Nothing" },
+-                    { value: "zoom", label: "Zoom the screen" },
+-                    { value: "fullscreen", label: "Fullscreen window" },
+-                    { value: "float", label: "Float window" }
++                    { value: "fullscreen", label: "Full screen" },
++                    { value: "float", label: "Float the window" }
+                 ]
+-                value: root.effective.gesturePinch || "off"
++                value: root.effective.gesturePinch || "dynos"
+ 
+                 onValueEdited: nextValue => root.change("gesturePinch", nextValue, gestureStage, "pinch")
+             }
+@@ -635,7 +620,7 @@ Column {
+             settings: root.settings
+             heading: "Fine-tuning"
+             icon: "speed"
+-            description: "How the workspace swipe feels."
++            description: "How the swipe to another desktop feels."
+         }
+ 
+         Column {
+@@ -647,7 +632,7 @@ Column {
+ 
+                 title: "Swipe distance"
+                 icon: "size"
+-                description: "How far the fingers travel for a whole workspace. Shorter is quicker."
++                description: "How far the fingers travel for a whole desktop. Shorter is quicker."
+                 value: root.number("swipeDistance", 300)
+                 minimum: 100
+                 maximum: 1000
+@@ -662,7 +647,7 @@ Column {
+ 
+                 title: "Swipe needed to switch"
+                 icon: "balance"
+-                description: "Let go before this part of the way and the workspace snaps back."
++                description: "Let go before this part of the way and it goes back."
+                 value: Math.round(root.number("swipeCancelRatio", 0.5) * 100)
+                 minimum: 10
+                 maximum: 90
+@@ -691,7 +676,7 @@ Column {
+ 
+                 title: "Invert swipe direction"
+                 icon: "swap"
+-                description: "On (Hyprland's normal): the workspaces follow your fingers."
++                description: "On: the desktops follow your fingers."
+                 value: root.effective.swipeInvert === true
+ 
+                 onValueEdited: nextValue => root.change("swipeInvert", nextValue, gestureStage, "swipe")
+@@ -700,9 +685,9 @@ Column {
+             SettingsToggle {
+                 settings: root.settings
+ 
+-                title: "New workspace at the end"
++                title: "New desktop at the end"
+                 icon: "layouts"
+-                description: "Swiping past the last workspace makes a new one."
++                description: "Swiping past the last desktop makes a new one."
+                 value: root.effective.swipeCreateNew === true
+ 
+                 onValueEdited: nextValue => root.change("swipeCreateNew", nextValue, null, "")
+@@ -711,7 +696,7 @@ Column {
+             SettingsToggle {
+                 settings: root.settings
+ 
+-                title: "Swipe past several workspaces"
++                title: "Swipe past several desktops"
+                 icon: "repeat"
+                 description: "A long swipe keeps going instead of stopping at the next one."
+                 value: root.effective.swipeForever === true
+@@ -726,9 +711,8 @@ Column {
+             visible: root.hasOptions
+             settings: root.settings
+ 
+-            label: "Turn off all gestures"
++            label: "Gestures as they were"
+             icon: "reset"
+-            danger: true
+ 
+             onClicked: root.inputOptionsManager.resetOptions(root.gestureOptions)
+         }
 diff --git a/components/settings/pages/UpdatesPage.qml b/components/settings/pages/UpdatesPage.qml
 index 815ab87..dc95991 100644
 --- a/components/settings/pages/UpdatesPage.qml
@@ -3493,6 +3947,37 @@ index 815ab87..dc95991 100644
          color: root.settings.popupColors.common.secondaryText
          font.family: root.settings.fontFamily
          font.pixelSize: root.settings.textSize(10)
+diff --git a/config/hyprland.lua b/config/hyprland.lua
+index 997628e..f0184d5 100644
+--- a/config/hyprland.lua
++++ b/config/hyprland.lua
+@@ -145,6 +145,11 @@ part("windows", function()
+     })
+ end)
+ 
++-- What dynOS adds ------------------------------------------------------------
++-- Its look here, so that Settings has the last word; its shortcuts further down.
++local desktop = nil
++part("dynOS", function() desktop = dofile(DYNOS_DESKTOP or "/usr/share/dynos/hyprland.lua") end)
++
+ -- What Settings keeps ---------------------------------------------------------
+ 
+ load("kept.lua")            -- the keyboard of the config from before
+@@ -169,6 +174,14 @@ if not DYNOSHELL_KEYS then
+     end)
+ end
+ 
++-- A shortcut of the desktop takes the place of DynoShell's on the same key, and
++-- leaves it to yours.
++if desktop then
++    part("dynOS, shortcuts", function()
++        watching(function(keys, bind) yield(keys); remember(keys, bind) end, desktop)
++    end)
++end
++
+ -- When Hyprland starts --------------------------------------------------------
+ 
+ part("start", function()
 diff --git a/shell.qml b/shell.qml
 index 66ce6ba..8e59652 100644
 --- a/shell.qml

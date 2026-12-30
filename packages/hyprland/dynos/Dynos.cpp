@@ -3,6 +3,7 @@
 #include "Call.hpp"
 #include "Genie.hpp"
 #include "Glass.hpp"
+#include "Hand.hpp"
 #include "KeyMap.hpp"
 #include "Room.hpp"
 #include "Throw.hpp"
@@ -434,6 +435,7 @@ void Dynos::start() {
     g_state->command = IPC::Socket1::sock()->registerCommand(
         {.name = "dynos", .match = IPC::Socket1::COMMAND_MATCH_PREFIX, .handler = [](const IPC::Socket1::SRequest& request) { return IPC::Socket1::SResponse(onCommand(request.command)); }});
     startRoom();
+    startHand();
     Titlebars::start();
 }
 
@@ -441,6 +443,7 @@ void Dynos::stop() {
     if (!g_state)
         return;
     Titlebars::stop();
+    stopHand();
     stopRoom();
     stopSlides();
     for (const auto& ref : g_state->moving) {

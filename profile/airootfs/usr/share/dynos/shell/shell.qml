@@ -92,7 +92,7 @@ ShellRoot {
         help: () => Quickshell.execDetached(["dynos-hub"])
     })
 
-    // From the shortcuts and gestures in custom.lua.
+    // From the shortcuts and gestures in /usr/share/dynos/hyprland.lua.
     Connections {
         target: wm
         function onSaid(what) { if (what === "option") os.options(); else if (what === "command") switcher.choose() }
@@ -124,6 +124,6 @@ ShellRoot {
         function forceQuit(): void { questions.forceQuit() }
         function tab(way: int): void { switcher.step(way) }
         function choose(): void { switcher.choose() }
-        function state(): string { return JSON.stringify({ windows: wm.windows.length, minimized: wm.minimized, active: catalogue.active, dock: catalogue.dock.map(d => d.id), dark: theme.dark, desktop: wm.desktop ? wm.desktop.id : 0, open: sheets.owner || served.owner, menus: served.menus.map(m => m.title), items: (sheets.open ? sheets : served).items.map(i => i.label || "-").slice(0, 40) }) }
+        function state(): string { return JSON.stringify({ windows: wm.windows.length, minimized: wm.minimized, active: catalogue.active, dock: catalogue.dock.map(d => d.id), dark: theme.dark, desktop: wm.desktop ? wm.desktop.id : 0, open: sheets.owner || served.owner, overview: overview.showing, menus: served.menus.map(m => m.title), items: (sheets.open ? sheets : served).items.map(i => i.label || "-").slice(0, 40) }) }
     }
 }

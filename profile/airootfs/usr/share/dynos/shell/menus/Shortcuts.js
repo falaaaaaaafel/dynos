@@ -10,9 +10,10 @@ const COLUMNS = [
             ["Settings of the app", "⌘,", ""], ["Hide", "⌘H", "SUPER + H"], ["Hide the others", "⌥⌘H", "SUPER + ALT + H"],
             ["Quit", "⌘Q", "SUPER + Q"], ["Force quit", "⌥⌘⎋", "SUPER + ALT + Escape"]] },
         { title: "Trackpad", rows: [
-            ["Another desktop", "3 fingers ↔", "fingers = 3, direction = \"horizontal\""], ["Mission Control, app windows", "3 fingers ↕", "fingers = 3, direction = \"vertical\""],
-            ["All apps, show desktop", "4 fingers pinch", "fingers = 4, direction = \"pinch\""], ["Control Centre, notifications", "4 fingers ↕", "fingers = 4, direction = \"vertical\""],
-            ["Take the window along", "4 fingers ↔", "fingers = 4, direction = \"horizontal\""], ["Move, resize a window", "⌘, ⌥⌘ 3 fingers", "fingers = 3, direction = \"swipe\""],
+            ["Drag, select text", "3 fingers", "drag_3fg = 1"], ["Move, resize a window", "⌘, ⌥⌘ 3 fingers", "SUPER + ALT + mouse:272"],
+            ["Another desktop", "4 fingers ↔", "fingers = fingers, direction = \"horizontal\", action"], ["Mission Control, app windows", "4 fingers ↕", "follows(\"vertical\", 320"],
+            ["All apps, show desktop", "4 fingers pinch", "fingers = 4, direction = \"pinch\""], ["Take the window along", "⌘ 4 fingers ↔", "fingers = fingers, direction = \"horizontal\", mods = \"SUPER\""],
+            ["Control Centre, notifications", "⌘ 4 fingers ↕", "fingers = fingers, direction = \"vertical\", mods = \"SUPER\""],
             ["Zoom the screen", "⌘ 2 fingers pinch", "fingers = 2, direction = \"pinch\""]] }
     ],
     [

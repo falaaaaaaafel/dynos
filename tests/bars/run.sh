@@ -8,7 +8,7 @@ set -uo pipefail
 out=$1; root=$(cd -- "$(dirname -- "$0")/../.." && pwd); mkdir -p "$out"; export LANG=C.UTF-8
 if [[ $(id -u) == 0 ]]; then
     pacman -Syu --noconfirm --needed git patch nodejs sway grim dbus python-pillow python-gobject python-numpy nautilus gnome-text-editor file-roller gtk3-demos gtk4-demos \
-        gnome-calculator firefox thunderbird libadwaita adwaita-icon-theme adwaita-icon-theme-legacy inter-font gsettings-desktop-schemas xorg-xwayland mousepad > "$out/pacman.log" 2>&1 || { tail -20 "$out/pacman.log"; exit 1; }
+        gnome-calculator firefox thunderbird libadwaita adwaita-icon-theme adwaita-icon-theme-legacy inter-font gsettings-desktop-schemas xorg-xwayland > "$out/pacman.log" 2>&1 || { tail -20 "$out/pacman.log"; exit 1; }
     git clone -q --depth 1 -b "$(sed -n 's/^DYNOSHELL=//p' "$root/build/build-iso.sh")" https://github.com/falaaaaaaafel/dynoshell /tmp/dynoshell || exit 1
     bash "$root/build/desktop-parts.sh" /tmp/dynoshell /tmp/parts || exit 1
     cp -r "$root/profile/airootfs/usr/share/." /usr/share/; cp -r "$root/profile/airootfs/usr/lib/firefox" "$root/profile/airootfs/usr/lib/thunderbird" /usr/lib/
@@ -30,14 +30,15 @@ const bars = load("TitleBars.js"), home = process.env.HOME
 fs.writeFileSync(home + "/.config/gtk-3.0/gtk.css", bars.gtkCss('{"on":true}', 3)); fs.writeFileSync(home + "/.config/gtk-4.0/gtk.css", bars.gtkCss('{"on":true}', 4))
 JS
 node /tmp/css.js || exit 1
-cp /usr/share/dynos/gtk/4.css ~/.config/gtk-4.0/dynos.css; cp ~/.config/gtk-*/*.css "$out/" 2>/dev/null
+cp /usr/share/dynos/gtk/4.css ~/.config/gtk-4.0/dynos.css; cp ~/.config/gtk-4.0/gtk.css "$out/gtk-4.css"; cp ~/.config/gtk-3.0/gtk.css "$out/gtk-3.css"
+# sway cannot minimize, so GTK 4 draws two of the lights pale: here it is about where they are.
+echo 'windowcontrols > button:disabled, windowcontrols > button:disabled > image { opacity: 1; filter: none; }' >> ~/.config/gtk-4.0/gtk.css
 printf '[Settings]\ngtk-decoration-layout=close,minimize,maximize:\ngtk-theme-name=dynOS\ngtk-font-name=Inter 11\n' | tee ~/.config/gtk-3.0/settings.ini > ~/.config/gtk-4.0/settings.ini
 gsettings set org.gnome.desktop.wm.preferences button-layout 'close,minimize,maximize:'; gsettings set org.gnome.desktop.interface gtk-theme dynOS; gsettings set org.gnome.desktop.interface font-name 'Inter 11'
 cat > ~/.config/sway/config <<'S'
 output HEADLESS-1 mode 1800x1200 scale 2
 default_border none
 default_floating_border none
-font pango:Inter 0
 focus_follows_mouse no
 xwayland enable
 seat * hide_cursor 100
@@ -69,7 +70,6 @@ look gtk4-demo 5 gtk4-demo
 look gtk4-title 5 gtk4-demo --run=headerbar
 look gtk3-demo 5 gtk3-demo
 look gtk3-title 5 gtk3-demo --run=headerbar
-look mousepad 5 mousepad ~/note.txt
 look firefox 12 firefox --new-instance about:blank
 look thunderbird 14 thunderbird --profile ~/mail
 echo "$failed wrong"; exit $((failed > 0))

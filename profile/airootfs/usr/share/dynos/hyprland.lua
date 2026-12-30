@@ -1,5 +1,7 @@
 -- What dynOS sets up in the compositor: the look of windows, their motion, the shortcuts and gestures of a Mac.
--- ~/.config/dynoshell/custom.lua loads this and is yours: what you write there comes after it, and stays.
+-- DynoShell's hyprland.lua (packages/dynoshell/island.patch) runs this first, then what was chosen in Settings, and then
+-- the function that this returns: so a choice counts, and the shortcuts know which gestures were chosen. Last of all comes
+-- ~/.config/dynoshell/custom.lua, which is yours.
 
 local function say(name, phase, amount) hl.dispatch(hl.dsp.event(string.format("dynos-gesture %s %s %.4f", name, phase, amount or 0))) end
 local function ask(name, amount) return function() say(name, "do", amount) end end -- the desktop does it (shell/shell.qml)
@@ -16,11 +18,12 @@ hl.config({
     },
     input = {
         follow_mouse = 2, -- the wheel goes to what is below the pointer, the keyboard to what was clicked
-        touchpad = { natural_scroll = true, tap_to_click = true, clickfinger_behavior = true, disable_while_typing = true },
+        -- Three fingers hold and drag: dynos/Hand.cpp
+        touchpad = { natural_scroll = true, tap_to_click = true, clickfinger_behavior = true, disable_while_typing = true, drag_3fg = 1 },
     },
     gestures = { workspace_swipe_distance = 500, workspace_swipe_cancel_ratio = 0.3, workspace_swipe_min_speed_to_force = 20 },
     misc = { animate_manual_resizes = false, animate_mouse_windowdragging = false, focus_on_activate = true },
-    binds = { workspace_back_and_forth = false },
+    binds = { workspace_back_and_forth = false, drag_threshold = 4 }, -- less is a ⌘-click, and goes to the app (dynos/Hand.cpp)
 })
 
 -- Motion: `newton` is a spring whose weight the compositor takes from the size of each window (dynos/Throw.cpp) ------
@@ -36,6 +39,9 @@ hl.animation({ leaf = "layers", enabled = false }) -- the desktop moves its pane
 -- Windows float, as on a Mac -------------------------------------------------------------------------------------
 hl.window_rule({ name = "dynos-floating", match = { class = ".+" }, float = true })
 hl.window_rule({ name = "dynos-drop", match = { class = "org\\.dynos\\.Quantum", title = "Drop-down Quantum" }, pin = true, move = { "monitor_w*0.14", 52 } })
+
+DYNOS_GESTURES = nil -- Settings may say it (InputSettings.js)
+return function()
 
 -- Shortcuts ------------------------------------------------------------------------------------------------------
 -- ⌘ and a letter goes to the app (keys.conf); what is bound here belongs to the desktop.
@@ -78,17 +84,22 @@ local corners = { left = "0,0,0.5,0.5", up = "0.5,0,0.5,0.5", right = "0.5,0.5,0
 for key, place in pairs(corners) do bind("SUPER + CTRL + SHIFT + " .. key, ask("place-" .. place)) end
 bind("SUPER + ALT + return", ask("zoom"))
 bind("SUPER + ALT + C", ask("center"))
-bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
+bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true }) -- three fingers are this button too
+bind("SUPER + ALT + mouse:272", hl.dsp.window.resize(), { mouse = true })
 bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
 -- The trackpad ---------------------------------------------------------------------------------------------------
--- What follows the fingers gets every step of them; `far` is how many of the trackpad's units are all the way.
-local function follows(name, far, travel)
+-- Three fingers hold and drag, so four fingers swipe; without that drag it is three. `far`: how many of the trackpad's
+-- units are all the way. What follows the fingers gets every step of them, and never goes past where it began.
+local chosen = DYNOS_GESTURES or {}
+local fingers = chosen.drag == false and 3 or 4
+local function follows(name, far, travel, least, most)
     local gone = 0
+    local function way() return math.max(least or -math.huge, math.min(most or math.huge, gone / far)) end
     return {
         start = function() gone = 0; say(name, "start") end,
-        update = function(e) gone = travel(e, gone); say(name, "update", gone / far) end,
-        finish = function() say(name, "end", gone / far) end,
+        update = function(e) gone = travel(e, gone); say(name, "update", way()) end,
+        finish = function() say(name, "end", way()) end,
     }
 end
 -- Once, in the direction in which the fingers went.
@@ -101,19 +112,26 @@ local function flick(before, after, axis)
     }
 end
 local function up(e, gone) return gone - (e.delta and e.delta.y or 0) end
+local function toggles(popup) return function() hl.dispatch(dynoshell("island toggle " .. popup)) end end
+local function takes(where) return function() hl.dispatch(hl.dsp.window.move({ workspace = where })) end end
 
--- One that is chosen in DynoShell's settings stays: two for the same fingers would be an error.
-local chosen = io.open((os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/dynoshell/input-options.lua")
-local theirs = chosen and chosen:read("*a") or ""
-if chosen then chosen:close() end
-local function gesture(g)
-    if g.mods or not theirs:find(string.format("fingers = %d, direction = %q", g.fingers, g.direction), 1, true) then hl.gesture(g) end
+local does = { fullscreen = "fullscreen", float = "float", scratchpad = "special" }
+for _, popup in ipairs({ "control-centre", "spotlight", "dashboard", "notifications" }) do does[popup] = toggles(popup) end
+local function swipe(direction, what, own)
+    if what == "off" then return end
+    hl.gesture({ fingers = fingers, direction = direction, action = what and does[what] or own })
 end
-gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
-gesture({ fingers = 3, direction = "vertical", action = follows("vertical", 320, up) })
-gesture({ fingers = 4, direction = "pinch", action = follows("pinch", 1, function(e) return (e.scale or 1) - 1 end) })
-gesture({ fingers = 4, direction = "vertical", action = flick(function() hl.dispatch(dynoshell("island toggle control-centre")) end, function() hl.dispatch(dynoshell("island toggle notifications")) end, "y") })
-gesture({ fingers = 4, direction = "horizontal", action = flick(function() hl.dispatch(hl.dsp.window.move({ workspace = "r+1" })) end, function() hl.dispatch(hl.dsp.window.move({ workspace = "r-1" })) end, "x") })
-gesture({ fingers = 3, direction = "swipe", mods = "SUPER", action = "move" })
-gesture({ fingers = 3, direction = "swipe", mods = "SUPER ALT", action = "resize" })
-gesture({ fingers = 2, direction = "pinch", mods = "SUPER", action = "cursor_zoom", mode = "live" })
+
+if chosen.swipe ~= "off" then hl.gesture({ fingers = fingers, direction = "horizontal", action = "workspace" }) end
+swipe("up", chosen.up, follows("vertical", 320, up, 0, nil))     -- Mission Control
+swipe("down", chosen.down, follows("vertical", 320, up, nil, 0)) -- the windows of the app
+if chosen.pinch == nil then
+    hl.gesture({ fingers = 4, direction = "pinch", action = follows("pinch", 1, function(e) return (e.scale or 1) - 1 end) })
+elseif chosen.pinch ~= "off" and does[chosen.pinch] then
+    hl.gesture({ fingers = 4, direction = "pinch", action = does[chosen.pinch] })
+end
+hl.gesture({ fingers = fingers, direction = "horizontal", mods = "SUPER", action = flick(takes("r+1"), takes("r-1"), "x") })
+hl.gesture({ fingers = fingers, direction = "vertical", mods = "SUPER", action = flick(toggles("control-centre"), toggles("notifications"), "y") })
+hl.gesture({ fingers = 2, direction = "pinch", mods = "SUPER", action = "cursor_zoom", mode = "live" })
+
+end

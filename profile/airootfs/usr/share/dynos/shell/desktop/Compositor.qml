@@ -18,7 +18,7 @@ Item {
     readonly property var here: windows.filter(w => desktop && w.workspace.id === desktop.id)
 
     signal said(string what, string about)                 // minimizing | minimized | restored | dynio | menus | option | command
-    signal gesture(string name, string phase, real amount) // from custom.lua
+    signal gesture(string name, string phase, real amount) // from /usr/share/dynos/hyprland.lua
 
     function ask(request, answered) {
         line.createObject(compositor, { request: request.length % 1023 ? request : request + " ", answered: answered || (() => {}) })

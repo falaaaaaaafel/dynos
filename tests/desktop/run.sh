@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests of the desktop's parts that need no Linux: physics, corners, liquid glass, and that every scene draws without a warning.
-# Usage: DYNOSHELL=folder of its repo [PYTHON=python with PySide6] [HYPRLAND=its source] run.sh [folder for the pictures]
+# Usage: DYNOSHELL=folder of its repo [PYTHON=python with PySide6] [HYPRLAND=its source] [LUA=lua] run.sh [folder for the pictures]
 set -u
 cd -- "$(dirname -- "$0")" || exit 1
 py=${PYTHON:-python3}; out=${1:-$(mktemp -d)}; mkdir -p "$out"; bad=0
@@ -13,6 +13,7 @@ name=glass one show.py scenes/GlassProof.qml "$out/GlassProof" 0.6 && [[ ! -e $o
 [[ -n ${DYNOSHELL:-} ]] && name=keys one keys_test.py "$DYNOSHELL" &
 [[ -n ${DYNOSHELL:-} ]] && name=app-menus one app_menus_test.py "$DYNOSHELL" &
 [[ -n ${DYNOSHELL:-} ]] && name=updates one updates_test.py "$DYNOSHELL" &
+[[ -n ${DYNOSHELL:-} && -n ${LUA:-$(command -v lua)} ]] && name=compositor-settings one compositor_test.py "$DYNOSHELL" &
 [[ -n ${DYNOSHELL:-} ]] && name=string one string_test.py "$DYNOSHELL" &
 [[ -n ${DYNOSHELL:-} ]] && name=menu-link one menu_link_test.py "$DYNOSHELL" &
 [[ -n ${HYPRLAND:-} ]] && name=room one ../../packages/hyprland/tests/room_shader_test.py "$HYPRLAND/src/render/shaders/glsl" "$out/room.png" &

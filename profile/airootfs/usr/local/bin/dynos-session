@@ -6,7 +6,6 @@ mkdir -p "$conf/dynoshell" "$conf/hypr" "$log"
 export DYNOS_MENUS=$XDG_RUNTIME_DIR/dynos-menus.sock     # the menus of apps, for the island (packages/dynoshell, shell/desktop/MenuServer.qml)
 export QT_QPA_GENERIC_PLUGINS=dynos-keys                 # Qt apps show the keys of a Mac (packages/apps/keys)
 export DYNOS_DYNIO=$XDG_RUNTIME_DIR/dynio.sock          # Dynio, for its panel in the island
-[[ -e $conf/dynoshell/custom.lua ]] || cp "$skel/custom.lua" "$conf/dynoshell/custom.lua"     # before DynoShell writes an empty one
 if [[ ! -d $conf/quickshell/dynoshell ]]; then
     ( cd /usr/share/dynos/dynoshell && bash scripts/install.sh --yes --hyprland-config --no-autostart --mako ) >"$log/dynoshell.log" 2>&1
 elif ! cmp -s /usr/share/dynos/dynoshell/.dynos-build "$conf/quickshell/dynoshell/.dynos-build"; then      # dynOS brought a newer one, or went back to an older one
