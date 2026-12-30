@@ -11,6 +11,7 @@ check "account password is correct" 'printf "secret12\n" | runuser -u tester -- 
 check "installer is not left behind" '! test -e /usr/share/applications/org.dynos.Installer.desktop'
 check "installer on the SSD is still intact" 'mkdir -p /run/x && mount -o ro /dev/nvme0n1p3 /run/x && test -s /run/x/dynos.iso; r=$?; umount /run/x; exit $r'
 check "firmware is carried over" 'test -s "/usr/lib/firmware/brcm/brcmfmac4377b3-pcie.apple,formosa.bin"'
+check "apps find the letters of dynOS" '[[ $(fc-match -f %{family} Inter) == Inter* && $(fc-match -f %{family} "JetBrains Mono") == JetBrains* ]]'
 check "time zone and language" 'readlink /etc/localtime | grep -q Jakarta && grep -qx LANG=en_US.UTF-8 /etc/locale.conf && [[ $(LC_ALL=en_US.UTF-8 locale charmap 2>&1) == UTF-8 && $(locale -a | grep -ciE "^(en_US|id_ID)") == 2 ]] && grep -qx KEYMAP=us /etc/vconsole.conf'
 check "print service" 'lpstat -r | grep -q running'
 check "network printers (mDNS)" 'systemctl is-active avahi-daemon && grep -q mdns_minimal /etc/nsswitch.conf'

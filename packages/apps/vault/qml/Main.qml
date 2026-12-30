@@ -14,12 +14,13 @@ QtObject {
         }
     }
     readonly property var files: vault
-    function show(location, picks, info) {
-        const w = window.createObject(null, { "space.start": location, "space.picks": picks, "space.wantsInfo": info === true })
+    function show(location, picks, more) {
+        const w = window.createObject(null, { "space.start": location, "space.picks": picks, "space.wantsInfo": more === "info", "space.wantsLook": more === "look" })
         windows = windows.concat([w])
         bring(w)
         return w
     }
+    function folderOf(path) { return path.slice(0, path.lastIndexOf("/")) || "/" }
     function bring(w) { for (const other of windows) other.space.front = other === w }
     function leave(w) {
         windows = windows.filter(other => other !== w)
@@ -39,7 +40,8 @@ QtObject {
     property var hears: Connections {
         target: vault
         function onWanted(location, picks) { app.show(location, picks) }
-        function onInfoWanted(paths) { const p = paths[0]; app.show(p.slice(0, p.lastIndexOf("/")) || "/", [p], true) }
+        function onInfoWanted(paths) { app.show(app.folderOf(paths[0]), [paths[0]], "info") }
+        function onLookWanted(path) { app.show(app.folderOf(path), [path], "look") }
     }
     property var works: Connections {
         target: vault.jobs

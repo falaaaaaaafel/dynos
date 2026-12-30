@@ -44,7 +44,7 @@ note() { echo "INFO   $*"; }
 say() { if "${@:2}"; then echo "OK     $1"; else echo "FAILED $1"; failed=$((failed+1)); fi; }
 
 wait_for "pgrep -u $U Hyprland" 180; systemctl stop sddm; sleep 2; pkill -u $U; sleep 1
-rm -f /usr/local/bin/dynos-installer; cp -r /run/test/new/. /; chmod 755 /usr/local/bin/* /usr/local/lib/dynos/*; /usr/local/lib/dynos/name-apps; /usr/local/lib/dynos/label-keys; locale-gen >/dev/null; glib-compile-schemas /usr/share/glib-2.0/schemas
+rm -f /usr/local/bin/dynos-installer; cp -r /run/test/new/. /; chmod 755 /usr/local/bin/* /usr/local/lib/dynos/*; /usr/local/lib/dynos/name-apps; /usr/local/lib/dynos/label-keys; locale-gen >/dev/null; fc-cache -rsf; glib-compile-schemas /usr/share/glib-2.0/schemas
 compgen -G '/run/test/packages/*.pkg.tar.zst' >/dev/null && { pacman -Udd --noconfirm /run/test/packages/*.pkg.tar.zst > "$r/pacman.log" 2>&1 && echo "OK     newer packages" || echo "FAILED newer packages"; }
 # The ISO may be older than Dynio, and than Firefox handing over its menus: what they need comes from the network.
 missing=$(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi dynio dynos-apps | sed -n 's/^Depends On *: //p')); note "fetched: ${missing//$'\n'/ }"
@@ -54,6 +54,7 @@ rm -rf "$H/.config/quickshell" "$H/.config/dynoshell" "$H/.config/hypr"
 systemctl daemon-reload; began=$(date '+%F %T'); systemctl start sddm
 wait_for "pgrep -u $U Hyprland" 60; wait_for "pgrep -u $U -f dynos-installer" 90; sleep 8; pkill -u $U -f dynos-installer; sleep 6
 
+say "apps find the letters of dynOS" bash -c '[[ $(fc-match -f %{family} Inter) == Inter* && $(fc-match -f %{family} "JetBrains Mono") == JetBrains* ]]'
 say "the desktop runs" as systemctl --user is-active dynos-desktop.service
 # Read again first: every `hyprctl eval` empties the list, and the desktop has used it by now.
 as hyprctl --batch "reload ; configerrors" > "$r/config-errors.txt"; say "the compositor's settings have no mistakes" bash -c "! grep -vx ok $r/config-errors.txt | grep -q '[^[:space:]]'"; sleep 2
@@ -67,6 +68,29 @@ desk state > "$r/state-1.json"; photo $U 01-desktop
 # The installer as it looks here; nothing is installed. It has no button that is pressed by itself.
 as sh -c 'dynos-installer & sleep 0.1' >/dev/null 2>&1; for _ in {1..20}; do [[ $(active .class) == org.dynos.Installer ]] && break; sleep 1; done; sleep 3; corners installer; photo $U 01b-installer
 key ret; photo $U 01c-installer-place; key esc; key meta_l-w; say "the installer closes" bash -c "! pgrep -u $U -x dynos-installer"
+
+# The files of the folder Desktop, with no window before them yet: a click, keys, a menu, and one carried into a folder.
+as sh -c "mkdir -p '$H/Desktop/Work'; touch '$H/Desktop/Plan.txt' '$H/Desktop/Budget.xlsx'; magick -size 640x400 gradient:navy-orange '$H/Desktop/Sunset.png'"; sleep 2
+ground() { desk state | jq -r ".ground$1"; }
+spot() { desk state | jq -r --arg n "$1" '.ground | .places[$n] as $p | "\(.area.x + .area.width - ($p.c + 1) * 104 + 52 | floor) \(.area.y + $p.r * 112 + 36 | floor)"'; }
+mouse() { printf 'mouse_button %s\n' "$1" > /run/test/keys/m.tmp; mv /run/test/keys/m.tmp /run/test/keys/m.key; sleep 0.8; }
+go() { as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $1, y = $2 }))" >/dev/null; sleep 0.2; }
+note "on the desktop: $(ground '|[.files, .places, .area]|tostring')"; photo $U 01d-ground
+say "the files of the folder Desktop lie on the screen" test "$(ground '.files|sort|join(",")')" = "Budget.xlsx,Plan.txt,Sunset.png,Work"
+click $(spot Plan.txt); say "a click chooses one" test "$(ground '.chosen|join(",")')" = Plan.txt
+key meta_l-d; say "Command D duplicates it" test "$(ls "$H/Desktop" | grep -c '^Plan.*txt$')" = 2; note "there are: $(ls "$H/Desktop" | tr '\n' ',')"
+key esc; click $(spot Plan.txt); key ret; photo $U 01e-ground-name; PAUSE=0.3; for k in n e w; do key $k; done; PAUSE=2; key ret; say "Return gives it another name" test -e "$H/Desktop/new.txt"
+key shift-meta_l-n; sleep 1; note "a new folder, named next: $(ground .naming)"; say "Shift Command N makes a folder, and its name can be typed" test -d "$H/Desktop/New Folder" -a "$(ground .naming)" = "New Folder"; key esc
+read -r x y <<< "$(spot new.txt)"; read -r a b <<< "$(spot Work)"; go $x $y; mouse 1; for i in 1 2 3 4 5 6 7 8; do go $((x + (a-x)*i/8)) $((y + (b-y)*i/8)); [[ $i != 5 ]] || photo $U 01f-ground-carried; done; sleep 0.5; mouse 0; sleep 2
+say "a file is carried into a folder" test -e "$H/Desktop/Work/new.txt" -a ! -e "$H/Desktop/new.txt"
+read -r x y <<< "$(spot Sunset.png)"; was=$(ground '.places["Sunset.png"]|tostring'); go $x $y; mouse 1; for i in 1 2 3 4 5 6; do go $((x - 100*i)) $((y + 30*i)); done; sleep 0.5; mouse 0; sleep 1; note "Sunset.png: $was, then $(ground '.places["Sunset.png"]|tostring')"; say "and another one to another place" test "$(ground '.places["Sunset.png"]|tostring')" != "$was"
+go $(spot Budget.xlsx); mouse 4; mouse 0; sleep 1; photo $U 01g-ground-menu; key esc
+click $(spot Budget.xlsx); key meta_l-backspace; say "Command and Backspace put it into the Trash" test ! -e "$H/Desktop/Budget.xlsx" -a -e "$H/.local/share/Trash/files/Budget.xlsx"
+click $(spot Sunset.png); PAUSE=5 key spc; photo $U 01h-ground-look; say "Space shows what is in it" test "$(active .class)" = org.dynos.Vault; pkill -u $U -x dynos-vault; sleep 1
+# The keyboard stays with a window when the pointer only passes over the desktop, and leaves it with a click.
+as sh -c 'kitty --class typing sh -c "read -r x; echo \"\$x\" > /tmp/typed; sleep 60" & sleep 0.1' >/dev/null 2>&1; for _ in {1..20}; do [[ $(active .class) == typing ]] && break; sleep 1; done; sleep 2
+go 40 700; PAUSE=0.4 key a; go 60 720; PAUSE=0.4 key b; key ret; say "a pointer over the desktop leaves the keyboard where it is" test "$(cat /tmp/typed)" = ab
+click 40 700; say "a click on it does not" test "$(active .class)" = null; pkill -u $U -f 'class typing'; sleep 1; rm -rf "$H/Desktop/New Folder"
 
 as sh -c 'nautilus & kitty & gnome-text-editor & sleep 0.1' >/dev/null 2>&1; sleep 14
 note "windows: $(as hyprctl -j clients | jq -c '[.[]|{class,floating,at,size}]')"

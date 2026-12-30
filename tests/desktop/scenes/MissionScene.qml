@@ -20,7 +20,8 @@ Item {
         return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='9' y='9' width='82' height='82' rx='20' fill='" + hex + "'/><circle cx='50' cy='50' r='20' fill='white' fill-opacity='.85'/></svg>"
     }
     readonly property var windows: [["Vault", 80, 90, 860, 540, 0.58], ["Firefox — dynOS", 420, 60, 960, 700, 0.05], ["Quantum", 700, 420, 640, 400, 0.75], ["Sigma", 120, 480, 300, 360, 0.1], ["Report.odt", 200, 140, 720, 640, 0.6], ["Mail", 40, 40, 900, 600, 0.55]]
-        .map((w, i) => ({ address: "0x" + i, title: w[0], x: w[1], y: w[2], w: w[3], h: w[4], source: icon(w[5]), plate: false, handle: w[5], desktop: i === 5 ? 2 : 1 }))
+        .map((w, i) => ({ address: "0x" + i, title: w[0], x: w[1], y: w[2], w: w[3], h: w[4], source: icon(w[5]), plate: false, handle: w[5], desktop: i === 5 ? 2 : 1,
+            active: i === 0, full: false, edge: i % 3 === 2 ? { side: 10, top: 52, bar: 52 } : i % 3 ? { side: 10, top: 10, bar: 0 } : { side: 0, top: 0, bar: 0 } }))
 
     MissionView {
         id: mission
@@ -31,10 +32,8 @@ Item {
         wallpaper: Qt.resolvedUrl("../wallpapers/newton-prism-" + (scene.dark ? "dark" : "light") + ".jpg")
         picture: Rectangle {
             property var handle: 0
-            radius: 12
-            color: scene.dark ? "#242426" : "#ffffff"
-            clip: true
-            Rectangle { width: parent.width * 0.24; height: parent.height; color: Qt.hsla(parent.handle, 0.4, scene.dark ? 0.24 : 0.9, 1); radius: 12 }
+            color: scene.dark ? "#1e1e20" : "#ffffff"
+            Rectangle { width: parent.width * 0.24; height: parent.height; color: Qt.hsla(parent.handle, 0.4, scene.dark ? 0.24 : 0.9, 1) }
         }
     }
     readonly property var act: ({ press: () => {}, recents: () => [], place: () => {} })

@@ -27,10 +27,24 @@ Item {
         return Qt.matrix4x4(l[n], l[n + 4], l[n + 8], l[n + 12], l[n + 1], l[n + 5], l[n + 9], l[n + 13], l[n + 2], l[n + 6], l[n + 10], l[n + 14], l[n + 3], l[n + 7], l[n + 11], l[n + 15])
     }
 
-    // Things move without telling those inside them, so where the pane is gets asked before each frame.
+    // Things move without telling those inside them, so where the pane is gets asked before each picture of the window.
+    // No clock runs for it: a window at rest draws nothing.
     property point at: Qt.point(0, 0)
-    FrameAnimation { running: glass.visible && glass.ground !== null; onTriggered: { const p = glass.mapToItem(glass.ground.of, 0, 0); if (p.x !== glass.at.x || p.y !== glass.at.y) glass.at = Qt.point(p.x, p.y) } }
-    Component.onCompleted: if (ground) at = mapToItem(ground.of, 0, 0)
+    function place() { const p = mapToItem(ground.of, 0, 0); if (p.x !== at.x || p.y !== at.y) at = Qt.point(p.x, p.y) }
+    Connections { target: glass.counted ? glass.Window.window : null; function onAfterAnimating() { glass.place() } }
+
+    // The picture behind is taken only while a pane is there to show it.
+    property var counted: null
+    readonly property var wanted: visible && ground ? ground : null
+    function count() {
+        if (counted === wanted) return
+        if (counted) --counted.panes
+        counted = wanted
+        if (counted) { ++counted.panes; place() }
+    }
+    onWantedChanged: count()
+    Component.onCompleted: count()
+    Component.onDestruction: if (counted) --counted.panes
 
     ShaderEffect {
         id: effect

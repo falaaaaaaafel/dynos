@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
+import "../ground"
 import "../mission"
 
 // Mission Control over the whole screen. The windows in it are live pictures from the compositor.
@@ -34,8 +35,10 @@ PanelWindow {
         if (!at || !far) return
         view.desktop = compositor.desktop ? compositor.desktop.id : 1
         view.windows = compositor.windows.filter(w => w.monitor === far.id && w.workspace.id > 0 && (!app || desk.apps.idOf(w) === app)).map(w => {
-            const id = desk.apps.idOf(w), top = Hyprland.toplevels.values.find(t => "0x" + t.address.replace(/^0x/, "") === w.address)
-            return { address: w.address, title: w.title, x: w.at[0] - at.x, y: w.at[1] - at.y, w: w.size[0], h: w.size[1], source: desk.apps.iconOf(id), plate: !desk.apps.ours(id), handle: top ? top.wayland : null, desktop: app ? view.desktop : w.workspace.id }
+            const id = desk.apps.idOf(w), full = w.fullscreen > 0, edge = full ? { side: 0, top: 0, bar: 0 } : compositor.around(w.tags), top = Hyprland.toplevels.values.find(t => "0x" + t.address.replace(/^0x/, "") === w.address)
+            return { address: w.address, title: w.title, active: w.focusHistoryID === 0, full: full, edge: edge,
+                x: w.at[0] - at.x - edge.side, y: w.at[1] - at.y - edge.top, w: w.size[0] + 2 * edge.side, h: w.size[1] + edge.top + edge.side,
+                source: desk.apps.iconOf(id), plate: !desk.apps.ours(id), handle: top ? top.wayland : null, desktop: app ? view.desktop : w.workspace.id }
         })
         const ids = Hyprland.workspaces.values.filter(w => w.id > 0 && w.monitor === far).map(w => w.id).concat([view.desktop])
         view.desktops = [...new Set(ids)].sort((a, b) => a - b).map((id, i) => ({ id: id, name: "Desktop " + (i + 1) }))
@@ -74,6 +77,23 @@ PanelWindow {
         look: panel.desk.look
         wallpaper: panel.desk.settings.wallpaper
         focus: true
+        ground: GroundView {
+            readonly property var lying: panel.desk.lying
+            look: panel.desk.look
+            wallpaper: panel.desk.settings.wallpaper
+            area: panel.desk.ground.area
+            ready: lying.ready
+            files: panel.desk.ground.files
+            kept: lying.places
+            ordered: panel.desk.ground.ordered
+            onOpened: some => { lying.open(some); view.close() }
+            onWanted: (what, some) => lying.act(what, some)
+            onCarried: now => lying.carry(now)
+            onRenamed: (file, name) => lying.rename(file, name)
+            onDropped: (urls, into) => lying.take(urls, into)
+            onEmptied: view.close()
+            onMenuWanted: (some, x, y) => { panel.desk.menus.screen = panel.screen; panel.desk.menus.show("ground", lying.menuOf(some), { x: x, y: y }) }
+        }
         picture: ScreencopyView { property var handle: null; captureSource: handle; live: panel.visible }
         onPicked: address => panel.compositor.raise(address)
         onDesktopPicked: id => panel.compositor.show(id)
