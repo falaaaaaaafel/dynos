@@ -3,6 +3,7 @@
 // and starts the program that sets the printers up. One line for each printer:
 //   service <tab> name <tab> host <tab> port <tab> "here" or "gone" <tab> TXT record, one <tab> between two entries
 // A printer that is gone stays in the list for ten minutes: most of them only sleep, or the Wi-Fi was away for a moment.
+#define _GNU_SOURCE
 #include <avahi-client/client.h>
 #include <avahi-client/lookup.h>
 #include <avahi-common/error.h>
@@ -12,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 enum { GONE = 600, MOST = 200, TEXT = 1300 };

@@ -16,6 +16,6 @@ for d in "$@"; do
     chown -R builder: "$b"
     options=(-d --noconfirm); case $d in hyprland|uxplay|apps|dynio|printing) options=(-s --noconfirm);; esac   # the others are not compiled
     if [[ -n ${CCACHE_DIR:-} ]]; then pacman -S --noconfirm --needed ccache; mkdir -p "$CCACHE_DIR"; chown -R builder: "$CCACHE_DIR"; fi
-    ( cd "$b" && sudo -u builder env ${CCACHE_DIR:+CCACHE_DIR="$CCACHE_DIR" CCACHE_MAXSIZE=2G CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime CCACHE_NOHASHDIR=1 CCACHE_BASEDIR="$b"} MAKEFLAGS="-j$(nproc)" makepkg "${options[@]}" )
+    ( cd "$b" && sudo -u builder env ${CCACHE_DIR:+CCACHE_DIR="$CCACHE_DIR" CCACHE_MAXSIZE=2G CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime CCACHE_NOHASHDIR=1 CCACHE_BASEDIR="$b"} MAKEFLAGS="-j$(nproc)" ${TRIAL:+TRIAL=1} makepkg "${options[@]}" )
     cp "$b"/*.pkg.tar.zst "$to/"; echo "PACKAGE built: $d"
 done

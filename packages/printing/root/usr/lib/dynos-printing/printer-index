@@ -1,0 +1,73 @@
+#!/usr/bin/python3
+"""Lists every printer that a driver of this system is for: /var/lib/dynos-printers/index.tsv.
+
+Runs after a driver was installed, renewed or removed. Then a printer that is plugged in finds its driver in a moment,
+and without CUPS having to read thousands of files. What a driver needs and is not here is not listed."""
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fold  # noqa: E402
+import printers  # noqa: E402
+
+FILTERS = Path("/usr/lib/cups/filter")
+# HP's own free driver speaks these languages only with a library that HP does not let others pass on.
+CLOSED = {"ljzjstream": "hp-plugin", "hbpl1": "hp-plugin", "ljzxstream": "hp-plugin", "ljm1005": "hp-plugin"}
+# These printers have no memory for their own program: it is sent each time they are switched on.
+FIRMWARE = {"laserjet1000": "1000", "laserjet1005": "1005_series", "laserjet1018": "1018", "laserjet1020": "1020", "laserjetp1005": "p1005", "laserjetp1006": "p1006",
+            "laserjetp1007": "p1007", "laserjetp1008": "p1008", "laserjetp1009": "p1009", "laserjetp1505": "p1505"}
+
+
+def main():
+    out, devices = [], set()
+    help_text = subprocess.run(["gs", "-h"], capture_output=True, text=True).stdout
+    for line in re.findall(r"^   (\S.*)$", help_text, re.M):
+        devices |= set(line.split())
+
+    def usable(needs, closed=()):
+        for need in needs:
+            kind, name = need.split(":", 1)
+            if (kind == "f" and not (FILTERS / name).exists()) or (kind == "c" and not shutil.which(name)) or (kind == "g" and name not in devices):
+                return False
+        return True
+
+    with open(printers.SHARE / "ppds.tsv", encoding="utf-8", errors="replace") as table:
+        for line in table:
+            family, place, names, nick, needs, flags = line.rstrip("\n").split("\t")
+            wanted = [n for n in needs.split(",") if n]
+            if not usable(wanted):
+                continue
+            extra = ["m:canon-ij"] if family == "canon-ij" else []
+            if family == "foo2zjs":
+                extra += [f"m:hp-firmware-{file}" for key, file in FIRMWARE.items() if any(printers.keys(*n.partition("~")[::2])[-1] == "hp/" + key for n in names.split("|"))][:1]
+            out.append("\t".join((family, "fold=" + place, names, nick, ",".join(wanted + extra), flags)))
+
+    for folder, family in (("/usr/share/ppd/HP", "hpcups"), ("/usr/share/ppd/cupsfilters", "cupsfilters"), ("/usr/share/ppd/dynos-makers", "makers")):
+        for path in sorted(Path(folder).rglob("*.ppd*")) if Path(folder).is_dir() else []:
+            h = fold.head(fold.read(path))
+            if not usable(h["needs"]):
+                continue
+            here = "ps" if family == "hpcups" and "f:hpps" in h["needs"] else family
+            if h["flags"].get("speaks") in CLOSED:
+                h["needs"].append("m:" + CLOSED[h["flags"]["speaks"]])
+            out.append(fold.line(here, f"file={path}", h))
+
+    for program in sorted(Path("/usr/lib/cups/driver").glob("gutenprint.*")):
+        listed = subprocess.run([str(program), "list"], capture_output=True, text=True, errors="replace").stdout
+        for line in listed.splitlines():
+            part = re.findall(r'"([^"]*)"', line)
+            if len(part) >= 5:
+                uri, make, model, ident = part[0], part[2], part[3], printers.parse_id(part[4])
+                names = [f"{make}~{re.sub(r' - CUPS.*', '', model)}"] + ([f"{ident.get('MFG', make)}~{ident['MDL']}"] if ident.get("MDL") else [])
+                out.append(fold.line("gutenprint", f"program={uri}", {"names": names, "nick": model, "needs": [], "flags": {"a4": "1", "f4": "1"}}))
+
+    printers.STATE.mkdir(parents=True, exist_ok=True)
+    fresh = printers.STATE / "index.tsv.new"
+    fresh.write_text("\n".join(out) + "\n", encoding="utf-8", errors="replace"); fresh.chmod(0o644); fresh.replace(printers.STATE / "index.tsv")
+    print(f"{len(out)} drivers for printers")
+
+
+main()

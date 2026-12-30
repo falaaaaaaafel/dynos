@@ -1,0 +1,292 @@
+#!/usr/bin/python3
+"""Makes a queue for a printer, so that it can be printed on at once.
+
+  printer-setup usb             every printer on USB (udev starts this when one is plugged in)
+  printer-setup network         the printers in the network, from the finder's list
+  printer-setup again NAME      one printer once more, after its maker's software came
+  printer-setup near            older printers in the network, as JSON: they are added on request
+  printer-setup add URI NAME ID one of those
+
+It runs as the user dynos-printers, who may talk to CUPS and may open printers, and nothing else. It ends when it is done.
+What it did, and why, is in the journal: journalctl -t printer-setup
+"""
+import contextlib
+import fcntl
+import json
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+from urllib.parse import quote
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import printers  # noqa: E402
+from printers import attribute, say, tell  # noqa: E402
+
+MOST = 10                                       # queues that are made by themselves for printers in the network: an office may have hundreds
+EVENTS = ("printer-state-changed", "job-completed")
+
+
+@contextlib.contextmanager
+def alone():
+    with open(printers.STATE / "lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def lpadmin(*options):
+    done = subprocess.run(["lpadmin", *options], capture_output=True, text=True, timeout=120)
+    if done.returncode:
+        raise RuntimeError((done.stderr or done.stdout).strip() or f"lpadmin: {done.returncode}")
+
+
+def watch():
+    """CUPS tells our notifier of paper that ran out. One subscription for all printers, and it stays."""
+    status, groups = printers.ask(0x0019, attribute(0x44, "requested-attributes", "notify-recipient-uri"))
+    if any("dynos:" in v for tag, g in groups for v in g.get("notify-recipient-uri", []) if isinstance(v, str)):
+        return
+    status, _ = printers.ask(0x0016, attribute(0x42, "requesting-user-name", "dynos-printers"), groups=b"\x06" + attribute(0x45, "notify-recipient-uri", "dynos:")
+                             + attribute(0x44, "notify-events", *EVENTS) + attribute(0x21, "notify-lease-duration", 0))
+    if status > 2:
+        say(f"CUPS will not tell of empty trays: status {status:#x}")
+
+
+def add(name, uri, title, driver=None, where=""):
+    options = ["-p", name, "-v", uri, "-D", title, "-o", "printer-error-policy=retry-job", "-o", "printer-is-shared=false"] + (["-L", where] if where else [])
+    if driver is None:
+        lpadmin(*options, "-m", "everywhere", "-E")          # CUPS asks the printer itself: AirPrint, IPP Everywhere, Mopria
+    else:
+        path = printers.STATE / "new.ppd"
+        path.write_text(printers.for_this_country(printers.ppd(driver)), encoding="utf-8", errors="replace")
+        try:
+            lpadmin(*options, "-P", str(path), "-E")
+        finally:
+            path.unlink(missing_ok=True)
+    with contextlib.suppress(OSError):
+        watch()
+
+
+def default(name, usb):
+    """The first printer is the one to print on. One on USB takes the place of one that only happens to be in the network."""
+    done = subprocess.run(["lpstat", "-d"], capture_output=True, text=True, timeout=30)
+    now = done.stdout.partition(":")[2].strip() if done.returncode == 0 and ":" in done.stdout else ""
+    if not now or (usb and printers.load("network.json", {}).get(now)):
+        lpadmin("-d", name)
+
+
+def free(name, taken):
+    return next(n for n in [name] + [f"{name}_{i}" for i in range(2, 99)] if n not in taken)
+
+
+# ---- USB
+
+def on_usb():
+    """What the USB part of CUPS sees: (address, device ID)."""
+    done = subprocess.run(["/usr/lib/cups/backend/usb"], capture_output=True, text=True, errors="replace", timeout=60)
+    found = []
+    for line in done.stdout.splitlines():
+        m = re.match(r'direct (\S+) "((?:[^"\\]|\\.)*)" "((?:[^"\\]|\\.)*)"(?: "((?:[^"\\]|\\.)*)")?', line)
+        if m and m.group(1).startswith("usb://"):
+            found.append((m.group(1), m.group(4) or m.group(3)))
+    return found
+
+
+def driverless():
+    """The device IDs of printers on USB that speak IPP: ipp-usb puts those into the network of this computer, and the finder sees them there."""
+    out = set()
+    for interface in Path("/sys/bus/usb/devices").glob("*:*/bInterfaceProtocol"):
+        with contextlib.suppress(OSError):
+            folder = interface.parent
+            if (folder / "bInterfaceClass").read_text().strip() == "07" and interface.read_text().strip() == "04":
+                out.add((folder.parent / folder.name.split(":")[0] / "serial").read_text().strip() if (folder.parent / folder.name.split(":")[0] / "serial").exists()
+                        else (folder / "../serial").resolve().read_text().strip())
+    return out
+
+
+def closed(driver):
+    return [n[2:] for n in driver.needs if n.startswith("m:") and not (printers.STATE / "makers" / n[2:]).exists()] if driver else []
+
+
+def firmware(driver, part, uri):
+    """Some LaserJets forget their own program when they are switched off; the maker's file is sent to them then."""
+    piece = next((n[2:] for n in driver.needs if n.startswith("m:hp-firmware-")), None)
+    if not piece or "FWVER" in part:
+        return
+    path = printers.STATE / "makers" / piece
+    data = path.read_bytes() if path.is_file() else b""
+    if data:
+        subprocess.run(["/usr/lib/cups/backend/usb", "1", "dynos", "firmware", "1", ""], input=data, env={"DEVICE_URI": uri, "PATH": "/usr/bin"}, timeout=120, check=False, stderr=subprocess.DEVNULL)
+        say("firmware sent:", piece)
+
+
+def usb():
+    known = {q.get("device-uri", [""])[0]: n for n, q in printers.queues().items()}
+    found = on_usb()
+    if not found:                                             # the printer needs a moment after it was plugged in
+        time.sleep(3); found = on_usb()
+    ipp, table = driverless(), None
+    for uri, line in found:
+        part = printers.parse_id(line)
+        title = printers.shown(part)
+        serial = (re.search(r"serial=([^&]+)", uri) or [None, ""])[1]
+        if serial and serial in ipp:
+            say(f"{title}: speaks IPP over USB, so ipp-usb and the finder take it"); continue
+        table = table or printers.index()
+        driver, how = printers.choose(part, table)
+        if uri in known:
+            if driver:
+                firmware(driver, part, uri)
+            say(f"{title}: has its queue already, {known[uri]}"); continue
+        setup(uri, title, part, driver, how, set(known.values()))
+
+
+def setup(uri, title, part, driver, how, taken, where=""):
+    if not driver:
+        say(f"{title}: no driver. It says: {part}")
+        tell(f"{title} cannot be used yet", "There is no driver for this printer in dynOS, and it does not speak a language that all printers share.", "none-" + uri)
+        return None
+    need = closed(driver)
+    if need:
+        say(f"{title}: {driver.nick} needs {need[0]}")
+        waiting = printers.load("waiting.json", {}); waiting[uri] = {"title": title, "id": part, "piece": need[0]}; printers.save("waiting.json", waiting)
+        maker = printers.SHOWN.get(printers.make_key(part.get("MFG", "")), "its maker")
+        tell(f"{title} needs software from {maker}", f"dynOS may not include it. Getting it means that you accept {maker}'s licence for it.", "get-" + need[0],
+             {"get:" + need[0]: "Get It", "": "Not Now"})
+        return None
+    name = free(printers.queue_name(title), taken)
+    add(name, uri, title, driver, where); taken.add(name)
+    if uri.startswith("usb://"):
+        firmware(driver, part, uri)
+    default(name, uri.startswith("usb://"))
+    say(f"{title}: queue {name}, driver \"{driver.nick}\" ({driver.family}, found by {how})")
+    tell(f"{title} is ready", "You can print on it from every app." if how != "language" else "dynOS does not know this model. It is set up by the language it speaks; print one page to try it.", "ready-" + name)
+    return name
+
+
+# ---- the network
+
+def listed():
+    """The finder's list, one entry for each printer: the safer way (ipps) first."""
+    out = {}
+    try:
+        lines = (printers.RUN / "network" / "list").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        kind, name, host, port, state, *text = line.split("\t")
+        txt = {k.lower(): v for k, _, v in (t.partition("=") for t in text)}
+        entry = out.setdefault(name, {"ways": {}, "here": False})
+        entry["ways"][kind] = {"host": host, "port": int(port), "txt": txt}
+        entry["here"] |= state == "here"
+    return out
+
+
+def everywhere(entry):
+    """AirPrint, IPP Everywhere and Mopria printers say so: one of these languages is in their list."""
+    for kind in ("_ipps._tcp", "_ipp._tcp"):
+        way = entry["ways"].get(kind)
+        if way and way["port"] and re.search(r"image/urf|image/pwg-raster|application/PCLm|application/pdf", way["txt"].get("pdl", ""), re.I) and way["txt"].get("rp"):
+            return kind
+    return None
+
+
+def network():
+    mine = printers.load("network.json", {})                  # the queues that were made here: name of the printer -> queue
+    seen, failed = listed(), False
+    gone = [name for name in mine if name not in seen]
+    fresh = [name for name, e in seen.items() if name not in mine and e["here"] and everywhere(e)]
+    if not gone and not fresh:
+        return True
+    there = printers.queues()
+    for name in gone:                                         # away for ten minutes: only a printer that was used keeps its place
+        queue = mine[name]
+        if queue in there and used(queue):
+            say(f"{name}: away, and kept because it was used"); continue
+        if queue in there:
+            lpadmin("-x", queue); say(f"{name}: away, queue {queue} removed")
+        del mine[name]
+    for name in fresh:
+        if len(mine) >= MOST:
+            say(f"{name}: not added by itself, there are {MOST} already"); continue
+        entry, kind = seen[name], everywhere(seen[name])
+        title = name if len(name) < 60 else entry["ways"][kind]["txt"].get("ty", name)
+        queue = printers.queue_name(name)
+        addresses = [q.get("device-uri", [""])[0] for q in there.values()]
+        if queue in there or any(quote(name) in a for a in addresses):
+            mine[name] = queue; continue
+        for way in dict.fromkeys((kind, "_ipp._tcp")):
+            if way not in entry["ways"]:
+                continue
+            try:
+                txt = entry["ways"][way]["txt"]
+                uri = f"dnssd://{quote(name)}.{way}.local/" + (f"?uuid={txt['uuid']}" if re.fullmatch(r"[0-9A-Fa-f-]{36}", txt.get("uuid", "")) else "")
+                add(queue, uri, title, None, txt.get("note", ""))
+            except (RuntimeError, subprocess.TimeoutExpired) as error:
+                say(f"{name}: {way}: {error}"); continue
+            mine[name] = queue; default(queue, False)
+            say(f"{name}: queue {queue}, without a driver ({way})")
+            break
+        else:
+            failed = True
+    printers.save("network.json", {n: q for n, q in mine.items()})
+    return not failed
+
+
+def used(queue):
+    for which in ("not-completed", "completed"):
+        if subprocess.run(["lpstat", "-W", which, "-o", queue], capture_output=True, text=True, timeout=30).stdout.strip():
+            return True
+    return False
+
+
+def near():
+    """Printers in the network that do not speak AirPrint: from the finder's list, and by asking all of them (SNMP) now."""
+    out, table = {}, printers.index()
+    for name, entry in listed().items():
+        way = entry["ways"].get("_pdl-datastream._tcp") or entry["ways"].get("_printer._tcp")
+        if entry["here"] and way and not everywhere(entry):
+            txt = way["txt"]
+            part = {"MFG": txt.get("usb_mfg", ""), "MDL": txt.get("usb_mdl") or txt.get("ty") or name, "CMD": txt.get("usb_cmd") or txt.get("pdl", "")}
+            uri = f"socket://{way['host']}:{way['port']}" if "_pdl-datastream._tcp" in entry["ways"] else f"lpd://{way['host']}/{quote(txt.get('rp', 'auto'))}"
+            out[uri] = (name, part)
+    asked = subprocess.run(["/usr/lib/cups/backend/snmp"], capture_output=True, text=True, errors="replace", timeout=60)
+    for line in asked.stdout.splitlines():
+        m = re.match(r'network (\S+) "([^"]*)" "([^"]*)"(?: "([^"]*)")?', line)
+        if m and m.group(1) not in out:
+            out[m.group(1)] = (m.group(3) or m.group(2), printers.parse_id(m.group(4) or "") or {"MFG": "", "MDL": m.group(2)})
+    answer = []
+    for uri, (name, part) in out.items():
+        driver, how = printers.choose(part, table)
+        answer.append({"uri": uri, "name": name, "id": ";".join(f"{k}:{v}" for k, v in part.items()), "driver": driver.nick if driver else "", "found": how, "needs": closed(driver)})
+    print(json.dumps(answer, ensure_ascii=False))
+
+
+def main(command, *rest):
+    if command == "near":
+        return near()
+    with alone():
+        if command == "usb":
+            usb()
+        elif command == "network":
+            return 0 if network() else 75                     # a printer that did not answer: systemd tries once more in a minute
+        elif command == "again":
+            waiting, table, taken = printers.load("waiting.json", {}), printers.index(), set(printers.queues())
+            for uri, w in list(waiting.items()):
+                if not rest or w["piece"] == rest[0]:
+                    driver, how = printers.choose(w["id"], table)
+                    if not closed(driver):
+                        del waiting[uri]; setup(uri, w["title"], w["id"], driver, how, taken)
+            printers.save("waiting.json", waiting)
+        elif command == "add":
+            uri, name, line = rest
+            if not re.match(r"(socket|lpd|ipp|ipps|dnssd)://[^\s'\"<>]+$", uri):
+                raise SystemExit("not the address of a printer in the network")
+            part = printers.parse_id(line); driver, how = printers.choose(part, printers.index())
+            setup(uri, name, part, driver, how, set(printers.queues()))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2 or sys.argv[1] not in ("usb", "network", "again", "near", "add"):
+        raise SystemExit(__doc__)
+    sys.exit(main(*sys.argv[1:]))

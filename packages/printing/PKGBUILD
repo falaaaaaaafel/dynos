@@ -67,7 +67,11 @@ sha256sums=(SKIP SKIP
     f7885403f8555c357c3ebaafed65a38878951897b8b97720b09203f69ab199ec
     541501c7337e8239d47b7ad0e14668ba57f22b3d36ddbd991b40e97d3b27d763
     af247dd1cfed1d7417c026d539b41e3e20c5ce3837598feac155f419a980fe66
-    SKIP SKIP SKIP SKIP SKIP
+    27ba0f87bf5b32173619f48ee0bd398f8939df8782b9823177ba925a59c34c32
+    cb5977b0a5360431520c4770ca0bec7f414712717fd720d6feecf0cf71feffb8
+    3491f4671ba771b6c637946ce06a97da058fc04b938a0884e3d11891ae6b5fdc
+    295751499a42ab3a50fe2b7271afe9ca7f5e825e21e456f36574c06850ca2b96
+    c4ea3435b06d0ab226b16d3b259dd1f2c28f7e55a4c974d98a7ad5e2803742fd
     a75716fc9b2823ed61bda09bd720e188f0cb309c012e975a89815738ae71bb1b)
 noextract=("${source[@]##*/}" splix-$_splix.tar.gz captdriver-$_capt.tar.gz carps-$_carps.tar.gz kpsl-$_kpsl.tar.gz zj-$_zj.tar.gz)
 
@@ -87,66 +91,99 @@ prepare() {
 
 _drv() { local to=$1; shift; mkdir -p "$srcdir/ppd/$to"; ppdc -d "$srcdir/ppd/$to" "$@"; }                # what a driver says of its printers, as PPDs
 _ppd() { local to=$1; shift; mkdir -p "$srcdir/ppd/$to"; cp "$@" "$srcdir/ppd/$to/"; }
-_make() { echo "==> $1"; cd "$srcdir/$1"; }
+
+_build_brlaser() {
+    cmake -B b -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_POLICY_VERSION_MINIMUM=3.5; cmake --build b
+    install -m755 b/rastertobrlaser "$out$filter/"; _drv brlaser "$(find . -name 'brlaser.drv' | head -1)"
+}
+_build_epson-inkjet-printer-escpr() {
+    mkdir -p m4; autoreconf -fi
+    ./configure --prefix=/usr --libdir=/usr/lib/dynos-printing --disable-static --with-cupsfilterdir=$filter --with-cupsppddir=/ppd; make
+    make DESTDIR="$srcdir/escpr" install; cp -r "$srcdir/escpr/usr" "$out/"; _ppd escpr $(find "$srcdir/escpr/ppd" -name '*.ppd*')
+}
+_build_foo2zjs() {
+    cp printer-profile.in printer-profile; make -j1 all ppd
+    make -j1 PREFIX="$out/usr" MODEL="$srcdir/foo/model" FOODB="$srcdir/foo/db" PPD="$srcdir/foo/ppd" CUPS_SERVERBIN="$out/usr/lib/cups" DOCDIR="$srcdir/foo/doc" UDEVDIR="$srcdir/foo" MODEL_ONLY=1 install || true
+    mkdir -p "$out/usr/bin"; for f in foo2*; do [[ -x $f && -f $f && $f != *.* ]] && install -m755 "$f" "$out/usr/bin/"; done
+    sed -i 's/dNOPAUSE/dNOPAUSE -dNOINTERPOLATE/g' "$out"/usr/bin/foo2*-wrapper
+    _ppd foo2zjs $(find . -name '*.ppd')
+}
+_build_splix() {
+    make V=1 -j1 drv; make V=1 DRV_ONLY=1 rastertoqpdl_LIBS='-lcupsimage -lcups -lpthread -ljbig' pstoqpdl_LIBS='-lcupsimage -lcups -ljbig'
+    install -m755 $(find . -type f -perm -u+x \( -name rastertoqpdl -o -name pstoqpdl \)) "$out$filter/"
+    for f in $(find . -name '*.drv'); do _drv splix "$f"; done
+}
+_build_captdriver() {
+    autoreconf -fi; ./configure --prefix=/usr; make; install -m755 src/rastertocapt "$out$filter/"; _drv captdriver src/canon-lbp.drv
+}
+_build_carps() {
+    make; install -m755 rastertocarps "$out$filter/"; _drv carps carps.drv
+}
+_build_zj() {
+    cmake -B b -DCMAKE_BUILD_TYPE=Release; cmake --build b; install -m755 "$(find b -name rastertozj -type f)" "$out$filter/"; _drv zj zjdrv.drv
+}
+_build_kpsl() {
+    cmake -B b -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5; cmake --build b; install -m755 "$(find b -name 'rastertokpsl*' -type f -perm -u+x | head -1)" "$out$filter/rastertokpsl-re"
+    sed -i 's#rastertokpsl"#rastertokpsl-re"#' Kyocera_FS-1020MFPGDI*.ppd; _ppd kpsl Kyocera_FS-1020MFPGDI*.ppd
+}
+_build_c2esp() {
+    [[ -x configure ]] || autoreconf -fi; ./configure --prefix=/usr --with-cupsfilterdir=$filter; make
+    install -m755 $(find . -type f -perm -u+x \( -name c2esp -o -name c2espC -o -name command2esp \)) "$out$filter/"; _drv c2esp src/KodakESP_16.drv src/KodakESP_C_07.drv
+}
+_build_dymo-cups-drivers() {
+    ./configure --prefix=/usr; make -C src; make DESTDIR="$srcdir/dymo" install
+    install -m755 $(find "$srcdir/dymo" -path '*filter/*' -type f) "$out$filter/"; _ppd dymo $(find "$srcdir/dymo" -name '*.ppd*')
+}
+_build_ptouch-driver() {
+    ./configure --prefix=/usr --libdir=/usr/lib; make; make DESTDIR="$srcdir/ptouch" install; install -m755 $(find "$srcdir/ptouch" -path '*filter/*' -type f) "$out$filter/"
+    mkdir -p "$srcdir/ptouch-db"; cp -r "$srcdir/ptouch/usr/share/foomatic/." "$srcdir/ptouch-db/"; echo '#' > "$srcdir/ptouch-db/db/oldprinterids"
+    ( cd "$srcdir/ptouch-db/db/source/driver"; FOOMATICDB=$srcdir/ptouch-db foomatic-compiledb -j "$(nproc)" -t ppd -d "$srcdir/ppd/ptouch" $(ls ./*ptouch*.xml | sed 's#.*/##; s#\.xml$##') )
+}
+_build_m2300w() {
+    ./configure --prefix=/usr; make; make INSTROOT="$srcdir/m23" install; cp -r "$srcdir/m23/usr/bin" "$out/usr/"; mkdir -p "$out/usr/share"; cp -r "$srcdir/m23/usr/share/m2300w" "$out/usr/share/"
+    _ppd m2300w $(find "$srcdir/m23" -name '*.ppd')
+}
+_build_min12xxw() {
+    ./configure --prefix=/usr; make; install -m755 min12xxw "$out/usr/bin/"
+}
+_build_pnm2ppa() {
+    [[ -x configure ]] || autoreconf -fi; ./configure --prefix=/usr --sysconfdir=/usr/share/pnm2ppa CFLAGS="$CFLAGS -DLANG_ENG"; make; install -m755 pnm2ppa "$out/usr/bin/"; install -Dm644 pnm2ppa.conf "$out/usr/share/pnm2ppa/pnm2ppa.conf"
+}
+_build_rastertosag-gdi() {
+    install -m755 rastertosag-gdi "$out$filter/"; _drv sag rastertosag-gdi.drv
+}
+_build_fxlinuxprint() {
+    autoreconf -fi; ./configure --prefix=/usr; make; make DESTDIR="$srcdir/fx" install
+    install -m755 $(find "$srcdir/fx" -path '*filter/*' -type f) "$out$filter/"; mkdir -p "$out/usr/share/cups/mime"; cp $(find "$srcdir/fx" -name 'mimefx.*') "$out/usr/share/cups/mime/"; _ppd fx $(find . -name '*.ppd')
+}
+_build_printer-driver-oki() {
+    mkdir -p "$srcdir/oki"; make PREFIX=/usr DESTDIR="$srcdir/oki" install; _ppd oki $(find . -name '*.ppd'); find "$srcdir/oki" -path '*filter/*' -type f -exec install -m755 {} "$out$filter/" \;
+}
+# These programs of Canon are under the GPL. The libraries they call are not: they come from Canon, on demand.
+_build_cnijfilter2() {
+    local x lib="-L$srcdir/cnijfilter2/com/libs_bin_x86_64"
+    ( cd com/libs_bin_x86_64; for x in *.so.*; do ln -sf "$x" "${x%%.so.*}.so"; done )
+    for x in cmdtocanonij2 cmdtocanonij3 rastertocanonij tocanonij tocnpwg; do
+        ( cd "$x"; ./autogen.sh --prefix=/usr --libdir=/usr/lib --datadir=/usr/share --enable-progpath=/usr/bin LDFLAGS="$LDFLAGS $lib"; make; make DESTDIR="$srcdir/cnij" install )
+    done
+    cp -r "$srcdir/cnij/usr" "$out/"; _ppd canon-ij ppd/*.ppd
+}
 
 build() {
     # Old C: before C23, and before GCC 14 took warnings for errors.
     export CFLAGS="$CFLAGS -std=gnu17 -fcommon -Wno-error -Wno-implicit-function-declaration -Wno-implicit-int -Wno-int-conversion -Wno-incompatible-pointer-types -Wno-return-mismatch -Wno-format-security"
     export CFLAGS="${CFLAGS/-Werror=format-security/}" CXXFLAGS="${CXXFLAGS/-Werror=format-security/} -Wno-error -fpermissive"
     export LC_ALL=C.UTF-8
-    local out=$srcdir/root filter=/usr/lib/cups/filter; mkdir -p "$out$filter" "$out/usr/bin" "$srcdir/ppd"
-
+    out=$srcdir/root filter=/usr/lib/cups/filter; mkdir -p "$out$filter" "$out/usr/bin" "$srcdir/ppd"
     gcc $CPPFLAGS $CFLAGS -Wall -o "$srcdir/finder" "$srcdir/finder.c" $LDFLAGS -lavahi-client -lavahi-common
 
-    _make brlaser; cmake -B b -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_POLICY_VERSION_MINIMUM=3.5; cmake --build b
-    install -m755 b/rastertobrlaser "$out$filter/"; _drv brlaser "$(find . -name 'brlaser.drv' | head -1)"
-
-    _make epson-inkjet-printer-escpr; mkdir -p m4; autoreconf -fi
-    ./configure --prefix=/usr --libdir=/usr/lib/dynos-printing --disable-static --with-cupsfilterdir=$filter --with-cupsppddir=/ppd; make
-    make DESTDIR="$srcdir/escpr" install; cp -r "$srcdir/escpr/usr" "$out/"; _ppd escpr $(find "$srcdir/escpr/ppd" -name '*.ppd*')
-
-    _make foo2zjs; cp printer-profile.in printer-profile; make -j1 all ppd
-    make -j1 PREFIX="$out/usr" MODEL="$srcdir/foo/model" FOODB="$srcdir/foo/db" PPD="$srcdir/foo/ppd" CUPS_SERVERBIN="$out/usr/lib/cups" DOCDIR="$srcdir/foo/doc" UDEVDIR="$srcdir/foo" MODEL_ONLY=1 install || true
-    mkdir -p "$out/usr/bin"; for f in foo2*; do [[ -x $f && -f $f && $f != *.* ]] && install -m755 "$f" "$out/usr/bin/"; done
-    sed -i 's/dNOPAUSE/dNOPAUSE -dNOINTERPOLATE/g' "$out"/usr/bin/foo2*-wrapper
-    _ppd foo2zjs $(find . -name '*.ppd')
-
-    _make splix; make V=1 -j1 drv; make V=1 DRV_ONLY=1 rastertoqpdl_LIBS='-lcupsimage -lcups -lpthread -ljbig' pstoqpdl_LIBS='-lcupsimage -lcups -ljbig'
-    install -m755 $(find . -type f -perm -u+x \( -name rastertoqpdl -o -name pstoqpdl \)) "$out$filter/"
-    for f in $(find . -name '*.drv'); do _drv splix "$f"; done
-
-    _make captdriver; autoreconf -fi; ./configure --prefix=/usr; make; install -m755 src/rastertocapt "$out$filter/"; _drv captdriver src/canon-lbp.drv
-    _make carps; make; install -m755 rastertocarps "$out$filter/"; _drv carps carps.drv
-    _make zj; cmake -B b -DCMAKE_BUILD_TYPE=Release; cmake --build b; install -m755 "$(find b -name rastertozj -type f)" "$out$filter/"; _drv zj zjdrv.drv
-    _make kpsl; cmake -B b -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5; cmake --build b; install -m755 "$(find b -name 'rastertokpsl*' -type f -perm -u+x | head -1)" "$out$filter/rastertokpsl-re"
-    sed -i 's#rastertokpsl"#rastertokpsl-re"#' Kyocera_FS-1020MFPGDI*.ppd; _ppd kpsl Kyocera_FS-1020MFPGDI*.ppd
-
-    _make c2esp; [[ -x configure ]] || autoreconf -fi; ./configure --prefix=/usr --with-cupsfilterdir=$filter; make
-    install -m755 $(find . -type f -perm -u+x \( -name c2esp -o -name c2espC -o -name command2esp \)) "$out$filter/"; _drv c2esp src/KodakESP_16.drv src/KodakESP_C_07.drv
-
-    _make dymo-cups-drivers; ./configure --prefix=/usr; make -C src; make DESTDIR="$srcdir/dymo" install
-    install -m755 $(find "$srcdir/dymo" -path '*filter/*' -type f) "$out$filter/"; _ppd dymo $(find "$srcdir/dymo" -name '*.ppd*')
-
-    _make ptouch-driver; ./configure --prefix=/usr --libdir=/usr/lib; make; make DESTDIR="$srcdir/ptouch" install; install -m755 $(find "$srcdir/ptouch" -path '*filter/*' -type f) "$out$filter/"
-    mkdir -p "$srcdir/ptouch-db"; cp -r "$srcdir/ptouch/usr/share/foomatic/." "$srcdir/ptouch-db/"; echo '#' > "$srcdir/ptouch-db/db/oldprinterids"
-    ( cd "$srcdir/ptouch-db/db/source/driver"; FOOMATICDB=$srcdir/ptouch-db foomatic-compiledb -j "$(nproc)" -t ppd -d "$srcdir/ppd/ptouch" $(ls ./*ptouch*.xml | sed 's#.*/##; s#\.xml$##') )
-
-    _make m2300w; ./configure --prefix=/usr; make; make INSTROOT="$srcdir/m23" install; cp -r "$srcdir/m23/usr/bin" "$out/usr/"; mkdir -p "$out/usr/share"; cp -r "$srcdir/m23/usr/share/m2300w" "$out/usr/share/"
-    _ppd m2300w $(find "$srcdir/m23" -name '*.ppd')
-    _make min12xxw; ./configure --prefix=/usr; make; install -m755 min12xxw "$out/usr/bin/"
-    _make pnm2ppa; [[ -x configure ]] || autoreconf -fi; ./configure --prefix=/usr --sysconfdir=/usr/share/pnm2ppa CFLAGS="$CFLAGS -DLANG_ENG"; make; install -m755 pnm2ppa "$out/usr/bin/"; install -Dm644 pnm2ppa.conf "$out/usr/share/pnm2ppa/pnm2ppa.conf"
-    _make rastertosag-gdi; install -m755 rastertosag-gdi "$out$filter/"; _drv sag rastertosag-gdi.drv
-    _make fxlinuxprint; autoreconf -fi; ./configure --prefix=/usr; make; make DESTDIR="$srcdir/fx" install
-    install -m755 $(find "$srcdir/fx" -path '*filter/*' -type f) "$out$filter/"; mkdir -p "$out/usr/share/cups/mime"; cp $(find "$srcdir/fx" -name 'mimefx.*') "$out/usr/share/cups/mime/"; _ppd fx $(find . -name '*.ppd')
-    _make printer-driver-oki; mkdir -p "$srcdir/oki"; make PREFIX=/usr DESTDIR="$srcdir/oki" install; _ppd oki $(find . -name '*.ppd'); find "$srcdir/oki" -path '*filter/*' -type f -exec install -m755 {} "$out$filter/" \;
-
-    # Canon's inkjet driver: these programs are under the GPL. The libraries they call are not, and come from Canon on demand.
-    _make cnijfilter2; local x lib="-L$srcdir/cnijfilter2/com/libs_bin_x86_64"
-    ( cd com/libs_bin_x86_64; for x in *.so.*; do ln -sf "$x" "${x%%.so.*}.so"; done )
-    for x in cmdtocanonij2 cmdtocanonij3 rastertocanonij tocanonij tocnpwg; do
-        ( cd "$x"; ./autogen.sh --prefix=/usr --libdir=/usr/lib --datadir=/usr/share --enable-progpath=/usr/bin LDFLAGS="$LDFLAGS $lib"; make; make DESTDIR="$srcdir/cnij" install )
+    # One after the other, each with a log of its own. TRIAL=1 goes on after one that fails, to see all that do.
+    local d job failed=()
+    for d in brlaser epson-inkjet-printer-escpr foo2zjs splix captdriver carps zj kpsl c2esp dymo-cups-drivers ptouch-driver m2300w min12xxw pnm2ppa rastertosag-gdi fxlinuxprint printer-driver-oki cnijfilter2; do
+        ( set -e; cd "$srcdir/$d"; _build_$d ) > "$srcdir/$d.log" 2>&1 & job=$!
+        if wait "$job"; then echo "==> built $d"; else echo "==> FAILED $d"; tail -25 "$srcdir/$d.log"; failed+=("$d"); [[ -n ${TRIAL:-} ]] || return 1; fi
     done
-    cp -r "$srcdir/cnij/usr" "$out/"; _ppd canon-ij ppd/*.ppd
+    [[ ${#failed[@]} == 0 ]] || echo "==> failed: ${failed[*]}"
 
     # What foomatic knows, as PPDs: only what this system has the programs for, so that a printer never gets a queue that cannot print.
     cd "$srcdir"; mkdir -p ppd/foomatic; local db=/usr/share/foomatic/db/source
@@ -158,7 +195,8 @@ build() {
 }
 
 package() {
-    cp -r "$srcdir/root/usr" "$pkgdir/"; install -Dm755 "$srcdir/finder" "$pkgdir/usr/lib/dynos-printing/finder"
+    cp -r "$srcdir/root/usr" "$pkgdir/"; cp -r "$startdir/root/." "$pkgdir/"
+    install -Dm755 "$srcdir/finder" "$pkgdir/usr/lib/dynos-printing/finder"; install -m644 "$srcdir/fold.py" "$pkgdir/usr/lib/dynos-printing/"
     rm -rf "$pkgdir"/usr/share/{man,doc,locale,applications,foomatic,cups/model,pixmaps,foo2zjs/firmware}; find "$pkgdir" \( -name '*.la' -o -name '*.a' \) -delete
     chmod -R u+w "$pkgdir"; chmod 755 "$pkgdir"/usr/lib/cups/filter/*
     local d l; for d in "$srcdir"/*/; do for l in COPYING LICENSE debian/copyright; do [[ -f $d$l ]] && install -Dm644 "$d$l" "$pkgdir/usr/share/licenses/$pkgname/$(basename "$d")-$(basename "$l")"; done; done
