@@ -10,8 +10,9 @@ from PySide6.QtOpenGL import QOpenGLFramebufferObject, QOpenGLShader, QOpenGLSha
 failed, folder = 0, sys.argv[1]
 def ok(what, good, seen=""):
     global failed; failed += not good; print("OK    " if good else "FAILED", what, seen)
+used = {"RGBA", "ROUNDING", "ROOM"}
 def whole(name, done):
-    if name == "defines.h": return "\n".join(f"#define USE_{n} {int(n in ('RGBA', 'ROUNDING'))}" for n in "RGBA DISCARD TINT ROUNDING CM TONEMAP SDR_MOD BLUR ICC MIRROR MOTION_BLUR BLUR_MATTE ALT_TONEMAP BLUR_PROPORTIONAL BLUR_ALPHA_MASK".split())
+    if name == "defines.h": return "\n".join(f"#define USE_{n} {int(n in used)}" for n in "RGBA DISCARD TINT ROUNDING CM TONEMAP SDR_MOD BLUR ICC MIRROR MOTION_BLUR BLUR_MATTE ALT_TONEMAP BLUR_PROPORTIONAL BLUR_ALPHA_MASK ROOM".split())
     if name in done: return ""
     done.add(name); return re.sub(r'^\s*#include "([^"]+)".*$', lambda m: whole(m[1], done), open(f"{folder}/{name}", encoding="utf-8").read(), flags=re.M)
 
@@ -47,6 +48,7 @@ def draw(im, room, scale=1):
     program.setUniformValue1i("tex", 0); program.setUniformValue1f("alpha", 1.0); program.setUniformValue1f("radius", reach - 1); program.setUniformValue1f("roundingPower", POWER)
     program.setUniformValue("topLeft", QVector2D(0, 0)); program.setUniformValue("fullSize", QVector2D(*size)); program.setUniformValue("box", QVector4D(0, 0, 1, 1))
     program.setUniformValue("part", QVector4D(-r / w, -r / h, 1 + r / w, 1 + r / h))
+    program.setUniformValue("uvRoom", QVector2D(max(r, 1) / w, max(r, 1) / h))
     program.setUniformValue("uvEdges", QVector4D(.5 / w, .5 / h, 1 - .5 / w, 1 - .5 / h) if r else QVector4D(0, 0, 0, 0))
     gl.glDrawArrays(5, 0, 4); gl.glFinish(); out = fbo.toImage(False).convertToFormat(QImage.Format_RGBA8888); fbo.release(); return out, r
 def cut(im, out, r):
@@ -62,14 +64,23 @@ for scale in (1, 2):
     app_now = marked if scale == 1 else marked.scaled(W * 2, H * 2, Qt.IgnoreAspectRatio, Qt.FastTransformation).convertToFormat(QImage.Format_RGBA8888)
     before = cut(app_now, *draw(app_now, 0, scale)); out, r = draw(app_now, 10, scale); after = cut(app_now, out, r)
     ok(f"at scale {scale}: pixels of the app that the corners take without the room", before > 100, before); ok(f"at scale {scale}: with it", after == 0, after)
-    w, h = app_now.width(), app_now.height()
-    far = [(x, y) for x in range(0, w + 2 * r, 7) for y in range(0, h + 2 * r, 7) if (x < r or y < r or x >= w + r or y >= h + r)]
-    wrong = 0
-    for x, y in far:
-        b = out.pixelColor(x, y)
-        if b.alpha() < 255: continue
-        a = app_now.pixelColor(min(max(x - r, 0), w - 1), min(max(y - r, 0), h - 1)); wrong += max(abs(a.red() - b.red()), abs(a.green() - b.green()), abs(a.blue() - b.blue())) > 3
-    ok(f"at scale {scale}: the room has the colour of the edge beside it", wrong == 0, f"{wrong} of {len(far)}")
+    # A page of words that goes on below the window, a list beside it, and a scroll bar's line: the paper goes on, the words do not.
+    w, h, s = W * scale, H * scale, scale; page = QImage(w, h, QImage.Format_RGBA8888); page.fill(QColor("#ffffff")); p = QPainter(page); p.setRenderHint(QPainter.TextAntialiasing); p.scale(s, s)
+    p.fillRect(0, 0, 130, H, QColor("#e6e8ea")); f = QFont("Helvetica"); f.setPixelSize(17); p.setFont(f); p.setPen(QColor("#101010"))
+    for i in range(20): p.drawText(134, 12 + 21 * i, "What goes up must come down, says the apple to the tree."); p.drawText(1, 12 + 21 * i, "Apples and pears")
+    p.end(); out, r = draw(page, 10, scale); grey = lambda x, y: out.pixelColor(x, y).red()
+    ink = lambda d: sum(255 - grey(x, h + r + int(d * s)) for x in range(r + 175 * s, r + 370 * s)) / (195 * s * 239); cut_through = ink(-1)
+    near = [ink(d) for d in (0, 2, 4, 6, 9.5)]
+    ok(f"at scale {scale}: words that the edge cuts dissolve on the way outward", cut_through > .15 and near[0] > .8 * cut_through and all(a >= b - .002 for a, b in zip(near, near[1:])) and near[3] < .004 and near[4] < .002, [round(v, 4) for v in [cut_through] + near])
+    line = [next((x for x in range(r + 100 * s, r + 160 * s) if grey(x, h + r + int(d * s)) > 243), 0) / s - 10 for d in (7, 9)]
+    ok(f"at scale {scale}: the line between two papers stays where it is", all(abs(x - 130) <= 4.5 for x in line), line)
+    side = [grey(int(r - d * s), y) for d in (7, 9) for y in range(r + 60 * s, r + 200 * s, 3)]; ok(f"at scale {scale}: at the side too", all(abs(v - 230) <= 4 for v in side), (min(side), max(side)))
+    two = QImage(w, h, QImage.Format_RGBA8888); two.fill(QColor("#ffffff")); p = QPainter(two); p.fillRect(0, 0, 130 * s, h, QColor("#e6e8ea")); p.end(); out, r = draw(two, 10, scale)
+    line = [next((x for x in range(r + 100 * s, r + 160 * s) if out.pixelColor(x, h + r + int(d * s)).red() > 243), 0) / s - 10 for d in (1, 3, 5, 7, 9)]
+    ok(f"at scale {scale}: and without words to the pixel", all(abs(x - 130) <= 1 for x in line), line)
+    plain = QImage(w, h, QImage.Format_RGBA8888); plain.fill(QColor("#3a6ea5")); out, r = draw(plain, 10, scale)
+    ok(f"at scale {scale}: one colour goes on as it is", all(abs(out.pixelColor(x, y).green() - 0x6e) <= 1 for x in range(0, w + 2 * r, 5) for y in range(0, h + 2 * r, 5) if out.pixelColor(x, y).alpha() == 255))
+    if len(sys.argv) > 2: draw(page, 10, scale)[0].save(sys.argv[2].replace(".png", f"-words-{scale}.png"))
 # Apps that round their own corners leave a hole there; one that is see-through all over is left as it is.
 def own_corners(round_by, see=1.0):
     im = QImage(W, H, QImage.Format_RGBA8888_Premultiplied); im.fill(Qt.transparent); p = QPainter(im); p.setRenderHint(QPainter.Antialiasing); path = QPainterPath(); path.addRoundedRect(0, 0, W, H, round_by, round_by); p.setClipPath(path)

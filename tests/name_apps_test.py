@@ -22,7 +22,8 @@ with tempfile.TemporaryDirectory() as d:
     box = Path(d); source, ours = box / "usr/share/applications", box / "usr/local/share/applications"
     for part in ("usr/share/dynos", "usr/share/icons"): shutil.copytree(ROOT / part, box / part, ignore=shutil.ignore_patterns("shell", "wallpapers*"))
     source.mkdir(parents=True)
-    for app in apps: (source / f"{app}.desktop").write_text(f"[Desktop Entry]\nName=Old {app}\nName[de]=Alt\nIcon=old\nExec=run %U\nKeywords=one;\n[Desktop Action new]\nName=New Window\nExec=run --new\n")
+    own = lambda app: app if "Lolly" in app else "old"
+    for app in apps: (source / f"{app}.desktop").write_text(f"[Desktop Entry]\nName=Old {app}\nName[de]=Alt\nIcon={own(app)}\nExec=run %U\nKeywords=one;\n[Desktop Action new]\nName=New Window\nExec=run --new\n")
     # An app with German texts, and one that brings English ones of its own
     words = box / "usr/share/locale"; names = importlib.machinery.SourceFileLoader("names", str(ROOT / "usr/local/lib/dynos/name-apps")); kit = types.ModuleType("names")
     exec(compile(names.get_source("names").rsplit("\nmain()", 1)[0], "name-apps", "exec"), kit.__dict__)
@@ -46,7 +47,11 @@ with tempfile.TemporaryDirectory() as d:
     theirs = words / "en_US/LC_MESSAGES/shotwell.mo"; ok("English texts that came with an app stay", theirs.is_file() and not list(theirs.parent.glob("iotas*")))
     text = (ours / "org.gnome.Resources.desktop").read_text(); ok("Entropy is started with our names last, and not by D-Bus", re.search(r"^Exec=env XDG_DATA_DIRS=\S*:/usr/local/share \S", text, re.M) and "DBusActivatable" not in text, text)
     titles = (box / "usr/local/share/dynos/names").read_text().splitlines(); ok("titles of windows get the names too", "iotas\tIotas\tQuark" in titles and "maps\tMaps\tMeridian" in titles and all(l.count("\t") == 2 for l in titles), titles)
+    shown = box / "usr/local/share/icons/hicolor/scalable/apps"; link = shown / "org.gnome.Lollypop.svg"
+    ok("an app that shows its own picture shows ours", link.is_symlink() and str(link.readlink()) == "/usr/share/icons/hicolor/scalable/apps/dynos-resonance.svg", sorted(p.name for p in shown.iterdir()))
+    (shown / "mine.svg").write_text("<svg/>"); (shown / "gone.svg").symlink_to("/usr/share/icons/hicolor/scalable/apps/dynos-gone.svg")
     before = {p.name: p.read_text() for p in ours.iterdir()}; run()
+    ok("pictures for what is gone go, others stay", (shown / "mine.svg").exists() and not (shown / "gone.svg").is_symlink() and link.is_symlink())
     ok("a second time changes nothing", before == {p.name: p.read_text() for p in ours.iterdir()})
     (source / "mpv.desktop").unlink(); (ours / "mine.desktop").write_text("[Desktop Entry]\nName=Mine\n"); run()
     ok("an app that is gone goes, what the user made stays", not (ours / "mpv.desktop").exists() and (ours / "mine.desktop").exists())
