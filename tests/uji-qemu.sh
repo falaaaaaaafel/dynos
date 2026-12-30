@@ -64,5 +64,8 @@ g=0
 [[ $(sidik "$a1" $((300 * 256))) == "$efi0" ]] && echo "OK     EFI macOS tidak berubah" || { echo "GAGAL  EFI macOS berubah"; g=1; }
 [[ $(sidik "$a2" $((8 * 1024 * 256))) == "$apfs0" ]] && echo "OK     partisi APFS tidak berubah" || { echo "GAGAL  APFS berubah"; g=1; }
 (( g == 0 ))
+# Di Mac, pengguna memilih "DynOS" di menu Option. Di sini bootloader installer disembunyikan supaya yang menyala hasil pemasangan.
+fb=$(losetup -b $S --show -f -o $((a4 * S)) --sizelimit $((1024 ** 3)) "$d"); mount "$fb" "$kerja/ex"
+mv "$kerja/ex/EFI" "$kerja/ex/EFI-installer"; umount "$kerja/ex"; losetup -d "$fb"
 jalan terpasang 900
 echo "Semua tahap mesin virtual lulus."

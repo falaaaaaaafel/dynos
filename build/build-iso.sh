@@ -123,8 +123,13 @@ else
 fi
 menuentry "Matikan Mac" { halt; }
 G
-printf 'search --no-floppy --set=root --file /dynos/grub.cfg\nset prefix=(memdisk)/boot/grub\nconfigfile (\$root)/dynos/grub.cfg\n' > "$kerja/awal.cfg"
-grub-mkstandalone -O x86_64-efi -o "$b/EFI/BOOT/BOOTX64.EFI" "boot/grub/grub.cfg=$kerja/awal.cfg"
+cat > "$kerja/awal.cfg" <<'G'
+search --no-floppy --set=root --file /dynos/grub.cfg
+configfile ($root)/dynos/grub.cfg
+G
+grub-script-check "$b/dynos/grub.cfg"; grub-script-check "$kerja/awal.cfg"
+# part_gpt tidak dimuat otomatis oleh GRUB mandiri; tanpanya partisi di SSD tidak terlihat.
+grub-mkstandalone -O x86_64-efi --modules="part_gpt fat exfat search search_fs_file configfile" -o "$b/EFI/BOOT/BOOTX64.EFI" "boot/grub/grub.cfg=$kerja/awal.cfg"
 grub-render-label -f /usr/share/grub/unicode.pf2 -t "Pasang DynOS" -o "$b/EFI/BOOT/.disk_label" || true
 printf 'Pasang DynOS' > "$b/EFI/BOOT/.disk_label.contentDetails"
 tar -C "$b" -czf "$keluar/dynos-$varian-boot.tar.gz" EFI dynos
