@@ -1,0 +1,17 @@
+name: Try the crafts' encoder at a bit rate
+on:
+  push:
+    branches: [render]
+    paths: [.github/workflows/try-bits.yml, tests/render/bits.py]
+permissions:
+  contents: read
+jobs:
+  bits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker run --rm --cpus 4 -v "$PWD:/dynos:ro" archlinux:latest bash -c '
+            pacman -Syu --noconfirm --needed ffmpeg python ttf-liberation > /dev/null 2>&1
+            cd /dynos/tests/render && PYTHONDONTWRITEBYTECODE=1 python3 bits.py /tmp/bits'
