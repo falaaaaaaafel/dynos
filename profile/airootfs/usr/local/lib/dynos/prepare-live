@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
-# Live session only: start the T2 services.
+# Live session only: start the T2 services. The fonts whose licence does not allow a changed copy in the ISO are changed here.
 /usr/local/lib/dynos/enable-t2 --start
+systemctl start --no-block dynos-keys.service
 exit 0

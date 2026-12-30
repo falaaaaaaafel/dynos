@@ -1,5 +1,6 @@
 // The keys of a Mac in the shortcuts that Qt apps show. Qt asks its translators for the names, so this plug-in, which the
-// session loads into every Qt app (QT_QPA_GENERIC_PLUGINS=dynos-keys), brings one. What an app stores stays "Ctrl+S".
+// session loads into every Qt app (QT_QPA_GENERIC_PLUGINS=dynos-keys), brings one. What an app stores stays "Ctrl+S". It says
+// "⌘+⇧+S", with a sign behind ⌘ that is not seen: the fonts then know that this was Ctrl and draw ⇧⌘S, but ⌃H for Ctrl+H (sign-keys).
 // It also tells every Qt app whether it is light or dark, and gives apps made of widgets the look of dynOS (look/).
 #include "look/look.hpp"
 
@@ -31,7 +32,7 @@ namespace {
         bool    isEmpty() const override { return false; }
         QString translate(const char* context, const char* text, const char*, int) const override {
             static const QHash<QByteArray, QString> NAMES = {
-                {"Ctrl", QStringLiteral("⌘")}, {"Shift", QStringLiteral("⇧")}, {"Alt", QStringLiteral("⌥")}, {"Meta", QStringLiteral("⌃")}, {"+", QStringLiteral("")}, {"Return", QStringLiteral("↩")}, {"Enter", QStringLiteral("⌤")},
+                {"Ctrl", QStringLiteral("⌘\u2064")}, {"Shift", QStringLiteral("⇧")}, {"Alt", QStringLiteral("⌥")}, {"Meta", QStringLiteral("⌃")}, {"Return", QStringLiteral("↩")}, {"Enter", QStringLiteral("⌤")},
                 {"Esc", QStringLiteral("esc")}, {"Backspace", QStringLiteral("⌫")}, {"Del", QStringLiteral("⌦")}, {"Delete", QStringLiteral("⌦")}, {"Tab", QStringLiteral("⇥")}, {"Backtab", QStringLiteral("⇤")}, {"Left", QStringLiteral("←")},
                 {"Right", QStringLiteral("→")}, {"Up", QStringLiteral("↑")}, {"Down", QStringLiteral("↓")}, {"PgUp", QStringLiteral("⇞")}, {"PgDown", QStringLiteral("⇟")}, {"Home", QStringLiteral("↖")}, {"End", QStringLiteral("↘")},
             };
