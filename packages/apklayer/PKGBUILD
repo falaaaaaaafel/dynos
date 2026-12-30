@@ -1,6 +1,7 @@
 # APKLayer runs Android apps with Android's own libraries on this kernel (AGPL-3.0). This is its own package for Arch without what
 # dynOS does itself or does not want: its window for managing apps, its menu, and a service that every login would start.
-# The Android part, about 660 MB, is fetched when the first Android app is opened (/usr/share/dynos/android.json says which).
+# The Android part, about 660 MB, is fetched when the first Android app is opened (/usr/share/dynos/android.json says which), and
+# so is Java, which their package has as a dependency of 577 MB: APKLayer makes its own of it once and then does not need it.
 pkgname=apklayer
 pkgver=0.5.32
 pkgrel=1
@@ -9,7 +10,7 @@ arch=('x86_64')
 url="https://github.com/erfanoabdi/apklayer"
 options=('!strip' '!debug')
 license=('AGPL-3.0-or-later')
-depends=('jdk25-openjdk' 'python' 'python-gobject' 'zip' 'unzip' 'wget' 'zstd' 'shadow' 'wayland' 'libxkbcommon' 'cairo' 'libpng' 'libdrm' 'mesa' 'libglvnd' 'libpipewire' 'libpulse' 'glib2'
+depends=('python' 'python-gobject' 'zip' 'unzip' 'wget' 'zstd' 'shadow' 'wayland' 'libxkbcommon' 'cairo' 'libpng' 'libdrm' 'mesa' 'libglvnd' 'libpipewire' 'libpulse' 'glib2'
     'gstreamer' 'gst-plugins-base-libs' 'gst-plugins-good' 'gst-plugins-bad' 'gst-libav' 'libelf' 'libunwind' 'libbsd' 'libinput' 'systemd-libs')
 source=("theirs-$pkgver.pkg::$url/releases/download/v$pkgver/apklayer-$pkgver-1-x86_64.pkg.tar.zst")
 noextract=("theirs-$pkgver.pkg")   # its own name is the one that this gets

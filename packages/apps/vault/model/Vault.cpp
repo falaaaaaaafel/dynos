@@ -127,7 +127,10 @@ void Vault::open(const QStringList& paths) {
     for (const auto& path : paths)
         if (path.endsWith(".app", Qt::CaseInsensitive) && QFileInfo(path).isDir())
             QProcess::startDetached("dynos-app", {"open", path}); // others would open the folder that it is
-        else if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
+        else if (const auto app = Apps::standard(entry(path)["mime"].toString()); !app.isEmpty()) { // not by the portal: it asks which app, every time
+            if (const auto why = Apps::open(app, {path}); !why.isEmpty())
+                emit problem(why);
+        } else if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
             emit problem(QStringLiteral("No app can open “%1”.").arg(QFileInfo(path).fileName()));
 }
 QVariantList Vault::apps(const QString& mime) const { return Apps::forType(mime); }

@@ -196,6 +196,10 @@ class ModelTest : public QObject {
         QCOMPARE(all[0].toMap()["name"].toString(), "Writer");
         QVERIFY(all[0].toMap()["standard"].toBool());
         QCOMPARE(all[1].toMap()["name"].toString(), "Code");
+        QCOMPARE(Apps::standard("text/plain"), "writer.desktop");
+        QCOMPARE(Apps::standard("text/x-c++src"), "writer.desktop"); // the list has its say before the apps have theirs
+        g.write("../home/.config/mimeapps.list", "[Default Applications]\ntext/plain=hidden.desktop;\n");
+        QCOMPARE(Apps::standard("text/plain"), "hidden.desktop");
     }
 
     void places() {

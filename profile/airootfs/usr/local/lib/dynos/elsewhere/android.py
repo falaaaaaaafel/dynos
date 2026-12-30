@@ -37,11 +37,26 @@ def ready():
 
 
 def set_up(far):
-    part = PARTS["runtime"]
-    file = desk.fetch(part["url"], desk.CACHE / Path(part["url"]).name, lambda p, w=None: far((p or 0) * 0.7, w), sha256=part["sha256"], length=part["size"] + part["room"], what="The Android part")
+    files, done = [], 0
+    for part in (PARTS["java"], PARTS["runtime"]):
+        files.append(desk.fetch(part["url"], desk.CACHE / Path(part["url"]).name, lambda p, w=None: far((done + (p or 0) * part["size"]) / total() * 0.7, w), sha256=part["sha256"],
+                                length=part["size"] + part["room"], what="The Android part"))
+        done += part["size"]
+    # Java is only needed here: APKLayer makes its own of it, smaller and with the classes of Android in it, and that is what apps run on.
+    java = desk.CACHE / "android-java"
+    shutil.rmtree(java, ignore_errors=True)
+    java.mkdir(parents=True)
+    subprocess.run(["tar", "-xzf", files[0], "-C", java, "--strip-components=1"], check=True)
     steps = iter(range(1, 60))
-    code, said = tool("setup", "--bundle", file, far=lambda row: far(min(0.98, 0.7 + next(steps, 60) * 0.005), "Setting up"))
-    file.unlink(missing_ok=True)
+    code, said = tool("setup", "--bundle", files[1], far=lambda row: far(min(0.98, 0.7 + next(steps, 60) * 0.005), "Setting up"), env={**os.environ, "APKLAYER_NATIVE_JAVA": str(java / "bin/java")})
+    for file in files:
+        file.unlink(missing_ok=True)
+    if not code and not next(PLACE.glob("**/native/jdk/apklayer-stamp"), None):      # it could not: then with the one that was fetched
+        shutil.rmtree(PLACE / "java", ignore_errors=True)
+        java = java.rename(PLACE / "java")
+        tool("config", "set", "java", java / "bin/java")
+    else:
+        shutil.rmtree(java, ignore_errors=True)
     if code:
         raise Problem(f"Android apps could not be set up. What happened is in {LOG}.")
     tool("instance", "idle-stop", "default", "on")            # nothing stays in the memory when the last app is closed
@@ -58,8 +73,12 @@ def suit():
         desk.remember("android", now)
 
 
+def total(what="size"):
+    return PARTS["runtime"][what] + PARTS["java"][what]
+
+
 def to_download():
-    return 0 if ready() or not PARTS else PARTS["runtime"]["size"]
+    return 0 if ready() or not PARTS else total()
 
 
 def set_up_first(name):
@@ -67,7 +86,7 @@ def set_up_first(name):
         raise Problem("APKLayer, which runs Android apps, is not there. Update dynOS, then try again.")
     if ready():
         return True
-    return desk.window(f"To open “{name}”, dynOS needs its Android part", f"Android's own libraries, free software. {desk.size(to_download())} to download, about {desk.size(PARTS['runtime']['room'])} on the disk. This happens once.",
+    return desk.window(f"To open “{name}”, dynOS needs its Android part", f"Android's own libraries, free software. {desk.size(to_download())} to download, about {desk.size(total('room'))} on the disk. This happens once.",
                        "Download", set_up, icon=HANDLER, app=HANDLER)
 
 

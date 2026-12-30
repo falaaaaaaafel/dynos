@@ -44,8 +44,9 @@ note "closed: $(used) MB, Darling's processes: $(here)"
 # 2. One after the other: does a window come, what is in it
 open_mac() {  # file, name, seconds
     twice "$1" || return; local n=$2 at; at=$(now); if [[ $1 != *.app ]]; then agree '^dynos-mac$' 60 "m-$n-add"; fi; any "${3:-60}"; note "$n: a window ($CLASS) after $SECS s"; sleep "${WAIT:-12}"; photo $U "m-$n"
+    [[ $SECS == never || $(clients) == *"\"class\":\"$CLASS\""* ]] || { note "$n: its window is gone again"; SECS=never; }
     say "$n opens from its file" test "$SECS" != never; note "$n: $(used) MB, $(clients)"; keep
-    [[ $SECS == never ]] && { p=$(as sh -c "grep -l '^X-dynOS-Kind=mac' $E/*.desktop | xargs ls -t | head -1 | xargs sed -n 's/^X-dynOS-File=//p'"); T=25 D exec "$(ls -d "$p"/Contents/MacOS/* | head -1)" > "$r/direct-$n.log" 2>&1; note "$n by hand ended with $?: $(tail -2 "$r/direct-$n.log" | tr '\n' ' ' | cut -c1-300)"; }
+    [[ $SECS == never ]] && { p=$(as sh -c "grep -l '^X-dynOS-Kind=mac' $E/*.desktop | xargs ls -t | head -1 | xargs sed -n 's/^X-dynOS-File=//p'"); LOST+=("$(basename "$p" .app | tr ' ' '_')"); T=25 D exec "$(ls -d "$p"/Contents/MacOS/* | head -1)" > "$r/direct-$n.log" 2>&1; note "$n by hand ended with $?: $(tail -2 "$r/direct-$n.log" | tr '\n' ' ' | cut -c1-300)"; }
 }
 done_() { shut .; sleep 3; for _ in {1..10}; do [[ $(here) == 0 ]] && break; sleep 1; done; [[ $(here) == 0 ]] || { note "still there: $(pgrep -u $U -af 'MacOS|darling' | cut -c1-120 | head -4 | tr '\n' ';')"; as dynos-app stop mac; sleep 2; }; }
 open_mac "$F/TextMate/TextMate.app" textmate; typed "Force equals mass times acceleration."; sleep 1; photo $U m-textmate-typed; press meta_l-s; sleep 3; photo $U m-textmate-save; done_
@@ -65,6 +66,13 @@ open_mac "$F/Stella-7.0-macos.dmg" stella; done_
 open_mac "$F/pencil2d.dmg" pencil; done_
 open_mac "$F/HandBrake-1.12.0.dmg" handbrake; done_
 WAIT=25 open_mac "$(ls -d "$F"/luanti/*.app)" luanti; done_
+
+# What Darling could not: does Scion, which is younger and made in another way?
+get $GH/inigo99/scion/releases/download/v0.6.3/scion-0.6.3-x86_64.AppImage e41ab61e341a04b36f65c502264e0f2390a935d4a043b689e5095b8f33f8fa01 scion; chmod 755 "$F/scion"
+for f in "$H"/Applications/*.app; do
+    n=$(basename "$f" .app); [[ " ${LOST[*]:-} " == *" $(echo "$n" | tr ' ' '_') "* || $n =~ ^(Hex|Boop) ]] || continue
+    LOG=scion start env APPIMAGE_EXTRACT_AND_RUN=1 timeout 60 "$F/scion" "$f"; any 40; note "Scion, $n: a window ($CLASS) after $SECS s"; sleep 8; photo $U "m-scion-${n// /-}"; note "$(clients)"; shut .; pkill -u $U -f "$F/scion"; sleep 2
+done
 
 # 3. Programs without a window, and as fast as Linux? The same work by the same program
 D exec "$F/cli/rg" --version | head -2; (cd /usr/share && for _ in 1 2 3; do at=$(now); rg -c the /usr/share/licenses > /dev/null; note "ripgrep of Linux: $(since $at) s"; at=$(now); D exec "$F/cli/rg" -c the /Volumes/SystemRoot/usr/share/licenses > /dev/null; note "ripgrep of macOS: $(since $at) s"; done)
