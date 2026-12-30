@@ -5,7 +5,10 @@ set -u
 cd -- "$(dirname -- "$0")/.." || exit 1
 t=$(mktemp -d); trap 'rm -rf "${t:?}"' EXIT
 gagal=0; salah() { echo "GAGAL  $*"; gagal=$((gagal+1)); }; ok() { echo "OK     $*"; }
-ambil() { curl -fsSL --retry 2 -m 45 -A curl "$1"; }
+ambil() {  # API GitHub membatasi permintaan tanpa identitas, jadi token Actions dipakai bila ada, hanya untuk alamat itu
+    local h=(); [[ $1 == https://api.github.com/* && -n ${GH_TOKEN:-} ]] && h=(-H "Authorization: Bearer $GH_TOKEN")
+    curl -fsSL --retry 2 -m 45 -A curl ${h[@]+"${h[@]}"} "$1"
+}
 
 # 1. Sintaks dan aturan disk
 n=0; while read -r f; do bash -n "$f" && n=$((n+1)) || salah "sintaks $f"; done \

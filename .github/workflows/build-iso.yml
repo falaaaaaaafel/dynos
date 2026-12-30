@@ -18,6 +18,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash tests/cek.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
   iso:
     needs: cek
     if: inputs.pakai_run == ''
