@@ -1,13 +1,13 @@
--- Setelan awal DynOS. File ini milik Anda; DynoShell tidak pernah menimpanya.
+-- DynOS default settings. This file is yours; DynoShell never overwrites it.
 hl.config({
     input = {
         touchpad = {
             natural_scroll = true,
             tap_to_click = true,
-            clickfinger_behavior = true,   -- dua jari = klik kanan, seperti macOS
+            clickfinger_behavior = true,   -- two fingers = right click, as in macOS
             disable_while_typing = true,
         },
     },
 })
--- Geser tiga jari untuk pindah workspace. Gestur lain: Settings > Mouse & Touchpad.
+-- Swipe with three fingers to switch workspaces. Other gestures: Settings > Mouse & Touchpad.
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })

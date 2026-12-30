@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Menyiapkan DynoShell untuk pengguna ini saat login pertama, lalu masuk Hyprland.
+# Sets up DynoShell for this user at the first login, then starts Hyprland.
 set -u
 conf=${XDG_CONFIG_HOME:-$HOME/.config}; log=${XDG_STATE_HOME:-$HOME/.local/state}/dynos; skel=/usr/share/dynos/skel
 mkdir -p "$conf/dynoshell" "$conf/hypr" "$log"
@@ -9,16 +9,16 @@ fi
 [[ -e $conf/dynoshell/custom.lua ]] || cp "$skel/custom.lua" "$conf/dynoshell/custom.lua"
 [[ -e $conf/hypr/hyprlock.conf ]] || cp "$skel/hyprlock.conf" "$conf/hypr/hyprlock.conf"
 [[ -e $conf/hypr/hypridle.conf ]] || cp "$skel/hypridle.conf" "$conf/hypr/hypridle.conf"
-# Dengan Touch ID, layar kunci memakai hyprlock karena bisa membaca sidik jari dan sandi bersamaan.
+# With Touch ID the lock screen is hyprlock, because it can read fingerprint and password at the same time.
 if [[ ! -e $conf/dynoshell/settings.json ]]; then
-    latar=/usr/share/backgrounds/dynos; touchid=true; pacman -Q t2-touchid >/dev/null 2>&1 && touchid=false
-    printf '{"schemaVersion": 4, "lockScreenEnabled": %s, "powerSaverOnBattery": true, "idleScreensOffMinutes": 10, "idleSleepMinutes": 20, "idleSleepOnBatteryOnly": true, "wallpaperEnabled": true, "wallpaperPath": "%s/bukit-petang.jpg", "wallpaperFolder": "%s"}\n' "$touchid" "$latar" "$latar" > "$conf/dynoshell/settings.json"
+    wallpapers=/usr/share/backgrounds/dynos; touchid=true; pacman -Q t2-touchid >/dev/null 2>&1 && touchid=false
+    printf '{"schemaVersion": 4, "lockScreenEnabled": %s, "powerSaverOnBattery": true, "idleScreensOffMinutes": 10, "idleSleepMinutes": 20, "idleSleepOnBatteryOnly": true, "wallpaperEnabled": true, "wallpaperPath": "%s/hills-dusk.jpg", "wallpaperFolder": "%s"}\n' "$touchid" "$wallpapers" "$wallpapers" > "$conf/dynoshell/settings.json"
 fi
 
-# Aplikasi latar belakang, dijalankan setelah Hyprland siap.
+# Background apps, started once Hyprland is ready.
 (
     for _ in {1..120}; do
-        s=$(find "$XDG_RUNTIME_DIR/hypr" -maxdepth 2 -name .socket.sock -newer "$log/mulai" 2>/dev/null | head -1)
+        s=$(find "$XDG_RUNTIME_DIR/hypr" -maxdepth 2 -name .socket.sock -newer "$log/started" 2>/dev/null | head -1)
         [[ -n $s ]] && break; sleep 0.5
     done
     [[ -n ${s:-} ]] || exit 0
@@ -30,10 +30,10 @@ fi
     systemctl --user start dynos-session.target
     [[ -d /run/archiso ]] && { dynos-installer & exit 0; }
     hypridle & kdeconnectd & kdeconnect-indicator &
-    dynos-pusat --pertama &
-) >>"$log/latar.log" 2>&1 &
-touch "$log/mulai"
-systemctl --user stop dynos-session.target 2>/dev/null   # sisa sesi sebelumnya
-if command -v start-hyprland >/dev/null; then start-hyprland; else Hyprland; fi; kode=$?
+    dynos-hub --first-run &
+) >>"$log/background.log" 2>&1 &
+touch "$log/started"
+systemctl --user stop dynos-session.target 2>/dev/null   # left over from the previous session
+if command -v start-hyprland >/dev/null; then start-hyprland; else Hyprland; fi; code=$?
 systemctl --user stop dynos-session.target
-exit "$kode"
+exit "$code"

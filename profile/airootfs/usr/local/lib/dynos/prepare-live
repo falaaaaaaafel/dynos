@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Live session only: start the T2 services.
+/usr/local/lib/dynos/enable-t2 --start
+exit 0

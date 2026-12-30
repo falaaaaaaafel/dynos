@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Pekerjaan di balik DynOS Hub.
+# The work behind DynOS Hub.
 set -uo pipefail
-tunggu() { echo; read -rsp "Press Return to close. " _; }
-gagal() { echo; echo "Failed: $*" >&2; tunggu; exit 1; }
-hp_siap() {
+pause() { echo; read -rsp "Press Return to close. " _; }
+fail() { echo; echo "Failed: $*" >&2; pause; exit 1; }
+phone_ready() {
     echo "Connect the Android phone with a USB cable, then tap Allow on the phone."
     echo "Not on yet? Settings > About phone > tap Build number 7 times, then Developer options > USB debugging."
-    timeout 120 adb wait-for-usb-device || gagal "no phone was found within 2 minutes."
+    timeout 120 adb wait-for-usb-device || fail "no phone was found within 2 minutes."
 }
 case ${1:-} in
 iphone)
-    m=/usr/local/lib/dynos/mode-iphone
+    m=/usr/local/lib/dynos/iphone-mode
     echo "iPhone mode is on. Bluetooth mice and keyboards work again after you close this window."
-    trap 'sudo -n $m mati' EXIT; trap 'exit 0' INT TERM HUP
-    sudo -n "$m" nyala || gagal "Bluetooth could not switch to iPhone mode."
+    trap 'sudo -n $m off' EXIT; trap 'exit 0' INT TERM HUP
+    sudo -n "$m" on || fail "Bluetooth could not switch to iPhone mode."
     [[ -f ~/.local/state/dynos/iphone ]] || cat <<'T'
 
 First setup on the iPhone (only once):
@@ -26,17 +26,17 @@ First setup on the iPhone (only once):
 The iPhone and this Mac must be on the same Wi-Fi.
 T
     mkdir -p ~/.local/state/dynos; touch ~/.local/state/dynos/iphone
-    phoneuse up || gagal "Phone Use stopped." ;;
-hp-layar) hp_siap; scrcpy --stay-awake || gagal "the phone screen could not be opened." ;;
-hp-kamera)
-    hp_siap; [[ -e /dev/video10 ]] || gagal "this kernel has no virtual camera."
+    phoneuse up || fail "Phone Use stopped." ;;
+phone-screen) phone_ready; scrcpy --stay-awake || fail "the phone screen could not be opened." ;;
+phone-camera)
+    phone_ready; [[ -e /dev/video10 ]] || fail "this kernel has no virtual camera."
     echo "The phone camera is on. Choose \"Phone Camera\" in the meeting app. Close this window to stop."
-    scrcpy --video-source=camera --camera-facing=back --camera-size=1920x1080 --no-audio --no-window --v4l2-sink=/dev/video10 || gagal "Android 12 or newer is needed." ;;
+    scrcpy --video-source=camera --camera-facing=back --camera-size=1920x1080 --no-audio --no-window --v4l2-sink=/dev/video10 || fail "Android 12 or newer is needed." ;;
 android)
     if [[ ! -f /var/lib/waydroid/waydroid.cfg ]]; then
         echo "Setting up Android (only once). Needs internet, downloads about 1 GB."
-        sudo waydroid init -s GAPPS || gagal "Android could not be set up. Check the internet connection and the kernel's binder support."
-        sudo systemctl enable --now waydroid-container || gagal "the Android service did not start."
+        sudo waydroid init -s GAPPS || fail "Android could not be set up. Check the internet connection and the kernel's binder support."
+        sudo systemctl enable --now waydroid-container || fail "the Android service did not start."
         waydroid session start >/dev/null 2>&1 &
         for _ in {1..60}; do waydroid status | grep -q 'Session:.*RUNNING' && break; sleep 1; done
         waydroid prop set persist.waydroid.multi_windows true
@@ -45,9 +45,9 @@ android)
         echo; echo "So that the Play Store accepts this Mac, register this number on the Google page that opens:"
         echo "  ${id:-(not there yet; open this menu again in a few minutes)}"
         firefox --new-window https://www.google.com/android/uncertified >/dev/null 2>&1 &
-        tunggu
+        pause
     fi
     setsid -f waydroid show-full-ui >/dev/null 2>&1 ;;
-cek) dynos-cek; tunggu ;;
-*) echo "Usage: dynos-app iphone | hp-layar | hp-kamera | android | cek"; exit 2 ;;
+check) dynos-check; pause ;;
+*) echo "Usage: dynos-app iphone | phone-screen | phone-camera | android | check"; exit 2 ;;
 esac

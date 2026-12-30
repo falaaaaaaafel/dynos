@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Enables the services that come with the T2 driver packages, whatever their units are called.
+# t2-power-tune is left alone on purpose: its author marked it "use with caution".
+set -u
+start=${1:-}
+packages=(t2-services t2-touchid t2-touchbar t2-force-click t2-fan-control t2-kbd-backlight t2-dsp kait2en-rtc-sync t2fanrd tiny-dfr)
+for p in "${packages[@]}"; do
+    pacman -Q "$p" >/dev/null 2>&1 || continue
+    while read -r file; do
+        unit=${file##*/}
+        [[ $unit == *@* ]] && continue
+        grep -q '^\[Install\]' "$file" || continue
+        case $file in
+            */systemd/system/*) systemctl enable "$unit"
+                [[ $start == --start ]] && systemctl start --no-block "$unit" ;;
+            */systemd/user/*) systemctl --global enable "$unit" ;;
+        esac
+    done < <(pacman -Qlq "$p" | grep -E '/systemd/(system|user)/[^/]+\.(service|socket|timer)$')
+done
+# Touch Bar device access for existing users.
+if getent group kait2en-touchbar >/dev/null; then
+    while IFS=: read -r name _ uid _; do
+        (( uid >= 1000 && uid < 60000 )) && usermod -aG kait2en-touchbar "$name"
+    done < /etc/passwd
+fi
+# The speaker and microphone tuning is chosen by Mac model, so this must run on the Mac itself, not while the ISO is built.
+[[ -f /usr/lib/t2-dsp/package-actions ]] && bash /usr/lib/t2-dsp/package-actions configure
+# hyprlock reads Touch ID itself. If pam_fprintd is set up there too, the password is only processed after waiting for a finger.
+# The pacman hook of t2-touchid skips files that already mention pam_fprintd.so, even in a comment.
+pam=/usr/share/libalpm/scripts/t2-touchid-pam
+if [[ -f $pam ]]; then
+    for s in hyprlock sudo polkit-1; do [[ -f /etc/pam.d/$s ]] && sh "$pam" disable "$s"; done
+    grep -q 'pam_fprintd\.so' /etc/pam.d/hyprlock || sed -i '1a # hyprlock reads Touch ID directly, on purpose without pam_fprintd.so' /etc/pam.d/hyprlock
+fi
+exit 0

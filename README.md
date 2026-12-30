@@ -1,51 +1,51 @@
 # DynOS 0.2
 
-Linux untuk MacBookPro15,4 (13", 2019, chip T2) dengan desktop [DynoShell](https://github.com/falaaaaaaafel/dynoshell). macOS tetap ada; DynOS memakai ruang kosong di sebelahnya.
+Linux for the MacBookPro15,4 (13", 2019, T2 chip) with the [DynoShell](https://github.com/falaaaaaaafel/dynoshell) desktop. macOS stays; DynOS uses the free space next to it.
 
-**Status:** belum pernah dinyalakan di Mac asli. Uji mesin virtual tidak bisa memeriksa Wi-Fi, Bluetooth, Touch ID, Touch Bar, suara, kamera, dan sleep, jadi coba dulu tanpa memasang.
+**Status:** never booted on a real Mac yet. The virtual machine test cannot check Wi-Fi, Bluetooth, Touch ID, Touch Bar, sound, camera, and sleep, so try it first without installing.
 
-| Varian | Kernel | Untuk apa |
+| Variant | Kernel | What it is for |
 |---|---|---|
-| `fitur` | Arch + driver [KaiT2en](https://github.com/kaiT2en/KaiT2en-Arch) | Touch ID, Touch Bar kustom, trackpad presisi, DSP suara |
-| `aman` | [t2linux](https://wiki.t2linux.org) | Cadangan yang lebih matang, tanpa Touch ID |
+| `full` | Arch + [KaiT2en](https://github.com/kaiT2en/KaiT2en-Arch) drivers | Touch ID, custom Touch Bar, precision trackpad, sound DSP |
+| `safe` | [t2linux](https://wiki.t2linux.org) | The more mature fallback, without Touch ID |
 
-## 1. Bangun
-Di GitHub: **Actions > Bangun ISO DynOS > Run workflow**. Setiap ISO diuji dulu di mesin virtual: menyala, dipasang ke tiruan disk Mac ini, lalu dinyalakan dari hasil pasangnya. Yang lulus muncul di **Releases**.
+## 1. Build
+On GitHub: **Actions > Build DynOS ISO > Run workflow**. Every ISO is first tested in a virtual machine: it is booted, installed on a mock copy of this Mac's disk, and then the installed system is booted. ISOs that pass appear under **Releases**.
 
-Di komputer Arch: `sudo build/build-iso.sh fitur`. Cek cepat tanpa membangun: `bash tests/cek.sh`
+On an Arch computer: `sudo build/build-iso.sh full`. Quick check without building: `bash tests/check.sh`
 
-## 2. Siapkan Mac (tanpa USB)
-1. Pastikan sidik jari sudah terdaftar di macOS. Linux tidak bisa mendaftarkannya.
-2. Unduh semua file satu rilis ke Downloads, lalu klik dua kali `mac/siapkan-installer.command`. Ini menyimpan ISO dan firmware di partisi exFAT, dan membuat partisi kecil `DYNOSBOOT` di ruang kosong. Tidak ada partisi yang dihapus.
-3. Nyalakan ulang sambil menahan Command-R. Buka **Utilities > Startup Security Utility** dan pilih **No Security**. Ini menurunkan keamanan boot Mac.
+## 2. Prepare the Mac (no USB drive)
+1. Make sure your fingerprint is already registered in macOS. Linux cannot register it.
+2. Download all files of one release to Downloads, then double-click `mac/prepare-installer.command`. It saves the ISO and the firmware on the exFAT partition and creates a small partition `DYNOSBOOT` in the free space. No partition is deleted.
+3. Restart while holding Command-R. Open **Utilities > Startup Security Utility** and choose **No Security**. This lowers the Mac's boot security.
 
-Lebih suka USB? Pakai `mac/tulis-usb.command`, dan izinkan juga **booting from external media**.
+Prefer a USB drive? Use `mac/write-usb.command`, and also allow **booting from external media**.
 
-## 3. Coba dulu
-Tahan **Option** saat menyalakan, lalu pilih **Pasang DynOS** atau **EFI Boot**. Buka terminal (Super + Return) dan jalankan `dynos-cek`, lalu coba suara, mikrofon, dan tutup layar 10 menit. Kalau ada yang penting gagal, jangan memasang; coba varian `aman`.
+## 3. Try it first
+Hold **Option** while starting up, then choose **Install DynOS** or **EFI Boot**. Open a terminal (Super + Return) and run `dynos-check`, then try the sound, the microphone, and closing the lid for 10 minutes. If something important fails, do not install; try the `safe` variant.
 
-## 4. Pasang
-Buka **Pasang DynOS**: pilih tempat, buat akun, pasang. Partisi macOS, EFI, dan partisi yang dipakai installer tidak pernah ditawarkan.
+## 4. Install
+Open **Install DynOS**: choose a place, create an account, install. The macOS partitions, the EFI partition, and the partitions that the installer uses are never offered.
 
-Setelah DynOS berjalan baik, `dynos.iso` di partisi exFAT boleh dihapus. Selama masih ada, installer bisa dipakai lagi untuk memasang ulang.
+Once DynOS runs well, you may delete `dynos.iso` from the exFAT partition. As long as it is there, you can use the installer again to reinstall.
 
-Setelah dipasang, menu Option berisi dua entri DynOS: sistemnya dan installernya. Kalau keduanya bernama **EFI Boot**, pilih salah satu; kalau yang terbuka installer, nyalakan ulang dan pilih yang lain. Mac tetap menyala ke macOS bila Option tidak ditahan.
+After the installation the Option menu has two DynOS entries: the system and its installer. If both are called **EFI Boot**, pick one; if the installer opens, restart and pick the other. The Mac still starts macOS when Option is not held.
 
-## Setelah terpasang
-**DynOS Hub** terbuka sendiri saat login pertama: iPhone, akun Apple, HP Android, aplikasi, printer. Beberapa langkah tetap harus dilakukan di HP, misalnya menyetujui pasangan Bluetooth.
+## After installing
+**DynOS Hub** opens by itself at the first login: iPhone, Apple account, Android phone, apps, printers. Some steps still have to be done on the phone, such as accepting the Bluetooth pairing.
 
-- Tombol Touch Bar (varian fitur): `~/.config/kait2en-touchbar/keys.toml`
-- Gestur trackpad: Settings > Mouse & Touchpad
+- Touch Bar buttons (full variant): `~/.config/kait2en-touchbar/keys.toml`
+- Trackpad gestures: Settings > Mouse & Touchpad
 
-## Batas yang tidak bisa diatasi
-- Aplikasi iOS tetap berjalan di iPhone dan tampil di jendela DynOS. Selama jendela itu terbuka, mouse dan keyboard Bluetooth laptop berhenti.
-- iCloud lewat browser; kalender, kontak, dan mail lewat Thunderbird. iCloud Keychain dan Handoff tidak tersedia. Sandi memakai Bitwarden.
-- Aplikasi Mac dengan tampilan grafis belum bisa dijalankan.
-- Video berhak cipta bisa tampil hitam di layar iPhone.
+## Limits that cannot be solved
+- iOS apps keep running on the iPhone and show up in a DynOS window. While that window is open, the laptop's Bluetooth mice and keyboards stop working.
+- iCloud works in the browser; calendars, contacts, and mail through Thunderbird. iCloud Keychain and Handoff are not available. Passwords use Bitwarden.
+- Mac apps with a graphical interface cannot run yet.
+- Copyrighted video may show up black on the iPhone screen.
 
-## Risiko
-- Repo driver T2 tidak menandatangani paketnya, dan disk tidak dienkripsi.
-- DynoShell dan KaiT2en-Arch baru dibuat Desember 2026. Phone Use masih alpha.
-- Tether, UxPlay, dan Phone Use dibangun khusus untuk ISO, jadi tidak ikut diperbarui oleh `pacman`.
-- Setelan DSP yang salah dapat merusak speaker. Mulai dari volume rendah.
-- Touch ID bisa berhenti setelah mati paksa, sampai Anda login sekali di macOS.
+## Risks
+- The T2 driver repos do not sign their packages, and the disk is not encrypted.
+- DynoShell and KaiT2en-Arch were only created in December 2026. Phone Use is still alpha.
+- Tether, UxPlay, and Phone Use are built just for the ISO, so `pacman` does not update them.
+- Wrong DSP settings can damage the speakers. Start at a low volume.
+- Touch ID may stop working after a forced shutdown, until you log in to macOS once.

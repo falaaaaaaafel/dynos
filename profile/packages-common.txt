@@ -1,0 +1,144 @@
+# Base system
+base
+mkinitcpio
+mkinitcpio-archiso
+linux-firmware
+intel-ucode
+sof-firmware
+grub
+efibootmgr
+btrfs-progs
+dosfstools
+e2fsprogs
+arch-install-scripts
+sudo
+nano
+git
+curl
+less
+usbutils
+pciutils
+zram-generator
+# Network and Bluetooth
+networkmanager
+iwd
+wireless-regdb
+bluez
+bluez-utils
+blueman
+# Intel Iris Plus 645 graphics
+mesa
+vulkan-intel
+intel-media-driver
+# DynoShell desktop
+hyprland
+quickshell
+sddm
+weston
+mako
+hyprlock
+hyprshutdown
+hyprpolkitagent
+xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
+xdg-user-dirs
+qt6-wayland
+grim
+slurp
+satty
+wf-recorder
+gpu-screen-recorder
+ffmpeg
+wl-clipboard
+cliphist
+brightnessctl
+playerctl
+ddcutil
+libnotify
+python
+papirus-icon-theme
+noto-fonts
+noto-fonts-emoji
+ttf-liberation
+inter-font
+# Sound, microphone, webcam
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
+rtkit
+alsa-utils
+easyeffects
+noise-suppression-for-voice
+snapshot
+cameractrls
+# Power and sleep
+upower
+power-profiles-daemon
+thermald
+# Work (essentials only)
+firefox
+libreoffice-fresh
+papers
+gnome-text-editor
+nautilus
+gvfs
+gvfs-smb
+gvfs-gphoto2
+file-roller
+loupe
+mpv
+kitty
+flatpak
+thunderbird
+chromium
+gnome-keyring
+# Installer and DynOS Hub
+python-gobject
+gtk4
+libadwaita
+jq
+squashfs-tools
+gptfdisk
+parted
+exfatprogs
+# Print and scan: modern Wi-Fi/USB printers without drivers, gutenprint for older models
+cups
+cups-pk-helper
+system-config-printer
+gutenprint
+foomatic-db-engine
+foomatic-db
+ipp-usb
+avahi
+nss-mdns
+sane-airscan
+simple-scan
+# iPhone (tether-bin, uxplay, phoneuse are built from the packages/ folder)
+tether-bin
+uxplay
+phoneuse
+bluez-obex
+usbmuxd
+ifuse
+# Android phone and Android apps
+kdeconnect
+scrcpy
+android-tools
+waydroid
+# Windows apps and games
+wine
+wine-mono
+wine-gecko
+winetricks
+steam
+gamemode
+mangohud
+gamescope
+lib32-mesa
+lib32-vulkan-intel
+# Lock the screen before sleep
+hypridle
+# Extra kernel modules
+dkms
+v4l2loopback-dkms

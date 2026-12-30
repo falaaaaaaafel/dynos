@@ -1,1 +1,1 @@
-%wheel ALL=(root) NOPASSWD: /usr/local/lib/dynos/mode-iphone nyala, /usr/local/lib/dynos/mode-iphone mati
+%wheel ALL=(root) NOPASSWD: /usr/local/lib/dynos/iphone-mode on, /usr/local/lib/dynos/iphone-mode off

@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Checks without building the ISO: syntax, disk rules, configuration, and package availability.
+# Needs: bash, curl, jq, ruby, python3. Runs on macOS and Linux in less than a minute.
+set -u
+cd -- "$(dirname -- "$0")/.." || exit 1
+t=$(mktemp -d); trap 'rm -rf "${t:?}"' EXIT
+failed=0; fail() { echo "FAILED $*"; failed=$((failed+1)); }; ok() { echo "OK     $*"; }
+fetch() {  # The GitHub API limits anonymous requests, so the Actions token is used if there is one, only for that address
+    local h=(); [[ $1 == https://api.github.com/* && -n ${GH_TOKEN:-} ]] && h=(-H "Authorization: Bearer $GH_TOKEN")
+    curl -fsSL --retry 2 -m 45 -A curl ${h[@]+"${h[@]}"} "$1"
+}
+
+# 1. Syntax and disk rules
+n=0; while read -r f; do bash -n "$f" && n=$((n+1)) || fail "syntax $f"; done \
+    < <(grep -rlE '^#!.*bash$' build tests profile mac; ls packages/*/PKGBUILD tests/qemu/*.sh); ok "$n bash scripts have valid syntax"
+n=0; while read -r f; do python3 -c 'import ast,sys; ast.parse(open(sys.argv[1],encoding="utf-8").read())' "$f" && n=$((n+1)) || fail "syntax $f"; done \
+    < <(grep -rlE '^#!.*python3$' profile; echo tests/test_space.py); ok "$n Python scripts have valid syntax"
+ruby -ryaml -e 'YAML.load(File.read(ARGV[0])) or exit 1' .github/workflows/build-iso.yml && jq -e . profile/airootfs/etc/firefox/policies/policies.json >/dev/null && ok "YAML and JSON are valid" || fail "YAML/JSON"
+python3 -B tests/test_space.py >"$t/space" 2>&1 && ok "disk rules: $(grep -oE 'Ran [0-9]+' "$t/space" | cut -d' ' -f2) tests passed" || { fail "disk rules"; cat "$t/space"; }
+
+# 2. Repo data, fetched in parallel
+R=https://geo.mirror.pkgbuild.com
+for x in core extra multilib; do ( fetch "$R/$x/os/x86_64/$x.db" | tar -tzf - | sed -n 's#/$##p' > "$t/$x" ) & done
+( fetch "https://api.github.com/repos/kaiT2en/KaiT2en-Arch/git/trees/gh-pages?recursive=1" | jq -r '.tree[].path' | sed -nE 's#^x86_64/(.*)-(x86_64|any)\.pkg\.tar\.zst$#\1#p' > "$t/kait2en" ) &
+( fetch https://api.github.com/repos/NoaHimesaka1873/arch-mact2-mirror/releases/tags/release | jq -r '.assets[].name' | sed -nE 's#-(x86_64|any)\.pkg\.tar\.zst$##p' > "$t/mact2" ) &
+c=$(sed -n 's/^ARCHISO_T2=//p' build/build-iso.sh); v=$(sed -n 's/^DYNOSHELL=//p' build/build-iso.sh)
+( fetch "https://raw.githubusercontent.com/t2linux/archiso-t2/$c/archiso/grub/grub.cfg" > "$t/grub" ) &
+( fetch "https://raw.githubusercontent.com/falaaaaaaafel/dynoshell/$v/scripts/install.sh" > "$t/ds" ) &
+( fetch "https://raw.githubusercontent.com/falaaaaaaafel/dynoshell/$v/components/data/ConfigSchema.js" > "$t/schema" ) &
+# Sources of the local packages: only make sure that the addresses exist.
+for f in packages/*/PKGBUILD; do ( bash -c '. "$1"; for s in "${source[@]}"; do s=${s##*::}; case $s in git+*) u=${s#git+}; echo "${u%%#*}/commit/${u##*commit=}";; *) echo "$s";; esac; done' _ "$f" |
+    while read -r u; do curl -sfIL -m 30 -A curl -o /dev/null "$u" && echo "found $u" || echo "MISSING $u"; done > "$t/src-$(basename "$(dirname "$f")")" ) & done
+wait
+for x in core extra multilib kait2en mact2 grub ds schema; do [[ -s $t/$x ]] || fail "could not fetch data: $x"; done
+if grep -h MISSING "$t"/src-*; then fail "local package sources"; else ok "$(cat "$t"/src-* | wc -l | tr -d ' ') local package sources are available"; fi
+
+# 3. Every package must be in the repo that its variant uses
+names() { sed -E 's/-[^-]+-[^-]+$//' "$@" | sort -u; }
+ls packages > "$t/local"
+for variant in full safe; do
+    [[ $variant == full ]] && t2=kait2en || t2=mact2
+    { names "$t"/{core,extra,multilib,$t2}; cat "$t/local"; } | sort -u > "$t/available"
+    grep -hvE '^\s*(#|$)' profile/packages-common.txt "profile/packages-$variant.txt" | sort > "$t/all"; sort -u "$t/all" > "$t/wanted"
+    missing=$(comm -13 "$t/available" "$t/wanted" | tr '\n' ' '); twice=$(uniq -d "$t/all" | tr '\n' ' ')
+    [[ -z ${missing// } ]] && ok "variant $variant: $(wc -l < "$t/wanted" | tr -d ' ') packages all exist" || fail "variant $variant, not found: $missing"
+    [[ -z ${twice// } ]] || fail "variant $variant, listed twice: $twice"
+done
+for d in $(bash -c 'for f in packages/*/PKGBUILD; do ( . "$f"; printf "%s\n" "${depends[@]}" "${makedepends[@]}" ); done' | sort -u); do
+    grep -qx "$d" "$t/available" || case $d in ncurses|glib2|openssl|wayland|dbus|git|cmake) ;; *) fail "local package dependency does not exist: $d";; esac; done
+
+# 4. Files that refer to each other
+A=profile/airootfs
+while read -r p; do case $p in *dynoshell*) continue;; esac; [[ -e $A${p%/} ]] || fail "profiledef refers to a missing file: $p"
+done < <(grep -oE '\["/[^"]+"\]' profile/profiledef.sh | tr -d '[]"')
+for f in "$A"/usr/local/bin/*; do grep -q "\"${f#"$A"}\"" profile/profiledef.sh || fail "has no execute permission: ${f#"$A"}"; done
+[[ -f $A/etc/systemd/user/dynos-session.target ]] || fail "dynos-session.target is missing"
+for s in pacman-init dynos-live dynos-firmware; do [[ -f $A/etc/systemd/system/$s.service ]] || fail "missing service: $s"; done
+grep -rhoE '/usr/local/(lib/dynos|bin)/[a-z0-9.-]+' "$A" | sort -u | while read -r p; do [[ -e $A$p ]] || echo "$p"; done > "$t/refs"
+[[ -s $t/refs ]] && fail "referred to but missing: $(tr '\n' ' ' < "$t/refs")" || ok "all files referred to exist"
+grep -q 'vmlinuz-linux-t2' "$t/grub" || fail "upstream grub.cfg changed"
+for o in --yes --hyprland-config --no-autostart --mako; do grep -q -- "$o)" "$t/ds" || fail "DynoShell does not know $o"; done
+for k in $(grep -oE '"(lock|idle|power)[A-Za-z]+": ' "$A/usr/local/bin/dynos-session" | tr -d '": '); do grep -q "k: \"$k\"" "$t/schema" || fail "unknown DynoShell setting: $k"; done
+ok "external sources and DynoShell settings match"
+echo; [[ $failed == 0 ]] && echo "All passed." || echo "$failed problems."; exit $((failed>0))

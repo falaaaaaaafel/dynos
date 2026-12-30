@@ -1,84 +1,84 @@
-name: Bangun ISO DynOS
+name: Build DynOS ISO
 on:
   workflow_dispatch:
     inputs:
-      varian:
-        description: Varian
+      variant:
+        description: Variant
         type: choice
-        options: [keduanya, fitur, aman]
-        default: keduanya
-      pakai_run:
-        description: Uji ulang ISO dari nomor run ini tanpa membangun (kosongkan untuk membangun)
+        options: [both, full, safe]
+        default: both
+      use_run:
+        description: Test the ISO from this run ID again without building (leave empty to build)
         default: ''
 permissions:
-  contents: write   # untuk menaruh ISO di halaman Releases repo ini
+  contents: write   # to put the ISO on the Releases page of this repo
 jobs:
-  cek:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: bash tests/cek.sh
+      - run: bash tests/check.sh
         env:
           GH_TOKEN: ${{ github.token }}
   iso:
-    needs: cek
-    if: inputs.pakai_run == ''
+    needs: check
+    if: inputs.use_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
-        varian: ${{ fromJSON(inputs.varian == 'keduanya' && '["fitur","aman"]' || format('["{0}"]', inputs.varian)) }}
+        variant: ${{ fromJSON(inputs.variant == 'both' && '["full","safe"]' || format('["{0}"]', inputs.variant)) }}
     steps:
       - uses: actions/checkout@v4
-      - name: Kosongkan ruang disk
+      - name: Free up disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/.ghcup
           docker image prune -af >/dev/null; df -h /
-      - name: Bangun ISO
+      - name: Build the ISO
         run: |
-          docker run --rm --privileged -v "$PWD:/dynos" -v /mnt:/kerja -e KERJA=/kerja/dynos archlinux:latest \
-            bash -c 'pacman-key --init && pacman-key --populate && pacman -Sy --noconfirm squashfs-tools && bash /dynos/build/build-iso.sh ${{ matrix.varian }}'
+          docker run --rm --privileged -v "$PWD:/dynos" -v /mnt:/work -e WORK=/work/dynos archlinux:latest \
+            bash -c 'pacman-key --init && pacman-key --populate && pacman -Sy --noconfirm squashfs-tools && bash /dynos/build/build-iso.sh ${{ matrix.variant }}'
       - uses: actions/cache/save@v4
         with:
           path: out
-          key: iso-${{ github.run_id }}-${{ matrix.varian }}
-  uji:
-    needs: [cek, iso]
-    if: ${{ !cancelled() && needs.cek.result == 'success' }}
+          key: iso-${{ github.run_id }}-${{ matrix.variant }}
+  test:
+    needs: [check, iso]
+    if: ${{ !cancelled() && needs.check.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        varian: ${{ fromJSON(inputs.varian == 'keduanya' && '["fitur","aman"]' || format('["{0}"]', inputs.varian)) }}
+        variant: ${{ fromJSON(inputs.variant == 'both' && '["full","safe"]' || format('["{0}"]', inputs.variant)) }}
     steps:
       - uses: actions/checkout@v4
-      - name: Kosongkan ruang disk
+      - name: Free up disk space
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet; df -h /; ls -l /dev/kvm
       - uses: actions/cache/restore@v4
         with:
           path: out
-          key: iso-${{ inputs.pakai_run || github.run_id }}-${{ matrix.varian }}
+          key: iso-${{ inputs.use_run || github.run_id }}-${{ matrix.variant }}
           fail-on-cache-miss: true
-      - name: Uji di mesin virtual
+      - name: Test in a virtual machine
         run: |
-          docker run --rm --privileged -v /dev:/dev -v "$PWD:/dynos" -v /mnt:/kerja -e KERJA=/kerja/dynos -e HASIL=/dynos/hasil-uji archlinux:latest \
-            bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm && bash /dynos/tests/uji-qemu.sh /dynos/out/dynos-${{ matrix.varian }}-*.iso'
-      - name: Simpan hasil uji
+          docker run --rm --privileged -v /dev:/dev -v "$PWD:/dynos" -v /mnt:/work -e WORK=/work/dynos -e RESULTS=/dynos/test-results archlinux:latest \
+            bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm && bash /dynos/tests/test-vm.sh /dynos/out/dynos-${{ matrix.variant }}-*.iso'
+      - name: Save the test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: hasil-uji-${{ matrix.varian }}
-          path: hasil-uji/
+          name: test-results-${{ matrix.variant }}
+          path: test-results/
           retention-days: 14
-      - name: Simpan ISO di Releases
+      - name: Save the ISO to Releases
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: uji-${{ github.run_number }}-${{ matrix.varian }}
+          TAG: test-${{ github.run_number }}-${{ matrix.variant }}
         run: |
           sudo chown -R "$USER" out && cd out
-          split -b 1900M -d dynos-${{ matrix.varian }}-*.iso dynos-${{ matrix.varian }}.iso.bagian-
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "DynOS ${{ matrix.varian }} (lulus uji mesin virtual)" \
-            --notes "Belum diuji di Mac asli. Siapkan di Mac dengan mac/siapkan-installer.command (tanpa USB)." \
-            dynos-${{ matrix.varian }}.iso.bagian-* dynos-${{ matrix.varian }}-boot.tar.gz dynos-${{ matrix.varian }}.sha256
+          split -b 1900M -d dynos-${{ matrix.variant }}-*.iso dynos-${{ matrix.variant }}.iso.part-
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "DynOS ${{ matrix.variant }} (passed the virtual machine test)" \
+            --notes "Not tested on a real Mac yet. Prepare it on the Mac with mac/prepare-installer.command (no USB drive)." \
+            dynos-${{ matrix.variant }}.iso.part-* dynos-${{ matrix.variant }}-boot.tar.gz dynos-${{ matrix.variant }}.sha256

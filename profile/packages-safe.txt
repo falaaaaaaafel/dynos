@@ -1,0 +1,6 @@
+# SAFE variant: the more mature t2linux kernel, basic Touch Bar, no Touch ID
+linux-t2
+linux-t2-headers
+apple-t2-audio-config
+tiny-dfr
+t2fanrd

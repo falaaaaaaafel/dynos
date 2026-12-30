@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Installer DynOS: pilih tempat, buat akun, pasang."""
+"""DynOS installer: choose a place, create an account, install."""
 import json
 import re
 import subprocess
@@ -12,174 +12,174 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 LIB = "/usr/local/lib/dynos"
-ZONA = [("WIB (Jakarta)", "Asia/Jakarta"), ("WITA (Makassar)", "Asia/Makassar"), ("WIT (Jayapura)", "Asia/Jayapura")]
+ZONES = [("WIB (Jakarta)", "Asia/Jakarta"), ("WITA (Makassar)", "Asia/Makassar"), ("WIT (Jayapura)", "Asia/Jayapura")]
 
 
-def ukuran(b):
+def human_size(b):
     return "%.0f GB" % (b / 1e9)
 
 
 class Installer(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Install DynOS", default_width=720, default_height=600)
-        self.pilihan, self.dipilih, self.berjalan = [], None, False
+        self.choices, self.chosen, self.installing = [], None, False
         self.nav = Adw.NavigationView()
         self.set_content(self.nav)
-        self.connect("close-request", lambda *_: self.berjalan)
-        self.nav.push(self.awal())
+        self.connect("close-request", lambda *_: self.installing)
+        self.nav.push(self.welcome())
 
-    def halaman(self, judul, isi, tombol=None, kembali=True):
-        tampilan = Adw.ToolbarView(content=isi)
-        tampilan.add_top_bar(Adw.HeaderBar())
-        if tombol:
-            tombol.set_halign(Gtk.Align.CENTER)
-            tombol.add_css_class("pill")
-            for sisi in ("top", "bottom"):
-                getattr(tombol, "set_margin_" + sisi)(18)
-            tampilan.add_bottom_bar(tombol)
-        return Adw.NavigationPage(title=judul, child=tampilan, can_pop=kembali)
+    def page(self, title, content, button=None, can_go_back=True):
+        view = Adw.ToolbarView(content=content)
+        view.add_top_bar(Adw.HeaderBar())
+        if button:
+            button.set_halign(Gtk.Align.CENTER)
+            button.add_css_class("pill")
+            for side in ("top", "bottom"):
+                getattr(button, "set_margin_" + side)(18)
+            view.add_bottom_bar(button)
+        return Adw.NavigationPage(title=title, child=view, can_pop=can_go_back)
 
-    def tombol(self, teks, aksi, gaya="suggested-action"):
-        b = Gtk.Button(label=teks)
-        b.add_css_class(gaya)
-        b.connect("clicked", aksi)
+    def button(self, text, action, style="suggested-action"):
+        b = Gtk.Button(label=text)
+        b.add_css_class(style)
+        b.connect("clicked", action)
         return b
 
-    # 1. Sambutan
-    def awal(self):
-        isi = Adw.StatusPage(icon_name="drive-harddisk-solidstate-symbolic", title="Welcome to DynOS",
-                             description="Three steps: choose a place, create your account, install.\nmacOS and its files are not touched.")
-        return self.halaman("Install DynOS", isi, self.tombol("Get Started", lambda *_: self.nav.push(self.tempat())))
+    # 1. Welcome
+    def welcome(self):
+        content = Adw.StatusPage(icon_name="drive-harddisk-solidstate-symbolic", title="Welcome to DynOS",
+                                 description="Three steps: choose a place, create your account, install.\nmacOS and its files are not touched.")
+        return self.page("Install DynOS", content, self.button("Get Started", lambda *_: self.nav.push(self.location())))
 
-    # 2. Tempat
-    def tempat(self):
-        laman = Adw.PreferencesPage()
-        hasil = subprocess.run(["sudo", "-n", LIB + "/ruang.py", "daftar"], capture_output=True, text=True)
-        self.pilihan = json.loads(hasil.stdout) if hasil.returncode == 0 else []
-        lanjut = self.tombol("Continue", lambda *_: self.nav.push(self.akun()))
-        if not self.pilihan:
-            return self.halaman("Location", Adw.StatusPage(
+    # 2. Location
+    def location(self):
+        prefs = Adw.PreferencesPage()
+        result = subprocess.run(["sudo", "-n", LIB + "/space.py", "list"], capture_output=True, text=True)
+        self.choices = json.loads(result.stdout) if result.returncode == 0 else []
+        next_button = self.button("Continue", lambda *_: self.nav.push(self.account()))
+        if not self.choices:
+            return self.page("Location", Adw.StatusPage(
                 icon_name="dialog-warning-symbolic", title="No room for DynOS yet",
                 description="DynOS needs at least 43 GB of free space. Create it first in macOS with Disk Utility."))
-        grup = Adw.PreferencesGroup(title="Where should DynOS go?", description="macOS partitions are never offered here.")
-        pertama = None
-        # Yang tidak menghapus apa pun ditaruh paling atas dan dipilih lebih dulu.
-        for p in sorted(self.pilihan, key=lambda x: (bool(x["hapus"]), -x["ukuran"])):
-            baris = Adw.ActionRow(title=("Free space" if not p["hapus"] else "Erase " + ", ".join(p["isi"])) + " · " + ukuran(p["ukuran"]),
-                                  subtitle="Nothing will be erased" if not p["hapus"] else "Everything on this partition will be lost for good",
-                                  use_markup=False)
-            cek = Gtk.CheckButton(valign=Gtk.Align.CENTER)
-            cek.connect("toggled", lambda c, x=p: setattr(self, "dipilih", x) if c.get_active() else None)
-            if pertama is None:
-                pertama = cek
+        group = Adw.PreferencesGroup(title="Where should DynOS go?", description="macOS partitions are never offered here.")
+        first = None
+        # The choices that erase nothing come first and are selected by default.
+        for p in sorted(self.choices, key=lambda x: (bool(x["erase"]), -x["size"])):
+            row = Adw.ActionRow(title=("Free space" if not p["erase"] else "Erase " + ", ".join(p["contents"])) + " · " + human_size(p["size"]),
+                                subtitle="Nothing will be erased" if not p["erase"] else "Everything on this partition will be lost for good",
+                                use_markup=False)
+            check = Gtk.CheckButton(valign=Gtk.Align.CENTER)
+            check.connect("toggled", lambda c, x=p: setattr(self, "chosen", x) if c.get_active() else None)
+            if first is None:
+                first = check
             else:
-                cek.set_group(pertama)
-            baris.add_prefix(cek)
-            baris.set_activatable_widget(cek)
-            grup.add(baris)
-        pertama.set_active(True)
-        laman.add(grup)
-        return self.halaman("Location", laman, lanjut)
+                check.set_group(first)
+            row.add_prefix(check)
+            row.set_activatable_widget(check)
+            group.add(row)
+        first.set_active(True)
+        prefs.add(group)
+        return self.page("Location", prefs, next_button)
 
-    # 3. Akun
-    def akun(self):
-        laman, grup = Adw.PreferencesPage(), Adw.PreferencesGroup(title="Who uses this Mac?")
-        self.nama = Adw.EntryRow(title="Full name")
-        self.pengguna = Adw.EntryRow(title="Account name")
-        self.sandi = Adw.PasswordEntryRow(title="Password (at least 6 characters)")
-        self.ulang = Adw.PasswordEntryRow(title="Verify password")
-        self.zona = Adw.ComboRow(title="Time zone", model=Gtk.StringList.new([z[0] for z in ZONA]))
-        for w in (self.nama, self.pengguna, self.sandi, self.ulang, self.zona):
-            grup.add(w)
-        laman.add(grup)
-        lanjut = self.tombol("Continue", lambda *_: self.nav.push(self.ringkas()))
+    # 3. Account
+    def account(self):
+        prefs, group = Adw.PreferencesPage(), Adw.PreferencesGroup(title="Who uses this Mac?")
+        self.full_name = Adw.EntryRow(title="Full name")
+        self.user = Adw.EntryRow(title="Account name")
+        self.password = Adw.PasswordEntryRow(title="Password (at least 6 characters)")
+        self.repeat = Adw.PasswordEntryRow(title="Verify password")
+        self.zone = Adw.ComboRow(title="Time zone", model=Gtk.StringList.new([z[0] for z in ZONES]))
+        for w in (self.full_name, self.user, self.password, self.repeat, self.zone):
+            group.add(w)
+        prefs.add(group)
+        next_button = self.button("Continue", lambda *_: self.nav.push(self.summary()))
 
-        def periksa(*_):
-            sah = (re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", self.pengguna.get_text()) and self.pengguna.get_text() not in ("root", "liveuser")
-                   and self.nama.get_text().strip() and not re.search(r"[:,\n]", self.nama.get_text())
-                   and len(self.sandi.get_text()) >= 6 and self.sandi.get_text() == self.ulang.get_text())
-            lanjut.set_sensitive(bool(sah))
-            beda = self.ulang.get_text() and self.sandi.get_text() != self.ulang.get_text()
-            (self.ulang.add_css_class if beda else self.ulang.remove_css_class)("error")
+        def validate(*_):
+            valid = (re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", self.user.get_text()) and self.user.get_text() not in ("root", "liveuser")
+                     and self.full_name.get_text().strip() and not re.search(r"[:,\n]", self.full_name.get_text())
+                     and len(self.password.get_text()) >= 6 and self.password.get_text() == self.repeat.get_text())
+            next_button.set_sensitive(bool(valid))
+            differs = self.repeat.get_text() and self.password.get_text() != self.repeat.get_text()
+            (self.repeat.add_css_class if differs else self.repeat.remove_css_class)("error")
 
-        def saran(*_):
-            self.pengguna.set_text(re.sub(r"[^a-z0-9]", "", self.nama.get_text().lower().split(" ")[0])[:30])
-        self.nama.connect("changed", saran)
-        for w in (self.nama, self.pengguna, self.sandi, self.ulang):
-            w.connect("changed", periksa)
-        periksa()
-        return self.halaman("Account", laman, lanjut)
+        def suggest(*_):
+            self.user.set_text(re.sub(r"[^a-z0-9]", "", self.full_name.get_text().lower().split(" ")[0])[:30])
+        self.full_name.connect("changed", suggest)
+        for w in (self.full_name, self.user, self.password, self.repeat):
+            w.connect("changed", validate)
+        validate()
+        return self.page("Account", prefs, next_button)
 
-    # 4. Ringkasan dan persetujuan terakhir
-    def ringkas(self):
-        p, laman, grup = self.dipilih, Adw.PreferencesPage(), Adw.PreferencesGroup(title="Ready to install")
-        for judul, nilai in (("Location", "%s on %s" % (ukuran(p["ukuran"]), p["disk"])),
-                             ("Erased for good", ", ".join(p["isi"]) or "Nothing"),
+    # 4. Summary and final consent
+    def summary(self):
+        p, prefs, group = self.chosen, Adw.PreferencesPage(), Adw.PreferencesGroup(title="Ready to install")
+        for title, value in (("Location", "%s on %s" % (human_size(p["size"]), p["disk"])),
+                             ("Erased for good", ", ".join(p["contents"]) or "Nothing"),
                              ("Not touched", "macOS and all other partitions"),
-                             ("Account", "%s (%s)" % (self.nama.get_text().strip(), self.pengguna.get_text()))):
-            baris = Adw.ActionRow(title=judul, subtitle=nilai, use_markup=False)
-            baris.add_css_class("property")
-            grup.add(baris)
-        laman.add(grup)
-        pasang = self.tombol("Install Now", self.tanya)
-        if p["hapus"]:
-            izin, saklar = Adw.PreferencesGroup(), Adw.SwitchRow(title="The data on that partition is backed up or no longer needed")
-            izin.add(saklar)
-            laman.add(izin)
-            pasang.set_sensitive(False)
-            saklar.connect("notify::active", lambda s, _: pasang.set_sensitive(s.get_active()))
-        return self.halaman("Summary", laman, pasang)
+                             ("Account", "%s (%s)" % (self.full_name.get_text().strip(), self.user.get_text()))):
+            row = Adw.ActionRow(title=title, subtitle=value, use_markup=False)
+            row.add_css_class("property")
+            group.add(row)
+        prefs.add(group)
+        install_button = self.button("Install Now", self.confirm)
+        if p["erase"]:
+            consent, switch = Adw.PreferencesGroup(), Adw.SwitchRow(title="The data on that partition is backed up or no longer needed")
+            consent.add(switch)
+            prefs.add(consent)
+            install_button.set_sensitive(False)
+            switch.connect("notify::active", lambda s, _: install_button.set_sensitive(s.get_active()))
+        return self.page("Summary", prefs, install_button)
 
-    def tanya(self, *_):
-        hapus = ", ".join(self.dipilih["isi"])
-        d = Adw.AlertDialog(heading="Erase and install?" if hapus else "Install DynOS?",
-                            body=("%s will be erased for good and cannot be brought back." % hapus) if hapus else "DynOS goes into the free space. Nothing will be erased.")
-        d.add_response("batal", "Cancel")
-        d.add_response("ya", "Erase and Install" if hapus else "Install")
-        d.set_response_appearance("ya", Adw.ResponseAppearance.DESTRUCTIVE if hapus else Adw.ResponseAppearance.SUGGESTED)
-        d.set_close_response("batal")
-        d.connect("response", lambda _d, r: self.jalankan() if r == "ya" else None)
+    def confirm(self, *_):
+        erase = ", ".join(self.chosen["contents"])
+        d = Adw.AlertDialog(heading="Erase and install?" if erase else "Install DynOS?",
+                            body=("%s will be erased for good and cannot be brought back." % erase) if erase else "DynOS goes into the free space. Nothing will be erased.")
+        d.add_response("cancel", "Cancel")
+        d.add_response("install", "Erase and Install" if erase else "Install")
+        d.set_response_appearance("install", Adw.ResponseAppearance.DESTRUCTIVE if erase else Adw.ResponseAppearance.SUGGESTED)
+        d.set_close_response("cancel")
+        d.connect("response", lambda _d, r: self.start_install() if r == "install" else None)
         d.present(self)
 
-    # 5. Pemasangan
-    def jalankan(self):
-        self.berjalan = True
+    # 5. Installation
+    def start_install(self):
+        self.installing = True
         self.bar = Gtk.ProgressBar(show_text=False, margin_start=60, margin_end=60)
         self.status = Adw.StatusPage(icon_name="folder-download-symbolic", title="Installing DynOS",
                                      description="Keep the charger connected.", child=self.bar)
-        self.nav.push(self.halaman("Installing", self.status, kembali=False))
-        perintah = ["sudo", "-n", LIB + "/pasang", self.dipilih["id"], self.nama.get_text().strip(),
-                    self.pengguna.get_text(), ZONA[self.zona.get_selected()][1]]
-        threading.Thread(target=self.kerja, args=(perintah, self.sandi.get_text()), daemon=True).start()
+        self.nav.push(self.page("Installing", self.status, can_go_back=False))
+        command = ["sudo", "-n", LIB + "/install", self.chosen["id"], self.full_name.get_text().strip(),
+                   self.user.get_text(), ZONES[self.zone.get_selected()][1]]
+        threading.Thread(target=self.run_install, args=(command, self.password.get_text()), daemon=True).start()
 
-    def kerja(self, perintah, sandi):
-        proses = subprocess.Popen(perintah, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-        proses.stdin.write(sandi)
-        proses.stdin.close()
-        pesan = "The installation stopped before it was finished."
-        for baris in proses.stdout:
-            if baris.startswith("@@ "):
-                _, persen, teks = baris.rstrip("\n").split(" ", 2)
-                GLib.idle_add(self.maju, int(persen), teks)
-            elif baris.startswith("@! "):
-                pesan = baris[3:].strip()
-        GLib.idle_add(self.selesai, proses.wait() == 0, pesan)
+    def run_install(self, command, password):
+        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        process.stdin.write(password)
+        process.stdin.close()
+        message = "The installation stopped before it was finished."
+        for line in process.stdout:
+            if line.startswith("@@ "):
+                _, percent, text = line.rstrip("\n").split(" ", 2)
+                GLib.idle_add(self.advance, int(percent), text)
+            elif line.startswith("@! "):
+                message = line[3:].strip()
+        GLib.idle_add(self.finish, process.wait() == 0, message)
 
-    def maju(self, persen, teks):
-        self.bar.set_fraction(persen / 100)
-        self.status.set_description(teks)
+    def advance(self, percent, text):
+        self.bar.set_fraction(percent / 100)
+        self.status.set_description(text)
 
-    def selesai(self, berhasil, pesan):
-        self.berjalan = False
-        if berhasil:
-            isi = Adw.StatusPage(icon_name="object-select-symbolic", title="DynOS is installed",
-                                 description="Restart, hold the Option key, then choose DynOS or EFI Boot.")
-            tombol = self.tombol("Restart", lambda *_: subprocess.run(["systemctl", "reboot"]))
+    def finish(self, success, message):
+        self.installing = False
+        if success:
+            content = Adw.StatusPage(icon_name="object-select-symbolic", title="DynOS is installed",
+                                     description="Restart, hold the Option key, then choose DynOS or EFI Boot.")
+            button = self.button("Restart", lambda *_: subprocess.run(["systemctl", "reboot"]))
         else:
-            isi, tombol = Adw.StatusPage(icon_name="dialog-error-symbolic", title="Installation failed", description=pesan), None
-        self.nav.push(self.halaman("Done", isi, tombol, kembali=False))
+            content, button = Adw.StatusPage(icon_name="dialog-error-symbolic", title="Installation failed", description=message), None
+        self.nav.push(self.page("Done", content, button, can_go_back=False))
 
 
-app = Adw.Application(application_id="id.dynos.Installer")
+app = Adw.Application(application_id="id.dynos.installer")
 app.connect("activate", lambda a: (a.get_active_window() or Installer(a)).present())
 sys.exit(app.run(None))

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Installs the Wi-Fi and Bluetooth firmware that mac/prepare-mac.command saved.
+# The firmware belongs to Apple, so it is not in the ISO; it comes from a partition on this Mac.
+set -u
+fw=/usr/lib/firmware/brcm; m=$(mktemp -d); trap 'umount "$m" 2>/dev/null; rmdir "$m"' EXIT
+found=
+while read -r dev; do
+    mount -o ro "$dev" "$m" 2>/dev/null || continue
+    if [[ -f $m/dynos-firmware/SHA256SUMS ]] && ( cd "$m/dynos-firmware" && sha256sum -c --quiet SHA256SUMS ); then
+        mkdir -p "$fw"; install -m 644 "$m"/dynos-firmware/brcm* "$fw/" && found=$dev
+    fi
+    umount "$m"; [[ -n $found ]] && break
+done < <(blkid -o device -t TYPE=exfat; blkid -o device -t TYPE=vfat)
+if [[ -z $found ]]; then
+    echo "No firmware yet. In macOS, double-click prepare-mac.command, then restart." >&2; exit 1
+fi
+echo "Firmware installed from $found"
+modprobe -r brcmfmac_wcc brcmfmac hci_bcm4377 2>/dev/null
+modprobe brcmfmac; modprobe hci_bcm4377
+exit 0

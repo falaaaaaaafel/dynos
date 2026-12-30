@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-# Hanya di sesi live: nyalakan layanan T2.
-/usr/local/lib/dynos/aktifkan-t2 --mulai
-exit 0

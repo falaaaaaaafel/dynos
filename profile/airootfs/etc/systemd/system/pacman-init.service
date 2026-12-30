@@ -1,5 +1,5 @@
 [Unit]
-Description=Menyiapkan kunci pacman untuk sesi live
+Description=Prepare the pacman keys for the live session
 After=time-sync.target
 ConditionPathExists=/run/archiso
 [Service]

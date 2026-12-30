@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Quick hardware test. Run it in the live session BEFORE installing.
+set -u
+n=0; check() { if eval "$2" >/dev/null 2>&1; then printf '  OK     %s\n' "$1"; else printf '  FAILED %s\n' "$1"; n=$((n+1)); fi; }
+echo "DynOS: $(cat /sys/class/dmi/id/product_name), kernel $(uname -r)"
+check "Internal SSD"          'ls /dev/nvme0n1'
+check "Keyboard and trackpad" 'grep -qi "apple.*keyboard" /proc/bus/input/devices && grep -qiE "trackpad|touchpad" /proc/bus/input/devices'
+check "Graphics acceleration"     'ls /dev/dri/renderD128'
+check "Wi-Fi firmware"        'compgen -G "/usr/lib/firmware/brcm/brcmfmac4377*"'
+check "Wi-Fi sees networks" 'nmcli -t -f SSID dev wifi list --rescan yes | grep -q .'
+check "Bluetooth"             'bluetoothctl show | grep -q "Powered: yes"'
+check "Speakers"              'wpctl status | sed -n "/Sinks/,/Sources/p" | grep -qiE "t2|apple|speaker"'
+check "Microphone"              'wpctl status | sed -n "/Sources/,/Filters/p" | grep -qiE "t2|apple|mic"'
+check "Webcam"                'ls /dev/video0'
+check "Touch ID (full edition)" 'fprintd-list "$USER" | grep -qi "found 1"'
+check "Low-power sleep (deep)" 'grep -q "\[deep\]" /sys/power/mem_sleep'
+check "Battery"       'upower -e | grep -qi battery'
+echo "Failed: $n. Check by hand: play a sound, record the microphone, close the lid for 10 minutes and open it, connect a display."
+exit $((n>0))

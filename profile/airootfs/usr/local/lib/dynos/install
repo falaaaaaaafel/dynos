@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Installs DynOS into the chosen space. Called by the graphical installer; also works by hand:
+#   printf '%s' "$PASSWORD" | sudo /usr/local/lib/dynos/install ID FULL_NAME USER ZONE
+# ID comes from `space.py list`. The installer reads the lines "@@ percent message".
+set -Eeuo pipefail
+lib=/usr/local/lib/dynos; t=/mnt/dynos; log=/run/dynos/install.log
+id=$1 full_name=$2 user=$3 zone=$4
+password=$(cat)
+mkdir -p /run/dynos; : > "$log"; chmod 600 "$log"
+exec 3>&1 >>"$log" 2>&1
+step() { stage=$2; echo "@@ $1 $2" >&3; echo "=== $2"; }
+stage="Checking"; changed=
+cleanup() { sync; umount -R "$t" 2>/dev/null || true; }
+fail() { trap - ERR; cleanup; echo "@! Failed at: $stage.${changed:+ The other partitions were not touched.} Log: $log" >&3; exit 1; }
+trap fail ERR
+
+step 1 "Checking the choice"
+[[ $EUID -eq 0 ]]
+[[ $user =~ ^[a-z][a-z0-9_-]{0,30}$ && $user != root && $user != liveuser && -n $password && $password != *$'\n'* && $full_name != *[:,$'\n']* ]]
+[[ -f /usr/share/zoneinfo/$zone ]]
+sfs=; for f in /run/archiso/bootmnt/arch/x86_64/airootfs.sfs /run/archiso/copytoram/airootfs.sfs; do [[ -f $f ]] && sfs=$f; done
+[[ -n $sfs ]]
+result=$(python3 "$lib/space.py" check "$id")     # fails if the disk changed since it was chosen
+read -r disk sector start end erase <<<"$result"
+
+step 3 "Preparing the partitions"
+sgdisk --backup=/run/dynos/gpt-before.bin "$disk"
+esp=$((512 * 1024 * 1024 / sector)); changed=1
+options=()
+for p in $erase; do umount "$p" 2>/dev/null || true; wipefs -a "$p"; options+=(-d "$(cat "/sys/class/block/${p##*/}/partition")"); done
+(( ${#options[@]} )) && sgdisk "${options[@]}" "$disk"
+sgdisk -n "0:$start:$((start + esp - 1))" -t 0:ef00 -c 0:DYNOS-EFI "$disk"
+sgdisk -n "0:$((start + esp)):$end" -t 0:8304 -c 0:DYNOS "$disk"
+partprobe "$disk"; udevadm settle
+p_esp=$(python3 "$lib/space.py" find "$disk" "$start")
+p_root=$(python3 "$lib/space.py" find "$disk" "$((start + esp))")
+[[ -b $p_esp && -b $p_root ]]
+wipefs -a "$p_esp" "$p_root"
+mkfs.fat -F 32 -n DYNOS-EFI "$p_esp"
+mkfs.btrfs -f -L DynOS "$p_root"
+
+step 6 "Mounting the file system"
+mkdir -p "$t"; mount "$p_root" "$t"
+for s in @ @home @cache @log; do btrfs subvolume create "$t/$s"; done
+umount "$t"; o=noatime,compress=zstd:1
+mount -o "$o,subvol=@" "$p_root" "$t"
+mkdir -p "$t"/{home,var/cache,var/log,boot/efi}
+mount -o "$o,subvol=@home" "$p_root" "$t/home"
+mount -o "$o,subvol=@cache" "$p_root" "$t/var/cache"
+mount -o "$o,subvol=@log" "$p_root" "$t/var/log"
+mount -o umask=0077 "$p_esp" "$t/boot/efi"
+
+step 8 "Copying DynOS"
+unsquashfs -f -quiet -percentage -d "$t" "$sfs" 2>>"$log" | while read -r n; do
+    [[ $n =~ ^[0-9]+$ ]] && (( n % 5 == 0 )) && echo "@@ $((8 + n * 62 / 100)) Copying DynOS" >&3; true; done
+for m in "$t"/usr/lib/modules/*/; do
+    [[ -f $m/vmlinuz && -f $m/pkgbase ]] && install -m 644 "$m/vmlinuz" "$t/boot/vmlinuz-$(<"$m/pkgbase")"; done
+genfstab -U "$t" | grep -v zram > "$t/etc/fstab"
+mkdir -p "$t/var/lib/dynos"; cp /run/dynos/gpt-before.bin "$t/var/lib/dynos/"
+
+step 72 "Taking over Wi-Fi and firmware"
+mkdir -p "$t/usr/lib/firmware/brcm"
+find /usr/lib/firmware/brcm -maxdepth 1 -name 'brcm*4377*' -exec cp -a {} "$t/usr/lib/firmware/brcm/" \;
+for d in /var/lib/iwd /etc/NetworkManager/system-connections; do
+    [[ -d $d ]] && mkdir -p "$t$d" && cp -a "$d/." "$t$d/"; done
+
+step 75 "Creating your account"
+ln -sf "/usr/share/zoneinfo/$zone" "$t/etc/localtime"
+arch-chroot "$t" userdel -rf liveuser || true
+groups=wheel; for g in video audio input lp users; do grep -q "^$g:" "$t/etc/group" && groups+=,$g; done
+arch-chroot "$t" useradd -m -s /bin/bash -G "$groups" -c "$full_name" "$user"
+printf '%s:%s\n' "$user" "$password" | arch-chroot "$t" chpasswd; unset password
+
+step 80 "Finishing the installation"
+arch-chroot "$t" /usr/local/lib/dynos/finalize "$user"
+[[ -s $t/boot/grub/grub.cfg && -s $t/boot/efi/EFI/BOOT/BOOTX64.EFI ]]
+step 98 "Closing the disk"
+install -m 600 "$log" "$t/var/log/dynos-install.log"
+trap - ERR; cleanup
+echo "@@ 100 Done" >&3

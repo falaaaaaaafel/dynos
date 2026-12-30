@@ -1,0 +1,21 @@
+# Phone Use: the iPhone screen in a window, controlled with the laptop's trackpad and keyboard.
+pkgname=phoneuse
+pkgver=0.1.7
+pkgrel=1
+pkgdesc="See and control an iPhone from Linux"
+arch=('any')
+url="https://github.com/lxe/phoneuse"
+options=('!debug')
+license=('MIT')
+depends=('uxplay' 'bluez' 'bluez-utils' 'gtk4' 'gst-plugin-gtk4' 'gst-plugins-bad' 'gst-libav' 'grim' 'python-dbus' 'python-gobject' 'python-numpy' 'python-pillow' 'python-aiohttp')
+makedepends=('git')
+source=("git+$url#commit=b870b7007cd9a27c09c564831e317110e6a03d3a")   # v0.1.7
+sha256sums=('SKIP')
+package() {
+    cd phoneuse
+    install -d "$pkgdir/opt/phoneuse" "$pkgdir/usr/bin" "$pkgdir/usr/share/icons"
+    cp -r --no-preserve=ownership bin phoneuse scripts "$pkgdir/opt/phoneuse/"
+    cp -r --no-preserve=ownership packaging/icons/hicolor "$pkgdir/usr/share/icons/"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    ln -s /opt/phoneuse/bin/phoneuse "$pkgdir/usr/bin/phoneuse"
+}
