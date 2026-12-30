@@ -29,7 +29,7 @@ class KeysPlugin final : public QGenericPlugin {
     QObject* create(const QString& key, const QString&) override {
         if (key.compare(u"dynos-keys", Qt::CaseInsensitive) != 0 || !qApp)
             return nullptr;
-        auto* keys = new Keys(qApp);
+        auto* keys = new Keys; // without a parent: Qt deletes the objects of its plug-ins itself
         QCoreApplication::installTranslator(keys);
         return keys;
     }

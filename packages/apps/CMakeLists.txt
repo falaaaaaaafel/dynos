@@ -36,7 +36,7 @@ if(NOT QT6_INSTALL_PLUGINS)
   set(QT6_INSTALL_PLUGINS ${CMAKE_INSTALL_LIBDIR}/qt6/plugins)
 endif()
 install(TARGETS dynos-keys LIBRARY DESTINATION ${QT6_INSTALL_PLUGINS}/generic)
-if(NOT APPLE)  # there Qt writes the names itself
+if(NOT APPLE)                  # there Qt writes the names itself
   add_executable(keys-test keys/test.cpp)
   target_link_libraries(keys-test PRIVATE Qt6::Core Qt6::Gui)
   add_test(NAME keys COMMAND keys-test)
