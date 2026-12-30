@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 class CWLSurfaceResource;
@@ -21,6 +22,9 @@ namespace Dynos {
     void                  keyboardLeaves();
     void                  key(uint32_t timeMs, uint32_t key, bool down);
     uint32_t              modifiers(uint32_t depressed); // in the bits of xkb
+
+    // The title of a window, with the name that the app has in dynOS (Names.hpp).
+    std::string           titled(const std::string& app, const std::string& title);
 
     // Into the Dock and back. Without `dock`: where the Dock said, or the bottom of the screen.
     void                  minimize(PHLWINDOW window, std::optional<CBox> dock = std::nullopt);

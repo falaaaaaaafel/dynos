@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/")
 CONF, APPS, OURS = ROOT / "usr/share/dynos/apps.conf", ROOT / "usr/share/applications", ROOT / "usr/local/share/applications"
+TITLES = ROOT / "usr/local/share/dynos/names"  # for the titles of windows: the compositor reads it (Names.hpp)
 PICTURES = ROOT / "usr/share/icons/hicolor/scalable/apps"
 WORDS, OUR_WORDS = ROOT / "usr/share/locale", ROOT / "usr/share/locale/en_US.UTF-8/LC_MESSAGES"  # asked first; no package has files there
 MARK, OUR_MARK = "X-dynOS-Name=true", b"X-dynOS-Name: true"
@@ -69,7 +70,7 @@ def renamed(domain, old, name):
 
 
 def main():
-    wanted = {}
+    wanted, titles = {}, []
     for line in CONF.read_text(encoding="utf-8").splitlines():
         if line.strip() and not line.startswith("#"):
             app, value = (part.strip() for part in line.split("=", 1))
@@ -86,10 +87,15 @@ def main():
             picture = None  # the app keeps its own
         if source.is_file():
             (OURS / name).write_text(changed(source.read_text(encoding="utf-8", errors="replace"), title, kind, picture, more, before or ""), encoding="utf-8")
-            if domain:
-                old = re.search(r"^Name=(.*)$", source.read_text(encoding="utf-8", errors="replace"), re.M)[1].strip()
+            old = re.search(r"^Name=(.*)$", source.read_text(encoding="utf-8", errors="replace"), re.M)
+            if title and old:
+                titles.append(f"{name[:-8].rsplit('.', 1)[-1].lower()}\t{old[1].strip()}\t{title}\n")
+            if domain and old:
+                old = old[1].strip()
                 OUR_WORDS.mkdir(parents=True, exist_ok=True)
                 (OUR_WORDS / f"{domain}.mo").write_bytes(catalogue({"": f"Content-Type: text/plain; charset=UTF-8\n{OUR_MARK.decode()}\n", **renamed(domain, old, title)}))
+    TITLES.parent.mkdir(parents=True, exist_ok=True)
+    TITLES.write_text("".join(titles), encoding="utf-8")
 
 
 main()
