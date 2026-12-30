@@ -211,7 +211,9 @@ def maker():
         check("the printer got its firmware", b"STAND-IN FIRMWARE" in printer.got(30), f"{len(printer.data)} bytes")
         if found:
             printer.data = b""; sh(["lp", "-d", found, PAGE], "tester"); got = language.language(printer.got(60)); check("and then a page", "ZjStream" in got, got)
-            printer.unplug(); time.sleep(2); printer.plug(); check("switched off and on: it gets the firmware again", b"STAND-IN FIRMWARE" in printer.got(40)); sh(["lpadmin", "-x", found])
+            printer.unplug(); off = wait(lambda: queues()[found]["printer-state"][0] == 5, 20); check("switched off: its queue waits", off)
+            sh(["lp", "-d", found, PAGE], "tester"); time.sleep(3); printer.data = b""; printer.plug(); got = printer.got(90, 8); first, page = got.find(b"STAND-IN FIRMWARE"), got.find(b"JZJZ")
+            check("a page that was sent meanwhile comes after the firmware, when the printer is on again", 0 <= first < page, f"firmware at byte {first}, page at byte {page}"); sh(["lpadmin", "-x", found])
         printer.unplug()
     finally:
         table.write_text(real); server.kill()

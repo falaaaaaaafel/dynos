@@ -80,6 +80,7 @@ enable_unit power-profiles-daemon.service graphical.target "$u"
 enable_unit cups.socket sockets.target "$u"
 enable_unit cups.path multi-user.target "$u"            # what waited when the computer was switched off is printed after the next start
 enable_unit dynos-printer-finder.service multi-user.target "$u"
+enable_unit dynos-printer-gone.service multi-user.target "$u"
 enable_unit dynos-printer-network.path multi-user.target "$u"
 enable_unit systemd-timesyncd.service sysinit.target "$u"
 enable_unit fstrim.timer timers.target "$u"
