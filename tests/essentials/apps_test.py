@@ -57,8 +57,8 @@ def shot(what="", window=None):
     return f
 
 
-def lights(many=3):
-    f = shot("lights"); r = subprocess.run([sys.executable, str(Path(measure.__file__)), now, str(f), "2", "0", str(many)], capture_output=True, text=True); print(r.stdout.strip(), flush=True)
+def lights(many=3, name="lights"):
+    f = shot(name); r = subprocess.run([sys.executable, str(Path(measure.__file__)), now, str(f), "2", "0", str(many)], capture_output=True, text=True); print(r.stdout.strip(), flush=True)
     global failed; failed += r.returncode; f.with_suffix(".screen.png").unlink(missing_ok=True); f.with_suffix(".tree").unlink(missing_ok=True)
 
 
@@ -108,7 +108,7 @@ def nova():
     there = until(lambda: app in sh("flatpak", "list", "--app", "--columns=application"), 420); shot("installed")
     ok("an app from the store is installed", there, sh("flatpak", "list"))
     ok("and is in the list of apps", Path(f"/var/lib/flatpak/exports/share/applications/{app}.desktop").exists()); a.close(seconds=60, leaves=True)
-    if there: b = App("flatpak", "run", app, seconds=40, settle=4); shot("runs"); ok("and opens", windows()); b.end()
+    if there: b = App("flatpak", "run", app, seconds=40, settle=4); shot("runs"); ok("and opens", windows()); info("the lights of an app from the store:"); lights(name="store-lights"); b.end()
 
 
 def entropy():
