@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Apps from elsewhere, as far as they can be tried without them: made-up files of Windows, entries, downloads.   usage: elsewhere_test.py"""
-import hashlib, http.server, os, struct, sys, tempfile, threading
+import hashlib, http.server, json, os, plistlib, shutil, struct, sys, tempfile, threading, zipfile
 from pathlib import Path
 
 box = tempfile.TemporaryDirectory(); home = Path(box.name)
 os.environ.update(HOME=str(home), XDG_DATA_HOME=str(home / "data"), XDG_STATE_HOME=str(home / "state"), XDG_CACHE_HOME=str(home / "cache"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "profile/airootfs/usr/local/lib/dynos/elsewhere")); sys.dont_write_bytecode = True
-import desk, pe, windows
+import android, desk, mac, pe, restart, windows
 failed = 0
 def ok(what, good, seen=""):
     global failed; failed += not good; print("OK    " if good else "FAILED", what, "" if good else seen)
@@ -69,6 +69,39 @@ ok("what an installer put into the Start menu is in Apps, and only the app", win
 text = (desk.ENTRIES / "dynos-windows-great-calculator.desktop").read_text()
 ok("with its window, and a way out", "StartupWMClass=calc.exe\n" in text and "Exec=dynos-app run dynos-windows-great-calculator %F\n" in text and "Exec=dynos-app remove dynos-windows-great-calculator\n" in text, text)
 ok("a second look finds nothing new", windows.scan() == []); app.unlink(); (home / menu / "Great Calculator.lnk").unlink(); windows.scan(); ok("what is gone leaves", not desk.entries(), desk.entries())
+
+# Mac apps
+def bundle(name, program=b"\xcf\xfa\xed\xfe" + struct.pack("<I", 0x01000007), **facts):
+    file(f"{name}/Contents/Info.plist", plistlib.dumps({"CFBundleExecutable": "run", **facts})); file(f"{name}/Contents/MacOS/run", program); return home / name
+def png(w, words=b""): return b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", w, w) + words
+def part(kind, data): return kind + struct.pack(">I", len(data) + 8) + data
+one = bundle("m/Great.app", CFBundleName="Great", CFBundleIdentifier="org.example.great", CFBundleIconFile="face", LSApplicationCategoryType="public.app-category.graphics-design")
+file("m/Great.app/Contents/Resources/face.icns", b"icns\0\0\0\0" + part(b"ic07", png(128)) + part(b"ic10", png(1024)) + part(b"ic08", png(256, b"this")) + part(b"it32", b"old"))
+b = mac.Bundle(one); ok("a Mac app says its name and its processor", (b.name, b.id, b.processors) == ("Great", "org.example.great", ["x86_64"]), (b.name, b.id, b.processors))
+ok("its picture is the one of 256 dots", b.icon() == png(256, b"this"), b.icon()[:30])
+two = b"\xca\xfe\xba\xbe" + struct.pack(">I", 2) + b"".join(struct.pack(">IIIII", k, 0, 0, 0, 0) for k in (0x01000007, 0x0100000C))
+ok("an app for both processors, and one for Apple's only", mac.Bundle(bundle("m/Both.app", two)).processors == ["x86_64", "arm64"] and mac.Bundle(bundle("m/Arm.app", b"\xcf\xfa\xed\xfe" + struct.pack("<I", 0x0100000C))).processors == ["arm64"])
+try: mac.open_file(home / "m/Arm.app"); ok("an app for Apple's processors only is refused in a sentence", False)
+except desk.Problem as e: ok("an app for Apple's processors only is refused in a sentence", "Intel" in str(e), e)
+mac.enter(b); text = (desk.ENTRIES / "dynos-mac-org-example-great.desktop").read_text(); ok("it has its place, with its window", "StartupWMClass=org.example.great\n" in text and "Categories=Graphics;\n" in text and f"X-dynOS-File={one}\n" in text, text); desk.leave("dynos-mac-org-example-great")
+tools = home / "bin"; tools.mkdir(); os.environ["PATH"] = f"{tools}:{os.environ['PATH']}"
+def tool(name, text): (tools / name).write_text("#!/bin/sh\n" + text); (tools / name).chmod(0o755)
+tool("update-desktop-database", "")
+bundle("image/Great 2.0/Great.app", CFBundleName="Great"); bundle("image/Great 2.0/Great.app/Contents/Helper.app"); file("image/Great 2.0/Read me.txt", b"x"); picture = file("m/great.dmg", b"")
+tool("7z", f'cd "{home}/image"; case $1 in l) find . -type f | sed "s|^./|Path = |";; x) cp -R "Great 2.0" "${{4#-o}}/";; esac')
+desk.SAY_YES = True; at = mac.open_image(picture); ok("an app comes out of its image, without the help inside it", at == home / "Applications/Great.app" and at.exists() and os.access(at / "Contents/MacOS/run", os.X_OK) and not list(desk.CACHE.glob("image-*")), at)
+
+# Android apps
+tool("apklayer", r'case $1 in list) printf "org.a\tNotes\t1.0\t/d\t10001\tfalse\tfalse\ttrue\tfalse\norg.b\tClock\t1\t/d\t10002\tfalse\ttrue\ttrue\tfalse\n";; esac')
+ok("only what a person installed is in the list", android.installed() == {"org.a": "Notes"}, android.installed())
+file("data/applications/apklayer-org.a.desktop", b"[Desktop Entry]\nMimeType=text/plain;\n"); android.enter("org.a", "Notes"); text = (desk.ENTRIES / "dynos-android-org-a.desktop").read_text()
+ok("an Android app has one entry, ours", "StartupWMClass=org.a\n" in text and "MimeType=text/plain;\n" in text and not (desk.ENTRIES / "apklayer-org.a.desktop").exists(), text); desk.leave("dynos-android-org-a")
+
+# To the macOS on this disk
+if shutil.which("bsdtar"):
+    at = restart.hand_over(one, home / "exfat"); note = json.loads((home / "exfat" / restart.FOLDER / "open.json").read_text())
+    ok("an app goes to macOS as one file, with a note", at.name == "Great.app.zip" and note["open"] == at.name and zipfile.is_zipfile(at), note)
+    restart.hand_over(picture, home / "exfat"); ok("and what was there before goes", sorted(p.name for p in at.parent.iterdir()) == ["great.dmg", "open.json"], list(at.parent.iterdir()))
 
 # Downloads
 data = os.urandom(3_000_000); right = hashlib.sha256(data).hexdigest(); asked = []

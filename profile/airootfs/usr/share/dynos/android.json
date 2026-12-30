@@ -1,7 +1,7 @@
 {
   "version": "0.5.32",
   "runtime": {
-    "url": "https://github.com/erfanoabdi/APKLayer/releases/download/runtime-0.5.28/apklayer-runtime-x86_64-0.5.28.tar.zst",
+    "url": "https://github.com/erfanoabdi/apklayer/releases/download/v0.5.32/apklayer-runtime-x86_64-0.5.28.tar.zst",
     "sha256": "506c346a65d5f207aaba0eb8f2bfa9b32524b527b6d3e0978a9c7f833e527d80",
     "size": 662547291,
     "room": 1700000000
