@@ -1,4 +1,5 @@
 #include "Glass.hpp"
+#include "Corner.hpp"
 #include "Newton.hpp"
 #include "Optics.hpp"
 #include "Throw.hpp"
@@ -61,7 +62,7 @@ CRegion Dynos::glassRegion(SP<CWLSurfaceResource> surface) {
     if (menu.w < 4 || menu.h < 4)
         return {};
     CRegion      region{menu};
-    const double SHORTER = std::floor(std::min(MENU_RADIUS, std::min(menu.w, menu.h) / 2 - 1)); // of the top row: see panelIn
+    const double SHORTER = std::floor(std::min(MENU, std::min(menu.w, menu.h) / 2 - 1)); // of the top row: see panelIn. A menu does not tell how round it is
     region.subtract(CBox{menu.x, menu.y, SHORTER, 1}).subtract(CBox{menu.x + menu.w - SHORTER, menu.y, SHORTER, 1});
     return region;
 }

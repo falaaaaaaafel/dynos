@@ -6,6 +6,7 @@ Item {
     id: apps
     required property var compositor
     required property var settings
+    property var badges: ({})             // id: { count, percent, urgent } (Badges.qml)
     property var starting: ({})           // id: when it was started
     property var recents: []              // ids, the last first
 
@@ -74,7 +75,10 @@ Item {
 
     readonly property var dock: {
         const line = n => ({ id: "line" + n, kind: "line" })
-        const app = id => ({ id: id, kind: "app", name: nameOf(id), source: iconOf(id), plate: !ours(id), running: running.includes(id), starting: starting[id] !== undefined, progress: -1, badge: "" })
+        const app = id => {
+            const said = badges[id.toLowerCase()] || { count: 0, percent: -1 }
+            return { id: id, kind: "app", name: nameOf(id), source: iconOf(id), plate: !ours(id), running: running.includes(id), starting: starting[id] !== undefined, progress: said.percent / 100, badge: said.count > 999 ? "999+" : said.count ? String(said.count) : "" }
+        }
         const pinned = settings.kept.pinned.filter(id => entryOf(id)), extra = running.filter(id => !pinned.includes(id)).reverse()
         const late = settings.kept.dockRecents ? recents.filter(id => !running.includes(id) && !pinned.includes(id) && entryOf(id)).slice(0, 3) : []
         const away = compositor.windows.filter(w => compositor.minimized.includes(w.address))

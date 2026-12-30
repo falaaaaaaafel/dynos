@@ -3,6 +3,8 @@
 
 #include <QClipboard>
 #include <QCommandLineParser>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
@@ -76,6 +78,16 @@ void Desk::offer(QObject* window, const QJSValue& all, const QJSValue& choose) {
 
 QVariant Desk::remembered(const QString& name, const QVariant& otherwise) const {
     return QSettings().value(name, otherwise);
+}
+
+void Desk::tell(double fraction, int count) {
+    const QString file = QGuiApplication::desktopFileName();
+    if (file.isEmpty())
+        return;
+    auto said = QDBusMessage::createSignal("/org/dynos/Dock", "com.canonical.Unity.LauncherEntry", "Update");
+    said << QStringLiteral("application://%1.desktop").arg(file)
+         << QVariantMap{{"progress", qBound(0., fraction, 1.)}, {"progress-visible", fraction >= 0}, {"count", qint64(count)}, {"count-visible", count > 0}};
+    QDBusConnection::sessionBus().send(said);
 }
 
 void Desk::remember(const QString& name, const QVariant& value) {

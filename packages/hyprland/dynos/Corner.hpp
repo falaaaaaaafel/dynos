@@ -20,6 +20,9 @@ namespace Dynos {
         return std::min(radius, SHORTER > 0 ? CORNER_SHARE * SHORTER : radius) * cornerReach(power);
     }
 
+    // A menu, wherever it comes from (shapes.css says the same to GTK).
+    inline constexpr double MENU = 12;
+
     // How far a box has to stay away from both sides so that the corner takes nothing off it: where the curve crosses the
     // diagonal, r·(1 − √½) for a corner as deep as a circle of r.
     inline double cornerRoom(double reach, double power) {
