@@ -36,8 +36,8 @@ ENV{ID_PART_ENTRY_UUID}=="5ca1ab1e-*", ENV{UDISKS_SYSTEM}="1"' > /etc/udev/rules
         sgdisk -U 5ca1ab1e-0000-4000-8000-000000000001 -n 1:0:+40M -t 1:ef00 -u 1:5ca1ab1e-0000-4000-8000-000000000011 -n 2:0:+200M -t 2:7c3457ef-0000-11aa-aa11-00306543ecac -c 2:"Macintosh HD" -u 2:5ca1ab1e-0000-4000-8000-000000000012 /tmp/mac.img > /dev/null
         losetup -fP --show /tmp/stick.img > /tmp/stick; losetup -fP --show /tmp/mac.img > /tmp/mac; udevadm trigger; udevadm settle; chmod 644 /tmp/stick /tmp/mac
     fi
-    if [[ " $* " == *" tachyon "* ]]; then      # an external drive, plugged in
-        truncate -s 400M /tmp/drive.img; mkfs.ext4 -q -L Gravity -E root_owner="$(id -u tester):$(id -g tester)" /tmp/drive.img; losetup -f --show /tmp/drive.img > /tmp/drive; chmod 644 /tmp/drive; udevadm trigger; udevadm settle
+    if [[ " $* " == *" tachyon "* ]]; then      # an external drive, plugged in; Tachyon leaves 2 GB of it free
+        truncate -s 6G /tmp/drive.img; mkfs.ext4 -q -L Gravity -E root_owner="$(id -u tester):$(id -g tester)" /tmp/drive.img; losetup -f --show /tmp/drive.img > /tmp/drive; chmod 644 /tmp/drive; udevadm trigger; udevadm settle
     fi
     runuser -u tester -- env LANG=en_US.UTF-8 HOME=/home/tester XDG_RUNTIME_DIR=/tmp/run-tester dbus-run-session -- bash "$0" "$out" "$@"; code=$?
     umount /run/media/tester/* 2>/dev/null; for l in /tmp/stick /tmp/mac /tmp/drive; do [[ -f $l ]] && losetup -d "$(< "$l")"; done

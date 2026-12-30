@@ -216,7 +216,8 @@ def tachyon():
     if saved: shutil.copy(saved[0], work); ok("and comes back", work.read_text() == "An apple falls.\n")
     press("Schedule$") or click("Schedule$"); time.sleep(1); shot("schedule"); switch = next((t for t, _ in everything() if role(t) == "switch" and state(t, "SHOWING") and "toggle" in actions(t)), None); info("a switch:", bool(switch))
     if switch: Atspi.Action.do_action(switch, actions(switch).index("toggle"))
-    time.sleep(2); shot("schedule-on"); ok("with a schedule its watcher starts", not condition(), sh("bash", "-c", "jq -c .[].schedule ~/.config/pika-backup/backup.json")); a.close()
+    time.sleep(2); shot("schedule-on"); ok("with a schedule its watcher starts", not condition(), sh("bash", "-c", "jq -c .[].schedule ~/.config/pika-backup/backup.json")); a.close(leaves=True)
+    settings = HOME / ".config/pika-backup/backup.json"; info("its settings:", " ".join(settings.read_text().split())); settings.write_text(re.search(r"echo '(\[\{.*?\}\])' \| as tee", Path("/dynos/tests/qemu/essentials.sh").read_text())[1])      # those of the desktop test are good too
     w = App("pika-backup-monitor", seconds=4, settle=2); info("the watcher takes", w.memory(), "MB"); ok("and stays", w.run.poll() is None); w.end()
 
 
