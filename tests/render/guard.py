@@ -324,6 +324,20 @@ def composed():
 
 
 @case
+def tools():
+    """What is not an export: the measurements for a computer, the comparison of two files, other work behind."""
+    film = films.make("motion", at("flat.mp4"), seconds=13, rate=30)
+    run = lambda *words, **more: subprocess.run([sys.executable, PROGRAM, *words], capture_output=True, text=True, env=dict(os.environ, **more), check=False)
+    said = run("--measure", film, DYNOS_RENDER_LASTING="5")
+    ok("--measure", said.returncode == 0 and all(w in said.stdout for w in ("ordinary: x264", "dynos-render high: H.264", "dynos-render best: HEVC", "pictures in a second at first")), said.stdout + said.stderr[-1500:])
+    films.ffmpeg("-i", film, "-c:v", "libx264", "-preset", "ultrafast", "-crf", 40, "-c:a", "copy", at("poor.mp4"))
+    said = run("--check", film, at("poor.mp4"))
+    ok("--check", said.returncode == 1 and json.loads(said.stdout)["vmaf"] < 90 and json.loads(said.stdout)["pictures"] == [390, 390], f"{said.returncode}: {said.stdout.strip()} {said.stderr[-600:]}")
+    said = run("--background", "sh", "-c", "chrt -p $$; echo done; exit 7")
+    ok("--background", said.returncode == 7 and "SCHED_IDLE" in said.stdout and "done" in said.stdout, f"{said.returncode}: {said.stdout.split()} {said.stderr[-600:]}")
+
+
+@case
 def advised():
     """An app that writes its pictures to ffmpeg itself asks for the arguments first."""
     film = films.make("motion", at("flat.mp4"), seconds=13, rate=30)

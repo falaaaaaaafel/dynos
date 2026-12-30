@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        films: [grain motion text gradient, hdr smaller, web copied uneven, turned odd sized, composed stand_in advised stopped, hardware]
+        films: [grain motion text gradient, hdr smaller, web copied uneven, turned odd sized, composed stand_in advised stopped, tools, hardware]
     steps:
       - uses: actions/checkout@v4
       - run: docker run --rm --cpus 4 -v "$PWD:/dynos:ro" -e PYTHONDONTWRITEBYTECODE=1 archlinux:latest bash -c "$READY; python3 guard.py /tmp/guard ${{ matrix.films }}"

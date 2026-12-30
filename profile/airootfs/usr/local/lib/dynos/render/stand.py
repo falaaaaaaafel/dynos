@@ -121,7 +121,7 @@ def decoding(source, folder):
             say(f"  decoded by {name}: {why}")
 
 
-def lasting(source, folder, seconds=180):
+def lasting(source, folder, seconds):
     """The same work again and again: is it as fast at the end as at the beginning?"""
     for by in (("gpu", "cpu") if card() else ("cpu",)):
         work = Export(source, "x.mkv", Wish("high", "h264", by=by, copy=False), folder, Progress(1, False))
@@ -151,8 +151,9 @@ def measure(asked):
             say(f"\n{name}: {source.video.wide} × {source.video.high}, {float(source.video.rate):.0f} pictures in a second, {source.length:.0f} s")
             decoding(source, folder)
             exports(source, folder)
-        say("\nThree minutes without a pause:")
-        lasting(sources[0][1], folder)
+        seconds = int(os.environ.get("DYNOS_RENDER_LASTING", "180"))
+        say(f"\n{seconds} seconds without a pause:")
+        lasting(sources[0][1], folder, seconds)
         return 0
     finally:
         shutil.rmtree(folder, ignore_errors=True)
