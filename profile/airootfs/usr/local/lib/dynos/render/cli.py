@@ -5,6 +5,8 @@
     dynos-render [HOW] --length 60 -- ARGUMENTS OUT
                                                 for apps: the arguments of ffmpeg, the picture as the first -map, nothing about
                                                 its encoder
+    dynos-render --advise SAMPLE                for apps that write the pictures of their export to ffmpeg themselves: the arguments of
+                                                the fastest encoder that is good enough for this sample, as JSON
     dynos-render --proxy FILM OUT               a small stand-in for editing
     dynos-render --check FILM EXPORT            how near an export is to its film
     dynos-render --measure [FILM]               what this computer can do
@@ -72,6 +74,7 @@ def reader():
     what = r.add_mutually_exclusive_group()
     what.add_argument("--proxy", action="store_true")
     what.add_argument("--check", action="store_true")
+    what.add_argument("--advise", action="store_true")
     what.add_argument("--measure", action="store_true")
     return r
 
@@ -161,6 +164,27 @@ def check(asked):
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def advise(asked):
+    """What to tell ffmpeg for a film like this one."""
+    from .export import Export, Wish
+    folder = tempfile.mkdtemp(prefix="dynos-render-", dir=os.environ.get("XDG_RUNTIME_DIR") or None)
+    on_stop(folder)
+    try:
+        film = Film(asked.names[0])
+        if not film.video:
+            raise Trouble("There is no picture in this file.")
+        work = Export(film, "x.mkv", Wish(asked.quality, asked.codec, by=asked.by, depth=asked.bits), folder, Progress(film.length, False))
+        work.shape.full = False                                 # the app hands over finished pictures; nothing of them is on the graphics processor
+        found = next(work.candidates(), None)
+        if not found:
+            raise Trouble("This quality is not reached here. " + " ".join(t["why"] for t in work.log["tried"][-2:]))
+        way = found["way"]
+        print(json.dumps({"way": way.says(), "vmaf": found["vmaf"], "before": way.before(), "filter": way.last(work.shape.depth), "encoder": [str(w) for w in way.encoder(found["value"], work.shape.depth, work.shape.rate)]}))
+        return 0
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def main(words):
     if words[:1] == ["--background"]:
         if len(words) < 2:
@@ -174,14 +198,14 @@ def main(words):
     if asked.measure:
         from .stand import measure
         return measure(asked)
-    if len(after) < 3 if after else len(asked.names) != 2:
+    if len(after) < 3 if after else len(asked.names) != (1 if asked.advise else 2):
         raise Trouble("Say which film, and what the export is called. dynos-render --help tells more.")
     if not after and not os.path.isfile(asked.names[0]):
         raise Trouble(f"There is no file {asked.names[0]}.")
     if shutil.which("ffmpeg") is None:
         raise Trouble("ffmpeg is not installed.")
-    if asked.check:
-        return check(asked)
+    if asked.check or asked.advise:
+        return (check if asked.check else advise)(asked)
     if not asked.front:
         go_behind([sys.executable, *sys.orig_argv[1:]])
     return export(asked, after)

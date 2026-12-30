@@ -29,6 +29,8 @@ A hardware encoder needs more bits than x264 for the same picture. As the bits f
 - The first `-map` is the picture. Nothing about its encoder or pixel format is said.
 - `--length` is how many seconds come out. The progress is written as ffmpeg writes it (`out_time_us=`), so what reads ffmpeg reads this.
 - Names mean files from the folder in which the program was started. The file appears under its name when it is finished and right.
+- An app that draws its pictures itself and writes them to ffmpeg gives a short sample, without loss, to `--advise`: it answers with the
+  arguments of the fastest encoder that is good enough for it.
 - `--proxy FILM OUT` makes a small stand-in in which every picture stands by itself.
 - `--background COMMAND` runs any other long work behind the one in front.
 

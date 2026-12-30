@@ -307,6 +307,18 @@ def composed():
 
 
 @case
+def advised():
+    """An app that writes its pictures to ffmpeg itself asks for the arguments first."""
+    film = films.make("motion", at("flat.mp4"), seconds=13, rate=30)
+    films.ffmpeg("-ss", 5, "-t", 2, "-i", film, "-an", "-c:v", "libx264", "-preset", "ultrafast", "-qp", 0, at("sample.mkv"))
+    run = subprocess.run([sys.executable, PROGRAM, "--advise", at("sample.mkv")], capture_output=True, text=True, check=False)
+    said = json.loads(run.stdout or "{}")
+    ok("advice for an app", run.returncode == 0 and said.get("vmaf", 0) >= HIGH, f"{said or run.stderr[-300:]}")
+    films.ffmpeg(*said["before"], "-i", film, "-vf", said["filter"], *said["encoder"], "-c:a", "copy", at("advised.mp4"))
+    judge("advice for an app", at("advised.mp4"), film, {"way": said["way"]}, HIGH - 2)
+
+
+@case
 def stand_in():
     film = films.make("grain", at("large.mp4"), size="3840x2160", seconds=5, rate=30)
     log, spent = render("--proxy", film, at("proxy.mp4"))
