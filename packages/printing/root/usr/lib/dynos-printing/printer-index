@@ -43,6 +43,8 @@ def main():
         for line in table:
             family, place, names, nick, needs, flags = line.rstrip("\n").split("\t")
             wanted = [n for n in needs.split(",") if n]
+            if "f:texttotext" in wanted:                      # it takes words only, and apps send pages
+                continue
             if not usable(wanted, f"{family}\t{nick}"):
                 continue
             extra = ["m:canon-ij"] if family == "canon-ij" else []

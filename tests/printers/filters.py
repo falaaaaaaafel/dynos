@@ -26,19 +26,34 @@ for driver in printers.index():
         kinds[driver.family, needs, driver.flags.get("speaks", ""), brand, any(n.startswith("m:") for n in driver.needs)].append(driver)
 
 
+# What must come out. PostScript that comes out of a driver for another language means that the driver was not asked at all.
+EXPECTED = {"brlaser": "HBP", "escpr": "ESC/P-R", "splix": "QPDL", "captdriver": "CAPT", "carps": "CARPS", "kpsl": "KPSL", "zj": "ESC/POS", "ptouch": "P-touch", "dymo": "DYMO",
+            "foo2zjs-wrapper": "ZjStream", "foo2xqx-wrapper": "XQX", "foo2lava-wrapper": "LAVA|PJL", "foo2hbpl2-wrapper": "HBPL", "foo2hiperc-wrapper": "HIPERC", "foo2qpdl-wrapper": "QPDL", "foo2slx-wrapper": "SLX"}
+IS_POSTSCRIPT = re.compile(r"(?i)post ?script|\bPS\d?\b|kpdl|br-?script|_PS|PS3|PS\(P\)")
+
+
+def right(driver, needs, name):
+    wanted = next((v for k, v in EXPECTED.items() if k == driver.family or "c:" + k in needs.split(",")), None)
+    if wanted:
+        return re.search(wanted, name)
+    if name == "PostScript":
+        return driver.family == "ps" and "c:gs" not in needs or IS_POSTSCRIPT.search(driver.nick)
+    return name != "PDF" or re.search(r"(?i)\bpdf\b", driver.nick)
+
+
 def one(kind, drivers):
     driver = drivers[len(drivers) // 2]
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder, "x.ppd"); path.write_text(printers.for_this_country(printers.ppd(driver)), encoding="utf-8", errors="replace")
         try:
-            done = subprocess.run(["cupsfilter", "-p", str(path), "-m", "printer/test", "-i", "application/pdf", "-n", "1", "-o", "PageSize=A4", page], capture_output=True, timeout=240)
+            done = subprocess.run(["cupsfilter", "-e", "-d", "test", "-p", str(path), "-m", "printer/test", "-i", "application/pdf", "-n", "1", "-o", "PageSize=A4", page], capture_output=True, timeout=240)
             data, note = done.stdout, done.stderr.decode(errors="replace")
         except subprocess.TimeoutExpired:
             data, note = b"", "took longer than four minutes"
     name = language.language(data)
-    if name in ("", "text", "PDF") or len(data) < 200:
+    if name in ("", "text") or len(data) < 200 or not right(driver, kind[1], name):
         (out / "samples" / (re.sub(r"\W+", "_", driver.nick)[:60] + ".txt")).write_text(note[-20000:])
-        note = " / ".join(re.findall(r"(?:ERROR|CRIT|EMERG|stopped|crashed|failed|Unable|unable|cannot|not found).*", note)[-4:])[:400] or note[-300:].replace("\n", " / ")
+        note = (f"gave {name} ({data[:60]!r}) " if name else f"gave {data[:60]!r} " if data else "") + " / ".join(re.findall(r"(?:ERROR|CRIT|EMERG|stopped|crashed|failed|Unable|unable|cannot|not found).*", note)[-4:])[:400] or note[-300:].replace("\n", " / ")
         (out / "samples" / (re.sub(r"\W+", "_", driver.nick)[:60] + ".bin")).write_bytes(data[:4000])
         return kind, driver, len(drivers), "", len(data), note
     return kind, driver, len(drivers), name, len(data), ""
