@@ -87,9 +87,14 @@ def find(what, kind=None, seconds=10, app=".", need=None):
         time.sleep(0.3)
 
 
-def press(what, kind=None, seconds=10, app="."):
-    """Activates the first thing with this name that can be activated."""
-    thing = find(what, kind, seconds, app, lambda t: any(a in ("click", "activate", "toggle", "press") for a in actions(t)))
+def inside(thing, kind):
+    while thing and role(thing) != kind: thing = thing.get_parent()
+    return bool(thing)
+
+
+def press(what, kind=None, seconds=10, app=".", within=None):
+    """Activates the first thing with this name that can be activated; `within` a question, when the same words stand behind it."""
+    thing = find(what, kind, seconds, app, lambda t: any(a in ("click", "activate", "toggle", "press") for a in actions(t)) and (not within or inside(t, within)))
     if not thing: print("INFO   not there to press:", what); return False
     all_ = actions(thing); at = next(i for i, a in enumerate(all_) if a in ("click", "activate", "toggle", "press"))
     done = Atspi.Action.do_action(thing, at); time.sleep(0.8)

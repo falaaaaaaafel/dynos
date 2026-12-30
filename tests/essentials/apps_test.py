@@ -115,7 +115,7 @@ def entropy():
     victim = subprocess.Popen([shutil.copy("/usr/bin/sleep", "/tmp/newtons-apple"), "900"]); time.sleep(0.5); info("the program to end runs:", victim.poll() is None)
     a = App("gio", "launch", "/usr/local/share/applications/org.gnome.Resources.desktop", wait="Processor", settle=4); lights(); both(); keys()
     go("^Processes$", "^Process$", "label"); time.sleep(1); shot("list"); press("Toggle search field"); time.sleep(0.5); write("newtons"); time.sleep(3); shot("search")
-    click("newtons-apple"); time.sleep(1); shot("chosen"); (OUT / "entropy-chosen.txt").write_text(tree()); press("End Process", "button"); time.sleep(1.5); shot("asks"); press("End Process", "button", seconds=3)
+    click("newtons-apple"); time.sleep(1); shot("chosen"); (OUT / "entropy-chosen.txt").write_text(tree()); press("End Process", "button"); time.sleep(1.5); shot("asks"); press("End Process", "button", seconds=3, within="alert")
     ok("a program is ended from it", until(lambda: victim.poll() is not None, 10)); shot("ended"); a.close()
 
 
@@ -207,15 +207,16 @@ def tachyon():
     work = HOME / "Documents/thesis.txt"; work.write_text("An apple falls.\n"); word = "apples-fall-9.81"
     a = App("pika-backup", wait="Setup Backup"); lights(); both(); keys(); ok("nothing runs in the background without a schedule", condition())
     press("Setup Backup", "button"); time.sleep(1); shot("setup"); go("^Create New Repository$", "^Location on Disk$"); shot("where"); go("Gravity", "^Configure Repository$"); time.sleep(1); shot("folder")
-    press("Continue$", "button"); time.sleep(1.5); shot("password"); click("^Encryption Password$"); write(word); click("^Repeat Password$"); write(word); shot("password-typed"); press("Create$", "button"); find("Back Up .?Now", seconds=40); time.sleep(2); shot("ready")
+    press("Continue$", "button"); time.sleep(1.5); shot("password"); press("^Use Encryption$", "switch"); time.sleep(1); click("^Encryption Password$"); write(word); click("^Repeat Password$"); write(word); shot("password-typed"); press("Create$", "button"); find("Back Up .?Now", seconds=40); time.sleep(2); shot("ready")
     press("Back Up .?Now", "button"); done = lambda: [f for f in HOME.rglob("history*.json") if '"Completed"' in f.read_text()] if not find("Abort", "button", seconds=0) else None
     ok("files are backed up to the drive", until(done, 60), [str(f) for f in HOME.rglob("*.json")][:9]); time.sleep(2); shot("done"); info("on the drive:", sh("du", "-sh", *map(str, Path("/run/media/tester").glob("*/*"))).replace("\n", " | "))
-    work.unlink(); press("Archives$") or click("Archives$"); time.sleep(3); shot("archives"); rows = [t for t, _ in everything() if role(t) in ("list item", "button") and re.search(r"minute|second|now|ago|today", name(t), re.I)]; info("rows:", [name(t) for t in rows][:6])
-    if rows: point(*place(rows[0]))
+    work.unlink(); press("Archives$") or click("Archives$"); time.sleep(3); shot("archives"); go(", tester$", "^Browse Saved Files$")
     time.sleep(1); shot("archive"); press("Browse Saved Files", seconds=3) or click("Browse Saved Files"); saved = until(lambda: [f for m in Path("/proc/mounts").read_text().splitlines() if "borg" in m for f in Path(m.split()[1].replace("\\040", " ")).rglob("thesis.txt")], 40); shot("browse")
     ok("a deleted file is there in the backup", saved and saved[0].read_text() == "An apple falls.\n", Path("/proc/mounts").read_text()[-300:])
     if saved: shutil.copy(saved[0], work); ok("and comes back", work.read_text() == "An apple falls.\n")
-    press("Schedule$") or click("Schedule$"); time.sleep(1); shot("schedule"); press("Regularly Create Backups", seconds=3) or click("Regularly Create Backups"); time.sleep(2); shot("schedule-on"); ok("with a schedule its watcher starts", not condition(), sh("bash", "-c", "jq -c .[].schedule ~/.config/pika-backup/backup.json")); a.close()
+    press("Schedule$") or click("Schedule$"); time.sleep(1); shot("schedule"); switch = next((t for t, _ in everything() if role(t) == "switch" and state(t, "SHOWING") and "toggle" in actions(t)), None); info("a switch:", bool(switch))
+    if switch: Atspi.Action.do_action(switch, actions(switch).index("toggle"))
+    time.sleep(2); shot("schedule-on"); ok("with a schedule its watcher starts", not condition(), sh("bash", "-c", "jq -c .[].schedule ~/.config/pika-backup/backup.json")); a.close()
     w = App("pika-backup-monitor", seconds=4, settle=2); info("the watcher takes", w.memory(), "MB"); ok("and stays", w.run.poll() is None); w.end()
 
 
