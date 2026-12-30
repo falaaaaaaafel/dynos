@@ -129,6 +129,26 @@ def draw(data, to):
     return done.returncode == 0 and Path(to).exists()
 
 
+# ---- starting ----------------------------------------------------------------------------------------------------------------
+def become(kind, name, command, env, log, fresh=False):
+    """This process becomes a small shell that waits for the app, because only when it ends its new entries are known, or why it
+    failed. Python and all of this leave the memory while the app runs. Then: dynos-app after KIND CODE SECONDS WHERE-IN-THE-LOG NAME."""
+    log.parent.mkdir(parents=True, exist_ok=True)
+    if fresh and log.exists() and log.stat().st_size > 1 << 20:
+        log.write_bytes(b"")
+    begin = log.stat().st_size if log.exists() else 0
+    script = 't=$(date +%s); "$@" >>"$DYNOS_LOG" 2>&1 </dev/null; exec dynos-app after "$DYNOS_KIND" $? $(($(date +%s) - t)) "$DYNOS_FROM" "$DYNOS_NAME"'
+    os.execvpe("sh", ["sh", "-c", script, f"dynos-{kind}", *command], dict(env, DYNOS_LOG=str(log), DYNOS_FROM=str(begin), DYNOS_NAME=name, DYNOS_KIND=kind))
+
+
+def said(log, begin):
+    """What the log got since then."""
+    with contextlib.suppress(OSError), log.open("rb") as f:
+        f.seek(int(begin))
+        return f.read(1 << 20).decode("utf-8", "replace")
+    return ""
+
+
 # ---- fetching ----------------------------------------------------------------------------------------------------------------
 def fetch(url, to, far=lambda part, words=None: None, sha256=None, sha512=None, length=0, what="The file"):
     """A file from the internet. What was there already when the connection broke is not fetched again, and a file that is not

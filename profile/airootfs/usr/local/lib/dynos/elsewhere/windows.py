@@ -431,15 +431,8 @@ def run(app, files):
 
 
 def start(command, folder, name):
-    """Becomes a small shell that waits for the app, because only then its entries are known and its failure is. Python and
-    all of this leave the memory while the app runs."""
-    desk.STATE.mkdir(parents=True, exist_ok=True)
-    LOG.write_bytes(b"") if LOG.exists() and not awake() and LOG.stat().st_size > 1 << 20 else None
     os.chdir(folder)
-    begin = LOG.stat().st_size if LOG.exists() else 0
-    script = 't=$(date +%s); "$@" >>"$DYNOS_LOG" 2>&1 </dev/null; exec dynos-app after windows $? $(($(date +%s) - t)) "$DYNOS_FROM" "$DYNOS_NAME"'
-    env = dict(environment(), DYNOS_LOG=str(LOG), DYNOS_FROM=str(begin), DYNOS_NAME=name)
-    os.execvpe("sh", ["sh", "-c", script, "dynos-app", *sheltered(command)], env)
+    desk.become("windows", name, sheltered(command), environment(), LOG, fresh=not awake())
 
 
 def after(code, seconds, begin, name):
@@ -452,9 +445,7 @@ def after(code, seconds, begin, name):
         return
     if int(code) == 0 or int(seconds) > 25:
         return
-    with LOG.open("rb") as f:
-        f.seek(int(begin))
-        said = f.read(1 << 20).decode("utf-8", "replace")
+    said = desk.said(LOG, begin)
     lost = re.search(r"Library (\S+?) \(which is needed by .*?\) not found", said)
     if lost:
         desk.tell(f"“{name}” did not start", f"It needs {lost[1]}, which did not come with it. Look for an installer of this app: it brings all of its parts.", app=HANDLER)
