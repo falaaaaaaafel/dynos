@@ -1,0 +1,81 @@
+import QtQuick
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Wayland
+import "../mission"
+
+// Mission Control over the whole screen. The windows in it are live pictures from the compositor.
+PanelWindow {
+    id: panel
+    required property var desk
+    readonly property var compositor: desk.compositor
+    property string app: ""               // mode "app": whose windows
+    readonly property alias shown: view.shown
+
+    screen: desk.screen
+    anchors { top: true; bottom: true; left: true; right: true }
+    visible: view.there
+    color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.namespace: "dynos-mission"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: view.shown ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+    // What is there is taken once, when it opens: the windows move below while they are being looked at.
+    function take(mode, id) {
+        Hyprland.refreshWorkspaces()
+        view.mode = mode
+        app = mode === "app" ? id || desk.apps.active : ""
+        update()
+    }
+    function update() {
+        const at = screen, far = compositor.monitor
+        if (!at || !far) return
+        view.desktop = compositor.desktop ? compositor.desktop.id : 1
+        view.windows = compositor.windows.filter(w => w.monitor === far.id && w.workspace.id > 0 && (!app || desk.apps.idOf(w) === app)).map(w => {
+            const id = desk.apps.idOf(w), top = Hyprland.toplevels.values.find(t => "0x" + t.address.replace(/^0x/, "") === w.address)
+            return { address: w.address, title: w.title, x: w.at[0] - at.x, y: w.at[1] - at.y, w: w.size[0], h: w.size[1], source: desk.apps.iconOf(id), plate: !desk.apps.ours(id), handle: top ? top.wayland : null, desktop: app ? view.desktop : w.workspace.id }
+        })
+        const ids = Hyprland.workspaces.values.filter(w => w.id > 0 && w.monitor === far).map(w => w.id).concat([view.desktop])
+        view.desktops = [...new Set(ids)].sort((a, b) => a - b).map((id, i) => ({ id: id, name: "Desktop " + (i + 1) }))
+    }
+    function open(mode, id) { take(mode, id); view.open() }
+    function toggle(mode) { if (view.shown && view.mode === mode) view.close(); else open(mode) }
+
+    // Fingers: `amount` is how far they have moved, 1 is all the way. Up opens Mission Control, down the windows of the
+    // app, spreading them the desktop; the other way closes each again.
+    function gesture(name, phase, amount) {
+        if (phase === "start") { from = view.shown ? 1 : 0; way = 0; past = [] }
+        else if (phase === "update") {
+            if (!way) {
+                if (Math.abs(amount) < 0.02) return
+                if (name === "pinch" && amount < 0 && !view.shown) return
+                if (!view.shown) take(name === "pinch" ? "desktop" : amount > 0 ? "all" : "app")
+                way = view.mode === "app" ? -1 : 1
+            }
+            view.hold(from + way * amount)
+            past = past.concat([{ t: Date.now(), a: view.held }]).slice(-5)
+        } else if (way) {
+            const a = past[0], b = past[past.length - 1], speed = b && b.t > a.t ? (b.a - a.a) / (b.t - a.t) * 1000 : 0
+            // Where friction would bring them to rest decides.
+            if (view.held + speed * 0.12 > 0.5) view.open(speed); else view.close(speed)
+        }
+    }
+    property real from: 0
+    property int way: 0
+    property var past: []
+
+    MissionView {
+        id: view
+        anchors.fill: parent
+        look: panel.desk.look
+        wallpaper: panel.desk.settings.wallpaper
+        focus: true
+        picture: ScreencopyView { property var handle: null; captureSource: handle; live: panel.visible }
+        onPicked: address => panel.compositor.focus(address)
+        onDesktopPicked: id => panel.compositor.show(id)
+        onDesktopWanted: { const last = Math.max(...desktops.map(d => d.id)); desktops = desktops.concat([{ id: last + 1, name: "Desktop " + (desktops.length + 1) }]) }
+        onCarriedTo: (address, id) => { panel.compositor.move(address, id); windows = windows.map(w => w.address === address ? Object.assign({}, w, { desktop: id }) : w) }
+        Keys.onEscapePressed: close()
+    }
+}

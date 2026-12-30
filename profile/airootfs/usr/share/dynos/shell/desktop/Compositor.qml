@@ -1,0 +1,105 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Quickshell.Hyprland
+import Quickshell.Io
+
+// What is open and where, and everything the desktop asks of the compositor. It talks to its socket itself: a hyprctl
+// for each question would start hundreds of programs an hour.
+Item {
+    id: compositor
+
+    property var windows: []              // as `hyprctl clients -j`, the one used last comes first
+    property string active: ""            // address of the window with the keyboard
+    property var minimized: []            // addresses
+    readonly property var window: windows.find(w => w.address === active) || null
+    readonly property var desktop: Hyprland.focusedWorkspace
+    readonly property var monitor: Hyprland.focusedMonitor
+    readonly property var here: windows.filter(w => desktop && w.workspace.id === desktop.id)
+
+    signal said(string what, string about)                 // minimizing | minimized | restored | dynio
+    signal gesture(string name, string phase, real amount) // from custom.lua
+
+    function ask(request, answered) {
+        line.createObject(compositor, { request: request.length % 1023 ? request : request + " ", answered: answered || (() => {}) })
+    }
+    function tell(what) { ask("/dynos " + what, a => { if (a.trim() !== "ok") console.warn("dynos " + what + ": " + a) }) }
+    function lua(code) { ask("/eval " + code, a => { if (a.trim() !== "ok") console.warn(code + ": " + a) }) }
+    function dispatch(what) { lua("hl.dispatch(" + what + ")") }
+    function text(s) { return '"' + String(s).replace(/[\\"]/g, "\\$&").replace(/\n/g, " ") + '"' }
+
+    function press(shortcut) { tell("press " + shortcut) }
+    function focus(address) {
+        if (!address) return
+        if (minimized.includes(address)) return tell("restore " + address)
+        dispatch(`hl.dsp.focus({ window = "address:${address}" })`)
+        dispatch(`hl.dsp.window.bring_to_top({ window = "address:${address}" })`)
+    }
+    function close(address) { dispatch(`hl.dsp.window.close({ window = "address:${address}" })`) }
+    function kill(address) { dispatch(`hl.dsp.window.kill({ window = "address:${address}" })`) }
+    function show(desktop) { dispatch(`hl.dsp.focus({ workspace = ${typeof desktop === "number" ? desktop : text(desktop)} })`) }
+    function move(address, desktop) { dispatch(`hl.dsp.window.move({ window = "address:${address}", workspace = ${desktop}, follow = false })`) }
+
+    // On the work area of its screen, as parts of it: place("0x…", 0, 0, 0.5, 1) is the left half.
+    function place(address, x, y, w, h) {
+        const win = windows.find(one => one.address === address), at = win && Hyprland.monitors.values.find(m => m.id === win.monitor)
+        if (!at) return
+        const free = at.lastIpcObject.reserved || [0, 0, 0, 0], gap = 6
+        const left = at.x + free[0] + gap, top = at.y + free[1] + gap
+        const wide = at.width / at.scale - free[0] - free[2] - gap, high = at.height / at.scale - free[1] - free[3] - gap
+        const who = `window = "address:${address}"`
+        if (!win.floating) dispatch(`hl.dsp.window.float({ ${who}, action = "enable" })`)
+        dispatch(`hl.dsp.window.resize({ ${who}, x = ${Math.round(wide * w - gap)}, y = ${Math.round(high * h - gap)}, relative = false })`)
+        dispatch(`hl.dsp.window.move({ ${who}, x = ${Math.round(left + wide * x)}, y = ${Math.round(top + high * y)}, relative = false })`)
+    }
+
+    function refresh() { soon.restart() }
+    Timer {
+        id: soon
+        interval: 40                      // events come in bursts
+        onTriggered: compositor.ask("j/clients", answer => {
+            let all
+            try { all = JSON.parse(answer) } catch (e) { return later.restart() }
+            all = all.filter(w => w.mapped && w.class !== "").sort((a, b) => a.focusHistoryID - b.focusHistoryID)
+            compositor.minimized = all.filter(w => w.workspace.name === "special:hidden").map(w => w.address)
+            compositor.windows = all
+        })
+    }
+    Timer { id: later; interval: 800; onTriggered: soon.restart() }
+    Component.onCompleted: { Hyprland.refreshMonitors(); refresh() }
+
+    readonly property var changes: ["openwindow", "closewindow", "movewindowv2", "activewindowv2", "windowtitlev2", "fullscreen", "changefloatingmode", "workspacev2", "configreloaded", "monitoraddedv2", "monitorremovedv2"]
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            if (event.name === "activewindowv2") compositor.active = event.data ? "0x" + event.data.replace(/^0x/, "") : ""
+            if (compositor.changes.includes(event.name)) compositor.refresh()
+            else if (event.name === "dynos") {
+                const at = event.data.indexOf(",")
+                compositor.said(event.data.slice(0, at), event.data.slice(at + 1))
+                compositor.refresh()
+            } else if (event.name === "custom" && event.data.startsWith("dynos-gesture ")) {
+                const [, name, phase, amount] = event.data.split(" ")
+                compositor.gesture(name, phase, Number(amount) || 0)
+            }
+        }
+    }
+
+    Component {
+        id: line
+        Socket {
+            id: socket
+            required property string request
+            required property var answered
+            property string answer: ""
+            property bool sent: false
+            path: Hyprland.requestSocketPath
+            connected: true
+            parser: SplitParser { splitMarker: ""; onRead: data => socket.answer += data }
+            onConnectedChanged: {
+                if (connected) { sent = true; write(request); flush() }
+                else if (sent) { answered(answer); destroy() }
+            }
+            onError: { console.warn("no answer to " + request.slice(0, 80)); destroy() }
+        }
+    }
+}

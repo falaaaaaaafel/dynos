@@ -65,8 +65,7 @@ printf 'VARIANT=%s\nKERNEL=%s\n' "$variant" "$kernel" > "$r/etc/dynos-release"
 sed -i "s/@MODULES@/$modules/" "$r/etc/mkinitcpio.conf.d/archiso.conf"
 mkdir -p "$r/etc/mkinitcpio.d"
 printf "PRESETS=('archiso')\nALL_kver='/boot/vmlinuz-%s'\narchiso_config='/etc/mkinitcpio.conf.d/archiso.conf'\narchiso_image='/boot/initramfs-%s.img'\n" "$kernel" "$kernel" > "$r/etc/mkinitcpio.d/$kernel.preset"
-mkdir -p "$r/usr/share/dynos/dynoshell"
-git -C "$work/dynoshell" archive HEAD | tar -xf - -C "$r/usr/share/dynos/dynoshell"
+bash "$root/build/desktop-parts.sh" "$work/dynoshell" "$r/usr/share/dynos"
 
 enable_unit() { mkdir -p "$r/etc/systemd/system/$2.wants"; ln -sf "$3/${4:-$1}" "$r/etc/systemd/system/$2.wants/$1"; }
 global() { mkdir -p "$r/etc/systemd/user/$2.wants"; ln -sf "/usr/lib/systemd/user/$1" "$r/etc/systemd/user/$2.wants/$1"; }

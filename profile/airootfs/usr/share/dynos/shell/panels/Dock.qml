@@ -1,0 +1,140 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import "../dock"
+
+// The Dock at its edge of the screen, its menus, and the sky over it: a second, empty panel in which an icon is drawn that
+// is carried away from the Dock.
+Scope {
+    id: scope
+    required property var desk
+    readonly property var kept: desk.settings.kept
+    readonly property var apps: desk.apps
+    readonly property var compositor: desk.compositor
+    readonly property string edge: kept.dockEdge
+    readonly property real deep: dock.base * kept.dockMagnified + dock.base + 60 // it grows, jumps, and carries a name
+    readonly property alias view: dock
+
+    PanelWindow {
+        id: panel
+        screen: scope.desk.screen
+        anchors { bottom: true; top: dock.upright; left: scope.edge !== "right"; right: scope.edge !== "left" }
+        implicitHeight: scope.deep
+        implicitWidth: dock.upright ? scope.deep + 160 : 0
+        color: "transparent"
+        exclusionMode: ExclusionMode.Normal
+        exclusiveZone: scope.kept.dockHides ? 0 : Math.round(dock.base * 1.24 + 2 * dock.margin)
+        WlrLayershell.namespace: "dynos-dock"
+        WlrLayershell.layer: WlrLayer.Top
+        BackgroundEffect.blurRegion: GlassArea { pane: dock.glass }
+        // Only the glass takes the pointer, or a strip at the edge that calls it back.
+        mask: Region {
+            Region { item: strip }
+            Region { item: dock.shown ? touch : null }
+        }
+        Item {
+            id: strip
+            x: scope.edge === "right" ? parent.width - width : 0
+            y: dock.upright ? 0 : parent.height - height
+            width: dock.upright ? 3 : parent.width
+            height: dock.upright ? parent.height : 3
+        }
+        Item { id: touch; x: dock.glass.x - 6; y: dock.glass.y - 6; width: dock.glass.width + 12; height: dock.glass.height + 12 }
+        HoverHandler { id: near }
+        readonly property bool needed: near.hovered || scope.desk.menus.owner === "dock"
+        property bool stays: false
+        onNeededChanged: if (needed) stays = true; else leave.restart()
+        Timer { id: leave; interval: 500; onTriggered: panel.stays = panel.needed }
+
+        DockView {
+            id: dock
+            anchors.fill: parent
+            look: scope.desk.look
+            items: scope.apps.dock
+            base: scope.kept.dockSize
+            magnified: scope.kept.dockMagnified
+            edge: scope.edge
+            shown: !scope.kept.dockHides || panel.stays
+            sky: air
+            skyAt: Qt.point(0, height - air.height)
+            onChosen: (id, button, modifiers) => scope.chosen(id, button, modifiers)
+            onMenuWanted: (id, place) => scope.menu(id, place)
+            onSized: base => scope.kept.dockSize = base
+            onOrdered: ids => scope.kept.pinned = ids.filter(id => scope.kept.pinned.includes(id))
+            onTakenOut: id => scope.kept.pinned = scope.kept.pinned.filter(p => p !== id)
+            onFilesDropped: (id, urls) => scope.dropped(id, urls)
+            onBusyChanged: if (!busy) scope.tellPlaces()
+        }
+    }
+    PanelWindow {
+        id: sky
+        screen: scope.desk.screen
+        anchors { top: true; bottom: true; left: true; right: true }
+        visible: dock.carried !== null
+        color: "transparent"
+        exclusionMode: ExclusionMode.Ignore
+        mask: Region { }
+        WlrLayershell.namespace: "dynos-sky"
+        WlrLayershell.layer: WlrLayer.Overlay
+        Item { id: air; width: panel.screen ? panel.screen.width : 0; height: panel.screen ? panel.screen.height : 0 }
+    }
+
+    function chosen(id, button, modifiers) {
+        const files = "dynos-vault"
+        if (id === "trash") return Quickshell.execDetached([files, "trash:///"])
+        if (id === "downloads") return Quickshell.execDetached([files, desk.settings.home + "/Downloads"])
+        if (id.startsWith("0x")) return compositor.focus(id)
+        if (button === Qt.MiddleButton) return apps.launch(id)
+        if (modifiers & Qt.AltModifier) for (const other of apps.running) if (other !== id) apps.hide(other)
+        apps.open(id)
+    }
+    function menu(id, place) {
+        const at = panel.screen, x = place.x + place.width / 2, y = at.height - panel.height + place.y - 8
+        desk.menus.screen = at
+        desk.menus.show("dock", items(id), { x: x, y: y, up: true, centred: true })
+    }
+    function items(id) {
+        const line = { line: true }
+        if (id.startsWith("line")) return [
+            { label: "Turn Magnification " + (kept.dockMagnified > 1 ? "Off" : "On"), run: () => kept.dockMagnified = kept.dockMagnified > 1 ? 1 : 1.55 },
+            { label: "Turn Hiding " + (kept.dockHides ? "Off" : "On"), run: () => kept.dockHides = !kept.dockHides },
+            { label: "Show Recent Apps", checked: kept.dockRecents || undefined, run: () => kept.dockRecents = !kept.dockRecents }, line,
+            { label: "Minimize Using", items: [["Genie", "genie"], ["Scale", "scale"]].map(e => ({ label: e[0], checked: kept.minimizeEffect === e[1] || undefined, run: () => kept.minimizeEffect = e[1] })) }, line,
+            { label: "Dock Settings…", run: () => desk.act.settings() }]
+        if (id === "trash") return [{ label: "Open", run: () => chosen(id, 1, 0) }, { label: "Empty Trash…", run: () => desk.act.ask("empty the Trash") }]
+        if (id === "downloads") return [{ label: "Open “Downloads”", run: () => chosen(id, 1, 0) }]
+        if (id.startsWith("0x")) return [{ label: "Open", run: () => compositor.focus(id) }, { label: "Close", run: () => compositor.close(id) }]
+        const entry = apps.entryOf(id), windows = apps.windowsOf(id), pinned = kept.pinned.includes(id), actions = entry ? [...entry.actions] : []
+        return windows.map(w => ({ label: w.title || apps.nameOf(id), glyph: compositor.minimized.includes(w.address) ? "arrow-down-to-line" : undefined, checked: w.address === compositor.active || undefined, run: () => compositor.focus(w.address) }))
+            .concat(windows.length ? [line] : [], actions.map(a => ({ label: a.name, run: () => a.execute() })), actions.length ? [line] : [],
+            [{ label: "Options", items: [{ label: pinned ? "Remove from Dock" : "Keep in Dock", run: () => kept.pinned = pinned ? kept.pinned.filter(p => p !== id) : kept.pinned.concat([id]) }] }], [line],
+            windows.length ? [{ label: "Show All Windows", run: () => desk.mission.open("app", id) }, { label: "Hide", run: () => apps.hide(id) }, { label: "Quit", run: () => apps.quit(id) }] : [{ label: "Open", run: () => apps.launch(id) }])
+    }
+    function dropped(id, urls) {
+        const files = urls.map(u => decodeURIComponent(String(u).replace(/^file:\/\//, "")))
+        if (id === "trash") Quickshell.execDetached(["gio", "trash", "--", ...files])
+        else if (id === "downloads") Quickshell.execDetached(["mv", "-n", "--", ...files, desk.settings.home + "/Downloads/"])
+        else { const entry = apps.entryOf(id); if (entry) Quickshell.execDetached(["gtk-launch", entry.id, ...files]) }
+    }
+
+    // Where a window goes that is put away: beside the Trash, where its picture will lie.
+    function tellPlaces() {
+        const at = panel.screen
+        if (!at) return
+        const all = ["default"].concat(apps.running, compositor.minimized), out = []
+        for (const id of all) {
+            const tile = dock.tileOf(id === "default" ? "downloads" : id)
+            if (!tile) continue
+            const box = [at.x + tile.x, at.y + at.height - panel.height + tile.y, tile.width, tile.height].map(Math.round).join(" ")
+            for (const name of id === "default" || id.startsWith("0x") ? [id] : []) out.push(name + " " + box)
+        }
+        const text = out.join("; ")
+        if (text !== scope.told) { scope.told = text; compositor.tell("places " + text) }
+    }
+    property string told: ""
+    Connections {
+        target: scope.compositor
+        function onSaid(what, about) { if (what === "minimized") Qt.callLater(() => dock.land(about, 2.5)) }
+    }
+}

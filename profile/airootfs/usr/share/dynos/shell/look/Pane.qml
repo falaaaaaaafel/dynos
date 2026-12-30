@@ -14,8 +14,10 @@ Item {
     property real contrast: 7
     property real shadow: look.dark ? 0.34 : 0.2
     property color body: look.glassBody
+    property bool extra: false            // not the first on its panel: the compositor draws one pane for each
     readonly property real corner: Math.min(radius, width / 2, height / 2)
-    readonly property bool byCompositor: !look.solid && !look.ground
+    readonly property bool plain: look.solid || extra && !look.ground
+    readonly property bool byCompositor: !plain && !look.ground
 
     // Whole pixels of the panel, as the compositor wants them.
     function box() {
@@ -26,19 +28,19 @@ Item {
 
     Loader {
         anchors.fill: parent
-        active: !pane.look.solid && !!pane.look.ground
+        active: !pane.plain && !!pane.look.ground
         sourceComponent: LiquidGlass { look: pane.look; ground: pane.look.ground; radius: pane.corner; power: pane.power; clear: pane.clear; contrast: pane.contrast; body: pane.body; shadow: pane.shadow }
     }
     Rectangle {                           // the plain one: high contrast, or a computer that cannot do more
         anchors.fill: parent
-        visible: pane.look.solid
+        visible: pane.plain
         radius: pane.corner
-        color: pane.body
+        color: pane.look.solid ? pane.body : Qt.alpha(pane.body, 0.94)
         border { width: 1; color: pane.look.line }
     }
     ShaderEffect {
         id: around
-        visible: pane.shadow > 0 && (pane.byCompositor || pane.look.solid)
+        visible: pane.shadow > 0 && (pane.byCompositor || pane.plain)
         x: -room
         y: -room
         width: pane.width + 2 * room

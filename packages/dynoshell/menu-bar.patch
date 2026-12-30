@@ -1,0 +1,261 @@
+diff --git a/IslandSettings.qml b/IslandSettings.qml
+index 1d4903e..8c250ae 100644
+--- a/IslandSettings.qml
++++ b/IslandSettings.qml
+@@ -503,6 +503,10 @@ QtObject {
+     }
+ 
+ 
++    // Another menu bar is at the top, this high (dynOS). The Island has no clock then, and is out of
++    // sight inside that bar until there is something to show.
++    readonly property int menuBar: Math.max(0, Number(Quickshell.env("DYNOSHELL_MENU_BAR")) || 0)
++
+     property int pillHeight: 30
+     property real pillRadiusRatio: 0.5
+     property bool surfaceOutlineEnabled: root.preferences.surfaceOutlineEnabled
+@@ -573,7 +577,7 @@ QtObject {
+     property int idleWorkspaceTopGapCompensation: 25
+ 
+     readonly property int idleReservedTopHeight:
+-        Math.max(1, Math.ceil((chosenStyle === "notch" ? 2 * notchPillInset : topOffset) + expandedHeight + idleWindowGap - idleWorkspaceTopGapCompensation))
++        menuBar > 0 ? menuBar : Math.max(1, Math.ceil((chosenStyle === "notch" ? 2 * notchPillInset : topOffset) + expandedHeight + idleWindowGap - idleWorkspaceTopGapCompensation))
+ 
+     // =================================
+     // SETTINGS WINDOW GEOMETRY
+diff --git a/components/Island.qml b/components/Island.qml
+index 7326833..9e30d40 100644
+--- a/components/Island.qml
++++ b/components/Island.qml
+@@ -337,12 +337,19 @@ Item {
+         mode: powerManager ? powerManager.activeMode : ""
+     })
+ 
+-    readonly property bool batteryRingShown: PowerRules.ringShown(settings.islandBattery, battery)
++    readonly property bool batteryRingShown: settings.menuBar === 0 && PowerRules.ringShown(settings.islandBattery, battery)
+ 
+     // =================================
+     // TARGET GEOMETRY
+     // =================================
+ 
++    // Inside another menu bar with nothing to show. It comes out of the bar like a drop, and is drawn in again.
++    readonly property bool away:
++        settings.menuBar > 0 && !moduleOpen && !bannerShown && !workspaceBadgeShown && idleTransientMode === ""
++        && !(idleTransient && idleTransient.mediaVisible)
++        && !(settings.privacyDotsEnabled && (microphoneInUse || screenRecording))
++        && !powerMenu.open
++
+     readonly property real idleTargetWidth:
+         bannerShown
+         ? settings.notificationBannerWidth
+@@ -375,7 +382,7 @@ Item {
+     readonly property real targetSurfaceWidth:
+         moduleOpen
+         ? moduleContentWidth + (openPopup ? openPopup.outerInset * 2 : 0)
+-        : idleTargetWidth
++        : away ? settings.pillHeight : idleTargetWidth
+ 
+     // =================================
+     // LOW SCREENS
+@@ -400,7 +407,7 @@ Item {
+     readonly property real targetSurfaceHeight:
+         moduleOpen
+         ? (openPopup ? openPopup.surfaceHeight : settings.moduleHeight)
+-        : idleTargetHeight
++        : away ? 0 : idleTargetHeight
+ 
+     // =================================
+     // TARGET SURFACE CORNER RADIUS
+@@ -524,7 +531,7 @@ Item {
+ 
+         z: 0
+ 
+-        visible: root.settings.shadowSettings.enabled && surface.glass <= 0
++        visible: root.settings.shadowSettings.enabled && surface.glass <= 0 && surface.visible
+         shadowSettings: root.settings.shadowSettings
+ 
+         cornerRadius: surface.roundRadius
+@@ -539,8 +546,9 @@ Item {
+ 
+         controller: root
+ 
+-        width: morphController.surfaceWidth
+-        height: morphController.surfaceHeight
++        width: Math.max(0, morphController.surfaceWidth)
++        height: Math.max(0, morphController.surfaceHeight)
++        visible: height > 0.5
+ 
+         x: (root.width - width) / 2
+         y: 0
+@@ -611,11 +619,11 @@ Item {
+         batteryPercent: Math.max(0, root.battery.percent)
+         batteryKind: PowerRules.ringKind(root.battery)
+         // The ring says it too.
+-        chargeMode: root.settings.chargeIndicatorEnabled && !root.batteryRingShown ? root.battery.chargeMode : ""
++        chargeMode: root.settings.menuBar === 0 && root.settings.chargeIndicatorEnabled && !root.batteryRingShown ? root.battery.chargeMode : ""
+         microphoneInUse: root.settings.privacyDotsEnabled && root.microphoneInUse
+         screenRecording: root.settings.privacyDotsEnabled && root.screenRecording
+         badgeText: root.workspaceBadgeShown ? root.workspaceBadge : ""
+-        contentHidden: root.bannerShown || banner.visible
++        contentHidden: root.bannerShown || banner.visible || root.away
+ 
+         expanded: root.idleHovered
+         // Keep Idle hover separate from the nearest pill on each side.
+@@ -631,7 +639,7 @@ Item {
+         x: (root.width - width) / 2
+         y: -root.settings.hoverAreaPaddingY
+ 
+-        enabled: root.contentMode === "idle"
++        enabled: root.contentMode === "idle" && !root.away
+ 
+         opacity: root.contentMode === "idle" ? 1 : 0
+ 
+diff --git a/components/idle/Idle.qml b/components/idle/Idle.qml
+index 1a1170b..bd1ad50 100644
+--- a/components/idle/Idle.qml
++++ b/components/idle/Idle.qml
+@@ -93,7 +93,7 @@ Item {
+ 
+     readonly property real expandedWidth:
+         Math.max(
+-            settings.hoverMinWidth,
++            settings.menuBar > 0 ? 0 : settings.hoverMinWidth,
+             Math.ceil(
+                 content.expandedContentWidth
+                 * settings.effectiveHoverContentScale
+@@ -117,6 +117,8 @@ Item {
+         mediaVisible: root.mediaVisible
+         mediaPlaying: root.liveState ? root.liveState.mediaPlaying : false
+         mediaArtUrl: root.liveState ? root.liveState.mediaArtUrl : ""
++        mediaTitle: root.liveState ? root.liveState.mediaTitle : ""
++        mediaArtist: root.liveState ? root.liveState.mediaArtist || "" : ""
+         chargeMode: root.chargeMode
+         ringVisible: root.ringVisible
+         batteryPercent: root.batteryPercent
+diff --git a/components/idle/IdleContent.qml b/components/idle/IdleContent.qml
+index d4b47d4..0195152 100644
+--- a/components/idle/IdleContent.qml
++++ b/components/idle/IdleContent.qml
+@@ -16,6 +16,11 @@ Item {
+     property bool mediaVisible: false
+     property bool mediaPlaying: false
+     property url mediaArtUrl: ""
++    property string mediaTitle: ""
++    property string mediaArtist: ""
++
++    // Below another menu bar, which has the logo and the clock: the track instead of them.
++    readonly property bool inBar: root.settings.menuBar > 0
+ 
+     // Charging state next to the clock: "charging", "plugged" or "".
+     property string chargeMode: ""
+@@ -86,7 +91,7 @@ Item {
+ 
+     readonly property real compactTextWidth: contentRow.implicitWidth
+ 
+-    readonly property real expandedTextWidth: Math.max(contentRow.implicitWidth, dateContent.naturalWidth)
++    readonly property real expandedTextWidth: Math.max(contentRow.implicitWidth, root.inBar ? Math.min(artist.implicitWidth, 260) : dateContent.naturalWidth)
+ 
+     // Includes the cover, the ring and the padding around them when one of
+     // them is shown; the surface adds its own side padding only without both.
+@@ -311,6 +316,7 @@ Item {
+                 id: osLogo
+ 
+                 height: contentRow.height
++                visible: !root.inBar
+ 
+                 settings: root.settings
+ 
+@@ -326,11 +332,26 @@ Item {
+                 id: clockItem
+ 
+                 height: contentRow.height
++                visible: !root.inBar
+ 
+                 settings: root.settings
+                 timeSource: root.timeSource
+             }
+ 
++            Text {
++                textFormat: Text.PlainText
++                visible: root.inBar && root.mediaVisible
++                height: contentRow.height
++                width: Math.min(implicitWidth, 220)
++                verticalAlignment: Text.AlignVCenter
++                elide: Text.ElideRight
++                text: root.mediaTitle
++                color: root.settings.idleColors.clockColor
++                font.family: root.settings.fontFamily
++                font.pixelSize: root.settings.dateFontSize + 1
++                font.weight: root.settings.mediumFontWeight
++            }
++
+             // Part of the header group, so the group stays centred with it.
+             PowerIndicator {
+                 id: powerIndicator
+@@ -357,6 +378,7 @@ Item {
+ 
+         IdleDate {
+             id: dateContent
++            visible: !root.inBar
+ 
+             settings: root.settings
+             timeSource: root.timeSource
+@@ -366,5 +388,19 @@ Item {
+             width: parent.width
+             height: root.currentDateHeight
+         }
++
++        Text {
++            id: artist
++            textFormat: Text.PlainText
++            visible: root.inBar && root.mediaVisible
++            width: parent.width
++            height: root.currentDateHeight
++            opacity: root.progress
++            elide: Text.ElideRight
++            text: root.mediaArtist
++            color: root.settings.islandDateColor
++            font.family: root.settings.fontFamily
++            font.pixelSize: root.settings.dateFontSize
++        }
+     }
+ }
+\ No newline at end of file
+diff --git a/components/notifications/NotificationCentrePill.qml b/components/notifications/NotificationCentrePill.qml
+index e4866d4..c89e641 100644
+--- a/components/notifications/NotificationCentrePill.qml
++++ b/components/notifications/NotificationCentrePill.qml
+@@ -13,7 +13,8 @@ SidePill {
+     signal activated()
+     signal clearAllRequested()
+ 
+-    wanted: root.manager.hasNotifications
++    // Another menu bar opens the notifications from its clock.
++    wanted: root.settings.menuBar === 0 && root.manager.hasNotifications
+ 
+     width: root.settings.notificationCentreHeight
+     height: root.settings.notificationCentreHeight
+diff --git a/components/services/IdleTransientManager.qml b/components/services/IdleTransientManager.qml
+index fd40d28..5bc1a39 100644
+--- a/components/services/IdleTransientManager.qml
++++ b/components/services/IdleTransientManager.qml
+@@ -36,6 +36,7 @@ QtObject {
+     property var hud: ({ kind: "volume", percent: 0, icon: "volume", label: "" })
+ 
+     readonly property string mediaTitle: String(source.mediaTrackTitle || "")
++    readonly property string mediaArtist: String(source.mediaTrackArtist || "")
+     readonly property url mediaArtUrl: source.mediaTrackArtUrl
+     readonly property bool mediaPlaying: source.mediaIsPlaying
+ 
+diff --git a/shell.qml b/shell.qml
+index 66ce6ba..54f49bb 100644
+--- a/shell.qml
++++ b/shell.qml
+@@ -168,7 +168,7 @@ PanelWindow {
+         Region { item: island.popupSurfaceInputActive ? island.surfaceInputRegion : null }
+ 
+         // The resting island, or the module row.
+-        Region { item: !island.moduleOpen ? island.idleHoverInputRegion : null }
++        Region { item: !island.moduleOpen && !island.away ? island.idleHoverInputRegion : null }
+ 
+         Region { item: island.moduleOpen ? island.moduleHoverInputRegion : null }
+ 

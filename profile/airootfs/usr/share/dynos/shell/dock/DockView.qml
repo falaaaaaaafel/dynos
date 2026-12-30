@@ -17,6 +17,7 @@ Item {
     property bool shown: true
     property real margin: 6               // between the Dock and the edge of the screen
     property Item sky: dock               // where an icon is drawn that is carried around
+    property point skyAt: Qt.point(0, 0)  // where the sky begins, seen from here
     required property var look
 
     signal chosen(string id, int button, int modifiers)
@@ -25,6 +26,7 @@ Item {
     signal takenOut(string id)
     signal pointed(string id, rect place) // "" when the pointer has left
     signal filesDropped(string id, var urls)
+    signal sized(real base)               // the separator was pulled
 
     readonly property bool upright: edge !== "bottom"
     readonly property real gap: base * 0.08
@@ -304,6 +306,7 @@ Item {
     // ---- the name of what is below the pointer ---------------------------------------------
     Pane {
         id: label
+        extra: true
         readonly property var tile: dock.under ? dock.tileOf(dock.under) : null
         readonly property var name: dock.under && dock.info[dock.under] ? dock.info[dock.under].name || "" : ""
         look: dock.look
@@ -361,7 +364,7 @@ Item {
             c.vy = vy
             c.px = c.x
             c.py = c.y
-            const at = dock.mapToItem(dock.sky, c.x, c.y)
+            const at = Qt.point(c.x - dock.skyAt.x, c.y - dock.skyAt.y)
             carriedIcon.x = at.x - carriedIcon.width / 2
             carriedIcon.y = at.y - 4
             turn.angle = c.hang.angle * 180 / Math.PI
@@ -384,11 +387,16 @@ Item {
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         property point down
         property bool far: false
+        property real sizing: 0           // the size it had when the separator was taken
 
         function along(m) { return dock.upright ? m.y + y : m.x + x }
         function idAt(m) { return rows.count ? rows.get(dock.indexAt(along(m))).key : "" }
 
         onPositionChanged: m => {
+            if (sizing) {
+                const by = dock.edge === "left" ? m.x - down.x : dock.edge === "right" ? down.x - m.x : down.y - m.y
+                return dock.sized(Math.max(28, Math.min(96, sizing + by)))
+            }
             if (!dock.carried)
                 dock.pointer = along(m)
             const id = idAt(m)
@@ -428,8 +436,13 @@ Item {
         onPressed: m => {
             down = Qt.point(m.x, m.y)
             const id = idAt(m)
-            if (!dock.info[id] || dock.info[id].kind === "line")
+            if (!dock.info[id])
                 return
+            if (dock.info[id].kind === "line") {
+                if (m.button === Qt.LeftButton) sizing = dock.base
+                else dock.menuWanted(id, Qt.rect(m.x + x, glass.y, 1, glass.height))
+                return
+            }
             dock.pressed = m.button === Qt.LeftButton ? id : ""
             if (m.button === Qt.RightButton) {
                 const t = dock.tileOf(id)
@@ -437,6 +450,7 @@ Item {
             }
         }
         onReleased: m => {
+            sizing = 0
             const c = dock.carried, id = dock.pressed
             dock.pressed = ""
             if (c) {

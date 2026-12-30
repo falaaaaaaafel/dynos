@@ -18,6 +18,7 @@ Item {
     property int current: -1
     property MenuSheet sub: null
     property real most: 900               // height it may have
+    property bool extra: false            // a submenu, see Pane
     signal chosen(var item)
     signal closed()
     signal beside(int way)                // Left or Right with nothing to open: the neighbour in a menu bar
@@ -26,6 +27,7 @@ Item {
     readonly property bool glyphs: items.some(i => i.glyph)
     readonly property real wanted: Math.min(most, column.implicitHeight + 10)
     readonly property bool there: unroll.value > 0.02
+    readonly property alias stretch: unroll.value
 
     implicitWidth: Math.max(150, Math.min(420, column.wide + 24))
     implicitHeight: wanted
@@ -48,7 +50,7 @@ Item {
     opacity: Math.min(1, unroll.value * 1.8)
 
     property alias pane: pane
-    Pane { id: pane; anchors.fill: parent; look: sheet.look; radius: Math.min(16, Corner.free(Math.min(width, height))) }
+    Pane { id: pane; anchors.fill: parent; look: sheet.look; extra: sheet.extra; radius: Math.min(16, Corner.free(Math.min(width, height))) }
 
     Rectangle {                           // the light that follows the pointer
         id: light
@@ -74,6 +76,7 @@ Item {
             id: column
             width: flick.width
             property real wide: 0
+            function fit() { let w = 0; for (let i = 0; i < rows.count; ++i) w = Math.max(w, rows.itemAt(i) ? rows.itemAt(i).need : 0); wide = w }
             Repeater {
                 id: rows
                 model: sheet.items
@@ -86,7 +89,8 @@ Item {
                     readonly property color ink: lit ? "#ffffff" : off ? sheet.look.quiet : modelData.danger ? sheet.look.red : sheet.look.text
                     width: column.width
                     height: modelData.line ? 11 : 24
-                    Component.onCompleted: if (!modelData.line) column.wide = Math.max(column.wide, label.x + label.implicitWidth + 28 + key.implicitWidth)
+                    readonly property real need: modelData.line ? 0 : label.x + label.implicitWidth + 28 + key.implicitWidth
+                    onNeedChanged: Qt.callLater(column.fit)
                     Rectangle { visible: row.modelData.line === true; anchors { left: parent.left; right: parent.right; margins: 9; verticalCenter: parent.verticalCenter } height: 1; color: sheet.look.line }
                     Glyph { visible: row.modelData.checked === true; x: 6; anchors.verticalCenter: parent.verticalCenter; name: "check"; size: 13; line: 2.8; color: row.ink }
                     Glyph { id: mark; visible: !!row.modelData.glyph; x: sheet.marks ? 24 : 9; anchors.verticalCenter: parent.verticalCenter; name: row.modelData.glyph || ""; size: 15; line: 1.9; color: row.ink }
@@ -109,7 +113,7 @@ Item {
                         font { family: sheet.look.font; pixelSize: 13 }
                         Glyph { visible: !!row.modelData.items; anchors { right: parent.right; verticalCenter: parent.verticalCenter } name: "chevron-right"; size: 13; line: 2.4; color: row.ink }
                     }
-                    HoverHandler { id: hover; onHoveredChanged: if (hovered && !row.modelData.line) { sheet.current = row.off ? -1 : row.index; wait.restart() } }
+                    HoverHandler { onHoveredChanged: if (hovered && !row.modelData.line) { sheet.current = row.off ? -1 : row.index; wait.restart() } }
                     TapHandler { onTapped: sheet.choose(row.index) }
                 }
             }
@@ -122,7 +126,7 @@ Item {
         if (sub) { sub.open = false; sub.destroy(400); sub = null }
         if (!it || !it.items || it.off) return
         const row = rows.itemAt(current)
-        sub = Qt.createComponent("MenuSheet.qml").createObject(sheet.parent, { look: look, items: it.items, leftwards: leftwards })
+        sub = Qt.createComponent("MenuSheet.qml").createObject(sheet.parent, { look: look, items: it.items, leftwards: leftwards, extra: true })
         const child = sub, top = sheet.y + row.y - flick.contentY // its size is known only once it is laid out
         sub.width = Qt.binding(() => child.implicitWidth)
         sub.height = Qt.binding(() => child.implicitHeight)

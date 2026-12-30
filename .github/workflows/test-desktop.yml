@@ -1,0 +1,42 @@
+name: Test the desktop
+# A few minutes instead of an hour: the desktop of this commit in the live session of an ISO that was built before.
+on:
+  workflow_dispatch:
+    inputs:
+      iso_run:
+        description: Run ID that built the ISO
+        required: true
+      variant:
+        description: Variant of that ISO
+        default: full
+permissions:
+  contents: read
+jobs:
+  packages:
+    uses: ./.github/workflows/build-packages.yml
+  desktop:
+    needs: packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: prebuilt
+          key: ${{ needs.packages.outputs.key }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: iso-${{ inputs.iso_run }}-${{ inputs.variant }}
+          fail-on-cache-miss: true
+      - name: Test in a virtual machine
+        run: |
+          docker run --rm --privileged -v /dev:/dev -v "$PWD:/dynos" -v /mnt:/work -e WORK=/work/dynos -e RESULTS=/dynos/test-results archlinux:latest \
+            bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm && bash /dynos/tests/test-desktop.sh /dynos/out/dynos-*.iso /dynos/prebuilt/*.pkg.tar.zst'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-results
+          path: test-results/
+          retention-days: 14

@@ -2,5 +2,5 @@
 Description=dynOS graphical session
 # Marks the session as ready. The Touch Bar, the screen sharing portal, and the permission agent wait for this.
 BindsTo=graphical-session.target
-Wants=graphical-session-pre.target
+Wants=graphical-session-pre.target dynos-desktop.service
 After=graphical-session-pre.target
