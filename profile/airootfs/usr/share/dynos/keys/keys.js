@@ -17,7 +17,10 @@ function dynosKeys(document, taken) {
       if (parts.some(p => p[1].toLowerCase() === "control" && p[2] !== "+") || !kinds.has("C") && parts.some(p => p[2] !== "+")) return found
       let control = "⌘"
       if (kinds.has("C")) {
-        const rest = (text.slice(at + found.length) + after).toLowerCase(), held = [...kinds].filter(k => k !== "C").sort().join("")
+        let rest = (text.slice(at + found.length) + after).toLowerCase()
+        const apart = /^ \+ ((?:(?:shift|alt) \+ )*)/.exec(rest), more = apart ? apart[1].match(/shift|alt/g) || [] : []      // "Ctrl + Shift + Tab"
+        if (apart) rest = rest.slice(apart[0].length)
+        const held = [...new Set([...kinds, ...more.map(k => KIND[k])])].filter(k => k !== "C").sort().join("")
         for (const [key, kind] of Object.entries(taken.app[held] || {}))
           if (taken.names[key].some(n => rest.startsWith(n) && !(/[a-z0-9]$/.test(n) && new RegExp("^" + LETTER).test(rest.slice(n.length))))) control = kind === "T" ? "⌃" : "⌥"
       }

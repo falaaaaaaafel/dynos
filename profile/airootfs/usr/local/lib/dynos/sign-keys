@@ -303,7 +303,8 @@ def lookups(font, cmap, ours, cell):
     classes = {t: [ours[t]] for t in "CSAT"}
     if cell:
         classes["blank"] = [ours["blank"]]
-    for c in dict.fromkeys("".join(sum(spelled.values(), []))):
+    between = {"": [" + "], "S": [" + shift + "], "A": [" + alt + "], "AS": [" + alt + shift + ", " + shift + alt + "]}  # "Ctrl + Shift + Tab"
+    for c in dict.fromkeys("".join(sum(spelled.values(), []) + sum(between.values(), []))):
         classes[c] = letter(c)
     second = Rules(font, classes, {}, ahead)
     gaps = {"C": [len(w) for w in WORDS["C"]], "S": [5], "A": [3], "T": [4, 7]} if cell else {}
@@ -329,6 +330,14 @@ def lookups(font, cmap, ours, cell):
                                 second.add(chord + list(spelling), shown(chord, keys))
                 if shown(chord, some):
                     second.add(chord, shown(chord, some))
+    for held, ways in between.items():
+        for name, new in TAKEN["app"].get(held, {}).items():
+            for spelling in spelled[name]:
+                for way in ways:
+                    way = ["blank"] * (2 if cell else 0) + list(way)  # a Ctrl that stands alone in its cells: ·⌘··
+                    if spelling[-1].isalnum():
+                        second.add(["C", *way, *spelling], ahead=WORD)
+                    second.add(["C", *way, *spelling], [(0, to[new])])
     out[SECOND] = second.lookup()
     return out
 
