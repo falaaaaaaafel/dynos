@@ -23,5 +23,11 @@ int main() {
     OK("the room is r(1 - sqrt(1/2)) however the corner bends", sameDepth < 1e-9, sameDepth);
     OK("a window of dynOS leaves", std::abs(Dynos::cornerRoom(Dynos::cornerOf(32, 3.022, 900, 600), 3.022) - 9.3726) < 1e-3, Dynos::cornerRoom(Dynos::cornerOf(32, 3.022, 900, 600), 3.022));
     OK("a small one less", Dynos::cornerRoom(Dynos::cornerOf(32, 3.022, 90, 60), 3.022) < 4, Dynos::cornerRoom(Dynos::cornerOf(32, 3.022, 90, 60), 3.022));
+    // The desktop of a MacBook with scale 2: 28 px for the island, 38 px for the Dock.
+    const auto TALL = Dynos::fitted({-23, 790}, {28, 734}), HIGH = Dynos::fitted({-4, 300}, {28, 734}), FINE = Dynos::fitted({100, 300}, {28, 734}), LOW = Dynos::fitted({600, 300}, {28, 734});
+    OK("a window that is too tall gets what is free", TALL.at == 28 && TALL.length == 734, TALL.length);
+    OK("one behind the island comes down", HIGH.at == 28 && HIGH.length == 300, HIGH.at);
+    OK("one behind the Dock goes up", LOW.at == 462 && LOW.length == 300, LOW.at);
+    OK("one that fits stays", FINE.at == 100 && FINE.length == 300, FINE.at);
     return failed;
 }

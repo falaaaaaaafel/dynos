@@ -5,5 +5,5 @@ GenericName=System Settings
 Comment=Everything that you can set in dynOS
 Keywords=settings;preferences;system;display;sound;network;keyboard;trackpad;wallpaper;
 Exec=qs -c dynoshell ipc call island settings
-Icon=preferences-system
+Icon=dynos-settings
 Categories=Settings;

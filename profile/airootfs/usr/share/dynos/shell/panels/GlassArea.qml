@@ -7,9 +7,10 @@ Region {
     id: area
     property Item pane
     property bool there: true
-    property var follow: 0                // anything else that moves it, such as a transform
+    property var follow: 0                // what else moves it: a transform. Its place and that of all around it are followed anyway
     readonly property var box: {
-        void [pane.x, pane.y, pane.width, pane.height, pane.radius, follow]
+        void [pane.width, pane.height, pane.radius, follow]
+        for (let item = pane; item; item = item.parent) void [item.x, item.y, item.scale]
         const b = there && pane.visible ? pane.box() : null
         return b && b.width > 2 * b.radius && b.height > 2 ? b : { x: 0, y: 0, width: 0, height: 0, radius: 0 }
     }

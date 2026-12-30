@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.dynos.Vault
+Exec=/usr/bin/dynos-vault --service

@@ -13,7 +13,7 @@ pacman -S --noconfirm --needed qemu-system-x86 qemu-hw-display-virtio-gpu qemu-h
 
 b=$work/share; mkdir -p "$b/results" "$b/keys" "$b/new/usr/share" "$b/new/etc" "$b/packages"
 cp "$here"/qemu/*.sh "$b/"; for p in "$@"; do cp "$p" "$b/packages/"; done
-cp -r "$root/profile/airootfs/usr/." "$b/new/usr/"; cp -r "$root/profile/airootfs/etc/systemd" "$root/profile/airootfs/etc/firefox" "$b/new/etc/"
+cp -r "$root/profile/airootfs/usr/." "$b/new/usr/"; cp -r "$root/profile/airootfs/etc/systemd" "$root/profile/airootfs/etc/"{firefox,xdg,pacman.d,locale.conf,locale.gen} "$b/new/etc/"
 chmod 755 "$b/new/usr/local/bin"/* "$b/new/usr/local/lib/dynos"/*
 git clone -q --depth 1 -b "$(sed -n 's/^DYNOSHELL=//p' "$root/build/build-iso.sh")" https://github.com/falaaaaaaafel/dynoshell "$work/dynoshell"
 bash "$root/build/desktop-parts.sh" "$work/dynoshell" "$b/new/usr/share/dynos"

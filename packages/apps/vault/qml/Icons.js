@@ -1,0 +1,40 @@
+.pragma library
+.import "../../shell/look/glyphs.js" as Glyphs
+
+// The pictures of files and folders, drawn here: a card folder with a thumb notch, and a sheet with the sign of its kind.
+// They are texts of SVG, so Image keeps each of them once, however many files look like that.
+
+const SIGNS = { document: "file-text", pdf: "file-text", table: "file-spreadsheet", slides: "gallery-thumbnails", image: "image", video: "film", sound: "music", text: "list",
+    code: "code", archive: "archive", font: "type", disk: "hard-drive", app: "layout-grid", other: "file" }
+const INKS = { document: "#4a6fa5", pdf: "#d93a3a", table: "#2b8a5c", slides: "#cf6a2a", image: "#2f86d6", video: "#40566e", sound: "#c8405e", text: "#6b7280", code: "#0f7683",
+    archive: "#927235", font: "#4b5563", disk: "#6b7280", app: "#0a78e8", other: "#80858f" }
+const OWN = { code: "<path d='m16 18 6-6-6-6M8 6l-6 6 6 6'/>" }
+const PLACES = { Desktop: "monitor", Documents: "file-text", Downloads: "download", Pictures: "image", Music: "music", Videos: "film", Movies: "film", Templates: "copy", Public: "share" }
+
+function url(body) { return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'>" + body.replace(/#/g, "%23") + "</svg>" }
+function sign(name, ink, line, x, y, size) {
+    return "<g transform='translate(" + x + " " + y + ") scale(" + size / 24 + ")' fill='none' stroke='" + ink + "' stroke-width='" + line + "' stroke-linecap='round' stroke-linejoin='round'>" + (OWN[name] || Glyphs.SHAPES[name] || "") + "</g>"
+}
+
+function folder(name, home, dark) {
+    const mark = home ? "house" : PLACES[name], light = dark ? ["#2f78c4", "#6fb2f2", "#4490df"] : ["#3f8edb", "#8cc6fb", "#58a6ef"]
+    return url("<defs><linearGradient id='a' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='" + light[1] + "'/><stop offset='1' stop-color='" + light[2] + "'/></linearGradient></defs>"
+        + "<path d='M8 33c0-6 4-10 10-10h27c4 0 6 1 9 4l5 5h51c6 0 10 4 10 10v50c0 6-4 10-10 10H18c-6 0-10-4-10-10z' fill='" + light[0] + "'/>"
+        + "<path d='M16 38h96v30H16z' fill='#fff' fill-opacity='.9'/>"
+        + "<path d='M8 56c0-6 4-10 10-10h60a11 11 0 0 0 22 0h10c6 0 10 4 10 10v41c0 6-4 10-10 10H18c-6 0-10-4-10-10z' fill='url(#a)'/>"
+        + "<path d='M10 55c1-5 4-7.500 8-7.500h58.500a12.500 12.500 0 0 0 25 0H110c4 0 7 2.500 8 7.500' fill='none' stroke='#fff' stroke-opacity='.45' stroke-width='1.600'/>"
+        + (mark ? sign(mark, "#fff", 2, 45, 60, 38) : ""))
+}
+function sheet(group, ending, small, dark) {
+    const ink = INKS[group] || INKS.other, paper = dark ? ["#f2f2f4", "#dcdce0"] : ["#ffffff", "#f1f2f5"], word = small || ending.length > 5 ? "" : ending.toUpperCase()
+    return url("<defs><linearGradient id='a' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='" + paper[0] + "'/><stop offset='1' stop-color='" + paper[1] + "'/></linearGradient></defs>"
+        + "<path d='M22 18c0-6 4-10 10-10h43l31 31v71c0 6-4 10-10 10H32c-6 0-10-4-10-10z' fill='url(#a)' stroke='#000' stroke-opacity='.2' stroke-width='" + (small ? 4 : 1.5) + "'/>"
+        + "<path d='M75 8l31 31H85c-6 0-10-4-10-10z' fill='#000' fill-opacity='.13'/>"
+        + (word ? sign(SIGNS[group] || "file", ink, 1.900, 42, 42, 44) + "<text x='64' y='109' font-family='Inter' font-size='15' font-weight='700' text-anchor='middle' fill='" + ink + "'>" + word.replace(/[^A-Z0-9]/g, "") + "</text>"
+                : sign(SIGNS[group] || "file", ink, small ? 2.600 : 1.900, small ? 32 : 38, small ? 45 : 50, small ? 64 : 52)))
+}
+function of(entry, size, home, dark) {
+    if (entry.folder) return folder(size < 28 ? "" : entry.name, size >= 28 && entry.path === home, dark)
+    const dot = entry.name.lastIndexOf(".")
+    return sheet(entry.group, dot > 0 ? entry.name.slice(dot + 1) : "", size < 40, dark)
+}

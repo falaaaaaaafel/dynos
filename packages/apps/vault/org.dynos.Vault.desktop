@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=Vault
+GenericName=File Manager
+Comment=Files, disks and servers
+Exec=dynos-vault %U
+Icon=org.dynos.Vault
+Categories=Qt;System;FileTools;FileManager;
+MimeType=inode/directory;
+Keywords=finder;files;folder;explorer;disk;trash;convert;
+StartupNotify=true
+Actions=trash;recents;
+
+[Desktop Action trash]
+Name=Open Trash
+Exec=dynos-vault trash:
+
+[Desktop Action recents]
+Name=Open Recents
+Exec=dynos-vault recent:

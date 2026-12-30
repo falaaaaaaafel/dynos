@@ -1,0 +1,45 @@
+import QtQuick
+
+// The windows of Vault. The program stays as long as one of them is open or something is still being done.
+QtObject {
+    id: app
+    property var windows: []
+    property Component window: Component {
+        VaultWindow {
+            vault: app.files
+            onNewWindow: location => app.show(location, [])
+            onActiveChanged: if (active) app.bring(this)
+            onClosing: app.leave(this)
+        }
+    }
+    readonly property var files: vault
+    function show(location, picks, info) {
+        const w = window.createObject(null, { "space.start": location, "space.picks": picks, "space.wantsInfo": info === true })
+        windows = windows.concat([w])
+        bring(w)
+        return w
+    }
+    function bring(w) { for (const other of windows) other.space.front = other === w }
+    function leave(w) {
+        windows = windows.filter(other => other !== w)
+        w.destroy()
+        if (windows.length) bring(windows[windows.length - 1]); else finish()
+    }
+    function finish() { if (!windows.length && !vault.jobs.busy) Qt.quit() }
+    property var hears: Connections {
+        target: vault
+        function onWanted(location, picks) { app.show(location, picks) }
+        function onInfoWanted(paths) { const p = paths[0]; app.show(p.slice(0, p.lastIndexOf("/")) || "/", [p], true) }
+    }
+    property var works: Connections {
+        target: vault.jobs
+        function onChanged() { Qt.callLater(app.finish) }
+        function onAsking() { if (!app.windows.length) app.show(vault.home, []).space.settle(vault.jobs.jobs.find(j => j.question.name)) }
+    }
+    // Started because somebody wants something: if nobody says what, there is no reason to stay.
+    property var waits: Timer { interval: 20000; running: vault.quiet; onTriggered: app.finish() }
+    Component.onCompleted: {
+        if (vault.quiet) return
+        for (const location of given.length ? given : [vault.home]) { const e = vault.entry(location); if (location.startsWith("/") && e.path && !e.folder) show(location.slice(0, location.lastIndexOf("/")) || "/", [location]); else show(location, []) }
+    }
+}

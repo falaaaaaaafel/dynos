@@ -31,4 +31,14 @@ namespace Dynos {
         const double UP = std::clamp((reach - down) / std::max(reach, 1e-9), 0.0, 1.0);
         return reach * (1 - std::pow(1 - std::pow(UP, power), 1 / power));
     }
+
+    // One direction of a window that has to stay in the free part of the screen: it moves first, and only what is longer than
+    // that part gets shorter.
+    struct Span {
+        double at = 0, length = 0;
+    };
+    inline Span fitted(Span window, Span free) {
+        const double LENGTH = std::min(window.length, free.length);
+        return {std::clamp(window.at, free.at, free.at + free.length - LENGTH), LENGTH};
+    }
 }

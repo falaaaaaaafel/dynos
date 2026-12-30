@@ -33,6 +33,10 @@ ICONS = {
     "exposure": ("#ec8a3a", "#9c4710", ring(512, 512, 206, 56) + '<path d="M512 306A206 206 0 0 1 512 718Z" fill="#fff"/>' + dot(404, 512, 40)),
     # each setting has its place on a line
     "settings": ("#7d828a", "#3b3f46", line("M306 392H718M306 632H718", 56) + dot(604, 392, 76, "#fff") + dot(420, 632, 76)),
+    # a telephone and a computer that pull on each other
+    "hub": ("#2f9e6e", "#0f5238", line("M330 330H414A34 34 0 0 1 448 364V660A34 34 0 0 1 414 694H330A34 34 0 0 1 296 660V364A34 34 0 0 1 330 330Z", 52) + line("M598 400H704A34 34 0 0 1 738 434V590A34 34 0 0 1 704 624H598", 52) + dot(546, 512, 46)),
+    # it falls into its place and stays there
+    "installer": ("#4a7bd8", "#1d3f86", line("M512 296V560M404 462L512 570 620 462", 60) + line("M326 700H698", 60, MARK)),
 }
 for name, (top, bottom, drawing) in ICONS.items():
     with tempfile.NamedTemporaryFile("w", suffix=".svgpart") as f:

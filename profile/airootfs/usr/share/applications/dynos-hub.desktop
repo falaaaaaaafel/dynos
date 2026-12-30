@@ -3,5 +3,5 @@ Type=Application
 Name=dynOS Hub
 Comment=iPhone, Android, Windows, and printers
 Exec=dynos-hub
-Icon=preferences-system
+Icon=dynos-hub
 Categories=System;Settings;

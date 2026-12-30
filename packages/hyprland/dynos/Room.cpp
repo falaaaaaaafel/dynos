@@ -4,6 +4,7 @@
 #include "Dynos.hpp"
 
 #include "../desktop/view/Subsurface.hpp"
+#include "../layout/space/Space.hpp"
 #include "../render/decorations/DecorationPositioner.hpp"
 
 #include <algorithm>
@@ -124,6 +125,24 @@ namespace {
         room->tag();
         window->presentation().addDecoration(std::move(room));
     }
+
+    // An app may ask for more than the island and the Dock leave free, because it remembers a larger screen or does not know of
+    // its bar and its room. Later the person moves it wherever they like; only its first place is ours.
+    void fit(PHLWINDOW window) {
+        if (!validMapped(window) || !floating(window) || fullscreen(window) || window->backend().traits().overrideRedirect || (window->m_state & Desktop::View::WINDOW_STATE_PINNED))
+            return;
+        const auto TARGET = window->layoutTarget();
+        if (!TARGET || !TARGET->space())
+            return;
+        const CBox FREE   = TARGET->space()->workArea(true);
+        const auto AROUND = window->getWindowExtentsUnified(Desktop::View::RESERVED_EXTENTS);
+        CBox       whole  = TARGET->position();
+        whole.addExtents(AROUND);
+        const Span X = fitted({whole.x, whole.w}, {FREE.x, FREE.w}), Y = fitted({whole.y, whole.h}, {FREE.y, FREE.h});
+        if (X.at == whole.x && Y.at == whole.y && X.length == whole.w && Y.length == whole.h)
+            return;
+        TARGET->setPositionGlobal(CBox{X.at, Y.at, X.length, Y.length}.addExtents(Room{-AROUND.topLeft, -AROUND.bottomRight}));
+    }
 }
 
 Room Dynos::roomOf(PHLWINDOW window) {
@@ -174,7 +193,10 @@ CRegion Dynos::withRoom(SP<CWLSurfaceResource> surface, CRegion damage) {
 }
 
 void Dynos::startRoom() {
-    g_listeners.push_back(Event::bus()->m_events.window.open.listen([](PHLWINDOW window) { give(window); }));
+    g_listeners.push_back(Event::bus()->m_events.window.open.listen([](PHLWINDOW window) {
+        give(window);
+        g_pEventLoopManager->doLater([ref = PHLWINDOWREF{window}] { fit(ref.lock()); }); // when it has its bar too
+    }));
     for (const auto& window : windows())
         give(window);
 }

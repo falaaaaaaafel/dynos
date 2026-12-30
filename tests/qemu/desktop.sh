@@ -1,6 +1,6 @@
 . /run/test/common.sh
 U=liveuser; H=/home/$U; X=/run/user/$(id -u $U)
-as() { runuser -u $U -- env HOME=$H USER=$U XDG_RUNTIME_DIR="$X" DBUS_SESSION_BUS_ADDRESS="unix:path=$X/bus" XDG_CURRENT_DESKTOP=Hyprland \
+as() { runuser -u $U -- env LANG=en_US.UTF-8 HOME=$H USER=$U XDG_RUNTIME_DIR="$X" DBUS_SESSION_BUS_ADDRESS="unix:path=$X/bus" XDG_CURRENT_DESKTOP=Hyprland \
     WAYLAND_DISPLAY="$(find "$X" -maxdepth 1 -name 'wayland-[0-9]' -printf '%f\n' | sort | tail -1)" HYPRLAND_INSTANCE_SIGNATURE="$(ls -t "$X/hypr" | head -1)" "$@"; }
 desk() { as qs -p /usr/share/dynos/shell ipc call desktop "$@"; }
 key() { printf 'sendkey %s\n' "$@" > /run/test/keys/k.tmp; mv /run/test/keys/k.tmp /run/test/keys/k.key; for _ in {1..60}; do [[ -e /run/test/keys/k.key ]] || break; sleep 0.1; done; sleep "${PAUSE:-2}"; }
@@ -14,8 +14,11 @@ opens() {  # name, class, command...: opens an app, and takes pictures of the fo
     as sh -c '"$@" & sleep 0.1' _ "$@" >/dev/null 2>&1
     for _ in {1..40}; do [[ $(active .class) =~ $class ]] && break; sleep 1; done; sleep "${SETTLE:-6}"
     [[ $(active .class) =~ $class ]] || { echo "FAILED $name opens (active: $(active .class))"; failed=$((failed+1)); return; }
+    say "$name opens beside the island and the Dock" inside
     corners "$name"
 }
+inside() { local x y w h l t R b W H; read -r x y w h <<< "$(body)"; read -r l t R b W H <<< "$(as hyprctl -j monitors | jq -r '.[0] | [.reserved[], .width / .scale, .height / .scale] | map(floor | tostring) | join(" ")')"
+    (( x >= l - 1 && y >= t - 1 && x + w <= W - R + 1 && y + h <= H - b + 1 )); }
 corners() {
     local x y w h i=0 at; read -r x y w h <<< "$(body)"; note "$1: $x $y $w $h, $(active '[.tags, .xwayland] | tostring')"
     for at in "$x,$y" "$((x+w-160)),$y" "$x,$((y+h-120))" "$((x+w-160)),$((y+h-120))"; do i=$((i+1)); as grim -g "$at 160x120" "/tmp/corner-$1-$i.png" && cp "/tmp/corner-$1-$i.png" "$r/"; done
@@ -26,11 +29,11 @@ note() { echo "INFO   $*"; }
 say() { if "${@:2}"; then echo "OK     $1"; else echo "FAILED $1"; failed=$((failed+1)); fi; }
 
 wait_for "pgrep -u $U Hyprland" 180; systemctl stop sddm; sleep 2; pkill -u $U; sleep 1
-cp -r /run/test/new/. /; chmod 755 /usr/local/bin/* /usr/local/lib/dynos/*; /usr/local/lib/dynos/name-apps; /usr/local/lib/dynos/label-keys
+cp -r /run/test/new/. /; chmod 755 /usr/local/bin/* /usr/local/lib/dynos/*; /usr/local/lib/dynos/name-apps; /usr/local/lib/dynos/label-keys; locale-gen >/dev/null
 compgen -G '/run/test/packages/*.pkg.tar.zst' >/dev/null && { pacman -Udd --noconfirm /run/test/packages/*.pkg.tar.zst > "$r/pacman.log" 2>&1 && echo "OK     newer packages" || echo "FAILED newer packages"; }
 # The ISO may be older than Dynio, and than Firefox handing over its menus: what they need comes from the network.
 missing=$(LC_ALL=C pacman -T $(LC_ALL=C pacman -Qi dynio dynos-apps | sed -n 's/^Depends On *: //p')); note "fetched: ${missing//$'\n'/ }"
-pacman -Sy --noconfirm --needed $missing libdbusmenu-glib libdbusmenu-gtk3 >> "$r/pacman.log" 2>&1 || echo "FAILED to fetch them"
+pacman -Sy --noconfirm --needed $missing libdbusmenu-glib libdbusmenu-gtk3 xdg-terminal-exec ripgrep imagemagick >> "$r/pacman.log" 2>&1 || echo "FAILED to fetch them"
 rm -rf "$H/.config/quickshell" "$H/.config/dynoshell" "$H/.config/hypr"
 systemctl daemon-reload; systemctl start sddm
 wait_for "pgrep -u $U Hyprland" 60; wait_for "pgrep -u $U -f dynos-installer" 90; sleep 8; pkill -u $U -f dynos-installer; sleep 6
@@ -95,6 +98,12 @@ corners libreoffice
 read -r x y w h <<< "$(body)"; for i in 0 6; do as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((x+668+i)), y = $((y+80)) }))" >/dev/null; sleep 1.5; done; photo $U 17a-libreoffice-keys
 key meta_l-q; sleep 2; key ret; sleep 2
 echo 'a line of text' > /tmp/note.txt; chmod 666 /tmp/note.txt
+# Vault: the app for folders, its menus, and what it does with a file
+as mkdir -p "$H/Documents"; as sh -c "echo an apple > '$H/Documents/apple.txt'"; opens vault 'org.dynos.Vault' xdg-open "$H"; photo $U 17h-vault; note "Vault: $(menus)"
+say "Vault hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Go* ]]"
+pkill -u $U nautilus; sleep 1; as gdbus call --session --dest org.freedesktop.FileManager1 --object-path /org/freedesktop/FileManager1 --method org.freedesktop.FileManager1.ShowItems "['file://$H/Documents/apple.txt']" '' 2>&1 | tail -2; sleep 4; photo $U 17i-vault-shows
+key meta_l-backspace; sleep 2; say "Command Backspace puts a file into the Trash" test -e "$H/.local/share/Trash/files/apple.txt" -a ! -e "$H/Documents/apple.txt"
+key meta_l-z; sleep 2; say "and Command Z brings it back" test -e "$H/Documents/apple.txt"; photo $U 17j-vault-back; key meta_l-q; sleep 1
 opens files 'Nautilus' nautilus --new-window /usr
 opens editor 'TextEditor' gnome-text-editor --standalone /tmp/note.txt
 opens editor-x11 'text-editor|TextEditor' env GDK_BACKEND=x11 gnome-text-editor --standalone /tmp/note.txt
