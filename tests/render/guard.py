@@ -149,6 +149,12 @@ def grain():
     log, spent = render("--encode", film, at("grain-high.mp4"))
     judge("grain", at("grain-high.mp4"), film, log, HIGH)
     smoothly("grain", at("grain-high.mp4"), film)
+    log, spent = render("--encode", film, at("grain-again.mp4"))
+    judge("grain, again", at("grain-again.mp4"), film, log, HIGH)
+    ok("grain, again", "samples" not in log, f"it began with what the last film needed; {log['all']} s, of that {log['seconds']} s encoding")
+    film = films.make("motion", at("motion30.mp4"), seconds=8, rate=30)
+    log, spent = render("--encode", film, at("motion30-high.mp4"))
+    judge("another film after it", at("motion30-high.mp4"), film, log, HIGH)
     ok("grain", log["way"].startswith("H.264"), f"{log['all']} s, of that {log['seconds']} s encoding ({spent:.1f} s with everything)")
 
 

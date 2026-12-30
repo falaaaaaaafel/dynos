@@ -33,8 +33,9 @@ def measure(film, what, how, command, change="null", depth=8, high=1080):
     out = command[-1]
     if os.path.exists(out):
         os.remove(out)
+    subprocess.run(["rm", "-rf", at("cache")], check=True)      # each export as the first of its kind
     begin = time.monotonic()
-    run = subprocess.run(list(map(str, command)), capture_output=True, text=True, check=False)
+    run = subprocess.run(list(map(str, command)), capture_output=True, text=True, check=False, env={**os.environ, "XDG_CACHE_HOME": at("cache")})
     spent = time.monotonic() - begin
     if run.returncode:
         print("FAILED", what, how, run.stderr[-600:], flush=True)
@@ -43,7 +44,11 @@ def measure(film, what, how, command, change="null", depth=8, high=1080):
     length = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", film], capture_output=True, text=True, check=True).stdout)
     row = {"film": what, "how": how, "seconds": round(spent, 1), "speed": round(length / spent, 2), "vmaf": vmaf, "worst": worst, "ssim": ssim, "mb": round(os.path.getsize(out) / 1e6, 2), "command": " ".join(map(str, command)).replace(FOLDER + "/", "")}
     rows.append(row)
-    print(f"{what:22} {how:26} {spent:7.1f} s  {length / spent:5.2f}×  VMAF {vmaf:6.2f} (one picture at least {worst:5.1f})  SSIM {ssim:.4f}  {row['mb']:8.2f} MB   {row['command']}", flush=True)
+    if os.path.exists(at("report.json")):
+        with open(at("report.json"), encoding="utf-8") as file:
+            row["times"] = json.load(file).get("times")
+        os.remove(at("report.json"))
+    print(f"{what:22} {how:26} {spent:7.1f} s  {length / spent:5.2f}×  VMAF {vmaf:6.2f} (one picture at least {worst:5.1f})  SSIM {ssim:.4f}  {row['mb']:8.2f} MB   {row.get('times') or ''} {row['command']}", flush=True)
 
 
 def ordinary(film, encoder, out, more=()):
@@ -51,7 +56,7 @@ def ordinary(film, encoder, out, more=()):
 
 
 def ours(film, out, *how):
-    return ["python3", PROGRAM, "--replace", "--encode", *how, film, out]
+    return ["python3", PROGRAM, "--replace", "--encode", "--report", at("report.json"), *how, film, out]
 
 
 def minute():

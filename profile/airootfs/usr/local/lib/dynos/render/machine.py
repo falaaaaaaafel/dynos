@@ -105,7 +105,7 @@ class Memory:
     def keep(self, kind, value):
         if self.values.get(kind) != value:
             self.values[kind] = value
-            self.write()
+            self.write()                                        # None: that way did not work out
 
     def forget(self, way, why):
         self.failed[way] = why

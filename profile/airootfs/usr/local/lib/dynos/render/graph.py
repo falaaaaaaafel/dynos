@@ -96,7 +96,7 @@ class Graph(Export):
 
     def candidates(self):
         for f in super().candidates():                          # the film only stands in for the pictures of the app: a little better than it needs
-            yield {**f, "value": f["way"].fit(f["value"] - 0.6 / f["way"].lean) if f["value"] else 0}
+            yield f if f.get("quick") or not f["value"] else {**f, "value": f["way"].fit(f["value"] - 0.6 / f["way"].lean)}
 
     def can_copy(self):
         return False                                            # what comes out is nowhere yet

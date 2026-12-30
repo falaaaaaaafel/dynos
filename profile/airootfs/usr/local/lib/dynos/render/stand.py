@@ -99,6 +99,7 @@ def exports(source, folder):
             for by in (("gpu", "cpu") if card() else ("cpu",)):
                 name = f"{quality}-{codec}-{by}.mp4"
                 work = Export(source, name, Wish(quality, codec, by=by, copy=False), folder, Progress(source.length, False))
+                work.quick = False
                 try:
                     work.run(name)
                 except Trouble as why:
@@ -125,6 +126,7 @@ def lasting(source, folder, seconds):
     """The same work again and again: is it as fast at the end as at the beginning?"""
     for by in (("gpu", "cpu") if card() else ("cpu",)):
         work = Export(source, "x.mkv", Wish("high", "h264", by=by, copy=False), folder, Progress(1, False))
+        work.quick = False
         try:
             found = next(work.candidates(), None)
         except Trouble as why:

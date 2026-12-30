@@ -174,7 +174,7 @@ def advise(asked):
         if not film.video:
             raise Trouble("There is no picture in this file.")
         work = Export(film, "x.mkv", Wish(asked.quality, asked.codec, by=asked.by, depth=asked.bits), folder, Progress(film.length, False))
-        work.shape.full = False                                 # the app hands over finished pictures; nothing of them is on the graphics processor
+        work.quick, work.shape.full = False, False              # the app hands over finished pictures; nothing of them is on the graphics processor
         found = next(work.candidates(), None)
         if not found:
             raise Trouble("This quality is not reached here. " + " ".join(t["why"] for t in work.log["tried"][-2:]))

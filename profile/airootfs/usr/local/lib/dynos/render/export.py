@@ -108,7 +108,8 @@ class Export:
     def __init__(self, film, out, wish, folder, progress):
         self.film, self.out, self.wish, self.folder, self.progress = film, out, wish, folder, progress
         self.ending = os.path.splitext(out)[1].lstrip(".").lower() or "mp4"
-        self.log, self.memory, self.count = {"tried": []}, Memory(), None
+        self.log, self.memory, self.count = {"tried": [], "times": {"samples": 0.0, "encoding": 0.0, "proof": 0.0}}, Memory(), None
+        self.quick = True                                       # may begin without samples where the last film of this kind says enough
         self.prepare()
 
     def prepare(self):
@@ -128,6 +129,14 @@ class Export:
             if v.turn % 180:
                 self.shape.wide, self.shape.high = self.shape.high, self.shape.wide
                 self.shape.filters = [f.replace(f"={self.shape.high}:{self.shape.wide}", f"={self.shape.wide}:{self.shape.high}") for f in self.shape.filters]
+
+    def timed(self, what, run, *given):
+        """Runs a part of the work, and keeps how long it took for the report."""
+        begin = time.monotonic()
+        try:
+            return run(*given)
+        finally:
+            self.log["times"][what] = round(self.log["times"][what] + time.monotonic() - begin, 2)
 
     # ---- pieces of the command line ----
     def turned(self):
@@ -153,16 +162,22 @@ class Export:
 
     # ---- samples ----
     def windows(self):
-        """Where samples are taken: evenly over the film, a twentieth of it, at most four seconds: [(film, time, pictures)]."""
-        rate = self.shape.rate
+        """Where samples are taken: evenly over the film, a twentieth of it, at most four seconds: [(film, time, pictures)]. Each begins at a
+        key frame if one is near: what lies before it would be decoded for nothing."""
+        pace, near = self.shape.rate / self.film.video.rate, 0.5 / float(self.film.video.rate)
+        inside = [p for p in self.shown() if self.begin - near <= p[0] < self.end - near]
         count = 3 if self.length < 90 else 4 if self.length < 300 else 6
-        frames = max(12, round(min(4.0, self.length / 20) * rate / count))
-        every = float(self.length / count)
-        if self.length * rate <= count * (frames + TAIL) * 1.5:
-            return [(self.film, self.begin, max(1, int(self.length * rate)))]
-        wanted = [self.begin + every * (i + 0.5) - frames / float(rate) / 2 for i in range(count)]
-        keys = [self.key_near(at, every / 2, (frames + TAIL) / float(rate)) for at in wanted]
-        return [(self.film, self.cut(at if key is None else key), frames) for at, key in zip(wanted, keys)]
+        frames = max(12, round(min(4.0, self.length / 20) * self.shape.rate / count))
+        total, need = len(inside), (frames + TAIL if pace == 1 else int((frames + TAIL) / pace) + 2)
+        if total <= count * need * 1.5:
+            return [(self.film, self.begin, max(1, int(total * pace)))]
+        spots = []
+        for i in range(count):
+            low, high = total * i // count, min(total * (i + 1) // count, total - need)
+            wanted = min(high, max(low, (low + total * (i + 1) // count - need) // 2))
+            first = min((j for j in range(low, high + 1) if inside[j][1]), key=lambda j: abs(j - wanted), default=wanted)
+            spots.append((self.film, self.cut(inside[first][0]), frames))
+        return spots
 
     def key_near(self, at, far, lasts=0.0):
         """The time of a key frame of the film near this one, or None. What lies between the two would be decoded for nothing."""
@@ -185,8 +200,9 @@ class Export:
         return ";".join(parts) + ";" + "".join(f"[{label}{i}]" for i in range(len(inputs))) + f"concat=n={len(inputs)}[{label}]"
 
     def make_reference(self):
-        """The samples as they should be, one after the other in one file. After each come some pictures more: an encoder looks ahead, and
-        gives the last ones that it sees fewer bits than it would in the film. They are encoded, not measured."""
+        """The samples as they should be, one after the other in one file; it lies as the film does, so nothing may turn it when it is read.
+        After each come some pictures more: an encoder looks ahead, and gives the last ones that it sees fewer bits than it would in the
+        film. They are encoded, not measured."""
         self.spots = self.windows()
         each, self.tail = self.spots[0][2], TAIL if len(self.spots) > 1 else 0
         inputs = [(self.source(at, None, film), film.video.index, self.filters(None), each + self.tail) for film, at, _ in self.spots]
@@ -205,7 +221,7 @@ class Export:
         return f"select='lt(mod(n,{self.counts[0] + self.tail}),{self.counts[0]})'" if self.tail else "null"
 
     def score(self, made):
-        return judge.compare([*made, "-i", "reference.mkv"], f"[0:v]{self.measured()}[made];[1:v]{self.measured()}[ref]", self.counts, min(self.shape.wide, self.shape.high), self.shape.depth, self.folder)
+        return judge.compare(["-noautorotate", *made, "-noautorotate", "-i", "reference.mkv"], f"[0:v]{self.measured()}[made];[1:v]{self.measured()}[ref]", self.counts, min(self.shape.wide, self.shape.high), self.shape.depth, self.folder)
 
     def sample(self, way, value):
         """The samples encoded this way: their score, the seconds of work for one of the film, and their bytes for one."""
@@ -228,13 +244,13 @@ class Export:
             spent = max(0.05, spent - 0.35 * len(names))        # starting the device, once for the film but here for each sample
         else:
             names, made = ["sample.mp4"], ["-i", "sample.mp4"]
-            spent, _ = ffmpeg(["-i", "reference.mkv", *way.encoder(value, s.depth, s.rate), "-force_key_frames", f"expr:eq(mod(n,{each}),0)", "-fps_mode", "passthrough", *names], self.folder)
+            spent, _ = ffmpeg(["-noautorotate", "-i", "reference.mkv", *way.encoder(value, s.depth, s.rate), "-force_key_frames", f"expr:eq(mod(n,{each}),0)", "-fps_mode", "passthrough", *names], self.folder)
         size = sum(os.path.getsize(os.path.join(self.folder, n)) for n in names)
         return self.score(made), spent / frames * float(s.rate), size / frames * float(s.rate)
 
     def kind(self, way):
         """What the next film is likely to have in common with this one: the camera, so also the value that it needs."""
-        return f"{way.codec}-{way.by}-{way.preset}-{min(self.shape.wide, self.shape.high)}-{self.shape.depth}-{self.target.asked[0]:.0f}"
+        return f"{way.codec}-{way.by}-{way.preset}-{min(self.shape.wide, self.shape.high)}-{self.shape.depth}-{judge.level(self.wish.quality)[0]:.0f}"
 
     def find(self, way):
         """The value at which the samples are as good as asked."""
@@ -410,7 +426,7 @@ class Export:
         even, hard = self.places(shown)
         begin = Film(os.path.join(self.folder, name)).start
         early = min(0.002, 0.25 / float(self.shape.rate))       # a little before the picture, or rounding would skip it
-        film = [(["-i", "reference.mkv"], "v:0", [self.measured()], sum(self.counts))] if self.sampled() else []
+        film = [(["-noautorotate", "-i", "reference.mkv"], "v:0", [self.measured()], sum(self.counts))] if self.sampled() else []
         for first, count in (hard if self.sampled() else even + hard):
             film.append((self.source(self.cut(self.begin + shown[first][0])), self.film.video.index, self.filters(None), count))
         made = [([*self.turned(), "-ss", f"{max(0.0, shown[first][0] - begin + (0.000001 if shown[first][1] else -early)):.6f}", *SAFE, "-i", name], "v:0", [], count) for first, count in even + hard]
@@ -475,12 +491,16 @@ class Export:
                 continue
             try:
                 self.progress.begin("Looking at samples", 0.10)
+                known = None if self.wish.bits or best or not self.quick or self.length >= 60 else self.memory.value(self.kind(way))
+                if known:                                       # samples would take longer than such a film; it gets what the last one of
+                    yield {"way": way, "value": way.fit(known), "quick": True}      # this kind needed, and is measured when it is finished
+                    self.quick = False                          # it did not do
                 if self.wish.bits:
                     f = {"way": way, "value": 0}
                 else:
                     if not hasattr(self, "target"):
-                        self.make_reference()
-                    f = {"way": way, **self.find(way)}
+                        self.timed("samples", self.make_reference)
+                    f = {"way": way, **self.timed("samples", self.find, way)}
                     self.log["costs"].append({**f, "way": way.says()})
             except Trouble as why:
                 self.log["tried"].append({"way": way.says(), "why": str(why)})
@@ -506,8 +526,8 @@ class Export:
             self.progress.begin("Encoding", 0.80)
             for _ in range(3):
                 try:
-                    spent, wrote = self.whole(way, value, name)
-                    score, short = self.prove(name, self.check(name, wrote))
+                    spent, wrote = self.timed("encoding", self.whole, way, value, name)
+                    score, short = self.timed("proof", lambda: self.prove(name, self.check(name, wrote)))
                 except Trouble as why:
                     self.log["tried"].append({"way": way.says(), "value": value, "why": str(why)})
                     break
@@ -516,12 +536,14 @@ class Export:
                     self.log["tried"].append({"way": way.says(), "why": f"It has {size} bytes."})
                     self.wish.bits = int(self.wish.bits * self.wish.most / size * 0.97)
                     continue
+                if not self.wish.bits:                          # what would have been right, for the next film; a little too good costs less
+                    self.memory.keep(self.kind(way), way.fit(value + min(1.5, -(short + 0.6) / way.lean)) if short < 10 else None)     # than once more
                 if short <= 0 or self.wish.bits:
                     self.log.update({"way": way.says(), "value": value or None, "seconds": round(spent, 2), "frames": wrote})
                     return
                 self.log["tried"].append({"way": way.says(), "value": value, "why": f"The finished film has VMAF {score.vmaf:.1f}, its worst place {score.worst:.1f}."})
                 lower = way.fit(value - max(1.0, (short + 0.6) / way.lean))
-                if lower >= value or short > 10:                # that is no matter of the value
+                if lower >= value or short > (3 if f.get("quick") else 10):     # that is no matter of the value
                     break
                 value = lower
         raise Trouble("This quality is not reached here. " + " ".join(f"{t['way']}: {t['why']}" for t in self.log["tried"][-3:]))
