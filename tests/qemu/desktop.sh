@@ -99,6 +99,11 @@ opens files 'Nautilus' nautilus --new-window /usr
 opens editor 'TextEditor' gnome-text-editor --standalone /tmp/note.txt
 opens editor-x11 'text-editor|TextEditor' env GDK_BACKEND=x11 gnome-text-editor --standalone /tmp/note.txt
 opens terminal 'kitty' kitty
+opens quantum 'org.dynos.Quantum' xdg-terminal-exec
+PAUSE=0.2; key l s spc slash ret; key f a l s e ret; key meta_l-d; sleep 2; key l s ret; PAUSE=2; sleep 1; photo $U 17f-quantum; note "Quantum: $(menus)"
+say "Quantum hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Shell* ]]"
+key ctrl-meta_l-t; sleep 4; photo $U 17g-quantum-drop; say "the drop window comes" bash -c "[[ '$(active .title)' == 'Quantum Drop' ]]"; note "drop window: $(active '[.at,.size,.pinned]|tostring')"
+key ctrl-meta_l-t; sleep 2; say "and goes" bash -c "[[ '$(active .title)' != 'Quantum Drop' ]]"
 SETTLE=12 opens chromium 'hromium' chromium --no-first-run --password-store=basic --user-data-dir=/tmp/chromium-test about:blank
 key alt-f; sleep 1; photo $U 17d-chromium-keys; key esc
 SETTLE=15 opens thunderbird 'hunderbird' thunderbird

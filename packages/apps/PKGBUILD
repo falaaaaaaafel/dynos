@@ -6,8 +6,9 @@ pkgdesc='Files, terminal and calculator of dynOS'
 arch=(x86_64)
 url='https://github.com/falaaaaaaafel/dynos'
 license=(MIT)
-depends=(qt6-base qt6-declarative inter-font)
-makedepends=(cmake ninja)
+depends=(qt6-base qt6-declarative inter-font libvterm ttf-jetbrains-mono noto-fonts-emoji)
+makedepends=(cmake ninja pkgconf)
+checkdepends=(zsh)
 options=(!debug)
 
 build() {

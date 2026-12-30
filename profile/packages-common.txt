@@ -91,6 +91,7 @@ file-roller
 loupe
 mpv
 kitty
+xdg-terminal-exec
 flatpak
 thunderbird
 chromium

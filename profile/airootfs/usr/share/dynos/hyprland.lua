@@ -35,6 +35,7 @@ hl.animation({ leaf = "layers", enabled = false }) -- the desktop moves its pane
 
 -- Windows float, as on a Mac -------------------------------------------------------------------------------------
 hl.window_rule({ name = "dynos-floating", match = { class = ".+" }, float = true })
+hl.window_rule({ name = "dynos-drop", match = { class = "org\\.dynos\\.Quantum", title = "Quantum Drop" }, pin = true, move = { "monitor_w*0.14", 52 } })
 
 -- Shortcuts ------------------------------------------------------------------------------------------------------
 -- ⌘ and a letter goes to the app (keys.conf); what is bound here belongs to the desktop.
@@ -55,6 +56,7 @@ bind("SUPER + CTRL + F", ask("fullScreen"))
 bind("SUPER + CTRL + space", ask("emoji"))
 bind("SUPER + space", dynoshell("island toggle spotlight"))
 bind("SUPER + ALT + space", hl.dsp.exec_cmd("dynos-vault"))
+bind("SUPER + CTRL + T", hl.dsp.exec_cmd("dynos-quantum --drop")) -- a terminal that comes and goes
 bind("SUPER + SHIFT + 3", dynoshell("capture screen"))
 bind("SUPER + SHIFT + 4", dynoshell("capture area"))
 bind("SUPER + SHIFT + 5", dynoshell("capture bar"))

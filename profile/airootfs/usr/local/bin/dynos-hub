@@ -10,7 +10,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk  # noqa: E402
 
 web = lambda url: ["firefox", "--new-window", url]
-app_ = lambda *a: ["kitty", "--class", "dynos", "dynos-app", *a]
+app_ = lambda *a: ["dynos-quantum", "--title", "dynOS", "-e", "dynos-app", *a]
 MENU = [
     ("iPhone", [
         ("Connect iPhone", "Messages, notifications, calls, clipboard, files, and the camera as a webcam", ["tether-gtk"]),

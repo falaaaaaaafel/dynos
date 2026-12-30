@@ -78,6 +78,9 @@ int main(int, char** argv) {
     b.check("firefox", "+ctrl +a -a -ctrl", "+ctrl [C] -ctrl [] +home -home +ctrl [C] -ctrl []");
     b.check("firefox", "+super +a -a -super", "+ctrl [C] +a -a -ctrl []");
     b.check("kitty", "+ctrl +a -a -ctrl", "+ctrl [C] +a -a -ctrl []");
+    b.check("org.dynos.Quantum", "+super +t -t -super", "+super [W] +20 -20 -super []");
+    b.check("org.dynos.Quantum", "+ctrl +c -c -ctrl", "+ctrl [C] +c -c -ctrl []");
+    b.check("org.dynos.Quantum", "+super +up -up -super", "+super [W] +103 -103 -super []");
     b.check("firefox", "+c -c", "+c -c");
 
     // Focus moves while Command is down, as after Command+Tab.
