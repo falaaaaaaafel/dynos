@@ -1,5 +1,6 @@
 # Used by live.sh and installed.sh, which run as root inside the virtual machine.
 failed=0; r=/run/test/results; V=$(. /etc/dynos-release; echo "$VARIANT")
+touch "$r/started"; echo    # The terminal puts control codes in front of the first line of the log, so test-vm.sh looks for this file instead.
 test_t2() {  # user. The virtual machine says it is a MacBookPro15,4, so the choices made by model are tested too.
     check "internet and DNS" 'getent hosts archlinux.org'
     check "only NetworkManager handles the network" 'systemctl is-active NetworkManager && ! systemctl is-active systemd-networkd && ! systemctl is-active systemd-resolved'

@@ -56,7 +56,7 @@ run() {  # stage, limit in seconds, extra QEMU options
     # A screenshot every 30 seconds. If the test script has not started after 6 minutes, the machine is stopped: waiting longer tells nothing new.
     ( monitor() { echo "$1" | socat -t2 - "unix-connect:$work/mon-$stage"; }
       for i in {01..80}; do sleep 28; monitor "screendump $results/screen-$stage-$i.png -f png" > "$work/mon.txt" 2>&1 || cat "$work/mon.txt"
-          [[ $i == 12 ]] && ! grep -aq '^INFO ' "$results/$stage.log" && { echo "The test script has not started after 6 minutes."; monitor quit >/dev/null; }; done ) & local camera=$!
+          [[ $i == 12 && ! -f $b/results/started ]] && { echo "The test script has not started after 6 minutes."; monitor quit >/dev/null; }; done ) & local camera=$!
     timeout "$limit" qemu-system-x86_64 -machine q35 "${kvm[@]}" -m 8G -smp 2 -display none -device virtio-vga,xres=2560,yres=1600 \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd -drive if=pflash,format=raw,file="$work/vars-$stage.fd" \
         -drive if=none,id=mac,format=raw,file="$d",cache=unsafe -device nvme,serial=test,drive=mac,logical_block_size=$S,physical_block_size=$S,bootindex=2 \
