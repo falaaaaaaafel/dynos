@@ -10,6 +10,9 @@ word is changed where all of them pass by, not in each app.
 | A web page or Electron app with a font of its own | a script in each page | `keys/keys.js`, `dynos/firefox/Keys.sys.mjs`, `build/make-extension.py` |
 | Quantum | the terminal itself, which keeps each cell in its place | `packages/apps/quantum/src/Page.cpp` |
 
+The layers know of each other: a sign that a file of texts has put in the place of Ctrl has an invisible plus behind it
+(U+2064), by which the fonts tell it from a real Command. So an app is right with one of them and complete with both.
+
 `sign-keys` and `label-keys` run when pacman or Flatpak has changed something (hooks 35 and 91, `dynos-keys.path`), and at
 the end of the installation.
 

@@ -32,7 +32,7 @@ namespace {
         bool    isEmpty() const override { return false; }
         QString translate(const char* context, const char* text, const char*, int) const override {
             static const QHash<QByteArray, QString> NAMES = {
-                {"Ctrl", QStringLiteral("⌘\u2060")}, {"Shift", QStringLiteral("⇧")}, {"Alt", QStringLiteral("⌥")}, {"Meta", QStringLiteral("⌃")}, {"Return", QStringLiteral("↩")}, {"Enter", QStringLiteral("⌤")},
+                {"Ctrl", QStringLiteral("⌘\u2064")}, {"Shift", QStringLiteral("⇧")}, {"Alt", QStringLiteral("⌥")}, {"Meta", QStringLiteral("⌃")}, {"Return", QStringLiteral("↩")}, {"Enter", QStringLiteral("⌤")},
                 {"Esc", QStringLiteral("esc")}, {"Backspace", QStringLiteral("⌫")}, {"Del", QStringLiteral("⌦")}, {"Delete", QStringLiteral("⌦")}, {"Tab", QStringLiteral("⇥")}, {"Backtab", QStringLiteral("⇤")}, {"Left", QStringLiteral("←")},
                 {"Right", QStringLiteral("→")}, {"Up", QStringLiteral("↑")}, {"Down", QStringLiteral("↓")}, {"PgUp", QStringLiteral("⇞")}, {"PgDown", QStringLiteral("⇟")}, {"Home", QStringLiteral("↖")}, {"End", QStringLiteral("↘")},
             };

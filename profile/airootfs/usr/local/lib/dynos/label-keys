@@ -19,17 +19,17 @@ ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/")
 SHARED = Path(__file__).resolve().parents[3] / "share/dynos/keys"
 TAKEN = json.loads((SHARED / "taken.json").read_text(encoding="utf-8"))
 KEYS = {"Ctrl": "⌘", "Shift": "⇧", "Alt": "⌥", "Command": "⌘", "Super": "⌃"}
-# "⌘\u2060" is a Ctrl that make-labels.py or our plug-in for Qt has renamed.
-KIND = {"ctrl": "C", "control": "C", "⌘\u2060": "C", "shift": "S", "⇧": "S", "alt": "A", "⌥": "A"}
+# "⌘\u2064" is a Ctrl that make-labels.py or our plug-in for Qt has renamed.
+KIND = {"ctrl": "C", "control": "C", "⌘\u2064": "C", "shift": "S", "⇧": "S", "alt": "A", "⌥": "A"}
 LETTER = "[A-Za-z0-9_\u00c0-\u2e7f]"
 APART = re.compile(r" \+ ((?:(?:shift|alt) \+ )*)", re.I)  # "Ctrl + Shift + Tab": the signs stay apart, but the key still counts
-HELD = re.compile(f"(?<!{LETTER})(?:(?:ctrl|control|shift|alt)(?:[+-](?=\\S)|(?!{LETTER}))|(?:⌘\u2060|⇧|⌥)(?:[+-](?=\\S))?)+", re.I)
+HELD = re.compile(f"(?<!{LETTER})(?:(?:ctrl|control|shift|alt)(?:[+-](?=\\S)|(?!{LETTER}))|(?:⌘\u2064|⇧|⌥)(?:[+-](?=\\S))?)+", re.I)
 
 
 def mac(text):
     """What a text about keys says on a Mac. The same rules as in the fonts (sign-keys) and on pages (keys.js)."""
     def signs(found):
-        parts = re.findall("(ctrl|control|shift|alt|⌘\u2060|⇧|⌥)([+-]?)", found[0], re.I)
+        parts = re.findall("(ctrl|control|shift|alt|⌘\u2064|⇧|⌥)([+-]?)", found[0], re.I)
         kinds = [KIND[name.lower()] for name, _ in parts]
         ordinary = any(name.lower() == "control" and joiner != "+" for name, joiner in parts) or "C" not in kinds and any(joiner != "+" for _, joiner in parts)
         if ordinary:

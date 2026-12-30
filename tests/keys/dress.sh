@@ -14,4 +14,5 @@ g++ -std=c++20 -O1 -shared -fPIC -I"$b" -I"$k" $(pkg-config --cflags Qt6Gui) "$k
 g++ -std=c++20 -fPIC $(pkg-config --cflags Qt6Gui) "$k/test.cpp" -o "$b/test" $(pkg-config --libs Qt6Gui) && "$b/test"
 time /usr/local/lib/dynos/sign-keys --all
 /usr/local/lib/dynos/label-keys
-fc-cache -r
+cp "$new"/usr/share/glib-2.0/schemas/*.override /usr/share/glib-2.0/schemas/; glib-compile-schemas /usr/share/glib-2.0/schemas    # the font of GTK apps
+fc-cache -r; for font in Inter sans-serif monospace system-ui; do echo "$font is $(fc-match "$font" file family)"; done

@@ -6,14 +6,14 @@
 // eslint-disable-next-line no-unused-vars
 function dynosKeys(document, taken) {
   const { NodeFilter, MutationObserver } = document.defaultView
-  const LETTER = "[A-Za-z0-9_\\u00c0-\\u2e7f]", KIND = { ctrl: "C", control: "C", "⌘\u2060": "C", shift: "S", "⇧": "S", alt: "A", "⌥": "A" }
-  const ANY = /ctrl|control\s*\+|⌘\u2060/i
-  const HELD = new RegExp(`(?<!${LETTER})(?:(?:ctrl|control|shift|alt)(?:[+-](?=\\S)|(?!${LETTER}))|(?:⌘\\u2060|⇧|⌥)(?:[+-](?=\\S))?)+`, "gi")
+  const LETTER = "[A-Za-z0-9_\\u00c0-\\u2e7f]", KIND = { ctrl: "C", control: "C", "⌘\u2064": "C", shift: "S", "⇧": "S", alt: "A", "⌥": "A" }
+  const ANY = /ctrl|control\s*\+|⌘\u2064/i
+  const HELD = new RegExp(`(?<!${LETTER})(?:(?:ctrl|control|shift|alt)(?:[+-](?=\\S)|(?!${LETTER}))|(?:⌘\\u2064|⇧|⌥)(?:[+-](?=\\S))?)+`, "gi")
 
   // The same rules as in the fonts and in label-keys. `after` is what stands behind this text on the page.
   function mac(text, after = "") {
     return text.replace(HELD, (found, at) => {
-      const parts = [...found.matchAll(/(ctrl|control|shift|alt|⌘\u2060|⇧|⌥)([+-]?)/gi)], kinds = new Set(parts.map(p => KIND[p[1].toLowerCase()]))
+      const parts = [...found.matchAll(/(ctrl|control|shift|alt|⌘\u2064|⇧|⌥)([+-]?)/gi)], kinds = new Set(parts.map(p => KIND[p[1].toLowerCase()]))
       if (parts.some(p => p[1].toLowerCase() === "control" && p[2] !== "+") || !kinds.has("C") && parts.some(p => p[2] !== "+")) return found
       let control = "⌘"
       if (kinds.has("C")) {

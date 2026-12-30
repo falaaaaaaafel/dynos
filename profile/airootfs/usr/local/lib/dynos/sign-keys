@@ -41,7 +41,7 @@ TAKEN = json.loads((KEYS / "taken.json").read_text(encoding="utf-8"))
 WORDS = {"C": ("ctrl", "control"), "S": ("shift",), "A": ("alt",)}
 SIGNS = {"C": "⌘", "S": "⇧", "A": "⌥", "T": "⌃"}  # T: Control itself
 ORDER = "TASC"
-JOINER = "\u2060"  # "⌘" with this behind it is a Ctrl that label-keys and our plug-in for Qt have renamed
+JOINER = "\u2064"  # an invisible plus. "⌘" with it is a Ctrl that make-labels.py, platformKeys.properties or our plug-in for Qt have renamed
 
 
 # ---- the signs, drawn by Inter -------------------------------------------------------------------------------------
@@ -235,7 +235,7 @@ def lookups(font, cmap, ours, cell):
     letter = lambda c: [cmap[ord(x)] for x in dict.fromkeys((c, c.upper())) if ord(x) in cmap]
     # The scripts that part words with spaces; in Chinese a name of a key stands right between the signs.
     word = {g for code, g in cmap.items() if code < 0x2E80 and (chr(code).isalnum() or code == 95)}
-    other = {g for code, g in cmap.items() if g not in word and not chr(code).isspace() and code not in (0x2060, 0x200B, 0x200C, 0x200D, 0xFEFF) and code > 32}
+    other = {g for code, g in cmap.items() if g not in word and not chr(code).isspace() and code not in (0x2064, 0x200B, 0x200C, 0x200D, 0xFEFF) and code > 32}
     tokens = {ours[t] for t in "CSAT"}
     WORD, OTHER, TOKEN = 1, 2, 2
     ahead = {**{g: OTHER for g in other}, **{g: WORD for g in word}}
@@ -244,18 +244,22 @@ def lookups(font, cmap, ours, cell):
     FIRST, SECOND = 0, 2 if cell else 1
     to = {}
 
+    signs = {t: cmap[ord(sign)] for t, sign in SIGNS.items() if ord(sign) in cmap}
     if cell:
-        cells = {g for w in sum(WORDS.values(), ()) for c in w for g in letter(c)} | {cmap[ord(c)] for c in "+-" if ord(c) in cmap} | tokens | {ours["blank"]}
+        cells = {g for w in sum(WORDS.values(), ()) for c in w for g in letter(c)} | {cmap[ord(c)] for c in "+-" if ord(c) in cmap} | tokens | {ours["blank"], *signs.values()}
         for t in ("C", "S", "A", "T", "blank"):
             to[t] = len(out)
             out.append(single({g: ours[t] for g in cells if g != ours[t]}))
         out[1] = single({ours["C"]: ours["T"]})
         joined = lambda w, t: [(i, to["blank"]) for i in range(len(w))] + [(len(w), to[t])]
         alone = lambda w, t, at: [(i, to[t] if i == at else to["blank"]) for i in range(len(w))]
+        MARKED = len(out)
+        out.append(ligatures([((signs["C"], cmap[ord(JOINER)]), ours["C"])]))
+        plus = lambda t: ([(0, MARKED)] if t == "C" else []) + [(1, to[t]), (0, to["blank"])]
     else:
         for t in "CSAT":
             to[t] = len(out)
-            out.append(single({g: ours[t] for g in tokens if g != ours[t]}))
+            out.append(single({g: ours[t] for g in tokens | set(signs.values()) if g != ours[t]}))
         written = [(tuple(cmap.get(ord(c)) for c in form), t) for t, words in WORDS.items() for w in words for form in (w, w.capitalize(), w.upper())]
         written += [((cmap.get(ord(sign)), cmap.get(ord(JOINER))) if t == "C" else (cmap.get(ord(sign)),), t) for t, sign in SIGNS.items()]
         written = [(glyphs, ours[t]) for glyphs, t in written if None not in glyphs]
@@ -265,12 +269,13 @@ def lookups(font, cmap, ours, cell):
         out.append(ligatures([(glyphs, name) for glyphs, name in written if len(glyphs) > 1]))
         joined = lambda w, t: [(0, JOINED)]
         alone = lambda w, t, at: [(0, ALONE)]
+        MARKED = ALONE
+        plus = lambda t: [(0, JOINED)]
 
     # 1. Words to signs
     classes = {c: letter(c) for c in dict.fromkeys("".join(sum(WORDS.values(), ())))}
     classes.update({c: [cmap[ord(c)]] for c in "+-" if ord(c) in cmap})
-    if not cell:
-        classes.update({c: [cmap[ord(c)]] for c in "⌘⇧⌥⌃" + JOINER if ord(c) in cmap})
+    classes.update({c: [cmap[ord(c)]] for c in "⌘⇧⌥⌃" + JOINER if ord(c) in cmap})
     first = Rules(font, classes, back, ahead)
     for t, words in WORDS.items():
         for w in words:
@@ -285,15 +290,16 @@ def lookups(font, cmap, ours, cell):
                 first.add(w + "-", joined(w, t), back=TOKEN, ahead=WORD) # Ctrl-Shift-C
                 first.add(w, back=TOKEN, ahead=WORD)
                 first.add(w, alone(w, t, 0), back=TOKEN)                 # Ctrl+Shift
-    if not cell:
-        for what in (WORD, OTHER):
-            first.add("⌘" + JOINER + "+", [(0, JOINED)], ahead=what)
-            for t in "SAT":
-                first.add(SIGNS[t] + "+", [(0, JOINED)], ahead=what)
-        first.add("⌘" + JOINER, [(0, ALONE)])
+    for what in (WORD, OTHER):
+        first.add("⌘" + JOINER + "+", plus("C"), ahead=what)
+        for t in "SAT":
+            first.add(SIGNS[t] + "+", plus(t), ahead=what)
+    first.add("⌘" + JOINER, [(0, MARKED)])
+    for t in "SA":
+        first.add(SIGNS[t], [(0, to[t])], back=TOKEN)                    # Firefox: ⌘⇧P, with nothing between them
     # Most letters s, a and c are not the beginning of such a word: one short question sends them on.
     gate = Rules(font, classes, {}, {})
-    for w in list(sum(WORDS.values(), ())) + ([] if cell else ["⌘" + JOINER, "⇧+", "⌥+", "⌃+"]):
+    for w in list(sum(WORDS.values(), ())) + ["⌘" + JOINER, "⇧", "⌥", "⌃+"]:
         gate.add(w, [(0, len(out))])
     out.append(first.lookup())
     out[FIRST] = gate.lookup()
@@ -311,6 +317,8 @@ def lookups(font, cmap, ours, cell):
     def chords(some):
         """How the tokens of these keys can follow each other."""
         yield list(some)
+        if cell and len(some) > 1:
+            yield [some[0]] + sum((["blank", t] for t in some[1:]), [])  # ⇧+⌘+P
         for sizes in _choices([gaps.get(t, []) for t in some[1:]]):
             yield [some[0]] + sum((["blank"] * size + [t] for size, t in zip(sizes, some[1:])), [])
     def shown(chord, keys):
@@ -479,8 +487,8 @@ def sign(font, sheet, everything):
         ours = {part: glyphs.add("dynos." + part, SIGNS.get(part)) for part in parts}
         missing = {ord(c): glyphs.add(f"dynos.uni{ord(c):04X}", c) for c in sheet.names if ord(c) not in cmap}
         if ord(JOINER) not in cmap:
-            missing[ord(JOINER)] = glyphs.add("dynos.uni2060", None)
-            glyphs.added[-1] = ("dynos.uni2060", 0, [])
+            missing[ord(JOINER)] = glyphs.add("dynos.uni2064", None)
+            glyphs.added[-1] = ("dynos.uni2064", 0, [])
         glyphs.finish()
         for table in font["cmap"].tables:
             if table.isUnicode() and table.format in (4, 12):

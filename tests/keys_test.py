@@ -80,7 +80,7 @@ try: import uharfbuzz as hb; from fontTools.fontBuilder import FontBuilder; from
 except ImportError as missing: print("NOT TESTED: fonts,", missing); hb = None
 def font(place, kind="glyf", fixed=False, letters=None, licence="This Font Software is licensed under the SIL Open Font License, Version 1.1.", features=""):
     """A font of boxes with the letters of the examples; "+" has another form behind a capital, as in many fonts."""
-    letters = letters or sorted({c for t, w in examples for c in t if c not in "⌘⇧⌥⌃⇥←→\u2060"} | {"é"} | set(string.ascii_letters))
+    letters = letters or sorted({c for t, w in examples for c in t if c not in "⌘⇧⌥⌃⇥←→\u2064"} | {"é"} | set(string.ascii_letters))
     order = [".notdef"] + [f"g{ord(c)}" for c in letters] + ["plus.case"]; b = FontBuilder(1000, isTTF=kind == "glyf"); b.setupGlyphOrder(order); b.setupCharacterMap({ord(c): f"g{ord(c)}" for c in letters})
     wide = {g: 600 if fixed else 300 + 7 * (i % 50) for i, g in enumerate(order)}; shapes = {}
     for g in order:
@@ -94,7 +94,7 @@ def reader(place, number=0):
     own = hb.Font(hb.Face(hb.Blob.from_file_path(str(place)), number))
     def read(text, features=None):
         run = hb.Buffer(); run.add_str(text); run.guess_segment_properties(); hb.shape(own, run, features or {})
-        return "".join(signs.get(g, names.get(g, "?")) for g in (order[i.codepoint] for i in run.glyph_infos)).replace("\u2060", ""), sum(p.x_advance for p in run.glyph_positions)
+        return "".join(signs.get(g, names.get(g, "?")) for g in (order[i.codepoint] for i in run.glyph_infos)).replace("\u2064", ""), sum(p.x_advance for p in run.glyph_positions)
     return read
 if hb:
     with tempfile.TemporaryDirectory() as d:
@@ -107,9 +107,10 @@ if hb:
         for name, number in (("a.ttf", 0), ("b.otf", 0), ("two.ttc", 0), ("two.ttc", 1)):
             read = reader(d / name, number); ok(f"{name}: {len(examples)} names", not (w := wrong([read(t)[0] for t, _ in examples])), w)
         read = reader(d / "a.ttf"); ok("with letters apart and without ligatures too", read("Ctrl+K", {"liga": False, "clig": False, "calt": False, "kern": False})[0] == "⌘K")
-        fixed = reader(d / "m.ttf"); plain = [(t, w) for t, w in examples if "\u2060" not in t and "⌘" not in t]
+        fixed = reader(d / "m.ttf"); plain = [(t, w) for t, w in examples if "\u2064" not in t and "⌘" not in t]
         ok("in a font of one width no column moves", all(fixed(t)[1] == 600 * len(t) for t, _ in plain), [(t, fixed(t)) for t, _ in plain if fixed(t)[1] != 600 * len(t)])
-        ok("and the names are the same", not (w := [(t, fixed(t)[0], w) for t, w in plain if fixed(t)[0].replace("·", "") != w]), w); ok("the sign stands before its key", fixed("Ctrl+Shift+P")[0] == "·" * 9 + "⇧⌘P", fixed("Ctrl+Shift+P"))
+        ok("and the names are the same", not (w := [(t, fixed(t)[0], w) for t, w in plain if fixed(t)[0].replace("·", "") != w]), w); marked = [(t, w) for t, w in examples if "\u2064" in t]
+        ok("signs keep their cells as well", not (w := [(t, fixed(t), w) for t, w in marked if fixed(t)[0].replace("·", "") != w or fixed(t)[1] != 600 * len(t.replace("\u2064", ""))]), w); ok("the sign stands before its key", fixed("Ctrl+Shift+P")[0] == "·" * 9 + "⇧⌘P", fixed("Ctrl+Shift+P"))
         ok("Control in a terminal", [fixed(t, {"DYNT": True})[0].replace("·", "") for t in ("Ctrl+C", "Ctrl+Shift+C", "Alt+Ctrl+x", "ctrl")] == ["⌃C", "⌃⇧C", "⌃⌥x", "⌃"], [fixed(t, {"DYNT": True}) for t in ("Ctrl+C", "Ctrl+Shift+C")])
         ok("the font's own rules still work", TTFont(d / "a.ttf")["GSUB"].table.LookupList.LookupCount > 6 and read("WWC+")[0] == "?C?", read("WWC+"))
         now = {f: f.read_bytes() for f in d.glob("*.*")}; again = run(str(d)); ok("a second time changes nothing", again.stdout.startswith("0 of 7") and all(f.read_bytes() == b for f, b in now.items()), again.stdout)

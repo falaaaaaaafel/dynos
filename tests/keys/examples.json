@@ -8,5 +8,5 @@
  ["Ctrl + Tab", "⌃ + Tab"], ["Ctrl + Shift + Tab", "⌃ + Shift + Tab"], ["Ctrl + Table", "⌘ + Table"], ["Ctrl + Home", "⌘ + Home"], ["Ctrl + H, Ctrl + Shift + W", "⌃ + H, ⌘ + Shift + W"], ["Ctrl + Left", "⌥ + Left"],
  ["Shift", "Shift"], ["Alt", "Alt"], ["Shift and Alt", "Shift and Alt"], ["Alt-text", "Alt-text"], ["MyCtrl", "MyCtrl"], ["ctrlKey", "ctrlKey"], ["ctrl_x", "ctrl_x"], ["Ctrls", "Ctrls"], ["keyCtrl+K", "keyCtrl+K"],
  ["Ctrl+Alt+T", "⌃⌥T"], ["Ctrl+Alt+Tab", "⌥⌘Tab"], ["Ctrl+Alt+Shift+3", "⌃⌥⇧3"], ["Ctrl+Alt+3", "⌥⌘3"],
- ["⌘\u2060+K", "⌘K"], ["⌘\u2060+⇧+Z", "⇧⌘Z"], ["⇧+⌘\u2060+Z", "⇧⌘Z"], ["⌘\u2060+H", "⌃H"], ["⌘\u2060+⇥", "⌃⇥"], ["⌘\u2060+←", "⌥←"], ["⌘H", "⌘H"], ["⌘⇥", "⌘⇥"], ["⇧⌘3", "⇧⌘3"]
+ ["⌘\u2064+K", "⌘K"], ["⌘\u2064K", "⌘K"], ["⌘\u2064⇧P", "⇧⌘P"], ["⌘\u2064⌥⇧S", "⌥⇧⌘S"], ["⌘\u2064H", "⌃H"], ["⌘\u2064⇧Q", "⌃⇧Q"], ["⌘\u2064Home", "⌘Home"], ["⌘\u2064+⇧+Z", "⇧⌘Z"], ["⇧+⌘\u2064+Z", "⇧⌘Z"], ["⌘\u2064+H", "⌃H"], ["⌘\u2064+⇥", "⌃⇥"], ["⌘\u2064+←", "⌥←"], ["⌘H", "⌘H"], ["⌘⇥", "⌘⇥"], ["⇧⌘3", "⇧⌘3"]
 ]
