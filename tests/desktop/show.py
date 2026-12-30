@@ -19,7 +19,7 @@ for part in ("components/theme", "components/layout", "components/data", "assets
     shutil.copytree(shell / part, stage / "shell/dynoshell" / part)
 shutil.copytree(scene.parent, stage / "scenes")
 (stage / "wallpapers").symlink_to(root / "profile/airootfs/usr/share/backgrounds/dynos")
-for app_parts in root.glob("packages/*/qml"):  # the apps of dynOS, where they are installed: ../../shell/kit works
+for app_parts in root.glob("packages/apps/*/qml"):  # the apps of dynOS, where they are installed: ../../shell/kit works
     shutil.copytree(app_parts, stage / "apps" / app_parts.parent.name)
 
 form = QSurfaceFormat(); form.setRenderableType(QSurfaceFormat.OpenGL); form.setVersion(4, 1); form.setProfile(QSurfaceFormat.CoreProfile)

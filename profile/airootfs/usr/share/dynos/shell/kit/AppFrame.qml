@@ -31,6 +31,7 @@ Item {
 
     Item {
         id: back
+        clip: true
         anchors.fill: parent
         Rectangle { anchors.fill: parent; color: frame.paper }
         Item { id: body; clip: true; anchors { left: drawer.right; right: parent.right; top: parent.top; bottom: parent.bottom } }

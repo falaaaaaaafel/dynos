@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sigma
+GenericName=Calculator
+Comment=Sums, units and constants of nature
+Exec=dynos-sigma
+Icon=org.dynos.Sigma
+Categories=Qt;Utility;Calculator;
+Keywords=calculator;calc;sum;math;units;convert;science;
+StartupNotify=true

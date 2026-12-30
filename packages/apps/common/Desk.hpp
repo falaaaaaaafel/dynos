@@ -1,0 +1,48 @@
+// What every app of dynOS needs from the desktop: its colours and its physics, and what a window can ask of it.
+// QML sees it as `desk`. The desktop writes ~/.local/state/dynos/look.json; a change is there at once.
+#pragma once
+#include <QColor>
+#include <QFileSystemWatcher>
+#include <QObject>
+#include <QUrl>
+#include <QVariant>
+#include <functional>
+
+class QQmlApplicationEngine;
+
+class Desk : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool dark MEMBER m_dark NOTIFY changed)
+    Q_PROPERTY(bool solid MEMBER m_solid NOTIFY changed)       // no glass: high contrast, or a computer that cannot
+    Q_PROPERTY(QColor accent MEMBER m_accent NOTIFY changed)
+    Q_PROPERTY(double gravity MEMBER m_gravity NOTIFY changed) // the same three as in Newton.js
+    Q_PROPERTY(double friction MEMBER m_friction NOTIFY changed)
+    Q_PROPERTY(double amount MEMBER m_amount NOTIFY changed)
+
+  public:
+    explicit Desk(QString file = {}, QObject* parent = nullptr);
+    Q_INVOKABLE void    minimize();                            // the active window falls into the Dock
+    Q_INVOKABLE void    open(const QUrl& what);                // with the app that is set for it
+    Q_INVOKABLE void    copy(const QString& text);
+    Q_INVOKABLE QString pasted() const;
+    Q_INVOKABLE QVariant remembered(const QString& name, const QVariant& otherwise = {}) const; // settings of this app
+    Q_INVOKABLE void    remember(const QString& name, const QVariant& value);
+
+  signals:
+    void changed();
+
+  private:
+    void               read();
+    QString            m_file;
+    QFileSystemWatcher m_watch;
+    bool               m_dark = false, m_solid = false;
+    QColor             m_accent{"#0a84ff"};
+    double             m_gravity = 9.80665, m_friction = 0.35, m_amount = 1;
+};
+
+namespace Dynos {
+    // Starts an app: `name` is "Sigma", its window is NAME/Main.qml. `prepare` may add things of its own to the engine.
+    // `--qml FOLDER` takes the QML from somewhere else than /usr/share/dynos/apps, to try things out.
+    // `--check` ends after two seconds, with an error if QML had something to say: for tests.
+    int run(int argc, char** argv, const QString& name, const std::function<void(QQmlApplicationEngine&, Desk&)>& prepare = {});
+}

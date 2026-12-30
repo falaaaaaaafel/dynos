@@ -13,6 +13,7 @@ wifi wifi-off bluetooth battery battery-charging volume volume-1 volume-2 volume
 play pause square circle circle-dot skip-back skip-forward power log-out user users bell bell-off calendar calculator terminal square-terminal command option sparkles wand-sparkles bot
 zap gauge activity cpu memory-stick thermometer orbit atom magnet move grip-vertical pin pin-off flag bookmark map globe mail message-circle phone gamepad-2 app-window picture-in-picture-2 layers
 undo-2 redo-2 save package archive archive-restore funnel arrow-up-down arrow-down-a-z circle-check circle-x circle-alert triangle-alert circle-question-mark loader qr-code hash braces git-branch bug crop scan
+sigma delete divide percent ruler flask-conical file-search folder-tree folder-search folder-sync heart image-plus file-cog file-output file-pen file-lock file-x files list-tree inbox plug unplug split-square-horizontal text-cursor-input corner-down-left arrow-down-to-line arrow-up-to-line whole-word regex case-sensitive clock-arrow-up bell-ring send waves
 """.split()
 source = pathlib.Path(sys.argv[1]); out = []
 for name in sorted(set(NAMES)):

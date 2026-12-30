@@ -1,0 +1,110 @@
+#include "Desk.hpp"
+
+#include <QClipboard>
+#include <QCommandLineParser>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QGuiApplication>
+#include <QIcon>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QTimer>
+
+Desk::Desk(QString file, QObject* parent) : QObject(parent), m_file(std::move(file)) {
+    if (m_file.isEmpty())
+        m_file = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/dynos/look.json";
+    // The folder too: a file that is replaced by a new one is no longer watched.
+    connect(&m_watch, &QFileSystemWatcher::fileChanged, this, &Desk::read);
+    connect(&m_watch, &QFileSystemWatcher::directoryChanged, this, &Desk::read);
+    m_watch.addPath(QFileInfo(m_file).path());
+    read();
+}
+
+void Desk::read() {
+    if (!m_watch.files().contains(m_file) && QFile::exists(m_file))
+        m_watch.addPath(m_file);
+    QFile f(m_file);
+    if (!f.open(QIODevice::ReadOnly))
+        return;
+    const auto all = QJsonDocument::fromJson(f.readAll()).object(); // half a file reads as nothing, and keeps what is
+    if (all.isEmpty())
+        return;
+    const auto physics = all["physics"].toObject();
+    const auto within  = [&](const char* name, double low, double high, double old) {
+        const auto v = physics[QLatin1String(name)];
+        return v.isDouble() ? qBound(low, v.toDouble(), high) : old;
+    };
+    m_dark     = all["dark"].toBool(m_dark);
+    m_solid    = all["solid"].toBool(m_solid);
+    m_gravity  = within("gravity", 0.5, 30, m_gravity);
+    m_friction = within("friction", 0.02, 2, m_friction);
+    m_amount   = within("amount", 0, 1, m_amount);
+    if (const QColor accent(all["accent"].toString()); accent.isValid())
+        m_accent = accent;
+    emit changed();
+}
+
+void Desk::minimize() {
+    QProcess::startDetached("hyprctl", {"dynos", "minimize", "active"});
+}
+
+void Desk::open(const QUrl& what) {
+    QDesktopServices::openUrl(what);
+}
+
+void Desk::copy(const QString& text) {
+    QGuiApplication::clipboard()->setText(text);
+}
+
+QString Desk::pasted() const {
+    return QGuiApplication::clipboard()->text();
+}
+
+QVariant Desk::remembered(const QString& name, const QVariant& otherwise) const {
+    return QSettings().value(name, otherwise);
+}
+
+void Desk::remember(const QString& name, const QVariant& value) {
+    QSettings().setValue(name, value);
+}
+
+int Dynos::run(int argc, char** argv, const QString& name, const std::function<void(QQmlApplicationEngine&, Desk&)>& prepare) {
+    // The desktop puts no title bar on org.dynos.*: these windows have their own.
+    qputenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1");
+    QGuiApplication app(argc, argv);
+    QGuiApplication::setOrganizationName("dynos");
+    QGuiApplication::setApplicationName(name.toLower());
+    QGuiApplication::setApplicationDisplayName(name);
+    QGuiApplication::setDesktopFileName("org.dynos." + name);
+    QGuiApplication::setWindowIcon(QIcon::fromTheme("org.dynos." + name));
+
+    QCommandLineParser args;
+    QCommandLineOption from("qml", "Take the QML from this folder.", "folder", "/usr/share/dynos/apps");
+    QCommandLineOption check("check", "Start, look for mistakes, and end.");
+    args.addOption(from);
+    args.addOption(check);
+    args.addPositionalArgument("what", "What to open.", "[what...]");
+    args.addHelpOption();
+    args.process(app);
+
+    Desk                  desk;
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("desk", &desk);
+    engine.rootContext()->setContextProperty("given", args.positionalArguments());
+    if (prepare)
+        prepare(engine, desk);
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    int warnings = 0;
+    if (args.isSet(check)) {
+        QObject::connect(&engine, &QQmlApplicationEngine::warnings, &app, [&](const auto& all) { warnings += all.size(); });
+        QTimer::singleShot(2000, &app, [&] { QCoreApplication::exit(warnings > 0); });
+    }
+    engine.load(QUrl::fromLocalFile(QDir(args.value(from)).absoluteFilePath(name.toLower() + "/Main.qml")));
+    return engine.rootObjects().isEmpty() ? 1 : app.exec();
+}
