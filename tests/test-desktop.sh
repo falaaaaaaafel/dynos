@@ -27,7 +27,10 @@ chmod 755 "$b/new/usr/local/bin"/* "$b/new/usr/local/lib/dynos"/*
 git clone -q --depth 1 -b "$(sed -n 's/^DYNOSHELL=//p' "$root/build/build-iso.sh")" https://github.com/falaaaaaaafel/dynoshell "$work/dynoshell"
 bash "$root/build/desktop-parts.sh" "$work/dynoshell" "$b/new/usr/share/dynos"
 python3 "$root/build/make-labels.py" "$b/new"
-[[ -n ${PART:-} ]] && { cp -r "$here/apps" "$b/apps"; echo "$PART" > "$b/part"; }
+if [[ -n ${PART:-} ]]; then
+    cp -r "$here/apps" "$b/apps"; echo "$PART" > "$b/part"
+    pacman -S --noconfirm --needed base-devel >/dev/null; bash "$root/build/build-packages.sh" "$b/packages" windows
+fi
 chmod -R a+rwX "$b"
 
 mkdir "$work/boot"; tar -C "$work/boot" -xzf "$boot"

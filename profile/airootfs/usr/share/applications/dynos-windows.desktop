@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Windows Apps
+Comment=Opens apps made for Windows
+Exec=dynos-app open %F
+Icon=dynos-windows
+StartupWMClass=dynos-windows
+MimeType=application/vnd.microsoft.portable-executable;application/x-msdownload;application/x-ms-dos-executable;application/x-msdos-program;application/x-msi;application/x-ms-shortcut;
+NoDisplay=true

@@ -1,0 +1,25 @@
+# What Windows apps get on dynOS besides Wine: DXVK, which turns Direct3D 8 to 11 into Vulkan (zlib licence), and Selawik, the free
+# font with the widths of Segoe UI (OFL). dynos-app copies DXVK into the place of the Windows apps when that is made.
+pkgname=dynos-windows
+pkgver=3.2.1
+pkgrel=1
+pkgdesc="Direct3D over Vulkan and the font for Windows apps on dynOS"
+arch=('any')
+url="https://github.com/doitsujin/dxvk"
+options=('!strip' '!debug')
+license=('Zlib' 'OFL-1.1')
+depends=('wine' 'wine-mono' 'wine-gecko' 'ttf-liberation' 'ttf-carlito' 'ttf-caladea' 'imagemagick')
+source=("$url/releases/download/v$pkgver/dxvk-$pkgver.tar.gz"
+        "https://github.com/microsoft/Selawik/releases/download/1.01/Selawik_Release.zip"
+        "LICENSE.dxvk::https://raw.githubusercontent.com/doitsujin/dxvk/v$pkgver/LICENSE"
+        "LICENSE.selawik::https://raw.githubusercontent.com/microsoft/Selawik/1.01/LICENSE.txt")
+sha256sums=('18798917339c189a6b310f7f72a52fb85bbffc3b2c947b7934b5d271e522405c'
+            '3f62c51e05e3b5a1e6241cf92a371f0be2ea1183aa87b30718bbd40832a8d423'
+            'a5cb1a6ded7d2d7e92d550ba28edd21be2d1d4044662b399887351023e30ce64'
+            '77b7c2506d4efb22e09c8ccf10159f4956eab3ef7c007fef95de136bcf45300c')
+package() {
+    local to=$pkgdir/usr/share/dynos/windows/dxvk
+    install -dm755 "$to"; cp -r "dxvk-$pkgver"/{x32,x64} "$to/"; echo "$pkgver" > "$to/version"
+    install -Dm644 -t "$pkgdir/usr/share/fonts/selawik" ./*.ttf
+    install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE.*
+}
