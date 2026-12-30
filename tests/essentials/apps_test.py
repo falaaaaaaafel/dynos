@@ -174,6 +174,7 @@ def resonance():
             i += 1; f = HOME / f"Music/{i}.flac"
             subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={110 * i}:duration=40", "-i", f"/usr/share/backgrounds/dynos/{('hills-dawn', 'mist-sea', 'folds-sand')[(i - 1) // 2]}.jpg", "-map", "0", "-map", "1", "-vf", "crop=ih:ih,scale=600:600", "-disposition:v", "attached_pic",
                             "-metadata", f"artist={artist}", "-metadata", f"album={artist} One", "-metadata", f"title={title}", "-metadata", f"track={i}", str(f)])
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=40", "-c:a", "aac", "-metadata", "artist=Kelvin", "-metadata", "album=Kelvin One", "-metadata", "title=Absolute", str(HOME / "Music/7.m4a")])      # as from a Mac
     sh("pactl", "load-module", "module-null-sink", "sink_name=test")
     info("songs:", sh("bash", "-c", "ls -la ~/Music; gio info -a standard::content-type ~/Music/1.flac | tail -1; gst-inspect-1.0 flacdec | head -3; xdg-user-dir MUSIC").replace("\n", " | "))
     a = App("lollypop", settle=14); lights(); both()
@@ -223,6 +224,7 @@ def lattice():
 
 
 def bitwarden():
+    for f in sorted(Path("/usr/share").rglob("bitwarden*.[ps][nv]g"), key=lambda f: f.stat().st_size)[-1:]: shutil.copy(f, OUT / f"bitwarden-icon{f.suffix}")
     a = App("bitwarden-desktop", settle=12); both(); a.close(seconds=12)
 
 

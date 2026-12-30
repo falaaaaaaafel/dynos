@@ -19,7 +19,7 @@ jobs:
   desktop:
     needs: [packages, apps]
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4

@@ -32,7 +32,7 @@ ICONS = {
     # how much light is let in
     "exposure": ("#ec8a3a", "#9c4710", ring(512, 512, 206, 56) + '<path d="M512 306A206 206 0 0 1 512 718Z" fill="#fff"/>' + dot(404, 512, 40)),
     # a star that was not there before, in the bag you carry home
-    "nova": ("#3568d4", "#17357e", line("M344 418H680L709 682Q714 734 662 734H362Q310 734 315 682Z", 54) + line("M418 418V384A94 94 0 0 1 606 384V418", 50) + f'<path d="M512 480Q526 562 608 576 526 590 512 672 498 590 416 576 498 562 512 480Z" fill="{MARK}" stroke="{MARK}" stroke-width="14" stroke-linejoin="round"/>'),
+    "nova": ("#3568d4", "#17357e", line("M344 418H680L709 682Q714 734 662 734H362Q310 734 315 682Z", 54) + line("M418 418V384A94 94 0 0 1 606 384V418", 50) + f'<path d="M512 498L536 550L592 556L550 594L561 650L512 622L463 650L474 594L432 556L488 550Z" fill="{MARK}" stroke="{MARK}" stroke-width="22" stroke-linejoin="round"/>'),
     # what is going on inside: it never stands still
     "entropy": ("#4d9e52", "#1c5428", line("M262 548H362L430 344 540 690 610 512H680", 56) + dot(738, 512, 48)),
     # what a body holds: a disk in its case, and the arm that reads it

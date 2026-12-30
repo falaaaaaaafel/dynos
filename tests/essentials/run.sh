@@ -5,10 +5,10 @@
 set -uo pipefail
 out=$1; shift; root=$(cd -- "$(dirname -- "$0")/../.." && pwd); mkdir -p "$out"; export LANG=en_US.UTF-8
 if [[ $(id -u) == 0 ]]; then
-    declare -A package=([nova]=bazaar [entropy]=resources [mass]=gnome-disk-utility [pendulum]=gnome-clocks [epoch]=thunderbird [spectra]=shotwell [resonance]=lollypop
+    declare -A package=([nova]=bazaar [entropy]=resources [mass]=gnome-disk-utility [pendulum]=gnome-clocks [epoch]=thunderbird [spectra]=shotwell [resonance]="lollypop gst-libav"
         [quark]=iotas [meridian]=gnome-maps [tachyon]=pika-backup [lattice]=gnome-font-viewer [bitwarden]=bitwarden)
     printf '[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf; sed -i '/^NoExtract/d' /etc/pacman.conf
-    want=(); for a in "$@"; do want+=("${package[$a]}"); done
+    want=(); for a in "$@"; do want+=(${package[$a]}); done
     pacman -Syu --noconfirm --needed git patch nodejs jq sway swaybg grim wtype dbus python-pillow python-gobject python-numpy python-fonttools libheif at-spi2-core xdg-user-dirs xdg-desktop-portal-gtk flatpak gnome-keyring \
         adwaita-icon-theme adwaita-icon-theme-legacy papirus-icon-theme inter-font noto-fonts gsettings-desktop-schemas xorg-xwayland ffmpeg gvfs gptfdisk dosfstools exfatprogs btrfs-progs \
         pipewire pipewire-pulse wireplumber playerctl libnotify "${want[@]}" > "$out/pacman.log" 2>&1 || { tail -20 "$out/pacman.log"; exit 1; }

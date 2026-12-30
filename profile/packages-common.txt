@@ -113,6 +113,8 @@ gnome-disk-utility
 gnome-clocks
 shotwell
 lollypop
+# Music from a Mac is AAC or ALAC
+gst-libav
 iotas
 gnome-maps
 pika-backup
