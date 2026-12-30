@@ -49,18 +49,10 @@ Item {
         }
         return { side: room, top: bar || room, bar: bar }
     }
-    // On the work area of its screen, as parts of it: place("0x…", 0, 0, 0.5, 1) is the left half.
-    function place(address, x, y, w, h) {
-        const win = windows.find(one => one.address === address), at = win && Hyprland.monitors.values.find(m => m.id === win.monitor)
-        if (!at) return
-        const free = at.lastIpcObject.reserved || [0, 0, 0, 0], gap = 6
-        const left = at.x + free[0] + gap, top = at.y + free[1] + gap
-        const wide = at.width / at.scale - free[0] - free[2] - gap, high = at.height / at.scale - free[1] - free[3] - gap
-        const who = `window = "address:${address}"`, edge = around(win.tags)
-        if (!win.floating) dispatch(`hl.dsp.window.float({ ${who}, action = "enable" })`)
-        dispatch(`hl.dsp.window.resize({ ${who}, x = ${Math.round(wide * w - gap - 2 * edge.side)}, y = ${Math.round(high * h - gap - edge.top - edge.side)}, relative = false })`)
-        dispatch(`hl.dsp.window.move({ ${who}, x = ${Math.round(left + wide * x + edge.side)}, y = ${Math.round(top + high * y + edge.top)}, relative = false })`)
-    }
+    // Parts of what the island and the Dock leave free: place("0x…", 0, 0, 0.5, 1) is the left half (dynos/PartLaw.hpp).
+    function place(address, x, y, w, h) { tell(`part ${address} ${x} ${y} ${w} ${h}`) }
+    function zoom(address) { tell(`part ${address} zoom`) }             // all of it, and back
+    function placeBack(address) { ask(`/dynos part ${address} back`) }  // nothing when it is in no part
 
     function refresh() { soon.restart() }
     Timer {

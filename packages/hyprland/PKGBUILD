@@ -5,7 +5,7 @@
 # The title bars come from DynoShell: import_titlebars.py turns its plugin into dynos/titlebar*.cpp.
 pkgname=hyprland
 pkgver=0.57.2
-pkgrel=6.3
+pkgrel=6.4
 pkgdesc='The compositor of dynOS: Hyprland with Command keys, physics, and title bars built in'
 arch=(x86_64)
 url=https://github.com/hyprwm/Hyprland
@@ -46,6 +46,7 @@ check() {
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/call-test.cpp" -o call-test && ./call-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/fingers-test.cpp" -o fingers-test && ./fingers-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/lights-test.cpp" -o lights-test && ./lights-test
+    g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/part-test.cpp" -o part-test && ./part-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/keys-test.cpp" "$own/KeyMap.cpp" -o keys-test && ./keys-test "${KEYS_CONF:-$startdir/keys.conf}"
 }
 

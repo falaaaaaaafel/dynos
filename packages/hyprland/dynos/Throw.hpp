@@ -20,6 +20,7 @@ namespace Dynos {
     void            windowThrown(const Vector2D& speed); // px/s: who holds it knows how fast it was, and lets go next
 
     void            slide(PHLWINDOW window, const Vector2D& speed);
+    void            stopSlide(PHLWINDOW window);
     void            tickSlides();
     void            stopSlides();
 
