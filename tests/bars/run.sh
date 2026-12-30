@@ -13,15 +13,16 @@ if [[ $(id -u) == 0 ]]; then
     bash "$root/build/desktop-parts.sh" /tmp/dynoshell /tmp/parts || exit 1
     cp -r "$root/profile/airootfs/usr/share/." /usr/share/; cp -r "$root/profile/airootfs/usr/lib/firefox" "$root/profile/airootfs/usr/lib/thunderbird" /usr/lib/
     glib-compile-schemas /usr/share/glib-2.0/schemas; useradd -m tester; chmod -R a+rwX "$out" /tmp/parts
+    install -d -m 700 -o tester /tmp/run-tester
     exec runuser -u tester -- env LANG=C.UTF-8 HOME=/home/tester XDG_RUNTIME_DIR=/tmp/run-tester dbus-run-session -- bash "$0" "$out"
 fi
 
-mkdir -p "$XDG_RUNTIME_DIR" ~/.config/gtk-3.0 ~/.config/gtk-4.0 ~/.config/sway; chmod 700 "$XDG_RUNTIME_DIR"; cd ~
+mkdir -p ~/.config/gtk-3.0 ~/.config/gtk-4.0 ~/.config/sway; cd ~
 cat > /tmp/css.js <<'JS'
 const fs = require("fs"), vm = require("vm"), path = require("path"), folder = "/tmp/parts/dynoshell/components/data"
 function load(name) {
-  const text = fs.readFileSync(path.join(folder, name), "utf8"), scope = { console }
-  for (const [, file, as] of text.matchAll(/^\.import "([^"]+)" as (\w+)/gm)) scope[as] = load(file)
+  const at = path.join(folder, name), text = fs.readFileSync(at, "utf8"), scope = { console }
+  for (const [, file, as] of text.matchAll(/^\.import "([^"]+)" as (\w+)/gm)) scope[as] = load(path.relative(folder, path.join(path.dirname(at), file)))
   vm.createContext(scope); vm.runInContext(text.replace(/^\.(pragma|import).*$/gm, ""), scope); return scope
 }
 const bars = load("TitleBars.js"), home = process.env.HOME

@@ -35,7 +35,8 @@ update-breaks)
     old=("$(one_older nano)"); [[ $V == full ]] && old+=("$(one_older linux)" "$(one_older linux-headers)")
     echo "INFO   older on purpose: ${old[*]##*/}"
     pacman -U --noconfirm "${old[@]}" > "$r/older.log" 2>&1
-    check "older packages are installed for this test" 'pacman -Qu | grep -q "^nano "'
+    export wanted=${old[0]##*/}    # `pacman -Qu` would ask lists that a new system does not have yet
+    check "older packages are installed for this test" '[[ nano-$(pacman -Q nano | cut -d" " -f2)-x86_64.pkg.tar.zst == "$wanted" && $wanted != "nano-$(pacman -Sy >/dev/null && pacman -Si nano | sed -n "s/^Version *: //p")-x86_64.pkg.tar.zst" ]]'
     versions > "$note/first"; echo first > /home/tester/kept
     after_nano "/usr/bin/cp /usr/bin/false /usr/bin/dynos-sigma"
     work install
