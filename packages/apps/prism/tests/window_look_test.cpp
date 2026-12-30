@@ -71,6 +71,14 @@ class LookTest : public QObject {
             s.key(Qt::Key_Escape);
             QVERIFY(!s.folio()->textOf({s.folio()->leafAt(0)}).contains("of the colours"));       // one column after the other
             QVERIFY(s.picture(dark ? "look-pdf-dark" : "look-pdf"));
+            s.key(Qt::Key_P, Qt::ControlModifier);
+            QTRY_VERIFY(s.ask("space.prism.printing.sheets !== null").toBool());
+            s.click("2");
+            QTRY_COMPARE(s.ask("space.prism.printing.sheets.count").toInt(), 2);
+            QTest::qWait(500);
+            QVERIFY(s.picture(dark ? "look-print-dark" : "look-print"));
+            s.key(Qt::Key_Escape);
+            s.settle();
             if (dark) {
                 s.run("table");
                 QVERIFY(s.picture("look-table-dark"));
