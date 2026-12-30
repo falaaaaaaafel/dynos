@@ -92,6 +92,20 @@ def chromium(file):
         print("keys renamed in", file)
 
 
+def extension(folder):
+    """A browser takes what is named in the folder beside its program: keys.js as an extension (build/make-extension.py)."""
+    packed = next(SHARED.glob("*.crx"), None)
+    if not packed or not any((folder / name).exists() for name in ("chrome", "chromium", "brave", "msedge", "vivaldi-bin", "opera")):
+        return
+    place = folder / "extensions"
+    place.mkdir(exist_ok=True)
+    path = str(packed)
+    if "flatpak" in folder.parts:  # which does not see /usr/share of this computer
+        path = "/".join(("/app", *place.parts[place.parts.index("active") + 2:], packed.name))
+        shutil.copyfile(packed, place / packed.name)
+    (place / f"{packed.stem}.json").write_text(json.dumps({"external_crx": path, "external_version": "1.0"}) + "\n")
+
+
 def files_in(jar):
     """{name: bytes} of an omni.ja. Mozilla puts the list of its files first, which zipfile takes for a mistake."""
     end = jar.rindex(b"PK\5\6")
@@ -263,7 +277,7 @@ def opened(file):
 
 
 def main():
-    flatpaks = [f"{place}/app/*/*/*/active/files" for place in ("var/lib/flatpak", "home/*/.local/share/flatpak")]
+    flatpaks = [("var/lib" if os.geteuid() == 0 else str(Path.home())[1:] + "/.local/share") + "/flatpak/app/*/*/*/active/files"]
     find = lambda places, names: [f for place in places for name in names for f in ROOT.glob(f"{place}/{name}") if os.access(f.parent, os.W_OK)]
     deep = [f"{place}{more}" for place in flatpaks for more in ("/*", "/*/*", "/*/*/*")]
     apps = find(["usr/lib/*", "usr/share/*", "opt/*", "opt/*/*"] + deep, ["locales/en-*.pak"])
@@ -271,7 +285,7 @@ def main():
     folders = find(["usr/lib/*", "usr/share/*", "opt/*", "opt/*/*"] + deep, ["resources/app/package.json"]) + find(["usr/lib/code*"], ["package.json"])
     browsers = [f.parent for name in ("firefox", "thunderbird") for f in find([f"usr/lib/{name}"], ["omni.ja"])]
     boxed = [f for place in flatpaks for name in ("firefox", "thunderbird") for f in ROOT.glob(f"{place}/lib/{name}/omni.ja") if os.access(f.parent, os.W_OK)]
-    for work, files in ((chromium, apps), (mozilla, browsers), (asar, archives), (opened, folders), (in_a_flatpak, boxed)):
+    for work, files in ((chromium, apps), (extension, sorted({f.parents[1] for f in apps})), (mozilla, browsers), (asar, archives), (opened, folders), (in_a_flatpak, boxed)):
         for file in files:
             try:
                 work(file)
