@@ -84,7 +84,7 @@ Scope {
         const files = "dynos-vault"
         if (id === "apps") return desk.act.apps()
         if (id === "trash") return Quickshell.execDetached([files, "trash:///"])
-        if (id === "downloads") return Quickshell.execDetached([files, desk.settings.home + "/Downloads"])
+        if (id === "downloads") return modifiers & Qt.ControlModifier ? stack.openFolder() : toggleStack()
         if (id.startsWith("0x")) return compositor.raise(id)
         if (button === Qt.MiddleButton) return apps.launch(id)
         if (modifiers & Qt.AltModifier) for (const other of apps.running) if (other !== id) apps.hide(other)
@@ -105,7 +105,11 @@ Scope {
             { label: "Dock Settings…", run: () => desk.act.settings() }]
         if (id === "trash") return [{ label: "Open", run: () => chosen(id, 1, 0) }, { label: "Empty Trash…", run: () => desk.act.ask("empty the Trash") }]
         if (id === "apps") return [{ label: "Open", run: () => desk.act.apps() }]
-        if (id === "downloads") return [{ label: "Open “Downloads”", run: () => chosen(id, 1, 0) }]
+        const choice = (key, all) => all.map(e => ({ label: e[0], checked: kept[key] === e[1] || undefined, run: () => kept[key] = e[1] }))
+        if (id === "downloads") return [
+            { label: "Sort By", items: choice("downloadsSort", [["Date Added", "added"], ["Name", "name"], ["Kind", "kind"]]) },
+            { label: "View As", items: choice("downloadsView", [["Automatic", "auto"], ["Fan", "fan"], ["Grid", "grid"], ["List", "list"]]) }, line,
+            { label: "Open “Downloads”", run: () => stack.openFolder() }]
         if (id.startsWith("0x")) return [{ label: "Open", run: () => compositor.raise(id) }, { label: "Close", run: () => compositor.close(id) }]
         const entry = apps.entryOf(id), windows = apps.windowsOf(id), pinned = kept.pinned.includes(id), actions = entry ? [...entry.actions] : []
         return windows.map(w => ({ label: w.title || apps.nameOf(id), glyph: compositor.minimized.includes(w.address) ? "arrow-down-to-line" : undefined, checked: w.address === compositor.active || undefined, run: () => compositor.raise(w.address) }))
@@ -119,6 +123,11 @@ Scope {
         else if (id === "downloads") Quickshell.execDetached(["mv", "-n", "--", ...files, desk.settings.home + "/Downloads/"])
         else { const entry = apps.entryOf(id); if (entry) Quickshell.execDetached(["gtk-launch", entry.id, ...files]) }
     }
+
+    readonly property alias stack: stack
+    function toggleStack() { stack.toggle(place(dock.tileOf("downloads"))) }
+    Stack { id: stack; desk: scope.desk; onLanded: dock.land("downloads", 0.8) }
+    function place(tile) { return Qt.rect(tile.x, panel.screen.height - panel.height + tile.y, tile.width, tile.height) } // on the screen
 
     // Where a window goes that is put away: beside the Trash, where its picture will lie.
     function tellPlaces() {

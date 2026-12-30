@@ -5,7 +5,7 @@
 #   CCACHE_DIR=dir keep what was compiled for the next time
 set -Eeuo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd); to=$(realpath "$1"); shift
-[[ $# -gt 0 ]] || set -- hyprland uxplay tether-bin phoneuse binder_linux-dkms wifi-awdl windows apps dynio
+[[ $# -gt 0 ]] || set -- hyprland quickshell uxplay tether-bin phoneuse binder_linux-dkms wifi-awdl windows apps dynio
 id builder >/dev/null 2>&1 || useradd -m builder
 echo 'builder ALL=(root) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
 for d in "$@"; do
@@ -14,7 +14,7 @@ for d in "$@"; do
     [[ $d == hyprland ]] && cp "$root/profile/airootfs/usr/share/dynos/keys.conf" "$b/"
     [[ $d == apps ]] && cp -r "$root/profile/airootfs/usr/share/dynos/shell" "$b/shell"   # their windows are tested with it
     chown -R builder: "$b"
-    options=(-d --noconfirm); case $d in hyprland|uxplay|apps|dynio) options=(-s --noconfirm);; esac   # the others are not compiled
+    options=(-d --noconfirm); case $d in hyprland|quickshell|uxplay|apps|dynio) options=(-s --noconfirm);; esac   # the others are not compiled
     if [[ -n ${CCACHE_DIR:-} ]]; then pacman -S --noconfirm --needed ccache; mkdir -p "$CCACHE_DIR"; chown -R builder: "$CCACHE_DIR"; fi
     ( cd "$b" && sudo -u builder env ${CCACHE_DIR:+CCACHE_DIR="$CCACHE_DIR" CCACHE_MAXSIZE=2G CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime CCACHE_NOHASHDIR=1 CCACHE_BASEDIR="$b"} MAKEFLAGS="-j$(nproc)" makepkg "${options[@]}" )
     cp "$b"/*.pkg.tar.zst "$to/"; echo "PACKAGE built: $d"

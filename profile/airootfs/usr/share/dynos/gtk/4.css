@@ -23,7 +23,8 @@
 }
 
 /* How high the bar is and where its lights stand comes from the law of the bar, which DynoShell writes (TitleBars.js). */
-window.solid-csd { padding: 0; box-shadow: none; } /* in Xwayland GTK draws a frame, but the compositor gives the window its edge */
+/* In Xwayland GTK rounds the window and draws a line or a frame around it, but the compositor gives the window its edge. */
+window.csd, window.solid-csd { margin: 0; padding: 0; border-radius: 0; outline: none; box-shadow: none; }
 button, menubutton > button, splitbutton > button, dropdown > button { min-height: 20px; padding: 4px 12px; border-radius: 9999px; font-weight: 500; }
 button.image-button, menubutton > button.image-button { min-width: 20px; padding: 4px 6px; }
 button.flat, headerbar button.flat { border-radius: 9999px; }
