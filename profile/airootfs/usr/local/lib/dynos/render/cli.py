@@ -12,7 +12,7 @@
 
 It looks for the fastest encoder that works here (Quick Sync, then the processor), tries it on samples of the film, corrects it until
 VMAF says that they are as good as asked, encodes, and measures the finished file. What needs no encoding is copied. A render never
-takes the computer from who sits in front of it: see background-render.slice."""
+takes the computer from who sits in front of it: see render.slice."""
 import argparse
 import json
 import os

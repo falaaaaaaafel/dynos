@@ -1,0 +1,7 @@
+# Where exports of video run (dynos-render): they get the processor that the desktop and the apps leave, which is all of it when nobody works.
+[Unit]
+Description=Renders, behind the work in front
+
+[Slice]
+CPUWeight=idle
+MemoryHigh=45%

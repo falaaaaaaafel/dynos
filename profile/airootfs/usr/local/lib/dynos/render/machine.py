@@ -7,7 +7,7 @@ import os
 import shutil
 import subprocess
 
-SLICE = "background-render.slice"                              # etc/systemd/user: idle beside the desktop, and not all of the memory
+SLICE = "render.slice"                              # etc/systemd/user: idle beside the desktop, and not all of the memory
 
 
 def threads():

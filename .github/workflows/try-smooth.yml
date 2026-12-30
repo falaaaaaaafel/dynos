@@ -1,0 +1,18 @@
+name: Try how smooth it stays
+on:
+  workflow_dispatch:
+  push:
+    branches: [render]
+    paths: [tests/render/smooth.sh, tests/render/scroll.py, .github/workflows/try-smooth.yml, profile/airootfs/etc/systemd/user/render.slice]
+permissions:
+  contents: read
+jobs:
+  smooth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq sway ffmpeg mpv python3-gi gir1.2-gtk-4.0 adwaita-icon-theme bc > /dev/null 2>&1; bash tests/render/smooth.sh "$HOME/smooth" 2>&1 | tee smooth.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: smooth, path: smooth.txt }
