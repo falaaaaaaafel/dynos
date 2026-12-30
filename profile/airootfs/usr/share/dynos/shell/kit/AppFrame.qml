@@ -25,7 +25,7 @@ Item {
     readonly property Look barLook: Look { dark: frame.look.dark; accent: frame.look.accent; solid: frame.look.solid; ground: strip }
     readonly property Look sheetLook: Look { dark: frame.look.dark; accent: frame.look.accent; solid: frame.look.solid; ground: whole }
     property bool sheets: false           // a menu is open over the window: only then its picture is taken
-    readonly property color paper: look.dark ? "#1e1e20" : "#ffffff"
+    readonly property color paper: look.paper
     signal close()
     signal minimize()
     signal zoom(bool full)

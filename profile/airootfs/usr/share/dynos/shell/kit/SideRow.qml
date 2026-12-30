@@ -6,6 +6,8 @@ Item {
     id: row
     required property var look
     property string glyph: ""
+    property url picture: ""              // in place of the small icon: the icon of an app
+    property bool plate: false
     property string text: ""
     property string count: ""
     property color tint: "transparent"    // a tag, for example, has its own colour
@@ -30,6 +32,7 @@ Item {
         color: row.chosen ? Qt.rgba(1, 1, 1, 0.22) : row.look.hover
         Glyph { anchors.centerIn: parent; name: row.glyph; size: 13; line: 2.1; filled: row.tint.a > 0; color: row.tint.a > 0 ? row.tint : row.chosen ? "#ffffff" : row.look.text }
     }
+    AppIcon { visible: String(row.picture) !== ""; x: 6; anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24; source: row.picture; plate: row.plate; dark: row.look.dark; sharp: 72 }
     Text {
         anchors { left: parent.left; leftMargin: row.heading ? 8 : 34 + row.depth * 14; right: tail.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
         text: row.text

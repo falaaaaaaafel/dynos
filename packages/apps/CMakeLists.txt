@@ -65,7 +65,7 @@ if(NOT APPLE)                  # there Qt writes the names itself
 endif()
 
 dynos_app(Sigma)
-foreach(app vault quantum prism photon)
+foreach(app vault quantum installer prism photon)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${app}/app.cmake)
     include(${app}/app.cmake)
   endif()
