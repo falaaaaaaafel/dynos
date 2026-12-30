@@ -1,0 +1,13 @@
+# Printers that no driver names, and the printer whose driver fits them. A person is told so, and asked to print one page.
+# The Epsons: Epson's own driver for each line names all of them, so they speak the same language; gutenprint knows one of each.
+# pattern of maker/model	maker~model with a driver
+epson/l(110|111|211|30[013]|35[01356]|55[015])	Epson~L210
+epson/l(132|220|222)	Epson~L130
+epson/l(312|36[0256]|45[56])	Epson~L310
+epson/l32(00|1[0-9])	Epson~L3110 Series
+epson/(lx|fx|dfx|ex)\d.*	Epson~Epson 9-Pin Series
+epson/(lq|sq|dlq|plq)\d.*	Epson~Epson 24-Pin Series
+canon/(pixma)?g1010	Canon~G1000 series
+canon/(pixma)?g2010	Canon~G2000 series
+canon/lbp(3100|3108|3150|6000|6018)	Canon~LBP3010
+kyocera/fs(1025mfp|1040|1060dn|1120mfp|1125mfp|1220mfp|1320mfp|1325mfp)(gx)?	Kyocera~FS-1020MFP

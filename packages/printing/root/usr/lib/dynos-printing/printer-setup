@@ -168,7 +168,8 @@ def setup(uri, title, part, driver, how, taken, where=""):
         firmware(driver, part, uri)
     default(name, uri.startswith("usb://"))
     say(f"{title}: queue {name}, driver \"{driver.nick}\" ({driver.family}, found by {how})")
-    tell(f"{title} is ready", "You can print on it from every app." if how != "language" else "dynOS does not know this model. It is set up by the language it speaks; print one page to try it.", "ready-" + name)
+    tell(f"{title} is ready", {"relative": "This model is new to dynOS. It got the driver of a near relative; print one page to try it.",
+                                 "language": "This model is new to dynOS. It is set up by the language it speaks; print one page to try it."}.get(how, "You can print on it from every app."), "ready-" + name)
     return name
 
 

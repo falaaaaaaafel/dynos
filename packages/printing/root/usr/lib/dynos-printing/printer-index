@@ -58,11 +58,11 @@ def main():
     for program in sorted(Path("/usr/lib/cups/driver").glob("gutenprint.*")):
         listed = subprocess.run([str(program), "list"], capture_output=True, text=True, errors="replace").stdout
         for line in listed.splitlines():
-            part = re.findall(r'"([^"]*)"', line)
-            if len(part) >= 5:
-                uri, make, model, ident = part[0], part[2], part[3], printers.parse_id(part[4])
-                names = [f"{make}~{re.sub(r' - CUPS.*', '', model)}"] + ([f"{ident.get('MFG', make)}~{ident['MDL']}"] if ident.get("MDL") else [])
-                out.append(fold.line("gutenprint", f"program={uri}", {"names": names, "nick": model, "needs": [], "flags": {"a4": "1", "f4": "1"}}))
+            part = re.findall(r'"((?:[^"\\]|\\.)*)"', line)
+            if len(part) == 4:
+                uri, make, model, ident = part; model, ident = re.sub(r" - CUPS.*", "", model), printers.parse_id(ident)
+                names = [f"{make}~{model}"] + ([f"{ident.get('MFG', make)}~{ident['MDL']}"] if ident.get("MDL") else [])
+                out.append(fold.line("gutenprint", f"program={uri}", {"names": names, "nick": f"{model}, gutenprint", "needs": [], "flags": {"a4": "1", "f4": "1"}}))
 
     # The printers that need software which only their maker gives away. When it is here, its own PPDs were listed above.
     for line in (printers.SHARE / "makers-printers.tsv").read_text(encoding="utf-8").splitlines():

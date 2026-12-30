@@ -28,7 +28,7 @@ FAMILIES = ["hpcups", "escpr", "splix", "brlaser", "captdriver", "carps", "kpsl"
 MAKES = {"hewlett packard": "hp", "hewlettpackard": "hp", "hp inc": "hp", "seiko epson": "epson", "seiko epson corp": "epson", "canon inc": "canon",
          "brother industries": "brother", "samsung electronics": "samsung", "samsung electronics co ltd": "samsung", "lexmark international": "lexmark",
          "konicaminolta": "konica minolta", "minolta qms": "konica minolta", "minolta": "konica minolta", "kyocera mita": "kyocera", "fujifilm": "fuji xerox",
-         "fujifilm business innovation": "fuji xerox", "fujixerox": "fuji xerox", "oki data corp": "oki", "okidata": "oki", "oki data": "oki"}
+         "fujifilm business innovation": "fuji xerox", "fujixerox": "fuji xerox", "fx": "fuji xerox", "oki data corp": "oki", "okidata": "oki", "oki data": "oki"}
 SHOWN = {"hp": "HP", "epson": "Epson", "canon": "Canon", "brother": "Brother", "samsung": "Samsung", "xerox": "Xerox", "fuji xerox": "Fuji Xerox",
          "kyocera": "Kyocera", "lexmark": "Lexmark", "ricoh": "Ricoh", "oki": "OKI", "konica minolta": "Konica Minolta", "dymo": "DYMO", "zebra": "Zebra",
          "sharp": "Sharp", "toshiba": "Toshiba", "panasonic": "Panasonic", "dell": "Dell", "pantum": "Pantum", "kodak": "Kodak"}
@@ -61,6 +61,7 @@ def make_key(make):
 
 def each(model):
     """One driver for a few printers names them all: "LBP6030/6040/6018L" -> LBP6030, LBP6040, LBP6018L."""
+    model = re.sub(r" r2c$", "", model)                       # captdriver's own mark
     word = next((w for w in model.split(" ") if "/" in w), None)
     if not word or len(word) < 5:
         return [model]
@@ -79,7 +80,7 @@ def keys(make, model):
             if prefix and model.startswith(prefix + " "):
                 model = model[len(prefix) + 1:]
     exact = model.replace(" ", "")
-    loose = "".join(w for w in model.split() if w not in ("series", "printer", "mfp", "multifunction", "all", "in", "one"))
+    loose = "".join(w for w in model.split() if w not in ("series", "printer", "mfp", "multifunction", "all", "in", "one", "pixma", "pixus"))
     return [f"{make}/{k}" for k in dict.fromkeys((exact, loose)) if k]
 
 
@@ -119,7 +120,8 @@ class Driver:
     def rank(self):
         order = FAMILIES.index(self.family) if self.family in FAMILIES else len(FAMILIES)
         nick = self.nick.lower()
-        return (any(n.startswith("m:") for n in self.needs), order, self.flags.get("language", "english")[:7] != "english",
+        of_the_maker = max((1 if n.startswith("m:hp-firmware") else 2 for n in self.needs if n.startswith("m:")), default=0)
+        return (of_the_maker, order, self.flags.get("language", "english")[:7] != "english",
                 "recommended" not in nick and self.family == "foomatic", "pxl" in nick or "pcl" in nick, "a4" not in self.flags, len(self.nick), self.nick)
 
 
@@ -128,41 +130,58 @@ def index(path=None):
         return [Driver(line) for line in f if line.count("\t") == 5]
 
 
-# What a printer says it speaks -> the driver for "any printer that speaks this". Only languages that are the same everywhere.
+# What a printer says it speaks -> the driver for "any printer that speaks this". Only languages that are the same everywhere:
+# DW-PS, DW-PCL and PCL3GUI are not, their names only look like it.
 LANGUAGES = [
-    (r"ESC/?POS|EPSON ?TM", "escpos"), (r"\bZPL", "zpl"), (r"\bEPL", "epl"),
-    (r"POSTSCRIPT|\bPS3?\b|BR-?SCRIPT|PSCRIPT", "postscript"), (r"PCL ?6|PCL ?XL|PXL", "pclxl"), (r"\bPCL|PCL ?5", "pcl5"),
+    (r"ESC/?POS|EPSON ?TM", "escpos"), (r"\bZPL", "zpl"), (r"\bEPL\d?\b", "epl"), (r"\bHBP\b", "hbp"), (r"\bESCPR\d?\b", "escpr"),
+    (r"POST ?SCRIPT|(?<!DW-)\bPS[23]?\b|BR-?SCRIPT", "postscript"), (r"PCL ?6|PCL ?XL|\bPXL", "pclxl"), (r"(?<!DW-)\bPCL( ?[45]\w*)?\b", "pcl5"),
 ]
-GENERIC = {"escpos": r"^(Zijiang|ZJ|POS).*80", "zpl": r"^Zebra ZPL Label Printer", "epl": r"^Zebra EPL2 Label Printer",
-           "postscript": r"^Generic PostScript Printer", "pclxl": r"^Generic PCL 6/PCL XL Printer.*(pxlmono|recommended)", "pcl5": r"^Generic PCL (5e|4/5|5) .*"}
+GENERIC = {"escpos": r"^Zijiang ZJ-80", "escpos58": r"^Zijiang ZJ-58", "zpl": r"^Zebra ZPL Label Printer", "epl": r"^Zebra EPL2 Label Printer", "hbp": r"^Brother HL-L2300D",
+           "escpr": r"^EPSON L3110 Series", "postscript": r"^Generic PostScript Printer", "pclxl": r"^Generic PCL 6/PCL XL Printer.*(pxlmono|recommended)", "pcl5": r"^Generic PCL (5e|4/5|5) .*"}
+
+
+def lookup(table):
+    """Every name a driver has -> the drivers of that name. Kept, because the network may ask for ten printers in a row."""
+    if lookup.kept[0] is not table:
+        names = {}
+        for driver in table:
+            for make, several in driver.names:
+                for model in each(several):
+                    for key in keys(make, model):
+                        names.setdefault(key, []).append(driver)
+        lookup.kept = (table, names)
+    return lookup.kept[1]
+
+
+lookup.kept = (None, {})
+
+
+def relative(wanted):
+    try:
+        lines = (SHARE / "relatives.tsv").read_text().splitlines()
+    except OSError:
+        return []
+    for pattern, name in (line.split("\t") for line in lines if line and line[0] != "#"):
+        if any(re.fullmatch(pattern, key) for key in wanted):
+            return keys(*name.split("~"))
+    return []
 
 
 def choose(part, table):
-    """The driver for a printer, and how sure that is: exact, series, language, or none."""
-    by_key = getattr(choose, "memory", {}).get(id(table))
-    if by_key is None:
-        by_key = {}
-        for driver in table:
-            for make, names in driver.names:
-                for model in each(names):
-                    for n, key in enumerate(keys(make, model)):
-                        by_key.setdefault(key, []).append((n, driver))
-        choose.memory = {id(table): by_key}
-    wanted = keys(part.get("MFG", ""), part.get("MDL", ""))
-    if part.get("DES"):
-        wanted += [k for k in keys(part.get("MFG", ""), part["DES"]) if k not in wanted]
-    for n, key in enumerate(wanted):
-        found = by_key.get(key)
+    """The driver for a printer, and how it was found: by its "model", as a "relative" of a known one, by the "language" it
+    says it speaks, or "none". Of all that fit, the free ones come first, then those made for this very family."""
+    names, make = lookup(table), part.get("MFG", "")
+    wanted = [k for field in ("MDL", "DES") for model in each(part.get(field, "")) for k in keys(make, model)]
+    for how, these in (("model", wanted), ("relative", relative(wanted))):
+        found = [d for k in these for d in names.get(k, ())]
         if found:
-            return min(found, key=lambda f: (f[1].rank()[0], f[0], f[1].rank()))[1], "exact" if n == 0 else "series"
-    if make_key(part.get("MFG", "")) == "brother" and re.search(r"\bHBP\b", part.get("CMD", "")):
-        same = [d for d in table if d.family == "brlaser" and "HL-L2300D" in d.nick]
-        if same:
-            return same[0], "language"
+            return min(found, key=Driver.rank), how
     for pattern, name in LANGUAGES:
         if re.search(pattern, part.get("CMD", ""), re.I):
-            for driver in sorted((d for d in table if re.search(GENERIC[name], d.nick, re.I)), key=Driver.rank):
-                return driver, "language"
+            name += "58" if name == "escpos" and "58" in part.get("MDL", "") + part.get("DES", "") else ""
+            fit = [d for d in table if re.search(GENERIC[name], d.nick, re.I)]
+            if fit:
+                return min(fit, key=Driver.rank), "language"
     return None, "none"
 
 

@@ -1,20 +1,13 @@
 name: Measure the bars of apps
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        default: both
 permissions:
   contents: read
 jobs:
-  bars:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          mkdir -p results
-          docker run --rm --shm-size=1g --privileged -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/printers/explore.sh /dynos/results
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: printers
-          path: results
-          retention-days: 7
+  printers:
+    uses: ./.github/workflows/test-printers.yml
+    with:
+      only: ${{ inputs.only }}

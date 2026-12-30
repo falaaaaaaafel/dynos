@@ -77,10 +77,14 @@ enable_unit bluetooth.service bluetooth.target "$u"
 enable_unit tether-btclass@hci0.service bluetooth.service "$u" tether-btclass@.service
 enable_unit power-profiles-daemon.service graphical.target "$u"
 enable_unit cups.socket sockets.target "$u"
+enable_unit cups.path multi-user.target "$u"            # what waited when the computer was switched off is printed after the next start
+enable_unit dynos-printer-finder.service multi-user.target "$u"
+enable_unit dynos-printer-network.path multi-user.target "$u"
 enable_unit systemd-timesyncd.service sysinit.target "$u"
 enable_unit fstrim.timer timers.target "$u"
 [[ $variant == full ]] && enable_unit dynos-wifi-driver@check.service multi-user.target /etc/systemd/system dynos-wifi-driver@.service
 global tetherd.service default.target
+global dynos-printer-notes.path default.target
 global gnome-keyring-daemon.socket sockets.target
 ln -sf "$u/sddm.service" "$r/etc/systemd/system/display-manager.service"
 # The aliases that "systemctl enable" creates, so that these services can also be started over D-Bus.
