@@ -5,6 +5,7 @@ wrong key. The fonts draw every other name (sign-keys); here is what only the fi
 made with Electron get keys.js for their pages, which may have fonts of their own.
 Runs after every update of such an app; a second time changes nothing. A person who is not root changes their own apps.
 usage: label-keys [ROOT]"""
+import gzip
 import hashlib
 import json
 import os
@@ -18,8 +19,8 @@ from pathlib import Path
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/")
 SHARED = Path(__file__).resolve().parents[3] / "share/dynos/keys"
 TAKEN = json.loads((SHARED / "taken.json").read_text(encoding="utf-8"))
-# The sign behind ⌘ is not seen. It tells the fonts that an app said Ctrl here, and so for "Ctrl" + "H" they still draw ⌃H.
-KEYS = {"Ctrl": "⌘\u2060", "Shift": "⇧", "Alt": "⌥", "Command": "⌘", "Super": "⌃"}
+KEYS = {"Ctrl": "⌘", "Shift": "⇧", "Alt": "⌥", "Command": "⌘", "Super": "⌃"}
+# "⌘\u2060" is a Ctrl that make-labels.py or our plug-in for Qt has renamed.
 KIND = {"ctrl": "C", "control": "C", "⌘\u2060": "C", "shift": "S", "⇧": "S", "alt": "A", "⌥": "A"}
 LETTER = "[A-Za-z0-9_\u00c0-\u2e7f]"
 HELD = re.compile(f"(?<!{LETTER})(?:(?:ctrl|control|shift|alt)(?:[+-](?=\\S)|(?!{LETTER}))|(?:⌘\u2060|⇧|⌥)(?:[+-](?=\\S))?)+", re.I)
@@ -83,6 +84,7 @@ def write(file, parts, like=None):
 
 def chromium(file):
     old = file.read_bytes()
+    old = gzip.decompress(old) if old[:2] == b"\x1f\x8b" else old  # the browser takes both, and this one faster
     resources, encoding, aliases = texts(old)
     if encoding & 255 != 1:  # not UTF-8
         return
@@ -289,7 +291,7 @@ def main():
         for file in files:
             try:
                 work(file)
-            except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, struct.error, zlib.error) as error:  # the app keeps its own names
+            except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, EOFError, struct.error, zlib.error) as error:  # the app keeps its own names
                 print(f"{file}: {error}", file=sys.stderr)
 
 

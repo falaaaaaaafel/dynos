@@ -2,7 +2,7 @@
 """The names of keys: the same rules in the fonts (sign-keys), in texts of apps (label-keys) and on pages (keys.js), and a table of
 the shortcuts that belong to the desktop which agrees with the desktop.   usage: keys_test.py
 Fonts need fontTools and uharfbuzz (python-fonttools, python-uharfbuzz), pages node or the jsc of macOS; what is missing is said."""
-import json, re, runpy, shutil, string, struct, subprocess, sys, tempfile
+import gzip, json, re, runpy, shutil, string, struct, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]; FILES = ROOT / "profile/airootfs"; KEYS = FILES / "usr/share/dynos/keys"; TOOLS = FILES / "usr/local/lib/dynos"; failed = 0
@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as d:
     archive.write_bytes(pack({"main.js": b"module.exports = 1", "package.json": b'{"name": "notes", "main": "main.js"}'})); archive.chmod(0o640)
     module = root / "opt/Coder/resources/app"; module.mkdir(parents=True); (module / "package.json").write_text('{"type": "module", "main": "./out/main.js"}')
     code = root / "usr/lib/code"; code.mkdir(parents=True); (code / "package.json").write_text('{"type": "module", "main": "./out/main.js"}'); (code / "code.mjs").write_text('#!/usr/bin/electron\nimport { app } from "electron/main";\n')
-    pak = root / "opt/Browser/locales/en-US.pak"; pak.parent.mkdir(parents=True); pak.write_bytes(struct.pack("<IIHH", 5, 1, 1, 0) + struct.pack("<HIHI", 1, 24, 0, 28) + b"Ctrl"); (root / "opt/Browser/chrome").touch()
+    pak = root / "opt/Browser/locales/en-US.pak"; pak.parent.mkdir(parents=True); pak.write_bytes(gzip.compress(struct.pack("<IIHH", 5, 1, 1, 0) + struct.pack("<HIHI", 1, 24, 0, 28) + b"Ctrl")); (root / "opt/Browser/chrome").touch()
     tools = Path(d) / "tools"; shutil.copytree(TOOLS, tools / "local/lib/dynos"); shutil.copytree(KEYS, tools / "share/dynos/keys")
     for old in (tools / "share/dynos/keys").glob("*.crx"): old.unlink()
     broken = root / "opt/Broken/resources"; broken.mkdir(parents=True); (broken / "app.asar").write_bytes(b"nothing of the kind")
@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory() as d:
     ok("what is no archive is named and stays", "Broken" in first.stderr and (broken / "app.asar").read_bytes() == b"nothing of the kind", first.stderr)
     told = list((root / "opt/Browser/extensions").glob("*.json")) if made else []
     if made: ok("a browser is told about the extension", len(told) == 1 and re.fullmatch("[a-p]{32}", told[0].stem) and Path(json.loads(told[0].read_text())["external_crx"]).read_bytes()[:4] == b"Cr24", made.stderr or told)
-    ok("and says ⌘ in its texts", pak.read_bytes().endswith("⌘\u2060".encode()), pak.read_bytes())
+    ok("and says ⌘ in its texts", pak.read_bytes().endswith("⌘".encode()), pak.read_bytes())
     before = {f: f.read_bytes() for f in root.rglob("*") if f.is_file()}; second = run()
     ok("a second time changes nothing there", before == {f: f.read_bytes() for f in root.rglob("*") if f.is_file()} and not second.stdout, second.stdout)
     if shell and "node" in shell: ok("our file is JavaScript", not (e := subprocess.run([shell, "--check", str(code / "dynos-keys.cjs")], capture_output=True, text=True).stderr), e)

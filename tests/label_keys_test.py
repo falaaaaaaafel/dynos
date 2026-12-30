@@ -38,7 +38,7 @@ tabs = Ctrl+Tab cycles, Ctrl+T opens
 mac = ftl.replace("<kbd>Ctrl</kbd>+<kbd>K</kbd>", "<kbd>⌘</kbd> <kbd>K</kbd>").replace("Ctrl+Tab cycles, Ctrl+T opens", "⌃Tab cycles, ⌘T opens")
 
 old = {1: b"Ctrl", 2: b"Shift", 3: b"Alt", 4: b"", 5: b"Press Ctrl twice", 6: b"Switch tabs with Ctrl+Tab", 7: b"Control", 8: "Zoë".encode()}
-new = {**old, 1: "⌘\u2060".encode(), 2: "⇧".encode(), 3: "⌥".encode(), 5: "Press ⌘ twice".encode(), 6: "Switch tabs with ⌃Tab".encode()}
+new = {**old, 1: "⌘".encode(), 2: "⇧".encode(), 3: "⌥".encode(), 5: "Press ⌘ twice".encode(), 6: "Switch tabs with ⌃Tab".encode()}
 with tempfile.TemporaryDirectory() as d:
     box = Path(d); browser, app, other = box / "usr/lib/chromium/locales/en-US.pak", box / "opt/Some App/locales/en-GB.pak", box / "usr/lib/old/locales/en-US.pak"
     for f, data in ((browser, pak(old)), (app, pak(old)), (other, pak(old, version=9))): f.parent.mkdir(parents=True); f.write_bytes(data)
