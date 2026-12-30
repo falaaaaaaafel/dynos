@@ -7,7 +7,7 @@
 set -uo pipefail
 out=$1; root=$(cd -- "$(dirname -- "$0")/../.." && pwd); mkdir -p "$out"; export LANG=C.UTF-8
 if [[ $(id -u) == 0 ]]; then
-    pacman -Syu --noconfirm --needed git nodejs sway grim dbus python-pillow python-gobject python-numpy nautilus gnome-text-editor file-roller gtk3-demos gtk4-demos \
+    pacman -Syu --noconfirm --needed git patch nodejs sway grim dbus python-pillow python-gobject python-numpy nautilus gnome-text-editor file-roller gtk3-demos gtk4-demos \
         gnome-calculator firefox thunderbird libadwaita adwaita-icon-theme adwaita-icon-theme-legacy inter-font gsettings-desktop-schemas xorg-xwayland mousepad > "$out/pacman.log" 2>&1 || { tail -20 "$out/pacman.log"; exit 1; }
     git clone -q --depth 1 -b "$(sed -n 's/^DYNOSHELL=//p' "$root/build/build-iso.sh")" https://github.com/falaaaaaaafel/dynoshell /tmp/dynoshell || exit 1
     bash "$root/build/desktop-parts.sh" /tmp/dynoshell /tmp/parts || exit 1
