@@ -18,6 +18,7 @@ Item {
     property string mode: "all"           // all | app | desktop
     property url wallpaper: ""
     property Component picture            // draws a window; it gets `handle`
+    property Component ground: null       // what lies on the desktop
     readonly property bool there: held > 0.001 || shown || moving > 0
     property bool shown: false
     property real held: -1
@@ -52,6 +53,8 @@ Item {
         Image { anchors.fill: parent; source: mission.wallpaper; fillMode: Image.PreserveAspectCrop; sourceSize: Qt.size(mission.width, mission.height) }
         Rectangle { anchors.fill: parent; color: "#000000"; opacity: mission.mode === "desktop" ? 0 : 0.22 * mission.amount }
         TapHandler { onTapped: mission.close() }
+        // It stays when the windows go aside, and makes way for them otherwise.
+        Loader { anchors.fill: parent; active: mission.there; sourceComponent: mission.ground; enabled: mission.mode === "desktop" && mission.shown; opacity: mission.mode === "desktop" ? 1 : Math.max(0, 1 - 1.6 * mission.amount) }
     }
 
     // ---- the desktops -------------------------------------------------------------------------

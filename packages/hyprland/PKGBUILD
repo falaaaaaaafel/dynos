@@ -5,7 +5,7 @@
 # The title bars come from DynoShell: import_titlebars.py turns its plugin into dynos/titlebar*.cpp.
 pkgname=hyprland
 pkgver=0.57.2
-pkgrel=6.2
+pkgrel=6.7
 pkgdesc='The compositor of dynOS: Hyprland with Command keys, physics, and title bars built in'
 arch=(x86_64)
 url=https://github.com/hyprwm/Hyprland
@@ -36,6 +36,7 @@ build() {
     if command -v ccache >/dev/null; then export CMAKE_CXX_COMPILER_LAUNCHER=ccache CMAKE_C_COMPILER_LAUNCHER=ccache; fi
     make release PREFIX=/usr
     gcc -O2 -Wall "$startdir/menu-registrar.c" -o menu-registrar $(pkg-config --cflags --libs libsystemd)
+    gcc -O2 -Wall "$startdir/drives.c" -o drives $(pkg-config --cflags --libs libsystemd)
 }
 
 check() {
@@ -46,13 +47,14 @@ check() {
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/call-test.cpp" -o call-test && ./call-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/fingers-test.cpp" -o fingers-test && ./fingers-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/lights-test.cpp" -o lights-test && ./lights-test
+    g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/part-test.cpp" -o part-test && ./part-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/keys-test.cpp" "$own/KeyMap.cpp" -o keys-test && ./keys-test "${KEYS_CONF:-$startdir/keys.conf}"
 }
 
 package() {
     cd hyprland-source
     make DESTDIR="$pkgdir" install
-    install -Dm755 menu-registrar "$pkgdir/usr/lib/dynos/menu-registrar"
+    install -Dm755 -t "$pkgdir/usr/lib/dynos" menu-registrar drives
     find "$pkgdir" -name '*hyprpm*' -delete
     rm -rf "${pkgdir:?}/usr/include" "${pkgdir:?}/usr/share/pkgconfig"
     install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname/" LICENSE

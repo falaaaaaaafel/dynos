@@ -41,7 +41,7 @@ def run(patched, steps):
         template.write_text(re.sub(r'(?<![":\w])long(?![":\w])', "much", template.read_text()))
         if patched:
             for patch in sorted((HERE.parents[1] / "packages/dynoshell").glob("*.patch")):
-                subprocess.run(["patch", "-p1", "-s", "-i", str(patch)], cwd=work, check=True)
+                subprocess.run(["patch", "-p1", "-E", "-s", "-i", str(patch)], cwd=work, check=True)
             for part in ("EdgeBlur.qml", "EdgeFade.js", "edge.frag.qsb"):    # as desktop-parts.sh does
                 shutil.copy(HERE.parents[1] / "profile/airootfs/usr/share/dynos/shell/look" / part, work / "components/layout")
             replaced(template, ("        activePopup: stage.activePopup\n", "        activePopup: stage.activePopup\n        appMenus: menusM\n        dynio: dynioM\n        onMenuRequested: which => menusM.asked = which\n"),

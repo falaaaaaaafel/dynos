@@ -1,0 +1,594 @@
+#!/usr/bin/env python3
+"""The fonts of this computer draw the names of keys as a Mac does: "Ctrl+Shift+P" comes out as ⇧⌘P, whatever app it is in, from
+Arch, Flatpak, Snap, or a page. The compositor turns Command into the Control that apps listen to (keys.conf), so "Ctrl" on the
+screen would name the wrong key. The text itself stays what it is: it is only drawn so, and copied it is "Ctrl+Shift+P" again.
+Nearly everything on Linux shapes text with HarfBuzz, which asks the font: every font of text gets two lookups that come before
+its own, in ccmp, a feature that no app turns off. The first makes one sign of a word, the second puts the signs into the order of
+a Mac and knows the shortcuts that belong to the desktop, where the key of the app is Control itself: Ctrl+Tab is ⌃Tab.
+In fonts of one width every letter keeps its cell. There the feature DYNT makes it ⌃ for terminals, where Control is Control.
+usage: sign-keys [--all] [--signs FILE] [FONT or FOLDER... | -]
+--all: also fonts whose licence only allows it on your own computer (not in an ISO that is handed out); -: names from the standard input"""
+import glob
+import json
+import os
+import sys
+import zlib
+from concurrent.futures import ProcessPoolExecutor
+from itertools import permutations
+from pathlib import Path
+
+from fontTools.misc.roundTools import otRound
+from fontTools.pens.basePen import AbstractPen
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.pens.t2CharStringPen import T2CharStringPen
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.ttLib import TTFont, TTLibError, newTable
+from fontTools.ttLib.tables import otTables as ot
+from fontTools.ttLib.tables._g_l_y_f import Glyph
+from fontTools.ttLib.tables.DefaultTable import DefaultTable
+from fontTools.ttLib.tables.TupleVariation import TupleVariation
+from fontTools.ttLib.ttCollection import TTCollection
+
+VERSION = 1
+MARK = "dyOS"  # a table of our own: which rules a font has, and its own GSUB, so that newer rules can take their place
+KEYS = Path(__file__).resolve().parents[3] / "share/dynos/keys"
+FOLDERS = ("/usr/share/fonts", "/usr/local/share/fonts", "/usr/lib/libreoffice/share/fonts", "/home/*/.local/share/fonts", "/home/*/.fonts",
+           "/var/lib/flatpak/runtime/*/*/*/active/files/share/fonts", "/var/lib/flatpak/app/*/*/*/active/files/share/fonts",
+           "/home/*/.local/share/flatpak/runtime/*/*/*/active/files/share/fonts")
+
+# What an app may hear for a key, and the ones that the desktop keeps for itself (keys/taken.json, shared with keys.js)
+TAKEN = json.loads((KEYS / "taken.json").read_text(encoding="utf-8"))
+WORDS = {"C": ("ctrl", "control"), "S": ("shift",), "A": ("alt",)}
+SIGNS = {"C": "⌘", "S": "⇧", "A": "⌥", "T": "⌃"}  # T: Control itself
+ORDER = "TASC"
+JOINER = "\u2064"  # an invisible plus. "⌘" with it is a Ctrl that make-labels.py, platformKeys.properties or our plug-in for Qt have renamed
+
+
+# ---- the signs, drawn by Inter -------------------------------------------------------------------------------------
+class Sheet:
+    """keys/signs.ttf: Inter's signs of keys, from thin to black."""
+    def __init__(self, file):
+        self.font = TTFont(file)
+        self.names = {chr(code): name for code, name in self.font.getBestCmap().items()}
+        self.cap = self.font["OS/2"].sCapHeight
+        self.drawn = {}
+
+    def draw(self, sign, weight, pen, scale, right):
+        place = self.drawn.setdefault(weight, self.font.getGlyphSet(location={"wght": weight}))
+        place[self.names[sign]].draw(Scaled(pen, scale, right))
+        return place[self.names[sign]].width * scale
+
+    def ink(self, sign, weight):
+        pen = BoundsPen(None)
+        self.draw(sign, weight, pen, 1, 0)
+        return pen.bounds
+
+
+class Scaled(AbstractPen):
+    def __init__(self, pen, scale, right, up=0):
+        self.pen, self.at = pen, lambda p: (otRound(p[0] * scale + right), otRound(p[1] * scale + up)) if p else p
+    def moveTo(self, p): self.pen.moveTo(self.at(p))
+    def lineTo(self, p): self.pen.lineTo(self.at(p))
+    def curveTo(self, *points): self.pen.curveTo(*map(self.at, points))
+    def qCurveTo(self, *points): self.pen.qCurveTo(*map(self.at, points))
+    def closePath(self): self.pen.closePath()
+    def endPath(self): self.pen.endPath()
+
+
+class Glyphs:
+    """Adds glyphs to a font of any kind."""
+    def __init__(self, font, sheet, cell):
+        self.font, self.sheet, self.cell, self.kind = font, sheet, cell, next(k for k in ("glyf", "CFF2", "CFF ") if k in font)
+        pen = BoundsPen(font.getGlyphSet())
+        font.getGlyphSet()[font.getBestCmap()[ord("H")]].draw(pen)
+        self.scale = (pen.bounds[3] if pen.bounds else font["head"].unitsPerEm * .72) / sheet.cap
+        axes = {a.axisTag: a for a in font["fvar"].axes} if "fvar" in font else {}
+        self.axis = axes.get("wght")
+        self.weight = min(max(self.axis.defaultValue if self.axis else font["OS/2"].usWeightClass if "OS/2" in font else 400, 100), 900)
+        self.order, self.added = list(font.getGlyphOrder()), []
+
+    def add(self, name, sign, weight=None):
+        """A sign, as high as the capitals; in a font of one width as wide as its cell. None is an empty glyph."""
+        width, variations, scale, right = self.cell or 0, [], self.scale, 0
+        if sign and self.cell:
+            left, low, end, high = self.sheet.ink(sign, self.weight)
+            scale = min(scale, .94 * self.cell / (end - left))
+            right = (self.cell - (left + end) * scale) / 2
+        up = (self.sheet.cap * (self.scale - scale)) / 2
+        def draw(pen, weight):
+            return self.sheet.draw(sign, weight, Scaled(pen, 1, 0, up), scale, right)
+        if sign and not self.cell:
+            width = otRound(draw(BoundsPen(None), self.weight))
+        if self.kind == "glyf":
+            pen = TTGlyphPen(None)
+            if sign:
+                draw(pen, self.weight)
+            glyph = pen.glyph() if sign else Glyph()
+            if sign:
+                glyph.recalcBounds(None)
+                points, plain = glyph.coordinates, width
+                for weight, peak in ((self.axis.minValue, -1), (self.axis.maxValue, 1)) if self.axis and "gvar" in self.font else ():
+                    if (weight - self.axis.defaultValue) * peak > 0:
+                        other = TTGlyphPen(None)
+                        there = draw(other, min(max(weight, 100), 900))
+                        moved = [(x - a, y - b) for (x, y), (a, b) in zip(other.glyph().coordinates, points)]
+                        wider = 0 if self.cell else otRound(there) - plain
+                        variations.append(TupleVariation({"wght": (min(peak, 0), peak, max(peak, 0))}, moved + [(0, 0), (wider, 0), (0, 0), (0, 0)]))
+                most = self.font["maxp"]
+                most.maxPoints = max(most.maxPoints, len(points))
+                most.maxContours = max(most.maxContours, glyph.numberOfContours)
+            self.font["glyf"].glyphs[name] = glyph
+        else:
+            top = self.font[self.kind].cff.topDictIndex[0]
+            private = top.FDArray[0].Private if hasattr(top, "FDArray") else top.Private
+            pen = T2CharStringPen(None if self.kind == "CFF2" else width, None, CFF2=self.kind == "CFF2")
+            if sign:
+                draw(pen, self.weight)
+            if self.kind == "CFF " and width == getattr(private, "defaultWidthX", 0):
+                pen._width = None
+            elif self.kind == "CFF ":
+                pen._width = width - getattr(private, "nominalWidthX", 0)
+            shapes = top.CharStrings
+            shape = pen.getCharString(private, top.GlobalSubrs if hasattr(top, "GlobalSubrs") else self.font[self.kind].cff.GlobalSubrs)
+            shapes.charStringsIndex.append(shape)
+            shapes.charStrings[name] = len(shapes.charStringsIndex) - 1
+            if hasattr(top, "charset") and top.charset is not self.order:
+                top.charset.append(name)
+            if getattr(top, "FDSelect", None) is not None:
+                top.FDSelect.append(0)
+        self.order.append(name)
+        self.added.append((name, width, variations))
+        return name
+
+    def finish(self):
+        font = self.font
+        for table in ("hmtx", "vmtx", "HVAR", "VVAR", "gvar", "hdmx", "VORG"):  # with the old number of glyphs
+            if table in font:
+                font[table].ensureDecompiled() if hasattr(font[table], "ensureDecompiled") else None
+        font.setGlyphOrder(self.order)
+        if self.kind == "glyf":
+            font["glyf"].setGlyphOrder(self.order)
+        for name, width, variations in self.added:
+            font["hmtx"][name] = (width, getattr(font["glyf"][name], "xMin", 0) if self.kind == "glyf" else 0)
+            if "vmtx" in font:
+                font["vmtx"][name] = (font["head"].unitsPerEm, 0)
+            if "gvar" in font:
+                font["gvar"].variations[name] = variations
+            for table, maps in (("HVAR", ("AdvWidthMap", "LsbMap", "RsbMap")), ("VVAR", ("AdvHeightMap", "TsbMap", "BsbMap", "VOrgMap"))):
+                for each in maps if table in font else ():
+                    if getattr(font[table].table, each, None):
+                        getattr(font[table].table, each).mapping[name] = 0xFFFFFFFF
+            if "hdmx" in font:
+                for size in font["hdmx"].hdmx.values():
+                    size[name] = 0
+
+
+# ---- the rules -----------------------------------------------------------------------------------------------------
+class Rules:
+    """One lookup: what stands where, by classes of glyphs, and which lookup changes which place. The first rule that fits counts."""
+    def __init__(self, font, classes, back, ahead):
+        self.font, self.back, self.ahead, self.numbers, self.glyphs, self.rules = font, back, ahead, {}, {}, {}
+        for symbol, glyphs in classes.items():
+            self.numbers[symbol] = len(self.numbers) + 1
+            for glyph in glyphs:
+                self.glyphs.setdefault(glyph, self.numbers[symbol])
+
+    def add(self, symbols, do=(), back=None, ahead=None):
+        if all(s in self.numbers and self.numbers[s] in self.glyphs.values() for s in symbols):
+            self.rules.setdefault(self.numbers[symbols[0]], []).append((symbols, do, back, ahead))
+
+    def lookup(self):
+        table = ot.ChainContextSubst()
+        table.Format = 2
+        table.Coverage = ot.Coverage()
+        table.Coverage.glyphs = sorted((g for g, n in self.glyphs.items() if n in self.rules), key=self.font.getGlyphID)
+        for name, classes in (("BacktrackClassDef", self.back), ("InputClassDef", self.glyphs), ("LookAheadClassDef", self.ahead)):
+            definition = ot.ClassDef()
+            definition.classDefs = classes
+            setattr(table, name, definition)
+        table.ChainSubClassSet = [None] * (max(self.rules) + 1)
+        for number, rules in self.rules.items():
+            table.ChainSubClassSet[number] = chosen = ot.ChainSubClassSet()
+            chosen.ChainSubClassRule = []
+            for symbols, do, back, ahead in rules:
+                rule = ot.ChainSubClassRule()
+                rule.Backtrack, rule.LookAhead = [back] if back else [], [ahead] if ahead else []
+                rule.Input, rule.SubstLookupRecord = [self.numbers[s] for s in symbols[1:]], []
+                for at, lookup in do:
+                    record = ot.SubstLookupRecord()
+                    record.SequenceIndex, record.LookupListIndex = at, lookup
+                    rule.SubstLookupRecord.append(record)
+                rule.BacktrackGlyphCount, rule.LookAheadGlyphCount = len(rule.Backtrack), len(rule.LookAhead)
+                rule.InputGlyphCount, rule.SubstCount = len(symbols), len(rule.SubstLookupRecord)
+                chosen.ChainSubClassRule.append(rule)
+            chosen.ChainSubClassRuleCount = len(chosen.ChainSubClassRule)
+        table.ChainSubClassSetCount = len(table.ChainSubClassSet)
+        return lookup_of(6, table)
+
+
+def lookup_of(kind, table):
+    lookup = ot.Lookup()
+    lookup.LookupType, lookup.LookupFlag, lookup.SubTable, lookup.SubTableCount = kind, 0, [table], 1
+    return lookup
+
+
+def single(mapping):
+    table = ot.SingleSubst()
+    table.mapping = mapping
+    return lookup_of(1, table)
+
+
+def ligatures(all_of_them):
+    table = ot.LigatureSubst()
+    table.ligatures = {}
+    for glyphs, name in all_of_them:
+        one = ot.Ligature()
+        one.Component, one.CompCount, one.LigGlyph = list(glyphs[1:]), len(glyphs), name
+        table.ligatures.setdefault(glyphs[0], []).append(one)
+    for of_first in table.ligatures.values():
+        of_first.sort(key=lambda one: -one.CompCount)
+    return lookup_of(4, table)
+
+
+def lookups(font, cmap, ours, cell):
+    """The two lookups and their helpers; numbers of lookups are places in this list. `ours`: the glyphs that were added."""
+    letter = lambda c: [cmap[ord(x)] for x in dict.fromkeys((c, c.upper())) if ord(x) in cmap]
+    # The scripts that part words with spaces; in Chinese a name of a key stands right between the signs.
+    word = {g for code, g in cmap.items() if code < 0x2E80 and (chr(code).isalnum() or code == 95)}
+    other = {g for code, g in cmap.items() if g not in word and not chr(code).isspace() and code not in (0x2064, 0x200B, 0x200C, 0x200D, 0xFEFF) and code > 32}
+    tokens = {ours[t] for t in "CSAT"}
+    WORD, OTHER, TOKEN = 1, 2, 2
+    ahead = {**{g: OTHER for g in other}, **{g: WORD for g in word}}
+    back = {**{g: WORD for g in word}, **{g: TOKEN for g in tokens}}
+    out = [None, None] + ([None] if cell else [])
+    FIRST, SECOND = 0, 2 if cell else 1
+    to = {}
+
+    signs = {t: cmap[ord(sign)] for t, sign in SIGNS.items() if ord(sign) in cmap}
+    if cell:
+        cells = {g for w in sum(WORDS.values(), ()) for c in w for g in letter(c)} | {cmap[ord(c)] for c in "+-" if ord(c) in cmap} | tokens | {ours["blank"], *signs.values()}
+        for t in ("C", "S", "A", "T", "blank"):
+            to[t] = len(out)
+            out.append(single({g: ours[t] for g in cells if g != ours[t]}))
+        out[1] = single({ours["C"]: ours["T"]})
+        joined = lambda w, t: [(i, to["blank"]) for i in range(len(w))] + [(len(w), to[t])]
+        alone = lambda w, t, at: [(i, to[t] if i == at else to["blank"]) for i in range(len(w))]
+        MARKED = len(out)
+        out.append(ligatures([((signs["C"], cmap[ord(JOINER)]), ours["C"])]))
+        plus = lambda t: ([(0, MARKED)] if t == "C" else []) + [(1, to[t]), (0, to["blank"])]
+    else:
+        for t in "CSAT":
+            to[t] = len(out)
+            out.append(single({g: ours[t] for g in tokens | set(signs.values()) if g != ours[t]}))
+        written = [(tuple(cmap.get(ord(c)) for c in form), t) for t, words in WORDS.items() for w in words for form in (w, w.capitalize(), w.upper())]
+        written += [((cmap.get(ord(sign)), cmap.get(ord(JOINER))) if t == "C" else (cmap.get(ord(sign)),), t) for t, sign in SIGNS.items()]
+        written = [(glyphs, ours[t]) for glyphs, t in written if None not in glyphs]
+        JOINED = len(out)
+        out.append(ligatures([(glyphs + (cmap[ord(c)],), name) for glyphs, name in written for c in "+-" if ord(c) in cmap]))
+        ALONE = len(out)
+        out.append(ligatures([(glyphs, name) for glyphs, name in written if len(glyphs) > 1]))
+        joined = lambda w, t: [(0, JOINED)]
+        alone = lambda w, t, at: [(0, ALONE)]
+        MARKED = ALONE
+        plus = lambda t: [(0, JOINED)]
+
+    # 1. Words to signs
+    classes = {c: letter(c) for c in dict.fromkeys("".join(sum(WORDS.values(), ())))}
+    classes.update({c: [cmap[ord(c)]] for c in "+-" if ord(c) in cmap})
+    classes.update({c: [cmap[ord(c)]] for c in "⌘⇧⌥⌃" + JOINER if ord(c) in cmap})
+    first = Rules(font, classes, back, ahead)
+    for t, words in WORDS.items():
+        for w in words:
+            first.add(w, back=WORD)                                      # MyCtrl
+            for what in (WORD, OTHER):
+                first.add(w + "+", joined(w, t), ahead=what)             # Ctrl+K, Ctrl++
+            if w == "ctrl":
+                first.add(w + "-", joined(w, t), ahead=WORD)             # Ctrl-C
+                first.add(w, ahead=WORD)                                 # Ctrls
+                first.add(w, alone(w, t, 1))
+            elif t in "SA":
+                first.add(w + "-", joined(w, t), back=TOKEN, ahead=WORD) # Ctrl-Shift-C
+                first.add(w, back=TOKEN, ahead=WORD)
+                first.add(w, alone(w, t, 0), back=TOKEN)                 # Ctrl+Shift
+    for what in (WORD, OTHER):
+        first.add("⌘" + JOINER + "+", plus("C"), ahead=what)
+        for t in "SAT":
+            first.add(SIGNS[t] + "+", plus(t), ahead=what)
+    first.add("⌘" + JOINER, [(0, MARKED)])
+    for t in "SA":
+        first.add(SIGNS[t], [(0, to[t])], back=TOKEN)                    # Firefox: ⌘⇧P, with nothing between them
+    # Most letters s, a and c are not the beginning of such a word: one short question sends them on.
+    gate = Rules(font, classes, {}, {})
+    for w in list(sum(WORDS.values(), ())) + ["⌘" + JOINER, "⇧", "⌥", "⌃+"]:
+        gate.add(w, [(0, len(out))])
+    out.append(first.lookup())
+    out[FIRST] = gate.lookup()
+
+    # 2. Signs in their order. In a font of one width empty cells lie between them.
+    spelled = {key: [s for s in names if all(ord(c) in cmap for c in s)] for key, names in TAKEN["names"].items()}
+    classes = {t: [ours[t]] for t in "CSAT"}
+    if cell:
+        classes["blank"] = [ours["blank"]]
+    between = {"": [" + "], "S": [" + shift + "], "A": [" + alt + "], "AS": [" + alt + shift + ", " + shift + alt + "]}  # "Ctrl + Shift + Tab"
+    for c in dict.fromkeys("".join(sum(spelled.values(), []) + sum(between.values(), []))):
+        classes[c] = letter(c)
+    second = Rules(font, classes, {}, ahead)
+    gaps = {"C": [len(w) for w in WORDS["C"]], "S": [5], "A": [3], "T": [4, 7]} if cell else {}
+    def chords(some):
+        """How the tokens of these keys can follow each other."""
+        yield list(some)
+        if cell and len(some) > 1:
+            yield [some[0]] + sum((["blank", t] for t in some[1:]), [])  # ⇧+⌘+P
+        for sizes in _choices([gaps.get(t, []) for t in some[1:]]):
+            yield [some[0]] + sum((["blank"] * size + [t] for size, t in zip(sizes, some[1:])), [])
+    def shown(chord, keys):
+        want = ["blank"] * (len(chord) - len(keys)) + sorted(keys, key=ORDER.index)
+        return [(i, to[new]) for i, (old, new) in enumerate(zip(chord, want)) if old != new]
+    for count in (3, 2, 1):  # the longest first
+        for some in [p for keys in ("CSA", "TSA") if cell or keys == "CSA" for p in permutations(keys, count)]:
+            for chord in chords(some):
+                if "C" in some:
+                    held = "".join(sorted(set(some) - {"C"}))
+                    for name, new in TAKEN["app"].get(held, {}).items():
+                        keys = [new if t == "C" else t for t in some]
+                        if len(set(keys)) == len(keys):
+                            for spelling in spelled[name]:
+                                if spelling[-1].isalnum():
+                                    second.add(chord + list(spelling), shown(chord, some), ahead=WORD)      # Ctrl+Home is not Ctrl+H
+                                second.add(chord + list(spelling), shown(chord, keys))
+                if shown(chord, some):
+                    second.add(chord, shown(chord, some))
+    for held, ways in between.items():
+        for name, new in TAKEN["app"].get(held, {}).items():
+            for spelling in spelled[name]:
+                for way in ways:
+                    way = ["blank"] * (2 if cell else 0) + list(way)  # a Ctrl that stands alone in its cells: ·⌘··
+                    if spelling[-1].isalnum():
+                        second.add(["C", *way, *spelling], ahead=WORD)
+                    second.add(["C", *way, *spelling], [(0, to[new])])
+    out[SECOND] = second.lookup()
+    return out
+
+
+def _choices(lists):
+    if not lists:
+        return [[]]
+    return [[first] + rest for first in lists[0] for rest in _choices(lists[1:])]
+
+
+def shift(thing, by, seen):
+    """Every number of a lookup in a GSUB, moved."""
+    if id(thing) in seen:
+        return
+    seen.add(id(thing))
+    if isinstance(thing, (list, tuple)):
+        for each in thing:
+            shift(each, by, seen)
+    elif isinstance(thing, ot.BaseTable):
+        thing.ensureDecompiled()
+        for name, value in list(vars(thing).items()):
+            if name == "LookupListIndex":
+                setattr(thing, name, [n + by for n in value] if isinstance(value, list) else value + by)
+            elif isinstance(value, (list, ot.BaseTable)):
+                shift(value, by, seen)
+
+
+def put(font, ours, terminal):
+    """Our lookups before those of the font, in `ccmp` of every script and language."""
+    if "GSUB" not in font:
+        font["GSUB"] = table = newTable("GSUB")
+        table.table = gsub = ot.GSUB()
+        gsub.Version = 0x00010000
+        gsub.ScriptList, gsub.FeatureList, gsub.LookupList = ot.ScriptList(), ot.FeatureList(), ot.LookupList()
+        gsub.ScriptList.ScriptRecord, gsub.FeatureList.FeatureRecord, gsub.LookupList.Lookup = [], [], []
+    gsub = font["GSUB"].table
+    for name, kind, records in (("ScriptList", ot.ScriptList, "ScriptRecord"), ("FeatureList", ot.FeatureList, "FeatureRecord"), ("LookupList", ot.LookupList, "Lookup")):
+        if getattr(gsub, name, None) is None:
+            setattr(gsub, name, kind())
+        if getattr(getattr(gsub, name), records, None) is None:
+            setattr(getattr(gsub, name), records, [])
+    shift([gsub.LookupList.Lookup, gsub.FeatureList, getattr(gsub, "FeatureVariations", None)], len(ours), set())
+    gsub.LookupList.Lookup[:0] = ours
+    gsub.LookupList.LookupCount = len(gsub.LookupList.Lookup)
+
+    scripts, features = gsub.ScriptList.ScriptRecord, gsub.FeatureList.FeatureRecord
+    if not any(s.ScriptTag in ("DFLT", "latn") for s in scripts):
+        record = ot.ScriptRecord()
+        record.ScriptTag, record.Script = "DFLT", ot.Script()
+        record.Script.LangSysRecord, record.Script.LangSysCount, record.Script.DefaultLangSys = [], 0, None
+        scripts.insert(0, record)
+    places = []
+    for script in scripts:
+        if script.Script.DefaultLangSys is None:
+            system = script.Script.DefaultLangSys = ot.LangSys()
+            system.LookupOrder, system.ReqFeatureIndex, system.FeatureIndex, system.FeatureCount = None, 0xFFFF, [], 0
+        places += [script.Script.DefaultLangSys] + [r.LangSys for r in script.Script.LangSysRecord or []]
+    def feature(tag, numbers):
+        record = ot.FeatureRecord()
+        record.FeatureTag, record.Feature = tag, ot.Feature()
+        record.Feature.FeatureParams, record.Feature.LookupListIndex, record.Feature.LookupCount = None, list(numbers), len(numbers)
+        features.append(record)
+        return len(features) - 1
+    always, sometimes, changed, new = ([0, 2], [1], set(), {}) if terminal else ([0, 1], [], set(), {})
+    if sometimes:
+        new["DYNT"] = feature("DYNT", sometimes)
+    for place in places:
+        mine = [i for i in place.FeatureIndex if features[i].FeatureTag == "ccmp"]
+        for i in mine:
+            if i not in changed:
+                changed.add(i)
+                features[i].Feature.LookupListIndex = always + features[i].Feature.LookupListIndex
+                features[i].Feature.LookupCount = len(features[i].Feature.LookupListIndex)
+        if not mine:
+            new["ccmp"] = new["ccmp"] if "ccmp" in new else feature("ccmp", always)
+            place.FeatureIndex = place.FeatureIndex + [new["ccmp"]]
+        if sometimes:
+            place.FeatureIndex = place.FeatureIndex + [new["DYNT"]]
+    # What a variable font puts in place of a feature at some of its weights
+    for record in getattr(getattr(gsub, "FeatureVariations", None), "FeatureVariationRecord", None) or []:
+        for swap in record.FeatureTableSubstitution.SubstitutionRecord:
+            if swap.FeatureIndex in changed:
+                swap.Feature.LookupListIndex = always + swap.Feature.LookupListIndex
+                swap.Feature.LookupCount = len(swap.Feature.LookupListIndex)
+    # The list of features is in the order of their names.
+    order = sorted(range(len(features)), key=lambda i: features[i].FeatureTag)
+    moved = {old: now for now, old in enumerate(order)}
+    features[:] = [features[i] for i in order]
+    gsub.FeatureList.FeatureCount, gsub.ScriptList.ScriptCount = len(features), len(scripts)
+    for place in places:
+        place.FeatureIndex, place.FeatureCount = sorted(moved[i] for i in place.FeatureIndex), len(place.FeatureIndex)
+        if place.ReqFeatureIndex != 0xFFFF:
+            place.ReqFeatureIndex = moved[place.ReqFeatureIndex]
+    for record in getattr(getattr(gsub, "FeatureVariations", None), "FeatureVariationRecord", None) or []:
+        for swap in record.FeatureTableSubstitution.SubstitutionRecord:
+            swap.FeatureIndex = moved[swap.FeatureIndex]
+        record.FeatureTableSubstitution.SubstitutionRecord.sort(key=lambda swap: swap.FeatureIndex)
+
+
+# ---- one font ------------------------------------------------------------------------------------------------------
+def free(font):
+    """Whether a changed font may be handed out under its name: the Open Font License, and no name reserved."""
+    said = " ".join(str(r) for r in font["name"].names if r.nameID in (0, 7, 13, 14)) if "name" in font else ""
+    return ("SIL Open Font License" in said or "openfontlicense" in said or "scripts.sil.org/OFL" in said) and "reserved font name" not in said.lower()
+
+
+def sign(font, sheet, everything):
+    """True if the font was changed."""
+    cmap = font.getBestCmap() if "cmap" in font else None
+    if not cmap or not all(ord(c) in cmap for c in "Ctrl+H") or not any(k in font for k in ("glyf", "CFF ", "CFF2")) or not everything and not free(font):
+        return False
+    before = None
+    if MARK in font:
+        version, start, before = json.loads(font[MARK].data[:font[MARK].data.index(b"\n")]), None, font[MARK].data
+        if version["version"] == VERSION:
+            return False
+        if version["glyphs"] != glyph_names(version["fixed"]):
+            print("made by other rules, and stays:", version, file=sys.stderr)
+            return False
+        own = zlib.decompress(before[before.index(b"\n") + 1:])
+        del font["GSUB"]
+        if own:
+            font.tables["GSUB"] = raw = DefaultTable("GSUB")
+            raw.data = own
+            table = newTable("GSUB")
+            table.decompile(own, font)
+            font["GSUB"] = table
+        ours = {part: font.getGlyphName(version["first"] + i) for i, part in enumerate(version["glyphs"])}
+        cell = font["hmtx"][ours["C"]][0] if version["fixed"] else 0
+    else:
+        own = font.getTableData("GSUB") if "GSUB" in font else b""
+        widths = {font["hmtx"][cmap[ord(c)]][0] for c in "CtrlioWM+" if ord(c) in cmap}
+        cell = widths.pop() if len(widths) == 1 else 0
+        parts = glyph_names(bool(cell))
+        if len(font.getGlyphOrder()) + len(parts) + len(sheet.names) > 65535:
+            raise ValueError("no room for more glyphs")
+        glyphs = Glyphs(font, sheet, cell)
+        first = len(glyphs.order)
+        ours = {part: glyphs.add("dynos." + part, SIGNS.get(part)) for part in parts}
+        missing = {ord(c): glyphs.add(f"dynos.uni{ord(c):04X}", c) for c in sheet.names if ord(c) not in cmap}
+        if ord(JOINER) not in cmap:
+            missing[ord(JOINER)] = glyphs.add("dynos.uni2064", None)
+            glyphs.added[-1] = ("dynos.uni2064", 0, [])
+        glyphs.finish()
+        for table in font["cmap"].tables:
+            if table.isUnicode() and table.format in (4, 12):
+                table.cmap.update(missing)
+        cmap = {**cmap, **missing}
+        version = {"first": first, "glyphs": parts, "fixed": bool(cell)}
+    put(font, lookups(font, cmap, ours, cell), bool(cell))
+    font[MARK] = mark = DefaultTable(MARK)
+    mark.data = json.dumps({**version, "version": VERSION}).encode() + b"\n" + zlib.compress(own, 9)
+    if "DSIG" in font:  # a signature of what the font was
+        del font["DSIG"]
+    return True
+
+
+def glyph_names(fixed):
+    return ["C", "S", "A", "T"] + (["blank"] if fixed else [])
+
+
+def save(whole, file):
+    """A new file takes the place of the old one, once it could be read again. What else is a link to the old one keeps it."""
+    new = file.with_name(f".{file.name}.dynos")
+    try:
+        whole.save(new)
+        again = TTCollection(new) if file.suffix.lower() in (".ttc", ".otc") else TTFont(new)
+        for font in getattr(again, "fonts", None) or [again]:
+            for table in font.keys():
+                if table != "GlyphOrder" and table in ("cmap", "GSUB", "hmtx", "maxp", "head", MARK):
+                    font[table]
+            if len(font.getGlyphOrder()) != font["maxp"].numGlyphs or font[MARK].data[:1] != b"{":
+                raise ValueError("does not read as it was written")
+        old = file.stat()
+        os.chmod(new, old.st_mode & 0o7777)
+        if os.geteuid() == 0:
+            os.chown(new, old.st_uid, old.st_gid)
+        new.replace(file)
+    finally:
+        new.unlink() if new.exists() else None
+
+
+def may_change_all():
+    """Not while an ISO is built. An installed dynOS says its name; the live session has this folder."""
+    said = Path("/etc/os-release").read_text(encoding="utf-8") if Path("/etc/os-release").exists() else ""
+    return "ID=dynos" in said.splitlines() or Path("/run/archiso").exists()
+
+
+def work(job):
+    file, signs, everything = job
+    try:
+        with open(file, "rb") as f:
+            kind = f.read(4)
+        if kind == b"ttcf":
+            whole = TTCollection(file, lazy=True)
+            for font in whole.fonts:
+                font.recalcBBoxes = False
+            changed = any([sign(font, signs_of(signs), everything) for font in whole.fonts])
+        elif kind in (b"\0\1\0\0", b"OTTO", b"true"):
+            whole = TTFont(file, lazy=True, recalcBBoxes=False, recalcTimestamp=False)
+            changed = sign(whole, signs_of(signs), everything)
+        else:
+            return file, False, None
+        if changed:
+            save(whole, Path(file))
+        whole.close()
+        return file, changed, None
+    except Exception as error:  # a font we do not understand stays as it is, and is named
+        return file, False, f"{type(error).__name__}: {error}"
+
+
+_sheets = {}
+def signs_of(file):
+    return _sheets.setdefault(file, None) or _sheets.__setitem__(file, Sheet(file)) or _sheets[file]
+
+
+def main(words):
+    everything = "--all" in words
+    signs = words[words.index("--signs") + 1] if "--signs" in words else str(KEYS / "signs.ttf")
+    places = [w for i, w in enumerate(words) if not w.startswith("--") and (i == 0 or words[i - 1] != "--signs")] or [p for f in FOLDERS for p in glob.glob(f)]
+    chosen = any(not w.startswith("--") for w in words)
+    if places == ["-"]:  # as pacman tells its hooks, without the first /
+        places = ["/" + line.strip().lstrip("/") for line in sys.stdin if not line.endswith("/\n")]
+        everything = everything and may_change_all()
+    files, known = [], set()
+    for place in map(Path, places):
+        for file in sorted(place.rglob("*")) if place.is_dir() else [place]:
+            if file.suffix.lower() in (".ttf", ".otf", ".ttc", ".otc") and file.is_file() and not file.name.startswith("."):
+                real = file.resolve()
+                if real not in known and (chosen or os.access(real.parent, os.W_OK)):  # a person changes their own fonts
+                    known.add(real)
+                    files.append((str(real), signs, everything))
+    files.sort(key=lambda job: -os.path.getsize(job[0]))  # the largest first, so that no core waits for it at the end
+    changed = bad = 0
+    with ProcessPoolExecutor() as pool:
+        for file, done, error in pool.map(work, files, chunksize=1 if len(files) < 64 else 4):
+            changed += done
+            if error:
+                bad += 1
+                print(f"{file} stays as it is: {error}", file=sys.stderr)
+    print(f"{changed} of {len(files)} fonts now draw the keys of a Mac" + (f", {bad} could not be read" if bad else ""))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

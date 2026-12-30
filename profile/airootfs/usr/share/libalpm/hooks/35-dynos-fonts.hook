@@ -1,0 +1,12 @@
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/share/fonts/*
+Target = usr/lib/libreoffice/share/fonts/*
+
+[Action]
+Description = Teaching fonts the keys of a Mac...
+When = PostTransaction
+Exec = /usr/local/lib/dynos/sign-keys --all -
+NeedsTargets

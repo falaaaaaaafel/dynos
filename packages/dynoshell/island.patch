@@ -837,10 +837,10 @@ index 0000000..4475d2d
 +    return null
 +}
 diff --git a/components/data/TitleBars.js b/components/data/TitleBars.js
-index fad060d..431bebc 100644
+index fad060d..f14b23c 100644
 --- a/components/data/TitleBars.js
 +++ b/components/data/TitleBars.js
-@@ -13,28 +13,30 @@
+@@ -13,28 +13,31 @@
  // Kept as JSON: { on, <key of OPTIONS>: value, apps: [{ app, as }] }. A choice
  // that is as usual is left out.
  
@@ -850,6 +850,7 @@ index fad060d..431bebc 100644
 +var LAW = { height: 52, side: "left", button: 12, gap: 8 }
 +var EDGE = (LAW.height - LAW.button) / 2  // from the edges of the window to the first light
 +var ROOM = 10                             // what the compositor leaves free around an app (dynos/Room.cpp)
++var CLEAR = 2                             // rows of the app above and below a control: the compositor repeats the first one into that room
 +
  // Rows of Settings > Window Look > Title bar (see WindowOptions.js for the parts).
  var OPTIONS = [
@@ -878,7 +879,7 @@ index fad060d..431bebc 100644
      { key: "weight", section: "title", type: "choice", oneOf: ["400", "500", "600", "700"], def: "600", title: "Title weight", icon: "text", needs: "title",
        choices: [["400", "Normal"], ["500", "Medium"], ["600", "Strong"], ["700", "Bold"]], words: "title bar font bold" },
      { key: "double", section: "title", type: "choice", oneOf: ["maximise", "minimise", "nothing"], def: "maximise", title: "Double click on the bar", icon: "mouse",
-@@ -131,7 +133,7 @@ function parse(text) {
+@@ -131,7 +134,7 @@ function parse(text) {
  // Every value, chosen or not.
  function values(text) {
      var chosen = parse(text)
@@ -887,7 +888,7 @@ index fad060d..431bebc 100644
  
      OPTIONS.forEach(function (o) { out[o.key] = has(chosen, o.key) ? chosen[o.key] : o.def })
      return out
-@@ -235,19 +237,55 @@ var LIGHTS = [["close", "#ff5f57", "#4d0503"], ["minimize", "#febc2e", "#5c3300"
+@@ -235,19 +238,57 @@ var LIGHTS = [["close", "#ff5f57", "#4d0503"], ["minimize", "#febc2e", "#5c3300"
  function gtkCss(text, version) {
      var v = values(text)
      var old = version === 3
@@ -909,11 +910,11 @@ index fad060d..431bebc 100644
  
 -    if (!old)
 -        out.push(controls("") + " { border-spacing: 0; }")
-+    // The bar. The compositor leaves ROOM around an app, and a control may be as high as the bar without ROOM above and
-+    // below it; so the middle of the bar is where the lights have theirs, in this app and in every other. What has no edge
-+    // of the window above it (a sheet, a window that fills the screen) gets that room here.
-+    var control = v.height - 2 * ROOM, inside = EDGE - ROOM
-+    var pads = function (top) { return top + "px " + ROOM + "px " + ROOM + "px " + inside + "px; " }
++    // The bar. The compositor leaves ROOM around an app, and a control may be as high as the bar without ROOM and CLEAR above
++    // and below it; so the middle of the bar is where the lights have theirs, in this app and in every other. What has no
++    // edge of the window above it (a sheet, a window that fills the screen) gets that room here.
++    var control = v.height - 2 * (ROOM + CLEAR), inside = EDGE - ROOM
++    var pads = function (top) { return (top + CLEAR) + "px " + ROOM + "px " + (ROOM + CLEAR) + "px " + inside + "px; " }
 +    var bars = old ? ["headerbar", ".titlebar:not(.background)"] : ["headerbar", "headerbar.default-decoration", "window:not(.ssd-frame) > headerbar.titlebar", ".titlebar headerbar"]
 +    var box = old ? "" : " > windowhandle > box"
 +
@@ -932,6 +933,8 @@ index fad060d..431bebc 100644
 +    out.push("headerbar button.image-button { min-width: " + control + "px; padding: 0; }")
 +    out.push("headerbar .title { font-size: " + v.size + "px; font-weight: " + v.weight + "; " + (old ? "" : "line-height: 18px; ") + "}")
 +    out.push("headerbar .subtitle { font-size: 11px; " + (old ? "" : "line-height: 13px; ") + "}")
++    // Two lines are higher than a control. They have no background, so they may use what is left free of those.
++    out.push("headerbar .title:not(:only-child) { margin-top: -" + CLEAR + "px; }", "headerbar .subtitle { margin-bottom: -" + CLEAR + "px; }")
 +
 +    if (old) {
 +        // GTK 3 asks two labels that stand in no window how high a title is, in the font of the system, so none of the
@@ -950,7 +953,7 @@ index fad060d..431bebc 100644
  
      LIGHTS.forEach(function (light) {
          var name = strong(light[0])
-@@ -258,12 +296,39 @@ function gtkCss(text, version) {
+@@ -258,12 +299,39 @@ function gtkCss(text, version) {
          var idle = old ? button + ":backdrop:not(:hover)" + picture : "windowcontrols:not(:hover) button" + name + ":backdrop" + picture
  
          out.push(button + " { background: none; box-shadow: none; border: none; outline: none; transition: none; padding: 0; margin: " + margin + "; " + size + "}")

@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Gives apps the names of apps.conf. The app's own file stays as it is; a changed copy in /usr/local/share goes before it."""
+"""Gives apps the names of apps.conf. The app's own file stays as it is; a changed copy in /usr/local/share goes before it.
+What the app calls itself in its windows comes from its translations: it gets one "from English to English" with the new name."""
 import re
+import struct
 import sys
 from pathlib import Path
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/")
 CONF, APPS, OURS = ROOT / "usr/share/dynos/apps.conf", ROOT / "usr/share/applications", ROOT / "usr/local/share/applications"
 PICTURES = ROOT / "usr/share/icons/hicolor/scalable/apps"
-MARK = "X-dynOS-Name=true"
+WORDS, OUR_WORDS = ROOT / "usr/share/locale", ROOT / "usr/share/locale/en_US.UTF-8/LC_MESSAGES"  # asked first; no package has files there
+MARK, OUR_MARK = "X-dynOS-Name=true", b"X-dynOS-Name: true"
 
 
-def changed(text, name, kind, picture):
-    """The file with another name. The old one still finds the app."""
+def changed(text, name, kind, picture, more="", before=""):
+    """The file with another name. The old one still finds the app. `before` stands before its command, which then starts it, not D-Bus."""
     out, main, old, words = [], False, "", ""
     for line in text.splitlines():
         if line.startswith("["):
@@ -22,18 +25,47 @@ def changed(text, name, kind, picture):
             old = line.split("=", 1)[1].strip()
         if key == "Keywords":
             words = line.split("=", 1)[1].strip().strip(";")
-        if base in ("Name", "GenericName", "Keywords") or key == "Icon" and picture or key == "NoDisplay" and not name:
+        if base in ("Name", "GenericName", "Keywords") or key == "Icon" and picture or key == "NoDisplay" and not name or key == "DBusActivatable" and before:
             continue
+        if before and line.startswith("Exec="):
+            line = f"Exec={before} {line[5:]}"
         out.append(line)
         if line.strip() == "[Desktop Entry]":
             out.append(MARK)
     at = out.index(MARK) + 1
     if name:
-        found = ";".join(w for w in [words, old, kind] if w)
+        found = ";".join(w for w in [words, old, kind, more] if w)
         out[at:at] = [f"Name={name}", f"GenericName={kind}", f"Keywords={found};"] + ([f"Icon={picture}"] if picture else [])
     else:
         out[at:at] = [f"Name={old}", "NoDisplay=true"]
     return "\n".join(out) + "\n"
+
+
+def texts(file):
+    """The English texts that a .mo file translates."""
+    data = file.read_bytes(); order = "<" if data[:4] == b"\xde\x12\x04\x95" else ">"
+    many, table = struct.unpack(order + "2I", data[8:16])
+    for i in range(many):
+        length, at = struct.unpack(order + "2I", data[table + 8 * i:table + 8 * i + 8]); yield data[at:at + length].decode("utf-8", "replace")
+
+
+def catalogue(messages):
+    """A .mo file: two sorted tables of (length, place), then the texts."""
+    pairs = sorted((k.encode(), v.encode()) for k, v in messages.items()); n, start, body, tables = len(pairs), 28, b"", ([], [])
+    for side in (0, 1):
+        for pair in pairs: tables[side].append((len(pair[side]), start + 16 * n + len(body))); body += pair[side] + b"\0"
+    return struct.pack("<7I", 0x950412DE, 0, n, start, start + 8 * n, 0, 0) + b"".join(struct.pack("<2I", *entry) for table in tables for entry in table) + body
+
+
+def renamed(domain, old, name):
+    """Every text with the app's old name in it, with the new one. A name that is an ordinary word (Maps, Fonts) counts only where it is the name."""
+    odd = old in ("Bazaar", "Shotwell", "Lollypop", "Iotas", "Pika Backup")
+    where = re.compile(rf"\b{re.escape(old)}\b" if odd else rf"^(?:(?:_?About|_?Quit|Welcome to) )?{re.escape(old)}$"); found = {}
+    for file in WORDS.glob(f"*/LC_MESSAGES/{domain}.mo"):
+        for text in texts(file):
+            said = text.split("\x04")[-1]
+            if text and text not in found and where.search(said) and "http" not in said: found[text] = re.sub(rf"\b{re.escape(old)}\b", name, said)
+    return found
 
 
 def main():
@@ -41,17 +73,23 @@ def main():
     for line in CONF.read_text(encoding="utf-8").splitlines():
         if line.strip() and not line.startswith("#"):
             app, value = (part.strip() for part in line.split("=", 1))
-            wanted[app + ".desktop"] = [None, None, None] if value == "hidden" else [part.strip() for part in value.split("|")]
+            wanted[app + ".desktop"] = [None] * 6 if value == "hidden" else ([part.strip() for part in value.split("|")] + [""] * 3)[:6]
     OURS.mkdir(parents=True, exist_ok=True)
     for file in OURS.glob("*.desktop"):  # what dynOS wrote for an app that is gone
         if MARK in file.read_text(encoding="utf-8", errors="replace") and (file.name not in wanted or not (APPS / file.name).exists()):
             file.unlink()
-    for name, (title, kind, picture) in wanted.items():
+    for file in OUR_WORDS.glob("*.mo") if OUR_WORDS.is_dir() else ():
+        if OUR_MARK in file.read_bytes(): file.unlink()
+    for name, (title, kind, picture, more, domain, before) in wanted.items():
         source = APPS / name
         if picture and not (PICTURES / f"{picture}.svg").exists():
             picture = None  # the app keeps its own
         if source.is_file():
-            (OURS / name).write_text(changed(source.read_text(encoding="utf-8", errors="replace"), title, kind, picture), encoding="utf-8")
+            (OURS / name).write_text(changed(source.read_text(encoding="utf-8", errors="replace"), title, kind, picture, more, before or ""), encoding="utf-8")
+            if domain:
+                old = re.search(r"^Name=(.*)$", source.read_text(encoding="utf-8", errors="replace"), re.M)[1].strip()
+                OUR_WORDS.mkdir(parents=True, exist_ok=True)
+                (OUR_WORDS / f"{domain}.mo").write_bytes(catalogue({"": f"Content-Type: text/plain; charset=UTF-8\n{OUR_MARK.decode()}\n", **renamed(domain, old, title)}))
 
 
 main()

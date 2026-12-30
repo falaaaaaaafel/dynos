@@ -53,38 +53,7 @@ Item {
         else e.accepted = false
     }
 
-    // One file as a picture. It can be dragged out, into a window or onto another icon of the Dock.
-    component Picture: Item {
-        id: picture
-        required property var of
-        property var file: null
-        property real size: 48
-        readonly property bool shows: small.status === Image.Ready
-        width: size
-        height: size
-        Image {
-            anchors.fill: parent
-            visible: !picture.shows
-            sourceSize: Qt.size(picture.size * 2, picture.size * 2)
-            source: picture.file ? FileIcons.of(picture.file, picture.size, "", picture.of.look.dark) : ""
-        }
-        Image {
-            id: small
-            anchors { fill: parent; margins: picture.size * 0.05 }
-            asynchronous: true
-            fillMode: Image.PreserveAspectFit
-            source: picture.file && picture.size >= 28 ? picture.file.picture : ""
-            sourceSize: Qt.size(160, 160)
-            Rectangle {
-                anchors.centerIn: parent
-                visible: picture.shows
-                width: small.paintedWidth
-                height: small.paintedHeight
-                color: "transparent"
-                border { width: 1; color: picture.of.look.dark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.18) }
-            }
-        }
-    }
+    // A file can be dragged out, into a window or onto another icon of the Dock.
     component Hold: MouseArea {
         id: hold
         required property var of
@@ -137,7 +106,7 @@ Item {
             Body { id: way; size: 60 + blade.far; material: Newton.GLASS; fine: 0.002 }
             Component.onCompleted: { way.jump(0); way.goal = Qt.binding(() => stack.open ? 1 : 0) }
 
-            Picture { of: stack; visible: blade.file !== null; anchors.centerIn: parent; size: Stack.ICON; file: blade.file; Hold { of: stack; anchors.fill: parent; anchors.margins: -4; file: blade.file; number: blade.index; onTapped: stack.chosen(blade.file) } }
+            FilePicture { look: stack.look; visible: blade.file !== null; anchors.centerIn: parent; size: Stack.ICON; file: blade.file; Hold { of: stack; anchors.fill: parent; anchors.margins: -4; file: blade.file; number: blade.index; onTapped: stack.chosen(blade.file) } }
             Pane {                        // the last one opens the folder
                 visible: blade.file === null
                 anchors.centerIn: parent
@@ -232,7 +201,7 @@ Item {
                     radius: Corner.free(height)
                     color: cell.on ? grid.list ? stack.look.accent : stack.look.hover : "transparent"
                 }
-                Picture { id: face; of: stack; size: grid.list ? 24 : 58; file: cell.file; x: grid.list ? 12 : (parent.width - width) / 2; y: grid.list ? 5 : 11 }
+                FilePicture { id: face; look: stack.look; size: grid.list ? 24 : 58; file: cell.file; x: grid.list ? 12 : (parent.width - width) / 2; y: grid.list ? 5 : 11 }
                 Text {
                     x: grid.list ? 46 : 8
                     y: grid.list ? 0 : 72

@@ -1,0 +1,10 @@
+[Unit]
+Description=Give new fonts and apps the keys of a Mac
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/dynos/sign-keys --all
+ExecStart=/usr/local/lib/dynos/label-keys
+ExecStart=/usr/bin/fc-cache
+Nice=19
+IOSchedulingClass=idle

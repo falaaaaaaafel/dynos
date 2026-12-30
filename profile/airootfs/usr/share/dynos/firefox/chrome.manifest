@@ -1,2 +1,3 @@
 content dynos file:///usr/share/dynos/firefox/
+content dynos-keys file:///usr/share/dynos/keys/
 override chrome://global-platform/locale/platformKeys.properties file:///usr/share/dynos/firefox/platformKeys.properties

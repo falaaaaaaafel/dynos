@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory() as folder:
     work = Path(folder) / "project"
     shutil.copytree(SHELL, work, ignore=shutil.ignore_patterns(".git"))
     for patch in sorted((ROOT / "packages/dynoshell").glob("*.patch")):
-        subprocess.run(["patch", "-p1", "-s", "-i", str(patch)], cwd=work, check=True)
+        subprocess.run(["patch", "-p1", "-E", "-s", "-i", str(patch)], cwd=work, check=True)
     shell = (work / "shell.qml").read_text(); block = shell[shell.index("JsonAdapter {"):]
     prefs = "\n".join(f"        property {k} {n}: {v}" for k, n, v in re.findall(r"^\s*property\s+(bool|int|real|string)\s+(\w+)\s*:\s*(.+?)\s*(?://.*)?$", block, re.M))
     (Path(folder) / "Test.qml").write_text(QML.replace("PREFS", prefs))
