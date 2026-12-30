@@ -470,7 +470,7 @@ namespace {
             m_app             = APP ? std::optional<App>(*APP) : std::nullopt;
             const auto SHOW   = APP ? APP->show : SHOW_AUTO;
 
-            if (SHOW == SHOW_NEVER || windowClass(WINDOW).starts_with("org.dynos.") || noBorder(WINDOW) || fullscreen(WINDOW) || !WINDOW->m_ruleApplicator->decorate().valueOrDefault())
+            if (SHOW == SHOW_NEVER || windowClass(WINDOW).starts_with("org.dynos.") || noBorder(WINDOW) || fullscreen(WINDOW) || Dynos::picture(WINDOW) || !WINDOW->m_ruleApplicator->decorate().valueOrDefault())
                 return;
             if (g_options.floatingOnly && !floating(WINDOW) && SHOW != SHOW_ALWAYS)
                 return;

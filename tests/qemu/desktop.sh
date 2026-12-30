@@ -201,6 +201,10 @@ strip="4x$((h/2))+$((x+3))+$((y+h/4))"; was=$(magick /tmp/before.png -crop "$str
 note "the menu: $x $y $w $h; beside it $was before, $is with it"; say "the menu of an X11 app has one frame" awk "BEGIN { exit !($w > 100 && $is <= $was + 0.004) }"; key esc
 # Apps of all kinds: with a bar from us, with one of their own, and with none
 opens video 'mpv' mpv --idle --force-window
+# A film out of a page (Firefox and Chromium name it so): a picture without a bar, at the lower right, on every desktop.
+as sh -c 'mpv --idle --force-window --geometry=480x270 --title="Picture-in-Picture" >/dev/null 2>&1 & sleep 0.1'; film() { as hyprctl -j clients | jq -r ".[] | select(.title == \"Picture-in-Picture\") | $1"; }
+for _ in {1..20}; do [[ -n $(film .address) ]] && break; sleep 0.5; done; sleep 2; note "the film: $(film '[.at, .size, .pinned, .tags] | tostring')"; photo $U 17e-picture
+say "a film out of a page is a picture that stays" bash -c "[[ '$(film '.pinned and (.tags | any(startswith("dynos-picture"))) and (.tags | any(startswith("dynos-room")) | not) and .at[0] + .size[0] > 1200')' == true ]]"; as sh -c 'pkill -f "title=Picture-in-Picture"'; sleep 1
 opens archive 'oller' file-roller
 opens calculator 'peed[Cc]runch' speedcrunch
 mkdir -p /tmp/electron; echo '{"name":"probe","version":"1.0.0","main":"main.js"}' > /tmp/electron/package.json
