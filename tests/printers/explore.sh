@@ -36,10 +36,10 @@ grep -rhoaE 'FoomaticRIPCommandLine: *"[^"&]*' . | sed 's/.*: *"//' | tr '|;' '\
 UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 mkdir -p "$out/aur"; for p in cndrvcups-lt cnrdrvcups-sfp epson-inkjet-printer-201401w epson-inkjet-printer-201207w epson-inkjet-printer-escpr samsung-unified-driver pantum-driver xerox-phaser-3020 canon-lbp2900-capt; do git clone -q "https://aur.archlinux.org/$p.git" "/tmp/aur-$p" && { mkdir -p "$out/aur/$p"; cp /tmp/aur-$p/* "$out/aur/$p/" 2>/dev/null; }; done
 git clone -q https://github.com/Truenomaxs/canon-ufrii-lt /tmp/lt; cp /tmp/lt/*.nix "$out/aur/"
-git clone -q https://github.com/mounaiban/captdriver.wiki.git /tmp/captwiki; cp -r /tmp/captwiki "$out/captwiki"; rm -rf "$out/captwiki/.git"; cp -r /tmp/captwiki/../nothing /dev/null 2>/dev/null
+git clone -q https://github.com/mounaiban/captdriver.wiki.git /tmp/captwiki; mkdir -p "$out/captwiki"; for f in /tmp/captwiki/*.md; do n=${f##*/}; cp "$f" "$out/captwiki/${n//[^A-Za-z0-9._-]/_}"; done
 git clone -q https://github.com/mounaiban/captdriver /tmp/capt && { cp /tmp/capt/src/canon-lbp.drv "$out/"; git -C /tmp/capt log --oneline -30 > "$out/capt-log.txt"; git -C /tmp/capt branch -r >> "$out/capt-log.txt"; }
 git clone -q https://github.com/OpenPrinting/splix /tmp/splix && { git -C /tmp/splix tag | tail -5; git -C /tmp/splix log --oneline -20; ls -R /tmp/splix/splix/ppd 2>/dev/null | head -80; } > "$out/splix.txt"
 mkdir -p "$out/zj"; git clone -q https://github.com/RinWate/zj-58 /tmp/zj && cp -r /tmp/zj/* "$out/zj/"; git clone -q https://github.com/sv99/rastertokpsl-re /tmp/kpsl && { mkdir -p "$out/kpsl"; (cd /tmp/kpsl; find . -name '*.ppd*' -o -name '*.c' -o -name 'CMake*' -o -name 'Makefile' | xargs cp --parents -t "$out/kpsl"); }
 git clone -q https://github.com/ondrej-zary/carps-cups /tmp/carps && cp /tmp/carps/*.drv "$out/"
 git clone -q https://github.com/philpem/printer-driver-ptouch /tmp/pt && git -C /tmp/pt tag | tail -3 > "$out/ptouch.txt"
-grep -lE '4A3|hbp' /dev/null; chmod -R a+rX "$out"
+find "$out" -depth -name '*[:"<>|*?]*' -print -exec rm -rf {} +; chmod -R a+rX "$out"
