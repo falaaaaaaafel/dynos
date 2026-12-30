@@ -1,5 +1,5 @@
 diff --git a/components/Island.qml b/components/Island.qml
-index 7326833..cf2b586 100644
+index 7326833..1b5a10a 100644
 --- a/components/Island.qml
 +++ b/components/Island.qml
 @@ -90,6 +90,10 @@ Item {
@@ -54,12 +54,13 @@ index 7326833..cf2b586 100644
          dashboardPopup, spotlightPopup, calendarPopup, weatherPopup,
          powerPopup, inputPopup, controlCentrePopup, notificationsPopup
      ]
-@@ -982,6 +1019,9 @@ Item {
+@@ -982,6 +1019,10 @@ Item {
  
              onModuleRequested: (requestedId) =>
                  root.moduleRequested(requestedId)
 +
 +            appMenus: root.appMenus
++            menusAway: root.openPopup !== null && root.openPopup !== root.menusPopup
 +            onMenuRequested: which => root.menuRequested(which)
          }
      }
@@ -398,6 +399,216 @@ index fad060d..cc97648 100644
      return out.join("\n")
  }
  
+diff --git a/components/data/UpdateModel.js b/components/data/UpdateModel.js
+index d17630e..a37d2ab 100644
+--- a/components/data/UpdateModel.js
++++ b/components/data/UpdateModel.js
+@@ -1,44 +1,23 @@
+ .pragma library
+ 
+-// R54 updater: what the Updates page and UpdateManager show and run. The
+-// work itself is done by scripts/dynoshell-update; this file reads its JSON
+-// answer, decides when the daily check is due and builds its argument lists
+-// (never a shell string).
++// What the Updates page and UpdateManager show and run. The work itself is
++// done by dynos-update; this file reads its JSON answer, decides when the
++// daily check is due and builds its argument lists (never a shell string).
+ 
+ var DAY_MS = 24 * 60 * 60 * 1000
+ // The daily check waits this long after the shell starts.
+ var START_DELAY_MS = 8000
+-// The shell reports "started fine" after running this long.
+-var STARTED_FINE_MS = 6000
+-var CHANNELS = ["stable", "main"]
+ var MAX_NOTES = 40
+-
+-function validChannel(channel) {
+-    return CHANNELS.indexOf(String(channel)) >= 0 ? String(channel) : "stable"
+-}
+-
+-function shortCommit(commit) {
+-    var text = String(commit || "")
+-    return /^[0-9a-f]{7,40}$/.test(text) ? text.slice(0, 7) : ""
+-}
+-
+-function versionLabel(version, commit) {
+-    var v = String(version || "")
+-    var c = shortCommit(commit)
+-    if (v === "" || v === "unknown")
+-        return c !== "" ? "build " + c : "unknown version"
+-    return c !== "" ? v + " (" + c + ")" : v
+-}
++var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+ 
+ function emptyStatus() {
+     return {
+-        ok: false, channel: "stable", current: { version: "", commit: "" }, checkedAt: 0,
+-        available: null, ready: false, selfTest: "", installAtLogin: false, problem: "",
+-        result: "", history: [], pending: false
++        ok: false, version: "", checkedAt: 0, result: "", count: 0, size: 0, notes: [],
++        busy: false, percent: 0, message: "", restart: false, last: "", problem: "", copies: []
+     }
+ }
+ 
+-// The last JSON line of `dynoshell-update --json`, made safe to show.
++// The last line of `dynos-update … --json`, made safe to show.
+ function parseStatus(text) {
+     var status = emptyStatus()
+     var lines = String(text || "").trim().split("\n")
+@@ -51,29 +30,13 @@ function parseStatus(text) {
+     if (!raw || typeof raw !== "object")
+         return status
+     status.ok = true
+-    status.channel = validChannel(raw.channel)
+-    if (raw.current && typeof raw.current === "object")
+-        status.current = { version: String(raw.current.version || ""), commit: String(raw.current.commit || "") }
+-    status.checkedAt = Number(raw.checkedAt) > 0 ? Number(raw.checkedAt) : 0
+-    var a = raw.available
+-    if (a && typeof a === "object" && a.version) {
+-        status.available = {
+-            version: String(a.version), commit: String(a.commit || ""), channel: validChannel(a.channel),
+-            notes: String(a.notes || ""), date: String(a.date || "")
+-        }
+-    }
+-    var p = raw.prepared
+-    status.ready = !!(p && status.available && p.version === status.available.version
+-                      && String(p.commit || "") === status.available.commit)
+-    status.selfTest = p && p.selfTest ? String(p.selfTest) : ""
+-    status.installAtLogin = raw.installAtLogin === true
+-    status.problem = String(raw.problem || "")
+-    status.result = String(raw.result || "")
+-    status.pending = raw.pending === true
+-    status.history = Array.isArray(raw.history) ? raw.history.slice(0, 3).map(function (h) {
+-        return { version: String(h.version || ""), commit: String(h.commit || ""),
+-                 leftAt: Number(h.leftAt) || 0, reason: String(h.reason || "") }
+-    }) : []
++    ;["version", "result", "message", "last", "problem"].forEach(function (key) { status[key] = String(raw[key] || "") })
++    ;["checkedAt", "count", "size", "percent"].forEach(function (key) { status[key] = Number(raw[key]) > 0 ? Number(raw[key]) : 0 })
++    status.busy = raw.busy === true
++    status.restart = raw.restart === true
++    status.notes = Array.isArray(raw.notes) ? raw.notes.slice(0, MAX_NOTES).map(String) : []
++    status.copies = Array.isArray(raw.copies) ? raw.copies.slice(0, 3).filter(function (c) { return c && Number(c.at) > 0 })
++        .map(function (c) { return { at: Number(c.at) } }) : []
+     return status
+ }
+ 
+@@ -89,17 +52,6 @@ function msUntilDue(checkedAtSeconds, nowMs) {
+     return Math.max(60000, Number(checkedAtSeconds) * 1000 + DAY_MS - nowMs)
+ }
+ 
+-// "What's new": the lines of the notes, bullets and blank lines dropped.
+-function noteLines(notes) {
+-    var out = []
+-    String(notes || "").split("\n").forEach(function (line) {
+-        var text = line.replace(/^\s*(?:[-*+]|\d+\.)\s+/, "").replace(/^#+\s*/, "").trim()
+-        if (text !== "" && out.length < MAX_NOTES)
+-            out.push(text)
+-    })
+-    return out
+-}
+-
+ function timeAgo(seconds, nowMs) {
+     var s = Number(seconds)
+     if (!(s > 0))
+@@ -116,57 +68,59 @@ function timeAgo(seconds, nowMs) {
+     return days === 1 ? "yesterday" : days + " days ago"
+ }
+ 
++function countLabel(count) {
++    return count === 1 ? "1 update" : count + " updates"
++}
++
++function sizeLabel(bytes) {
++    return bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(bytes / 1e6)) + " MB"
++}
++
++// "30 December 2026, 14:12"
++function dayLabel(seconds) {
++    var d = new Date(Number(seconds) * 1000)
++    var two = function (n) { return (n < 10 ? "0" : "") + n }
++    return d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear() + ", " + two(d.getHours()) + ":" + two(d.getMinutes())
++}
++
+ // The one line at the top of the Updates page.
+ function headline(status, busy) {
+     if (busy === "check")
+-        return "Checking for updates…"
+-    if (busy === "install")
+-        return "Installing the update…"
+-    if (busy === "rollback")
+-        return "Going back…"
++        return "Looking for updates…"
++    if (busy === "start")
++        return "Waiting for your password…"
+     if (!status || !status.ok)
+         return "Update status is not known yet."
+-    if (status.installAtLogin && status.available)
+-        return "DynoShell " + status.available.version + " installs when you next log in."
+-    if (status.available && status.ready)
+-        return "DynoShell " + versionLabel(status.available.version, status.available.commit) + " is ready to install."
+-    if (status.available)
+-        return "DynoShell " + versionLabel(status.available.version, status.available.commit) + " is available."
+-    if (status.result === "skipped-metered")
++    if (status.busy)
++        return (status.message || "Working") + "…"
++    if (status.restart)
++        return status.last === "back" ? "Restart to go back to the earlier system." : "The update is installed. Restart to finish."
++    if (status.count > 0)
++        return countLabel(status.count) + (status.count === 1 ? " is" : " are") + " available" + (status.size > 0 ? ", " + sizeLabel(status.size) : "") + "."
++    if (status.result === "metered")
+         return "The daily check waits while your connection is metered."
+-    return "DynoShell is up to date."
++    return "dynOS is up to date."
+ }
+ 
+-// Whether the shell may restart itself now, and why not.
+-function restartBlock(locked, fullscreen) {
+-    if (locked)
+-        return "The screen is locked; DynoShell restarts after you unlock."
+-    if (fullscreen)
+-        return "A full-screen app is open; DynoShell restarts when it leaves full screen."
+-    return ""
++// What to say when the work is done, for whoever has closed the page.
++function news(status) {
++    if (status.problem !== "")
++        return ["The update did not work", status.problem]
++    if (status.restart)
++        return [status.last === "back" ? "The earlier system is ready" : "dynOS is updated", "Restart to finish."]
++    return null
+ }
+ 
+-// The quiet dot on the Settings button: an update is ready or something went wrong.
++// The quiet dot on the Settings button.
+ function needsAttention(status) {
+-    return !!status && status.ok && ((status.available !== null && status.ready) || status.problem !== "")
+-}
+-
+-function checkArgs(channel, automatic) {
+-    var args = ["--channel", validChannel(channel)]
+-    if (automatic)
+-        args.push("--auto")
+-    return args.concat(["--json"])
+-}
+-
+-// "now", "login", or "never": forget the wish for the next login.
+-function applyArgs(restart) {
+-    return ["--apply", "--restart", restart === "login" || restart === "never" ? restart : "now", "--json"]
++    return !!status && status.ok && !status.busy && (status.count > 0 || status.restart || status.problem !== "")
+ }
+ 
+-function rollbackArgs(index) {
+-    var n = Math.max(1, Math.min(3, Math.floor(Number(index) || 1)))
+-    return ["--rollback", String(n), "--json"]
++function backArgs(index) {
++    return ["back", String(Math.max(1, Math.min(9, Math.floor(Number(index) || 1)))), "--json"]
+ }
+ 
+-var STATUS_ARGS = ["--status", "--json"]
+-var CONFIRM_ARGS = ["--confirm", "--json"]
++var STATUS_ARGS = ["status", "--json"]
++var CHECK_ARGS = ["check", "--json"]
++var DAILY_ARGS = ["check", "--auto", "--json"]
++var INSTALL_ARGS = ["install", "--json"]
 diff --git a/components/data/VoiceString.js b/components/data/VoiceString.js
 new file mode 100644
 index 0000000..7e6812a
@@ -713,10 +924,16 @@ index 0000000..2da43be
 +    }
 +}
 diff --git a/components/pill/PillModule.qml b/components/pill/PillModule.qml
-index 5a9cb77..b2771f0 100644
+index 5a9cb77..63de457 100644
 --- a/components/pill/PillModule.qml
 +++ b/components/pill/PillModule.qml
-@@ -31,6 +31,16 @@ Item {
+@@ -1,4 +1,5 @@
+ import QtQuick
++import "../animations"
+ import "../layout"
+ import "../media"
+ 
+@@ -31,6 +32,40 @@ Item {
  
      signal moduleRequested(string moduleId)
  
@@ -724,6 +941,30 @@ index 5a9cb77..b2771f0 100644
 +    property var appMenus: null
 +
 +    signal menuRequested(int which)
++
++    // Another popup is open: the menus step aside, so that it is as wide as it
++    // was drawn to be. The target width changes at once, and what stands in the
++    // row goes there with the surface.
++    property bool menusAway: false
++    readonly property real menusRoom: menuTitles.visible ? menuTitles.width + moduleRow.spacing : 0
++    property real folded: menusAway ? 1 : 0
++
++    Behavior on folded {
++        enabled: root.settings.motion.global.motionEnabled
++
++        IslandMorphAnimation {
++            settings: root.settings
++        }
++    }
++
++    readonly property real shownWidth: leadingWidth + moduleRow.implicitWidth - menusRoom * folded + trailingWidth
++
++    // For everything after the menus.
++    Translate {
++        id: closer
++
++        x: -root.menusRoom * root.folded
++    }
 +
 +    // Where the name of a menu starts, in this module.
 +    function menuStart(which) {
@@ -733,7 +974,25 @@ index 5a9cb77..b2771f0 100644
      // =================================
      // MODULE DIMENSIONS
      // =================================
-@@ -94,10 +104,26 @@ Item {
+@@ -48,7 +83,7 @@ Item {
+ 
+     readonly property real trailingWidth: settings.moduleHorizontalPadding
+ 
+-    implicitWidth: leadingWidth + moduleRow.implicitWidth + trailingWidth
++    implicitWidth: leadingWidth + moduleRow.implicitWidth - (menusAway ? menusRoom : 0) + trailingWidth
+ 
+     implicitHeight: settings.moduleHeight
+ 
+@@ -64,7 +99,7 @@ Item {
+ 
+         // Always center the same-width module group (cover included) and
+         // keep it beside the cover.
+-        x: (parent.width - root.implicitWidth) / 2 + root.leadingWidth
++        x: (parent.width - root.shownWidth) / 2 + root.leadingWidth
+         y: 0
+ 
+         // Never distribute extra surface width into gaps.
+@@ -94,13 +129,32 @@ Item {
                           ? root.settings.resolvedOsLogoSource
                           : root.settings.systemInfoIconSource
  
@@ -754,12 +1013,71 @@ index 5a9cb77..b2771f0 100644
 +            settings: root.settings
 +            service: root.appMenus
 +
++            enabled: !root.menusAway
++            opacity: Math.max(0, 1 - 2.5 * root.folded)
++
 +            onRequested: which => root.menuRequested(which)
 +        }
 +
          // Clock and date open Calendar & Clock.
          ClockDate {
+-
++            transform: closer
  
+             settings: root.settings
+             timeSource: root.timeSource
+@@ -112,7 +166,7 @@ Item {
+ 
+         //weather    
+         ModuleButton {
+-
++            transform: closer
+ 
+             settings: root.settings
+ 
+@@ -130,6 +184,7 @@ Item {
+ 
+             id: batteryButton
+ 
++            transform: closer
+             settings: root.settings
+ 
+             moduleId: "power-management"
+@@ -166,7 +221,7 @@ Item {
+ 
+         // Input & Keyboard
+         KeyboardIndicator {
+-
++            transform: closer
+ 
+             settings: root.settings
+             inputManager: root.inputManager
+@@ -179,7 +234,7 @@ Item {
+ 
+         // Control Centre
+         ModuleButton {
+-
++            transform: closer
+ 
+             settings: root.settings
+ 
+@@ -195,6 +250,7 @@ Item {
+         PrivacyDot {
+             id: recordingDot
+ 
++            transform: closer
+             settings: root.settings
+             slotHeight: parent.height
+             active: root.screenRecording
+@@ -206,7 +262,7 @@ Item {
+     // MEDIA: COVER (LEFT)
+     // =================================
+ 
+-    readonly property real contentLeft: (width - implicitWidth) / 2
++    readonly property real contentLeft: (width - shownWidth) / 2
+ 
+     CoverArtwork {
+         settings: root.settings
 diff --git a/components/popup/DynioPopup.qml b/components/popup/DynioPopup.qml
 new file mode 100644
 index 0000000..3ad663d
@@ -1756,10 +2074,274 @@ index 0000000..b859391
 +        stdout: StdioCollector { onStreamFinished: root.zone = text.trim().replace(/^.*\/zoneinfo\//, "") || "UTC" }
 +    }
 +}
+diff --git a/components/services/UpdateManager.qml b/components/services/UpdateManager.qml
+index 4dd948c..8227e24 100644
+--- a/components/services/UpdateManager.qml
++++ b/components/services/UpdateManager.qml
+@@ -3,17 +3,17 @@ import Quickshell
+ import Quickshell.Io
+ import "../data/UpdateModel.js" as UpdateModel
+ 
+-// DynoShell updates (Settings > Updates), R54. All the work is done by
+-// scripts/dynoshell-update; this service only asks it, at these moments:
++// Updates of dynOS (Settings > Updates). All the work is done by dynos-update;
++// this service only asks it, at these moments:
+ //
+-//   * a few seconds after the shell starts: the status (no network), then
+-//     "started fine" when an update was just installed, and the daily check
+-//     when a day has passed (the script skips it on a metered connection);
++//   * a few seconds after the shell starts: the status (no network), and the
++//     daily check when a day has passed (skipped on a metered connection);
+ //   * once a day after that (one timer set to the next due time);
+-//   * when you press Check now, Update now or Go back.
++//   * when you press Check now, Update now or Go back;
++//   * once a second while an update is being installed: how far it is.
+ //
+-// Nothing is installed without a click. A restart never happens while the
+-// screen is locked or a full-screen app is open: it waits for that to end.
++// Nothing is installed without a click and a password. The system itself
++// installs it, so it goes on when this shell ends.
+ Item {
+     id: root
+ 
+@@ -22,30 +22,21 @@ Item {
+     visible: false
+ 
+     required property var preferences
+-    // The DynoShell lock screen is showing.
+-    property bool locked: false
+ 
+-    readonly property string channel: UpdateModel.validChannel(root.preferences.updateChannel)
+     readonly property bool autoCheck: root.preferences.updateAutoCheck !== false
+ 
+     property var status: UpdateModel.emptyStatus()
+-    // "", "check", "install" or "rollback".
++    // What is being asked: "", "check" or "start".
+     property string busy: ""
+     property string error: ""
+ 
+-    // "Update now" was pressed but a lock or full-screen app is in the way.
+-    property bool restartWaiting: false
+-    // An app is full screen, bound from FullscreenWatcher.
+-    property bool fullscreen: false
+-    readonly property string restartBlock: UpdateModel.restartBlock(root.locked, root.fullscreen)
+-
+     readonly property bool attention: UpdateModel.needsAttention(root.status)
+     readonly property string headline: UpdateModel.headline(root.status, root.busy)
+ 
+-    // Tests replace the program and the start delays.
+-    property var program: ["python3", decodeURIComponent(String(Qt.resolvedUrl("../../scripts/dynoshell-update")).replace(/^file:\/\//, ""))]
++    // Tests replace the programs and the start delay.
++    property var program: ["dynos-update"]
++    property var restartProgram: ["qs", "-p", "/usr/share/dynos/shell", "ipc", "call", "desktop", "ask", "restart"]
+     property int startDelay: UpdateModel.START_DELAY_MS
+-    property int startedFineDelay: UpdateModel.STARTED_FINE_MS
+ 
+     function ask(args, kind) {
+         if (query.running)
+@@ -59,88 +50,49 @@ Item {
+ 
+     function refresh() { root.ask(UpdateModel.STATUS_ARGS, "") }
+ 
+-    function checkNow() { root.ask(UpdateModel.checkArgs(root.channel, false), "check") }
++    function checkNow() { root.ask(UpdateModel.CHECK_ARGS, "check") }
+ 
+-    // restart: "now" or "login".
+-    function installNow(restart) {
+-        if (!root.status.ready || root.busy !== "")
+-            return
+-        if (restart === "login") {
+-            root.ask(UpdateModel.applyArgs("login"), "install")
+-            return
+-        }
+-        root.restartWaiting = true
+-        root.tryRestart()
+-    }
+-
+-    // "At next login" was pressed and the person thinks better of it.
+-    function cancelAtLogin() {
+-        if (root.busy === "")
+-            root.ask(UpdateModel.applyArgs("never"), "")
++    function installNow() {
++        if (root.status.count > 0 && !root.status.busy && root.busy === "")
++            root.ask(UpdateModel.INSTALL_ARGS, "start")
+     }
+ 
+     function goBack(index) {
+-        if (root.busy !== "" || index < 1 || index > root.status.history.length)
+-            return
+-        root.busy = "rollback"
+-        // The shell restarts on the older version, so this must outlive it.
+-        Quickshell.execDetached(root.program.concat(UpdateModel.rollbackArgs(index)))
++        if (root.busy === "" && !root.status.busy && index >= 1 && index <= root.status.copies.length)
++            root.ask(UpdateModel.backArgs(index), "start")
+     }
+ 
+-    function cancelWaiting() { root.restartWaiting = false }
+-
+-    // Runs "Update now" once nothing is in the way.
+-    function tryRestart() {
+-        // Computed here: in a change handler the restartBlock binding can
+-        // still hold the old value.
+-        if (!root.restartWaiting || UpdateModel.restartBlock(root.locked, root.fullscreen) !== "")
+-            return
+-        root.restartWaiting = false
+-        root.busy = "install"
+-        // The update restarts this shell, so it must outlive it.
+-        Quickshell.execDetached(root.program.concat(UpdateModel.applyArgs("now")))
+-    }
+-
+-    onLockedChanged: root.tryRestart()
+-    onFullscreenChanged: root.tryRestart()
++    // The desktop asks first, and lets apps ask about unsaved work.
++    function restart() { Quickshell.execDetached(root.restartProgram) }
+ 
+     readonly property var query: Command {
+         stdout: StdioCollector { id: queryOutput }
+         stderr: StdioCollector { id: queryErrors }
+         onExited: exitCode => {
+-            const kind = root.busy
+             const parsed = UpdateModel.parseStatus(queryOutput.text)
++            const worked = root.status.busy
+             root.busy = ""
+             if (parsed.ok)
+                 root.status = parsed
+             else
+-                root.error = "The updater did not answer: "
++                root.error = "dynos-update did not answer: "
+                     + (String(queryErrors.text || "").trim().split("\n").pop() || "exit code " + exitCode)
+-            root.afterAnswer(kind)
+-            root.checkChannel()
++            if (worked && parsed.ok && !parsed.busy)
++                root.tellNews()
++            if (root.starting && root.autoCheck && UpdateModel.isDue(root.status.checkedAt, Date.now())) {
++                root.starting = false
++                if (root.ask(UpdateModel.DAILY_ARGS, "check"))
++                    return
++            }
++            root.starting = false
++            root.planDaily()
+         }
+     }
+ 
+-    // What follows an answer: at start, "started fine" and the jobs it left,
+-    // then the daily check is planned.
+-    property bool started: false
+-    property bool confirmed: false
+-
+-    function afterAnswer(kind) {
+-        if (root.started) {
+-            if (root.status.pending && !root.confirmed) {
+-                root.confirmed = true
+-                root.ask(UpdateModel.CONFIRM_ARGS, "")
+-                return
+-            }
+-            root.started = false
+-            if (root.status.installAtLogin && root.status.ready)
+-                root.installNow("now")
+-            else if (root.autoCheck && UpdateModel.isDue(root.status.checkedAt, Date.now())
+-                     && root.ask(UpdateModel.checkArgs(root.channel, true), "check"))
+-                return
+-        }
+-        root.planDaily()
++    function tellNews() {
++        const news = UpdateModel.news(root.status)
++        if (news)
++            Quickshell.execDetached(["notify-send", "-a", "dynOS", "-i", "system-software-update"].concat(news))
+     }
+ 
+     function planDaily() {
+@@ -154,39 +106,22 @@ Item {
+ 
+     onAutoCheckChanged: root.planDaily()
+ 
+-    // Another channel was chosen: look there at once, or as soon as the answer
+-    // that is on its way is in. (Not when the stored settings arrive at start.)
+-    property bool channelChanged: false
+-    onChannelChanged: {
+-        if (!root.status.ok)
+-            return
+-        root.channelChanged = true
+-        root.checkChannel()
+-    }
+-
+-    function checkChannel() {
+-        if (root.channelChanged && root.ask(UpdateModel.checkArgs(root.channel, false), "check"))
+-            root.channelChanged = false
+-    }
++    property bool starting: false
+ 
+     Timer {
+-        interval: Math.max(root.startDelay, root.startedFineDelay)
++        interval: root.startDelay
+         running: true
+         onTriggered: {
+-            root.started = true
++            root.starting = true
+             root.refresh()
+         }
+     }
+ 
+-    // Update now and Go back restart the shell. If it is still here after a
+-    // while, the updater stopped with a problem: show it.
+     Timer {
+-        interval: 90000
+-        running: root.busy === "install" || root.busy === "rollback"
+-        onTriggered: {
+-            root.busy = ""
+-            root.refresh()
+-        }
++        interval: 1000
++        repeat: true
++        running: root.status.busy
++        onTriggered: root.refresh()
+     }
+ 
+     Timer {
+@@ -195,7 +130,7 @@ Item {
+             if (!root.autoCheck)
+                 return
+             // Busy with something else: try again in a minute.
+-            if (!root.ask(UpdateModel.checkArgs(root.channel, true), "check")) {
++            if (root.status.busy || !root.ask(UpdateModel.DAILY_ARGS, "check")) {
+                 daily.interval = 60000
+                 daily.restart()
+             }
+diff --git a/components/settings/PageStage.qml b/components/settings/PageStage.qml
+index 4c422e0..094d7a0 100644
+--- a/components/settings/PageStage.qml
++++ b/components/settings/PageStage.qml
+@@ -43,6 +43,8 @@ Rectangle {
+     property string label: ""
+     // updates: the version on offer ("" when up to date).
+     property string nextLabel: ""
++    // Updates: said instead of whether there is a newer one.
++    property string note: ""
+     property real speed: 1
+     property bool reduced: false
+     property real shadowOpacity: 0.3
+@@ -955,7 +957,7 @@ Rectangle {
+                 y: root.height - 26
+                 width: root.width - 28
+                 horizontalAlignment: Text.AlignHCenter
+-                text: parent.offer ? "A new version is ready when you are" : "You have the newest version"
++                text: root.note !== "" ? root.note : parent.offer ? "A new version is ready when you are" : "You have the newest version"
+             }
+         }
+     }
 diff --git a/components/settings/SettingsCatalog.js b/components/settings/SettingsCatalog.js
-index 8c7e87a..dfdc059 100644
+index 8c7e87a..065c1cb 100644
 --- a/components/settings/SettingsCatalog.js
 +++ b/components/settings/SettingsCatalog.js
+@@ -122,7 +122,7 @@ var PAGES = [
+       subtitle: "DynoShell as your Hyprland config, the apps that start with it, and environment variables." },
+     { id: "updates", group: "computer", label: "Updates", icon: "reset",
+       component: "UpdatesPage",
+-      subtitle: "New versions, what is new in them, and going back." },
++      subtitle: "What is new for dynOS, and going back." },
+     { id: "config", group: "computer", label: "Backup & Reset", icon: "backup",
+       component: "ConfigPage",
+       subtitle: "Profiles, export and import, and reset to defaults." },
 @@ -160,7 +160,7 @@ function legacyTab(id) {
  
  var ENTRIES = [
@@ -1769,6 +2351,17 @@ index 8c7e87a..dfdc059 100644
      { page: "appearance", title: "Accent theme", keywords: "colour color accent palette theme blue green pink amber purple red orange yellow teal cyan grey neutral" },
      { page: "appearance", title: "Custom colour", keywords: "color hex rgb own accent pick picker" },
      { page: "appearance", title: "Custom colour hue", keywords: "color hue wheel rainbow slider accent" },
+@@ -607,9 +607,8 @@ var ENTRIES = [
+ 
+     // About
+     { page: "updates", title: "Updates", keywords: "update upgrade new version check now install", top: true },
+-    { page: "updates", title: "Update channel", keywords: "stable release main branch nightly" },
+     { page: "updates", title: "Check once a day", keywords: "automatic update check daily metered" },
+-    { page: "updates", title: "Go back", keywords: "rollback downgrade earlier previous version undo update" },
++    { page: "updates", title: "Earlier copies", keywords: "go back rollback snapshot downgrade earlier previous version undo update" },
+     { page: "about", tab: "dynoshell", title: "About DynoShell", keywords: "version license info", top: true },
+     { page: "about", tab: "dynoshell", title: "DynoShell on GitHub", keywords: "developer author made by credits github source code project badges" },
+     { page: "about", tab: "dynoshell", title: "All releases", keywords: "release notes changelog whats new what's new versions" }
 diff --git a/components/settings/pages/AppearancePage.qml b/components/settings/pages/AppearancePage.qml
 index 9b57d98..8c2b686 100644
 --- a/components/settings/pages/AppearancePage.qml
@@ -1800,8 +2393,297 @@ index 9b57d98..8c2b686 100644
      }
  
      SettingsTabPane {
+diff --git a/components/settings/pages/UpdatesPage.qml b/components/settings/pages/UpdatesPage.qml
+index 815ab87..dc95991 100644
+--- a/components/settings/pages/UpdatesPage.qml
++++ b/components/settings/pages/UpdatesPage.qml
+@@ -2,9 +2,8 @@ import QtQuick
+ import ".."
+ import "../../data/UpdateModel.js" as UpdateModel
+ 
+-// Settings > Updates (R54): the version you have, the one on offer and what
+-// is new in it, one button to install it, and a way back. Nothing installs
+-// without a click.
++// Settings > Updates: what is new for dynOS, one button to install it, and a
++// way back. Nothing installs without a click.
+ Column {
+     id: root
+ 
+@@ -16,26 +15,27 @@ Column {
+     spacing: 18
+ 
+     readonly property var status: root.updateManager ? root.updateManager.status : UpdateModel.emptyStatus()
+-    readonly property string busy: root.updateManager ? root.updateManager.busy : ""
+-    readonly property var available: root.status.available
+-    readonly property var notes: root.available ? UpdateModel.noteLines(root.available.notes) : []
++    readonly property bool free: root.updateManager !== null && root.updateManager.busy === "" && !root.status.busy
++    readonly property bool offer: root.status.count > 0 && !root.status.restart
+     // Refreshed when the page opens so "Checked … ago" is current.
+     property real nowMs: Date.now()
+ 
+     Component.onCompleted: {
+         root.nowMs = Date.now()
+-        if (root.updateManager && root.busy === "")
++        if (root.free)
+             root.updateManager.refresh()
+     }
+ 
+     PageStage {
+         settings: root.settings
+         mode: "updates"
+-        label: root.status.current.version !== "" ? root.status.current.version : "Installed"
+-        nextLabel: root.available && root.status.ready ? root.available.version : ""
++        label: root.status.version !== "" ? root.status.version : "dynOS"
++        nextLabel: root.offer ? UpdateModel.countLabel(root.status.count) : ""
++        note: root.status.busy ? "You can go on working" : root.status.restart ? "One restart to go"
++            : root.offer ? "Ready when you are" : root.status.ok ? "" : "Not checked yet"
+     }
+ 
+-    // The state in one line, and the buttons that act on it.
++    // The state in one line, how far it is, and the buttons that act on it.
+     Text {
+         objectName: "updateHeadline"
+         width: parent.width
+@@ -48,64 +48,71 @@ Column {
+         font.weight: root.settings.mediumFontWeight
+     }
+ 
+-    SettingsBanner {
+-        settings: root.settings
+-        visible: root.status.problem !== "" || (root.updateManager !== null && root.updateManager.error !== "")
+-        tone: "error"
+-        icon: "warning"
+-        heading: "The last update step did not work"
+-        detail: root.status.problem !== "" ? root.status.problem : (root.updateManager ? root.updateManager.error : "")
++    Rectangle {
++        objectName: "updateProgress"
++        visible: root.status.busy
++        width: parent.width
++        height: 6
++        radius: 3
++        color: Qt.alpha(root.settings.popupColors.common.text, 0.12)
++
++        Rectangle {
++            width: Math.max(parent.height, parent.width * Math.min(1, root.status.percent / 100))
++            height: parent.height
++            radius: parent.radius
++            color: root.settings.popupColors.common.accent
++
++            Behavior on width {
++                enabled: root.settings.motion.global.motionEnabled
++
++                NumberAnimation {
++                    duration: 900
++                    easing.type: Easing.OutCubic
++                }
++            }
++        }
+     }
+ 
+     SettingsBanner {
+         settings: root.settings
+-        visible: root.updateManager !== null && root.updateManager.restartWaiting
+-        tone: "warning"
+-        icon: "timer"
+-        heading: "Waiting to restart"
+-        detail: root.updateManager ? root.updateManager.restartBlock : ""
+-        actionLabel: "Cancel"
+-        onActionClicked: root.updateManager.cancelWaiting()
++        visible: !root.status.busy && (root.status.problem !== "" || (root.updateManager !== null && root.updateManager.error !== ""))
++        tone: root.status.last === "back" ? "warning" : "error"
++        icon: "warning"
++        heading: root.status.last === "back" ? "dynOS went back by itself" : "That did not work"
++        detail: root.status.problem !== "" ? root.status.problem : (root.updateManager ? root.updateManager.error : "")
+     }
+ 
+     Row {
+         spacing: 8
+ 
+         SettingsButton {
+-            objectName: "updateNow"
++            objectName: "restartNow"
+             settings: root.settings
+-            visible: root.available !== null && root.status.ready
++            visible: root.status.restart
+             prominent: true
+             icon: "reset"
+-            label: "Update now"
+-            enabled: root.busy === ""
+-            onClicked: root.updateManager.installNow("now")
+-        }
+-
+-        SettingsButton {
+-            objectName: "updateAtLogin"
+-            settings: root.settings
+-            visible: root.available !== null && root.status.ready && !root.status.installAtLogin
+-            label: "At next login"
+-            enabled: root.busy === ""
+-            onClicked: root.updateManager.installNow("login")
++            label: "Restart…"
++            enabled: root.free
++            onClicked: root.updateManager.restart()
+         }
+ 
+         SettingsButton {
+-            objectName: "notAtLogin"
++            objectName: "updateNow"
+             settings: root.settings
+-            visible: root.status.installAtLogin
+-            label: "Not at next login"
+-            enabled: root.busy === ""
+-            onClicked: root.updateManager.cancelAtLogin()
++            visible: root.offer
++            prominent: true
++            icon: "reset"
++            label: "Update now"
++            enabled: root.free
++            onClicked: root.updateManager.installNow()
+         }
+ 
+         SettingsButton {
+             objectName: "checkNow"
+             settings: root.settings
+             icon: "search"
+-            label: root.busy === "check" ? "Checking…" : "Check now"
+-            enabled: root.updateManager !== null && root.busy === ""
++            label: root.updateManager && root.updateManager.busy === "check" ? "Checking…" : "Check now"
++            enabled: root.free
+             onClicked: {
+                 root.nowMs = Date.now()
+                 root.updateManager.checkNow()
+@@ -115,47 +122,19 @@ Column {
+ 
+     SettingsSection {
+         settings: root.settings
+-        heading: "This computer"
+-        icon: "about"
+-    }
+-
+-    SettingsInfoRow {
+-        settings: root.settings
+-        icon: "about"
+-        label: "Installed version"
+-        value: UpdateModel.versionLabel(root.status.current.version, root.status.current.commit)
+-    }
+-
+-    SettingsInfoRow {
+-        settings: root.settings
+-        icon: "clock"
+-        label: "Last checked"
+-        value: UpdateModel.timeAgo(root.status.checkedAt, root.nowMs)
+-    }
+-
+-    SettingsInfoRow {
+-        settings: root.settings
+-        visible: root.status.selfTest !== "" && root.available !== null
+-        icon: "shield"
+-        label: "Self-test of the new version"
+-        value: root.status.selfTest
+-    }
+-
+-    SettingsSection {
+-        settings: root.settings
+-        visible: root.notes.length > 0
+-        heading: "What's new in " + (root.available ? root.available.version : "")
++        visible: root.offer && root.status.notes.length > 0
++        heading: "What's new"
+         icon: "compose"
+     }
+ 
+     Column {
+         objectName: "whatsNew"
+-        visible: root.notes.length > 0
++        visible: root.offer && root.status.notes.length > 0
+         width: parent.width
+         spacing: 4
+ 
+         Repeater {
+-            model: root.notes
++            model: root.status.notes
+ 
+             delegate: Text {
+                 required property string modelData
+@@ -173,23 +152,22 @@ Column {
+ 
+     SettingsSection {
+         settings: root.settings
+-        heading: "How to update"
+-        icon: "layers"
++        heading: "This Mac"
++        icon: "about"
+     }
+ 
+-    SettingsChoice {
++    SettingsInfoRow {
+         settings: root.settings
+-        title: "Update channel"
+-        icon: "layers"
+-        description: root.preferences.updateChannel === "main"
+-            ? "Every change as soon as it is on GitHub. Newer, and sometimes rough."
+-            : "Finished releases only, each checked against its published SHA-256."
+-        options: [
+-            { value: "stable", label: "Stable releases" },
+-            { value: "main", label: "Follow main" }
+-        ]
+-        value: UpdateModel.validChannel(root.preferences.updateChannel)
+-        onValueEdited: nextValue => root.preferences.updateChannel = nextValue
++        icon: "about"
++        label: "Installed version"
++        value: root.status.version !== "" ? "dynOS " + root.status.version : "unknown"
++    }
++
++    SettingsInfoRow {
++        settings: root.settings
++        icon: "clock"
++        label: "Last checked"
++        value: UpdateModel.timeAgo(root.status.checkedAt, root.nowMs)
+     }
+ 
+     SettingsToggle {
+@@ -203,22 +181,21 @@ Column {
+ 
+     SettingsSection {
+         settings: root.settings
+-        visible: root.status.history.length > 0
+-        heading: "Earlier versions"
++        visible: root.status.copies.length > 0
++        heading: "Earlier copies"
+         icon: "backup"
+     }
+ 
+     Repeater {
+-        model: root.status.history
++        model: root.status.copies
+ 
+         delegate: SettingsListRow {
+             required property var modelData
+             required property int index
+             settings: root.settings
+-            title: UpdateModel.versionLabel(modelData.version, modelData.commit)
+-            subtitle: "Used until " + UpdateModel.timeAgo(modelData.leftAt, root.nowMs)
+-                + (modelData.reason === "did not start" ? " (the newer one did not start)" : "")
+-            actions: root.busy === "" ? [{ id: "back", label: "Go back" }] : []
++            title: "As it was on " + UpdateModel.dayLabel(modelData.at)
++            subtitle: index === 0 ? "Before the last update" : "Before the update before that"
++            actions: root.free ? [{ id: "back", label: "Go back" }] : []
+             onActionTriggered: actionId => root.updateManager.goBack(index + 1)
+         }
+     }
+@@ -227,9 +204,9 @@ Column {
+         width: parent.width
+         textFormat: Text.PlainText
+         wrapMode: Text.WordWrap
+-        text: "Updates come only from github.com/falaaaaaaafel/dynoshell. Your settings are backed up before each one, "
+-            + "and if the new version does not start within 30 seconds the one before comes back by itself. "
+-            + "In a terminal: dynoshell-update, dynoshell-update --status, dynoshell-update --rollback."
++        text: "A copy of the system is made before every update. If the desktop, an app of dynOS or a driver does not work "
++            + "afterwards, the copy comes back by itself. The last two can also be started from the menu that appears when the Mac "
++            + "starts. Your files, Wi-Fi networks and passwords stay as they are. In a terminal: dynos-update."
+         color: root.settings.popupColors.common.secondaryText
+         font.family: root.settings.fontFamily
+         font.pixelSize: root.settings.textSize(10)
 diff --git a/shell.qml b/shell.qml
-index 66ce6ba..d0d0fd7 100644
+index 66ce6ba..2f7105a 100644
 --- a/shell.qml
 +++ b/shell.qml
 @@ -15,6 +15,7 @@ import "components/lock"
@@ -1877,7 +2759,19 @@ index 66ce6ba..d0d0fd7 100644
          panel.activePopup = ""
          island.closeModules()
      }
-@@ -466,6 +517,8 @@ PanelWindow {
+@@ -240,6 +291,11 @@ PanelWindow {
+         function settings(): void {
+             panel.openSettings()
+         }
++
++        function settingsPage(page: string): void {
++            settingsWindow.openPage(page)
++            panel.openSettings()
++        }
+     }
+ 
+     // (Declared before the preferences: every bool/int/real/string property
+@@ -466,6 +522,8 @@ PanelWindow {
  
              property string accentThemeId: "amber"
              property string appearanceMode: "dark"
@@ -1886,7 +2780,16 @@ index 66ce6ba..d0d0fd7 100644
  
              // Settings > Appearance: the "custom" theme's colour and the
              // palette options (see PaletteCatalog.themeKey).
-@@ -967,6 +1020,24 @@ PanelWindow {
+@@ -866,8 +924,6 @@ PanelWindow {
+         id: updateBackend
+ 
+         preferences: userPreferences
+-        locked: lockScreenManager.active
+-        fullscreen: fullscreenWatcher.fullscreen
+     }
+ 
+     // One look at the window in front for everything that waits or stays quiet.
+@@ -967,6 +1023,24 @@ PanelWindow {
          theme: userPreferences.appIconTheme
      }
  
@@ -1911,7 +2814,7 @@ index 66ce6ba..d0d0fd7 100644
      // Icon styles (R61): which drawing each UI icon uses.
      IconStyleManager {
          id: iconStyleBackend
-@@ -1017,6 +1088,9 @@ PanelWindow {
+@@ -1017,6 +1091,9 @@ PanelWindow {
          commandManager: commandBackend
          applicationManager: applicationBackend
          activePopup: panel.activePopup
@@ -1921,7 +2824,7 @@ index 66ce6ba..d0d0fd7 100644
          powerManager: powerBackend
          inputManager: inputService
          weatherManager: weatherBackend
-@@ -1087,6 +1161,9 @@ PanelWindow {
+@@ -1087,6 +1164,9 @@ PanelWindow {
  
      // SPOTLIGHT INPUT HANDLER
      onActivePopupChanged: {

@@ -8,6 +8,8 @@ sof-firmware
 grub
 efibootmgr
 btrfs-progs
+pacman-contrib
+diffutils
 dosfstools
 e2fsprogs
 arch-install-scripts

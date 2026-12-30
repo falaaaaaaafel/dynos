@@ -66,6 +66,7 @@ ShellRoot {
         about: () => questions.about(),
         aboutApp: id => { const e = catalogue.entryOf(id); os.dynoshell("island", "close"); Quickshell.execDetached(["notify-send", "-a", catalogue.nameOf(id), catalogue.nameOf(id), e && e.comment || ""]) },
         settings: () => os.dynoshell("island", "settings"),
+        update: () => os.dynoshell("island", "settingsPage", "updates"),
         forceQuit: () => questions.forceQuit(),
         logOut: () => questions.ask("log out"),
         dockHides: () => prefs.kept.dockHides = !prefs.kept.dockHides,
@@ -87,7 +88,7 @@ ShellRoot {
         mission: () => overview.toggle("all"),
         expose: () => overview.toggle("app"),
         desktop: () => overview.toggle("desktop"),
-        shortcuts: () => Quickshell.execDetached(["xdg-open", "/usr/share/doc/dynos/shortcuts.html"]),
+        shortcuts: () => questions.shortcuts(),
         help: () => Quickshell.execDetached(["dynos-hub"])
     })
 
@@ -118,6 +119,7 @@ ShellRoot {
         function menu(which: int): void { served.show(which) }
         function systemMenu(): void { served.show(-1) }
         function about(): void { questions.about() }
+        function shortcuts(): void { questions.shortcuts() }
         function ask(what: string): void { questions.ask(what) }
         function forceQuit(): void { questions.forceQuit() }
         function tab(way: int): void { switcher.step(way) }

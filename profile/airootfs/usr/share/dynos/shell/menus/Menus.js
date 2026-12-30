@@ -12,7 +12,7 @@ function system(act) {
     return [
         { label: "About This Mac", run: act.about }, LINE,
         { label: "System Settings…", run: act.settings },
-        { label: "Software Update…", run: () => act.start("dynos-update-window") },
+        { label: "Software Update…", run: act.update },
         { label: "iPhone, Android & Apps…", run: () => act.start("dynos-hub") }, LINE,
         { label: "Recent Items", items: act.recents().length ? act.recents() : [{ label: "None", off: true }] }, LINE,
         { label: "Force Quit…", key: "⌥⌘⎋", run: act.forceQuit }, LINE,

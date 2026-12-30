@@ -1,0 +1,9 @@
+[Unit]
+Description=dynOS update (%i)
+Documentation=man:pacman(8)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemd-inhibit --what=idle:sleep:shutdown:handle-lid-switch --who=dynOS "--why=The system is being updated" /usr/local/lib/dynos/update work %i
+ExecStopPost=/usr/bin/rm -f /run/dynos/update.json
+PrivateMounts=yes

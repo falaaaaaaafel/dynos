@@ -41,13 +41,14 @@ mkfs.btrfs -f -L dynOS "$p_root"
 
 step 6 "Mounting the file system"
 mkdir -p "$t"; mount "$p_root" "$t"
-for s in @ @home @cache @log; do btrfs subvolume create "$t/$s"; done
+for s in @ @home @cache @log @flatpak @waydroid; do btrfs subvolume create "$t/$s"; done
 umount "$t"; o=noatime,compress=zstd:1
 mount -o "$o,subvol=@" "$p_root" "$t"
-mkdir -p "$t"/{home,var/cache,var/log,boot/efi}
+mkdir -p "$t"/{home,var/cache,var/log,var/lib/flatpak,var/lib/waydroid,boot/efi}
 mount -o "$o,subvol=@home" "$p_root" "$t/home"
 mount -o "$o,subvol=@cache" "$p_root" "$t/var/cache"
 mount -o "$o,subvol=@log" "$p_root" "$t/var/log"
+for s in flatpak waydroid; do mount -o "$o,subvol=@$s" "$p_root" "$t/var/lib/$s"; done     # apps you add stay when the system goes back
 mount -o umask=0077 "$p_esp" "$t/boot/efi"
 
 step 8 "Copying dynOS"
@@ -55,7 +56,7 @@ unsquashfs -f -quiet -percentage -d "$t" "$sfs" 2>>"$log" | while read -r n; do
     [[ $n =~ ^[0-9]+$ ]] && (( n % 5 == 0 )) && echo "@@ $((8 + n * 62 / 100)) Copying dynOS" >&3; true; done
 for m in "$t"/usr/lib/modules/*/; do
     [[ -f $m/vmlinuz && -f $m/pkgbase ]] && install -m 644 "$m/vmlinuz" "$t/boot/vmlinuz-$(<"$m/pkgbase")"; done
-genfstab -U "$t" | grep -v zram > "$t/etc/fstab"
+genfstab -U "$t" | grep -v zram | sed -E 's/subvolid=[0-9]+,//' > "$t/etc/fstab"     # by name: after an update is taken back, @ is another one
 mkdir -p "$t/var/lib/dynos"; cp /run/dynos/gpt-before.bin "$t/var/lib/dynos/"
 
 step 72 "Taking over Wi-Fi and firmware"

@@ -42,7 +42,7 @@ grep -q 'copytoram=n' "$p/grub/grub.cfg"
 cp -r "$root/profile/airootfs" "$p/airootfs"
 sed "s/@VARIANT@/$variant/" "$root/profile/profiledef.sh" > "$p/profiledef.sh"
 fill_conf() { awk -v r="$repo" -v l="$1" '{ if ($0 == "@REPO_T2@") print r; else if ($0 == "@REPO_LOCAL@") print l; else print }' "$root/profile/pacman.conf"; }
-fill_conf $'[dynos]\nSigLevel = Optional TrustAll\nServer = file://'"$local_repo" | sed '/^IgnorePkg/d' > "$p/pacman.conf" # that line is for updates of an installed dynOS
+fill_conf $'[dynos]\nSigLevel = Optional TrustAll\nServer = file://'"$local_repo" | sed '/^IgnorePkg/d; /^NoExtract/d' > "$p/pacman.conf" # those lines are for updates of an installed dynOS
 cat "$root/profile/packages-common.txt" "$root/profile/packages-$variant.txt" | grep -vE '^\s*(#|$)' | sort -u > "$p/packages.x86_64"
 
 # 3. The kernel needs binder for Android apps. If it is missing, add the module.
@@ -72,7 +72,7 @@ enable_unit() { mkdir -p "$r/etc/systemd/system/$2.wants"; ln -sf "$3/${4:-$1}" 
 global() { mkdir -p "$r/etc/systemd/user/$2.wants"; ln -sf "/usr/lib/systemd/user/$1" "$r/etc/systemd/user/$2.wants/$1"; }
 u=/usr/lib/systemd/system
 for s in NetworkManager.service thermald.service avahi-daemon.service; do enable_unit "$s" multi-user.target "$u"; done
-for s in pacman-init dynos-live dynos-firmware; do enable_unit "$s.service" multi-user.target /etc/systemd/system; done
+for s in pacman-init dynos-live dynos-firmware dynos-update-clean; do enable_unit "$s.service" multi-user.target /etc/systemd/system; done
 enable_unit bluetooth.service bluetooth.target "$u"
 enable_unit tether-btclass@hci0.service bluetooth.service "$u" tether-btclass@.service
 enable_unit power-profiles-daemon.service graphical.target "$u"

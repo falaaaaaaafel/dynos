@@ -1,0 +1,3 @@
+#!/bin/sh
+# Updates dynOS, and takes an update back: dynos-update --help
+exec /usr/local/lib/dynos/update "$@"

@@ -45,7 +45,7 @@ Type=oneshot
 StandardOutput=tty
 StandardError=tty
 TTYPath=/dev/ttyS0
-ExecStart=/bin/bash -c 'mkdir -p /run/test; modprobe 9pnet_virtio; mount -t 9p -o trans=virtio,version=9p2000.L test /run/test && bash /run/test/$$(cat /run/test/stage).sh; sync; systemctl poweroff'
+ExecStart=/bin/bash -c 'mkdir -p /run/test; modprobe 9pnet_virtio; mount -t 9p -o trans=virtio,version=9p2000.L test /run/test && bash /run/test/$$(cut -d- -f1 /run/test/stage).sh; sync; systemctl poweroff'
 U
 printf '[Unit]\nWants=test.service\n' > "$work/wants.conf"
 run() {  # stage, limit in seconds, extra QEMU options
@@ -79,5 +79,7 @@ grep -aq "^OK     installation finished" "$results/live.log" || { echo "The inst
 fb=$(losetup -b $S --show -f -o $((a4 * S)) --sizelimit $((1024 ** 3)) "$d"); mount "$fb" "$work/ex"
 mv "$work/ex/EFI" "$work/ex/EFI-installer"; umount "$work/ex"; losetup -d "$fb"
 run installed 900 || failed=1
+# Updates: one that breaks something, one that works, the way back, and what is there then
+for s in breaks works undone gone; do run "update-$s" 1500 || { failed=1; break; }; done
 (( failed == 0 )) || { echo "Some tests failed."; exit 1; }
 echo "All virtual machine stages passed."

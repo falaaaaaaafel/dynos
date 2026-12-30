@@ -19,8 +19,9 @@ MENUS = {"file": (FIREFOX, 1, FILE, ""), "view": (FIREFOX, 3, VIEW, ""), "toolba
 DYNIO = {"listens": {"state": "listening", "level": 0.8, "heard": "Do I need a coat in Leeds on"},
          "answers": {"state": "idle", "heard": "Do I need a coat in Leeds on Friday?", "answer": "Yes. Open-Meteo expects light rain in Leeds on Friday, and at most 6 degrees.", "sources": ["Open-Meteo"]},
          "asks": {"state": "thinking", "heard": "Throw away the old installers in Downloads", "question": {"id": 1, "title": "Run this command?", "detail": "gio trash ~/Downloads/installer-1.pkg ~/Downloads/installer-2.pkg"}}}
+POPUPS = ["dashboard", "spotlight", "calendar-clock", "weather", "power-management", "input-keyboard", "control-centre", "notifications"]
 STEPS = [("rest", []), ("volume", ["live:hud"]), ("volume-gone", ["live:none"]), ("music", ["live:media"]), ("music-gone", ["live:none"]), ("no-app", ["open"]), ("bar", ["menus:none"]), ("file", ["menus:file"]), ("down-right", ["press:down", "press:down", "press:right"]),
-         ("view", ["menus:view"]), ("toolbars", ["menus:toolbars"]), ("bookmarks", ["menus:bookmarks"]), ("help", ["menus:help"]), ("office", ["menus:office"]), ("listens", ["dynio:listens"]), ("answers", ["dynio:answers"]), ("asks", ["dynio:asks"]), ("dashboard", ["req:dashboard"]), ("closed", ["none", "close"])]
+         ("view", ["menus:view"]), ("toolbars", ["menus:toolbars"]), ("bookmarks", ["menus:bookmarks"]), ("help", ["menus:help"]), ("office", ["menus:office"]), ("listens", ["dynio:listens"]), ("answers", ["dynio:answers"]), ("asks", ["dynio:asks"]), ] + [(p, [f"req:{p}"]) for p in POPUPS] + [("popup-gone", ["none"]), ("bar-again", ["open"]), ("closed", ["close"])]
 
 def replaced(path, *pairs):
     text = path.read_text()
@@ -112,9 +113,11 @@ for step in got["results"]:
     print("{:14}{:7.1f} x {:5.1f}".format(step["label"], *size[step["label"]]))
     faults += [f"{step['label']}: {fault}" for fault in got["faults"][step["label"]]]
 if not PHOTOS:  # nothing of DynoShell's own looks different
-    for step in run(False, [s for s in STEPS if s[0] in ("rest", "volume", "volume-gone", "music", "music-gone", "no-app")])["results"]:
+    for step in run(False, [s for s in STEPS if s[0] in ("rest", "volume", "volume-gone", "music", "music-gone", "no-app", *POPUPS)])["results"]:
         if size.get(step["label"]) != (step["surface"]["w"], step["surface"]["h"]):
             faults.append(f"{step['label']}: {size.get(step['label'])}, but {step['surface']['w']} x {step['surface']['h']} in DynoShell itself")
+if abs(size.get("bar-again", (0,))[0] + 28 - size.get("office", (0,))[0]) > 1:    # the popup has 14 px at each side
+    faults.append(f"bar-again: {size.get('bar-again')}: the menus did not come back after a popup")
 for wide in ("bar", "file", "office"):
     if size.get(wide, (9999,))[0] > 1280 - 24:
         faults.append(f"{wide}: too wide for this screen")

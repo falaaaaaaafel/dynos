@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Io
 import "../kit"
 
-// The sheets of the desktop: are you sure, Force Quit, and About This Mac.
+// The sheets of the desktop: are you sure, Force Quit, the shortcuts, and About This Mac.
 Scope {
     id: scope
     required property var desk
@@ -69,6 +69,15 @@ Scope {
                 }
             }
         }
+    }
+
+    // ---- Keyboard Shortcuts -----------------------------------------------------------------------
+    function shortcuts() { keys.show() }
+    Sheet {
+        id: keys
+        desk: scope.desk
+        buttons: [{ text: "Close", accent: true }]
+        ShortcutList { look: scope.desk.look }
     }
 
     // ---- About This Mac ---------------------------------------------------------------------------

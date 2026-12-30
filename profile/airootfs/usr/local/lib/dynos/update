@@ -1,0 +1,542 @@
+#!/usr/bin/env python3
+"""Updates dynOS, and takes an update back.
+
+  dynos-update            look for updates, and install them after a question
+  dynos-update status     what is known now
+  dynos-update check      look for updates; changes nothing
+  dynos-update install    install them
+  dynos-update back [N]   the system as it was before the last update (2: before the one before that)
+
+With --json the answer is one line for programs. `check --auto` stays away from a metered connection.
+
+How it stays safe:
+  * A copy of the system is made first: a btrfs snapshot takes a second and, at first, no room.
+  * Everything is downloaded before anything is installed.
+  * After that, what this Mac cannot do without is looked at: the desktop, the apps of dynOS, the kernel and the
+    drivers. If something that worked before is broken now, the copy takes the place of the system again.
+  * The last two copies can also be started from the boot menu.
+  * The home folders are never part of it, and Wi-Fi, Bluetooth, printers and passwords stay as they are now.
+"""
+import contextlib
+import fcntl
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path("/")                                # the system that runs
+RUN = Path("/run/dynos")                        # gone after a restart: how far it is
+DISK = RUN / "disk"                             # the whole file system: @, @home, @before-…
+KEEP = 2                                        # copies
+ROOM = 4 * 1024 ** 3
+STATE = "var/lib/dynos/update.json"
+SYNC = "var/lib/pacman/sync"
+MINE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "dynos/updates.json"
+
+# What has to work after an update, and what it is called when it does not.
+PROGRAMS = {
+    "usr/bin/Hyprland": "the desktop", "usr/bin/qs": "the Dock and the island", "usr/bin/hyprlock": "the lock screen",
+    "usr/bin/hypridle": "sleep", "usr/bin/sddm-greeter-qt6": "the login screen", "usr/bin/weston": "the login screen",
+    "usr/bin/Xwayland": "older apps", "usr/bin/dynos-vault": "Vault", "usr/bin/dynos-quantum": "Quantum",
+    "usr/bin/dynos-sigma": "Sigma", "usr/bin/NetworkManager": "Wi-Fi", "usr/lib/iwd/iwd": "Wi-Fi",
+    "usr/lib/bluetooth/bluetoothd": "Bluetooth", "usr/bin/pipewire": "sound", "usr/bin/wireplumber": "sound",
+}
+PLUGINS = ["usr/lib/qt6/plugins/*/libdynos*.so"]
+TRIES = {"usr/bin/Hyprland": ["--version"], "usr/bin/qs": ["--version"], "usr/bin/dynos-vault": ["--check"],
+         "usr/bin/dynos-quantum": ["--check"], "usr/bin/dynos-sigma": ["--check"]}
+# Set up on this Mac after the copy was made, and wanted all the same.
+STAYS = ["etc/NetworkManager/system-connections", "var/lib/NetworkManager", "var/lib/iwd", "var/lib/bluetooth", "etc/cups"]
+# The few names that say something; all others are only counted.
+KNOWN = {"linux": "Linux kernel", "linux-t2": "Linux kernel", "hyprland": "Desktop", "dynos-apps": "Vault, Quantum and Sigma", "dynio": "Dynio",
+         "firefox": "Firefox", "thunderbird": "Thunderbird", "libreoffice-fresh": "LibreOffice", "chromium": "Chromium", "mesa": "Graphics",
+         "pipewire": "Sound", "networkmanager": "Network", "bluez": "Bluetooth", "cups": "Printing", "systemd": "System services",
+         "wine": "Windows apps", "steam": "Steam", "waydroid": "Android apps", "glibc": "C library", "qt6-base": "Qt", "gtk4": "GTK"}
+
+
+class Problem(Exception):
+    """Something to tell the user, in plain words."""
+
+
+def run(*command, check=True, **more):
+    done = subprocess.run([str(c) for c in command], capture_output=True, text=True, env=dict(os.environ, LC_ALL="C"), **more)
+    if check and done.returncode:
+        raise Problem(f"{command[0]}: {(done.stderr or done.stdout).strip().splitlines()[-1:] or ['no answer']}"[:300])
+    return done
+
+
+def read(path):
+    try:
+        found = json.loads(Path(path).read_text())
+        return found if isinstance(found, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    new = path.with_name(path.name + ".new")
+    new.write_text(json.dumps(value))
+    new.chmod(0o644)
+    new.replace(path)
+
+
+def boot():
+    try:
+        return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    except OSError:
+        return ""
+
+
+def tell(percent, message):
+    write(RUN / "update.json", {"percent": percent, "message": message, "boot": boot()})
+    print(f"@@ {percent} {message}", flush=True)
+
+
+# ---- the disk ------------------------------------------------------------------------------------------------------
+
+def root():
+    """The device, its id and the subvolume that runs now, "@" as a rule."""
+    found = json.loads(run("findmnt", "-J", "-o", "SOURCE,FSTYPE,OPTIONS,UUID", ROOT).stdout)["filesystems"][0]
+    volume = re.search(r"(?:^|,)subvol=/?([^,]*)", found["options"] or "")
+    if found["fstype"] != "btrfs" or not volume or not volume[1].startswith("@"):
+        raise Problem("Updates work once dynOS is installed.")
+    return found["source"].split("[")[0], found["uuid"], volume[1]
+
+
+@contextlib.contextmanager
+def disk(device):
+    DISK.mkdir(parents=True, exist_ok=True)
+    run("mount", "-o", "subvolid=5,noatime", device, DISK)
+    try:
+        yield DISK
+    finally:
+        run("umount", DISK, check=False)
+
+
+def copies():
+    """Newest first."""
+    return sorted((p.name for p in DISK.glob("@before-*")), reverse=True)
+
+
+def when(name):
+    return datetime.strptime(name.split("-", 1)[1], "%Y%m%d-%H%M%S")
+
+
+def day(name):
+    return f"{when(name):%-d %B %Y, %H:%M}"
+
+
+def snapshot(source, name):
+    run("btrfs", "subvolume", "snapshot", DISK / source, DISK / name)
+
+
+def delete(name):
+    if (DISK / name).is_dir():
+        run("btrfs", "subvolume", "delete", DISK / name, check=False)
+
+
+def tidy(running):
+    """Only the newest copies stay; what was replaced goes as soon as it no longer runs."""
+    for name in [p.name for p in DISK.glob("@undone-*")] + ["@new"] + copies()[KEEP:]:
+        if name != running:
+            delete(name)
+
+
+def menu(tree, uuid):
+    """The copies in the boot menu. GRUB reads custom.cfg by itself."""
+    options, entries = "", []
+    with contextlib.suppress(OSError):
+        found = re.search(r'^GRUB_CMDLINE_LINUX_DEFAULT="?(.*?)"?$', (tree / "etc/default/grub").read_text(), re.M)
+        options = found[1] if found else ""
+    for name in copies():
+        for kernel in sorted((DISK / name / "boot").glob("vmlinuz-*")):
+            entries.append(f"""menuentry "dynOS as it was on {day(name)}" --class dynos {{
+    insmod part_gpt
+    insmod btrfs
+    search --no-floppy --fs-uuid --set=root {uuid}
+    linux /{name}/boot/{kernel.name} root=UUID={uuid} rw rootflags=subvol={name} {options}
+    initrd /{name}/boot/{kernel.name.replace("vmlinuz-", "initramfs-")}.img
+}}
+""")
+    if (tree / "boot/grub").is_dir():
+        (tree / "boot/grub/custom.cfg").write_text("".join(entries))
+
+
+def remember(tree, **what):
+    """What the next question for the status is answered with, in the system that will run after the restart."""
+    write(tree / STATE, dict({"result": "", "problem": "", "at": time.time(), "boot": boot(),
+                              "copies": [{"name": n, "at": when(n).timestamp()} for n in copies()]}, **what))
+
+
+def swap(one, other):
+    """The two change places in one step, so that there is a system to start at every moment."""
+    if run("mv", "--exchange", "-T", one, other, check=False).returncode == 0:
+        return
+    aside = other.with_name("@aside")
+    other.rename(aside)
+    one.rename(other)
+    aside.rename(one)
+
+
+def go_back(name, running, uuid, why=""):
+    """The copy becomes the system. What runs now stays where it is until the restart, under another name."""
+    delete("@new")
+    snapshot(name, "@new")
+    new = DISK / "@new"
+    for path in STAYS:
+        if (ROOT / path).is_dir():
+            (new / path).mkdir(parents=True, exist_ok=True)
+            run("cp", "-a", f"{ROOT / path}/.", new / path)
+    passwords(ROOT / "etc/shadow", new / "etc/shadow")
+    menu(new, uuid)
+    remember(new, result="back", problem=why, copy=name)
+    remember(ROOT, result="back", problem=why, copy=name)
+    if (DISK / "@").is_dir():
+        swap(new, DISK / "@")
+        new.rename(DISK / f"@undone-{datetime.now():%Y%m%d-%H%M%S}")
+    else:
+        new.rename(DISK / "@")
+    run("sync", "-f", DISK, check=False)
+
+
+def passwords(now, then):
+    """Whoever changed a password since the copy was made keeps the new one."""
+    try:
+        new = {line.split(":")[0]: line for line in now.read_text().splitlines()}
+        people = {f[0] for f in (line.split(":") for line in (now.parent / "passwd").read_text().splitlines()) if 1000 <= int(f[2]) < 60000}
+        old = then.read_text().splitlines()
+    except (OSError, ValueError, IndexError):
+        return
+    lines = [new[name] if name in people and name in new else line for line in old for name in [line.split(":")[0]]]
+    with open(then, "w") as file:               # the same file, so that nobody else can read it
+        file.write("\n".join(lines) + "\n")
+
+
+# ---- does it still work? -------------------------------------------------------------------------------------------
+
+def broken():
+    """What does not work, by names that stay the same from one version to the next."""
+    bad = {}
+    box = RUN / "try"
+    shutil.rmtree(box, ignore_errors=True)
+    box.mkdir(parents=True, mode=0o700)
+    alone = dict(os.environ, LC_ALL="C", HOME=str(box), XDG_RUNTIME_DIR=str(box), QT_QPA_PLATFORM="offscreen")
+    found = [(ROOT / path, name) for path, name in PROGRAMS.items()] + [(p, "the keys of apps") for part in PLUGINS for p in ROOT.glob(part)]
+    for path, name in found:
+        if not path.exists():
+            bad.setdefault(name, f"{path.name} is gone")
+            continue
+        for line in run("ldd", path, check=False).stdout.splitlines():
+            if "not found" in line:
+                bad.setdefault(name, f"{path.name}: {line.strip()}")
+        words = TRIES.get(str(path.relative_to(ROOT)))
+        if words and name not in bad:
+            try:
+                done = subprocess.run([str(path), *words], capture_output=True, text=True, env=alone, cwd=box, timeout=60)
+                if done.returncode:
+                    bad[name] = f"{path.name} ended with {done.returncode}: {(done.stderr or done.stdout).strip()[-160:]}"
+            except (OSError, subprocess.TimeoutExpired) as e:
+                bad[name] = f"{path.name}: {e}"[:200]
+    shutil.rmtree(box, ignore_errors=True)
+    drivers = run("dkms", "status", check=False).stdout.splitlines() if shutil.which("dkms") else []
+    kernels = list(ROOT.glob("usr/lib/modules/*/pkgbase"))
+    if not kernels:
+        bad["the kernel"] = "there is none"
+    for base in kernels:
+        version, name = base.parent.name, base.read_text().strip()
+        start, first = ROOT / f"boot/vmlinuz-{name}", ROOT / f"boot/initramfs-{name}.img"
+        if not start.is_file() or start.stat().st_size != (base.parent / "vmlinuz").stat().st_size:
+            bad["the kernel"] = f"{start.name} is not that of {version}"
+        elif f"lib/modules/{version}/" not in run("lsinitcpio", first, check=False).stdout:
+            bad["the kernel"] = f"{first.name} is not that of {version}"
+        for module in {line.split("/")[0].split(",")[0] for line in drivers}:
+            if not any(line.split("/")[0] == module and f" {version}," in line and "installed" in line for line in drivers):
+                bad[f"the driver {module}"] = f"not made for {version}"
+    return bad
+
+
+# ---- installing ----------------------------------------------------------------------------------------------------
+
+@contextlib.contextmanager
+def alone():
+    RUN.mkdir(parents=True, exist_ok=True)
+    with open(RUN / "update.lock", "w") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise Problem("An update is already being installed.") from None
+        try:
+            yield
+        finally:
+            (RUN / "update.json").unlink(missing_ok=True)
+
+
+def fit():
+    """Room, power, and nobody else installing."""
+    power = Path("/sys/class/power_supply")
+    if not any(read_text(p) == "1" for p in power.glob("*/online")):
+        for battery in power.glob("BAT*/capacity"):
+            if int(read_text(battery) or 100) < 40:
+                raise Problem(f"Connect the charger first: the battery is at {read_text(battery)}%.")
+    if shutil.disk_usage(ROOT).free < ROOM:
+        raise Problem("There is too little room on the disk. An update needs 4 GB.")
+    lock = ROOT / "var/lib/pacman/db.lck"
+    if lock.exists():
+        if run("pgrep", "-x", "pacman", check=False).returncode == 0:
+            raise Problem("Another app is installing something. Try again when it is done.")
+        lock.unlink()                           # left over from one that was cut off
+
+
+def read_text(path):
+    try:
+        return Path(path).read_text().strip()
+    except OSError:
+        return ""
+
+
+def pacman(words, start, end, total):
+    """Runs pacman and tells how far it is. Returns its last words if it failed."""
+    last, done = [], 0
+    log = ROOT / "var/log/dynos-update.log"
+    with open(log, "a") as file, subprocess.Popen(["pacman", *words, "--noconfirm"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                                  text=True, errors="replace", env=dict(os.environ, LC_ALL="C")) as job:
+        file.write(f"\n=== {datetime.now():%Y-%m-%d %H:%M} pacman {' '.join(words)}\n")
+        for line in job.stdout:
+            file.write(line)
+            text = line.strip()
+            last = (last + [text])[-20:] if text else last
+            if re.match(r"(installing|upgrading|reinstalling|downgrading|removing) \S|\S+ downloading\.\.\.$", text):
+                done += 1
+                tell(int(start + (end - start) * min(1, done / max(1, total))), "Downloading" if text.endswith("downloading...") else "Installing")
+            elif "dkms" in text.lower():
+                tell(end, "Making the drivers of this Mac")
+            elif "initcpio" in text.lower():
+                tell(end, "Getting ready to start")
+    if job.returncode == 0:
+        return ""
+    wrong = [line for line in last if line.startswith("error:")] or last[-1:] or ["pacman gave no reason"]
+    return wrong[0].removeprefix("error: ")
+
+
+def install():
+    with alone():
+        device, uuid, running = settled()
+        if running != "@":
+            raise Problem(f"dynOS runs from the copy of {day(running)}. Go back to it first, then update.")
+        fit()
+        with disk(device):
+            tidy(running)
+            tell(2, "Looking at what is installed")
+            before = broken()
+            copy = f"@before-{datetime.now():%Y%m%d-%H%M%S}"
+            snapshot("@", copy)
+            old = RUN / "sync"                  # the lists of before: without the update the new ones only do harm
+            shutil.rmtree(old, ignore_errors=True)
+            if (ROOT / SYNC).is_dir():
+                shutil.copytree(ROOT / SYNC, old)
+            tell(5, "Looking for updates")
+            wrong = pacman(["-Sy"], 5, 6, 1) or pacman(["-S", "--needed", "archlinux-keyring"], 6, 8, 2)
+            wanted = [] if wrong else run("pacman", "-Sup", "--print-format", "%n", check=False).stdout.split()
+            total = len(wanted)
+            wrong = wrong or (pacman(["-Suw"], 8, 45, total) if wanted else "")
+            if wrong or not wanted:
+                if old.is_dir():
+                    shutil.rmtree(ROOT / SYNC, ignore_errors=True)
+                    shutil.copytree(old, ROOT / SYNC)
+                delete(copy)
+                if wrong:
+                    raise Problem(f"Nothing was changed. {offline(wrong)}")
+                remember(ROOT, result="nothing")
+                return
+            tell(45, "Installing")
+            wrong = pacman(["-Su"], 45, 85, total)
+            if wrong:
+                why = f"The update could not be installed ({wrong})."
+            else:
+                tell(90, "Looking whether everything works")
+                after = broken()
+                new = {name: after[name] for name in after if name not in before}
+                with open(ROOT / "var/log/dynos-update.log", "a") as file:
+                    file.write(f"Broken before: {before}\nBroken after: {after}\n")
+                why = f"The update would have broken {', '.join(new)}." if new else ""
+            if why:
+                tell(96, "Going back")
+                go_back(copy, running, uuid, why + " dynOS is as it was before.")
+                return
+            tidy(running)
+            menu(ROOT, uuid)
+            remember(ROOT, result="installed", count=total)
+        tell(97, "Tidying up")
+        if shutil.which("paccache"):
+            run("paccache", "-rk1", check=False)
+        if shutil.which("flatpak"):
+            run("flatpak", "update", "--system", "--noninteractive", "--assumeyes", check=False)
+
+
+def settled():
+    """The system that runs, unless another one already waits for the restart."""
+    if status()["restart"] and status()["last"] == "back":
+        raise Problem("Restart first: dynOS is going back to an earlier copy.")
+    return root()
+
+
+def offline(wrong):
+    return "There is no connection to the internet." if re.search(r"cannot fetch updates|resolve host|failed to synchronize|failed retrieving|timed? ?out", wrong, re.I) else wrong
+
+
+def back(number):
+    with alone():
+        device, uuid, running = settled()
+        with disk(device):
+            there = copies()
+            if not 1 <= number <= len(there):
+                raise Problem("There is no such copy.")
+            tell(20, "Going back")
+            go_back(there[number - 1], running, uuid)
+
+
+def clean():
+    """At every start: what an update replaced goes, now that it no longer runs."""
+    with alone():
+        device, _, running = root()
+        with disk(device):
+            tidy(running)
+            there = [{"name": n, "at": when(n).timestamp()} for n in copies()]
+            if there != (read(ROOT / STATE).get("copies") or []):   # a copy does not know that it is one
+                write(ROOT / STATE, dict(read(ROOT / STATE), copies=there))
+
+
+# ---- for everyone --------------------------------------------------------------------------------------------------
+
+def check(auto):
+    """Looks for updates in a list of its own; the system stays as it is, and no password is needed."""
+    if auto and "yes" in run("nmcli", "-g", "GENERAL.METERED", "device", "show", check=False).stdout:
+        return write(MINE, dict(read(MINE), result="metered"))
+    lists = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "dynos/updates"
+    lists.mkdir(parents=True, exist_ok=True)
+    os.environ["CHECKUPDATES_DB"] = str(lists)
+    done = run("checkupdates", "--nocolor", check=False)
+    if done.returncode not in (0, 2):
+        return write(MINE, dict(read(MINE), problem="Could not look for updates. " + offline((done.stderr or done.stdout).strip()[-200:]), result=""))
+    parts = [(w[0], w[1], w[3]) for w in (line.split() for line in done.stdout.splitlines()) if len(w) == 4]
+    sizes = run("pacman", "-Sup", "--print-format", "%s", "--dbpath", lists, check=False).stdout.split() if parts else []
+    write(MINE, {"at": time.time(), "parts": parts, "size": sum(int(s) for s in sizes if s.isdigit()), "result": "", "problem": ""})
+
+
+def notes(parts):
+    known = [f"{KNOWN[name]} {plain(new)} (now {plain(old)})" if plain(new) != plain(old) else f"{KNOWN[name]} {plain(new)}" for name, old, new in parts if name in KNOWN]
+    rest = len(parts) - len(known)
+    return sorted(known) + ([f"{'And ' if known else ''}{rest} smaller part{'s' if rest > 1 else ''}"] if rest else [])
+
+
+def plain(version):
+    return re.sub(r"^\d+:", "", version).rsplit("-", 1)[0].replace(".arch", "-arch")
+
+
+def status():
+    done, seen, now = read(ROOT / STATE), read(MINE), read(RUN / "update.json")
+    release = dict(line.split("=", 1) for line in read_text(ROOT / "etc/os-release").splitlines() if "=" in line)
+    parts = seen.get("parts") or []
+    if done.get("at", 0) > seen.get("at", 0) and done.get("result") != "back":
+        parts = []                              # installed since
+    restart = done.get("result") in ("installed", "back") and done.get("boot") == boot()
+    problem = done.get("problem") or seen.get("problem") or ""
+    with contextlib.suppress(Problem, OSError, ValueError, KeyError, IndexError):
+        name = root()[2]
+        if name.startswith("@before-") and not restart:
+            problem = f"This is the copy of {day(name)}, started from the boot menu. Go back to it to keep it."
+    return {
+        "version": release.get("VERSION", "").strip('"'), "checkedAt": seen.get("at", 0), "result": seen.get("result", ""),
+        "count": 0 if restart else len(parts), "size": seen.get("size", 0), "notes": [] if restart else notes(parts),
+        "busy": bool(now) and now.get("boot") == boot(), "percent": now.get("percent", 0), "message": now.get("message", ""),
+        "restart": restart, "last": done.get("result", ""), "problem": problem,
+        "copies": done.get("copies") or [],
+    }
+
+
+def ask_root(what):
+    """The work is done by the system itself, so it goes on when the window, or the whole session, is closed."""
+    done = subprocess.run(["pkexec", "/usr/local/lib/dynos/update", "start", what], capture_output=True, text=True)
+    if done.returncode in (126, 127):
+        return False                            # no password: nothing happens
+    if done.returncode:
+        raise Problem((done.stderr or done.stdout).strip()[-300:] or "The update did not start.")
+    return True
+
+
+def follow():
+    """In a terminal: how far it is, until it is done."""
+    seen = ""
+    time.sleep(1)
+    while subprocess.run(["systemctl", "is-active", "--quiet", "dynos-update@*"]).returncode == 0 or status()["busy"]:
+        now = read(RUN / "update.json")
+        line = f"{now.get('percent', 0):3}%  {now.get('message', '')}" if now else seen
+        if line != seen:
+            print(line, flush=True)
+            seen = line
+        time.sleep(0.5)
+
+
+def say(s):
+    if s["problem"]:
+        print(s["problem"])
+    if s["restart"]:
+        print("Restart to finish.")
+    elif s["count"]:
+        print(f"{s['count']} updates, {s['size'] / 1e6:.0f} MB:\n  " + "\n  ".join(s["notes"]))
+    elif not s["problem"]:
+        print("dynOS is up to date.")
+    for n, copy in enumerate(s["copies"], 1):
+        print(f"dynos-update back {n}: as it was on {day(copy['name'])}")
+
+
+def main(words):
+    as_json, auto = "--json" in words, "--auto" in words
+    words = [w for w in words if not w.startswith("--")] or ([] if as_json else ["ask"])
+    what, number = words[0] if words else "status", words[1] if len(words) > 1 else "1"
+    if "-h" in words or "--help" in sys.argv or what not in ("ask", "status", "check", "install", "back", "start", "work") or not (what in ("start", "work") or number.isdigit()):
+        print(__doc__.strip())
+        return 0 if "--help" in sys.argv or "-h" in words else 2
+    try:
+        if what == "start":                     # as root, from pkexec
+            if not re.fullmatch(r"install|back-[1-9]", number):
+                raise Problem("What should start?")
+            (ROOT / STATE).exists() and write(ROOT / STATE, dict(read(ROOT / STATE), problem=""))
+            tell(1, "Starting")
+            run("systemctl", "start", "--no-block", f"dynos-update@{number}.service")
+            return 0
+        if what == "work":                      # as root, from dynos-update@.service
+            try:
+                clean() if number == "clean" else install() if number == "install" else back(int(number.split("-")[1]))
+            except Exception as e:
+                if number != "clean":
+                    write(ROOT / STATE, dict(read(ROOT / STATE), problem=str(e) if isinstance(e, Problem) else f"The update stopped: {e}"[:300]))
+                raise
+            return 0
+        if what in ("ask", "check"):
+            check(auto)
+        if what == "ask":
+            say(status())
+            if not status()["count"] or status()["restart"] or input("Install them now? [y/N] ").strip().lower() not in ("y", "yes"):
+                return 0
+            what = "install"
+        if what in ("install", "back") and ask_root(what if what == "install" else f"back-{int(number)}") and not as_json:
+            follow()
+    except Problem as e:
+        if what in ("start", "work") or not as_json:
+            print(e, file=sys.stderr)
+            return 1
+        print(json.dumps(dict(status(), problem=str(e))))
+        return 1
+    print(json.dumps(status())) if as_json else say(status())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

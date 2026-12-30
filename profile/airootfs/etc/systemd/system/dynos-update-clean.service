@@ -1,0 +1,12 @@
+[Unit]
+Description=Remove what the last dynOS update replaced
+After=multi-user.target graphical.target
+ConditionPathExists=/var/lib/dynos/update.json
+ConditionPathExists=!/run/archiso
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/dynos/update work clean
+PrivateMounts=yes
+Nice=19
+IOSchedulingClass=idle
