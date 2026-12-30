@@ -4,7 +4,9 @@
 //
 // libinput can do this as well (drag_3fg), but it holds the button for 0.7 s after the fingers have left, so nothing can be
 // thrown, and it takes a quick movement for a swipe. Here the fingers of a slow movement may be lifted and put down again for
-// GRACE, as on a Mac; after a throw the window is free at once. Nothing in here knows Hyprland, so it is tested on its own.
+// GRACE, as on a Mac; after a throw the window is free at once. All times are those of the trackpad, not of the moment in which
+// they are read: when the computer is busy a whole movement may arrive at once, and it is still the same movement.
+// Nothing in here knows Hyprland, so it is tested on its own.
 #pragma once
 
 #include <cmath>
@@ -25,6 +27,7 @@ namespace Dynos {
             std::function<void(double x, double y)> move;
             std::function<void(double seconds)>     wait;   // call waited() then; 0: do not
             std::function<bool()>                   window; // is it a window that is being moved?
+            std::function<void(double x, double y)> thrown; // px/s: it is let go of at this speed
         };
 
         explicit CFingers(SHand hand) : m_hand(std::move(hand)) {}
@@ -71,9 +74,10 @@ namespace Dynos {
             m_ours = m_dropped = false;
             if (!m_down)
                 return true;
-            if (speed(now) >= THROWN && m_hand.window())
+            if (const auto SPEED = speed(now); std::hypot(SPEED.x, SPEED.y) >= THROWN && m_hand.window()) {
+                m_hand.thrown(SPEED.x, SPEED.y);
                 drop();
-            else
+            } else
                 m_hand.wait(GRACE);
             return true;
         }
@@ -115,15 +119,16 @@ namespace Dynos {
         }
 
         // Way over time in the last moments. The first step only says when they began.
-        double speed(double now) const {
+        SStep speed(double now) const {
             if (m_path.size() < 3 || now - m_path.back().time > RESTED)
-                return 0;
+                return {};
             double x = 0, y = 0;
             for (size_t i = 1; i < m_path.size(); ++i) {
                 x += m_path[i].x;
                 y += m_path[i].y;
             }
-            return std::hypot(x, y) / std::max(m_path.back().time - m_path.front().time, 1e-3);
+            const double TIME = std::max(m_path.back().time - m_path.front().time, 1e-3);
+            return {x / TIME, y / TIME};
         }
 
         SHand             m_hand;

@@ -1,0 +1,12 @@
+[Unit]
+Description=AirDrop: asks before anything comes in, and puts it into Downloads
+PartOf=dynos-session.target
+
+[Service]
+ExecStart=/usr/local/bin/dynos-airdrop receive
+Restart=on-failure
+RestartSec=5
+Slice=background.slice
+
+[Install]
+WantedBy=dynos-session.target

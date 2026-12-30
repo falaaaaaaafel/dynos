@@ -40,9 +40,9 @@ menus = {"type": "a(uuaa{sv})", "data": [[[0, 0, [{"label": v("s", "_File"), ":s
     [0, 3, [{"label": v("s", "Left"), "action": v("s", "win.align"), "target": v("s", "left")}, {"label": v("s", "Gone"), "action": v("s", "win.gone")}]]]]}
 js.globalObject().setProperty("said", json.dumps(menus))
 ok("groups that are still missing", run("gtkMissing(answer(said)[0])"), [3])
-bar = run("gtk(answer(said)[0], {align: [true, 's', ['left']], gone: [false, '', []]}, [0, 0])")
+bar = run("gtk(answer(said)[0], {'win.align': [true, 's', ['left']], 'win.gone': [false, '', []]}, [0, 0])")
 ok("the bar of a GTK app", [i["label"] for i in bar], ["File", "Styles"])
-ok("sections, accelerators, radio, what is off", bar[0]["items"], [{"label": "Open…", "key": "⌘O", "act": {"name": "open"}}, {"line": True}, {"label": "Left", "checked": True, "act": {"name": "align", "target": "left"}}, {"label": "Gone", "off": True, "act": {"name": "gone"}}])
+ok("sections, accelerators, radio, what is off", bar[0]["items"], [{"label": "Open…", "key": "⌘O", "act": {"name": "win.open"}}, {"line": True}, {"label": "Left", "checked": True, "act": {"name": "win.align", "target": "left"}}, {"label": "Gone", "off": True, "act": {"name": "win.gone"}}])
 ok("keys with names", run("[accel('<Shift><Alt>Return'), accel('F5'), keys(['Super', 'Left'])]"), ["⌥⇧↩", "F5", "⌃←"])
 ok("Window comes before Help, and nothing twice", run("join(['Writer','File','Edit','View','Window','Help'].map(t => ({title: t})), ['File','Styles','Help'].map(t => ({title: t, entry: 1}))).map(m => m.title)"), ["Writer", "File", "Styles", "Window", "Help"])
 ours = [{"title": "Go", "items": [{"id": "up", "label": "Enclosing Folder", "key": "⌘↑", "off": True}, {"line": True}, {"label": "Places", "heading": True}, {"label": "Sort", "items": [{"id": "sort", "label": "a_b", "value": 2, "checked": True}]}]}]

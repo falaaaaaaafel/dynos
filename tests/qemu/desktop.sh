@@ -1,7 +1,7 @@
 . /run/test/common.sh
 U=liveuser; H=/home/$U; X=/run/user/$(id -u $U)
 as() { runuser -u $U -- env LANG=en_US.UTF-8 HOME=$H USER=$U XDG_RUNTIME_DIR="$X" DBUS_SESSION_BUS_ADDRESS="unix:path=$X/bus" XDG_CURRENT_DESKTOP=Hyprland DISPLAY=":$(ls /tmp/.X11-unix 2>/dev/null | sed -n "s/^X//p" | head -1)" \
-    WAYLAND_DISPLAY="$(find "$X" -maxdepth 1 -name 'wayland-[0-9]' -printf '%f\n' | sort | tail -1)" HYPRLAND_INSTANCE_SIGNATURE="$(ls -t "$X/hypr" | head -1)" "$@"; }
+    WAYLAND_DISPLAY="$(find "$X" -maxdepth 1 -name 'wayland-[0-9]' -printf '%f\n' 2>/dev/null | sort | tail -1)" HYPRLAND_INSTANCE_SIGNATURE="$(ls -t "$X/hypr" | head -1)" "$@"; }
 desk() { as qs -p /usr/share/dynos/shell ipc call desktop "$@"; }
 key() { printf 'sendkey %s\n' "$@" > /run/test/keys/k.tmp; mv /run/test/keys/k.tmp /run/test/keys/k.key; for _ in {1..60}; do [[ -e /run/test/keys/k.key ]] || break; sleep 0.1; done; sleep "${PAUSE:-2}"; }
 active() { as hyprctl -j activewindow | jq -r "$1"; }
@@ -23,6 +23,9 @@ corners() {
     local x y w h i=0 at; read -r x y w h <<< "$(body)"; note "$1: $x $y $w $h, $(active '[.tags, .xwayland] | tostring')"
     for at in "$x,$y" "$((x+w-160)),$y" "$x,$((y+h-120))" "$((x+w-160)),$((y+h-120))"; do i=$((i+1)); as grim -g "$at 160x120" "/tmp/corner-$1-$i.png" && cp "/tmp/corner-$1-$i.png" "$r/"; done
     say "$1 has the three lights ($(lights "$1"))" grep -q ok /tmp/lights.txt
+    # The compositor goes on with the first row of the app up to the edge of the window: what stands in that row would be a smear.
+    local colours; colours=$(as grim -g "$((x+130)),$((y+4)) $((w-170))x1" - | magick - -unique-colors -format %w info:); note "colours above the bar of $1: $colours"
+    [[ $1 != firefox* ]] || say "nothing is smeared above the tabs of $1" test "$colours" = 1
     [[ $(active .class) =~ ^org\.(dynos\..*|quickshell)$ ]] || say "$1 has room beside its corners" test "$(active '[.tags[] | select(startswith("dynos-room-"))] | length')" = 1
 }
 # Close, minimize and zoom, in red, yellow and green, where the law of the bar puts them in every window (shell/look/Corner.js,
@@ -108,7 +111,7 @@ say "Firefox hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|joi
 key alt; sleep 1.5; photo $U 16-option-firefox; note "Option: $(menus)"; say "Option opens them" bash -c "[[ '$(desk state | jq -r .open)' == bar* ]]"; say "with something in them" bash -c "(( $(desk state | jq '.items|length') > 5 ))"; key alt
 say "and closes them" bash -c "[[ '$(desk state | jq -r .open)' != bar* ]]"
 as sh -c 'libreoffice --writer --norestore & sleep 0.1' >/dev/null 2>&1; for _ in {1..60}; do [[ $(active .class) == libreoffice-writer ]] && break; sleep 1; done; sleep 12
-note "LibreOffice: $(menus)"; say "LibreOffice hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Styles* ]]"
+note "LibreOffice: $(menus)"; p=$(active .pid); note "on the bus: $p, $(as busctl --user list --unique --no-legend | awk -v p="$p" '$2 == p || $3 ~ /soffice/ {print $1, $2, $3}' | tr '\n' ';') $(for n in $(as busctl --user list --unique --no-legend | awk '$3 ~ /soffice/ {print $1}'); do as busctl --user --timeout=5 tree --list "$n" 2>&1 | grep -E 'window|rror|imeout' | head -4; done | tr '\n' ' ')"; say "LibreOffice hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Styles* ]]"
 key alt; sleep 1.5; photo $U 17-option-libreoffice; note "Option: $(menus)"; say "and what is in them" bash -c "(( $(desk state | jq '.items|length') > 5 ))"; key alt
 # Another popup of the island: the names of the menus make room for it, Option brings them back, and so does closing it.
 for p in dashboard calendar; do as qs -c dynoshell ipc call island toggle $p; sleep 2; photo $U 17-popup-$p; as qs -c dynoshell ipc call island toggle $p; sleep 1.5; done; photo $U 17-popup-gone
@@ -162,7 +165,12 @@ click $((x+3)) $((y+h/2)); note "a click at the left: $(active .title)"; say "a 
 click $((x+w-4)) $((y+h/2)); note "and at the right: $(active .title)"; say "and at the right" bash -c "[[ '$(active .title)' =~ ^at\ [0-9]+\ 1\  ]]"
 click $((x+w/2)) $((y+h-4)); note "and at the bottom: $(active .title)"; say "and at the bottom" bash -c "[[ '$(active .title)' =~ ^at\ [0-9]+\ [0-9]+\ 1( |$) ]]"
 # Fingers on a trackpad: three hold and drag, with Command they move the window below them, with Option too they resize it.
+# A virtual machine without a graphics card draws a few pictures a second when all of these apps are open, and then no hand is
+# steady. So this part has a small screen, no blur and one app: it is about what fingers do, not about how smooth it looks.
+pkill -u $U -x 'chromium|thunderbird|mpv|kitty|speedcrunch|soffice.bin|electron|firefox|file-roller|gnome-text-edit|nautilus|dynos-quantum'; sleep 3
+as hyprctl eval 'hl.config({ decoration = { blur = { enabled = false }, shadow = { enabled = false } } }); hl.monitor({ output = "Virtual-1", mode = "1280x800", position = "0x0", scale = 1 })'; sleep 4
 modprobe uinput; hand() { python3 /run/test/fingers.py "$@" 2>&1 | tail -3; }
+quick() { local t0 t1 i; for i in {1..30}; do t0=$(date +%s%N); as hyprctl cursorpos >/dev/null; t1=$(date +%s%N); (( t1 - t0 < 60000000 )) && { note "the compositor answers in $(( (t1 - t0) / 1000000 )) ms, load $(cut -d' ' -f1 /proc/loadavg)"; return; }; sleep 1; done; note "the compositor stays slow: $(( (t1 - t0) / 1000000 )) ms"; }
 where() { as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $1, y = $2 }))" >/dev/null; sleep 0.3; }
 beside() { echo $(( $(active '.at[0]') - $(as hyprctl cursorpos | cut -d, -f1) )); }     # from the pointer to the window
 desktop() { as hyprctl -j activeworkspace | jq .id; }
@@ -171,17 +179,20 @@ cat > /tmp/fingers.html <<'H'
 <script>document.onselectionchange = () => { const n = String(getSelection()).length; if (n) document.title = 'selected ' + n }
 for (let i = 0; i < 40; i++) document.write('What goes up must come down, says the apple to the tree. '.repeat(4) + '<br>')</script>
 H
-chmod 666 /tmp/fingers.html; as sh -c 'firefox --new-window file:///tmp/fingers.html & sleep 0.1' >/dev/null 2>&1; sleep 7
+chmod 666 /tmp/fingers.html; as sh -c 'firefox --new-window file:///tmp/fingers.html & sleep 0.1' >/dev/null 2>&1; for _ in {1..40}; do [[ $(active .title) == waiting* ]] && break; as hyprctl eval 'hl.dispatch(hl.dsp.focus({ window = "title:^waiting" }))' >/dev/null; sleep 1; done; sleep 6; note "the page for the fingers: $(active .title)"
+as hyprctl eval 'hl.dispatch(hl.dsp.window.resize({ x = 760, y = 440 }))' >/dev/null; as hyprctl eval 'hl.dispatch(hl.dsp.window.move({ x = 260, y = 140, relative = false }))' >/dev/null; sleep 2; quick
+note "screen: $(as hyprctl -j monitors | jq -r '.[0] | [.width, .height, .scale] | tostring'), window: $(body)"
 read -r x y w h <<< "$(body)"; mx=$((x+w/2)); my=$((y+h/2)); note "trackpad: $(as hyprctl -j devices | jq -c '[.mice[].name]')"
 where $((mx-250)) $my; hand 3 25 0 0.6; note "three fingers: $(active .title)"; say "three fingers select text" bash -c "[[ '$(active .title)' =~ ^selected\ [0-9]{2,} ]]"; photo $U 17m-three-fingers
 where $mx $my; hand --keys meta 1 0 0 0; note "Command and a click: $(active .title)"; say "Command and a click reach the app" bash -c "[[ '$(active .title)' == 'click with Command'* ]]"
-was="$(active '.at|tostring') $(active '.size|tostring')"; where $mx $my; hand --keys meta --rest 0.2 3 -25 6 0.7; is="$(active '.at|tostring') $(active '.size|tostring')"; note "Command and three fingers: $was, then $is"
+was="$(active '.at|tostring') $(active '.size|tostring')"; where $mx $my; quick; hand --keys meta --rest 0.3 3 -25 6 1; is="$(active '.at|tostring') $(active '.size|tostring')"; note "Command and three fingers: $was, then $is"
 say "they move the window from anywhere in it" test "${was% *}" != "${is% *}" -a "${was#* }" = "${is#* }"
-read -r x y w h <<< "$(body)"; was=$(active '.size[0]'); where $((x+w*3/4)) $((y+h*3/4)); hand --keys meta,alt --rest 0.2 3 -20 -8 0.7; note "with Option: $was, then $(active '.size[0]') wide"; say "with Option they resize it" test "$(active '.size[0]')" -lt $((was-30))
+read -r x y w h <<< "$(body)"; was=$(active '.size[0]'); where $((x+w*3/4)) $((y+h*3/4)); hand --keys meta,alt --rest 0.3 3 -20 -8 1; note "with Option: $was, then $(active '.size[0]') wide"; say "with Option they resize it" test "$(active '.size[0]')" -lt $((was-30))
 read -r x y w h <<< "$(body)"; where $((x+w/2)) $((y+h/2)); was=$(beside); hand --keys meta 3 30 0 0.12; sleep 1; note "thrown: $was from the pointer, then $(beside)"; say "a window that is thrown flies on" test $(( $(beside) - was )) -gt 40; photo $U 17n-thrown
 was=$(desktop); hand 4 -45 0 0.35; sleep 1; is=$(desktop); note "four fingers: desktop $was, then $is"; say "four fingers go to the next desktop" test "$is" -gt "$was"; hand 4 45 0 0.35; sleep 1; say "and back" test "$(desktop)" = "$was"
 hand --keys meta 4 -45 0 0.35; sleep 1.5; say "with Command they take the window along" test "$(active .title | cut -c1-5)" != null -a "$(desktop)" -gt "$was"; hand --keys meta 4 45 0 0.35; sleep 1.5
-hand 4 0 -40 0.5; sleep 1; photo $U 17o-four-fingers-up; say "four fingers up: Mission Control" has .overview all; key esc
+hand 4 0 -40 0.6; sleep 1.5; photo $U 17o-four-fingers-up; note "overview: $(desk state | jq -r .overview)"; say "four fingers up: Mission Control" has .overview all; key esc
+pkill -u $U -x firefox; as hyprctl eval 'hl.monitor({ output = "Virtual-1", mode = "2560x1600", position = "0x0", scale = 1 }); hl.config({ decoration = { blur = { enabled = true }, shadow = { enabled = true } } })'; sleep 5
 as sh -c 'firefox --new-window file:///tmp/click.html & sleep 0.1' >/dev/null 2>&1; sleep 6
 key ctrl-meta_l-f; sleep 2; note "full screen: $(active '[.at,.size,.fullscreen]|tostring')"; say "an app that fills the screen gets all of it" bash -c "[[ '$(active '[.at,.size]|tostring')' == '[[0,0],[2560,1600]]' ]]"; photo $U 17c-full-screen; key ctrl-meta_l-f; sleep 2
 corners firefox-again

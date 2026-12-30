@@ -69,6 +69,7 @@ Rectangle {
         function formats() { return ["zip", "7z"] }
         function templates() { return [] }
         function hasTerminal() { return true }
+        function hasAirDrop() { return true }
         function isArchive() { return false }
         function targets() { return [{ kind: "document", title: "Document", formats: [{ id: "png", name: "PNG" }] }] }
         function apps() { return [{ id: "a", name: "Papers", standard: true }] }

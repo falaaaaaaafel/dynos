@@ -1,0 +1,13 @@
+name: Test AirDrop
+# The driver of Wi-Fi that knows AirDrop is built for the kernel of today, and dynos-airdrop is tested against a stand-in.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  airdrop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/airdrop.sh
