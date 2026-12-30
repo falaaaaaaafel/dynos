@@ -31,4 +31,5 @@ namespace Dynos {
 namespace Titlebars {
     void start();
     void stop();
+    bool above(PHLWINDOW window); // is there a bar?
 }

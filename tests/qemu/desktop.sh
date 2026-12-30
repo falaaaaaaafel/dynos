@@ -5,6 +5,22 @@ as() { runuser -u $U -- env HOME=$H USER=$U XDG_RUNTIME_DIR="$X" DBUS_SESSION_BU
 desk() { as qs -p /usr/share/dynos/shell ipc call desktop "$@"; }
 key() { printf 'sendkey %s\n' "$@" > /run/test/keys/k.tmp; mv /run/test/keys/k.tmp /run/test/keys/k.key; for _ in {1..60}; do [[ -e /run/test/keys/k.key ]] || break; sleep 0.1; done; sleep "${PAUSE:-2}"; }
 active() { as hyprctl -j activewindow | jq -r "$1"; }
+click() { as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $1, y = $2 }))" >/dev/null; sleep 0.5; printf 'mouse_button 1\nmouse_button 0\n' > /run/test/keys/m.tmp; mv /run/test/keys/m.tmp /run/test/keys/m.key; sleep 1.5; }
+# The active window as a person sees it: the app, the room beside its corners and the bar above: "x y w h"
+body() { as hyprctl -j activewindow | jq -r 'def of(n): [.tags[] | capture("^" + n + "-(?<n>[0-9]+)").n | tonumber] + [0] | max;
+    of("dynos-room") as $r | of("dynoshell-bar") as $b | (if $b > 0 then $b else $r end) as $t | [.at[0] - $r, .at[1] - $t, .size[0] + 2 * $r, .size[1] + $t + $r] | map(tostring) | join(" ")'; }
+opens() {  # name, class, command...: opens an app, and takes pictures of the four corners of its window
+    local name=$1 class=$2 x y w h i=0 at; shift 2
+    as sh -c '"$@" & sleep 0.1' _ "$@" >/dev/null 2>&1
+    for _ in {1..40}; do [[ $(active .class) =~ $class ]] && break; sleep 1; done; sleep "${SETTLE:-6}"
+    [[ $(active .class) =~ $class ]] || { echo "FAILED $name opens (active: $(active .class))"; failed=$((failed+1)); return; }
+    corners "$name"
+}
+corners() {
+    local x y w h i=0 at; read -r x y w h <<< "$(body)"; note "$1: $x $y $w $h, $(active '[.tags, .xwayland] | tostring')"
+    for at in "$x,$y" "$((x+w-160)),$y" "$x,$((y+h-120))" "$((x+w-160)),$((y+h-120))"; do i=$((i+1)); as grim -g "$at 160x120" "/tmp/corner-$1-$i.png" && cp "/tmp/corner-$1-$i.png" "$r/"; done
+    say "$1 has room beside its corners" test "$(active '[.tags[] | select(startswith("dynos-room-"))] | length')" = 1
+}
 has() { [[ $(desk state | jq -r "$1") == "$2" ]]; }
 note() { echo "INFO   $*"; }
 say() { if "${@:2}"; then echo "OK     $1"; else echo "FAILED $1"; failed=$((failed+1)); fi; }
@@ -36,6 +52,10 @@ before=$(active .address); key meta_l-tab; say "Command Tab goes to another app"
 desk tab 1; sleep 1; photo $U 06-switcher; desk choose; sleep 1
 key ctrl-up; photo $U 07-mission-control; key esc
 key ctrl-meta_l-left; note "left half: $(active '[.at,.size]|tostring')"; photo $U 08-left-half
+# Not only the app but all of its window has to lie in the half.
+half() { local x y w h l t R b W H; read -r x y w h <<< "$(body)"; read -r l t R b W H <<< "$(as hyprctl -j monitors | jq -r '.[0] | [.reserved[], .width / .scale, .height / .scale] | map(floor | tostring) | join(" ")')"
+    note "window: $x $y $w $h, free: $l $t $R $b of $W x $H"; (( x >= l && y >= t && x + w <= W / 2 && y + h <= H - b && w > W / 2 - 40 )); }
+say "the left half is a half, with the bar and the corners" half
 key ctrl-meta_l-right; note "right half: $(active '[.at,.size]|tostring')"
 class=$(active .class); key meta_l-m; say "Command M minimizes" bash -c "[[ \$(echo '$(desk state)' | jq '.minimized|length') -ge 1 ]]"; photo $U 09-minimized
 note "minimized: $class, active now: $(active .class)"
@@ -55,6 +75,24 @@ say "and closes them" bash -c "[[ '$(desk state | jq -r .open)' != bar* ]]"
 as sh -c 'libreoffice --writer --norestore & sleep 0.1' >/dev/null 2>&1; for _ in {1..60}; do [[ $(active .class) == libreoffice-writer ]] && break; sleep 1; done; sleep 12
 note "LibreOffice: $(menus)"; say "LibreOffice hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Styles* ]]"
 key alt; sleep 1.5; photo $U 17-option-libreoffice; note "Option: $(menus)"; key alt
+# What an app draws has to lie whole inside the round corners, whatever it was made with (dynos/Room.cpp)
+corners libreoffice; key meta_l-q; sleep 2; key ret; sleep 2
+echo 'a line of text' > /tmp/note.txt; chmod 666 /tmp/note.txt
+opens files 'Nautilus' nautilus --new-window /usr
+opens editor 'TextEditor' gnome-text-editor --standalone /tmp/note.txt
+opens editor-x11 'text-editor|TextEditor' env GDK_BACKEND=x11 gnome-text-editor --standalone /tmp/note.txt
+opens terminal 'kitty' kitty
+SETTLE=12 opens chromium 'hromium' chromium --no-first-run --password-store=basic --user-data-dir=/tmp/chromium-test about:blank
+SETTLE=15 opens thunderbird 'hunderbird' thunderbird
+photo $U 17b-corners
+echo '<title>waiting</title><body style="margin:0;height:100vh;overflow:hidden;background:#8ab" onmousedown="document.title=`at ${event.clientX} ${innerWidth-event.clientX} ${innerHeight-event.clientY}`">' > /tmp/click.html; chmod 666 /tmp/click.html
+SETTLE=12 opens firefox 'firefox' firefox --new-window file:///tmp/click.html
+read -r x y w h <<< "$(body)"
+click $((x+3)) $((y+h/2)); note "a click at the left: $(active .title)"; say "a click in the room at the left reaches the app's edge" bash -c "[[ '$(active .title)' == 'at 0 '* ]]"
+click $((x+w-4)) $((y+h/2)); note "and at the right: $(active .title)"; say "and at the right" bash -c "[[ '$(active .title)' =~ ^at\ [0-9]+\ 1\  ]]"
+click $((x+w/2)) $((y+h-4)); note "and at the bottom: $(active .title)"; say "and at the bottom" bash -c "[[ '$(active .title)' =~ ^at\ [0-9]+\ [0-9]+\ 1( |$) ]]"
+key ctrl-meta_l-f; sleep 2; note "full screen: $(active '[.at,.size,.fullscreen]|tostring')"; say "an app that fills the screen gets all of it" bash -c "[[ '$(active '[.at,.size]|tostring')' == '[[0,0],[2560,1600]]' ]]"; photo $U 17c-full-screen; key ctrl-meta_l-f; sleep 2
+corners firefox-again
 say "corners of windows are 32 px" bash -c "[[ $(as hyprctl -j getoption decoration:rounding | jq .int) == 32 ]]"
 photo $U 18-end; desk state > "$r/state-2.json"
 

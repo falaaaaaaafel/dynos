@@ -228,6 +228,28 @@ index 0000000..aa89052
 +
 +    return -1
 +}
+diff --git a/components/data/WindowShortcuts.js b/components/data/WindowShortcuts.js
+index ea9ea43..386cb34 100644
+--- a/components/data/WindowShortcuts.js
++++ b/components/data/WindowShortcuts.js
+@@ -98,13 +98,14 @@ function placeLua(at) {
+         + "local W, H = m.width / m.scale, m.height / m.scale if m.transform % 2 == 1 then W, H = H, W end "
+         + "local X, Y = m.x + (r.left or 0) + o.left, m.y + (r.top or 0) + o.top "
+         + "W, H = W - (r.left or 0) - (r.right or 0) - o.left - o.right, H - (r.top or 0) - (r.bottom or 0) - o.top - o.bottom "
+-        + "local t = 0 for _, g in ipairs(w.tags or {}) do t = tonumber(g:match(\"^dynoshell%-bar%-(%d+)\")) or t end "
++        // dynOS keeps some room between a window's round corners and the app.
++        + "local t, s = 0, 0 for _, g in ipairs(w.tags or {}) do t, s = tonumber(g:match(\"^dynoshell%-bar%-(%d+)\")) or t, tonumber(g:match(\"^dynos%-room%-(%d+)\")) or s end if t == 0 then t = s end "
+         + "local x1, y1 = X + W * " + num(x) + inner(x > 0.001, "left") + ", Y + H * " + num(y) + inner(y > 0.001, "top") + " "
+         + "local x2, y2 = X + W * " + num(x + w) + minus(!last(x, w), "right") + ", Y + H * " + num(y + h) + minus(!last(y, h), "bottom") + " "
+         + "hl.dispatch(hl.dsp.window.fullscreen_state({ internal = 0, client = 0 })) "
+         + "hl.dispatch(hl.dsp.window.float({ action = \"enable\" })) "
+-        + "hl.dispatch(hl.dsp.window.resize({ x = math.floor(x2 - x1 - 2 * b), y = math.floor(y2 - y1 - 2 * b - t) })) "
+-        + "hl.dispatch(hl.dsp.window.move({ x = math.floor(x1 + b), y = math.floor(y1 + b + t) }))"
++        + "hl.dispatch(hl.dsp.window.resize({ x = math.floor(x2 - x1 - 2 * b - 2 * s), y = math.floor(y2 - y1 - 2 * b - t - s) })) "
++        + "hl.dispatch(hl.dsp.window.move({ x = math.floor(x1 + b + s), y = math.floor(y1 + b + t) }))"
+ }
+ 
+ function num(v) {
 diff --git a/components/island/IslandPopupLayer.qml b/components/island/IslandPopupLayer.qml
 index 696c7b0..9a3449b 100644
 --- a/components/island/IslandPopupLayer.qml

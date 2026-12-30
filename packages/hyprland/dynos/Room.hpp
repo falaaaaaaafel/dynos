@@ -1,0 +1,22 @@
+// The room around what an app draws. A round corner takes away what an app has put there: a letter, half a button. So the app
+// gets the largest box that lies whole inside its window. Its own edge goes on outward from there to where the window ends, so
+// this room looks like a part of the app and not like a frame, and a click in it reaches what lies nearest.
+#pragma once
+
+#include "../desktop/DesktopTypes.hpp"
+#include "../helpers/math/Math.hpp"
+
+class CWLSurfaceResource;
+
+namespace Dynos {
+    using Room = Hyprutils::Math::SBoxExtents;
+
+    Room     roomOf(PHLWINDOW window);
+    CBox     bodyOf(PHLWINDOW window);                             // what the app draws and its room, as it is now
+    CBox     wholeOf(PHLWINDOW window);                            // the same with a bar above: where a person sees the window end
+    Vector2D intoApp(PHLWINDOW window, const Vector2D& at);        // from the room to the nearest place of the app
+    CRegion  withRoom(SP<CWLSurfaceResource> surface, CRegion damage); // an edge that changes, changes the room beside it
+
+    void     startRoom();
+    void     stopRoom();
+}

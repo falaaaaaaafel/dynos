@@ -40,6 +40,15 @@ Item {
     function show(desktop) { dispatch(`hl.dsp.focus({ workspace = ${typeof desktop === "number" ? desktop : text(desktop)} })`) }
     function move(address, desktop) { dispatch(`hl.dsp.window.move({ window = "address:${address}", workspace = ${desktop}, follow = false })`) }
 
+    // What a window has around the app that the compositor counts as the window: a bar above, and room for the round corners.
+    function around(tags) {
+        let bar = 0, room = 0
+        for (const tag of tags || []) {
+            const hit = /^(dynoshell-bar|dynos-room)-([0-9]{1,3})\*?$/.exec(tag)
+            if (hit) hit[1] === "dynos-room" ? room = Number(hit[2]) : bar = Number(hit[2])
+        }
+        return { side: room, top: bar || room }
+    }
     // On the work area of its screen, as parts of it: place("0x…", 0, 0, 0.5, 1) is the left half.
     function place(address, x, y, w, h) {
         const win = windows.find(one => one.address === address), at = win && Hyprland.monitors.values.find(m => m.id === win.monitor)
@@ -47,10 +56,10 @@ Item {
         const free = at.lastIpcObject.reserved || [0, 0, 0, 0], gap = 6
         const left = at.x + free[0] + gap, top = at.y + free[1] + gap
         const wide = at.width / at.scale - free[0] - free[2] - gap, high = at.height / at.scale - free[1] - free[3] - gap
-        const who = `window = "address:${address}"`
+        const who = `window = "address:${address}"`, edge = around(win.tags)
         if (!win.floating) dispatch(`hl.dsp.window.float({ ${who}, action = "enable" })`)
-        dispatch(`hl.dsp.window.resize({ ${who}, x = ${Math.round(wide * w - gap)}, y = ${Math.round(high * h - gap)}, relative = false })`)
-        dispatch(`hl.dsp.window.move({ ${who}, x = ${Math.round(left + wide * x)}, y = ${Math.round(top + high * y)}, relative = false })`)
+        dispatch(`hl.dsp.window.resize({ ${who}, x = ${Math.round(wide * w - gap - 2 * edge.side)}, y = ${Math.round(high * h - gap - edge.top - edge.side)}, relative = false })`)
+        dispatch(`hl.dsp.window.move({ ${who}, x = ${Math.round(left + wide * x + edge.side)}, y = ${Math.round(top + high * y + edge.top)}, relative = false })`)
     }
 
     function refresh() { soon.restart() }

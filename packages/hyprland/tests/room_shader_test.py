@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+# Draws an app into its window with the compositor's own shader (surface.frag) and counts what the round corners take off it,
+# without and with the room around it (dynos/Room.hpp). Usage: room_shader_test.py HYPRLAND/src/render/shaders/glsl [picture.png]
+# Needs PySide6 and OpenGL 3.3.
+import math, re, sys
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QOffscreenSurface, QOpenGLContext, QPainter, QPainterPath, QSurfaceFormat, QVector2D, QVector4D
+from PySide6.QtOpenGL import QOpenGLFramebufferObject, QOpenGLShader, QOpenGLShaderProgram, QOpenGLTexture, QOpenGLVertexArrayObject
+
+failed, folder = 0, sys.argv[1]
+def ok(what, good, seen=""):
+    global failed; failed += not good; print("OK    " if good else "FAILED", what, seen)
+def whole(name, done):
+    if name == "defines.h": return "\n".join(f"#define USE_{n} {int(n in ('RGBA', 'ROUNDING'))}" for n in "RGBA DISCARD TINT ROUNDING CM TONEMAP SDR_MOD BLUR ICC MIRROR MOTION_BLUR BLUR_MATTE ALT_TONEMAP BLUR_PROPORTIONAL BLUR_ALPHA_MASK".split())
+    if name in done: return ""
+    done.add(name); return re.sub(r'^\s*#include "([^"]+)".*$', lambda m: whole(m[1], done), open(f"{folder}/{name}", encoding="utf-8").read(), flags=re.M)
+
+form = QSurfaceFormat(); form.setVersion(3, 3); form.setProfile(QSurfaceFormat.CoreProfile); QSurfaceFormat.setDefaultFormat(form)
+app = QGuiApplication([]); ctx = QOpenGLContext(); ctx.create(); off = QOffscreenSurface(); off.create(); assert ctx.makeCurrent(off)
+gl = ctx.functions(); vao = QOpenGLVertexArrayObject(); vao.create(); vao.bind()
+code = re.sub(r"^\s*(#version|#extension|precision).*$", "", whole("surface.frag", set()), flags=re.M)
+program = QOpenGLShaderProgram()
+program.addShaderFromSourceCode(QOpenGLShader.Vertex, "#version 330 core\nuniform vec4 part;\nuniform vec4 box;\nout vec2 v_texcoord;\nvoid main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1);v_texcoord=mix(part.xy,part.zw,p);gl_Position=vec4(mix(box.xy,box.zw,p)*2.-1.,0,1);}")
+good = program.addShaderFromSourceCode(QOpenGLShader.Fragment, "#version 330 core\n" + code) and program.link(); ok("the shader compiles", good, "" if good else program.log()[:900])
+if not good: sys.exit(1)
+
+W, H, POWER = 420, 260, 3.022
+picture = QImage(W, H, QImage.Format_RGBA8888); picture.fill(QColor("#f4f4f2")); p = QPainter(picture); p.setFont(QFont("Helvetica", 10))
+p.fillRect(0, 0, W, 34, QColor("#dfe5ec")); p.fillRect(0, H - 22, W, 22, QColor("#e9e9e7")); p.fillRect(0, H - 23, W, 1, QColor("#b8b8b8")); p.fillRect(0, 34, 110, H - 57, QColor("#e6e8ea"))
+p.setPen(QColor("#303030")); p.drawText(4, H - 6, "Page 1 of 1"); p.drawText(W - 34, H - 6, "100%"); p.drawText(4, 14, "File  Edit"); p.end()
+# Every pixel at the edge of the app is its own colour, so none can be taken for another.
+marked = picture.copy()
+for x in range(W):
+    for y in list(range(12)) + list(range(H - 12, H)): marked.setPixelColor(x, y, QColor(x % 256, y % 256, 90 + (x >> 8) * 40))
+for y in range(H):
+    for x in list(range(12)) + list(range(W - 12, W)): marked.setPixelColor(x, y, QColor(x % 256, y % 256, 90 + (x >> 8) * 40))
+
+def texture(im):
+    t = QOpenGLTexture(QOpenGLTexture.Target2D); t.setFormat(QOpenGLTexture.RGBA8_UNorm); t.setSize(im.width(), im.height()); t.setMipLevels(1); t.allocateStorage(); t.setData(QOpenGLTexture.RGBA, QOpenGLTexture.UInt8, im.constBits())
+    t.setMinMagFilters(QOpenGLTexture.Linear, QOpenGLTexture.Linear); t.setWrapMode(QOpenGLTexture.ClampToEdge); return t
+def draw(im, room, scale=1):
+    """As ElementRenderer.cpp: the box grows by the room, the place in the texture by as many pixels, and stops at the last."""
+    w, h, r = im.width(), im.height(), round(room * scale); size = (w + 2 * r, h + 2 * r); t = texture(im)
+    fbo = QOpenGLFramebufferObject(QSize(*size)); fbo.bind(); t.bind(0) # after the canvas: making one takes the texture away
+    gl.glViewport(0, 0, *size); gl.glClearColor(0, 0, 0, 0); gl.glClear(0x4000); program.bind()
+    reach = 32 * scale * (1 - math.sqrt(.5)) / (1 - 2 ** (-1 / POWER))
+    program.setUniformValue1i("tex", 0); program.setUniformValue1f("alpha", 1.0); program.setUniformValue1f("radius", reach - 1); program.setUniformValue1f("roundingPower", POWER)
+    program.setUniformValue("topLeft", QVector2D(0, 0)); program.setUniformValue("fullSize", QVector2D(*size)); program.setUniformValue("box", QVector4D(0, 0, 1, 1))
+    program.setUniformValue("part", QVector4D(-r / w, -r / h, 1 + r / w, 1 + r / h))
+    program.setUniformValue("uvEdges", QVector4D(.5 / w, .5 / h, 1 - .5 / w, 1 - .5 / h) if r else QVector4D(0, 0, 0, 0))
+    gl.glDrawArrays(5, 0, 4); gl.glFinish(); out = fbo.toImage(False).convertToFormat(QImage.Format_RGBA8888); fbo.release(); return out, r
+def cut(im, out, r):
+    lost = 0
+    for y in range(im.height()):
+        for x in range(im.width()):
+            if x >= 60 and x < im.width() - 60 or y >= 60 and y < im.height() - 60: continue
+            a, b = im.pixelColor(x, y), out.pixelColor(x + r, y + r)
+            lost += b.alpha() < 250 or max(abs(a.red() - b.red()), abs(a.green() - b.green()), abs(a.blue() - b.blue())) > 3
+    return lost
+
+for scale in (1, 2):
+    app_now = marked if scale == 1 else marked.scaled(W * 2, H * 2, Qt.IgnoreAspectRatio, Qt.FastTransformation).convertToFormat(QImage.Format_RGBA8888)
+    before = cut(app_now, *draw(app_now, 0, scale)); out, r = draw(app_now, 10, scale); after = cut(app_now, out, r)
+    ok(f"at scale {scale}: pixels of the app that the corners take without the room", before > 100, before); ok(f"at scale {scale}: with it", after == 0, after)
+    w, h = app_now.width(), app_now.height()
+    far = [(x, y) for x in range(0, w + 2 * r, 7) for y in range(0, h + 2 * r, 7) if (x < r or y < r or x >= w + r or y >= h + r)]
+    wrong = 0
+    for x, y in far:
+        b = out.pixelColor(x, y)
+        if b.alpha() < 255: continue
+        a = app_now.pixelColor(min(max(x - r, 0), w - 1), min(max(y - r, 0), h - 1)); wrong += max(abs(a.red() - b.red()), abs(a.green() - b.green()), abs(a.blue() - b.blue())) > 3
+    ok(f"at scale {scale}: the room has the colour of the edge beside it", wrong == 0, f"{wrong} of {len(far)}")
+# Apps that round their own corners leave a hole there; one that is see-through all over is left as it is.
+def own_corners(round_by, see=1.0):
+    im = QImage(W, H, QImage.Format_RGBA8888_Premultiplied); im.fill(Qt.transparent); p = QPainter(im); p.setRenderHint(QPainter.Antialiasing); path = QPainterPath(); path.addRoundedRect(0, 0, W, H, round_by, round_by); p.setClipPath(path)
+    p.setOpacity(see); p.fillRect(0, 0, W, 40, QColor("#c04040")); p.fillRect(0, 40, W, H - 40, QColor("#4060c0")); p.end(); return im
+def holes(out, r, least):
+    n = 0; w, h = out.width(), out.height(); e = 45.73 - 1
+    for y in range(h):
+        for x in range(w):
+            dx, dy = max(e - min(x + .5, w - x - .5), 0), max(e - min(y + .5, h - y - .5), 0)
+            if (dx ** POWER + dy ** POWER) ** (1 / POWER) < e - 2: n += out.pixelColor(x, y).alpha() < least
+    return n
+for by in (8, 12, 15):
+    out, r = draw(own_corners(by), 10); n = holes(out, r, 249); ok(f"no hole where an app rounds its own corners by {by}", n == 0, n)
+    c = out.pixelColor(16, 14); ok("  and the colour there is the one of the app", c.red() > 180 and c.green() < 80, c.name())
+glass = own_corners(0, 0.6); q = QPainter(glass); q.fillRect(16, 16, 12, 12, Qt.white); q.end(); out, r = draw(glass, 10)
+n = sum(abs(out.pixelColor(x, y).alpha() - 153) > 3 for x in range(12, 26) for y in range(14, 26)); ok("a see-through app stays so in its corner", n == 0, n)
+
+if len(sys.argv) > 2:
+    big = QImage(W * 2, H * 2, QImage.Format_RGBA8888); q = QPainter(big); q.scale(2, 2); q.fillRect(0, 0, W, H, QColor("#f4f4f2")); q.setFont(QFont("Helvetica", 10))
+    q.fillRect(0, 0, W, 34, QColor("#dfe5ec")); q.fillRect(0, 34, 110, H - 57, QColor("#e6e8ea")); q.fillRect(0, H - 22, W, 22, QColor("#e9e9e7")); q.fillRect(0, H - 23, W, 1, QColor("#b8b8b8"))
+    q.setPen(QColor("#303030")); q.drawText(4, H - 6, "Page 1 of 1"); q.drawText(W - 30, H - 6, "100%"); q.drawText(4, 14, "File   Edit   View"); q.end()
+    a, b = draw(big, 0, 2)[0], draw(big, 10, 2)[0]; sheet = QImage(a.width() + b.width() + 120, b.height() + 80, QImage.Format_RGB32); sheet.fill(QColor("#2b3a67")); q = QPainter(sheet); q.drawImage(40, 60, a); q.drawImage(80 + a.width(), 40, b); q.end(); sheet.save(sys.argv[2])
+print("All passed." if not failed else f"{failed} failed."); sys.exit(bool(failed))

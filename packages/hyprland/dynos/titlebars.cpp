@@ -15,6 +15,7 @@
 #include "titlebar-options.hpp"
 #include "titlebar-paint.hpp"
 #include "Dynos.hpp"
+#include "Room.hpp"
 
 #include "../devices/IKeyboard.hpp"
 #include "../managers/eventLoop/EventLoopTimer.hpp"
@@ -265,7 +266,7 @@ namespace {
             const auto   MONITOR = WINDOW->m_monitor.lock();
             const double REACH   = GLASS_REACH / (MONITOR ? MONITOR->m_scale : 1.0);
             const CBox   BAR     = onScreen();
-            const CBox   PANE    = {BAR.x, BAR.y, BAR.w, BAR.h + box(WINDOW).h};
+            const CBox   PANE    = {BAR.x, BAR.y, BAR.w, BAR.h + Dynos::bodyOf(WINDOW).h};
             const CBox   KNOWN   = {BAR.x, BAR.y + BAR.h, PANE.w, PANE.h - BAR.h};
             if (PANE.copy().expand(REACH).overlaps(changed) && !KNOWN.copy().expand(REACH).overlaps(changed))
                 m_stale = true;
@@ -657,8 +658,8 @@ namespace {
             if (const auto VIEW = Desktop::View::CWLSurface::fromResource(DATA.surface); VIEW && !VIEW->m_visibleRegion.empty())
                 return false;
             // Only what begins right below the bar, and is high enough to have a middle.
-            const auto BOX = surface.getTexBox();
-            return std::abs(BOX.y - (DATA.pos.y - DATA.pMonitor->m_position.y)) < 1 && BOX.h * DATA.pMonitor->m_scale >= 2 * DATA.rounding;
+            const auto BOX = surface.getDrawBox();
+            return std::abs(BOX.y - surface.getBodyBox().y) < 1 && BOX.h * DATA.pMonitor->m_scale >= 2 * DATA.rounding;
         }
 
         std::vector<UP<IPassElement>> draw(DYNO_FRAME_ONLY) override {
@@ -666,7 +667,7 @@ namespace {
             const CRegion DAMAGE = state.damage.copy();
             const auto&   DATA   = surface().m_data;
 
-            CBox box = surface().getTexBox();
+            CBox box = surface().getBodyBox();
             box.scale(DATA.pMonitor->m_scale).round();
             const double              SIZE  = DATA.rounding;
             const std::array<CBox, 2> BOXES = {CBox{box.x, box.y, SIZE, SIZE}, CBox{box.x + box.w - SIZE, box.y, SIZE, SIZE}};
@@ -961,7 +962,7 @@ namespace {
         CBox visible = GLOBAL;
         visible.scale(SCALE).round();
 
-        CBox hole = box(WINDOW);
+        CBox hole = Dynos::bodyOf(WINDOW);
         hole.translate(floatingOffset(WINDOW) - MONITOR->m_position);
         if (WINDOW->m_workspace && !pinned(WINDOW))
             hole.translate(WINDOW->m_workspace->m_renderOffset->value());
@@ -1167,6 +1168,7 @@ namespace {
             return;
 
         CBox box = {found->pos.x - found->pMonitor->m_position.x, found->pos.y - found->pMonitor->m_position.y, found->w, found->h};
+        box.addExtents(found->room);
         if (BAR->m_shown) {
             box.y -= g_options.height;
             box.h += g_options.height;
@@ -1404,6 +1406,11 @@ void Titlebars::start() {
     for (const auto& w : windows())
         addBar(w);
 
+}
+
+bool Titlebars::above(PHLWINDOW window) {
+    const auto* BAR = barOf(window);
+    return BAR && BAR->m_shown;
 }
 
 void Titlebars::stop() {

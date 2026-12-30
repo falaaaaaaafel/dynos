@@ -20,6 +20,12 @@ namespace Dynos {
         return std::min(radius, SHORTER > 0 ? CORNER_SHARE * SHORTER : radius) * cornerReach(power);
     }
 
+    // How far a box has to stay away from both sides so that the corner takes nothing off it: where the curve crosses the
+    // diagonal, r·(1 − √½) for a corner as deep as a circle of r.
+    inline double cornerRoom(double reach, double power) {
+        return reach * (1 - std::pow(2.0, -1.0 / std::max(power, 1.0)));
+    }
+
     // How far such a corner of the length `reach` comes in from the side, `down` from the top.
     inline double cornerInset(double reach, double power, double down) {
         const double UP = std::clamp((reach - down) / std::max(reach, 1e-9), 0.0, 1.0);
