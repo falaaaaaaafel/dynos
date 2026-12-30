@@ -1,6 +1,7 @@
 # Base system
 base
 mkinitcpio
+plymouth
 mkinitcpio-archiso
 linux-firmware
 intel-ucode

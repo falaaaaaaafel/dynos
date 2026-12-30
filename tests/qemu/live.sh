@@ -4,6 +4,7 @@ wait_for 'pgrep -u liveuser Hyprland' 180; wait_for 'pgrep -u liveuser -f dynos-
 check "SDDM is running" 'systemctl is-active sddm'
 check "Hyprland is running" 'pgrep -u liveuser Hyprland'
 check "DynoShell is running" 'pgrep -u liveuser "quickshell|qs"'
+check "apps find the letters of dynOS" '[[ $(fc-match -f %{family} Inter) == Inter* && $(fc-match -f %{family} "JetBrains Mono") == JetBrains* ]]'
 check "installer is open" 'pgrep -u liveuser -f dynos-installer'
 check "firmware is installed from the exFAT partition" 'test -s "/usr/lib/firmware/brcm/brcmfmac4377b3-pcie.apple,formosa.bin"'
 test_t2 liveuser

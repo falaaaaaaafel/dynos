@@ -46,6 +46,27 @@ void Instance::Open(const QStringList& locations) {
             emit m_vault.wanted(info.path(), {location});
 }
 
+void Instance::Look(const QStringList& uris) {
+    if (const auto path = local(uris.value(0)); !path.isEmpty())
+        emit m_vault.lookWanted(path);
+}
+void Instance::Do(const QString& verb, const QStringList& what, const QString& into, const QStringList& names) {
+    // Nothing that cannot be taken back.
+    static const QStringList known{"take", "copy", "move", "duplicate", "rename", "folder", "compress", "trash"};
+    const auto               to = into.isEmpty() ? into : local(into);
+    QStringList              paths;
+    for (const auto& one : what)
+        if (const auto path = local(one); !path.isEmpty())
+            paths << path;
+    const bool goes = verb == "rename" || verb == "trash";     // the others need a folder to put something in
+    if (!known.contains(verb) || (verb != "folder" && paths.isEmpty()) || (!goes && !QFileInfo(to).isDir()))
+        return qWarning("Vault: %s cannot be done", qPrintable(verb));
+    if (verb == "take")
+        m_vault.take(paths, to, {});
+    else
+        m_vault.jobs()->start(verb, paths, to, names, verb == "compress" ? QVariantMap{{"format", "zip"}} : QVariantMap{});
+}
+
 QStringList Bus::absolute(const QStringList& given) {
     static const QStringList own{"trash:", "recent:", "tag:", "search:"};
     QStringList              all;

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=dynOS
+Description=The logo fills up while dynOS starts, and runs empty when it ends
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/dynos
+ScriptFile=/usr/share/plymouth/themes/dynos/dynos.script

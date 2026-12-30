@@ -38,3 +38,11 @@ function of(entry, size, home, dark) {
     const dot = entry.name.lastIndexOf(".")
     return sheet(entry.group, dot > 0 ? entry.name.slice(dot + 1) : "", size < 40, dark)
 }
+// What hangs from the pointer while files are carried: the first of them, sheets behind it, and how many they are.
+function pile(entries, dark) {
+    const first = of(entries[0], 64, "", dark)
+    if (entries.length === 1) return first
+    const back = turn => "<path transform='rotate(" + turn + " 64 63)' d='M22 18c0-6 4-10 10-10h64c6 0 10 4 10 10v90c0 6-4 10-10 10H32c-6 0-10-4-10-10z' fill='" + (dark ? "#d2d2d8" : "#f4f4f7") + "' stroke='#000' stroke-opacity='.22' stroke-width='1.500'/>"
+    return url((entries.length > 2 ? back(9) : "") + back(-7) + first.slice(first.indexOf("'>") + 2, -6)
+        + "<circle cx='104' cy='24' r='20' fill='#ff3b30'/><text x='104' y='32' font-family='Inter' font-size='" + (entries.length > 99 ? 17 : 22) + "' font-weight='700' text-anchor='middle' fill='#fff'>" + entries.length + "</text>")
+}

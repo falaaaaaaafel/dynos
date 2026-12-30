@@ -1,0 +1,13 @@
+# While the image is built every file has the same date (SOURCE_DATE_EPOCH), and fontconfig tells by the date whether its list
+# of fonts is old. It would keep the list from when only the first font was there, and apps would find no Inter.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = usr/share/fonts/*
+
+[Action]
+Description = Listing all fonts again...
+When = PostTransaction
+Exec = /usr/bin/bash -c '[[ -z ${SOURCE_DATE_EPOCH:-} ]] || fc-cache -rsf'
