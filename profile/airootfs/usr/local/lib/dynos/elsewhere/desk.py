@@ -193,8 +193,9 @@ def fetch(url, to, far=lambda part, words=None: None, sha256=None, sha512=None, 
 
 
 # ---- the window --------------------------------------------------------------------------------------------------------------
-def window(title, text, yes=None, job=None, no="Cancel", icon="application-x-executable", app="dynos-app"):
-    """Asks (with `yes`), then does the job and shows how far it is. True when all was done, False when the person said no.
+def window(title, text, yes=None, job=None, no="Cancel", icon="application-x-executable", app="dynos-app", other=None):
+    """Asks (with `yes`), then does the job and shows how far it is. True when all was done, False when the person said no,
+    "other" when they took the third way, which has a quiet button of its own under the two.
     A Problem in the job is shown here, and comes back as SystemExit: it has been told."""
     if SAY_YES or not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
         print(f"{title}\n{text}")
@@ -230,6 +231,10 @@ def window(title, text, yes=None, job=None, no="Cancel", icon="application-x-exe
     if yes:
         row.append(agree)
         win.set_default_widget(agree)
+    if other:
+        third = Gtk.Button(label=other, css_classes=["flat"])
+        third.connect("clicked", lambda *_: (end.update(done="other"), loop.quit()))
+        column.append(third)
     view = Adw.ToolbarView(content=column)
     view.add_top_bar(Adw.HeaderBar(show_title=False))
     win.set_content(view)

@@ -298,6 +298,7 @@ def open_file(file, more=()):
         raise Problem(f"“{bundle.name}” is only for Macs with an Apple processor, and this Mac has one from Intel. Look for a version called Intel, x86_64 or Universal.")
     if not set_up_first(bundle.name):
         return None
+    os.environ["DYNOS_FILE"] = str(bundle.path)   # for "after", should it not open
     enter(bundle)
     return launch(bundle, more), desk.HOME
 
@@ -333,7 +334,22 @@ def after(code, seconds, begin, name):
     lost = re.search(r"Library not loaded: (\S+)", said)
     if lost or "Abort trap" in said or "Segmentation fault" in said or "terminated by signal" in said or int(code):
         why = f"It needs {Path(lost[1]).stem}, which Darling does not have yet." if lost else "Darling, which runs Mac apps, does not know this one well enough yet."
-        desk.tell(f"“{name}” did not open", why + " A newer or an older version of the app may work.", app=HANDLER)
+        elsewhere(f"“{name}” did not open", why, os.environ.get("DYNOS_FILE", ""))
+
+
+def elsewhere(title, why, file):
+    """What cannot run on dynOS itself can on macOS: on the one that is on this disk, or on one in a virtual machine."""
+    if not file or not Path(file).exists():
+        return desk.tell(title, why, app=HANDLER)
+    import restart
+    import vm
+    disk, machine = restart.shared(), vm.possible()
+    if not disk and not machine:
+        return desk.tell(title, why + " A newer or an older version of the app may work.", app=HANDLER)
+    way = desk.window(title, why + (" macOS, which is still on this disk, can open it: the Mac restarts for that." if disk else " macOS can open it, in a virtual machine: that is slower and needs much memory."),
+                      "Open in macOS…" if disk else "Virtual Machine…", icon=desk.entries("mac").get(entry_of(Bundle(file).id), {}).get("icon") or HANDLER, app=HANDLER, other="Use a virtual machine instead…" if disk and machine else None)
+    if way:
+        os.execvp("dynos-app", ["dynos-app", "in-macos" if way is True and disk else "in-vm", file])
 
 
 def others():

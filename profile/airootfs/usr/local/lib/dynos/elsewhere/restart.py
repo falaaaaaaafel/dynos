@@ -1,6 +1,7 @@
 """The way that always works for a Mac app: macOS itself, which is still on this disk. The app goes onto the exFAT partition that
 both systems read, with a note beside it, and the Mac starts macOS as it does whenever ⌥ is not held. There mac/open-from-dynos.command
 has set up what reads the note and opens the app."""
+import contextlib
 import json
 import os
 import shutil
@@ -33,8 +34,21 @@ def shared():
     return None
 
 
+@contextlib.contextmanager
+def packed(file):
+    """The app as one file: an .app is a folder with links in it, which neither exFAT nor a disc knows, so it becomes a .zip."""
+    if not file.is_dir():
+        yield file
+        return
+    with tempfile.TemporaryDirectory(dir=desk.HOME) as box:
+        one = Path(box) / (file.name + ".zip")
+        if subprocess.run(["bsdtar", "--format", "zip", "-cf", str(one), "-C", str(file.parent), file.name], capture_output=True).returncode:
+            raise Problem(f"“{file.name}” could not be packed for macOS.")
+        yield one
+
+
 def hand_over(file, to):
-    """Copies the app and writes the note. An .app is a folder with links in it, which exFAT does not know: it goes as one .zip."""
+    """Copies the app and writes the note."""
     folder = to / FOLDER
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.iterdir():                  # what was handed over before has been opened, or never will be
@@ -42,16 +56,9 @@ def hand_over(file, to):
     room = desk.used(file) * 1.05 + 50e6
     if shutil.disk_usage(to).free < room:
         raise Problem(f"The partition that macOS reads too has no room for it: {desk.size(room)} are needed.")
-    if file.is_dir():
-        name = file.name + ".zip"
-        with tempfile.TemporaryDirectory(dir=desk.HOME) as box:
-            done = subprocess.run(["bsdtar", "--format", "zip", "-cf", f"{box}/app.zip", "-C", str(file.parent), file.name], capture_output=True)
-            if done.returncode:
-                raise Problem(f"“{file.name}” could not be packed for macOS.")
-            shutil.copyfile(f"{box}/app.zip", folder / name)
-    else:
-        name = file.name
-        shutil.copyfile(file, folder / name)
+    with packed(file) as one:
+        name = one.name
+        shutil.copyfile(one, folder / name)
     note = folder / "open.json.new"
     note.write_text(json.dumps({"open": name, "from": "dynOS", "time": int(time.time())}))
     note.replace(folder / "open.json")

@@ -1,13 +1,16 @@
 """macOS in a virtual machine: not native, and only for Mac apps that Darling cannot open. Reims vGPU does the work (QEMU with a
 graphics card for macOS); it fetches macOS from Apple itself. dynOS brings nothing of Apple's: the person agrees to Apple's licence,
 and installs macOS in the window. Nothing of it runs or lies in the memory while it is closed."""
+import contextlib
 import json
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import desk
+import restart
 from desk import Problem
 
 PLACE = desk.OURS / "mac/vm"
@@ -25,16 +28,19 @@ def machine():
     """"none", "stopped", "running"."""
     if not CTL.exists():
         return "none"
-    row = next((r for r in ctl("list").stdout.splitlines() if r.split()[:1] == [MACHINE]), "")
-    return "none" if not row else "running" if "running" in row.lower() else "stopped"
+    with contextlib.suppress(ValueError):
+        row = next((r for r in json.loads(ctl("list", "--json").stdout or "[]") if r["name"] == MACHINE), None)
+        return "none" if not row else "running" if row["state"] in ("running", "paused") else "stopped"
+    return "none"
+
+
+def whole():
+    return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
 
 
 def memory():
     """Half of the computer's, but no less than 3 GB: macOS does not get along with less, and Linux needs the rest."""
-    whole = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
-    if whole < 6.5:
-        raise Problem("This computer has too little memory for macOS in a virtual machine: 7 GB are needed.")
-    return f"{max(3, round(whole / 2))}G"
+    return f"{max(3, round(whole() / 2))}G"
 
 
 def fetch(far):
@@ -56,17 +62,30 @@ def make(far):
         raise Problem("The virtual machine could not be made: " + (done.stderr.strip().splitlines() or ["no reason was given."])[-1])
 
 
+def possible():
+    return bool(PARTS) and Path("/dev/kvm").exists() and whole() > 6.5
+
+
 def open_vm(file=None):
     """Starts the machine, or offers to make it. An app that is to be opened there goes in on a disc named Files."""
-    if not PARTS or not Path("/dev/kvm").exists():
-        raise Problem("A virtual machine is not possible on this computer: its processor or its settings do not allow it.")
+    if not possible():
+        raise Problem("A virtual machine is not possible on this computer: it needs a processor for virtual machines and 8 GB of memory.")
     if machine() == "none" and not desk.window(
             "Set up macOS in a virtual machine?", f"It is slower than an app that runs on dynOS itself, and takes half of the memory while it is open. {desk.size(PARTS['size'])} from its makers and about 1 GB from Apple now, 15 GB while macOS installs, "
             f"and about 40 GB on the disk. macOS belongs to Apple: read its licence at {LICENCE} and go on only if you agree to it. You install it yourself in the window that opens.",
             "I Agree, Set It Up", make, icon="dynos-mac", app="dynos-mac"):
         return None
-    if file:
-        ctl("send", MACHINE, str(file))
+    if file and os.fork() == 0:                   # a disc can only go into a machine that runs
+        for _ in range(120):
+            if machine() == "running":
+                with restart.packed(Path(file).absolute()) as one:
+                    sent = ctl("send", MACHINE, str(one))
+                desk.notify(Path(file).stem, "It is on the disc “Files” in macOS." if sent.returncode == 0 else "It could not be put into the virtual machine: " + (sent.stderr.strip().splitlines() or [""])[-1], "dynos-mac")
+                break
+            time.sleep(1)
+        os._exit(0)
+    if machine() == "running":                    # its window is somewhere: starting it twice is not possible
+        return None
     return [str(CTL), "start", MACHINE], desk.HOME
 
 
