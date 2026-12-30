@@ -1,0 +1,64 @@
+name: No Ctrl in apps
+# Real apps from Arch, Flathub and the snap store, opened as they come and with what dynOS does to them. Their pictures are read:
+# the first has to say Ctrl, the second must not, and a shortcut that is pressed has to work (tests/keys, docs/keys.md).
+on:
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: Only these apps of Arch (thunderbird firefox chromium writer editor files mousepad featherpad kate code obsidian kitty times)
+        default: ""
+      flatpaks:
+        description: Apps of Flathub
+        default: org.gnome.TextEditor org.kde.kwrite org.mozilla.firefox org.chromium.Chromium com.vscodium.codium md.obsidian.Obsidian
+      snaps:
+        description: Apps of the snap store
+        default: firefox chromium gnome-text-editor code
+permissions:
+  contents: read
+jobs:
+  arch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          APPS: ${{ inputs.apps }}
+        run: docker run --rm --shm-size=2g --privileged -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/keys/run.sh /dynos/keys-results "$APPS"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keys-arch
+          path: keys-results
+          retention-days: 14
+  flathub:
+    if: inputs.flatpaks != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          FLATPAKS: ${{ inputs.flatpaks }}
+        run: |
+          sudo mkdir -p /mnt/flatpak
+          docker run --rm --shm-size=2g --privileged -e "flatpaks=$FLATPAKS" -v "$PWD:/dynos" -v /mnt/flatpak:/var/lib/flatpak archlinux:latest bash /dynos/tests/keys/run.sh /dynos/keys-results kitty
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keys-flathub
+          path: keys-results
+          retention-days: 14
+  snaps:
+    if: inputs.snaps != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          snaps: ${{ inputs.snaps }}
+        run: bash tests/keys/snap.sh "$PWD/keys-results"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keys-snaps
+          path: keys-results
+          retention-days: 14

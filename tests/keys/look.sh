@@ -94,6 +94,7 @@ for app in ${flatpaks:-}; do
 done
 for app in ${snaps:-}; do
     name=snap-$app; export DISABLE_WAYLAND=0
+    begin "$name-once" 8 snap run "$app"; finish      # the first start makes the snap's own folders and does not always find the desktop
     case $app in
         firefox) own=~/snap/firefox/common/fox; mkdir -p "$own"; cp ~/fox/user.js "$own/"; begin "$name" 20 snap run firefox --new-instance --profile "$own" "$page"; shot "$name-page"; key alt f; shot "$name-menu"; heard_page "$name";;
         chromium) begin "$name" 20 snap run chromium --no-first-run --ozone-platform=wayland "$page"; again; shot "$name-page"; key alt f; sleep 1; shot "$name-menu"; heard_page "$name";;
