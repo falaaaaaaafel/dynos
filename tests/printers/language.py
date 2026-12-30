@@ -5,14 +5,14 @@ import struct
 
 # What each language begins with or cannot do without. The first that fits is the answer.
 SIGNS = [
-    ("PWG raster", rb"\ARaS2"), ("Apple raster (URF)", rb"\AUNIRAST"), ("PDF", rb"\A%PDF"), ("JPEG", rb"\A\xff\xd8\xff"),
-    ("ESC/P-R (Epson)", rb"ESCPRLib|ESCPR"), ("HBP (Brother)", rb"LANGUAGE ?= ?HBP"), ("QPDL/SPL2 (Samsung)", rb"LANGUAGE ?= ?(QPDL|SPL)|\A.{0,400}\x00\x00\x00\x00\x1b%-12345X@PJL ENTER"),
-    ("ZjStream (HP)", rb"JZJZ|ZJZJ"), ("XQX (HP)", rb",XQX"), ("LAVA (Konica)", rb"\x01\xa5\xa5|LAVAFLOW"), ("HBPL (Dell, Fuji Xerox)", rb"LANGUAGE ?= ?HBPL"),
-    ("HIPERC (Oki)", rb"LANGUAGE ?= ?HIPERC"), ("SLX (Lexmark)", rb"LANGUAGE ?= ?SLX|\A.{0,40}SLX"), ("OAKTECH (HP)", rb"OAKT"), ("LJFAST raster (HP)", rb"LANGUAGE ?= ?PCLXLFAST|HP-PCL XL;.*?Copyright Hewlett"),
-    ("CAPT (Canon)", rb"\A\xa1\xa1|\xa1\xa0"), ("CARPS (Canon)", rb"\xcd\xca\x10\x00"), ("KPSL (Kyocera)", rb"KPSL|!R! ?|\ALJ "), ("PCL XL", rb"\) HP-PCL XL|LANGUAGE ?= ?PCL ?XL"),
-    ("PCL 3 GUI (HP inkjet)", rb"LANGUAGE ?= ?PCL3GUI"), ("LIDIL (HP)", rb"\A\$|LIDIL"), ("PostScript", rb"%!PS|LANGUAGE ?= ?POSTSCRIPT"), ("Canon BJ raster", rb"BJLSTART|\A\x1b\[K|\x1b\(b|\A\xff*\x1b@?\x1b?\[|<ivec:"),
-    ("Canon IVEC", rb"ivec"), ("ESC/POS (receipts)", rb"\x1dv0|\x1d\x76\x30"), ("P-touch (Brother)", rb"\x1bi[aGRzA]|\x1b\*b"), ("DYMO", rb"\x1b[BDLE]\x00|\x16"), ("ZPL (Zebra)", rb"\^XA|~DG"),
-    ("EPL (Zebra)", rb"\AN?\r?\nq|\nGW|\AI8"), ("PCL", rb"\x1bE|\x1b\*|\x1b&"), ("ESC/P (Epson)", rb"\x1b@|\x1b\(|\x1b\*|\x1bJ|EJL"),
+    ("PWG raster", rb"\ARaS2"), ("Apple raster (URF)", rb"\AUNIRAST"), ("CUPS raster", rb"\A(3SaR|2SaR|tSaR|RaS3|RaSt)"), ("PCLm", rb"\A%PDF[^\n]*\n%PCLm"), ("JPEG", rb"\A\xff\xd8\xff"),
+    ("PDF", rb"\A%PDF|LANGUAGE ?= ?PDF"), ("ESC/P-R (Epson)", rb"ESCPR"), ("HBPL (Dell, Fuji Xerox)", rb"LANGUAGE ?= ?HBPL"), ("Brother raster", rb"\x1b\*b1030m"), ("QPDL/SPL2 (Samsung)", rb"LANGUAGE ?= ?(QPDL|SPL)"),
+    ("ZjStream (HP)", rb"JZJZ|ZJZJ"), ("XQX (HP)", rb",XQX"), ("LAVA (Konica)", rb"LAVAFLOW|LANGUAGE ?= ?LAVA|\x01\xa5\xa5"), ("HIPERC (Oki)", rb"LANGUAGE ?= ?HIPERC"), ("SLX (Lexmark)", rb"\A.{0,80}\xa5SLX"),
+    ("OAKTECH (HP)", rb"OAKT"), ("DDST (Ricoh)", rb"LANGUAGE ?= ?DDST|DDST|GJET"), ("CAPT (Canon)", rb"\A\xa1\xa1|\A.{0,8}\xa0\xa1"), ("CARPS (Canon)", rb"\A\xcd\xca"), ("KPSL (Kyocera)", rb"KPSL|!R! ?"),
+    ("PCL 3 GUI (HP inkjet)", rb"LANGUAGE ?= ?PCL3GUI"), ("PCL XL", rb"\) HP-PCL XL|LANGUAGE ?= ?PCL ?XL"), ("LIDIL (HP)", rb"\A\$|LIDIL"), ("PostScript", rb"%!PS|LANGUAGE ?= ?POSTSCRIPT"),
+    ("Canon BJ raster", rb"BJLSTART|\x1b\[K\x02\x00|\A\x1b\[K|<ivec:"), ("Kodak ESP", rb"LockPrinter|Event=StartOfJob|MediaTypeStatus|OJSQ"), ("ESC/POS (receipts)", rb"\x1dv0"),
+    ("P-touch (Brother)", rb"\x1bi[aGRzSM]|\A\x00{60,}\x1b@"), ("ZPL (Zebra)", rb"\^XA|~DG"), ("EPL (Zebra)", rb"\A\s*N?\r?\nq|\nGW|\AI8"), ("CPCL (Zebra)", rb"\A! \d"),
+    ("PCL", rb"\x1bE|\x1b\*[rbtc]\d|\x1b&"), ("ESC/P (Epson)", rb"\x1b@|\x1b\(G|\x1b\*[\x00-\x49]|\x1bJ|EJL"), ("DYMO", rb"\A[\x00\x1b]*(\x1b\*|\x1b[@BCDLehiq]|\x16)"),
 ]
 
 

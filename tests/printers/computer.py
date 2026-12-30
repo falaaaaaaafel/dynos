@@ -101,7 +101,7 @@ def idle():
 USB = [  # model, how it says so, the driver it must get, the language that must reach it
     ("Epson L120", "gutenprint|escpr", "Epson"), ("Epson L3110", "escpr", "ESC/P-R"), ("Epson L3210", "escpr", "ESC/P-R"), ("Canon PIXMA iP2770", "gutenprint", "Canon"), ("Canon PIXMA G2010", "gutenprint", "Canon"),
     ("Canon LBP2900", "captdriver", None), ("HP LaserJet 1010", "hpcups", ""), ("HP LaserJet P1102", "foo2zjs|hpcups", "ZjStream|XQX"), ("HP DeskJet 2130", "hpcups", "PCL"),
-    ("Brother HL-L2320D", "brlaser", "HBP"), ("Samsung ML-2160", "splix", "QPDL"), ("Kyocera FS-1040", "kpsl", "KPSL"), ("Zijiang ZJ-58 (receipts)", "zj", "ESC/POS"),
+    ("Brother HL-L2320D", "brlaser", "Brother raster"), ("Samsung ML-2160", "splix", "QPDL"), ("Kyocera FS-1040", "kpsl", "KPSL"), ("Zijiang ZJ-58 (receipts)", "zj", "ESC/POS"),
 ]
 
 
@@ -128,7 +128,7 @@ def usb():
         got = ""
         if speaks is not None:
             sh(["lp", "-d", queue, PAGE], "tester"); data = printer.got(90); got = language.language(data)
-            check(f"{name}: a page arrives in its language", got and re.search(speaks, got), f"{got}, {len(data)} bytes")
+            check(f"{name}: a page arrives in its language, and is not empty", got and re.search(speaks, got) and len(data) > 3000, f"{got}, {len(data)} bytes")
             if n == 1:
                 picture("note-ready")
         else:

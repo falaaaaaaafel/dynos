@@ -26,7 +26,7 @@ SOCKET = "/run/cups/cups.sock"
 # Best first. A driver made for these very printers, then what the maker gives for PostScript, then gutenprint, then foomatic.
 FAMILIES = ["hpcups", "escpr", "splix", "brlaser", "captdriver", "carps", "kpsl", "c2esp", "ptouch", "dymo", "zj", "m2300w", "sag",
             "foo2zjs", "ps", "oki", "gutenprint", "foomatic", "fx", "canon-ij", "makers", "cups", "cupsfilters"]
-MAKES = {"hewlett packard": "hp", "hewlettpackard": "hp", "hp inc": "hp", "seiko epson": "epson", "seiko epson corp": "epson", "canon inc": "canon",
+MAKES = {"eastman kodak company": "kodak", "eastman kodak": "kodak", "hewlett packard": "hp", "hewlettpackard": "hp", "hp inc": "hp", "seiko epson": "epson", "seiko epson corp": "epson", "canon inc": "canon", "toshiba tec corp": "toshiba", "citizen systems": "citizen",
          "brother industries": "brother", "samsung electronics": "samsung", "samsung electronics co ltd": "samsung", "lexmark international": "lexmark",
          "konicaminolta": "konica minolta", "minolta qms": "konica minolta", "minolta": "konica minolta", "kyocera mita": "kyocera", "fujifilm": "fuji xerox",
          "fujifilm business innovation": "fuji xerox", "fujixerox": "fuji xerox", "fx": "fuji xerox", "oki data corp": "oki", "okidata": "oki", "oki data": "oki"}
@@ -81,7 +81,7 @@ def keys(make, model):
             if prefix and model.startswith(prefix + " "):
                 model = model[len(prefix) + 1:]
     exact = model.replace(" ", "")
-    loose = "".join(w for w in model.split() if w not in ("series", "printer", "mfp", "multifunction", "all", "in", "one", "pixma", "pixus"))
+    loose = "".join(w for w in model.split() if w not in ("series", "printer", "mfp", "multifunction", "all", "in", "one", "aio", "pixma", "pixus", "easyshare"))
     return [f"{make}/{k}" for k in dict.fromkeys((exact, loose)) if k]
 
 

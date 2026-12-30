@@ -138,7 +138,7 @@ def drivers(folder, help_file, more):
         text = path.read_text(encoding="utf-8", errors="replace")
         name = re.search(r"<name>(.*?)</name>", text)
         command = re.search(r"<prototype>(.*?)</prototype>", text, re.S)
-        if not name or not command or not command.group(1).strip() or "<nonfreesoftware" in text:
+        if not name or not command or not command.group(1).strip() or "<nonfreesoftware" in text or re.search(r"OutputFile=(&quot;)?\|", text):      # Ghostscript opens no pipes any more
             continue
         needs = programs(command.group(1))
         missing = [n for n in needs if (n[0] == "g" and n[2:] not in devices) or (n[0] == "c" and not shutil.which(n[2:]) and not (Path(more) / n[2:]).exists())]

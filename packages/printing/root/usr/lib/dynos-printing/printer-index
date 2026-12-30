@@ -43,7 +43,7 @@ def main():
         for line in table:
             family, place, names, nick, needs, flags = line.rstrip("\n").split("\t")
             wanted = [n for n in needs.split(",") if n]
-            if "f:texttotext" in wanted:                      # it takes words only, and apps send pages
+            if "f:texttotext" in wanted or "IPP Everywhere" in nick or nick.startswith("HP Fax"):      # words only; for printers that need none; a fax
                 continue
             if not usable(wanted, f"{family}\t{nick}"):
                 continue
@@ -55,7 +55,7 @@ def main():
     for folder, family in (("/usr/share/ppd/HP", "hpcups"), ("/usr/share/ppd/cupsfilters", "cupsfilters"), ("/usr/share/ppd/dynos-makers", "makers")):
         for path in sorted(Path(folder).rglob("*.ppd*")) if Path(folder).is_dir() else []:
             h = fold.head(fold.read(path))
-            if not usable(h["needs"], f"{family}\t{h['nick']}"):
+            if not usable(h["needs"], f"{family}\t{h['nick']}") or h["nick"].startswith("HP Fax"):
                 continue
             here = "ps" if family == "hpcups" and "f:hpps" in h["needs"] else family
             if h["flags"].get("speaks") in CLOSED:

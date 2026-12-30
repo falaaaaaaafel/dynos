@@ -11,3 +11,9 @@ canon/(pixma)?g1010	Canon~G1000 series
 canon/(pixma)?g2010	Canon~G2000 series
 canon/lbp(3100|3108|3150|6000|6018)	Canon~LBP3010
 kyocera/fs(1025mfp|1040|1060dn|1120mfp|1125mfp|1220mfp|1320mfp|1325mfp)(gx)?	Kyocera~FS-1020MFP
+kodak/esp3[12]\d\d	Kodak~Kodak ESP 3200 Series AiO
+kodak/esp52\d\d	Kodak~Kodak ESP 5200 Series AiO
+kodak/esp(office)?61\d\d	Kodak~Kodak ESP Office 6100 Series AiO
+kodak/esp72\d\d	Kodak~Kodak ESP 7200 Series AiO
+kodak/esp92\d\d	Kodak~Kodak ESP 9200 Series AiO
+kodak/esp(office)?41\d\d	Kodak~Kodak ESP Office 4100 Series AiO

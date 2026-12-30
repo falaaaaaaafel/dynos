@@ -92,6 +92,13 @@ prepare() {
 _drv() { local to=$1; shift; mkdir -p "$srcdir/ppd/$to"; ppdc -d "$srcdir/ppd/$to" "$@"; }                # what a driver says of its printers, as PPDs
 _ppd() { local to=$1; shift; mkdir -p "$srcdir/ppd/$to"; cp "$@" "$srcdir/ppd/$to/"; }
 
+# The scripts around Ghostscript let it write into a pipe that it opens itself. Since it is safe by default it does not do that,
+# and the printer gets a perfect, empty page. It writes to its own output now, and what it says goes to the journal.
+_pipe() {
+    sed -i -E 's#-sOutputFile="\|cat 1>&3"#-sstdout=%stderr -sOutputFile=%stdout#; s#(-_?) >+ ?/(dev/null|tmp/m2300w\.log)( 2>[^)]*)?\) 3>&1#\1)#; s#/tmp/m2300w\.log#/dev/stderr#; s#^\$\(\(resX#: $((resX#' "$@"
+    if grep -nE '1>&3|3>&1|OutputFile="?\|' "$@"; then return 1; fi
+}
+
 _build_brlaser() {
     cmake -B b -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_POLICY_VERSION_MINIMUM=3.5; cmake --build b
     install -m755 b/rastertobrlaser "$out$filter/"; _drv brlaser "$(find . -name 'brlaser.drv' | head -1)"
@@ -105,7 +112,7 @@ _build_foo2zjs() {
     cp printer-profile.in printer-profile; make -j1 all ppd
     make -j1 PREFIX="$out/usr" MODEL="$srcdir/foo/model" FOODB="$srcdir/foo/db" PPD="$srcdir/foo/ppd" CUPS_SERVERBIN="$out/usr/lib/cups" DOCDIR="$srcdir/foo/doc" UDEVDIR="$srcdir/foo" MODEL_ONLY=1 install || true
     mkdir -p "$out/usr/bin"; for f in foo2*; do [[ -x $f && -f $f && $f != *.* ]] && install -m755 "$f" "$out/usr/bin/"; done
-    sed -i 's/dNOPAUSE/dNOPAUSE -dNOINTERPOLATE/g' "$out"/usr/bin/foo2*-wrapper
+    sed -i 's/dNOPAUSE/dNOPAUSE -dNOINTERPOLATE/g' "$out"/usr/bin/foo2*-wrapper; _pipe "$out"/usr/bin/foo2*-wrapper
     for f in "$out$filter"/command2foo2*; do [[ ! -L $f ]] || ln -sfn "../../../bin/$(basename "$(readlink "$f")")" "$f"; done
     _ppd foo2zjs $(find . -name '*.ppd')
 }
@@ -125,7 +132,7 @@ _build_zj() {
 }
 _build_kpsl() {
     cmake -B b -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5; cmake --build b; install -m755 "$(find . -name rastertokpsl-re -type f -perm -u+x | head -1)" "$out$filter/rastertokpsl-re"
-    sed -i 's#rastertokpsl"#rastertokpsl-re"#' Kyocera_FS-1020MFPGDI*.ppd; _ppd kpsl Kyocera_FS-1020MFPGDI*.ppd
+    sed -i 's#rastertokpsl"#rastertokpsl-re"#; s#/Library/Printers/[^" ]*/##' Kyocera_FS-1020MFPGDI*.ppd; _ppd kpsl Kyocera_FS-1020MFPGDI*.ppd
 }
 _build_c2esp() {
     # The functions it uses from cups-filters have other names since version 2, and those that read a PPD are in a library of their own.
@@ -143,7 +150,7 @@ _build_ptouch-driver() {
     ( cd "$srcdir/ptouch-db/db/source/driver"; FOOMATICDB=$srcdir/ptouch-db foomatic-compiledb -j "$(nproc)" -t ppd -d "$srcdir/ppd/ptouch" $(ls ./*ptouch*.xml | sed 's#.*/##; s#\.xml$##') )
 }
 _build_m2300w() {
-    ./configure --prefix=/usr; make; make INSTROOT="$srcdir/m23" install; cp -r "$srcdir/m23/usr/bin" "$out/usr/"; mkdir -p "$out/usr/share"; cp -r "$srcdir/m23/usr/share/m2300w" "$out/usr/share/"
+    ./configure --prefix=/usr; make; make INSTROOT="$srcdir/m23" install; cp -r "$srcdir/m23/usr/bin" "$out/usr/"; _pipe "$out/usr/bin/m2300w-wrapper"; mkdir -p "$out/usr/share"; cp -r "$srcdir/m23/usr/share/m2300w" "$out/usr/share/"
     _ppd m2300w $(find "$srcdir/m23/usr/share/cups" -name '*.ppd')
 }
 _build_min12xxw() {
