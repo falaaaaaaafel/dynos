@@ -10,7 +10,7 @@ PICTURES = ROOT / "usr/share/icons/hicolor/scalable/apps"
 MARK = "X-dynOS-Name=true"
 
 
-def changed(text, name, kind, picture):
+def changed(text, name, kind, picture, more=""):
     """The file with another name. The old one still finds the app."""
     out, main, old, words = [], False, "", ""
     for line in text.splitlines():
@@ -29,7 +29,7 @@ def changed(text, name, kind, picture):
             out.append(MARK)
     at = out.index(MARK) + 1
     if name:
-        found = ";".join(w for w in [words, old, kind] if w)
+        found = ";".join(w for w in [words, old, kind, more] if w)
         out[at:at] = [f"Name={name}", f"GenericName={kind}", f"Keywords={found};"] + ([f"Icon={picture}"] if picture else [])
     else:
         out[at:at] = [f"Name={old}", "NoDisplay=true"]
@@ -41,17 +41,17 @@ def main():
     for line in CONF.read_text(encoding="utf-8").splitlines():
         if line.strip() and not line.startswith("#"):
             app, value = (part.strip() for part in line.split("=", 1))
-            wanted[app + ".desktop"] = [None, None, None] if value == "hidden" else [part.strip() for part in value.split("|")]
+            wanted[app + ".desktop"] = [None] * 4 if value == "hidden" else ([part.strip() for part in value.split("|")] + [""])[:4]
     OURS.mkdir(parents=True, exist_ok=True)
     for file in OURS.glob("*.desktop"):  # what dynOS wrote for an app that is gone
         if MARK in file.read_text(encoding="utf-8", errors="replace") and (file.name not in wanted or not (APPS / file.name).exists()):
             file.unlink()
-    for name, (title, kind, picture) in wanted.items():
+    for name, (title, kind, picture, more) in wanted.items():
         source = APPS / name
         if picture and not (PICTURES / f"{picture}.svg").exists():
             picture = None  # the app keeps its own
         if source.is_file():
-            (OURS / name).write_text(changed(source.read_text(encoding="utf-8", errors="replace"), title, kind, picture), encoding="utf-8")
+            (OURS / name).write_text(changed(source.read_text(encoding="utf-8", errors="replace"), title, kind, picture, more), encoding="utf-8")
 
 
 main()

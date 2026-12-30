@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""An alarm rings although the clock is closed. The app (gnome-clocks) only rings while it is open; so a timer of systemd opens it
+when the next alarm is due, and nothing runs until then. Started at login and when settings change (dynos-alarms.path)."""
+import datetime
+import subprocess
+
+import gi
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib
+
+UNIT, SCHEMA = "dynos-alarm", "org.gnome.clocks"
+
+
+def next_time(alarm, now):
+    """When a repeating alarm rings next: days are 1 (Monday) to 7."""
+    at = now.replace(hour=alarm["hour"], minute=alarm["minute"], second=0, microsecond=0)
+    while at <= now or at.isoweekday() not in alarm["days"]: at += datetime.timedelta(days=1)
+    return at
+
+
+def due(alarms, now):
+    """The alarms with the time of each brought up to date, whether one had to be, and the time of the next one."""
+    old = False
+    for alarm in alarms:
+        try: at = datetime.datetime.fromisoformat(alarm["ring_time"])
+        except (KeyError, ValueError): continue
+        if at <= now and alarm.get("days"):     # it was due while the computer was off, and the app would skip it once more
+            alarm["ring_time"] = next_time(alarm, now).isoformat(timespec="seconds"); old = True
+    times = [datetime.datetime.fromisoformat(alarm["ring_time"]) for alarm in alarms if alarm.get("ring_time")]
+    return old, min((at for at in times if at > now), default=None)
+
+
+def main():
+    source = Gio.SettingsSchemaSource.get_default()
+    if not source.lookup(SCHEMA, True): return
+    settings = Gio.Settings.new(SCHEMA)
+    stored = settings.get_value("alarms"); alarms = stored.unpack()
+    old, at = due(alarms, datetime.datetime.now().astimezone())
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    open_now = bus.call_sync("org.freedesktop.DBus", "/", "org.freedesktop.DBus", "NameHasOwner", GLib.Variant("(s)", (SCHEMA,)), None, 0, -1).unpack()[0]
+    if old and not open_now:                    # an open app looks after its alarms itself
+        new = []
+        for i, alarm in enumerate(alarms):
+            entry = GLib.VariantDict.new(stored.get_child_value(i))
+            if alarm.get("ring_time"): entry.insert_value("ring_time", GLib.Variant("s", alarm["ring_time"]))
+            new.append(entry.end())
+        settings.set_value("alarms", GLib.Variant.new_array(GLib.VariantType("a{sv}"), new)); Gio.Settings.sync()
+    subprocess.run(["systemctl", "--user", "stop", UNIT + ".timer"], stderr=subprocess.DEVNULL)
+    if at:
+        subprocess.run(["systemd-run", "--user", "--quiet", "--collect", "--unit", UNIT, "--on-calendar", at.astimezone(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+                        "--timer-property", "AccuracySec=1s", "--property", "Description=An alarm rings", "/usr/bin/gapplication", "launch", SCHEMA], check=True)
+
+
+if __name__ == "__main__": main()

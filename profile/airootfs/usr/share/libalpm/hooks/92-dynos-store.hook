@@ -1,0 +1,10 @@
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/share/flatpak/remotes.d/flathub.flatpakrepo
+
+[Action]
+Description = Giving the App Store its apps (Flathub)...
+When = PostTransaction
+Exec = /usr/bin/flatpak remote-add --system --if-not-exists flathub /usr/share/flatpak/remotes.d/flathub.flatpakrepo

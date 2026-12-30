@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Epoch
+GenericName=Calendar
+Comment=The calendar in Thunderbird, where mail, calendar and contacts share one sign-in
+Exec=thunderbird -calendar
+Icon=dynos-epoch
+Categories=Office;Calendar;
+Keywords=appointment;event;meeting;schedule;agenda;icloud;google calendar;caldav;
