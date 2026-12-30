@@ -2,7 +2,7 @@
 """Prints one page with every driver program there is, without a printer: filters.py OUT PAGE.pdf
 
 Thousands of PPDs share a few hundred programs and settings of them. One PPD of each kind gets a real queue of a real cupsd,
-whose device is a file. The page is printed, and then an empty page. What comes out has to be in the language of that driver,
+whose printer is a listener in this program. The page is printed, and then an empty page. What comes out has to be in the language of that driver,
 and the two have to differ: some drivers answer an error of Ghostscript with a perfect, empty page. A driver that fails would
 let a queue be made and then print nothing: it must not be in the list."""
 import collections
@@ -10,8 +10,10 @@ import itertools
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -43,11 +45,11 @@ def right(driver, needs, name):
 
 
 def cupsd():
-    """The service with the settings of dynOS, and one more: a queue may write into a file."""
+    """The service with the settings of dynOS; only what it tells is more."""
     own = Path("/usr/lib/dynos-printing"); log = work / "log"; subprocess.run(["systemd-tmpfiles", "--create"], capture_output=True)
     for folder in ("/run/cups/certs", "/var/spool/cups/tmp", "/var/cache/cups"):
         Path(folder).mkdir(parents=True, exist_ok=True)
-    (work / "files.conf").write_text(re.sub(r"(?m)^ErrorLog.*", f"ErrorLog {log}", (own / "cups-files.conf").read_text()) + "\nFileDevice Yes\n")
+    (work / "files.conf").write_text(re.sub(r"(?m)^ErrorLog.*", f"ErrorLog {log}", (own / "cups-files.conf").read_text()))
     (work / "cupsd.conf").write_text(re.sub(r"(?m)^(LogLevel|IdleExitTimeout|MaxJobs).*\n", "", (own / "cupsd.conf").read_text()) + "\nLogLevel debug\nMaxLogSize 0\nMaxJobs 0\nListen /run/cups/cups.sock\n")
     server = subprocess.Popen(["/usr/bin/cupsd", "-f", "-c", str(work / "cupsd.conf"), "-s", str(work / "files.conf")], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     for _ in range(60):
@@ -58,8 +60,26 @@ def cupsd():
     raise SystemExit("cupsd does not run: " + (log.read_text()[-600:] if log.exists() else ""))
 
 
+class Paper:
+    """What stands for the printer: it takes what comes to a port of its own (JetDirect)."""
+
+    def __init__(self):
+        self.data = b""; self.server = socket.create_server(("127.0.0.1", 0)); self.port = self.server.getsockname()[1]; self.busy = threading.Lock(); threading.Thread(target=self.take, daemon=True).start()
+
+    def take(self):
+        while True:
+            try:
+                wire, _ = self.server.accept()
+            except OSError:
+                return
+            with self.busy, wire:
+                while some := wire.recv(1 << 18):
+                    self.data += some
+
+
 def send(queue, path, to, seconds=150):
     """Prints a file. Returns what came out, the state of the job (9 is good), and its number."""
+    to.data = b""
     done = subprocess.run(["lp", "-d", queue, "-t", "page", path], capture_output=True, text=True); number = re.search(r"-(\d+) \(", done.stdout)
     if not number:
         return b"", 0, done.stderr
@@ -69,7 +89,8 @@ def send(queue, path, to, seconds=150):
         state = next((g["job-state"][0] for tag, g in groups if "job-state" in g), 0) or 8
     if state < 7:
         subprocess.run(["cancel", number[1]])
-    return to.read_bytes() if to.exists() else b"", state, number[1]
+    with to.busy:
+        return to.data, state, number[1]
 
 
 def differ(a, b):
@@ -80,12 +101,12 @@ def one(numbered):
     number, (kind, drivers) = numbered; driver = drivers[len(drivers) // 2]
     if kind[4]:
         return kind, driver, len(drivers), "maker", "", 0, ""
-    queue, to = f"q{number}", work / f"out{number}"; ppd = work / f"{queue}.ppd"; ppd.write_text(printers.for_this_country(printers.ppd(driver)), encoding="utf-8", errors="replace")
-    made = subprocess.run(["lpadmin", "-p", queue, "-v", f"file:{to}", "-P", str(ppd), "-o", "printer-error-policy=abort-job", "-E"], capture_output=True, text=True)
+    queue, to = f"q{number}", Paper(); ppd = work / f"{queue}.ppd"; ppd.write_text(printers.for_this_country(printers.ppd(driver)), encoding="utf-8", errors="replace")
+    made = subprocess.run(["lpadmin", "-p", queue, "-v", f"socket://127.0.0.1:{to.port}/?waiteof=false&snmp=false", "-P", str(ppd), "-o", "printer-error-policy=abort-job", "-E"], capture_output=True, text=True)
     if made.returncode:
         return kind, driver, len(drivers), "FAILED", "", 0, "no queue: " + made.stderr.strip()
     data, state, job = send(queue, page, to); empty, second, _ = send(queue, str(work / "empty.pdf"), to) if data else (b"", 0, "")
-    subprocess.run(["lpadmin", "-x", queue], capture_output=True); to.unlink(missing_ok=True); ppd.unlink()
+    subprocess.run(["lpadmin", "-x", queue], capture_output=True); to.server.close(); ppd.unlink()
     name = language.language(data) or ("a language of its own" if data else ""); sample = out / "samples" / re.sub(r"\W+", "_", driver.nick)[:60]
     if data:
         sample.with_suffix(".bin").write_bytes(data[:3000])
