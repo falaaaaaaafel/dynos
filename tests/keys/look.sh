@@ -48,7 +48,6 @@ finish() { swaymsg -q '[title=".*"] kill'; sleep 1; { kill -- -$pid; sleep 0.5; 
 python3 -m http.server -d "$here" 8900 > /dev/null 2>&1 & server=$!
 page=http://localhost:8900/page.html
 
-if [[ -n ${try:-} ]]; then . "$here/try.sh"; kill $server $mouse $keyboard $sway; exit 0; fi
 if wanted thunderbird; then begin thunderbird 14 thunderbird --profile ~/mail; shot thunderbird; key alt f; shot thunderbird-menu; finish; fi
 if wanted firefox; then begin firefox 9 firefox --new-instance --profile ~/fox "$page"; shot firefox-page; key alt f; shot firefox-menu; heard_page firefox; finish; fi
 if wanted chromium; then rm -rf ~/.config/chromium; begin chromium 9 chromium --ozone-platform=wayland "$page"; again; shot chromium-page; key alt f; sleep 1; shot chromium-menu; heard_page chromium; finish; fi

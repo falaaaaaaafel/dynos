@@ -5,7 +5,6 @@
 #   docker run --rm --privileged --shm-size=2g -v "$PWD:/dynos" -v /mnt/flatpak:/var/lib/flatpak archlinux:latest bash /dynos/tests/keys/run.sh /dynos/keys-results [apps]
 set -uo pipefail
 out=$1; only=${2:-}; here=$(cd -- "$(dirname -- "$0")" && pwd); root=$(cd -- "$here/../.." && pwd); mkdir -p "$out"; flatpaks=${flatpaks:-}
-[[ $only == try ]] && { export try=1; only="code kitty kate firefox chromium"; }
 export LANG=en_US.UTF-8
 echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
 only=${only:-thunderbird firefox chromium writer editor files mousepad featherpad kate code obsidian kitty}
@@ -28,8 +27,11 @@ if [[ -n $flatpaks ]]; then
     flatpak install -y --noninteractive flathub $flatpaks > "$out/flatpak.log" 2>&1 || tail -20 "$out/flatpak.log"
     flatpak list > "$out/flatpaks.txt"
 fi
-as_user() { runuser -u tester -- env LANG=en_US.UTF-8 HOME=/home/tester XDG_RUNTIME_DIR=/tmp/run-tester XDG_CURRENT_DESKTOP=Hyprland flatpaks="$flatpaks" try="${try:-}" QT_QPA_PLATFORM=wayland "$@"; }
-as_user timeout 1500 dbus-run-session -- bash "$here/look.sh" "$out/before" $only $flatpaks
-[[ -n ${try:-} ]] && exit
-[[ -f $here/dress.sh ]] && { bash "$here/dress.sh" "$root" 2>&1 | tee "$out/dress.log"; . "$here/session.env"; as_user timeout 1500 dbus-run-session -- bash "$here/look.sh" "$out/after" $only $flatpaks; }
+as_user() { runuser -u tester -- env LANG=en_US.UTF-8 HOME=/home/tester XDG_RUNTIME_DIR=/tmp/run-tester XDG_CURRENT_DESKTOP=Hyprland flatpaks="$flatpaks" QT_QPA_PLATFORM=wayland "$@"; }
+look() {    # look FOLDER: Electron draws nothing once a key of wtype was pressed in the session, so each such app gets one of its own
+    local app plain=() alone=(); for app in $only $flatpaks; do case $app in code|obsidian|*codium|*.Obsidian) alone+=("$app");; *) plain+=("$app");; esac; done
+    for app in "${plain[*]}" "${alone[@]}"; do [[ -n $app ]] && as_user timeout 1500 dbus-run-session -- bash "$here/look.sh" "$1" $app; done
+}
+look "$out/before"
+[[ -f $here/dress.sh ]] && { bash "$here/dress.sh" "$root" 2>&1 | tee "$out/dress.log"; . "$here/session.env"; look "$out/after"; }
 python3 "$here/read.py" "$out/before" "$out/after"

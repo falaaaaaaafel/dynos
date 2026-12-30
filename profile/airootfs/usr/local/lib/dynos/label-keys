@@ -203,6 +203,8 @@ def in_a_flatpak(jar):
     (place / "defaults/pref").mkdir(parents=True, exist_ok=True)
     for file in ("dynos.cfg", "defaults/pref/dynos.js"):
         (place / file).write_text(here((ours / file).read_text(encoding="utf-8")), encoding="utf-8")
+    with (place / "dynos.cfg").open("a", encoding="utf-8") as settings:  # a page's process sees /usr/share, and here none of /app/etc
+        settings.write(f'\ndefaultPref("security.sandbox.content.read_path_whitelist", "{inside}");\n')
     mozilla(jar.parent, jar.parent.name, place / "dynos/firefox")
 
 

@@ -11,8 +11,9 @@ from fontTools import subset
 o = subset.Options(); o.flavor = "woff2"; o.layout_features = ["*"]; f = subset.load_font(glob.glob("/usr/share/fonts/**/NotoSerif-Regular.ttf", recursive=True)[0], o); s = subset.Subsetter(o); s.populate(unicodes=range(32, 127)); s.subset(f); subset.save_font(f, sys.argv[1], o)
 P
 sudo loginctl enable-linger "$USER"; export XDG_RUNTIME_DIR=/run/user/$UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$UID/bus; sleep 2
-timeout 900 bash "$here/look.sh" "$out/before" snaps
+look() { local app; for app in "${snaps/ code/}" code; do snaps=$app timeout 900 bash "$here/look.sh" "$1" snaps; done; }   # Electron alone, as in run.sh
+look "$out/before"
 sudo mkdir -p /usr/share/dynos; sudo cp -r "$root/profile/airootfs/usr/share/dynos/." /usr/share/dynos/; sudo cp -r "$root/profile/airootfs/usr/local/lib/dynos" /usr/local/lib/; sudo cp -r "$root/profile/airootfs/etc/fonts/." /etc/fonts/; sudo chmod 755 /usr/local/lib/dynos/*
 sudo /usr/local/lib/dynos/sign-keys --all; sudo fc-cache -r
-timeout 900 bash "$here/look.sh" "$out/after" snaps
+look "$out/after"
 python3 "$here/read.py" "$out/before" "$out/after"
