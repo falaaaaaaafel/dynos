@@ -107,7 +107,8 @@ class Doing(unittest.TestCase):
         self.assertEqual(self.do("open_app", {"name": "calculator"}, hyprctl=windows), "Here is Sigma.")
         self.assertEqual(self.computer.ran[-1], ("hyprctl", "eval", 'hl.dispatch(hl.dsp.focus({ window = "address:0xabc1" }))'))
         self.assertEqual(self.do("open_app", {"name": "terminal"}, hyprctl="[]"), "Opening Quantum.")
-        self.assertEqual(self.computer.ran[-1][:2], ("gio", "launch"))
+        self.assertEqual(self.computer.ran[-1][0], "systemd-run")        # not a child of Dynio, which would wait for it and take it along when it ends
+        self.assertEqual(self.computer.ran[-1][-4:-1], ("--", "gio", "launch"))
 
     def test_a_command_that_only_names_an_app_opens_it(self):
         for command in ("terminal", "open terminal"):
