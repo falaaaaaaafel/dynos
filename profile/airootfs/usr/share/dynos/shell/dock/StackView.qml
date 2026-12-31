@@ -35,6 +35,13 @@ Item {
     readonly property alias pane: pane
     readonly property int shown: view === "fan" ? Math.min(files.length, Stack.fits(high)) : files.length
     readonly property bool there: open || leaving.running // what is on its way back is still to be seen
+    // The part of it in which everything happens, without shadows: the panel is no larger than that (panels/Stack.qml).
+    readonly property var reach: {
+        if (view !== "fan") return { left: pane.x, top: pane.rest, right: pane.x + pane.width, bottom: pane.rest + pane.height + 70 } // it rises from 70 below
+        const tip = Stack.along(Stack.FIRST + shown * Stack.STEP, lean), x = from.x + from.width / 2, half = Stack.ICON / 2, words = 12 + 250 + 22
+        const turned = words * Math.sin(Math.abs(tip.turn) * Math.PI / 180) // the names turn with the blade
+        return { left: x + Math.min(0, tip.x) - half - (wordsLeft ? words : 0), top: from.y - tip.y - half - turned, right: x + Math.max(0, tip.x) + half + (wordsLeft ? 0 : words), bottom: from.y + half + turned }
+    }
 
     onOpenChanged: { at = -1; if (open) { rise.jump(70); rise.goal = 0; forceActiveFocus() } else leaving.restart() }
     Timer { id: leaving; interval: stack.view === "fan" ? 260 : 1 }
@@ -152,9 +159,10 @@ Item {
         radius: Corner.WINDOW
         readonly property real pad: 14
         width: grid.columns * grid.cellWidth + 2 * pad
-        height: head.height + Math.min(grid.contentHeight || grid.cellHeight, grid.room) + pad
+        height: head.height + Math.min(Math.max(1, Math.ceil(stack.files.length / grid.columns)) * grid.cellHeight, grid.room) + pad
         x: Math.max(12, Math.min(stack.width - width - 12, stack.edge === "left" ? stack.from.x + stack.from.width + 20 : stack.edge === "right" ? stack.from.x - width - 20 : stack.from.x + stack.from.width / 2 - width / 2))
-        y: (stack.upright ? Math.max(stack.top, Math.min(stack.height - height - 12, stack.from.y + stack.from.height / 2 - height / 2)) : stack.from.y - 18 - height) + rise.value
+        readonly property real rest: stack.upright ? Math.max(stack.ceiling, Math.min(stack.height - height - 12, stack.from.y + stack.from.height / 2 - height / 2)) : stack.from.y - 18 - height
+        y: rest + rise.value
         MouseArea { anchors.fill: parent } // a click on the pane is not one beside it
         Item {
             id: head

@@ -5,9 +5,7 @@ import "../launcher"
 import "../physics"
 import "../physics/Newton.js" as Newton
 
-// The window with all apps, in the middle of the screen. It comes up from the Dock. Its panel is no larger than it is: whatever moves
-// on a panel makes the compositor draw all of it again, and the glass below, and of a whole screen that is too much for 60 pictures a
-// second. A second panel, on which nothing ever moves, takes the clicks beside it.
+// The window with all apps, in the middle of the screen. It comes up from the Dock.
 Scope {
     id: scope
     required property var desk
@@ -26,15 +24,12 @@ Scope {
     function close() { open = false }
     function find(words) { view.search.text = words }
 
-    PanelWindow {
+    Beside {
         screen: scope.desk.screen
-        anchors { top: true; bottom: true; left: true; right: true }
         visible: scope.open
-        color: "transparent"
-        exclusionMode: ExclusionMode.Ignore
+        hole: Qt.rect(((screen ? screen.width : 0) - panel.implicitWidth) / 2, panel.margins.top, panel.implicitWidth, panel.implicitHeight)
         WlrLayershell.namespace: "dynos-apps-beside"
-        WlrLayershell.layer: WlrLayer.Top
-        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: scope.close() }
+        onClicked: scope.close()
     }
     Body { id: rise; size: 560; material: Newton.GLASS }
     PanelWindow {

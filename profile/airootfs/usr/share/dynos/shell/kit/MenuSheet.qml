@@ -5,7 +5,7 @@ import "../physics"
 import "../physics/Newton.js" as Newton
 import "../look/Corner.js" as Corner
 
-// A menu: a sheet of gel that drops out of its button, swings past its length and settles. Used by the Dock
+// A menu: a sheet of gel that drops out of its button and settles. Used by the Dock
 // and the apps. `items`: [{ label, key: "⌘N", glyph, checked, off: true, danger: true, line: true,
 // heading: true, items: [...submenu], id }]. The one that is chosen comes back through `chosen`.
 Item {
@@ -14,7 +14,7 @@ Item {
     property var items: []
     property bool open: false
     property bool upwards: false          // hangs from its lower edge, as above the Dock
-    property bool leftwards: false        // submenus open to the left
+    property bool leftwards: false        // it opened to the left, and so do its submenus
     property int current: -1
     property MenuSheet sub: null
     property real most: 900               // height it may have
@@ -38,6 +38,9 @@ Item {
         if (sub) { sub.open = false; sub.destroy(400); sub = null }
         if (open) { fall.jump(0); fall.goal = Qt.binding(() => sheet.open ? 1 : 0); fall.kick(3); keys.forceActiveFocus() }
     }
+
+    // Its size is right at once, and not only when the next picture is drawn.
+    function layOut() { column.fit(); column.forceLayout() }
 
     // It keeps its volume: longer is narrower.
     transform: Scale {
@@ -133,11 +136,12 @@ Item {
     function unroll(at, list) {
         if (sub) { sub.open = false; sub.destroy(400) }
         const row = rows.itemAt(at)
-        sub = Qt.createComponent("MenuSheet.qml").createObject(sheet.parent, { look: look, items: list, leftwards: leftwards, extra: true })
+        sub = Qt.createComponent("MenuSheet.qml").createObject(sheet.parent, { look: look, items: list, most: most, extra: true })
         const child = sub, top = sheet.y + row.y - flick.contentY // its size is known only once it is laid out
         sub.width = Qt.binding(() => child.implicitWidth)
         sub.height = Qt.binding(() => child.implicitHeight)
-        sub.x = Qt.binding(() => sheet.leftwards ? sheet.x - child.width + 6 : sheet.x + sheet.width - 6)
+        sub.leftwards = Qt.binding(() => sheet.leftwards || sheet.x + sheet.width - 6 + child.width > sheet.parent.width - 4) // to the left where there is no room at the right
+        sub.x = Qt.binding(() => child.leftwards ? sheet.x - child.width + 6 : sheet.x + sheet.width - 6)
         sub.y = Qt.binding(() => Math.max(4, Math.min(sheet.parent.height - child.height - 4, top)))
         sub.chosen.connect(i => sheet.chosen(i))
         sub.closed.connect(() => { if (sheet.sub) { sheet.sub.open = false; keys.forceActiveFocus() } })

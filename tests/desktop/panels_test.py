@@ -18,7 +18,7 @@ for name, text in {
     "stubs/Quickshell/qmldir": "module Quickshell\nsingleton Quickshell 1.0 Quickshell.qml\nPanelWindow 1.0 PanelWindow.qml\nScope 1.0 Scope.qml\n",
     "stubs/Quickshell/Quickshell.qml": "pragma Singleton\nimport QtQuick\nQtObject { function execDetached(what) {} function iconPath(name, other) { return '' } function env(name) { return '/tmp' } }\n",
     "stubs/Quickshell/Scope.qml": "import QtQuick\nItem { anchors.fill: parent }\n",
-    "stubs/Quickshell/PanelWindow.qml": "import QtQuick\nItem { property var screen; property color color; anchors.fill: visible ? parent : null }\n",
+    "stubs/Quickshell/PanelWindow.qml": "import QtQuick\nItem { property var screen; property color color; anchors.fill: visible ? parent : null; component Edges: QtObject { property real left; property real top } readonly property Edges margins: Edges {} }\n",
     "stubs/Quickshell/Io/qmldir": "module Quickshell.Io\nProcess 1.0 Process.qml\nFileView 1.0 FileView.qml\nStdioCollector 1.0 StdioCollector.qml\nSocket 1.0 Socket.qml\nSplitParser 1.0 SplitParser.qml\n",
     "stubs/Quickshell/Io/Process.qml": "import QtQuick\nItem { property var command; property var environment; property bool running; property var stdout; property var next\n"
         "    function exec(what) { if (running) next = what; else { command = what; running = true } }\n" # as Quickshell: what runs is ended, says what it has, and then the next starts
@@ -32,9 +32,10 @@ for name, text in {
 }.items():
     (stage / name).parent.mkdir(parents=True, exist_ok=True); (stage / name).write_text(text)
 # As they are, but for the lines that only a compositor understands.
-for name in ("Mission", "Questions", "Sheet", "Stack"):
+for name in ("Menus", "Mission", "Questions", "Sheet", "Stack"):
     f = stage / f"shell/panels/{name}.qml"; text = re.sub(r"^.*(WlrLayershell|BackgroundEffect|exclusionMode|mask: Region|Quickshell\.Wayland)\b.*\n", "", f.read_text(), flags=re.M)
-    f.write_text(text.replace("ScreencopyView {", "Shot {").replace("    anchors { top: true; bottom: true; left: true; right: true }\n", ""))
+    f.write_text(text.replace("ScreencopyView {", "Shot {").replace("    anchors { top: true; bottom: true; left: true; right: true }\n", "").replace("        anchors { top: true; left: true }\n", ""))
+(stage / "shell/panels/Beside.qml").write_text("import QtQuick\nItem { property var screen; property rect hole; signal clicked() }\n")
 (stage / "shell/panels/Shot.qml").write_text("import QtQuick\nItem { property var captureSource; property bool live; Component.onCompleted: Count.now++; Component.onDestruction: Count.now-- }\n")
 (stage / "shell/panels/Count.qml").write_text("pragma Singleton\nimport QtQuick\nQtObject { property int now: 0 }\n"); (stage / "shell/panels/qmldir").write_text("singleton Count 1.0 Count.qml\n")
 (stage / "home/Downloads").mkdir(parents=True)
@@ -98,7 +99,7 @@ Item {
     function roll() { menu.open = false }
     QtObject { id: order; property string desktopSort: ""; property string downloadsSort: "name"; property string downloadsView: "grid"; property string dockEdge: "bottom" }
     Stack { id: loads; desk: desk }
-    readonly property Item pile: loads.children.find(c => c.wanted !== undefined)
+    readonly property Item pile: { let hit = null; const find = o => { if (o.wanted !== undefined && o.carrying !== undefined) hit = o; for (const c of o.children || []) if (!hit) find(c) }; find(loads); return hit }
     function stack(view) { order.downloadsView = view; loads.toggle(Qt.rect(700, 700, 60, 60)) }
     function carry(on) { pile.carrying = on }
     function pictures() { let n = 0; const look = o => { if (o.of !== undefined && o.number >= 0 && o.file) ++n; for (const c of o.children || []) look(c) }; look(pile); return n }
@@ -108,6 +109,26 @@ Item {
     function answer(said) { files.data.find(o => o.ended !== undefined && o.environment !== undefined).ended(said) }
     function menusShown() { const l = shown; shown = []; return JSON.stringify(l) }
     function sheets() { return board.children.filter(c => c.unfold).length }
+
+    // Everything that opens has to lie on its panel, which is only a part of the screen.
+    Menus { id: hanging; look: theme; screen: desk.screen }
+    function hang(x, y, up, words) {
+        const more = n => ({ label: "More", items: [{ label: words }, { line: true }, { label: "Deeper", key: "\u2318K", items: Array.from({ length: n }, (_, i) => ({ label: words + i })) }] })
+        hanging.show("test", [{ label: "Open" }, { line: true }, more(3), { label: words, key: "\u21e7\u2318S" }, more(20)], { x: x, y: y, up: up, centred: up })
+        const out = [], area = hanging.area
+        let first = null; const find = o => { if (o.unfold && !first) first = o; for (const c of o.data || []) find(c) }; find(hanging)
+        const look = s => { if (s.x < area.x || s.y < area.y || s.x + s.width > area.x + area.width || s.y + s.height > area.y + area.height || s.x < 0 || s.x + s.width > desk.width || s.y < 0 || s.y + s.height > desk.height) out.push([s.x, s.y, s.width, s.height, area.x, area.y, area.width, area.height].map(Math.round)) }
+        look(first)
+        for (const i of [2, 4]) { first.current = i; first.unfold(); look(first.sub); first.sub.current = 2; first.sub.unfold(); look(first.sub.sub) }
+        const share = area.width * area.height / desk.width / desk.height
+        hanging.close(); return JSON.stringify([out, share])
+    }
+    function spread(view, count, x) { order.downloadsView = view; const one = pile.files[0]; pile.files = Array.from({ length: count }, () => Object.assign({}, one, { name: "A name of some length " + count })); pile.from = Qt.rect(x, 700, 60, 60); pile.open = true }
+    function beyond() {
+        const out = [], a = loads.area, look = o => { if (o.visible === false || o.opacity === 0) return; if (o.box) { const p = o.mapToItem(pile, 0, 0, o.width, o.height); if (p.x < Math.max(0, a.x) || p.y < Math.max(0, a.y) || p.x + p.width > a.x + a.width || p.y + p.height > a.y + a.height) out.push([p.x, p.y, p.width, p.height, a.x, a.y, a.width, a.height].map(Math.round)) } for (const c of o.children || []) look(c) }
+        look(pile); return JSON.stringify([out, a.width * a.height / desk.width / desk.height, pile.view])
+    }
+    function lie() { pile.open = false; pile.files = Qt.binding(() => loads.files) }
 }
 ''')
 app = QGuiApplication(sys.argv[:1]); view = QQuickView(); told = []
@@ -140,6 +161,12 @@ scene.ask("shortcuts"); QTest.qWait(200); QTest.keyClick(view, Qt.Key_Return); Q
 say("a menu of a menu of a menu", scene.unroll() == 3, scene.sheets()); QTest.qWait(300); scene.roll()
 say("nothing of it is left when it is closed", until(lambda: scene.sheets() == 1, 3), scene.sheets())
 
+worst = 0
+for x, y, up in ((40, 60, False), (600, 790, True), (1180, 780, True), (1190, 400, False), (900, 20, False)):
+    out, share = json.loads(scene.hang(x, y, up, "A name of some length")); worst = max(worst, share); QTest.qWait(60)
+    say(f"the menu at {x}, {y} and all that open from it lie on its panel", out == [], out)
+say("which is a part of the screen", worst < 0.75, worst)
+
 opened("a", ("", "hidden"), ""); say("a window without a name that was put away is in the list, a menu of an old app is not", json.loads(scene.windows()) == ["Window of a", "Window of "] and json.loads(scene.away()) == ["0x1"], [scene.windows(), scene.away()])
 text = "= text/plain\nDefault application for “text/plain”: writer.desktop\nRegistered applications:\n\twriter.desktop\n"
 scene.file("picture"); scene.file("text"); scene.answer("= image/png\n"); scene.answer(text); seen = json.loads(scene.menusShown())
@@ -152,6 +179,11 @@ for view_of in ("grid", "list"):
     scene.stack(view_of); before = until(lambda: scene.pictures() == 3) and scene.pictures(); scene.carry(True); (loads / "new.txt").write_text(""); QTest.qWait(500); during = scene.pictures(); scene.carry(False)
     say(f"in the {view_of}, the pictures stay while one is dragged out, and the new file comes after it", during == before == 3 and until(lambda: scene.pictures() == 4), [before, during, scene.pictures()])
     scene.stack(view_of); (loads / "new.txt").unlink(); QTest.qWait(500); say("closed, there are none", scene.pictures() == 0, scene.pictures())
+for view_of, count, x in (("fan", 3, 900), ("fan", 10, 900), ("fan", 10, 200), ("grid", 1, 600), ("grid", 60, 1100), ("list", 40, 60)):
+    scene.spread(view_of, count, x); out = []; share = 0
+    for _ in range(12): QTest.qWait(40); seen, share, kind = json.loads(scene.beyond()); out += seen
+    say(f"{count} files in a {kind} at {x} lie on their panel, {share:.0%} of the screen", out == [] and kind == view_of, [kind, out[:3]])
+    scene.lie(); QTest.qWait(320)
 for line in told: print("FAILED", line); failed += 1
 shutil.rmtree(stage, ignore_errors=True)
 print("All passed." if not failed else f"{failed} failed."); sys.stdout.flush(); os._exit(bool(failed))
