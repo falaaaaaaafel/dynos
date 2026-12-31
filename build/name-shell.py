@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """The shell that dynOS is built on, DynoShell, says its own name in sentences, notifications and names of things. A person who
 uses dynOS does not know that name, so here each of those places gets the word that fits what it is about: a notice about the
-battery comes from "Battery", a style that takes the colours of the theme is called "Theme". Settings has its sentences written
-anew in its own files (packages/dynoshell/settings.patch).
+battery comes from "Battery". Settings has its sentences written anew in its own files (packages/dynoshell/settings.patch).
 Usage: name-shell.py FOLDER            puts the words into the shell in FOLDER
        name-shell.py --check FOLDER    lists every text that still says the name, and fails if there is one
 Only texts count. Ids and folders (dynoshell), variables (DYNOSHELL_) and comments are not for people."""
@@ -23,7 +22,6 @@ WORDS = {
     "components/services/CaptureManager.qml": [('"--app-name=DynoShell"', OWN + '"--app-name=Screenshot"')],
     "components/services/QuickToggleManager.qml": [("--who=DynoShell", "--who=Caffeine")],
     "components/data/NetworkSettings.js": [("DynoShell Hotspot", "dynOS Hotspot")],
-    "components/data/WindowStyles.js": [('label: "DynoShell"', 'label: "Theme"')],
     "components/data/WindowRules.js": [
         ('title: "DynoShell"', 'title: "Island and panels"'),
         ("Blur behind DynoShell's popups and bars where they are see-through.", "Blur behind them where they are see-through."),
