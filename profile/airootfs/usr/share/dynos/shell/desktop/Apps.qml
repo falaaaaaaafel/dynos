@@ -35,7 +35,8 @@ Item {
         const entry = entryOf(id)
         return Quickshell.iconPath(entry && entry.icon || id, "application-x-executable")
     }
-    function ours(id) { return id.startsWith("org.dynos.") || id.startsWith("dynos") }
+    // Its picture has the shape of dynOS. What counts is the picture: many apps of others have one that was made for dynOS (apps.conf).
+    function ours(id) { const entry = entryOf(id); return /(^|\/)(org\.dynos\.|dynos-)[^\/]*$/.test(entry && entry.icon || id) }
     function windowsOf(id) { return compositor.windows.filter(w => idOf(w) === id) }
 
     readonly property string active: compositor.window ? idOf(compositor.window) : "org.dynos.Vault"
