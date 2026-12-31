@@ -73,7 +73,6 @@ Sheet {
         padding: 24
         spacing: 6
         AppIcon {
-            x: 24
             width: 56
             height: 56
             plate: !!sheet.entry && !sheet.desk.apps.ours(sheet.entry.id)
