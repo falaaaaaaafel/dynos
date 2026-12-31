@@ -637,61 +637,6 @@
  
              if (JSON.stringify(next) !== JSON.stringify(root.fullscreen))
                  root.fullscreen = next
---- a/components/settings/SettingsWindow.qml
-+++ b/components/settings/SettingsWindow.qml
-@@ -114,7 +114,15 @@ Item {
- 
-     signal importRequested()
- 
--    property string currentPage: Catalog.pageIds()[0]
-+    // What remember() gave when the window was built the last time: it goes on
-+    // where it was left.
-+    property var memory: null
-+
-+    function remember() {
-+        return { page: root.currentPage, tabs: root.tabMemory, history: root.history }
-+    }
-+
-+    property string currentPage: root.memory ? root.memory.page : Catalog.pageIds()[0]
- 
-     // What the open page shows live. The shell watches it only then.
-     readonly property var watched: ({
-@@ -219,7 +227,7 @@ Item {
-     // BACK AND FORWARD
-     // =================================
- 
--    property var history: History.start()
-+    property var history: root.memory ? root.memory.history : History.start()
-     // True while Back or Forward changes the page: that is no new stop.
-     property bool travelling: false
-     property string lastPage: root.currentPage
-@@ -364,7 +372,7 @@ Item {
-     readonly property string pageTab: pageLoader.item && pageLoader.item.currentTab !== undefined ? pageLoader.item.currentTab : ""
- 
-     // The tab last open on each page, while the window is open.
--    property var tabMemory: ({})
-+    property var tabMemory: root.memory ? root.memory.tabs : ({})
- 
-     function tabPanes() {
-         const page = pageLoader.item
-@@ -502,7 +510,7 @@ Item {
-             return
-         }
- 
--        if (!root.travelling && root.lastPage !== root.currentPage)
-+        if (!root.travelling && root.lastPage !== "" && root.lastPage !== root.currentPage)
-             root.history = History.go(root.history, root.here(root.lastPage))
-         root.lastPage = root.currentPage
- 
-@@ -517,7 +525,7 @@ Item {
-     // The page exists only while the window is open, so nothing it started
-     // (a Wi-Fi or Bluetooth scan, an open connection's details) keeps going
-     // in a closed window. Reopening shows the same page, freshly loaded.
--    property bool pageLive: true
-+    property bool pageLive: root.open
- 
-     onOpenChanged: root.open ? root.windowOpened() : root.windowClosed()
-     onVisibleChanged: root.visible ? root.windowOpened() : root.windowClosed()
 --- a/components/settings/places/PrivacyPlace.qml
 +++ b/components/settings/places/PrivacyPlace.qml
 @@ -14,7 +14,7 @@ PageColumn {
@@ -720,53 +665,7 @@
  | `IconStyleManager` | Icon styles (R61). Every UI icon goes through `settings.iconUrl(key)` (the key is its path under `assets/icons` without `.svg`): a single-icon swap if there is one, else the chosen style's drawing, else the built-in Lucide file. The other styles are packed files, `assets/icon-styles/<id>.json` (one per style, all icons, drawn in white, made by `scripts/pack-icon-styles.py` from the open-source sets), read once each when first needed (the chosen style, styles used by swaps, and styles a Settings preview shows) and turned into SVG data URLs. A swap can also be a picture of your own (SVG or PNG), which keeps its colours unless tinted. The battery and the OS logo are not included. All rules are in `components/theme/IconStyles.js`. App icons (Spotlight, tray, notifications) come from the icon theme chosen in Settings, else the system's |
 --- a/shell.qml
 +++ b/shell.qml
-@@ -35,8 +35,20 @@ PanelWindow {
-     Component.onCompleted: panel.followScreen()
- 
-     property bool settingsWindowOpen: false
--    // Something can have been installed since the last time.
--    onSettingsWindowOpenChanged: if (panel.settingsWindowOpen) capabilityBackend.refresh()
-+    onSettingsWindowOpenChanged: {
-+        if (!panel.settingsWindowOpen)
-+            return
-+        panel.settingsKept = true
-+        // Something can have been installed since the last time.
-+        capabilityBackend.refresh()
-+    }
-+
-+    // The Settings window is built (settingsLoader), how long it stays after it
-+    // was closed (tests wait less), and what it left behind when it went.
-+    property bool settingsKept: false
-+    property int settingsRest: 20000
-+    property var settingsMemory: null
-+    readonly property var settingsWindow: settingsLoader.item ? settingsLoader.item.content : null
- 
-     // The preferences are read, and are the person's. Before that they are the
-     // defaults: a manager that starts with those writes files for Hyprland, and
-@@ -48,7 +60,11 @@ PanelWindow {
-     property bool lookIsNew: false
- 
-     // Open already: it comes to this workspace and to the front.
--    function openSettings() {
-+    function openSettings(page) {
-+        if (page) {
-+            panel.settingsKept = true
-+            settingsWindow.openPage(page)
-+        }
-         if (panel.settingsWindowOpen)
-             settingsPlace.show()
-         else
-@@ -294,8 +310,7 @@ PanelWindow {
-         }
- 
-         function settingsPage(page: string): void {
--            settingsWindow.openPage(page)
--            panel.openSettings()
-+            panel.openSettings(page)
-         }
-     }
- 
-@@ -802,10 +817,16 @@ PanelWindow {
+@@ -802,10 +802,16 @@ PanelWindow {
          doubleTime: Qt.styleHints.mouseDoubleClickInterval
      }
  
@@ -783,34 +682,7 @@
          modes: inputOptionsBackend.values.modes || {}
          ready: inputOptionsBackend.ready
  
-@@ -819,7 +840,7 @@ PanelWindow {
- 
-         rulesText: userPreferences.displaySettingsJson
-         configDirectory: panel.configDirectory
--        monitoring: panel.settingsWindowOpen && settingsWindow.displayWanted
-+        monitoring: panel.settingsWindowOpen && settingsWindow !== null && settingsWindow.displayWanted
- 
-         ready: panel.preferencesReady
- 
-@@ -852,7 +873,7 @@ PanelWindow {
-     TimeDateManager {
-         id: timeDateBackend
- 
--        monitoring: panel.settingsWindowOpen && settingsWindow.dateTimeWanted
-+        monitoring: panel.settingsWindowOpen && settingsWindow !== null && settingsWindow.dateTimeWanted
-         clocks: TimeDate.parseClocks(userPreferences.worldClocksJson)
-         clocksWanted: timeDateBackend.monitoring
-             || (panel.activePopup === "calendar-clock" && appSettings.calendarWorldClockZones.length > 0)
-@@ -883,7 +904,7 @@ PanelWindow {
-         pauseOnBattery: userPreferences.wallpaperPauseOnBattery
-         runningOnBattery: powerBackend.runningOnBattery
-         perScreenText: userPreferences.wallpaperPerMonitorJson
--        browsing: panel.settingsWindowOpen && settingsWindow.wallpaperWanted
-+        browsing: panel.settingsWindowOpen && settingsWindow !== null && settingsWindow.wallpaperWanted
-     }
- 
-     WallpaperLayer {
-@@ -907,6 +928,8 @@ PanelWindow {
+@@ -907,6 +913,8 @@ PanelWindow {
      // One look at the window in front for everything that waits or stays quiet.
      FullscreenWatcher {
          id: fullscreenWatcher
@@ -819,17 +691,7 @@
      }
  
      NightLightManager {
-@@ -1132,8 +1155,7 @@ PanelWindow {
-         windowOptions: inputOptionsBackend
-         preferences: userPreferences
-         onPowerSettingsRequested: {
--            settingsWindow.openPage("battery")
--            panel.openSettings()
-+            panel.openSettings("battery")
-         }
- 
-         anchors.horizontalCenter: parent.horizontalCenter
-@@ -1427,6 +1449,7 @@ PanelWindow {
+@@ -1427,6 +1435,7 @@ PanelWindow {
      WindowManager {
          id: windowBackend
  
@@ -837,209 +699,10 @@
          wanted: settingsPlace.shown || panel.settingsWindowOpen || appSettings.windowPillEnabled || windowMenu.open
          minimises: true // the Dock keeps them and brings them back
          stripScreens: Quickshell.screens.map(screen => screen.name)
-@@ -1455,7 +1478,7 @@ PanelWindow {
-         id: settingsPlace
- 
-         manager: windowBackend
--        title: settingsFrame.title
-+        title: "Constants"
-         open: panel.settingsWindowOpen
-         stored: userPreferences.settingsWindowJson
-         screen: panel.screen
-@@ -1463,89 +1486,108 @@ PanelWindow {
-         onStoreRequested: text => userPreferences.settingsWindowJson = text
-     }
- 
--    FloatingWindow {
--        id: settingsFrame
-+    // Built when it opens and gone soon after it closed, with all it held: nothing else here is as big.
-+    Loader {
-+        id: settingsLoader
- 
--        title: "Constants"
--        visible: settingsPlace.shown
-+        active: panel.settingsKept
- 
--        implicitWidth: settingsPlace.normal.width
--        implicitHeight: settingsPlace.normal.height
--        minimumSize: settingsPlace.smallest
-+        sourceComponent: FloatingWindow {
-+            id: settingsFrame
- 
--        color: appSettings.windowColors.surface
-+            readonly property alias content: settingsContent
- 
--        // Closed by Hyprland (a shortcut, a rule, its title bar).
--        onClosed: panel.settingsWindowOpen = false
--        onWidthChanged: settingsPlace.look()
--        onHeightChanged: settingsPlace.look()
-+            title: settingsPlace.title
-+            visible: settingsPlace.shown
- 
--        // Escape closes the Settings window.
--        Shortcut {
--            sequence: "Escape"
--            enabled: panel.settingsWindowOpen
-+            implicitWidth: settingsPlace.normal.width
-+            implicitHeight: settingsPlace.normal.height
-+            minimumSize: settingsPlace.smallest
- 
--            onActivated: panel.settingsWindowOpen = false
--        }
-+            color: appSettings.windowColors.surface
- 
--        HoverHandler {
--            onHoveredChanged: settingsPlace.look()
--        }
-+            // Closed by Hyprland (a shortcut, a rule, its title bar).
-+            onClosed: panel.settingsWindowOpen = false
-+            onWidthChanged: settingsPlace.look()
-+            onHeightChanged: settingsPlace.look()
- 
--        SettingsWindow {
--            id: settingsWindow
-+            // Escape closes the Settings window.
-+            Shortcut {
-+                sequence: "Escape"
-+                enabled: panel.settingsWindowOpen
- 
--            anchors.fill: parent
-+                onActivated: panel.settingsWindowOpen = false
-+            }
-+
-+            HoverHandler {
-+                onHoveredChanged: settingsPlace.look()
-+            }
-+
-+            SettingsWindow {
-+                id: settingsContent
-+
-+                anchors.fill: parent
- 
--            open: panel.settingsWindowOpen
--
--            settings: appSettings
--            preferences: userPreferences
--            capabilities: capabilityBackend
--            configManager: configBackend
--            keybindingsManager: keybindingsBackend
--            lockScreenManager: lockScreenManager
--            inputManager: inputService
--            inputOptionsManager: inputOptionsBackend
--            deskManager: deskBackend
--            togglesManager: controlCentreManager
--            titleBarManager: titleBarBackend
--            languageManager: languageBackend
--            notificationManager: notificationBackend
--            powerManager: powerBackend
--            connectivityManager: connectivityBackend
--            networkDetailsManager: networkDetailsBackend
--            systemInfo: systemInfoBackend
--            levelsService: levelsBackend
--            audioService: audioDevicesBackend
--            displayManager: displayBackend
--            nightLight: nightLightBackend
--            wallpaperManager: wallpaperBackend
--            timeDateManager: timeDateBackend
--            powerAutomation: powerAutomation
--            updateManager: updateBackend
--            hyprlandConfig: hyprlandConfigBackend
--            soundManager: soundBackend
--            alarmManager: alarmBackend
--            weatherManager: weatherBackend
--            configDirectory: panel.configDirectory
--
--            windowActive: settingsWindow.Window.active
--            titleBar: TitleBars.values(userPreferences.titleBarsJson)
--
--            onImportRequested: importReader.running = true
--
--            onCloseRequested: panel.settingsWindowOpen = false
--            onMinimiseRequested: windowBackend.run(settingsPlace.address, "minimise")
--            onMaximiseRequested: windowBackend.run(settingsPlace.address, "maximise")
--            onMoveRequested: settingsFrame.startSystemMove()
--            onMenuRequested: (x, y) => {
--                if (settingsPlace.client)
--                    windowMenu.openAt("window", settingsPlace.address, settingsPlace.client.x + x, settingsPlace.client.y + y)
-+                open: panel.settingsWindowOpen
-+
-+                settings: appSettings
-+                preferences: userPreferences
-+                capabilities: capabilityBackend
-+                configManager: configBackend
-+                keybindingsManager: keybindingsBackend
-+                lockScreenManager: lockScreenManager
-+                inputManager: inputService
-+                inputOptionsManager: inputOptionsBackend
-+                deskManager: deskBackend
-+                togglesManager: controlCentreManager
-+                titleBarManager: titleBarBackend
-+                languageManager: languageBackend
-+                notificationManager: notificationBackend
-+                powerManager: powerBackend
-+                connectivityManager: connectivityBackend
-+                networkDetailsManager: networkDetailsBackend
-+                systemInfo: systemInfoBackend
-+                levelsService: levelsBackend
-+                audioService: audioDevicesBackend
-+                displayManager: displayBackend
-+                nightLight: nightLightBackend
-+                wallpaperManager: wallpaperBackend
-+                timeDateManager: timeDateBackend
-+                powerAutomation: powerAutomation
-+                updateManager: updateBackend
-+                hyprlandConfig: hyprlandConfigBackend
-+                soundManager: soundBackend
-+                alarmManager: alarmBackend
-+                weatherManager: weatherBackend
-+                configDirectory: panel.configDirectory
-+
-+                memory: panel.settingsMemory
-+                windowActive: settingsContent.Window.active
-+                titleBar: TitleBars.values(userPreferences.titleBarsJson)
-+
-+                onImportRequested: importReader.running = true
-+
-+                onCloseRequested: panel.settingsWindowOpen = false
-+                onMinimiseRequested: windowBackend.run(settingsPlace.address, "minimise")
-+                onMaximiseRequested: windowBackend.run(settingsPlace.address, "maximise")
-+                onMoveRequested: settingsFrame.startSystemMove()
-+                onMenuRequested: (x, y) => {
-+                    if (settingsPlace.client)
-+                        windowMenu.openAt("window", settingsPlace.address, settingsPlace.client.x + x, settingsPlace.client.y + y)
-+                }
-             }
-         }
-     }
- 
-+    Timer {
-+        interval: panel.settingsRest
-+        running: panel.settingsKept && !panel.settingsWindowOpen && !settingsPlace.shown
-+        onTriggered: {
-+            panel.settingsMemory = settingsWindow.remember()
-+            panel.settingsKept = false
-+        }
-+    }
-+
-     // =================================
-     // SYSTEM ACTIONS SERVICE
-     // =================================
-@@ -1726,8 +1768,7 @@ PanelWindow {
-         // A folder is typed in Settings: under the bar nothing can be reached.
-         onFolderRequested: {
-             captureBackend.close()
--            settingsWindow.openPage("controlcentre")
--            panel.openSettings()
-+            panel.openSettings("controlcentre")
-         }
-     }
- 
-@@ -1772,16 +1813,23 @@ PanelWindow {
-     AudioDevicesManager {
+@@ -1773,15 +1782,22 @@ PanelWindow {
          id: audioDevicesBackend
  
--        monitoring: panel.settingsWindowOpen && settingsWindow.soundWanted
-+        monitoring: panel.settingsWindowOpen && settingsWindow !== null && settingsWindow.soundWanted
+         monitoring: panel.settingsWindowOpen && settingsWindow.soundWanted
 +        soundServer: soundServerEvents
      }
  
@@ -1059,7 +722,7 @@
          soundServerUp: levelsBackend.volumeAvailable
      }
  
-@@ -1800,13 +1848,14 @@ PanelWindow {
+@@ -1800,6 +1816,7 @@ PanelWindow {
      SystemLevelsManager {
          id: levelsBackend
  
@@ -1067,15 +730,6 @@
          // Also watched while the HUD is on, and while the Sound & Display page of
          // Settings is open: volume by pactl events, brightness by a slow timer.
          monitoring:
-             panel.activePopup === "control-centre"
-             || userPreferences.idleHudEnabled
--            || (panel.settingsWindowOpen && settingsWindow.levelsWanted)
--        shown: panel.activePopup === "control-centre" || (panel.settingsWindowOpen && settingsWindow.levelsWanted)
-+            || (panel.settingsWindowOpen && settingsWindow !== null && settingsWindow.levelsWanted)
-+        shown: panel.activePopup === "control-centre" || (panel.settingsWindowOpen && settingsWindow !== null && settingsWindow.levelsWanted)
-         screens: Quickshell.screens.map(screen => screen.name).filter(name => name !== "")
-     }
- 
 --- a/tests/harness/InputOptionsService.qml.tmpl
 +++ b/tests/harness/InputOptionsService.qml.tmpl
 @@ -28,6 +28,7 @@ Item {
@@ -1151,71 +805,6 @@
          modes: inputOptions.values.modes || {}
      }
  
---- a/tests/harness/ShellPopups.qml.tmpl
-+++ b/tests/harness/ShellPopups.qml.tmpl
-@@ -59,7 +59,6 @@ Item {
-     property var grab: null
-     property var power: null
-     property var modes: null
--    property var settingsWindow: null
-     property var networks: null
- 
-     // The list of networks in the Control Centre.
-@@ -135,9 +134,8 @@ Item {
-             grab = has("wanted", "dismissed", "exclusiveKeyboard")
-             power = has("activeMode", "chargeMode", "setMode")
-             modes = has("forced", "overrides", "reason")
--            settingsWindow = has("openPage", "tabMemory")
--            check("the shell and its parts are there", [island, commands, notifications, alarms, input, centre, inputPopup, grab, power, modes, settingsWindow].every(o => o !== null),
--                  [island, commands, notifications, alarms, input, centre, inputPopup, grab, power, modes, settingsWindow].join())
-+            check("the shell and its parts are there", [island, commands, notifications, alarms, input, centre, inputPopup, grab, power, modes].every(o => o !== null),
-+                  [island, commands, notifications, alarms, input, centre, inputPopup, grab, power, modes].join())
-             ipc("island").toggle("spotlight") } },
- 
-         // ---- Escape in Spotlight
-@@ -184,8 +182,8 @@ Item {
-             rightClickIsland() } },
-         { wait: 400, run: () => clickItem(findNamed("powerMenuSettings", island.powerMenuItem)) },
-         { wait: 700, run: () => {
--            check("its button opens Battery in Constants", shell.settingsWindowOpen && !island.powerMenuOpen && settingsWindow.currentPage === "battery",
--                  shell.settingsWindowOpen + " " + settingsWindow.currentPage)
-+            check("its button opens Battery in Constants", shell.settingsWindowOpen && !island.powerMenuOpen && shell.settingsWindow.currentPage === "battery",
-+                  shell.settingsWindowOpen + " " + (shell.settingsWindow && shell.settingsWindow.currentPage))
-             shell.settingsWindowOpen = false } },
-         { wait: 400, run: () => {
-             // ---- a lock while a banner is shown
---- a/tests/harness/ShellWindows.qml.tmpl
-+++ b/tests/harness/ShellWindows.qml.tmpl
-@@ -288,7 +288,28 @@ Item {
-         { wait: 400, run: () =>
-             check("a Hyprland too busy to answer: what was known stays", FakeSystem.hyprBusy === 0 && pill().client !== null && pill().client.app === "foot", JSON.stringify(pill().client)) },
-         { wait: 1000, run: () =>
--            check("and it is asked again", pill().client === null || pill().client.app !== "foot", JSON.stringify(pill().client)) }
-+            check("and it is asked again", pill().client === null || pill().client.app !== "foot", JSON.stringify(pill().client)) },
-+        // The window goes a moment after it closed, and comes back where it was.
-+        { wait: 100, run: () => shell.settingsRest = 50 },
-+        { wait: 600, run: () => {
-+            check("closed for a while the Settings window is gone, with its page", !shell.settingsKept && shell.settingsWindow === null, shell.settingsWindow)
-+            FakeSystem.ipc["island"].settingsPage("battery")
-+        } },
-+        { wait: 900, run: () => {
-+            check("a page asked for by name is the one it is built with", settingsFrame().visible && shell.settingsWindow.currentPage === "battery" && shell.settingsWindow.pageItem !== null, shell.settingsWindow.currentPage)
-+            shell.settingsWindow.openPage("sound")
-+            shell.settingsWindowOpen = false
-+        } },
-+        { wait: 900, run: () => {
-+            check("gone again", shell.settingsWindow === null, shell.settingsWindow)
-+            FakeSystem.ipc["island"].settings()
-+        } },
-+        { wait: 900, run: () => {
-+            const w = shell.settingsWindow
-+            check("built anew it shows the page it was left on", settingsFrame().visible && w.currentPage === "sound" && w.pageItem !== null, w.currentPage)
-+            w.goBack()
-+            check("and Back still knows the way", w.currentPage === "battery" && w.canForward, w.currentPage)
-+        } }
-     ]
- 
-     property real closedWidth: 0
 --- a/tests/harness/SoundManager.qml.tmpl
 +++ b/tests/harness/SoundManager.qml.tmpl
 @@ -63,7 +63,7 @@ Item {
@@ -1275,17 +864,6 @@
  
 -EXPECTED_CHECKS = 10
 +EXPECTED_CHECKS = 16
- 
- 
- def main() -> int:
---- a/tests/harness/shell_windows_test.py
-+++ b/tests/harness/shell_windows_test.py
-@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
- from shell_start_test import run_once  # noqa: E402
- 
- # Every check in ShellWindows.qml.tmpl; one that silently stops reporting fails the test.
--EXPECTED_CHECKS = 46
-+EXPECTED_CHECKS = 51
  
  
  def main() -> int:
