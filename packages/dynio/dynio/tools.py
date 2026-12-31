@@ -14,11 +14,13 @@ through; silence, an unclear answer and any failure mean no.
 """
 import asyncio
 import configparser
+import contextlib
 import json
 import os
 import re
 import shlex
 import shutil
+import signal
 import time
 import urllib.parse
 from collections import namedtuple
@@ -180,7 +182,7 @@ async def run(*command, text=None, timeout=15, limit=20_000):
     """What the command printed, or OSError in plain words."""
     try:
         p = await asyncio.create_subprocess_exec(*command, stdin=asyncio.subprocess.PIPE if text is not None else asyncio.subprocess.DEVNULL,
-                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, start_new_session=True)
     except FileNotFoundError:
         raise OSError(f"{command[0]} is not installed.") from None
     try:
@@ -189,7 +191,8 @@ async def run(*command, text=None, timeout=15, limit=20_000):
         raise OSError(f"{command[0]} took too long.") from None
     finally:
         if p.returncode is None:
-            p.kill()
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(p.pid, signal.SIGKILL)     # a shell would leave behind what it started
     out = out[:limit].decode("utf-8", "replace").strip()
     if p.returncode:
         raise OSError(out.splitlines()[-1] if out else f"{command[0]} did not work.")
