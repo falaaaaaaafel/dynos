@@ -53,6 +53,27 @@ fn card() -> Option<PathBuf> {
     })
 }
 
+/// Is the request for so many columns made of whole USB packets? The driver (t2bdrm: 48 bytes, the picture with 12 before it, 80
+/// after it, filled up to 16) ends such a one with an empty packet, and there the bar stops for good.
+fn whole_packets(columns: usize, rows: usize) -> bool {
+    (48 + 12 + columns * rows * 3 + 80usize).next_multiple_of(16).is_multiple_of(512)
+}
+
+/// The columns to send for a change from `left` to `right`: one more where the bar would stop.
+fn safe(left: usize, right: usize, rows: usize) -> (usize, usize) {
+    if !whole_packets(right - left, rows) { (left, right) } else if left > 0 { (left - 1, right) } else { (left, right + 1) }
+}
+
+/// The bar takes no picture any more: it has to be attached again.
+#[derive(Debug)]
+pub struct Stuck;
+impl std::fmt::Display for Stuck {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the bar takes no picture any more")
+    }
+}
+impl std::error::Error for Stuck {}
+
 fn named<T: ResourceHandle>(card: &Card, handle: T, name: &str) -> Result<property::Handle> {
     for id in card.get_properties(handle)?.as_props_and_values().0 {
         if card.get_property(*id)?.name().to_str()? == name {
@@ -100,6 +121,7 @@ impl Panel {
 
     /// Sends the columns from `left` to `right`; the panel stands on its side.
     pub fn send(&mut self, pixels: &[u32], left: usize, right: usize, light: f32) -> Result<()> {
+        let (left, right) = safe(left, right, self.height);
         let mut map = self.card.map_dumb_buffer(&mut self.buffer)?;
         let to = map.as_mut();
         let dim = (light.clamp(0.0, 1.0) * 256.0) as u32;
@@ -112,8 +134,10 @@ impl Panel {
             }
         }
         drop(map);
+        let began = Instant::now();
         self.card.dirty_framebuffer(self.framebuffer, &[ClipRect::new(0, left as u16, self.height as u16, right as u16)])?;
-        Ok(())
+        // A picture takes 5 ms. The driver tells nobody that it waited its whole second in vain.
+        if began.elapsed() < Duration::from_millis(900) { Ok(()) } else { Err(Stuck.into()) }
     }
 }
 
@@ -427,6 +451,19 @@ mod tests {
 
     fn raw(all: &[(u16, u16, i32)]) -> Vec<Raw> {
         all.iter().map(|(kind, code, value)| Raw { kind: *kind, code: *code, value: *value }).collect()
+    }
+
+    #[test]
+    fn no_picture_ends_with_an_empty_packet() {
+        assert!(whole_packets(113, 60), "the one that stopped a real bar");
+        for wide in [2008, 2170] {
+            for left in 0..wide {
+                for right in left + 1..=wide {
+                    let (a, b) = safe(left, right, 60);
+                    assert!(!whole_packets(b - a, 60) && a <= left && b >= right && b <= wide, "{left} to {right} of {wide}");
+                }
+            }
+        }
     }
 
     #[test]
