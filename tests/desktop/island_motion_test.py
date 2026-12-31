@@ -41,6 +41,33 @@ FRAME = """    // Every frame: where each thing is and how much of it can be see
         property string layout: ""
         property var minimised: []
     }
+    // The menus of the app in front, as on the real desktop: the row is far wider with them than most popups are.
+    QtObject {
+        id: menusM
+        property var titles: ["Vault", "File", "Edit", "View", "Window", "Help"]
+        readonly property int system: -1
+        readonly property int none: -2
+        property int which: none
+        property var levels: []
+        readonly property var items: []
+        signal arrived()
+        function open(at) {}
+        function close() {}
+        function enter(level, index) {}
+        function leave(stay) {}
+        function choose(level, index) {}
+    }
+    property var names: null
+    function namesIn(item) {
+        for (const i of item.children) { const found = i.inkWidth !== undefined && i.titles !== undefined ? i : namesIn(i); if (found) return found }
+        return null
+    }
+    // The names that can be seen, and the clock after them.
+    function words() {
+        if (!names) names = namesIn(island.pillModuleItem)
+        const row = names.parent, clock = row.children[Array.from(row.children).indexOf(names) + 1]
+        return { names: names.children.filter(i => i.word !== undefined).map(i => { const b = box(i), air = (b[1] - b[0]) * (1 - i.word / Math.max(1, i.width)) / 2; return [b[0] + air, b[1] - air, b[2]] }), clock: box(clock) }
+    }
     function seen(item) { let o = 1; for (let i = item; i && i !== stage; i = i.parent) o *= i.visible ? i.opacity : 0; return Math.round(o * 1000) / 1000 }
     function box(item) { const a = item.mapToItem(stage, 0, 0), b = item.mapToItem(stage, item.width, 0); return [r2(a.x), r2(b.x), seen(item)] }
     function area(item, on) { const a = item.mapToItem(on, 0, 0), b = item.mapToItem(on, item.width, item.height); return [r2(a.x), r2(a.y), r2(b.x), r2(b.y)] }
@@ -73,7 +100,7 @@ FRAME = """    // Every frame: where each thing is and how much of it can be see
         if (!centre && layer) centre = centreIn(layer)
         const inside = centre && centre.active && seen(centre) > 0.99 ? centre.parent.height - centre.height : 0
         frames.push({ inside: r2(inside), x: r2(at), w: r2(s.width), h: r2(s.height), r: r2(s.radius), ring: box(c.ringItem), logo: box(c.logoItem), clock: box(c.clockItem), cover: box(c.coverItem), badge: box(c.parent.badgeItem.glyph),
-                      hud: hud ? box(hud) : null, banner: box(island.bannerItem.contentItem), module: ends(island.pillModuleItem), popups: popups,
+                      hud: hud ? box(hud) : null, banner: box(island.bannerItem.contentItem), module: ends(island.pillModuleItem), words: words(), popups: popups,
                       pill: windowPill ? box(windowPill) : null, parts: parts })
     }
     property var frames: []
@@ -98,7 +125,7 @@ def run(steps):
         else if (a === "wifi:on" || a === "wifi:off") { if (centre) centre.expandedSection = a === "wifi:on" ? "wifi" : "" }
         else if (a === "row:on") { const r = island.surfaceInputRegion.mapToItem(stage, 0, 0); pointerRequested(stage.width / 2, r.y + 14) }
         else console.warn("HARNESS unknown action", a)
-"""), ("        activePopup: stage.activePopup\n", "        activePopup: stage.activePopup\n        windowManager: windowsM\n"),
+"""), ("        activePopup: stage.activePopup\n", "        activePopup: stage.activePopup\n        windowManager: windowsM\n        appMenus: menusM\n"),
                  ("out.samples = stage.samples\n", "out.samples = stage.samples; out.frames = stage.frames\n"), ('lastSig = ""; samples = []', 'lastSig = ""; samples = []; frames = []'))
         (work / "tests/harness/scenarios/dynos.json").write_text(json.dumps([{"name": n, "actions": a} for n, a in steps]))
         spec = importlib.util.spec_from_file_location("harness", work / "tests/harness/run.py")
@@ -108,7 +135,7 @@ def run(steps):
 out, bad, SEEN = run(STEPS), 0, 0.03
 if len(out["results"]) != len(STEPS):
     print(f"only {len(out['results'])} of {len(STEPS)} steps", out["stderr"][-800:], out["warnings"][:6]); sys.exit(1)
-total = {"outside": 0, "cut off": 0, "over each other": 0, "leaps": 0, "past its goal": 0, "empty": 0, "another way back": 0, "pill": 0, "parts": 0}
+total = {"outside": 0, "cut off": 0, "over each other": 0, "leaps": 0, "past its goal": 0, "empty": 0, "a name under the clock": 0, "another way back": 0, "pill": 0, "parts": 0}
 way = {}
 
 def ones(f): return [f["clock"][2], f["badge"][2], f["hud"][2] if f["hud"] else 0, f["banner"][2], f["module"][2]]
@@ -132,6 +159,7 @@ for step in out["results"]:
         faults["over each other"] += sum(o > SEEN for o in ones(f)) > 1 or sum(p[1] > SEEN for p in f["popups"]) > 1 or (f["clock"][2] > SEEN and any(p[1] > SEEN for p in f["popups"]))
         faults["empty"] += all(o < 0.01 for o in ones(f)) and all(p[1] < 0.01 for p in f["popups"])
         faults["cut off"] += any(p[1] > SEEN and cut(f, p[2], 0, min(p[3], 26) * min(1, (p[2][2] - p[2][0]) / max(1, f["w"]))) > 0.6 for p in f["popups"])
+        faults["a name under the clock"] += any(n[2] > SEEN and n[1] > f["words"]["clock"][0] + 0.6 for n in f["words"]["names"])
         if f["pill"] and f["pill"][2] > SEEN and f["parts"]:    # 5 px of air at each side; what cannot be seen yet has its room already
             faults["pill"] += not -1 < f["pill"][1] - f["pill"][0] - sum(p[1] - p[0] for p in f["parts"] if p[1] > p[0]) < 11
     # What opens in it takes the room that is made for it, and no other.
@@ -158,7 +186,7 @@ for step in out["results"]:
     moving = sum(a["w"] != b["w"] or a["h"] != b["h"] for a, b in zip(frames, frames[1:]))
     if step["label"] in SHOW:
         for i, f in enumerate(frames):
-            if not i or f != frames[i - 1]: print("   ", {k: v for k, v in f.items() if k not in ("parts", "ring", "logo", "cover", "badge" if f["badge"][2] < 0.01 else "", "banner" if f["banner"][2] < 0.01 else "")})
+            if not i or f != frames[i - 1]: print("   ", {k: v for k, v in f.items() if k not in ("parts", "words", "ring", "logo", "cover", "badge" if f["badge"][2] < 0.01 else "", "banner" if f["banner"][2] < 0.01 else "")})
     print("{:20}{:4} frames, {:3} moving   ".format(step["label"], len(frames), moving) + ("  ".join(f"{n}: {c}" for n, c in faults.items() if c) or "solid") + (f"   ({worst:.0f} px outside)" if worst > 0.6 else ""))
     for n in total: total[n] += faults[n]
 print("\n" + "  ".join(f"{n}: {c} frames" for n, c in total.items()))

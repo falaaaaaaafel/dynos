@@ -1,0 +1,169 @@
+--- a/components/data/Capture.js
++++ b/components/data/Capture.js
+@@ -437,7 +437,8 @@ function wfCommand(options, job, source, screen) {
+         'set -euo pipefail\n' + placeScript(options, "video") + outputScript
+         + 'sound=$2\n'
+         + (sink ? 'sound=$(pactl get-default-sink).monitor\n' : '')
+-        + 'exec wf-recorder -f "$output" ' + Recording.VIDEO + ' ${4:+-g "$4"} ${3:+-o "$3"} ${sound:+-C aac "--audio=$sound"}',
++        + Recording.encoderScript
++        + 'exec wf-recorder -f "$output" "${video[@]}" ${4:+-g "$4"} ${3:+-o "$3"} ${sound:+-C aac "--audio=$sound"}',
+         "dynoshell-recording", options.folder, source, job.what === "screen" ? job.screen : "",
+         job.what === "screen" ? "" : geometry(job.area, screen)]
+ }
+--- a/components/data/Recording.js
++++ b/components/data/Recording.js
+@@ -29,8 +29,22 @@ var SCREENSHOT_COMMAND = ["bash", "-c",
+ // What phones and video editors take: H.264 with the colours of HD video and an even 60 pictures a second.
+ // By itself wf-recorder says that the video has the full range of brightness while it has not, which makes it pale,
+ // and names a level (6.2) beyond most phones, because it takes the fineness of its clock for the picture rate.
++var COLOURS = " -p color_range=tv -p colorspace=bt709 -p color_primaries=bt709 -p color_trc=bt709"
+ var VIDEO = "-r 60 -x yuv420p -F scale=in_range=full:out_range=limited:out_color_matrix=bt709,format=yuv420p"
+-    + " -p color_range=tv -p colorspace=bt709 -p color_primaries=bt709 -p color_trc=bt709"
++    + COLOURS
++
++// The same made by the graphics chip, where it can: the pictures never leave its memory, and the processor stays free. On a laptop
++// with a fine screen the processor alone needs half of its strength for it, and everything that moves stutters meanwhile.
++var GPU_VIDEO = "-r 60 -c h264_vaapi -F scale_vaapi=format=nv12:out_range=limited:out_color_matrix=bt709 -p qp=22" + COLOURS
++
++// Leaves in `video` what wf-recorder is to be told: the first chip that makes a picture of its own is taken.
++var encoderScript = 'video=(' + VIDEO + ')\n'
++    + 'for node in /dev/dri/renderD*; do\n'
++    + '    if ffmpeg -nostdin -v quiet -init_hw_device "vaapi=chip:$node" -f lavfi -i color=s=256x256:r=1 -frames:v 1 -vf format=nv12,hwupload -c:v h264_vaapi -qp 22 -f null - 2> /dev/null; then\n'
++    + '        video=(' + GPU_VIDEO + ' -d "$node")\n'
++    + '        break\n'
++    + '    fi\n'
++    + 'done\n'
+ 
+ // `audioSource` is the PulseAudio source to record along, or "".
+ function recordCommand(audioSource) {
+@@ -41,7 +55,8 @@ function recordCommand(audioSource) {
+         // MKV stays playable when the recorder has to be ended by force; finishCommand makes the MP4.
+         + 'output="$dir/ScreenRecordings/recording-$(date +%Y%m%d-%H%M%S).mkv"\n'
+         + 'printf "%s\\n" "$output"\n'
+-        + 'exec wf-recorder -f "$output" ' + VIDEO + ' ${1:+-C aac "--audio=$1"}',
++        + encoderScript
++        + 'exec wf-recorder -f "$output" "${video[@]}" ${1:+-C aac "--audio=$1"}',
+         "dynoshell-recording", String(audioSource || "")]
+ }
+ 
+--- a/components/island/IslandMorph.js
++++ b/components/island/IslandMorph.js
+@@ -15,14 +15,23 @@ function clamp(t) { return Math.max(0, Math.min(1, t)) }
+ // too, too faint to be seen: its letters and icons are ready then, and hold nothing up in the middle of the way.
+ var FAINT = 0.002
+ 
+-function away(p) { return 1 - Law.smooth(p / 0.4) }
++var GONE = 0.4, THERE = 0.7
++
++function away(p) { return 1 - Law.smooth(p / GONE) }
++
++// It comes the moment that the other is gone, so the shape is never empty. Where nothing has to go first (a popup below the module
++// row, which stays) it is there as soon as there is room for it, and stays as long.
++function comes(small, large, p) {
++    var from = Object.keys(small.has).every(function (name) { return large.has[name] > 0 }) ? GONE / 4 : GONE
++    return Law.smooth((p - from) / (THERE - GONE))
++}
+ 
+ function share(small, large, name, p) {
+     var a = small.has[name] || 0, b = large.has[name] || 0
+     // On both ends: what is seen stays, and what is still missing comes when it would come anyway.
+     if (a > 0 && b > 0)
+-        return a === b ? a : a < b ? Math.max(a, b * Law.ink(p)) : Math.max(b, a * away(p))
+-    return a > 0 ? a * away(p) : b * Math.max(FAINT, Law.ink(p))
++        return a === b ? a : a < b ? Math.max(a, b * comes(small, large, p)) : Math.max(b, a * away(p))
++    return a > 0 ? a * away(p) : b * Math.max(FAINT, comes(small, large, p))
+ }
+ 
+ // Where only one end has what it belongs to, it does not change on the way.
+--- a/components/island/IslandPopupLayer.qml
++++ b/components/island/IslandPopupLayer.qml
+@@ -75,7 +75,7 @@ Item {
+ 
+             active: controller.dashboardPopup.open
+ 
+-            width: controller.dashboardPopup.viewportWidth
++            width: dashboardViewport.lay.width - 2 * controller.dashboardPopup.outerInset
+             height: root.settings.dashboardPopupHeight
+ 
+             x: (dashboardViewport.innerWidth - width) / 2
+@@ -112,7 +112,7 @@ Item {
+ 
+             active: controller.spotlightPopup.open
+ 
+-            width: controller.spotlightPopup.viewportWidth
++            width: spotlightViewport.lay.width - 2 * controller.spotlightPopup.outerInset
+             height: root.settings.spotlightPopupHeight
+ 
+             x: (spotlightViewport.innerWidth - width) / 2
+--- a/components/island/PopupViewport.qml
++++ b/components/island/PopupViewport.qml
+@@ -24,7 +24,7 @@ Item {
+ 
+     // From the edge of the popup, as it is laid out, to the surface's, and the
+     // corners of that: what the popup makes the corners of its cards from.
+-    readonly property real sideInset: Math.max(0, (lay.width - popup.viewportWidth) / 2) / fit
++    readonly property real sideInset: popup.outerInset / fit
+     readonly property real surfaceRadius: lay.corner / fit
+ 
+     // The popup takes no clicks until it is there.
+@@ -34,7 +34,10 @@ Item {
+ 
+     x: (island.width - width) / 2
+     y: bar + popup.gap
+-    width: popup.viewportWidth
++    // As wide as it was laid out for the end it belongs to. What it would be now
++    // is another width as soon as it closes: the menus are back in the module
++    // row then, and that is as wide as all of them.
++    width: lay.width - 2 * popup.outerInset
+     height: Math.max(0, lay.height - y - popup.outerInset)
+ 
+     visible: popup.open || share > 0.001
+--- a/components/pill/MenuTitles.qml
++++ b/components/pill/MenuTitles.qml
+@@ -10,6 +10,16 @@ Row {
+     required property var settings
+     property var service: null
+ 
++    // Where the next thing in the row stands, from the start of the names, and
++    // how far that is from them at rest. A name is gone before it is reached.
++    property real until: width
++    property real apart: 0
++
++    function clear(end) {
++        const t = Math.max(0, Math.min(1, (root.until - end) / Math.max(1, root.apart)))
++        return t * t * (3 - 2 * t)
++    }
++
+     signal requested(int which)
+ 
+     readonly property var titles: root.service ? root.service.titles : []
+@@ -51,6 +61,7 @@ Row {
+ 
+             width: label.implicitWidth + root.air * 2
+             height: root.height
++            opacity: root.clear(title.x + title.width)
+ 
+             Accessible.role: Accessible.MenuItem
+             Accessible.name: title.modelData
+--- a/components/pill/PillModule.qml
++++ b/components/pill/PillModule.qml
+@@ -43,6 +43,8 @@ Item {
+     property bool menusAway: false
+     readonly property real menusRoom: menuTitles.visible ? menuTitles.width + moduleRow.spacing : 0
+     property real folded: menusAway ? 1 : 0
++    // Between the menus and the clock.
++    readonly property real titlesGap: moduleRow.spacing + ruled.by[3] - ruled.by[2]
+ 
+     readonly property real shownWidth:
+         leadingWidth + moduleRow.implicitWidth + trailingWidth
+@@ -173,7 +175,9 @@ Item {
+             service: root.appMenus
+ 
+             enabled: !root.menusAway
+-            opacity: Math.max(0, 1 - 2.5 * root.folded)
++            // The clock comes over them: each name is gone before it is there.
++            until: width + root.titlesGap - root.folded * (root.titlesGap - moduleRow.spacing + root.menusRoom)
++            apart: root.titlesGap
+ 
+             onRequested: which => root.menuRequested(which)
+         }
