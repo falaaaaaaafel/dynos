@@ -2476,6 +2476,15 @@
          fullscreenAway: userPreferences.fullscreenAway
 --- a/tests/harness/Harness.qml.tmpl
 +++ b/tests/harness/Harness.qml.tmpl
+@@ -259,7 +259,7 @@
+         const at = (item, x, y) => item.mapToItem(stage, x, y)
+         const box = at(ring.face, 0, 0), end = at(ring.face, ring.face.width, ring.face.height)
+         const s = at(surface, 0, 0), cover = at(c.coverItem, 0, 0)
+-        return { shown: ring.visible, opacity: r2(ring.opacity), pref: prefs.islandBattery,
++        return { shown: island.batteryRingShown, opacity: r2(ring.opacity), pref: prefs.islandBattery,
+                  available: powerM.batteryAvailable, percent: powerM.batteryPercentage, mode: powerM.activeMode, charge: powerM.chargeMode,
+                  kind: ring.kind, text: ring.number.text, number: ring.number.opacity, bolt: ring.bolt.opacity,
+                  color: String(ring.ringColor),
 @@ -707,7 +707,7 @@
          const s = island.surfaceInputRegion
          return [r2(s.width), r2(s.height), r2(s.radius), island.contentMode,
