@@ -44,7 +44,7 @@
  }
 --- a/src/render/ElementRenderer.cpp
 +++ b/src/render/ElementRenderer.cpp
-@@ -605,10 +605,10 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -614,10 +614,10 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
                          .roundingPower = element->m_data.roundingPower,
                      };
                  // dynOS: the glass of a panel or a menu has the shape of that, not of its surface. A window has its own (roundBox).
@@ -80,7 +80,7 @@
              Vector2D               primarySurfaceUVBottomRight = Vector2D(-1, -1);
 --- a/src/render/Renderer.cpp
 +++ b/src/render/Renderer.cpp
-@@ -3690,7 +3690,9 @@ void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desk
+@@ -3701,7 +3701,9 @@ void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desk
          data.blur                  = EFFECTS.textureBlur.enabled;
          data.blurA                 = EFFECTS.textureBlur.alpha;
          data.forceBlurBlend        = EFFECTS.textureBlur.forceBlend;

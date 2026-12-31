@@ -7,13 +7,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace Dynos::Morph {
     // p is how far it has come, 0 to 1. Up to BORN there is only the circle, SEED wide: it comes out of nothing about its middle. From then
     // on every edge goes the straight way from the circle to its place, and the corner stays round while the shape is small.
     inline constexpr double BORN = 0.08, SEED = 32;
     // What is on it comes when there is room for it, and is gone before the shape closes.
-    inline constexpr double FROM = 0.6, UNTIL = 0.95;
+    inline constexpr double FROM = 0.5, UNTIL = 0.95;
 
     struct SShape {
         double x = 0, y = 0, width = 0, height = 0, radius = 0;
@@ -35,16 +36,22 @@ namespace Dynos::Morph {
         return {between(x - S / 2, 0, Q), between(y - S / 2, 0, Q), W, H, std::min({between(std::min(W, H) / 2, corner, Q * Q), W / 2, H / 2})};
     }
 
-    // How much of what is on it is seen, and how large that is: it fits into the shape at every moment, in the middle of it.
+    // How much of what is on it is seen, and how large that is: it lies in the middle of the shape and fits into it at every moment, into its
+    // round corners too. From the corner of a box to the arc in it is 1 - 1/sqrt(2) of the radius along one side.
+    inline constexpr double CUT = 1 - std::numbers::sqrt2 / 2;
     inline double ink(double p) {
         return smooth((p - FROM) / (UNTIL - FROM));
     }
-    inline double part(const SShape& shape, double width, double height) {
-        return std::min(shape.width / std::max(1.0, width), shape.height / std::max(1.0, height));
+    inline double fits(double room, double radius, double full, double corner) {
+        return std::max(0.0, (room - 2 * CUT * radius) / std::max(1.0, full - 2 * CUT * corner));
+    }
+    inline double part(const SShape& shape, double width, double height, double corner) {
+        return std::min({1.0, fits(shape.width, shape.radius, width, corner), fits(shape.height, shape.radius, height, corner)});
     }
 
     // ---- how it moves (Morph.qml) ----------------------------------------------------------
-    // It opens so that the eye can follow, and is out of the way sooner. A large thing takes longer, but nobody waits for it.
+    // It closes as it opened, by the same spring: one that is faster takes a large thing away in two pictures, and that is a leap and no way
+    // back. A large thing takes longer, but nobody waits for it.
     inline constexpr double SMALLEST = 160, LARGEST = 420, FINE = 0.0004;
 
     struct SWay {
@@ -72,6 +79,6 @@ namespace Dynos::Morph {
         return {.spring = Newton::springOf(world, sizeOf(width, height), Newton::GEL), .start = {BORN, 0}, .goal = 1};
     }
     inline SWay closing(const Newton::SWorld& world, double width, double height, const Newton::SState& now) {
-        return {.spring = Newton::springOf(world, sizeOf(width, height), Newton::STEEL), .start = now, .goal = 0};
+        return {.spring = Newton::springOf(world, sizeOf(width, height), Newton::GEL), .start = now, .goal = 0};
     }
 }

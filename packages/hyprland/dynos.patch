@@ -12,7 +12,7 @@ index ee86401..c2f5316 100644
  protocolnew("protocols" "xx-hotkey-v1" true)
  protocolnew("protocols" "wlr-data-control-unstable-v1" true)
 diff --git a/src/Compositor.cpp b/src/Compositor.cpp
-index 63a5d77..62a725a 100644
+index 63a5d77..fa6b72b 100644
 --- a/src/Compositor.cpp
 +++ b/src/Compositor.cpp
 @@ -1,5 +1,6 @@
@@ -22,7 +22,7 @@ index 63a5d77..62a725a 100644
  #include "helpers/MiscFunctions.hpp"
  #include "render/decorations/DecorationPositioner.hpp"
  #include "config/supplementary/executor/Executor.hpp"
-@@ -309,7 +310,7 @@
+@@ -309,7 +310,7 @@ void CCompositor::initServer(std::string socketName, int socketFd) {
  
      Aquamarine::SBackendOptions           options{};
      SP<Hyprutils::CLI::CLoggerConnection> conn = makeShared<Hyprutils::CLI::CLoggerConnection>(Log::logger->hu());
@@ -31,7 +31,7 @@ index 63a5d77..62a725a 100644
      conn->setName("aquamarine");
      options.logConnection = std::move(conn);
  
-@@ -590,6 +591,8 @@
+@@ -590,6 +591,8 @@ void CCompositor::cleanup() {
      if (g_pHyprRenderer)
          g_pHyprRenderer->context().m_pass.clear();
  
@@ -40,7 +40,7 @@ index 63a5d77..62a725a 100644
      // unload all remaining plugins while the compositor is
      // still in a normal working state.
      g_pPluginSystem->unloadAllPlugins();
-@@ -767,6 +770,9 @@
+@@ -767,6 +770,9 @@ void CCompositor::initManagers(eManagersInitStage stage) {
              LOG(Log::DEBUG, "Creating the ANRManager!");
              g_pANRManager = makeUnique<CANRManager>();
  
@@ -427,7 +427,7 @@ index 17b756c..8f5254f 100644
  
      if (m_realPosition->goal() != m_geometry.pos()) {
 diff --git a/src/desktop/view/Popup.cpp b/src/desktop/view/Popup.cpp
-index f41f5eb..84edf27 100644
+index f41f5eb..d15a987 100644
 --- a/src/desktop/view/Popup.cpp
 +++ b/src/desktop/view/Popup.cpp
 @@ -15,6 +15,7 @@
@@ -459,7 +459,7 @@ index f41f5eb..84edf27 100644
 -    m_alpha.get(POPUP_ALPHA_FADE)->setValueAndWarp(0.F);
 +    // dynOS
 +    const auto LAYER = layerOwner();
-+    m_morph          = Dynos::CMorph::born(m_wlSurface->resource(), COORDS, g_pInputManager->getMouseCoordsInternal(), LAYER ? LAYER->m_namespace : "window",
++    m_morph          = Dynos::CMorph::born(m_wlSurface->resource(), COORDS, g_pInputManager->getMouseCoordsInternal(), m_parent && m_parent->m_backend, LAYER ? LAYER->m_namespace : "window",
 +                                           LAYER ? LAYER->m_ruleApplicator->blurPopups().valueOrDefault() : shouldBlur());
 +    m_morphDrawn     = {};
 +
@@ -562,6 +562,52 @@ index 6940696..0a25148 100644
  
          void                           onCommit();
          void                           onDestroy();
+diff --git a/src/desktop/view/animationControllers/WindowAnimationController.cpp b/src/desktop/view/animationControllers/WindowAnimationController.cpp
+index fb05448..8ab247e 100644
+--- a/src/desktop/view/animationControllers/WindowAnimationController.cpp
++++ b/src/desktop/view/animationControllers/WindowAnimationController.cpp
+@@ -3,6 +3,7 @@
+ #include "../window/Window.hpp"
+ #include "../window/WindowPresentation.hpp"
+ #include "../../../output/Monitor.hpp"
++#include "../../../dynos/Opening.hpp"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -187,11 +188,9 @@ Animation::SViewAnimationContext CWindowAnimationController::animateOut() const
+ }
+ 
+ void CWindowAnimationController::apply(const Animation::SViewAnimationContext& ctx) const {
+-    m_parent->positionAnimation()->setValueAndWarp(ctx.pos.from);
+-    m_parent->sizeAnimation()->setValueAndWarp(ctx.size.from);
++    Dynos::open(*m_parent->positionAnimation(), ctx.pos.from, ctx.pos.to);
++    Dynos::open(*m_parent->sizeAnimation(), ctx.size.from, ctx.size.to);
++    m_parent->presentation().updateDecorations();
+     m_parent->presentation().alpha(WINDOW_ALPHA_FADE)->setValueAndWarp(ctx.alpha.from);
+-
+-    m_parent->move(ctx.pos.to);
+-    m_parent->resize(ctx.size.to);
+     *m_parent->presentation().alpha(WINDOW_ALPHA_FADE) = ctx.alpha.to;
+ }
+diff --git a/src/desktop/view/types/GeometricMovableAnimated.cpp b/src/desktop/view/types/GeometricMovableAnimated.cpp
+index 871658b..1b88660 100644
+--- a/src/desktop/view/types/GeometricMovableAnimated.cpp
++++ b/src/desktop/view/types/GeometricMovableAnimated.cpp
+@@ -1,4 +1,5 @@
+ #include "GeometricMovableAnimated.hpp"
++#include "../../../dynos/Opening.hpp"
+ 
+ #include <utility>
+ 
+@@ -48,6 +49,8 @@ void CGeometricMovableAnimated::setBox(const CBox& x) {
+ void CGeometricMovableAnimated::finishAnimation() {
+     m_realPosition->warp();
+     m_realSize->warp();
++    Dynos::rest(*m_realPosition);
++    Dynos::rest(*m_realSize);
+ }
+ 
+ PHLANIMVAR<Vector2D>& CGeometricMovableAnimated::positionAnimation() {
 diff --git a/src/desktop/view/window/Window.cpp b/src/desktop/view/window/Window.cpp
 index 0c96988..9336491 100644
 --- a/src/desktop/view/window/Window.cpp
@@ -1265,11 +1311,11 @@ index a0ff175..28ab9b4 100644
  }
  
  bool CWorkspaceSwipeGesture::isDirectionSensitive() {
-diff --git a/src/output/DamageRing.cpp b/src/output/DamageRing.cpp
-index 44215b3..f7117cc 100644
+diff --git a/src/managers/screenshare/ScreenshareSession.cpp b/src/managers/screenshare/ScreenshareSession.cpp
+index a316081..3552684 100644
 --- a/src/managers/screenshare/ScreenshareSession.cpp
 +++ b/src/managers/screenshare/ScreenshareSession.cpp
-@@ -88,6 +88,10 @@
+@@ -88,6 +88,10 @@ void CScreenshareSession::stop() {
          return;
      m_stopped = true;
  
@@ -1280,6 +1326,8 @@ index 44215b3..f7117cc 100644
      screenshareEvents(false);
      m_events.stopped.emit();
  }
+diff --git a/src/output/DamageRing.cpp b/src/output/DamageRing.cpp
+index 44215b3..f7117cc 100644
 --- a/src/output/DamageRing.cpp
 +++ b/src/output/DamageRing.cpp
 @@ -1,4 +1,5 @@
@@ -2776,45 +2824,3 @@ index 9f081e5..69828aa 100644
      setActiveWindow(XCB_WINDOW_NONE);
      initSelection();
  
---- a/src/desktop/view/animationControllers/WindowAnimationController.cpp
-+++ b/src/desktop/view/animationControllers/WindowAnimationController.cpp
-@@ -3,6 +3,7 @@
- #include "../window/Window.hpp"
- #include "../window/WindowPresentation.hpp"
- #include "../../../output/Monitor.hpp"
-+#include "../../../dynos/Opening.hpp"
- 
- #include <algorithm>
- #include <array>
-@@ -187,11 +188,9 @@
- }
- 
- void CWindowAnimationController::apply(const Animation::SViewAnimationContext& ctx) const {
--    m_parent->positionAnimation()->setValueAndWarp(ctx.pos.from);
--    m_parent->sizeAnimation()->setValueAndWarp(ctx.size.from);
-+    Dynos::open(*m_parent->positionAnimation(), ctx.pos.from, ctx.pos.to);
-+    Dynos::open(*m_parent->sizeAnimation(), ctx.size.from, ctx.size.to);
-+    m_parent->presentation().updateDecorations();
-     m_parent->presentation().alpha(WINDOW_ALPHA_FADE)->setValueAndWarp(ctx.alpha.from);
--
--    m_parent->move(ctx.pos.to);
--    m_parent->resize(ctx.size.to);
-     *m_parent->presentation().alpha(WINDOW_ALPHA_FADE) = ctx.alpha.to;
- }
---- a/src/desktop/view/types/GeometricMovableAnimated.cpp
-+++ b/src/desktop/view/types/GeometricMovableAnimated.cpp
-@@ -1,4 +1,5 @@
- #include "GeometricMovableAnimated.hpp"
-+#include "../../../dynos/Opening.hpp"
- 
- #include <utility>
- 
-@@ -48,6 +49,8 @@
- void CGeometricMovableAnimated::finishAnimation() {
-     m_realPosition->warp();
-     m_realSize->warp();
-+    Dynos::rest(*m_realPosition);
-+    Dynos::rest(*m_realSize);
- }
- 
- PHLANIMVAR<Vector2D>& CGeometricMovableAnimated::positionAnimation() {

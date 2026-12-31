@@ -56,6 +56,24 @@ int main() {
     p.shown(7, -0.5);
     ok("after a leap a swipe is like any other", std::abs(p.shown(7, -0.5) - P::place(7.5)) < 1e-12 && p.shown(7, 0) == P::place(7));
 
+    // From one desktop to the next as a spring brings it there, on a screen where the whole way is 307 dots: it goes on in every frame, evenly, and rests on a dot.
+    constexpr double DOTS = 307;
+    P                s;
+    s.shown(1, 0, DOTS);
+    double before = 0, astray = 0;
+    int    still = 0;
+    for (int i = 1; i <= 60; ++i) {
+        const double T = i / 60.0 * 9, GONE = (1 + T) * std::exp(-T), LEFT = s.shown(2, i == 60 ? 0 : GONE, DOTS) * DOTS;
+        const auto   L = P::laid(LEFT);
+        const double AT = L.whole + L.part;
+        astray = std::max(astray, i < 60 ? std::abs(AT - 77 * (1 - GONE)) : 0), still += AT <= before;
+        before = AT;
+        if (i == 60)
+            ok("it rests on a whole dot", L.part == 0 && L.whole == 77);
+    }
+    ok("it never stands still on its way, and is where the windows say to a hundredth of a dot", still == 0 && astray < 0.01);
+    ok("a picture that has not gone is on its dots", P::laid(0).whole == 0 && P::laid(0).part == 0 && P::laid(76.99999).whole == 77 && P::laid(76.99999).part == 0 && P::laid(3.25).whole == 3 && P::laid(3.25).part == 0.25);
+
     // Back over the first one: a wall.
     P q;
     q.shown(1, 0);

@@ -11,7 +11,7 @@
 
 using namespace Dynos;
 
-static constexpr double FAR = 80; // a menu that is further than this from the pointer was not opened with it: it comes out of its nearest edge
+static constexpr double FAR = 80; // a menu that is further than this from the pointer was not opened with it: it comes out of its nearest edge. So does every submenu, or it would cover the row under the pointer
 
 // ---- one moment ------------------------------------------------------------------------
 CBox SMorphed::laid(const CBox& box) const {
@@ -34,7 +34,7 @@ static SP<Hyprutils::Animation::SAnimationPropertyConfig> evenly(double seconds)
     return pace;
 }
 
-std::optional<CMorph> CMorph::born(SP<CWLSurfaceResource> surface, const Vector2D& at, const Vector2D& pointer, const std::string& paneOf, bool glassStays) {
+std::optional<CMorph> CMorph::born(SP<CWLSurfaceResource> surface, const Vector2D& at, const Vector2D& pointer, bool ofMenu, const std::string& paneOf, bool glassStays) {
     static auto PENABLED = CConfigValue<Config::INTEGER>("animations:enabled");
     const auto  USUAL    = Config::animationTree()->getAnimationPropertyConfig("fadePopupsIn");
     if (!*PENABLED || !USUAL || !USUAL->pValues || !USUAL->pValues->internalEnabled || !surface)
@@ -48,7 +48,7 @@ std::optional<CMorph> CMorph::born(SP<CWLSurfaceResource> surface, const Vector2
         return std::nullopt;
     const CBox MENU = morph.m_full.copy().translate(at);
     const auto NEAR = Vector2D{std::clamp(pointer.x, MENU.x, MENU.x + MENU.w), std::clamp(pointer.y, MENU.y, MENU.y + MENU.h)};
-    morph.m_from       = (pointer.distance(NEAR) > FAR ? NEAR : pointer) - MENU.pos();
+    morph.m_from       = (ofMenu || pointer.distance(NEAR) > FAR ? NEAR : pointer) - MENU.pos();
     morph.m_paneOf     = paneOf;
     morph.m_glassStays = glassStays;
     morph.m_way        = Morph::opening(world(), MENU.w, MENU.h);
@@ -94,7 +94,7 @@ SMorphed CMorph::at(double t, const Vector2D& surface) const {
     const double DEEP = std::pow(2, 1 / SMOOTHEST), ROOM = LAST * (m_corner * (DEEP - 1) + m_around * DEEP + 1);
     now.clip          = now.shape.copy().expand(ROOM);
     now.clipRadius    = now.radius + ROOM;
-    now.part          = Morph::part(SHAPE, m_full.w, m_full.h);
+    now.part          = Morph::part(SHAPE, m_full.w, m_full.h, m_corner);
     now.ink           = Morph::ink(P);
     now.glass         = m_glassStays ? 1 : 1 - LAST; // what covers it is there by then
     now.paneOf        = m_paneOf;

@@ -35,8 +35,8 @@ namespace Dynos {
     // The way of one menu, there or back.
     class CMorph {
       public:
-        // `at`: where the surface of the menu is, `pointer`: where the pointer is. Nothing: it does not move, or moves by itself.
-        static std::optional<CMorph>                        born(SP<CWLSurfaceResource> surface, const Vector2D& at, const Vector2D& pointer, const std::string& paneOf, bool glassStays);
+        // `at`: where the surface of the menu is, `pointer`: where the pointer is. `ofMenu`: it is a submenu. Nothing: it does not move, or moves by itself.
+        static std::optional<CMorph>                        born(SP<CWLSurfaceResource> surface, const Vector2D& at, const Vector2D& pointer, bool ofMenu, const std::string& paneOf, bool glassStays);
         CMorph                                              back(double t) const; // from where it is, to the point it came from
 
         void                                                measure(SP<CWLSurfaceResource> surface); // a menu may change on its way

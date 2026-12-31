@@ -13,21 +13,34 @@ namespace Dynos {
         static constexpr double WAY  = 0.25; // each of them, as a part of what the picture is larger than the screen
 
         // Where it lies at desktop `id`, 0 to 1. The first ones lie at the same distance, and after them there is always some way left.
-        static double stop(long id) {
-            const double GONE = std::max(id - 1L, 0L);
-            return GONE <= NEAR ? GONE * WAY : 1 - (1 - NEAR * WAY) / (GONE - NEAR + 1);
+        // `dots`: how many dots of the screen the whole way is. It rests on a whole one, and is as sharp there as it was painted.
+        static double stop(long id, double dots = 0) {
+            const double GONE = std::max(id - 1L, 0L), AT = GONE <= NEAR ? GONE * WAY : 1 - (1 - NEAR * WAY) / (GONE - NEAR + 1);
+            return dots >= 1 ? std::round(AT * dots) / dots : AT;
         }
 
         // Between two desktops it goes straight on. The windows and the picture then keep one proportion through the whole
         // movement, as things do that lie one behind the other; a curve in here looks as if the picture slipped below them.
-        static double place(double at) {
+        static double place(double at, double dots = 0) {
             const double LEFT = std::floor(at), PART = at - LEFT;
-            return std::lerp(stop(std::lround(LEFT)), stop(std::lround(LEFT) + 1), PART);
+            return std::lerp(stop(std::lround(LEFT), dots), stop(std::lround(LEFT) + 1, dots), PART);
+        }
+
+        // On its way it lies between the dots. It goes a dot or two in a frame, and less at the end: from one whole dot to another that
+        // would be one, none, one, two, and looks as if it got stuck again and again. `left`: how far it is out of its place, in dots.
+        // The picture is laid on `whole` ones, so that it never gets wider or narrower, and what is missing is `part` of one: so much
+        // further is it looked at.
+        struct SDots {
+            double whole = 0, part = 0;
+        };
+        static SDots laid(double left) {
+            const double WHOLE = std::floor(left + 1e-4), PART = left - WHOLE;
+            return {WHOLE, PART < 1e-3 ? 0 : PART};
         }
 
         // `gone`: how far desktop `id` is from its place now, in screens, over 0 to the right.
-        double shown(long id, double gone) {
-            const double WHERE = id - gone, AT = place(WHERE), FAR = std::abs(gone);
+        double shown(long id, double gone, double dots = 0) {
+            const double WHERE = id - gone, AT = place(WHERE, dots), FAR = std::abs(gone);
             if (id != m_id) {
                 // Two desktops side by side are one way. After a leap the picture starts where it is and arrives with the windows.
                 // When the fingers let go in between, that is no leap: the way goes on from where it is.

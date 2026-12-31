@@ -15,7 +15,7 @@ int main(int argc, char**) {
         for (const auto& [W, H, CORNER, X, Y] : MENUS)
             for (int i = 0; i <= 1000; ++i) {
                 const auto S = Morph::at(i / 1000.0, W, H, CORNER, X, Y);
-                std::printf("%d %.12g %.12g %.12g %.12g %.12g %.12g %.12g\n", i, S.x, S.y, S.width, S.height, S.radius, Morph::ink(i / 1000.0), Morph::part(S, W, H));
+                std::printf("%d %.12g %.12g %.12g %.12g %.12g %.12g %.12g\n", i, S.x, S.y, S.width, S.height, S.radius, Morph::ink(i / 1000.0), Morph::part(S, W, H, CORNER));
             }
         return 0;
     }
@@ -25,7 +25,7 @@ int main(int argc, char**) {
         failed += !good;
         std::printf("%s %s: %.4f\n", good ? "OK    " : "FAILED", what, seen);
     };
-    double round = 0, turns = 0, jump = 0, past = 0, opens = 0, closes = 0, last = 0, turned = 0;
+    double round = 0, turns = 0, jump = 0, past = 0, opens = 0, closes = 0, last = 0, turned = 0, out = 0;
     for (const auto& [W, H, CORNER, X, Y] : MENUS) {
         const auto BORN = Morph::at(Morph::BORN, W, H, CORNER, X, Y);
         round           = std::max({round, std::abs(BORN.width - Morph::SEED), std::abs(BORN.height - BORN.width), std::abs(BORN.radius - BORN.width / 2), std::abs(BORN.x + BORN.width / 2 - X), std::abs(BORN.y + BORN.height / 2 - Y)});
@@ -50,14 +50,25 @@ int main(int argc, char**) {
             turned          = std::max({turned, std::abs(BACK.at(0).x - NOW.x), std::abs(BACK.at(0).v - NOW.v) / WAY.spring.omega});
             last            = std::max(last, std::abs(BACK.at(BACK.lasts()).x));
         }
+        // From where it lies open, and what is on it lies inside its round corners on the whole way.
+        const auto SHUT = Morph::closing(WORLD, W, H, {1, 0});
+        for (double t = 0; t < SHUT.lasts(); t += FRAME)
+            jump = std::max(jump, SHUT.at(t).x - SHUT.at(t + FRAME).x);
+        for (int i = 80; i <= 1000; ++i) {
+            const auto   S = Morph::at(i / 1000.0, W, H, CORNER, X, Y);
+            const double PART = Morph::part(S, W, H, CORNER), R = CORNER * PART, IN = R * Morph::CUT; // the point of its own corner that reaches out most
+            const double LEFT = (S.width - W * PART) / 2 + IN, TOP = (S.height - H * PART) / 2 + IN, A = std::max(0.0, S.radius - LEFT), B = std::max(0.0, S.radius - TOP);
+            out = std::max(out, std::hypot(A, B) - S.radius);
+        }
     }
     OK("born as a circle about its point", round < 1e-9, round);
     OK("it never turns back on its way", turns == 0, turns);
     OK("and never goes past its end", past <= 0, past);
-    OK("no frame takes more than a quarter of the way", jump < 0.25, jump);
+    OK("no frame takes more than a quarter of the way, there and back", jump < 0.25, jump);
+    OK("nothing on it reaches over its round corners", out < 1e-9, out);
     OK("it is there at the end, one way and the other", last <= Morph::FINE, last);
     OK("closed on its way it turns around without a jump", turned < 1e-9, turned);
     OK("it is open in less than half a second", opens < 0.5, opens);
-    OK("and gone sooner", closes < opens, closes);
+    OK("and gone as soon", closes < 0.5, closes);
     return failed;
 }
