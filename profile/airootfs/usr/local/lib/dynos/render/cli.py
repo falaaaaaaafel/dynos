@@ -97,6 +97,9 @@ def export(asked, words):
         raise Trouble("The name of the export must end in one of: " + ", ".join(HOLDS) + ".")
     if os.path.exists(out) and not asked.replace:
         raise Trouble("There is a file with this name. --replace puts the export in its place.")
+    given = [b for a, b in zip(words, words[1:]) if a == "-i"] if words else asked.names[:1]
+    if os.path.exists(out) and any(os.path.exists(name) and os.path.samefile(name, out) for name in given):
+        raise Trouble("An export never takes the place of the film it is made from.")
     if asked.end and asked.end <= asked.begin:
         raise Trouble("--to is before --from.")
     wish = Wish(asked.quality, asked.codec, asked.height, asked.fps, asked.begin, asked.end, asked.by, 0, int(asked.size * 1e6), asked.bits, asked.silent, not asked.no_metadata, not asked.encode)

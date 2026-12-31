@@ -13,10 +13,10 @@ from .run import ffmpeg
 # "high" is a little less than what half of all people notice beside the original; "best" is half of that.
 # For each step: the VMAF that the film must have on the whole, how far a film whose pictures stand almost still may stay below what VMAF
 # gives it for itself (97.4, not 100), the least PSNR of the colour planes in dB, and how far below the whole its worst place may be.
-LEVELS = {"small": (88.0, 6.0, 30.0, 6.0), "good": (92.0, 4.0, 32.0, 5.0), "high": (95.0, 2.0, 34.0, 4.0), "best": (97.0, 1.5, 37.0, 2.0)}
+LEVELS = {"small": (88.0, 6.0, 30.0, 6.0), "good": (92.0, 4.0, 32.0, 5.0), "high": (95.0, 2.0, 34.0, 4.0), "best": (97.0, 1.5, 37.0, 3.0)}
 SPARE = 0.3                                                     # above what is asked: only some pictures are measured, all must be good
 AIM = 0.3                                                       # and the samples a little more, or the whole film would have to be made again
-HARDER = 1.0                                                    # so much worse than the worst sample may the hardest place of the film be
+HARDER = 0.25                                                   # this part of what the worst place may fall short is kept for places harder than the samples
 
 
 def level(quality):
@@ -53,7 +53,7 @@ class Target:
         """How many points a score is short of it; below zero: it is reached, with so much to spare."""
         def far(each):
             self.vmaf = sum(each[:score.even]) / score.even
-            worst = max(e - p[0] for e, p in zip(each, score.pieces)) - self.asked[3] + (0 if score.hard else HARDER)
+            worst = max(e - p[0] for e, p in zip(each, score.pieces)) - self.asked[3] + (0 if score.hard else HARDER * self.asked[3])
             return max(self.vmaf - score.vmaf, worst, (self.asked[2] - score.colour) if score.colour < self.asked[2] else -99) + SPARE
         plain = [self.asked[0]] * len(score.pieces)
         if not self.each and far(plain) > 0:

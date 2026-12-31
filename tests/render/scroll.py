@@ -2,11 +2,21 @@
 """A window with a long list that scrolls without a pause, and an app that has some work to do for every picture. Writes when each of its
 pictures reached the screen, as the window manager says it (microseconds, one in a line).
     scroll.py SECONDS FILE [MILLISECONDS]       the work for each picture, in time of the processor
-    scroll.py open                              only opens, and says how long after its start the window was there"""
+    scroll.py open                              only opens, and says how long after its start the window was there
+    scroll.py numbers FILE                      what the times in a file mean: how long between two pictures, and how many of 60 were missed"""
 import sys
 import time
 
-import gi
+if sys.argv[1] == "numbers":
+    with open(sys.argv[2], encoding="ascii") as file:
+        t = [int(x) for x in file][30:]
+    gaps = sorted((b - a) / 1000 for a, b in zip(t, t[1:])) or [0]
+    missed = sum(max(0, round(g / (1000 / 60)) - 1) for g in gaps)
+    at = lambda q: gaps[min(len(gaps) - 1, int(q * len(gaps)))]
+    print(f"{len(gaps)} pictures, middle {at(.5):5.1f} ms, 95 of 100 within {at(.95):5.1f}, 99 within {at(.99):6.1f}, longest {gaps[-1]:6.1f} ms; missed {100 * missed / (missed + len(gaps)):5.1f} %")
+    raise SystemExit
+
+import gi                                                       # noqa: E402
 
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk, Pango                 # noqa: E402
