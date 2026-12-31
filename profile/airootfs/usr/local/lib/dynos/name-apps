@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
-"""Gives apps the names of apps.conf. The app's own file stays as it is; a changed copy in /usr/local/share goes before it.
-What the app calls itself in its windows comes from its translations: it gets one "from English to English" with the new name."""
+"""Gives apps the names of apps.conf, and the picture of every other app the shape of dynOS (shape-icon). The app's own
+file stays as it is; a changed copy in /usr/local/share goes before it. What the app calls itself in its windows comes from its
+translations: it gets one "from English to English" with the new name. Only what is different gets written."""
+import importlib.machinery
+import importlib.util
 import re
 import struct
 import sys
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+shape = importlib.util.module_from_spec(importlib.util.spec_from_loader("shape", importlib.machinery.SourceFileLoader("shape", str(Path(__file__).with_name("shape-icon")))))
+shape.__spec__.loader.exec_module(shape)
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else "/")
 CONF, APPS, OURS = ROOT / "usr/share/dynos/apps.conf", ROOT / "usr/share/applications", ROOT / "usr/local/share/applications"
@@ -13,6 +20,7 @@ PICTURES = ROOT / "usr/share/icons/hicolor/scalable/apps"
 SHOWN = ROOT / "usr/local/share/icons/hicolor/scalable/apps"  # the same pictures under the names by which the apps ask for them
 WORDS, OUR_WORDS = ROOT / "usr/share/locale", ROOT / "usr/share/locale/en_US.UTF-8/LC_MESSAGES"  # asked first; no package has files there
 MARK, OUR_MARK = "X-dynOS-Name=true", b"X-dynOS-Name: true"
+NOTHING = "application-x-executable"
 
 
 def changed(text, name, kind, picture, more="", before=""):
@@ -39,8 +47,21 @@ def changed(text, name, kind, picture, more="", before=""):
         found = ";".join(w for w in [words, old, kind, more] if w)
         out[at:at] = [f"Name={name}", f"GenericName={kind}", f"Keywords={found};"] + ([f"Icon={picture}"] if picture else [])
     else:
-        out[at:at] = [f"Name={old}", "NoDisplay=true"]
+        out[at:at] = [f"Name={old}", "NoDisplay=true"] + ([f"Icon={picture}"] if picture else [])
     return "\n".join(out) + "\n"
+
+
+def dressed(text, picture):
+    """The file with another picture and nothing else."""
+    main, rest = re.match(r"(.*?^\[Desktop Entry\][^\n]*\n.*?)(^\[.*|\Z)", text if text.endswith("\n") else text + "\n", re.S | re.M).groups()
+    return re.sub(r"^Icon\s*=.*$", lambda _: f"{MARK}\nIcon={picture}", main, count=1, flags=re.M) + rest
+
+
+def put(file, data):
+    """Writes what is different. As a new file, because the desktop looks again when a name in the folder changes."""
+    data = data.encode() if isinstance(data, str) else data
+    if file.is_file() and file.read_bytes() == data: return
+    file.parent.mkdir(parents=True, exist_ok=True); new = file.with_name(file.name + ".new"); new.write_bytes(data); new.replace(file)
 
 
 def texts(file):
@@ -76,33 +97,37 @@ def main():
         if line.strip() and not line.startswith("#"):
             app, value = (part.strip() for part in line.split("=", 1))
             wanted[app + ".desktop"] = [None] * 6 if value == "hidden" else ([part.strip() for part in value.split("|")] + [""] * 3)[:6]
-    OURS.mkdir(parents=True, exist_ok=True)
-    for file in OURS.glob("*.desktop"):  # what dynOS wrote for an app that is gone
-        if MARK in file.read_text(encoding="utf-8", errors="replace") and (file.name not in wanted or not (APPS / file.name).exists()):
-            file.unlink()
-    SHOWN.mkdir(parents=True, exist_ok=True)
+    theirs = {file.name: file.read_text(encoding="utf-8", errors="replace") for file in sorted(APPS.glob("*.desktop")) if file.is_file()}
+    said = {name: shape.facts(text) for name, text in theirs.items()}
+    drawn = {name: value[2] for name, value in wanted.items() if value[2] and (PICTURES / f"{value[2]}.svg").exists()}  # those that have one of ours
+    icons = {shape.named(name[:-8]): shape.source(facts["Icon"], [ROOT / "usr/share"]) for name, facts in said.items() if facts.get("Icon") and name not in drawn and not shape.OURS.search(facts["Icon"])}
+    icons[shape.named(NOTHING)] = shape.source(NOTHING, [ROOT / "usr/share"])  # for windows that belong to no app
+    there = shape.make_all({name: file for name, file in icons.items() if file}, ROOT / "usr/local/share")
+    ready, links = {}, {}
+    for name, text in theirs.items():
+        own = shape.named(name[:-8]); picture = drawn.get(name) or (own if own in there else None)
+        if name not in wanted:
+            if picture and "true" not in (said[name].get("NoDisplay"), said[name].get("Hidden")): ready[OURS / name] = dressed(text, picture)
+            continue
+        title, kind, _, more, domain, before = wanted[name]
+        ready[OURS / name] = changed(text, title, kind, picture, more, before or "")
+        shown, old = said[name].get("Icon", ""), said[name].get("Name", "")
+        if name in drawn and shown != picture and re.fullmatch(r"[\w.-]+", shown): links[SHOWN / f"{shown}.svg"] = Path("/") / PICTURES.relative_to(ROOT) / f"{picture}.svg"
+        if title and old:
+            titles.append(f"{name[:-8].rsplit('.', 1)[-1].lower()}\t{old}\t{title}\n")
+        if domain and old:
+            ready[OUR_WORDS / f"{domain}.mo"] = catalogue({"": f"Content-Type: text/plain; charset=UTF-8\n{OUR_MARK.decode()}\n", **renamed(domain, old, title)})
+    for file in [*OURS.glob("*.desktop"), *OUR_WORDS.glob("*.mo")]:  # what dynOS wrote for an app that is gone, and what somebody else put there
+        ours = (MARK.encode() if file.suffix == ".desktop" else OUR_MARK) in file.read_bytes()
+        if ours and file not in ready: file.unlink()
+        if not ours and file.name not in wanted: ready.pop(file, None)
     for link in SHOWN.glob("*.svg"):
-        if link.is_symlink() and link.readlink().parent == Path("/") / PICTURES.relative_to(ROOT): link.unlink()
-    for file in OUR_WORDS.glob("*.mo") if OUR_WORDS.is_dir() else ():
-        if OUR_MARK in file.read_bytes(): file.unlink()
-    for name, (title, kind, picture, more, domain, before) in wanted.items():
-        source = APPS / name
-        if picture and not (PICTURES / f"{picture}.svg").exists():
-            picture = None  # the app keeps its own
-        if source.is_file():
-            (OURS / name).write_text(changed(source.read_text(encoding="utf-8", errors="replace"), title, kind, picture, more, before or ""), encoding="utf-8")
-            old = re.search(r"^Name=(.*)$", source.read_text(encoding="utf-8", errors="replace"), re.M)
-            shown = re.search(r"^Icon=([\w.-]+)$", source.read_text(encoding="utf-8", errors="replace"), re.M)
-            if picture and shown and shown[1] != picture and not ((SHOWN / f"{shown[1]}.svg").exists() or (SHOWN / f"{shown[1]}.svg").is_symlink()):
-                (SHOWN / f"{shown[1]}.svg").symlink_to(Path("/") / PICTURES.relative_to(ROOT) / f"{picture}.svg")
-            if title and old:
-                titles.append(f"{name[:-8].rsplit('.', 1)[-1].lower()}\t{old[1].strip()}\t{title}\n")
-            if domain and old:
-                old = old[1].strip()
-                OUR_WORDS.mkdir(parents=True, exist_ok=True)
-                (OUR_WORDS / f"{domain}.mo").write_bytes(catalogue({"": f"Content-Type: text/plain; charset=UTF-8\n{OUR_MARK.decode()}\n", **renamed(domain, old, title)}))
-    TITLES.parent.mkdir(parents=True, exist_ok=True)
-    TITLES.write_text("".join(titles), encoding="utf-8")
+        if link.is_symlink() and link.readlink().parent == Path("/") / PICTURES.relative_to(ROOT) and link.readlink() != links.get(link): link.unlink()
+    for file, data in ready.items(): put(file, data)
+    for link, to in links.items():
+        SHOWN.mkdir(parents=True, exist_ok=True)
+        if not link.exists() and not link.is_symlink(): link.symlink_to(to)
+    put(TITLES, "".join(titles))
 
 
 main()
