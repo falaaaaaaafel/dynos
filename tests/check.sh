@@ -65,7 +65,7 @@ for variant in full safe; do
     [[ -z ${twice// } ]] || fail "variant $variant, listed twice: $twice"
 done
 for d in $(bash -c 'for f in packages/*/PKGBUILD; do ( . "$f"; printf "%s\n" "${depends[@]}" "${makedepends[@]}" ); done' | sort -u); do
-    grep -qx "$d" "$t/available" || case $d in opengl-driver|ncurses|glib2|openssl|wayland|dbus|git|cmake) ;; *) fail "local package dependency does not exist: $d";; esac; done
+    { cat "$t/available"; names "$t/kait2en"; } | grep -qx "$d" || case $d in opengl-driver|ncurses|glib2|openssl|wayland|dbus|git|cmake|cargo) ;; *) fail "local package dependency does not exist: $d";; esac; done
 
 # 4. Files that refer to each other
 A=profile/airootfs
