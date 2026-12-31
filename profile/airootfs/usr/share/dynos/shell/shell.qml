@@ -20,6 +20,7 @@ ShellRoot {
     readonly property alias mission: overview
     readonly property alias look: theme
     readonly property alias lying: files
+    readonly property alias reopen: back
     readonly property alias ground: below.view
     readonly property alias plain: flat   // for what lies on a pane that has the glass already
     readonly property var screen: Quickshell.screens.find(s => wm.monitor && s.name === wm.monitor.name) || Quickshell.screens[0]
@@ -31,6 +32,7 @@ ShellRoot {
     DesktopFiles { id: files; desk: os }
     Badges { id: said; onUrgent: id => dock.view.jump(id) }
     AppMenus { id: handed; compositor: wm }
+    Reopen { id: back; desk: os }
     Look { id: theme; dark: prefs.dark; accent: prefs.kept.accent; solid: prefs.kept.solid }
     Look { id: flat; dark: theme.dark; accent: theme.accent; solid: true }
 

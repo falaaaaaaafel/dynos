@@ -1,4 +1,5 @@
 // Photon as the user meets it: windows, keys, menus, the bench for cutting, sheets, recording.
+#include "../../common/tests/Again.hpp"
 #include "Cutter.hpp"
 #include "Player.hpp"
 #include "Queue.hpp"
@@ -436,6 +437,27 @@ class WindowTest : public QObject {
         QVERIFY(s.ask("theatre.shown && player.playing").toBool());
         QTest::mouseMove(s.window(), {500, 200});
         QTRY_VERIFY(!s.ask("theatre.shown").toBool());
+    }
+    void backAfterARestart() {
+        const Again again(g.home.filePath("again"));
+        const auto  a = g.film("a.mp4"), b = g.film("b.mp4", R"({"wide": 640})");
+        s.start({a, b});
+        QTRY_VERIFY(player()->open());
+        s.ask("player.step(1)");
+        QTRY_COMPARE(player()->index(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(again.kept().size() == 1 && again.kept()[0].toObject()["index"].toInt() == 1, 5000);
+        QVERIFY(again.begins());
+        s.start();
+        QCOMPARE(s.windows().size(), 1);
+        QTRY_VERIFY(player()->open());
+        QCOMPARE(player()->index(), 1);
+        QCOMPARE(player()->path(), b);
+        QTest::qWait(200);
+        QVERIFY(!player()->playing());                         // nothing makes a noise by itself
+        QVERIFY(s.ask("theatre.shaped && !theatre.asLeft").toBool());
+        s.photon().setPrivate(true);
+        s.of(s.root(), "windows[0].player.step(-1)");
+        QTRY_VERIFY_WITH_TIMEOUT(again.kept().size() == 1 && again.kept()[0].toObject()["list"].toArray().isEmpty(), 5000);
     }
     void aWindowGoesWithoutComplaints() {                      // what it shows ends after it; cleanup() looks for warnings
         open({g.film("a.mp4")});

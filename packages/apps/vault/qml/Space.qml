@@ -80,6 +80,11 @@ Item {
         store.remember("options", JSON.stringify(usual))
     }
     function newTab(location) { tabs.append({ start: location }); tab = tabs.count - 1 }
+    readonly property var held: { const all = []; for (let i = 0; i < pages.count; ++i) if (pages.itemAt(i)) all.push(pages.itemAt(i).held()); return { tabs: all, tab: tab } }
+    function resume(state) {              // the window has begun in the first of these tabs
+        state.tabs.forEach((places, i) => { if (i) newTab(places[0]); if (places[1]) pages.itemAt(i).part(places[1]) })
+        tab = Math.max(0, Math.min(tabs.count - 1, state.tab || 0))
+    }
     function closeTab(i) { if (tabs.count < 2) return closed(); const here = tab; tabs.remove(i); tab = Math.max(0, Math.min(tabs.count - 1, i < here ? here - 1 : here)) }
     function create(verb, what, name) { expects = verb; jobs.start(verb, what, pane.list.folder, [name]) }
     function rename(path, name) { const why = vault.wrongName(name); if (why) tell([why]); else jobs.start("rename", [path], "", [name]) }

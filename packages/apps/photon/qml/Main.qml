@@ -32,6 +32,8 @@ QtObject {
         if (paths.length) w.theatre.openHere(paths)
         return w
     }
+    readonly property string held: JSON.stringify(windows.map(w => w.theatre.held))
+    onHeldChanged: desk.keep(held)
     // Into a window that has nothing yet, or into a new one.
     function open(paths) {
         const free = windows.find(w => w.theatre.empty)
@@ -75,6 +77,7 @@ QtObject {
     Component.onCompleted: {
         if (photon.leaves) return
         photon.recorder.findLeftovers()
-        if (orders.record) record(orders.record); else show(orders.open)
+        for (const state of desk.before) show([]).theatre.resume(state)
+        if (orders.record) record(orders.record); else if (orders.open.length || !windows.length) show(orders.open)
     }
 }

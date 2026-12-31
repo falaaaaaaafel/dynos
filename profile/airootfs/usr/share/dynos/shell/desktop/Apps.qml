@@ -71,9 +71,10 @@ Item {
         recents = running.filter(id => !settings.kept.pinned.includes(id)).concat(recents.filter(id => !running.includes(id) && !settings.kept.pinned.includes(id))).slice(0, 12)
     }
 
+    property var comes: id => false       // it is on its way back after a restart (Reopen.qml), and now comes next
     function launch(id) {
         const entry = entryOf(id)
-        if (!entry) return
+        if (!entry || comes(id)) return
         if (!running.includes(id)) { starting = Object.assign({}, starting, { [id]: Date.now() }); giveUp.restart() }
         run(entry.runInTerminal ? ["dynos-quantum", "-e", ...entry.command] : entry.command, entry.workingDirectory)
     }

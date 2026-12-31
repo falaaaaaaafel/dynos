@@ -31,6 +31,8 @@ Item {
         return what
     }
     property var command: []              // instead of the shell
+    readonly property string folder: session ? session.folder : ""
+    onFolderChanged: room.app.save()
     function copy(text) { desk.copy(text); take() }
 
     function paste(text) {
