@@ -53,8 +53,9 @@ Item {
     onNamesChanged: Qt.callLater(fill)   // the places first
     onReadyChanged: Qt.callLater(fill)
     onWidthChanged: Qt.callLater(fill)
+    onCarryingChanged: Qt.callLater(fill)
     function fill() {
-        if (!ready || width <= 0 || height <= 0) return
+        if (!ready || width <= 0 || height <= 0 || carrying) return // the end of a drag is told to the file it began with, so that one stays until then
         for (let i = rows.count - 1; i >= 0; --i) if (!names.includes(rows.get(i).name)) rows.remove(i)
         const have = []
         for (let i = 0; i < rows.count; ++i) have.push(rows.get(i).name)
@@ -320,7 +321,7 @@ Item {
                     Drag.dragType: Drag.Automatic
                     Drag.supportedActions: Qt.CopyAction | Qt.MoveAction | Qt.LinkAction
                     Drag.mimeData: ({ "text/uri-list": all.map(f => f.url + "\r\n").join(""), "text/plain": all.map(f => f.path).join("\n") })
-                    Drag.imageSource: all.length ? FileIcons.pile(all, ground.look.dark) : ""
+                    Drag.imageSource: all.length ? FileIcons.pile(all, ground.look.dark, ground.look.accent) : ""
                     Drag.imageSourceSize: Qt.size(64, 64)
                     Drag.hotSpot: Qt.point(32, 32)
                     Drag.onDragStarted: { slow.stop(); ground.carriedFrom = hand.from; ground.carrying = true }

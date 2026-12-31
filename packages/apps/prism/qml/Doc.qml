@@ -36,6 +36,9 @@ FocusScope {
         const p = stage.plan.at[folio.current]
         space.prism.keepPlace(folio.path, { index: folio.current, y: p && stage.flowing ? (stage.glide.y + stage.above - p.y) / p.z : 0, fit: stage.fit, zoom: stage.zoom / stage.hundred, flowing: stage.flowing, two: stage.two, cover: stage.cover, bookmarks: bookmarks().map(b => ({ index: b.index, name: b.name })) })
     }
+    // What there is to come back to after a restart; also after one that left no time to keep the place.
+    readonly property var files: folio.kind === "pdf" ? [folio.path] : (folio.version, Array.from({ length: folio.count }, (_, i) => folio.data(folio.index(i, 0), 265)))
+    readonly property var held: ({ files: files.filter(f => f), at: folio.path, index: folio.current, pdf: folio.kind === "pdf", here: here })
     function restore() {
         const p = folio.kind === "pdf" && folio.path ? space.prism.place(folio.path) : {}
         if (p.index === undefined) return

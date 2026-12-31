@@ -24,22 +24,24 @@ if [[ ! -e $conf/dynoshell/settings.json ]]; then
 fi
 
 # Background apps, started once Hyprland is ready.
+touch "$log/started"                                     # before anybody asks what is newer: a crash leaves the socket of the last session behind
 (
     for _ in {1..120}; do
         s=$(find "$XDG_RUNTIME_DIR/hypr" -maxdepth 2 -name .socket.sock -newer "$log/started" 2>/dev/null | head -1)
         [[ -n $s ]] && break; sleep 0.5
     done
     [[ -n ${s:-} ]] || exit 0
-    sleep 2
     HYPRLAND_INSTANCE_SIGNATURE=$(basename "$(dirname "$s")"); export HYPRLAND_INSTANCE_SIGNATURE
-    WAYLAND_DISPLAY=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'wayland-[0-9]' -printf '%f\n' | head -1); export WAYLAND_DISPLAY
+    for _ in {1..20}; do timeout 2 hyprctl monitors 2>/dev/null | grep -q '^Monitor' && break; sleep 0.1; done      # it answers as soon as it draws
+    WAYLAND_DISPLAY=$(sed -n 2p "$(dirname "$s")/hyprland.lock" 2>/dev/null)
+    [[ -S $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY ]] || WAYLAND_DISPLAY=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'wayland-[0-9]' -printf '%f\n' | head -1)
+    export WAYLAND_DISPLAY
     export XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_TYPE=wayland
     dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE
     systemctl --user start dynos-session.target
     [[ -d /run/archiso ]] && { dynos-installer & exit 0; }
     hypridle & kdeconnectd & kdeconnect-indicator &
 ) >>"$log/background.log" 2>&1 &
-touch "$log/started"
 systemctl --user stop dynos-session.target 2>/dev/null   # left over from the previous session
 if command -v start-hyprland >/dev/null; then start-hyprland; else Hyprland; fi; code=$?
 systemctl --user stop dynos-session.target

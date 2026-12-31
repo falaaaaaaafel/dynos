@@ -21,6 +21,8 @@ QtObject {
         if (urls.length) w.space.open(urls)
         return w
     }
+    readonly property string held: JSON.stringify(windows.map(w => w.space.held))
+    onHeldChanged: desk.keep(held)
     function bring(w) { for (const other of windows) other.space.front = other === w }
     function leave(w) {
         windows = windows.filter(other => other !== w)
@@ -38,5 +40,5 @@ QtObject {
             if (free) { free.space.open(urls); free.requestActivate() } else app.show(urls)
         }
     }
-    Component.onCompleted: show(given)
+    Component.onCompleted: { for (const all of desk.before) show([]).space.resume(all); if (given.length || !windows.length) show(given) }
 }

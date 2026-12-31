@@ -320,7 +320,11 @@ def pacman(words, start, end, total):
                 tell(end, "Getting ready to start")
     if job.returncode == 0:
         return ""
-    wrong = [line for line in last if line.startswith("error:")] or last[-1:] or ["pacman gave no reason"]
+    return reason(last)
+
+
+def reason(said):
+    wrong = [line for line in said if line.startswith("error:")] or said[-1:] or ["pacman gave no reason"]
     return wrong[0].removeprefix("error: ")
 
 
@@ -342,7 +346,12 @@ def install():
                 shutil.copytree(ROOT / SYNC, old)
             tell(5, "Looking for updates")
             wrong = pacman(["-Sy"], 5, 6, 1) or pacman(["-S", "--needed", "archlinux-keyring"], 6, 8, 2)
-            wanted = [] if wrong else run("pacman", "-Sup", "--print-format", "%n", check=False).stdout.split()
+            wanted = []
+            if not wrong:
+                asked = run("pacman", "-Sup", "--print-format", "%n", check=False)
+                wanted = asked.stdout.split()
+                if asked.returncode:                # it cannot say what it would do: that is not "nothing to do"
+                    wrong = reason(asked.stdout.splitlines() + asked.stderr.splitlines())
             total = len(wanted)
             wrong = wrong or (pacman(["-Suw"], 8, 45, total) if wanted else "")
             if wrong or not wanted:
@@ -354,17 +363,21 @@ def install():
                     raise Problem(f"Nothing was changed. {offline(wrong)}")
                 remember(ROOT, result="nothing")
                 return
-            tell(45, "Installing")
-            wrong = pacman(["-Su"], 45, 85, total)
-            if wrong:
-                why = f"The update could not be installed ({wrong})."
-            else:
-                tell(90, "Looking whether everything works")
-                after = broken()
-                new = {name: after[name] for name in after if name not in before}
-                with open(ROOT / "var/log/dynos-update.log", "a") as file:
-                    file.write(f"Broken before: {before}\nBroken after: {after}\n")
-                why = f"The update would have broken {', '.join(new)}." if new else ""
+            menu(ROOT, uuid)                    # from here on a power cut can leave a system that does not start
+            try:
+                tell(45, "Installing")
+                wrong = pacman(["-Su"], 45, 85, total)
+                if wrong:
+                    why = f"The update could not be installed ({wrong})."
+                else:
+                    tell(90, "Looking whether everything works")
+                    after = broken()
+                    new = {name: after[name] for name in after if name not in before}
+                    with open(ROOT / "var/log/dynos-update.log", "a") as file:
+                        file.write(f"Broken before: {before}\nBroken after: {after}\n")
+                    why = f"The update would have broken {', '.join(new)}." if new else ""
+            except Exception as e:              # half an update, or one that nobody looked at, does not stay
+                why = f"The update stopped ({e})."
             if why:
                 tell(96, "Going back")
                 go_back(copy, running, uuid, why + " dynOS is as it was before.")
@@ -404,12 +417,13 @@ def back(number):
 def clean():
     """At every start: what an update replaced goes, now that it no longer runs."""
     with alone():
-        device, _, running = root()
+        device, uuid, running = root()
         with disk(device):
             tidy(running)
             there = [{"name": n, "at": when(n).timestamp()} for n in copies()]
             if there != (read(ROOT / STATE).get("copies") or []):   # a copy does not know that it is one
                 write(ROOT / STATE, dict(read(ROOT / STATE), copies=there))
+                menu(ROOT, uuid)
 
 
 # ---- for everyone --------------------------------------------------------------------------------------------------
@@ -446,7 +460,8 @@ def status():
     if done.get("at", 0) > seen.get("at", 0) and done.get("result") != "back":
         parts = []                              # installed since
     restart = done.get("result") in ("installed", "back") and done.get("boot") == boot()
-    problem = done.get("problem") or seen.get("problem") or ""
+    over = seen.get("at", 0) > done.get("failed", float("inf"))    # looked again since the update could not be made
+    problem = (not over and done.get("problem")) or seen.get("problem") or ""
     with contextlib.suppress(Problem, OSError, ValueError, KeyError, IndexError):
         name = root()[2]
         if name.startswith("@before-") and not restart:
@@ -516,7 +531,7 @@ def main(words):
                 clean() if number == "clean" else install() if number == "install" else back(int(number.split("-")[1]))
             except Exception as e:
                 if number != "clean":
-                    write(ROOT / STATE, dict(read(ROOT / STATE), problem=str(e) if isinstance(e, Problem) else f"The update stopped: {e}"[:300]))
+                    write(ROOT / STATE, dict(read(ROOT / STATE), problem=str(e) if isinstance(e, Problem) else f"The update stopped: {e}"[:300], failed=time.time()))
                 raise
             return 0
         if what in ("ask", "check"):

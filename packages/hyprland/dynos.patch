@@ -413,16 +413,17 @@ index 5d64764..641cf4b 100644
      Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
      m_target.reset();
      m_wasDraggingWindow = true;
-@@ -325,6 +342,8 @@ bool CDragStateController::dragEnd() {
+@@ -325,6 +342,9 @@ bool CDragStateController::dragEnd() {
      m_wasDraggingWindow = false;
      if (isResizeMode(m_dragMode))
          setClientResizingState(draggingTarget, false);
 +    else if (m_dragMode == MBIND_MOVE)
 +        Dynos::windowReleased(draggingTarget->window());
++    Dynos::windowPlaced(draggingTarget->window());
  
      m_dragMode            = MBIND_INVALID;
      m_exclusiveDeviceGrab = false;
-@@ -382,7 +401,7 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
+@@ -382,7 +402,7 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
          canSkipUpdate = std::clamp(MSMONITOR - TIMERDELTA, 0.0, MSMONITOR) > totalMs * 1.0 / m_mouseMoveEventCount;
      }
  
@@ -431,7 +432,7 @@ index 5d64764..641cf4b 100644
          return;
  
      TIMER = std::chrono::high_resolution_clock::now();
-@@ -409,7 +428,8 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
+@@ -409,7 +429,8 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
          newPos = newPos.round();
  
          DRAGGINGTARGET->setPositionGlobal({newPos, newSize});
@@ -655,6 +656,246 @@ index b39f439..9de5c1f 100644
      eBorderIconDirection direction        = BORDERICON_NONE;
      CBox                 boxFullGrabInput = {box.x - *PEXTENDBORDERGRAB - BORDERSIZE, box.y - *PEXTENDBORDERGRAB - BORDERSIZE, box.width + 2 * (*PEXTENDBORDERGRAB + BORDERSIZE),
                                               box.height + 2 * (*PEXTENDBORDERGRAB + BORDERSIZE)};
+diff --git a/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp b/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp
+index b1960c8..513b021 100644
+--- a/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp
++++ b/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp
+@@ -10,6 +10,29 @@
+ #include "../../layout/algorithm/Algorithm.hpp"
+ #include "../../managers/fullscreen/FullscreenController.hpp"
+ 
++static double now() {
++    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
++}
++
++// A spring begins at rest, and hyprutils has no way to say otherwise. An explicit instantiation may name what is private.
++template <float Hyprutils::Animation::CBaseAnimatedVariable::*M>
++struct SSpringSpeed {
++    friend float& springSpeedOf(Hyprutils::Animation::CBaseAnimatedVariable& var) {
++        return var.*M;
++    }
++};
++float& springSpeedOf(Hyprutils::Animation::CBaseAnimatedVariable& var);
++template struct SSpringSpeed<&Hyprutils::Animation::CBaseAnimatedVariable::m_fSpringVelocity>;
++
++// It goes on at the speed of the fingers, in px/s.
++static void keepSpeed(PHLWORKSPACE workspace, double speed, bool vertical) {
++    auto& offset = *workspace->m_renderOffset;
++    if (!offset.isBeingAnimated() || !offset.isSpringCurve())
++        return;
++    const auto LEFT        = offset.goal() - offset.value();
++    springSpeedOf(offset) = Dynos::CSpaces::start(speed, vertical ? LEFT.y : LEFT.x);
++}
++
+ static bool sameWorkspaceIdentity(const State::Workspace::STarget& target, const PHLWORKSPACE& workspace) {
+     return workspace && target.id && *target.id == workspace->id() && target.type == workspace->type() && target.address == workspace->addressableName();
+ }
+@@ -153,6 +176,8 @@ void CUnifiedWorkspaceSwipeGesture::reset() {
+     m_avgSpeed         = 0;
+     m_speedPoints      = 0;
+     m_sessionID        = 0;
++    m_edge             = false;
++    m_law.begin();
+ }
+ 
+ void CUnifiedWorkspaceSwipeGesture::cancel() {
+@@ -190,6 +215,19 @@ bool CUnifiedWorkspaceSwipeGesture::begin(PHLMONITOR monitor) {
+     m_speedPoints      = 0;
+     m_initialDirection = 0;
+     m_sessionID        = ++m_sessionSerial;
++    m_edge             = false;
++    m_law.begin();
++
++    // It still moves: the fingers take it where it is.
++    if (PWORKSPACE->m_renderOffset->isBeingAnimated()) {
++        static auto PSWIPEDIST    = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_distance");
++        static auto PWORKSPACEGAP = CConfigValue<Config::INTEGER>("general:gaps_workspaces");
++        const auto  STYLE         = PWORKSPACE->m_renderOffset->getStyle();
++        const bool  VERTICAL      = STYLE == "slidevert" || STYLE.starts_with("slidefadevert");
++        const auto  OFFSET        = PWORKSPACE->m_renderOffset->value();
++        const auto  GONE          = VERTICAL ? OFFSET.y / (MONITOR->m_size.y + *PWORKSPACEGAP) : OFFSET.x / (MONITOR->m_size.x + *PWORKSPACEGAP);
++        m_delta                   = -std::clamp(GONE, -1.0, 1.0) * std::max<double>(*PSWIPEDIST, 1);
++    }
+ 
+     const auto VALIDATE = [this] {
+         if (!validOrigin())
+@@ -211,7 +249,7 @@ bool CUnifiedWorkspaceSwipeGesture::begin(PHLMONITOR monitor) {
+     return true;
+ }
+ 
+-void CUnifiedWorkspaceSwipeGesture::update(double delta) {
++void CUnifiedWorkspaceSwipeGesture::update(double delta, std::optional<double> time) {
+     if (!isGestureInProgress())
+         return;
+     if (!validOrigin()) {
+@@ -249,6 +287,7 @@ void CUnifiedWorkspaceSwipeGesture::update(double delta) {
+     acquire(m_workspaceBegin);
+ 
+     m_delta = std::clamp(m_delta, sc<double>(-SWIPEDISTANCE), sc<double>(SWIPEDISTANCE));
++    m_law.moved(m_delta, time.value_or(now()));
+ 
+     const auto BEGIN_ID = m_workspaceBegin->numberedID();
+     const auto LEFT_ID  = std::get_if<Workspace::SWorkspaceNumberedID>(&*workspaceLeft.id);
+@@ -257,12 +296,16 @@ void CUnifiedWorkspaceSwipeGesture::update(double delta) {
+         (m_delta > 0 && m_workspaceBegin->getWindowCount() == 0 && BEGIN_ID && RIGHT_ID && RIGHT_ID->value <= *BEGIN_ID) ||
+         (m_delta < 0 && BEGIN_ID && LEFT_ID && *BEGIN_ID <= LEFT_ID->value)) {
+ 
+-        m_delta = 0;
++        // Nothing there: it gives way a little, and comes back when the fingers leave.
++        m_edge = true;
+         releaseOtherParticipants(nullptr);
+         g_pHyprRenderer->damageMonitor(m_monitor.lock());
+-        setPreviewOffset(m_workspaceBegin, Vector2D(0.0, 0.0));
++        const double SHOWN = std::copysign(Dynos::CSpaces::band(std::abs(m_delta) / SWIPEDISTANCE), -m_delta);
++        setPreviewOffset(m_workspaceBegin, VERTANIMS ? Vector2D(0.0, SHOWN * YDISTANCE) : Vector2D(SHOWN * XDISTANCE, 0.0));
++        m_workspaceBegin->updateWindowDecos();
+         return;
+     }
++    m_edge = false;
+ 
+     if (*PSWIPEDIRLOCK) {
+         if (m_initialDirection != 0 && m_initialDirection != (m_delta < 0 ? -1 : 1))
+@@ -351,11 +394,11 @@ void CUnifiedWorkspaceSwipeGesture::update(double delta) {
+     }
+ }
+ 
+-void CUnifiedWorkspaceSwipeGesture::end() {
+-    endSegment();
++void CUnifiedWorkspaceSwipeGesture::end(std::optional<double> time) {
++    endSegment(time);
+ }
+ 
+-bool CUnifiedWorkspaceSwipeGesture::endSegment() {
++bool CUnifiedWorkspaceSwipeGesture::endSegment(std::optional<double> time) {
+     if (!isGestureInProgress())
+         return false;
+     if (!validOrigin()) {
+@@ -370,7 +413,6 @@ bool CUnifiedWorkspaceSwipeGesture::endSegment() {
+ 
+     static auto PSWIPEPERC    = CConfigValue<Config::FLOAT>("gestures:workspace_swipe_cancel_ratio");
+     static auto PSWIPEDIST    = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_distance");
+-    static auto PSWIPEFORC    = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_min_speed_to_force");
+     static auto PSWIPENEW     = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_create_new");
+     static auto PSWIPEUSER    = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_use_r");
+     static auto PWORKSPACEGAP = CConfigValue<Config::INTEGER>("general:gaps_workspaces");
+@@ -404,7 +446,10 @@ bool CUnifiedWorkspaceSwipeGesture::endSegment() {
+     const auto XDISTANCE          = m_monitor->m_size.x + *PWORKSPACEGAP;
+     const auto YDISTANCE          = m_monitor->m_size.y + *PWORKSPACEGAP;
+ 
+-    if ((abs(m_delta) < SWIPEDISTANCE * *PSWIPEPERC && (*PSWIPEFORC == 0 || (*PSWIPEFORC != 0 && m_avgSpeed < *PSWIPEFORC))) || abs(m_delta) < 2) {
++    const double SPEED = m_law.speed(time.value_or(now()));                              // of the fingers
++    const double PUSH  = -SPEED / SWIPEDISTANCE * (VERTANIMS ? YDISTANCE : XDISTANCE); // of the workspaces, in px/s
++
++    if (m_edge || !Dynos::CSpaces::lands(m_delta, SPEED, SWIPEDISTANCE, *PSWIPEPERC) || abs(m_delta) < 2) {
+         // revert
+         if (abs(m_delta) < 2) {
+             if (PWORKSPACEL != m_workspaceBegin)
+@@ -413,7 +458,9 @@ bool CUnifiedWorkspaceSwipeGesture::endSegment() {
+                 release(PWORKSPACER);
+             m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(0, 0));
+         } else {
+-            if (m_delta < 0) {
++            if (m_edge) {
++                // nobody comes along
++            } else if (m_delta < 0) {
+                 // to left
+                 if (PWORKSPACEL) {
+                     if (VERTANIMS)
+@@ -430,6 +477,13 @@ bool CUnifiedWorkspaceSwipeGesture::endSegment() {
+             }
+ 
+             *m_workspaceBegin->m_renderOffset = Vector2D();
++            if (m_edge)
++                keepSpeed(m_workspaceBegin, PUSH * Dynos::CSpaces::GIVES, VERTANIMS);
++            else {
++                keepSpeed(m_workspaceBegin, PUSH, VERTANIMS);
++                if (const auto OTHER = m_delta < 0 ? PWORKSPACEL : PWORKSPACER; OTHER && OTHER != m_workspaceBegin)
++                    keepSpeed(OTHER, PUSH, VERTANIMS);
++            }
+         }
+     } else if (m_delta < 0) {
+         // switch to left
+@@ -465,6 +519,8 @@ bool CUnifiedWorkspaceSwipeGesture::endSegment() {
+         else
+             *m_workspaceBegin->m_renderOffset = Vector2D(XDISTANCE, 0.0);
+         m_workspaceBegin->m_alpha->setValueAndWarp(1.f);
++        keepSpeed(m_workspaceBegin, PUSH, VERTANIMS);
++        keepSpeed(PWORKSPACEL, PUSH, VERTANIMS);
+ 
+         g_pInputManager->unconstrainMouse();
+ 
+@@ -503,6 +559,8 @@ bool CUnifiedWorkspaceSwipeGesture::endSegment() {
+         else
+             *m_workspaceBegin->m_renderOffset = Vector2D(-XDISTANCE, 0.0);
+         m_workspaceBegin->m_alpha->setValueAndWarp(1.f);
++        keepSpeed(m_workspaceBegin, PUSH, VERTANIMS);
++        keepSpeed(PWORKSPACER, PUSH, VERTANIMS);
+ 
+         g_pInputManager->unconstrainMouse();
+ 
+diff --git a/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp b/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
+index ed8bea0..26775e3 100644
+--- a/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
++++ b/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
+@@ -3,6 +3,7 @@
+ #include "../../helpers/memory/Memory.hpp"
+ #include "../../desktop/DesktopTypes.hpp"
+ #include "../../helpers/signal/Signal.hpp"
++#include "../../dynos/Spaces.hpp"
+ #include <hyprutils/math/Vector2D.hpp>
+ #include <optional>
+ #include <vector>
+@@ -11,8 +12,8 @@ class CUnifiedWorkspaceSwipeGesture {
+   public:
+     void     begin();
+     bool     begin(PHLMONITOR monitor);
+-    void     update(double delta);
+-    void     end();
++    void     update(double delta, std::optional<double> time = {}); // s, of the device; without it now
++    void     end(std::optional<double> time = {});
+     void     cancel();
+ 
+     bool     isGestureInProgress();
+@@ -39,7 +40,7 @@ class CUnifiedWorkspaceSwipeGesture {
+     void                      reset();
+     void                      resetListeners();
+     bool                      validOrigin() const;
+-    bool                      endSegment();
++    bool                      endSegment(std::optional<double> time = {});
+ 
+     std::vector<SParticipant> m_participants;
+     PHLWORKSPACE              m_workspaceBegin = nullptr;
+@@ -49,6 +50,8 @@ class CUnifiedWorkspaceSwipeGesture {
+     int                       m_initialDirection = 0;
+     float                     m_avgSpeed         = 0;
+     int                       m_speedPoints      = 0;
++    bool                      m_edge             = false; // there is no workspace where the fingers go
++    Dynos::CSpaces            m_law;
+     uint64_t                  m_sessionID        = 0;
+     uint64_t                  m_sessionSerial    = 0;
+ 
+diff --git a/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.cpp b/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.cpp
+index a0ff175..28ab9b4 100644
+--- a/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.cpp
++++ b/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.cpp
+@@ -53,7 +53,7 @@ void CWorkspaceSwipeGesture::update(const ITrackpadGesture::STrackpadGestureUpda
+     static auto  PSWIPEINVR = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_invert");
+ 
+     const double D = g_pUnifiedWorkspaceSwipe->m_delta + (*PSWIPEINVR ? -DELTA : DELTA);
+-    g_pUnifiedWorkspaceSwipe->update(D);
++    g_pUnifiedWorkspaceSwipe->update(D, e.swipe ? std::optional(e.swipe->timeMs / 1000.0) : std::nullopt);
+ }
+ 
+ void CWorkspaceSwipeGesture::end(const ITrackpadGesture::STrackpadGestureEnd& e) {
+@@ -62,7 +62,7 @@ void CWorkspaceSwipeGesture::end(const ITrackpadGesture::STrackpadGestureEnd& e)
+     if (!SESSION || SESSION != g_pUnifiedWorkspaceSwipe->sessionID())
+         return;
+ 
+-    g_pUnifiedWorkspaceSwipe->end();
++    g_pUnifiedWorkspaceSwipe->end(e.swipe ? std::optional(e.swipe->timeMs / 1000.0) : std::nullopt);
+ }
+ 
+ bool CWorkspaceSwipeGesture::isDirectionSensitive() {
 diff --git a/src/pointer/PointerManager.cpp b/src/pointer/PointerManager.cpp
 index 54eb8cb..5ff0d2e 100644
 --- a/src/pointer/PointerManager.cpp

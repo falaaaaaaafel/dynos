@@ -19,7 +19,7 @@ HOME = Path.home()
 DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
 STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "dynos"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache") / "dynos"
-ENTRIES, ICONS, OURS = DATA / "applications", DATA / "icons/hicolor/256x256/apps", DATA / "dynos"
+ENTRIES, ICONS, OURS = DATA / "applications", DATA / "icons/hicolor/512x512/apps", DATA / "dynos"
 SAY_YES = False                                  # dynos-app --yes: for programs, and where there is no screen
 
 
@@ -113,7 +113,7 @@ def leave(app):
 
 
 def picture(app, data):
-    """The app's own icon as a picture of 256 px. Without one the entry shows a general icon."""
+    """The app's own icon in the shape that all icons of dynOS have. Without one the entry shows a general icon."""
     if not data:
         return ""
     ICONS.mkdir(parents=True, exist_ok=True)
@@ -122,12 +122,10 @@ def picture(app, data):
 
 
 def draw(data, to):
-    if not shutil.which("magick"):
-        return False
-    with tempfile.NamedTemporaryFile(suffix=".png" if data[:4] == b"\x89PNG" else ".ico") as f:
+    with tempfile.NamedTemporaryFile() as f:
         f.write(data)
         f.flush()
-        done = subprocess.run(["magick", f.name + "[0]", "-background", "none", "-filter", "Lanczos", "-resize", "256x256", "-gravity", "center", "-extent", "256x256", f"PNG32:{to}"], capture_output=True)
+        done = subprocess.run([sys.executable, str(Path(__file__).parents[1] / "shape-icon"), f.name, str(to)], capture_output=True)
     return done.returncode == 0 and Path(to).exists()
 
 
@@ -166,11 +164,14 @@ def fetch(url, to, far=lambda part, words=None: None, sha256=None, sha512=None, 
             ask = urllib.request.Request(url, headers={"User-Agent": "dynOS", **({"Range": f"bytes={have}-"} if have else {})})
             with urllib.request.urlopen(ask, timeout=60) as source, part.open("ab" if have and source.status == 206 else "wb") as f:
                 have = f.tell()
-                whole = have + int(source.headers.get("Content-Length") or 0) or length
+                end = have + int(source.headers.get("Content-Length") or 0)
+                whole = end or length
                 while block := source.read(1 << 18):
                     f.write(block)
                     have += len(block)
                     far(have / whole if whole else None, f"{size(have)} of {size(whole)}" if whole else size(have))
+            if have < end:                       # Python says nothing when the other side hangs up in the middle
+                raise ConnectionError(f"{have} of {end} bytes came")
             break
         except urllib.error.HTTPError as e:
             if e.code == 416:                    # all of it is there

@@ -27,6 +27,7 @@ Four words say how far each thing is:
 | Zoom, halves and quarters at the edges of the screen | the same, with the glass that shows the place first | proven |
 | Picture in Picture | On every desktop, without a bar | proven |
 | Zoom of the whole screen | Option + Command + plus, minus, 8; Command and a pinch | written |
+| Reopen windows when logging back in | the same, also after a crash or an empty battery (`docs/reopen.md`) | written |
 | Notifications, Control Center | the same | proven |
 | Force Quit | Option + Command + Escape | proven |
 | Screenshots and screen recording | Shift + Command + 3, 4, 5 | written |

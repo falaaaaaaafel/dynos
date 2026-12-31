@@ -1,0 +1,8 @@
+# Replaces the unit of the package kait2en-rtc-sync: started by kait2en-rtc-sync.path.
+[Unit]
+Description=Kait2en write system time to the T2 SMC RTC
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/hwclock --systohc --utc

@@ -100,6 +100,10 @@ class Ears(Child):
         elif "error" in message:
             self.on_fault(message["error"])
 
+    async def stop(self):
+        self.on_speech = self.on_text = self.on_fault = lambda *a: None      # asked to go: that is no fault
+        await super().stop()
+
     def ended(self):
         self.on_fault("I stopped hearing. Please try again.")
 

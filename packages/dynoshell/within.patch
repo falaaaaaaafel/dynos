@@ -1,0 +1,1389 @@
+--- a/components/animations/config/MotionMorph.qml
++++ b/components/animations/config/MotionMorph.qml
+@@ -3,9 +3,11 @@
+ 
+ QtObject {
+     // Native Qt SpringAnimation physics.
+-    property real spring: 4.9
+-    property real damping: 0.23
+-    property real compactDamping: 0.23
++    // Qt adds (spring x - damping v) / mass every 16 ms: w = 27/s and critically
++    // damped (2 w 0.016 mass), so nothing swings past its goal.
++    property real spring: 6.2
++    property real damping: 0.46
++    property real compactDamping: 0.46
+     property real mass: 0.53
+ 
+     // Maximum overshoot when returning to compact Idle.
+--- a/components/data/ConfigSchema.js
++++ b/components/data/ConfigSchema.js
+@@ -142,7 +142,6 @@
+     { k: "windowPillEnabled", t: "bool", d: true },
+     { k: "windowPillState", t: "bool", d: true },
+     { k: "windowPillLayout", t: "bool", d: true },
+-    { k: "windowPillMinimised", t: "bool", d: true },
+     { k: "systemTrayEnabled", t: "bool", d: true },
+     { k: "privacyDotsEnabled", t: "bool", d: true },
+     { k: "chargeIndicatorEnabled", t: "bool", d: true },
+--- a/components/data/WindowActions.js
++++ b/components/data/WindowActions.js
+@@ -93,12 +93,11 @@
+     return first.workspace.id === focused.id || first.pinned || (first.workspace.name.indexOf("special") === 0 && first.workspace.name !== HIDDEN) ? first : null
+ }
+ 
+-// The hidden ones, the one hidden last first.
+-function minimised(list) {
+-    return list.filter(function (w) { return w.workspace.name === HIDDEN })
++// The tiling layout of a workspace, from `hyprctl -j workspaces`; "" if unknown.
++function hasWorkspace(text, id) {
++    return parseList(text).some(function (w) { return w.id === id })
+ }
+ 
+-// The tiling layout of a workspace, from `hyprctl -j workspaces`; "" if unknown.
+ function layoutOf(text, id) {
+     var hit = parseList(text).filter(function (w) { return w.id === id })[0]
+ 
+@@ -216,31 +215,3 @@
+         + "local name = s.special and s.name or id > 0 and tostring(id) or \"name:\" .. s.name "
+         + "hl.workspace_rule({ workspace = name, layout = \"" + id + "\" })"
+ }
+-
+-// ---------------------------------------------------------------------------
+-// The pill
+-
+-// How many app pictures stand in the pill before the rest are dots.
+-var MOST_ICONS = 3
+-
+-// The hidden windows as the pill draws them: { address, app, title, dot }.
+-function pillItems(list, open) {
+-    return list.map(function (w, i) {
+-        return { address: w.address, app: w.app, title: w.title, dot: !open && i >= MOST_ICONS }
+-    })
+-}
+-
+-// Dots stand for at most this many; more windows than that are still in the
+-// opened pill.
+-var MOST_DOTS = 4
+-
+-// The opened pill shows this many at most, the ones minimised last.
+-var MOST_OPEN = 12
+-
+-function openItems(list) {
+-    return pillItems(list.slice(0, MOST_OPEN), true)
+-}
+-
+-function closedItems(list) {
+-    return pillItems(list.slice(0, MOST_ICONS + MOST_DOTS), false)
+-}
+--- a/components/idle/IdleContent.qml
++++ b/components/idle/IdleContent.qml
+@@ -25,9 +25,53 @@
+     property int batteryPercent: 0
+     property string batteryKind: "normal"
+ 
+-    // The cover and the ring sit in the padding of the surface, so with one of
+-    // them the padding on both sides is part of this content.
+-    readonly property bool holdsPadding: root.mediaVisible || root.ringVisible
++    // =================================
++    // WITH THE SURFACE
++    // =================================
++
++    // Everything here goes along with the surface as it is drawn now. `morph` is
++    // the way it has come (0..1). The room for the cover and the ring comes and
++    // goes with that, so the content is as wide as the surface at every moment.
++    property real morph: 1
++    property real surfaceWidth: 0
++
++    property real coverFrom: 0
++    property real coverTo: 0
++    property real ringFrom: 0
++    property real ringTo: 0
++    readonly property real coverShare: coverFrom + (coverTo - coverFrom) * morph
++    readonly property real ringShare: ringFrom + (ringTo - ringFrom) * morph
++
++    // The surface is about to go somewhere else (IslandMorphController).
++    readonly property bool held: coverTo !== (mediaVisible ? 1 : 0) || ringTo !== (ringVisible ? 1 : 0)
++    function hold() {
++        const cover = root.coverShare, ring = root.ringShare
++        root.coverFrom = cover
++        root.ringFrom = ring
++        root.coverTo = root.mediaVisible ? 1 : 0
++        root.ringTo = root.ringVisible ? 1 : 0
++    }
++
++    // One leaves before its room is gone, and comes when there is room for it.
++    function seen(share) {
++        return Math.max(0, Math.min(1, share * 2 - 1))
++    }
++
++    Component.onCompleted: {
++        root.coverFrom = root.coverTo = root.mediaVisible ? 1 : 0
++        root.ringFrom = root.ringTo = root.ringVisible ? 1 : 0
++    }
++
++    // How wide the surface is with exactly this in it. In a narrower one the
++    // content is drawn smaller, all of it; in a wider one what stands at the ends
++    // keeps its distance to them.
++    readonly property real ownWidth: {
++        const rest = widthAt(0), grown = Math.max(root.settings.hoverMinWidth, widthAt(1) * root.settings.effectiveHoverContentScale)
++        return rest + (grown - rest) * root.progress
++    }
++    readonly property real ratio: root.surfaceWidth > 0 && root.ownWidth > 0 ? root.surfaceWidth / root.ownWidth : 1
++    readonly property real fit: root.ratio < 0.995 ? root.ratio : 1
++    readonly property real slack: Math.max(0, root.surfaceWidth - root.ownWidth - 1) / 2 / root.contentScale
+ 
+     // Privacy dots: red before the logo while an app uses the microphone,
+     // orange after the clock while the screen is being recorded.
+@@ -73,31 +117,37 @@
+         return pad / Math.max(s, 0.001)
+     }
+ 
+-    // Left of the logo and right of the clock.
+-    function sideAt(p) {
+-        return mediaVisible ? endAt(p) : ringVisible ? padAt(p) : 0
++    // Left of the logo and right of the clock, with so much of a cover or ring.
++    function roomAt(p, share) {
++        const pad = padAt(p)
++
++        return pad + (endAt(p) - pad) * share
+     }
+ 
+-    function trailAt(p) {
+-        return ringVisible ? endAt(p) : mediaVisible ? padAt(p) : 0
++    function sideAt(p) { return roomAt(p, coverShare) }
++    function trailAt(p) { return roomAt(p, ringShare) }
++
++    // The width with what is drawn now, at rest (0) and grown (1).
++    function widthAt(p) {
++        return sideAt(p) + (p > 0 ? expandedTextWidth : compactTextWidth) + trailAt(p)
+     }
+ 
+     readonly property real sideWidth: sideAt(progress)
++    readonly property real trailWidth: trailAt(progress)
+ 
+     readonly property real compactTextWidth: contentRow.implicitWidth
+ 
+     readonly property real expandedTextWidth: Math.max(contentRow.implicitWidth, dateContent.naturalWidth)
+ 
+-    // Includes the cover, the ring and the padding around them when one of
+-    // them is shown; the surface adds its own side padding only without both.
+-    readonly property real compactContentWidth: sideAt(0) + compactTextWidth + trailAt(0)
++    // With all that is to be there, and the padding of the surface.
++    readonly property real compactContentWidth: roomAt(0, mediaVisible ? 1 : 0) + compactTextWidth + roomAt(0, ringVisible ? 1 : 0)
+ 
+-    readonly property real expandedContentWidth: sideAt(1) + expandedTextWidth + trailAt(1)
++    readonly property real expandedContentWidth: roomAt(1, mediaVisible ? 1 : 0) + expandedTextWidth + roomAt(1, ringVisible ? 1 : 0)
+ 
+     // Text width and content left edge follow the morph progress.
+     readonly property real currentTextWidth: compactTextWidth + (expandedTextWidth - compactTextWidth) * progress
+ 
+-    readonly property real currentContentWidth: sideWidth + currentTextWidth + trailAt(progress)
++    readonly property real currentContentWidth: sideWidth + currentTextWidth + trailWidth
+ 
+     readonly property real contentLeft: (width - currentContentWidth) / 2
+ 
+@@ -193,7 +243,7 @@
+     width: implicitWidth
+     height: implicitHeight
+ 
+-    scale: contentScale
++    scale: contentScale * fit
+ 
+     transformOrigin: Item.Center
+ 
+@@ -210,7 +260,7 @@
+ 
+         settings: root.settings
+ 
+-        x: root.contentLeft + root.cover.edge
++        x: root.contentLeft + root.cover.edge - root.slack
+         anchors.verticalCenter: parent.verticalCenter
+ 
+         diameter: root.cover.art
+@@ -225,10 +275,12 @@
+ 
+         glyphColor: root.settings.idleColors.clockColor
+ 
+-        opacity: root.mediaVisible ? (root.mediaPlaying ? 1.0 : 0.72) : 0.0
++        opacity: root.seen(root.coverShare) * idleCover.light
+         visible: opacity > 0.01
+ 
+-        Behavior on opacity {
++        property real light: root.mediaPlaying ? 1.0 : 0.72
++
++        Behavior on light {
+             enabled: root.settings.motion.global.motionEnabled
+ 
+             NumberAnimation {
+@@ -247,7 +299,7 @@
+ 
+         settings: root.settings
+ 
+-        x: root.contentLeft + root.currentContentWidth - root.cover.edge - width
++        x: root.contentLeft + root.currentContentWidth - root.cover.edge - width + root.slack
+         anchors.verticalCenter: parent.verticalCenter
+ 
+         diameter: root.cover.art
+@@ -256,19 +308,8 @@
+         percent: root.batteryPercent
+         kind: root.batteryKind
+ 
+-        // Gone at once, because the clock moves over its place; it comes with
+-        // the surface that grows to make room for it.
+-        visible: root.ringVisible
+-        opacity: root.ringVisible ? 1 : 0
+-
+-        Behavior on opacity {
+-            enabled: root.settings.motion.global.motionEnabled
+-
+-            NumberAnimation {
+-                duration: 260
+-                easing.type: Easing.InCubic
+-            }
+-        }
++        opacity: root.seen(root.ringShare)
++        visible: opacity > 0.01
+     }
+ 
+     Column {
+@@ -305,12 +346,14 @@
+                 slotHeight: contentRow.height
+                 active: root.microphoneInUse
+                 color: "#FF453A"
++                transform: Translate { x: -root.slack }
+             }
+ 
+             OsLogo {
+                 id: osLogo
+ 
+                 height: contentRow.height
++                transform: Translate { x: -root.slack }
+ 
+                 settings: root.settings
+ 
+--- a/components/idle/Idle.qml
++++ b/components/idle/Idle.qml
+@@ -30,6 +30,18 @@
+ 
+     readonly property alias badgeItem: badge
+ 
++    // How much of each is to be seen, by the progress of the surface: never two
++    // of them at once (IslandMorphController.shareOf).
++    property real clockShare: 1
++    property real badgeShare: 0
++    property real hudShare: 0
++    property real morph: 1
++
++    readonly property bool held: content.held
++    function hold() {
++        content.hold()
++    }
++
+     // True while something else fills the surface (the notification banner):
+     // the idle content and the level HUD step aside.
+     property bool contentHidden: false
+@@ -85,11 +97,8 @@
+     // CONTENT GEOMETRY
+     // =================================
+ 
+-    // With a cover or a battery ring the padding is part of the (scaled)
+-    // content, so the surface adds none.
+-    readonly property real compactWidth:
+-        content.compactContentWidth
+-        + (content.holdsPadding ? 0 : settings.horizontalPadding * 2)
++    // The padding is part of the (scaled) content.
++    readonly property real compactWidth: content.compactContentWidth
+ 
+     readonly property real expandedWidth:
+         Math.max(
+@@ -97,7 +106,6 @@
+             Math.ceil(
+                 content.expandedContentWidth
+                 * settings.effectiveHoverContentScale
+-                + (content.holdsPadding ? 0 : settings.hoverHorizontalPadding * 2)
+             )
+         )
+ 
+@@ -129,19 +137,12 @@
+         timeSource: root.timeSource
+         surfaceProgress: root.surfaceProgress
+ 
+-        opacity: root.transientMode === "" && root.badgeText === "" && !root.contentHidden ? 1 : 0
++        morph: root.morph
++        surfaceWidth: root.surfaceWidth
++        opacity: root.clockShare
+         // Faded out, it takes no clicks and its blinking dots stop (R67).
+         enabled: root.transientMode === "" && root.badgeText === "" && !root.contentHidden
+ 
+-        Behavior on opacity {
+-            enabled: root.settings.motion.global.motionEnabled
+-
+-            NumberAnimation {
+-                duration: 140
+-                easing.type: Easing.OutCubic
+-            }
+-        }
+-
+         width: implicitWidth
+         height: implicitHeight
+ 
+@@ -166,16 +167,7 @@
+         width: Math.max(0, root.surfaceWidth - root.transientInset * 2)
+         height: root.settings.pillHeight
+ 
+-        opacity: root.transientMode === "hud" && root.badgeText === "" && !root.contentHidden ? 1 : 0
+-
+-        Behavior on opacity {
+-            enabled: root.settings.motion.global.motionEnabled
+-
+-            NumberAnimation {
+-                duration: 160
+-                easing.type: Easing.OutCubic
+-            }
+-        }
++        opacity: root.hudShare
+ 
+         sourceComponent: IdleHud {
+             settings: root.settings
+@@ -204,8 +196,8 @@
+         width: root.surfaceWidth
+         height: root.surfaceHeight
+ 
+-        opacity: root.badgeText !== "" ? 1 : 0
+-        scale: root.badgeText !== "" ? 1 : 0.9
++        opacity: root.badgeShare
++        scale: 0.9 + 0.1 * root.badgeShare
+         visible: opacity > 0.01
+ 
+         CentredGlyphText {
+@@ -218,16 +210,6 @@
+             font.pixelSize: Math.round(root.settings.pillHeight * 0.5)
+             font.weight: Font.DemiBold
+         }
+-
+-        Behavior on opacity {
+-            enabled: root.settings.motion.global.motionEnabled
+-            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+-        }
+-
+-        Behavior on scale {
+-            enabled: root.settings.motion.global.motionEnabled
+-            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+-        }
+     }
+ 
+     onBadgeTextChanged: if (root.badgeText !== "") badge.shownText = root.badgeText
+--- a/components/island/IslandMorphController.qml
++++ b/components/island/IslandMorphController.qml
+@@ -1,6 +1,7 @@
+ import QtQuick
+ import "../animations"
+ import "../layout/LayoutMath.js" as LayoutMath
++import "../layout/Newton.js" as Newton
+ 
+ Item {
+     id: root
+@@ -26,20 +27,63 @@
+ 
+     property real morphProgress: 1
+     onMorphProgressChanged: {
+-        // Only what a running morph has shown counts: at the moment of opening
+-        // the last morph, which is complete, still looks like this one.
+-        if (island.moduleOpen && root.morphing)
+-            root.revealed = Math.max(root.revealed, root.openingReveal)
+-
+         root.updateSystemTrayReveal()
+     }
+     property bool morphReturningToCompact: false
+ 
+-    // The number of a workspace comes and goes in a set time: the spring of the
+-    // other morphs takes longer than the number stays.
+-    readonly property int badgeMorphDuration: 200
+-    property bool badgeMorphed: false
+-    readonly property bool morphing: morphAnimation.running || badgeAnimation.running
++    readonly property bool morphing: spring.running
++
++    // =================================
++    // WHAT THE SURFACE SHOWS
++    // =================================
++
++    // One thing at a time, and all of them by the progress of the surface: what
++    // leaves is gone before the next one comes, so they are never seen over each
++    // other, and none of them runs a time of its own.
++    readonly property string scene:
++        island.moduleOpen ? "module"
++        : island.bannerShown ? "banner"
++        : island.workspaceBadgeShown ? "badge"
++        : island.idleTransientMode === "hud" ? "hud" : "clock"
++
++    // The popup below the module row, beside it.
++    readonly property string popupScene: island.moduleOpen && island.openPopup ? "popup " + island.openPopup.moduleId : ""
++
++    property string sceneTo: "clock"
++    property string popupTo: ""
++    property var sceneFrom: ({ clock: 1 })
++
++    // A popup and the module row are as wide and as high as the surface: they are
++    // gone before its edge has come far into them.
++    readonly property real leavingWide: 1 - LayoutMath.revealWindow(renderedRadiusProgress / 0.18, 0)
++    readonly property real leaving: 1 - LayoutMath.revealWindow(renderedRadiusProgress / 0.4, 0)
++    readonly property real coming: LayoutMath.revealWindow(renderedRadiusProgress, 0.5)
++
++    function shareOf(name) {
++        const from = root.sceneFrom[name] || 0
++
++        return name === root.sceneTo || name === root.popupTo ? from + (1 - from) * root.coming
++            : from * (name === "module" || name.startsWith("popup ") ? root.leavingWide : root.leaving)
++    }
++
++    readonly property bool sceneShown: root.sceneTo === root.scene && root.popupTo === root.popupScene
++
++    onSceneChanged: root.scheduleSurfaceSync()
++    onPopupSceneChanged: root.scheduleSurfaceSync()
++
++    // From what can be seen now to what is to be seen.
++    function takeScene() {
++        const now = {}
++        for (const name of [...Object.keys(root.sceneFrom), root.sceneTo, root.popupTo]) {
++            const share = root.shareOf(name)
++            if (share > 0.001)
++                now[name] = share
++        }
++        root.sceneFrom = now
++        root.sceneTo = root.scene
++        root.popupTo = root.popupScene
++        island.holdContent()
++    }
+ 
+     // =================================
+     // RENDERED PROGRESS
+@@ -66,35 +110,8 @@
+     // =================================
+ 
+     // Content that is there stays: a popup that changes its size while the Island
+-    // still opens starts another morph, and the modules blinked (R75).
+-    readonly property real moduleRevealProgress:
+-        island.moduleOpen ? Math.max(root.openingReveal, root.revealed) : 0
+-
+-    property real revealed: 0
+-    readonly property bool opening: island.moduleOpen
+-    onOpeningChanged: root.revealed = 0
+-
+-    readonly property real openingReveal: {
+-        if (!island.moduleOpen)
+-            return 0
+-
+-        // Switching between popups keeps the module as it is.
+-        if (island.contentMode !== "transition")
+-            return 1
+-
+-        // Opening straight into a popup morphs to the popup's size; opening
+-        // the module alone morphs to the module's size. Wait until the morph
+-        // that was started is the one that belongs to this opening.
+-        if (
+-            Math.abs(morphToWidth - island.targetSurfaceWidth) > 0.5
+-            || Math.abs(morphToHeight - island.targetSurfaceHeight) > 0.5
+-        )
+-            return 0
+-
+-        // Content appears as the surface grows around it (the viewport is
+-        // clipped to the surface), and is complete when the morph arrives.
+-        return LayoutMath.revealWindow(morphProgress, island.settings.motion.pill.revealStartProgress)
+-    }
++    // still opens starts another morph, and that goes on from what can be seen (R75).
++    readonly property real moduleRevealProgress: root.shareOf("module")
+ 
+     // =================================
+     // SURFACE GEOMETRY
+@@ -171,6 +188,10 @@
+ 
+         morphReturningToCompact = false
+ 
++        // Nothing changed its size: there is no way to go along with.
++        if (!root.sceneShown || island.contentHeld)
++            root.takeScene()
++
+         island.clearSettledPopupClosingStates()
+ 
+         if (island.contentMode === "transition") {
+@@ -197,8 +218,8 @@
+     // width and height: finishSurfaceMorph() compares all three with the
+     // island's targets and re-schedules a new morph on any mismatch.
+     function snapSurfaceTo(width, height, radius) {
+-        morphAnimation.stop()
+-        badgeAnimation.stop()
++        spring.stop()
++        root.speed = 0
+ 
+         morphFromWidth = width
+         morphToWidth = width
+@@ -245,17 +266,20 @@
+         // Avoid restarting an identical active transition.
+         if (
+             root.morphing
++            && root.sceneShown
++            && !island.contentHeld
+             && Math.abs(morphToWidth - nextWidth) < 0.1
+             && Math.abs(morphToHeight - nextHeight) < 0.1
+             && Math.abs(morphToRadius - nextRadius) < 0.1
+         )
+             return
+-        // Stop previous transition before retargeting.
+-        morphAnimation.stop()
+-        badgeAnimation.stop()
++        // The speed that it has, in pixels: the next one goes on with it.
++        const wasWide = root.speed * (morphToWidth - morphFromWidth)
++        const wasHigh = root.speed * (morphToHeight - morphFromHeight)
+ 
+-        const quick = !island.moduleOpen && !island.bannerShown && (island.workspaceBadgeShown || root.badgeMorphed)
+-        root.badgeMorphed = island.workspaceBadgeShown
++        // Stop previous transition before retargeting.
++        spring.stop()
++        root.takeScene()
+ 
+         // No animation needed: reduced motion is active, or the surface
+         // already has the target width and height. Snap every dimension,
+@@ -282,50 +306,55 @@
+         morphToHeight = nextHeight
+         morphToRadius = nextRadius
+ 
++        // A large surface is slower than a small one. With more speed than its
++        // spring takes (x = (1 + (w - v) t) e^(-w t)) it would go past its goal.
++        const wide = nextWidth - currentWidth
++        const high = nextHeight - currentHeight
++        const law = Newton.springOf(Math.max(300, currentWidth, nextWidth, currentHeight, nextHeight), Newton.GLASS)
++        const omega = law.omega * island.settings.motion.global.resolvedSpeed / 1.15
++        const kept = Math.abs(wide) >= Math.abs(high) ? wasWide / wide : wasHigh / high
++
++        spring.law = { omega: omega, zeta: 1 }
++        spring.kick = Math.max(-omega, Math.min(omega, kept || 0))
++        spring.age = 0
++        root.speed = spring.kick
++
+         // Restart normalized progress.
+         morphProgress = 0
+-
+-        if (quick) {
+-            badgeAnimation.start()
+-            return
+-        }
+-
+-        morphAnimation.from = 0
+-        morphAnimation.to = 1
+-
+-        morphAnimation.start()
++        spring.start()
+     }
+ 
++    // How fast the progress changes, per second.
++    property real speed: 0
++
+     // =================================
+     // ANIMATION
+     // =================================
+ 
+-    NumberAnimation {
+-        id: badgeAnimation
++    // Critically damped: the quickest way that never goes past its goal.
++    FrameAnimation {
++        id: spring
++
++        property var law: ({ omega: 30, zeta: 1 })
++        property real kick: 0
++        property real age: 0
++
++        onTriggered: {
++            // After a frame that took long it goes on from where it was seen.
++            spring.age += Math.min(spring.frameTime, 0.034)
++
++            const now = Newton.springAt(spring.law, -1, spring.kick, spring.age)
++
++            if (now.x > -0.002) {
++                spring.stop()
++                root.speed = 0
++                root.morphProgress = 1
++                root.finishSurfaceMorph()
++                return
++            }
+ 
+-        target: root
+-        property: "morphProgress"
+-
+-        from: 0
+-        to: 1
+-        duration: root.badgeMorphDuration
+-        easing.type: Easing.OutCubic
+-
+-        onFinished: root.finishSurfaceMorph()
+-    }
+-
+-    IslandMorphAnimation {
+-        id: morphAnimation
+-
+-        settings: root.island.settings
+-        compacting: root.morphReturningToCompact
+-
+-        target: root
+-        property: "morphProgress"
+-
+-        from: 0
+-        to: 1
+-
+-        onFinished: root.finishSurfaceMorph()
++            root.speed = now.v
++            root.morphProgress = 1 + now.x
++        }
+     }
+-}
+\ No newline at end of file
++}
+--- a/components/island/PopupViewport.qml
++++ b/components/island/PopupViewport.qml
+@@ -38,7 +38,7 @@
+     width: popup.viewportWidth
+     height: Math.max(0, surfaceItem.height - y - popup.outerInset)
+ 
+-    visible: island.moduleOpen && (popup.open || popup.closing)
++    visible: popup.open || share > 0.001
+     enabled: popup.open && (!waitsForRoom || holds(popup.contentHeight))
+ 
+     // What the popup makes the corners of its cards from. Popups stay loaded, so
+@@ -48,7 +48,10 @@
+ 
+     default property alias content: body.data
+ 
+-    readonly property bool fading: popup.closing
++    readonly property bool fading: !popup.open
++
++    // By the progress of the surface: one popup is gone before the next comes.
++    readonly property real share: island.popupShare(popup)
+ 
+     // For tests: how far the content has faded, and how tall it is.
+     readonly property real contentOpacity: body.opacity
+@@ -79,28 +82,10 @@
+             }
+         }
+ 
+-        opacity: root.fading ? 0 : 1
+-
+-        Behavior on opacity {
+-            enabled: root.motion.motionEnabled
+-
+-            NumberAnimation {
+-                duration: 90
+-                easing.type: Easing.OutCubic
+-            }
+-        }
++        opacity: root.share
+ 
+         transform: Translate {
+-            y: root.fading && root.motion.motionEnabled ? -8 : 0
+-
+-            Behavior on y {
+-                enabled: root.motion.motionEnabled
+-
+-                NumberAnimation {
+-                    duration: 90
+-                    easing.type: Easing.OutCubic
+-                }
+-            }
++            y: root.fading && root.motion.motionEnabled ? -8 * (1 - root.share) : 0
+         }
+     }
+ }
+--- a/components/Island.qml
++++ b/components/Island.qml
+@@ -62,7 +62,6 @@
+ 
+     // The menu under a part of that pill, at a point of this item.
+     signal windowMenuRequested(string kind, string address, real x, real y)
+-    signal windowRestoreRequested(string address)
+ 
+     readonly property bool workspaceBadgeShown:
+         settings.workspaceBadgeEnabled && workspaceBadge !== "" && !moduleOpen && !bannerShown
+@@ -385,7 +384,7 @@
+         : workspaceBadgeShown
+         ? workspaceBadgeWidth
+         : idleTransientMode === "hud"
+-        ? Math.max(settings.idleHudWidth, idle.compactWidth)
++        ? Math.max(settings.idleHudWidth, idle.compactWidth + 36) // what it shows changes on the way there
+         : idleHovered
+         ? idle.expandedWidth
+         : idle.compactWidth
+@@ -651,7 +650,12 @@
+         microphoneInUse: root.settings.privacyDotsEnabled && root.microphoneInUse
+         screenRecording: root.settings.privacyDotsEnabled && root.screenRecording
+         badgeText: root.workspaceBadgeShown ? root.workspaceBadge : ""
+-        contentHidden: root.bannerShown || banner.visible
++        contentHidden: root.bannerShown
++
++        morph: morphController.renderedRadiusProgress
++        clockShare: morphController.shareOf("clock")
++        badgeShare: morphController.shareOf("badge")
++        hudShare: morphController.shareOf("hud")
+ 
+         expanded: root.idleHovered
+         // Keep Idle hover separate from the nearest pill on each side.
+@@ -669,21 +673,10 @@
+ 
+         enabled: root.contentMode === "idle"
+ 
+-        opacity: root.contentMode === "idle" ? 1 : 0
+-
+         onActivated: root.openModules()
+         onMenuRequested: root.togglePowerMenu()
+ 
+         onDashboardRequested: root.moduleRequested("dashboard")
+-
+-        Behavior on opacity {
+-            enabled: root.settings.motion.global.motionEnabled
+-
+-            IslandTransitionAnimation {
+-                settings: root.settings
+-                channel: "popup-reveal"
+-            }
+-        }
+     }
+ 
+     // =================================
+@@ -703,16 +696,32 @@
+     readonly property var nearestLeft: root.leftPills.find(pill => pill.enabled) ?? null
+     readonly property var nearestRight: root.rightPills.find(pill => pill.enabled) ?? null
+ 
+-    function leftPillX(pill) {
+-        const inner = root.leftPills.slice(0, root.leftPills.indexOf(pill)).reverse().find(other => other.enabled)
++    // One that comes or goes makes and gives up its room bit by bit (SidePill.presence).
++    function roomBefore(pills, pill, gap) {
++        return pills.slice(0, pills.indexOf(pill)).reduce((room, other) => room + (other.width + gap) * other.presence, gap)
++    }
+ 
+-        return (inner ? inner.x : root.pillsLeftEnd) - root.settings.systemTrayGap - pill.width
++    function leftPillX(pill) {
++        return root.pillsLeftEnd - root.roomBefore(root.leftPills, pill, root.settings.systemTrayGap) - pill.width
+     }
+ 
+     function rightPillX(pill) {
+-        const inner = root.rightPills.slice(0, root.rightPills.indexOf(pill)).reverse().find(other => other.enabled)
++        return root.pillsRightStart + root.roomBefore(root.rightPills, pill, root.settings.notificationCentreGap)
++    }
++
++    // =================================
++    // WITH THE SURFACE
++    // =================================
++
++    // How much of a popup is to be seen now (PopupViewport).
++    function popupShare(popup) {
++        return morphController.shareOf("popup " + popup.moduleId)
++    }
+ 
+-        return (inner ? inner.x + inner.width : root.pillsRightStart) + root.settings.notificationCentreGap
++    // The surface is about to change: what is in it goes along (IslandMorphController).
++    readonly property bool contentHeld: idle.held
++    function holdContent() {
++        idle.hold()
+     }
+ 
+     // =================================
+@@ -798,7 +807,6 @@
+         shown: root.settings.windowPillEnabled
+         stateShown: root.settings.windowPillState
+         layoutShown: root.settings.windowPillLayout
+-        minimisedShown: root.settings.windowPillMinimised
+ 
+         x: root.leftPillX(windowPill)
+         y: root.pillsY
+@@ -807,8 +815,6 @@
+             const at = item.mapToItem(root, kind === "window" ? item.width / 2 + 10 : item.width / 2, item.height)
+             root.windowMenuRequested(kind, address, at.x, at.y)
+         }
+-
+-        onRestoreRequested: address => root.windowRestoreRequested(address)
+     }
+ 
+     // =================================
+@@ -953,7 +959,7 @@
+     Item {
+         id: moduleViewport
+ 
+-        visible: root.moduleOpen
++        visible: root.moduleOpen || pillModule.opacity > 0.001
+ 
+         // Clipped to what the surface covers right now, so the module never
+         // shows outside the surface while it is still growing. The module
+@@ -1055,6 +1061,7 @@
+         shown: root.bannerShown
+ 
+         surfaceHeight: surface.height
++        share: morphController.shareOf("banner")
+ 
+         onOpenRequested: root.toggleNotificationCentrePopup()
+         onCloseRequested: root.notificationManager.putBannerAway()
+--- a/components/notifications/IslandBanner.qml
++++ b/components/notifications/IslandBanner.qml
+@@ -70,8 +70,10 @@
+         return Math.max(0, Math.min(1, (root.surfaceHeight - root.settings.pillHeight) / range))
+     }
+ 
+-    // The content fades in over the last part of the growth.
+-    readonly property real contentOpacity: root.shown ? Math.max(0, Math.min(1, (root.growth - 0.55) / 0.45)) : 0
++    // How much of it is to be seen, by the progress of the surface
++    // (IslandMorphController.shareOf).
++    property real share: 0
++    readonly property real contentOpacity: root.share
+ 
+     // Takes the pointer only while it is on screen.
+     readonly property bool interactive: root.shown && root.growth > 0.9
+--- a/components/pill/SidePill.qml
++++ b/components/pill/SidePill.qml
+@@ -1,5 +1,6 @@
+ import QtQuick
+ import "../animations"
++import "../layout"
+ import "../theme"
+ 
+ // The frame of the six small pills beside the resting island: its surface and
+@@ -18,6 +19,18 @@
+     // The pills go while the Island is open.
+     property bool shownNow: pill.wanted && pill.systemTrayReady && !pill.moduleOpen
+ 
++    // How much of its room it takes in the row (Island.roomBefore). Its room comes
++    // first and it after that; it goes first and its room after that.
++    readonly property alias presence: room.value
++
++    Body {
++        id: room
++
++        size: pill.settings.motion.global.motionEnabled ? 300 : 1
++        fine: 0.002
++        goal: pill.wanted ? 1 : 0
++    }
++
+     readonly property bool pointerHovered: hover.hovered
+     property alias pointerShape: hover.cursorShape
+ 
+@@ -25,11 +38,14 @@
+     z: 4
+ 
+     enabled: pill.shownNow
+-    opacity: pill.shownNow ? 1 : 0
++    opacity: pill.lit * Math.max(0, Math.min(1, pill.presence * 2 - 1))
+ 
+     // Kept while its fade-out runs.
+     visible: pill.wanted || opacity > 0.001
+ 
++    // They go while the Island is open.
++    property real lit: pill.systemTrayReady && !pill.moduleOpen ? 1 : 0
++
+     ShellSurface {
+         anchors.fill: parent
+ 
+@@ -48,7 +64,7 @@
+         blocking: false
+     }
+ 
+-    Behavior on opacity {
++    Behavior on lit {
+         enabled: pill.settings.motion.global.motionEnabled
+ 
+         IslandTransitionAnimation {
+--- a/components/pill/WindowPill.qml
++++ b/components/pill/WindowPill.qml
+@@ -1,12 +1,11 @@
+ import QtQuick
+ import "../windows"
++import "../layout"
+ import "../data/WindowActions.js" as WindowActions
+ 
+ // The pill about windows, left of the resting island (R71): how the active
+-// window stands, the layout of the workspace, and the minimised windows as app
+-// icons (the first three, dots for the rest; all of them while the pointer is
+-// over the pill). A click on a part changes it, a click on an app brings its
+-// window back.
++// window stands and the layout of the workspace. A click on a part changes it.
++// The minimised windows lie in the Dock, and only there.
+ SidePill {
+     id: root
+ 
+@@ -16,52 +15,44 @@
+     property bool shown: false
+     property bool stateShown: true
+     property bool layoutShown: true
+-    property bool minimisedShown: true
+ 
+     // What WindowMenuLayer opens: the kind, the window, and the part under
+     // which the menu hangs.
+     signal menuRequested(string kind, string address, var item)
+-    signal restoreRequested(string address)
+ 
+     readonly property var client: root.stateShown && root.manager ? root.manager.active : null
+     readonly property string layout: root.layoutShown && root.manager ? root.manager.layout : ""
+-    readonly property var minimised: root.minimisedShown && root.manager ? root.manager.minimised : []
+ 
+-    wanted: root.shown && (root.client !== null || root.layout !== "" || root.minimised.length > 0)
+-
+-    // It stays open for a moment after the pointer left, so that its edge does
+-    // not run away from under it.
+-    property bool opened: false
+-    onPointerHoveredChanged: {
+-        if (root.pointerHovered) {
+-            closing.stop()
+-            root.opened = true
+-        } else {
+-            closing.restart()
+-        }
+-    }
+-
+-    Timer {
+-        id: closing
+-
+-        interval: 350
+-        onTriggered: root.opened = false
+-    }
+-
+-    readonly property var items: root.opened ? WindowActions.openItems(root.minimised) : WindowActions.closedItems(root.minimised)
++    wanted: root.shown && (root.client !== null || root.layout !== "")
+ 
+     // One unit of air around everything, as in the workspace pill.
+     readonly property real air: Math.round(root.height / 6)
+     readonly property real cell: root.height - root.air * 2
+-    readonly property real picture: Math.round(root.cell * 0.8)
+ 
+     readonly property color ink: root.settings.pillColors.moduleIconColor
+ 
+-    width: root.wanted ? row.implicitWidth + root.air * 2 : 0
++    // The parts and the pill go on the same spring: what the parts take is what
++    // the pill gives, at every moment.
++    readonly property real springSize: root.settings.motion.global.motionEnabled ? 300 : 1
++
++    width: wide.value
++
++    Body {
++        id: wide
++
++        size: root.springSize
++        goal: !root.wanted ? 0 : root.air * 2
++            + (statePart.there ? statePart.natural : 0) + (layoutPart.there ? layoutPart.natural : 0)
++    }
+ 
+-    Behavior on width {
+-        enabled: root.settings.motion.global.motionEnabled
+-        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
++    // What a part shows stays until it is gone.
++    property var lastClient: null
++    onClientChanged: if (root.client !== null) root.lastClient = root.client
++    property string lastLayout: ""
++    onLayoutChanged: if (root.layout !== "") root.lastLayout = root.layout
++    Component.onCompleted: {
++        root.lastClient = root.client
++        root.lastLayout = root.layout
+     }
+ 
+     // One part: as high as the pill, lit up under the pointer.
+@@ -73,9 +64,24 @@
+ 
+         signal picked()
+ 
+-        width: root.cell + 4
++        // It is to be there; `natural`: its width then.
++        property bool there: true
++        property real natural: root.cell + 4
++
++        enabled: part.there
++        visible: room.value > 0.001
++        opacity: Math.max(0, Math.min(1, room.value * 2 - 1))
++        width: part.natural * room.value
+         height: root.height
+ 
++        Body {
++            id: room
++
++            size: root.springSize
++            fine: 0.002
++            goal: part.there ? 1 : 0
++        }
++
+         Accessible.role: Accessible.Button
+         Accessible.name: part.words
+         Accessible.onPressAction: part.picked()
+@@ -121,26 +127,26 @@
+         Row {
+             id: row
+ 
+-            x: root.air
++            x: root.air * root.presence
+             height: root.height
+ 
+             Part {
+                 id: statePart
+ 
+                 objectName: "statePart"
+-                visible: root.client !== null
+-                words: root.client ? WindowActions.modeLabel(root.client.state) + (root.client.pinned ? ", always on top" : "") : ""
+-                onPicked: root.menuRequested("window", root.client.address, statePart)
++                there: root.client !== null
++                words: root.lastClient ? WindowActions.modeLabel(root.lastClient.state) + (root.lastClient.pinned ? ", always on top" : "") : ""
++                onPicked: if (root.client) root.menuRequested("window", root.client.address, statePart)
+ 
+                 WindowGlyph {
+                     anchors.centerIn: parent
+-                    kind: root.client ? root.client.state : "tiled"
++                    kind: root.lastClient ? root.lastClient.state : "tiled"
+                     color: root.ink
+                 }
+ 
+                 // Always on top.
+                 Rectangle {
+-                    visible: root.client !== null && root.client.pinned
++                    visible: root.lastClient !== null && root.lastClient.pinned
+                     x: parent.width / 2 + 6
+                     y: parent.height / 2 - 9
+                     width: 5
+@@ -154,9 +160,9 @@
+                 id: layoutPart
+ 
+                 objectName: "layoutPart"
+-                visible: root.layout !== ""
+-                words: "Layout: " + WindowActions.layoutLabel(root.layout)
+-                width: layoutName.implicitWidth + 12
++                there: root.layout !== ""
++                words: "Layout: " + WindowActions.layoutLabel(root.lastLayout)
++                natural: layoutName.implicitWidth + 12
+                 onPicked: root.menuRequested("layout", "", layoutPart)
+ 
+                 Text {
+@@ -164,80 +170,13 @@
+ 
+                     anchors.centerIn: parent
+                     textFormat: Text.PlainText
+-                    text: WindowActions.layoutLabel(root.layout)
++                    text: WindowActions.layoutLabel(root.lastLayout)
+                     color: root.ink
+                     font.family: root.settings.fontFamily
+                     font.pixelSize: root.settings.textSize(11)
+                     font.weight: Font.Medium
+                 }
+             }
+-
+-            // The minimised windows.
+-            Item {
+-                visible: root.minimised.length > 0 && (root.client !== null || root.layout !== "")
+-                width: 9
+-                height: root.height
+-
+-                Rectangle {
+-                    anchors.centerIn: parent
+-                    width: 1
+-                    height: Math.round(root.height * 0.4)
+-                    color: root.ink
+-                    opacity: 0.3
+-                }
+-            }
+-
+-            Repeater {
+-                model: root.items
+-
+-                Part {
+-                    id: appPart
+-
+-                    required property var modelData
+-
+-                    objectName: modelData.dot ? "hiddenDot" : "hiddenApp"
+-                    words: "Bring back " + (modelData.title || modelData.app)
+-                    width: modelData.dot ? 6 + root.air : root.cell + 4
+-                    onPicked: root.restoreRequested(modelData.address)
+-
+-                    Rectangle {
+-                        visible: appPart.modelData.dot
+-                        anchors.centerIn: parent
+-                        width: 6
+-                        height: 6
+-                        radius: 3
+-                        color: root.ink
+-                        opacity: 0.45
+-                    }
+-
+-                    // Without an icon for the app: its first letter.
+-                    Text {
+-                        visible: !appPart.modelData.dot && picture.status !== Image.Ready && picture.status !== Image.Loading
+-                        anchors.centerIn: parent
+-                        textFormat: Text.PlainText
+-                        text: String(appPart.modelData.app || "?").charAt(0).toUpperCase()
+-                        color: root.ink
+-                        font.family: root.settings.fontFamily
+-                        font.pixelSize: root.settings.textSize(12)
+-                        font.weight: Font.DemiBold
+-                    }
+-
+-                    Image {
+-                        id: picture
+-
+-                        visible: !appPart.modelData.dot
+-                        anchors.centerIn: parent
+-                        width: root.picture
+-                        height: root.picture
+-                        source: appPart.modelData.dot ? "" : root.settings.windowIconUrl(appPart.modelData.app)
+-                        sourceSize: Qt.size(48, 48)
+-                        fillMode: Image.PreserveAspectFit
+-                        asynchronous: true
+-                        smooth: true
+-                        mipmap: true
+-                    }
+-                }
+-            }
+         }
+     }
+ }
+--- a/components/pill/WorkspaceIndicator.qml
++++ b/components/pill/WorkspaceIndicator.qml
+@@ -96,12 +96,13 @@
+         spacing: root.air
+ 
+         Repeater {
+-            model: root.items
++            model: root.items.length // each stays, and changes: a new one would not move
+ 
+             Item {
+                 id: entry
+ 
+-                required property var modelData
++                required property int index
++                readonly property var modelData: root.items[entry.index] ?? ({ "id": 0, label: "" })
+ 
+                 readonly property bool active: entry.modelData.active === true
+                 readonly property bool hovered: hover.hovered
+--- a/components/pill/WorkspacePill.qml
++++ b/components/pill/WorkspacePill.qml
+@@ -27,7 +27,7 @@
+ 
+         settings: root.settings
+         items: root.items
+-        shown: root.wanted
++        shown: root.wanted || root.presence > 0.01
+         rowHeight: root.height
+ 
+         onWorkspaceRequested: workspaceId => root.workspaceRequested(workspaceId)
+--- a/components/services/WindowManager.qml
++++ b/components/services/WindowManager.qml
+@@ -57,10 +57,14 @@
+     readonly property var focusedPlace: root.focused ? { name: String(root.focused.name), "id": root.focused.id } : null
+ 
+     readonly property var active: WindowActions.active(root.windows, root.focusedPlace)
+-    readonly property var minimised: WindowActions.minimised(root.windows)
+ 
+-    // The tiling layout of the workspace that is shown ("" until read).
+-    readonly property string layout: root.focusedPlace ? WindowActions.layoutOf(root.workspacesText, root.focusedPlace.id) : ""
++    // The tiling layout of the workspace that is shown. A workspace that has just
++    // come is not in the list until that is read: the name stays for so long.
++    readonly property string layoutRead: root.focusedPlace ? WindowActions.layoutOf(root.workspacesText, root.focusedPlace.id) : ""
++    property string layoutKept: ""
++    onLayoutReadChanged: if (root.layoutRead !== "") root.layoutKept = root.layoutRead
++    readonly property string layout: !root.focusedPlace ? "" : root.layoutRead !== "" ? root.layoutRead
++        : root.workspacesText === "" || WindowActions.hasWorkspace(root.workspacesText, root.focusedPlace.id) ? "" : root.layoutKept
+ 
+     // The menu of a window was asked for on its title bar: where its button is,
+     // in Hyprland's coordinates.
+--- a/components/settings/pages/IslandPage.qml
++++ b/components/settings/pages/IslandPage.qml
+@@ -75,14 +75,13 @@
+         SettingsSection {
+             settings: root.settings
+             heading: "Beside it: windows"
+-            description: root.preferences.windowPillEnabled ? "A click on a part changes it" : "Off now: “Minimized windows” on the page Island turns it on"
++            description: root.preferences.windowPillEnabled ? "A click on a part changes it" : "Off now: “Window layout” on the page Island turns it on"
+         }
+ 
+         Repeater {
+             model: [
+                 { key: "windowPillState", title: "How the window in front stands", note: "Floating, side by side, or filling the screen" },
+-                { key: "windowPillLayout", title: "How windows are laid out", note: "" },
+-                { key: "windowPillMinimised", title: "The minimized windows", note: "A click brings one back" }
++                { key: "windowPillLayout", title: "How windows are laid out", note: "" }
+             ]
+ 
+             SettingsToggle {
+--- a/components/settings/PlaceEntries.js
++++ b/components/settings/PlaceEntries.js
+@@ -54,7 +54,7 @@
+     { page: "island", title: "Number of the desktop", keywords: "island space workspace" },
+     { page: "island", title: "Apps in the background", keywords: "island tray menu bar icons" },
+     { page: "island", title: "Desktops", keywords: "island dots spaces workspaces" },
+-    { page: "island", title: "Minimized windows", keywords: "island minimized hidden" },
++    { page: "island", title: "Window layout", keywords: "island window layout tiling floating" },
+     { page: "island", title: "Waves while music plays", keywords: "island waveform equaliser equalizer" },
+ 
+     // ---- Wi-Fi & Internet ----
+--- a/components/settings/places/IslandStep.qml
++++ b/components/settings/places/IslandStep.qml
+@@ -38,6 +38,6 @@
+ 
+     PrefToggle { win: root.win; key: "systemTrayEnabled"; title: "Apps in the background" }
+     PrefToggle { win: root.win; key: "workspacePillEnabled"; title: "Desktops"; description: "A dot for each; a click goes there" }
+-    PrefToggle { win: root.win; key: "windowPillEnabled"; title: "Minimized windows" }
++    PrefToggle { win: root.win; key: "windowPillEnabled"; title: "Window layout" }
+     PrefToggle { win: root.win; key: "waveformPillEnabled"; title: "Waves while music plays"; enabled: root.kept.idleMediaMiniEnabled }
+ }
+--- a/IslandSettings.qml
++++ b/IslandSettings.qml
+@@ -349,16 +349,6 @@
+         return themed !== "" ? themed : Quickshell.iconPath(String(name), fallback)
+     }
+ 
+-    // The icon of the app a window belongs to, from its class; "" when neither
+-    // the app nor the icon theme has one (Quickshell would show an empty picture).
+-    function windowIconUrl(app) {
+-        const entry = DesktopEntries.heuristicLookup(String(app))
+-        const name = entry && entry.icon ? entry.icon : String(app)
+-        const url = root.appIconUrl(name, "application-x-executable")
+-
+-        return url.indexOf("?fallback=") > 0 && Quickshell.iconPath(name, true) === "" && Quickshell.iconPath("application-x-executable", true) === "" ? "" : url
+-    }
+-
+     // A tray item's icon: "image://icon/<name>" can come from the chosen
+     // theme; a picture the app sends stays as it is.
+     function trayIconUrl(value) {
+@@ -620,7 +610,6 @@
+     property bool windowPillEnabled: root.preferences.windowPillEnabled
+     property bool windowPillState: root.preferences.windowPillState
+     property bool windowPillLayout: root.preferences.windowPillLayout
+-    property bool windowPillMinimised: root.preferences.windowPillMinimised
+     property bool systemTrayEnabled: root.preferences.systemTrayEnabled
+     property bool privacyDotsEnabled: root.preferences.privacyDotsEnabled
+     property bool chargeIndicatorEnabled: root.preferences.chargeIndicatorEnabled
+--- a/shell.qml
++++ b/shell.qml
+@@ -697,7 +697,6 @@
+             property bool windowPillEnabled: true
+             property bool windowPillState: true
+             property bool windowPillLayout: true
+-            property bool windowPillMinimised: true
+             property bool systemTrayEnabled: true
+             property bool privacyDotsEnabled: true
+             property bool chargeIndicatorEnabled: true
+@@ -1123,7 +1122,6 @@
+ 
+         // The window pill.
+         windowManager: windowBackend
+-        onWindowRestoreRequested: address => windowBackend.run(address, "restore")
+         onWindowMenuRequested: (kind, address, x, y) => {
+             const at = island.mapToItem(null, x, y)
+             const screen = panel.screen || Quickshell.screens[0]
+@@ -1430,7 +1428,7 @@
+         id: windowBackend
+ 
+         wanted: settingsPlace.shown || panel.settingsWindowOpen || appSettings.windowPillEnabled || windowMenu.open
+-        minimises: titleBarBackend.bars || (appSettings.windowPillEnabled && appSettings.windowPillMinimised)
++        minimises: true // the Dock keeps them and brings them back
+         stripScreens: Quickshell.screens.map(screen => screen.name)
+         stripHeight: appSettings.idleReservedTopHeight
+         fullscreenAway: userPreferences.fullscreenAway
+--- a/tests/harness/Harness.qml.tmpl
++++ b/tests/harness/Harness.qml.tmpl
+@@ -707,7 +707,7 @@
+         const s = island.surfaceInputRegion
+         return [r2(s.width), r2(s.height), r2(s.radius), island.contentMode,
+                 r2(appSettings.mediaAccentStrength), String(appSettings.popupColors.common.accent),
+-                island.closingPopup ? island.closingPopup.moduleId : ""].join("|")
++                island.closingPopup ? island.closingPopup.moduleId : "", r2(island.visualAlertOpacity)].join("|")
+     }
+ 
+     // Same routing rules as shell.qml onModuleRequested.
+--- a/tests/harness/SettingsBehaviour.tail.qml
++++ b/tests/harness/SettingsBehaviour.tail.qml
+@@ -672,12 +672,12 @@
+             return { ok: true, detail: "" } } },
+         { name: "R44: the When idle tab lays out its cards evenly", wait: 200, run: () => stage.insetCheck() },
+         // R45: wallpaper parallax
+-        { name: "R45: Wallpaper has a Parallax tab; its controls are greyed out until it is on", run: () => {
++        { name: "R45: Wallpaper has a Parallax tab; it is on, and so are its controls", run: () => {
+             win.openPage("wallpaper")
+             win.showTab("parallax")
+             const amount = win.findShown(win.pageItem, "Slide distance")
+-            return { ok: win.pageTabs.map(t => t.label).join(",") === "Picture,Look,Parallax" && amount !== null && amount.enabled === false
+-                     && win.findShown(win.pageItem, "Slide direction").enabled === false && prefs.wallpaperParallax === false,
++            return { ok: win.pageTabs.map(t => t.label).join(",") === "Picture,Look,Parallax" && amount !== null && amount.enabled === true
++                     && win.findShown(win.pageItem, "Slide direction").enabled === true && prefs.wallpaperParallax === true,
+                      detail: win.pageTabs.map(t => t.label).join(",") } } },
+         { name: "R45: the Parallax tab lays out its cards evenly", wait: 200, run: () => stage.insetCheck() },
+         { wait: 260, run: () => { win.showTab("picture"); return { ok: true } } },
+--- a/tests/harness/ShellWindows.qml.tmpl
++++ b/tests/harness/ShellWindows.qml.tmpl
+@@ -88,7 +88,7 @@
+     property var layerItem: null
+     property var frameItem: null
+ 
+-    function pill() { return pillItem || (pillItem = findWith(o => o.minimisedShown !== undefined && o.items !== undefined)) }
++    function pill() { return pillItem || (pillItem = findWith(o => o.layoutShown !== undefined && o.stateShown !== undefined)) }
+     function menuLayer() { return layerItem || (layerItem = findWith(o => o.openAt !== undefined && o.kind !== undefined)) }
+     function settingsFrame() { return frameItem || (frameItem = findWith(o => o.title === "Constants" && o.minimumSize !== undefined)) }
+     function menuRow(text) { return findWith(o => o.text === text && o.pointed !== undefined && o.visible, menuLayer().menu) }
+@@ -103,7 +103,6 @@
+             check("the window pill is there", p !== null && p.enabled && p.width > 40, p ? p.width : "no pill")
+             check("it shows how the active window stands", p.client !== null && p.client.app === "foot" && p.client.state === "tiled", JSON.stringify(p.client))
+             check("and the layout of the workspace", p.layout === "dwindle", p.layout)
+-            check("nothing is minimised", p.minimised.length === 0, p.minimised.length)
+             const workspace = findWith(o => o.workspaceRequested !== undefined && o.indicator !== undefined)
+             check("it stands left of the island, the workspace pill left of it", p.x + p.width < shell.width / 2 && workspace !== null, p.x + "+" + p.width)
+             // Hyprland 0.55 cannot be asked for it: places like "Left half" would go behind the Island.
+@@ -193,25 +192,10 @@
+         { wait: 400, run: () => {
+             check("the arrow keys and Enter work: Minimise", sent().indexOf('workspace = "special:hidden", follow = false') > 0, sent())
+             HarnessCompositor.move(shell, 10, 700)
+-            const more = ["one", "two", "three", "four", "five"].map((n, i) => window_("0xc" + i, n, Object.assign({ focusHistoryID: 10 + i }, hidden)))
+-            setClients(stage.clients.concat(more))
++            setClients(stage.clients.concat([window_("0xc0", "one", Object.assign({ focusHistoryID: 10 }, hidden))]))
+         } },
+         { wait: 900, run: () => {
+-            const p = pill()
+-            check("five minimised windows: three icons and two dots", p.items.map(i => i.dot ? "." : "i").join("") === "iii..", p.items.map(i => i.dot ? "." : "i").join(""))
+-            check("the last one minimised comes first", p.items[0].address === "0xc0", p.items[0].address)
+-            stage.closedWidth = p.width
+-            const at = p.mapToItem(null, p.width / 2, p.height / 2)
+-            HarnessCompositor.move(shell, at.x, at.y)
+-        } },
+-        { wait: 500, run: () => {
+-            const p = pill()
+-            check("under the pointer all of them are icons", p.items.length === 5 && p.items.every(i => !i.dot) && p.width > stage.closedWidth, p.width + " was " + stage.closedWidth)
+-            markNow()
+-            clickItem(inPill("hiddenApp"))
+-        } },
+-        { wait: 400, run: () => {
+-            check("a click on one brings it back to this workspace", sent().indexOf("address:0xc0") > 0 && sent().indexOf("workspace = s") > 0, sent())
++            check("minimised windows are the Dock's: the pill has nothing of them", inPill("hiddenApp") === null && pill().minimised === undefined, pill().width)
+             markNow()
+             Hyprland.rawEvent({ name: "minimized", data: "a1,1" })
+         } },
+--- a/tests/harness/shell_windows_test.py
++++ b/tests/harness/shell_windows_test.py
+@@ -18,7 +18,7 @@
+ from shell_start_test import run_once  # noqa: E402
+ 
+ # Every check in ShellWindows.qml.tmpl; one that silently stops reporting fails the test.
+-EXPECTED_CHECKS = 50
++EXPECTED_CHECKS = 46
+ 
+ 
+ def main() -> int:
+--- a/tests/unit/window-actions.test.cjs
++++ b/tests/unit/window-actions.test.cjs
+@@ -39,7 +39,6 @@
+ check(() => assert.equal(list[0].bar, 32));
+ check(() => assert.equal(list[1].bar, 0));
+ check(() => assert.deepEqual(list.map(v => v.state), ['maximised', 'floating', 'tiled', 'tiled']));
+-check(() => assert.deepEqual(plain(a.minimised(list)).map(v => v.address), ['0x3', '0x4']));
+ check(() => assert.equal(a.byAddress(list, '2').address, '0x2'));
+ check(() => assert.equal(a.byAddress(list, ''), null));
+ check(() => assert.equal(a.byAddress(list, '0x9'), null));
+@@ -134,13 +133,4 @@
+ check(() => assert.equal(a.modeLabel('tiled'), 'Follow the layout'));
+ check(() => assert.equal(a.modeLabel('no'), ''));
+ 
+-// The pill: three icons, the rest dots, all icons once it is open ---------------
+-const many = n => Array.from({ length: n }, (_, i) => ({ address: '0x' + (i + 1).toString(16), app: 'a' + i, title: '' }));
+-const dots = items => plain(items).map(i => (i.dot ? '.' : 'i')).join('');
+-check(() => assert.equal(dots(a.closedItems(many(0))), ''));
+-check(() => assert.equal(dots(a.closedItems(many(3))), 'iii'));
+-check(() => assert.equal(dots(a.closedItems(many(5))), 'iii..'));
+-check(() => assert.equal(dots(a.closedItems(many(30))), 'iii....'));
+-check(() => assert.equal(dots(a.pillItems(many(6), true)), 'iiiiii'));
+-
+ console.log(`ok   window-actions: ${count} cases${lua === '' ? ' (no Lua interpreter, so the Lua was not run)' : ''}`);

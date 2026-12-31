@@ -132,3 +132,13 @@ vec3 glassShow(vec3 through, vec3 soft, vec3 around, vec2 worst, vec2 outward, f
     seen = glassReadable(seen, mix(worst, vec2(glassLight(body.rgb)), veiled), text, body.rgb, contrast, where);
     return max(seen, vec3(0.0));
 }
+
+// The same where the pane is level, which is most of a large one: slope 0, so nothing is bent, no lamp is seen (exp(-10) of one), and
+// the surface throws back the least it can. The result is that of glassShow, for a fraction of the work.
+vec3 glassLevel(vec3 soft, vec2 worst, float thickness, vec4 body, float text, float contrast) {
+    const float LEAST = ((1.0 - 1.5187) / (1.0 + 1.5187)) * ((1.0 - 1.5187) / (1.0 + 1.5187)); // Fresnel, straight down
+    float veiled = 1.0 - pow(max(1.0 - body.a, 0.001), thickness);
+    vec3  seen   = mix(max(mix(vec3(glassLight(soft)), soft, 1.35), vec3(0.0)), body.rgb, veiled);
+    seen = seen * (1.0 - LEAST) + LEAST * 0.5;
+    return max(glassReadable(seen, mix(worst, vec2(glassLight(body.rgb)), veiled), text, body.rgb, contrast, 1.0), vec3(0.0));
+}

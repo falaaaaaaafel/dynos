@@ -20,6 +20,8 @@ QtObject {
         bring(w)
         return w
     }
+    readonly property string held: JSON.stringify(windows.map(w => w.space.held))
+    onHeldChanged: desk.keep(held)
     function folderOf(path) { return path.slice(0, path.lastIndexOf("/")) || "/" }
     function bring(w) { for (const other of windows) other.space.front = other === w }
     function leave(w) {
@@ -56,7 +58,8 @@ QtObject {
     property var waits: Timer { interval: 20000; running: vault.quiet; onTriggered: app.finish() }
     Component.onCompleted: {
         if (vault.quiet) return
-        if (!given.length) show("", [])
+        for (const state of desk.before) show(state.tabs.length ? state.tabs[0][0] : "", []).space.resume(state)
+        if (!given.length && !windows.length) show("", [])
         for (const location of given) { const e = vault.entry(location); if (location.startsWith("/") && e.path && !e.folder) show(location.slice(0, location.lastIndexOf("/")) || "/", [location]); else show(location, []) }
     }
 }

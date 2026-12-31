@@ -4,10 +4,11 @@ import Quickshell
 import Quickshell.Wayland
 import "../dock"
 import "../dock/Stack.js" as Files
+import "Reach.js" as Reach
 
-// The Downloads of the Dock, over the whole screen: a click beside them puts them away. The folder is watched all the time,
-// so a download that is complete lands in the Dock and gives it a push.
-PanelWindow {
+// The Downloads of the Dock: a click beside them puts them away. The folder is watched all the time, so a download that is complete
+// lands in the Dock.
+Scope {
     id: panel
     required property var desk
     readonly property var kept: desk.settings.kept
@@ -35,7 +36,7 @@ PanelWindow {
         showDotAndDotDot: false
         property var known: null          // the names there were
         function read() {
-            if (status !== FolderListModel.Ready) return
+            if (status !== FolderListModel.Ready || view.carrying) return // a new list makes new pictures, and the end of a drag is told to the old one
             const files = []
             for (let i = 0; i < count; ++i) files.push(Files.fileOf(get(i, "fileName"), get(i, "fileUrl"), get(i, "filePath"), get(i, "fileIsDir"), new Date(get(i, "fileModified")).getTime()))
             panel.files = Files.sorted(files, panel.kept.downloadsSort)
@@ -49,32 +50,43 @@ PanelWindow {
     }
     Connections { target: panel.kept; function onDownloadsSortChanged() { all.read() } }
 
-    screen: desk.screen
-    anchors { top: true; bottom: true; left: true; right: true }
-    visible: view.there
-    color: "transparent"
-    exclusionMode: ExclusionMode.Ignore
-    // Whoever carries a file out of it has to reach the windows below.
-    mask: Region { item: view.carrying || !view.open ? null : ground }
-    WlrLayershell.namespace: "dynos-stack"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: view.open && !view.carrying && !desk.menus.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    BackgroundEffect.blurRegion: GlassArea { pane: view.pane; there: view.open }
+    readonly property var whole: desk.screen ? { width: desk.screen.width, height: desk.screen.height } : { width: 1440, height: 900 }
+    readonly property var area: Reach.panel(view.reach, whole)
+    Beside {
+        screen: panel.desk.screen
+        visible: view.open && !view.carrying // whoever carries a file out of it has to reach the windows below
+        hole: Qt.rect(panel.area.x, panel.area.y, panel.area.width, panel.area.height)
+        WlrLayershell.namespace: "dynos-stack-beside"
+        onClicked: panel.close()
+    }
+    Stage {
+        screen: panel.desk.screen
+        area: panel.area
+        open: view.open && !view.carrying
+        there: view.there
+        keys: open && !panel.desk.menus.open
+        WlrLayershell.namespace: "dynos-stack"
+        BackgroundEffect.blurRegion: GlassArea { pane: view.pane }
 
-    MouseArea { id: ground; anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: panel.close() }
-    StackView {
-        id: view
-        anchors.fill: parent
-        look: panel.desk.look
-        plain: panel.desk.plain
-        files: panel.files
-        title: "Downloads"
-        wanted: panel.kept.downloadsView
-        edge: panel.kept.dockEdge
-        opacity: carrying ? 0 : 1
-        onChosen: file => { if (file.folder && !file.path.endsWith(".app")) panel.start("dynos-vault", file.path); else panel.start("xdg-open", file.path) }
-        onFolderChosen: panel.openFolder()
-        onCancelled: panel.close()
-        onMenuWanted: (file, x, y) => { panel.desk.menus.screen = panel.screen; panel.desk.menus.show("stack", panel.menuOf(file), { x: x, y: y }) }
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: panel.close() }
+        StackView {                       // the whole screen, of which the panel shows a part
+            id: view
+            x: -panel.area.x
+            y: -panel.area.y
+            width: panel.whole.width
+            height: panel.whole.height
+            look: panel.desk.look
+            plain: panel.desk.plain
+            files: panel.files
+            title: "Downloads"
+            wanted: panel.kept.downloadsView
+            edge: panel.kept.dockEdge
+            opacity: carrying ? 0 : 1
+            onChosen: file => { if (file.folder && !file.path.endsWith(".app")) panel.start("dynos-vault", file.path); else panel.start("xdg-open", file.path) }
+            onFolderChosen: panel.openFolder()
+            onCancelled: panel.close()
+            onCarryingChanged: if (!carrying) all.read()
+            onMenuWanted: (file, x, y) => { panel.desk.menus.screen = panel.desk.screen; panel.desk.menus.show("stack", panel.menuOf(file), { x: x, y: y }) }
+        }
     }
 }

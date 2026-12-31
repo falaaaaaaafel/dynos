@@ -4,3 +4,6 @@ disable systemd-networkd*
 disable systemd-network-generator.service
 disable systemd-resolved*
 disable systemd-homed*
+# These answer who a user is for containers. Without them systemd looks it up itself, and 16 MB stay free.
+disable systemd-userdbd.socket
+disable systemd-nsresourced.socket

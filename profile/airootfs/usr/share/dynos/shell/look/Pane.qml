@@ -23,7 +23,8 @@ Item {
     function box() {
         const a = mapToItem(null, 0, 0), b = mapToItem(null, width, height)
         const x = Math.round(a.x), y = Math.round(a.y)
-        return { x: x, y: y, width: Math.round(b.x) - x, height: Math.round(b.y) - y, radius: Math.round(corner * (b.y - a.y) / Math.max(1, height)) }
+        const across = Math.round(b.x) - x, down = Math.round(b.y) - y
+        return { x: x, y: y, width: across, height: down, radius: Math.min(Math.round(corner * (b.y - a.y) / Math.max(1, height)), Math.floor((across - 1) / 2)) } // some of its top row has to be left, also of a circle
     }
 
     Loader {

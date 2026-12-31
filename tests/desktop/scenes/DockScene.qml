@@ -36,7 +36,7 @@ Item {
         items: scene.list
     }
 
-    // 1 s: the pointer goes over the Dock. 2 s: it leaves. 2.2 s: an app starts and a window lands. 3.6 s: a push.
+    // 1 s: the pointer goes over the Dock. 2 s: it leaves. 2.2 s: an app starts and a window lands.
     function at(t) {
         if (t < 1) dock.pointer = -1
         else if (t < 2) dock.pointer = 480 + (t - 1) * 260
@@ -44,11 +44,7 @@ Item {
         if (t > 2.2 && phase < 1) {
             phase = 1
             dock.jump("Calendar")
-            dock.land("downloads", 3)
-        }
-        if (t > 3.6 && phase < 2) {
-            phase = 2
-            dock.push(0, 800)
+            dock.land("downloads")
         }
     }
 }

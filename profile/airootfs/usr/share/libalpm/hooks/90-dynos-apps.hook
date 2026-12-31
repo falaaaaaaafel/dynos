@@ -6,6 +6,6 @@ Operation = Remove
 Target = usr/share/applications/*.desktop
 
 [Action]
-Description = Giving apps their names in dynOS...
+Description = Giving apps their names and pictures in dynOS...
 When = PostTransaction
 Exec = /usr/local/lib/dynos/name-apps

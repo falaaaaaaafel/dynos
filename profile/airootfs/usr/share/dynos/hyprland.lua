@@ -19,24 +19,55 @@ hl.config({
     input = {
         natural_scroll = true, -- as on a Mac, with a mouse too
         follow_mouse = 2, -- the wheel goes to what is below the pointer, the keyboard to what was clicked
-        -- Three fingers hold and drag: dynos/Hand.cpp
-        touchpad = { natural_scroll = true, tap_to_click = true, clickfinger_behavior = true, disable_while_typing = true, drag_3fg = 1 },
+        -- Three fingers hold and drag (dynos/Hand.cpp), and nothing else does: a tap followed by a touch is a click and a movement. Without
+        -- that wait for a second touch, a tap is also a click at once, and not 0.2 s later.
+        touchpad = { natural_scroll = true, tap_to_click = true, tap_and_drag = false, drag_lock = 0, clickfinger_behavior = true, disable_while_typing = true, drag_3fg = 1 },
     },
-    gestures = { workspace_swipe_distance = 500, workspace_swipe_cancel_ratio = 0.3, workspace_swipe_min_speed_to_force = 20 },
+    -- 500 units of the trackpad (4 cm) are a whole desktop. What a swipe does is in dynos/Spaces.hpp: where it lands, how fast it goes on.
+    gestures = { workspace_swipe_distance = 500, workspace_swipe_direction_lock = false },
+    -- Nothing on the screen but dynOS: no news and no questions of the compositor.
+    ecosystem = { no_update_news = true, no_donation_nag = true },
     xwayland = { force_zero_scaling = true }, -- X11 apps, Windows apps among them, draw every dot of the screen (dynos.patch says how many)
-    misc = { animate_manual_resizes = false, animate_mouse_windowdragging = false, focus_on_activate = true },
+    render = { new_render_scheduling = true }, -- a picture that is late does not cost the next one its turn: three buffers, only when they are needed
+    misc = { animate_manual_resizes = false, animate_mouse_windowdragging = false, focus_on_activate = true, disable_hyprland_guiutils_check = true, enable_anr_dialog = false },
     binds = { workspace_back_and_forth = false, drag_threshold = 4 }, -- less is a ⌘-click, and goes to the app (dynos/Hand.cpp)
 })
 
 -- Motion: `newton` is a spring whose weight the compositor takes from the size of each window (dynos/Throw.cpp) ------
-hl.curve("newton", { type = "spring", mass = 1, stiffness = 225, damping = 24.6 })
+hl.curve("newton", { type = "spring", mass = 1, stiffness = 625, damping = 50 })
+hl.curve("spaces", { type = "spring", mass = 1, stiffness = 484, damping = 44 }) -- ω = 22/s and ζ = 1: a desktop does not swing over its place (dynos/Spaces.hpp)
 hl.curve("light", { type = "bezier", points = { { 0.3, 0 }, { 0.3, 1 } } })
 hl.animation({ leaf = "windows", enabled = true, speed = 4, spring = "newton" })
 hl.animation({ leaf = "windowsIn", enabled = true, speed = 4, spring = "newton", style = "popin 80%" })
 hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.6, bezier = "light", style = "popin 92%" })
 hl.animation({ leaf = "fade", enabled = true, speed = 1.6, bezier = "light" })
-hl.animation({ leaf = "workspaces", enabled = true, speed = 4, spring = "newton", style = "slide" })
+hl.animation({ leaf = "workspaces", enabled = true, speed = 4, spring = "spaces", style = "slide" })
 hl.animation({ leaf = "layers", enabled = false }) -- the desktop moves its panels itself
+hl.layer_rule({ name = "dynos-panels", match = { namespace = "dynos-.*" }, no_anim = true }) -- nor fade: a menu, a sheet, the apps become what they are out of a circle (shell/physics/Morph.js)
+
+-- Mission Control ------------------------------------------------------------------------------------------------
+-- It moves pictures of the windows (shell/panels/Mission.qml). The windows themselves are out of sight for as long as
+-- it is there, from the frame on in which its panel comes; when that goes, however it goes, they are back. A window that comes back does so at once, so the rule that
+-- keeps it from fading ends later than the one that hides it.
+local hidden, sudden = {}, {}
+local everywhere = { class = ".*" }
+local through = hl.window_rule({ name = "dynos-through", match = everywhere, no_focus = true, enabled = false })
+function DYNOS_THROUGH(yes) through:set_enabled(yes) end
+function DYNOS_AWAY(yes, screen)
+    if yes and not hidden[screen] then
+        local there = { workspace = "m[" .. screen .. "]" }
+        sudden[screen] = hl.window_rule({ name = "dynos-sudden-" .. screen, match = there, no_anim = true, enabled = false })
+        hidden[screen] = hl.window_rule({ name = "dynos-away-" .. screen, match = there, opacity = "0 override 0 override 0 override", enabled = false })
+    end
+    if yes then sudden[screen]:set_enabled(true) end
+    if hidden[screen] then hidden[screen]:set_enabled(yes) end
+end
+hl.on("layer.opened", function(layer) if layer.namespace == "dynos-mission" then DYNOS_AWAY(true, layer.monitor.name) end end)
+hl.on("layer.closed", function(layer)
+    if layer.namespace ~= "dynos-mission" then return end
+    through:set_enabled(false)
+    for screen, rule in pairs(hidden) do rule:set_enabled(false); sudden[screen]:set_enabled(false) end
+end)
 
 -- Windows float, as on a Mac -------------------------------------------------------------------------------------
 hl.window_rule({ name = "dynos-floating", match = { class = ".+" }, float = true })
@@ -60,7 +91,26 @@ bind("SUPER + Tab", ask("tab", 1), { repeating = true })
 bind("SUPER + SHIFT + Tab", ask("tab", -1), { repeating = true })
 bind("SUPER + grave", ask("nextWindow", 1))
 bind("SUPER + SHIFT + grave", ask("nextWindow", -1))
-bind("SUPER + Q", ask("quit"))
+-- ⌘Q ends the app in front: every window of it is asked to close. The compositor does it itself, so it works at once, and even
+-- while the desktop is busy or does not know the app.
+-- An app that was asked and is still there as it was does not listen: when it is asked again, Force Quit opens.
+local asked = {}
+local function quit(class)
+    local front = hl.get_active_window()
+    local app = class or front and front.class
+    if not app then return end
+    if app == "" then return hl.dispatch(hl.dsp.window.close({ window = front })) end -- it has not said what it is: only this window
+    local windows, now = {}, os.time()
+    for _, window in ipairs(hl.get_windows()) do
+        if window.class == app then windows[#windows + 1] = window end
+    end
+    local before = asked[app]
+    asked[app] = { at = now, windows = #windows }
+    if before and before.windows == #windows and now - before.at >= 2 and now - before.at <= 30 then asked[app] = nil; say("forceQuit", "do") end
+    for _, window in ipairs(windows) do hl.dispatch(hl.dsp.window.close({ window = window })) end
+end
+DYNOS_QUIT = quit
+bind("SUPER + Q", function() quit() end)
 bind("SUPER + H", ask("hide"))
 bind("SUPER + ALT + H", ask("hideOthers"))
 bind("SUPER + M", ask("minimize"))
@@ -139,8 +189,8 @@ local function swipe(direction, what, own)
 end
 
 if chosen.swipe ~= "off" then hl.gesture({ fingers = fingers, direction = "horizontal", action = "workspace" }) end
-swipe("up", chosen.up, follows("vertical", 320, up, 0, nil))     -- Mission Control
-swipe("down", chosen.down, follows("vertical", 320, up, nil, 0)) -- the windows of the app
+swipe("up", chosen.up, follows("vertical", 640, up, 0, nil))     -- Mission Control
+swipe("down", chosen.down, follows("vertical", 640, up, nil, 0)) -- the windows of the app
 if chosen.pinch == nil then
     hl.gesture({ fingers = 4, direction = "pinch", action = follows("pinch", 1, function(e) return (e.scale or 1) - 1 end) })
 elseif chosen.pinch ~= "off" and does[chosen.pinch] then

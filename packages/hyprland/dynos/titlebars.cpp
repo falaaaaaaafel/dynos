@@ -1294,8 +1294,12 @@ namespace {
     }
 
     void onButton(const IPointer::SButtonEvent& event) {
-        if (event.state != WL_POINTER_BUTTON_STATE_RELEASED || event.button != BTN_LEFT || !g_press.bar)
+        if (event.state != WL_POINTER_BUTTON_STATE_RELEASED || event.button != BTN_LEFT)
             return;
+        if (!g_press.bar) {
+            g_press = {}; // its window went while it was held: the other bars hear of the pointer again
+            return;
+        }
         if (g_press.dragging) {
             if (g_layoutManager->dragController()->target())
                 g_layoutManager->endDragTarget();

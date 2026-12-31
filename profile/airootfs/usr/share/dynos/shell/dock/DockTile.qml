@@ -30,7 +30,7 @@ Item {
         source: tile.info.source || ""
         plate: tile.info.plate !== false
         dark: tile.dock.look.dark
-        sharp: Math.ceil(tile.dock.base * tile.dock.magnified * 2)
+        sharp: tile.dock.sharp
         opacity: tile.sim && tile.sim.held ? 0 : tile.dock.pressed === tile.key ? 0.7 : 1
         transform: Scale {
             origin.x: picture.width / 2
