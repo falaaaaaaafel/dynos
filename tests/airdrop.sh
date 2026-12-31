@@ -61,7 +61,7 @@ ok "DEBUG is for the Wi-Fi driver alone, Bluetooth does not fill the log" test "
 # The service: its own tests ran while it was built
 package=$(echo "$out"/t2-drop-*.pkg.tar.zst); version=$(bsdtar -xOf "$package" .PKGINFO | sed -n 's/^pkgver = //p')
 ok "the service, $version, comes in place of the one of KaiT2en" test "$(vercmp "$version" 0.1.0.r12.1f9287d-1)" = 1
-ok "with the same files" diff <(bsdtar -tf "$package" | grep -v '/$\|^\.' | sort) - <<< 'etc/NetworkManager/conf.d/90-t2-drop-awdl.conf
+ok "with the same files" diff <(bsdtar -tf "$package" | grep -v '/$\|^\.' | LC_ALL=C sort) - <<< 'etc/NetworkManager/conf.d/90-t2-drop-awdl.conf
 usr/bin/t2drop
 usr/lib/systemd/system/t2-drop.service
 usr/share/dbus-1/system-services/org.t2drop.service

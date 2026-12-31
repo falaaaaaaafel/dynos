@@ -37,7 +37,7 @@ build() {
 
 check() {
     cd kait/apps/t2-drop
-    cargo test --frozen --release
+    cargo test --frozen --release -- --include-ignored     # also the one with somebody who takes 75 seconds to accept
 }
 
 package() {

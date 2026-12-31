@@ -1,0 +1,769 @@
+#include "Panes.hpp"
+#include "Newton.hpp"
+#include "Optics.hpp"
+#include "Throw.hpp"
+
+#include "../config/ConfigValue.hpp"
+#include "../desktop/view/LayerSurface.hpp"
+#include "../desktop/view/WLSurface.hpp"
+#include "../output/Monitor.hpp"
+#include "../output/MonitorResources.hpp"
+#include "../render/OpenGL.hpp"
+#include "../render/Renderer.hpp"
+#include "../render/gl/GLFramebuffer.hpp"
+#include "../render/pass/RendererHintsPassElement.hpp"
+#include "../render/pass/SurfacePassElement.hpp"
+#include "../render/pass/TexPassElement.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <map>
+#include <set>
+
+using namespace Dynos;
+using namespace Render;
+using namespace Render::GL;
+
+// ---- who changed what ----------------------------------------------------------------
+using Damages = std::map<const void*, CRegion>; // by the surface that caused it; nullptr: moved, opened, closed, faded, or not known
+
+struct SNotes {
+    Damages now, frame;
+};
+
+static const void*                   cause = nullptr;
+static constexpr char                POINTER = 0; // stands for a surface over all others
+static std::map<const void*, SNotes> notes;
+
+CCause::CCause(const SP<CWLSurfaceResource>& surface) : m_before(cause) {
+    cause = surface.get();
+}
+
+CCause::CCause(const SP<ITexture>& picture) : m_before(cause) {
+    cause = picture.get();
+}
+
+CCause::CCause(SPointer) : m_before(cause) {
+    cause = &POINTER;
+}
+
+CCause::~CCause() {
+    cause = m_before;
+}
+
+static bool usesPanes() {
+    static auto PVARIANT = CConfigValue<Config::INTEGER>("decoration:blur:variant");
+    static auto PENABLED = CConfigValue<Config::INTEGER>("decoration:blur:enabled");
+    return *PENABLED && *PVARIANT == static_cast<int>(eBlurType::BLUR_ACRYLIC);
+}
+
+static void simplify(CRegion& region, int most) {
+    if (pixman_region32_n_rects(region.pixman()) > most)
+        region = CRegion{region.getExtents()};
+}
+
+static void merge(Damages& into, Damages& from) {
+    for (auto& [who, what] : from)
+        simplify(into[who].add(what), 32);
+    from.clear();
+    if (into.size() > 64) { // nobody asked for them in a long time
+        CRegion all;
+        for (const auto& [who, what] : into)
+            all.add(what);
+        into.clear();
+        into[nullptr] = all;
+    }
+}
+
+void Dynos::damaged(const void* screen, const CRegion& region) {
+    simplify(notes[screen].now[cause].add(region), 32);
+}
+
+void Dynos::frameBegins(const void* screen) {
+    auto& all = notes[screen];
+    merge(all.frame, all.now);
+}
+
+// ---- a pane ----------------------------------------------------------------------------
+static constexpr float  LEVEL    = 0.30F; // GLASS_LEVEL in liquidglass.glsl
+static constexpr double SMALL    = 4;     // how many times the picture of the level part is smaller
+static constexpr int    KERNEL   = 8;     // how many pixels the blur looks to each side
+static constexpr auto   LIFETIME = std::chrono::seconds(5);
+
+namespace {
+    // All that a finished pane depends on, but for what is behind it.
+    struct SKey {
+        CBox       box;
+        float      radius = 0, power = 2;
+        SGlassLook look;
+        double     gravity = 0;
+        float      sigma = 0, contrast = 1, brightness = 1, scale = 1;
+        bool       operator==(const SKey&) const = default;
+    };
+
+    // A part of the edge: where on the screen it is, in which picture, and where in there.
+    struct SStrip {
+        CBox     box;
+        int      picture = 0;
+        Vector2D in;
+    };
+}
+
+struct Dynos::SPane {
+    const void*                       of  = nullptr; // a surface, or the picture of one that vanishes; only a name, for it may be gone
+    int                               nth = 0;
+    SKey                              key;
+    CRegion                           stale; // changed since it was drawn
+    Time::steady_tp                   used;
+
+    CBox                              whole; // the pixels it touches
+    CRegion                           level; // those of them that need nothing but the small picture
+    std::vector<SStrip>               strips;
+    std::array<Vector2D, 3>           sizes; // of the pictures: the level part, the edge above and below, the edge at the sides
+    std::array<SP<CGLFramebuffer>, 3> pictures;
+};
+
+struct Dynos::SGlassScreen {
+    std::vector<SP<SPane>>            panes;
+    std::array<SP<CGLFramebuffer>, 3> scratch; // blurred, blurred in one direction, darkest and brightest light around
+    int                               share = 0;
+};
+
+SP<SGlassScreen> Dynos::makeGlassScreen() {
+    return makeShared<SGlassScreen>();
+}
+
+// As wide as Hyprland's own blur is with these settings: each pass spreads the light twice as far as the one before. They are meant for a
+// screen of the scale 2.
+static float sigmaOf(float scale) {
+    static auto  PSIZE   = CConfigValue<Config::INTEGER>("decoration:blur:size");
+    static auto  PPASSES = CConfigValue<Config::INTEGER>("decoration:blur:passes");
+    const double SIZE = std::max<double>(*PSIZE, 1), FOUR = std::pow(4, std::clamp<double>(*PPASSES, 1, 8));
+    return std::sqrt(SIZE * SIZE / 2 * (FOUR - 1) / 3 + SIZE * SIZE / 12 * (4 * FOUR - 4) / 3) * scale / 2;
+}
+
+// How many pixels of the screen are one in the blurred picture: the blur is then two or three of those wide, enough to be smooth.
+static int shareOf(float sigma) {
+    int share = 2;
+    while (sigma / share > 3.2F && share < 16)
+        share *= 2;
+    return share;
+}
+
+// How far from a change behind it the glass can look different.
+static double reachOf(const SKey& key) {
+    return shareOf(key.sigma) * (KERNEL + 4) + (1.3 * (GLASS_REACH - 2) + 2) * key.scale;
+}
+
+// No further than this from the pane is the screen looked at. What is beyond counts as if it were like the last pixel.
+static CBox surroundings(const SKey& key, const Vector2D& screen) {
+    const double ROOM = std::ceil(2 * key.sigma + 8 * key.scale);
+    const double X = std::floor(key.box.x - ROOM), Y = std::floor(key.box.y - ROOM);
+    return CBox{X, Y, std::ceil(key.box.x + key.box.w + ROOM) - X, std::ceil(key.box.y + key.box.h + ROOM) - Y}.intersection({{}, screen});
+}
+
+static Vector2D roomy(double w, double h, int step) {
+    return {std::ceil(w / step) * step, std::ceil(h / step) * step};
+}
+
+// Which part of the pane is drawn how. The middle ends where the surface gets steeper than LEVEL.
+static void divide(SPane& pane) {
+    const auto&  KEY = pane.key;
+    const double X = std::floor(KEY.box.x), Y = std::floor(KEY.box.y), W = std::ceil(KEY.box.x + KEY.box.w) - X, H = std::ceil(KEY.box.y + KEY.box.h) - Y;
+    const auto   STEEP = steepUntil(std::min(KEY.box.w, KEY.box.h) / 2 / KEY.scale, LEVEL);
+    pane.whole         = {X, Y, W, H};
+    pane.level         = {};
+    pane.strips.clear();
+
+    // At a corner the edge comes in by up to 1 - sqrt(1/2) of its radius.
+    const double SIDE = STEEP ? std::ceil(*STEEP * KEY.scale) + 1 : 0, DEEP = STEEP ? std::ceil(*STEEP * KEY.scale + 0.3 * KEY.radius) + 1 : 0, CORNER = std::max(DEEP, std::ceil(KEY.radius) + 1.0);
+    if (!STEEP || std::min(W, H) < 2 * CORNER + 8) {
+        pane.strips = {{.box = pane.whole, .picture = 1}};
+        pane.sizes  = {Vector2D{}, roomy(W, H, 32), Vector2D{}};
+        return;
+    }
+    pane.level.add(CBox{X + SIDE, Y + CORNER, W - 2 * SIDE, H - 2 * CORNER}).add(CBox{X + CORNER, Y + SIDE, W - 2 * CORNER, H - 2 * SIDE}).add(CBox{X + DEEP, Y + DEEP, W - 2 * DEEP, H - 2 * DEEP});
+    pane.strips = {{.box = {X, Y, W, DEEP}, .picture = 1, .in = Vector2D{}},
+                   {.box = {X, Y + H - DEEP, W, DEEP}, .picture = 1, .in = Vector2D{0.0, DEEP}},
+                   {.box = {X, Y + DEEP, DEEP, H - 2 * DEEP}, .picture = 2, .in = Vector2D{}},
+                   {.box = {X + W - DEEP, Y + DEEP, DEEP, H - 2 * DEEP}, .picture = 2, .in = Vector2D{DEEP, 0.0}}};
+    pane.sizes  = {roomy(std::ceil(W / SMALL) + 3, std::ceil(H / SMALL) + 3, 16), roomy(W, 2 * DEEP, 32), roomy(2 * DEEP, H - 2 * DEEP, 32)};
+}
+
+static Vector2D levelFrom(const SPane& pane) { // the first pixel of the small picture, in pixels as large as its own
+    return {std::floor(pane.whole.x / SMALL) - 1, std::floor(pane.whole.y / SMALL) - 1};
+}
+
+// A picture is there, large enough, and not much larger than it needs to be.
+static bool fits(const SP<CGLFramebuffer>& have, const Vector2D& need) {
+    if (need.x * need.y <= 0)
+        return true;
+    return have && have->isAllocated() && have->m_size.x >= need.x && have->m_size.y >= need.y && have->m_size.x * have->m_size.y <= 4 * need.x * need.y + 65536;
+}
+
+static bool fits(const SPane& pane) {
+    for (size_t i = 0; i < pane.sizes.size(); ++i)
+        if (!fits(pane.pictures[i], pane.sizes[i]))
+            return false;
+    return true;
+}
+
+// ---- the plan --------------------------------------------------------------------------
+static bool canPlan(CRenderContext& ctx) {
+    static auto PSHADERBLEND = CConfigValue<Config::INTEGER>("render:use_shader_blur_blend");
+    static auto PDEBUGPASS   = CConfigValue<Config::INTEGER>("debug:pass");
+    static auto PCOLOURS     = CConfigValue<Config::INTEGER>("render:cm_enabled");
+    const auto& DATA         = ctx.m_data;
+    if (!usesPanes() || *PSHADERBLEND || *PDEBUGPASS || !DATA.pMonitor || !DATA.pMonitor->resources() || !g_pHyprOpenGL)
+        return false;
+    if (ctx.m_mode != RENDER_MODE_NORMAL || ctx.readOnlyEffects() || ctx.m_renderingSnapshot || ctx.m_renderingCapture || DATA.renderingTransformedSource || DATA.pMonitor->isMirror())
+        return false;
+    if (DATA.projectionType != RPT_MONITOR || DATA.mouseZoomFactor != 1.F || !DATA.currentFB || !DATA.currentFB->getTexture() || DATA.currentFB->m_size != DATA.pMonitor->m_transformedSize)
+        return false;
+    return !*PCOLOURS || !g_pHyprRenderer->workBufferImageDescription(ctx)->needsCM(NColorManagement::getDefaultImageDescription());
+}
+
+static bool still(const SRenderModifData* modif) {
+    return !modif || !modif->enabled || modif->modifs.empty();
+}
+
+static CRegion inner(const CRegion& region, double scale, const Vector2D& at) { // whole pixels that are surely in it
+    CRegion out;
+    region.forEachRect([&](const auto& RECT) {
+        const double X = std::ceil(RECT.x1 * scale + at.x), Y = std::ceil(RECT.y1 * scale + at.y), W = std::floor(RECT.x2 * scale + at.x) - X, H = std::floor(RECT.y2 * scale + at.y) - Y;
+        if (W > 0 && H > 0)
+            out.add(CBox{X, Y, W, H});
+    });
+    return out;
+}
+
+static const std::optional<SMorphed>* morphOf(IPassElement& element) {
+    if (element.type() == EK_SURFACE)
+        return &static_cast<CSurfacePassElement&>(element).m_data.morph;
+    return element.type() == EK_TEXTURE ? &static_cast<CTexPassElement&>(element).m_data.morph : nullptr;
+}
+
+// Where the glass of a surface is and how much of it shows: the same as IElementRenderer::drawSurface and drawTex work out.
+struct SWanted {
+    CBox    box;    // the surface
+    CRegion hidden; // the surface itself is opaque there
+    SKey    key;
+    float   alpha = 1;
+    bool    cut   = false; // only where the surface is not empty
+};
+
+enum class eGlass : uint8_t {
+    NONE,  // it gets no glass at all
+    OTHER, // it gets some, in the old way
+    PANE,
+};
+
+static SKey keyOf(const SBlurShape& shape, const std::string& owner, double scale) {
+    static auto PCONTRAST   = CConfigValue<Config::FLOAT>("decoration:blur:contrast");
+    static auto PBRIGHTNESS = CConfigValue<Config::FLOAT>("decoration:blur:brightness");
+    glassBelongsTo(owner);
+    return {.box        = shape.box,
+            .radius     = shape.radius,
+            .power      = std::max(shape.roundingPower, 1.F),
+            .look       = glassLook(),
+            .gravity    = world().gravity,
+            .sigma      = sigmaOf(scale),
+            .contrast   = *PCONTRAST,
+            .brightness = *PBRIGHTNESS,
+            .scale      = static_cast<float>(scale)};
+}
+
+static eGlass wanted(CRenderContext& ctx, CSurfacePassElement& element, const SRenderModifData* modif, SWanted& out) {
+    static auto PIGNOREOPACITY = CConfigValue<Config::INTEGER>("decoration:blur:ignore_opacity");
+    const auto& DATA           = element.m_data;
+    if (!DATA.popup && DATA.surfaceCounter != 0)
+        return eGlass::NONE;
+    if (!DATA.surface || !DATA.texture || !DATA.texture->ok())
+        return eGlass::NONE;
+
+    const double SCALE = ctx.m_data.pMonitor->m_scale;
+    const auto   OWNER = Desktop::View::CWLSurface::fromResource(DATA.surface);
+    if (OWNER && !OWNER->m_visibleRegion.empty())
+        return eGlass::OTHER;
+
+    const CBox SURFACE = element.getTexBox().scale(SCALE).round();
+    if (SURFACE.w <= 1 || SURFACE.h <= 1)
+        return eGlass::NONE;
+    out.box        = element.hasBody() ? element.getDrawBox().scale(SCALE).round() : SURFACE;
+    CBox      pane = element.hasBody() ? element.getBodyBox().scale(SCALE).round() : SURFACE;
+
+    const float A = DATA.alpha * DATA.fadeAlpha * (OWNER ? OWNER->m_alphaModifier : 1.F);
+    out.alpha     = (*PIGNOREOPACITY ? DATA.fadeAlpha : A * DATA.fadeAlpha) * (OWNER ? OWNER->m_overallOpacity : 1.F);
+    out.cut       = DATA.discardMode & DISCARD_ALPHA;
+    if (A >= 1.F && std::round(DATA.surface->m_current.size.x * SCALE) == SURFACE.w && std::round(DATA.surface->m_current.size.y * SCALE) == SURFACE.h) {
+        CRegion rest{CBox{{}, DATA.surface->m_current.size}};
+        if (rest.subtract(DATA.surface->m_current.opaque).empty())
+            return eGlass::NONE; // nothing would be seen of it
+        if (out.box == SURFACE && still(modif))
+            out.hidden = inner(DATA.surface->m_current.opaque, SCALE, SURFACE.pos());
+    }
+
+    if (!still(modif)) {
+        auto change = *modif;
+        change.applyToBox(out.box);
+        change.applyToBox(pane);
+        if (std::abs(pane.rot) >= 0.0001F)
+            return eGlass::OTHER;
+    }
+
+    SBlurShape shape{.box = pane, .radius = DATA.dontRound ? 0.F : std::max(DATA.rounding - 1.F, 0.F), .roundingPower = DATA.dontRound ? 2.F : DATA.roundingPower};
+    if (!element.hasBody())
+        if (const auto REGION = glassRegion(DATA.surface); !REGION.empty()) {
+            const auto PANEL = glassOf(REGION, pane, SCALE);
+            if (!PANEL)
+                return eGlass::NONE;
+            shape = *PANEL;
+        }
+    if (shape.box.w < 1 || shape.box.h < 1)
+        return eGlass::NONE;
+
+    out.key = keyOf(shape, DATA.pLS ? DATA.pLS->m_namespace : "window", SCALE);
+    return eGlass::PANE;
+}
+
+// A menu that opens or closes.
+static eGlass wanted(CRenderContext& ctx, const SMorphed& morph, const SRenderModifData* modif, SWanted& out) {
+    if (morph.glass <= 0)
+        return eGlass::NONE;
+    const double SCALE = ctx.m_data.pMonitor->m_scale;
+    SBlurShape   shape = {.box = SMorphed::pixels(morph.shape, SCALE), .radius = static_cast<float>(morph.radius * SCALE), .roundingPower = static_cast<float>(morph.power)};
+    if (!still(modif)) {
+        auto change = *modif;
+        change.applyToBox(shape.box);
+        if (std::abs(shape.box.rot) >= 0.0001F)
+            return eGlass::OTHER;
+    }
+    if (shape.box.w < 2 || shape.box.h < 2)
+        return eGlass::NONE;
+    shape.radius = std::min(shape.radius, static_cast<float>(std::min(shape.box.w, shape.box.h) / 2));
+    out.box      = shape.box;
+    out.alpha    = morph.glass;
+    out.key      = keyOf(shape, morph.paneOf, SCALE);
+    return eGlass::PANE;
+}
+
+// The picture of a panel that has gone and fades away with its glass.
+static eGlass wanted(CRenderContext& ctx, CTexPassElement& element, const SRenderModifData* modif, SWanted& out) {
+    static auto PIGNOREOPACITY = CConfigValue<Config::INTEGER>("decoration:blur:ignore_opacity");
+    const auto& DATA           = element.m_data;
+    if (!DATA.blur || DATA.pane.empty() || DATA.blurShapeInvalid || DATA.forceBlurBlend || DATA.motionBlur.enabled || DATA.surface || !DATA.tex || !DATA.tex->ok())
+        return eGlass::OTHER;
+    const double SCALE = ctx.m_data.pMonitor->m_scale;
+    auto         shape = glassOf(DATA.pane, DATA.box, SCALE);
+    if (!shape || DATA.box.w < 1 || DATA.box.h < 1)
+        return eGlass::NONE;
+    // The picture is as large as the screen, or it shrinks, and the glass in it as well.
+    const auto SHARE = DATA.box.size() / ctx.m_data.pMonitor->m_transformedSize;
+    shape->box       = {DATA.box.pos() + (shape->box.pos() - DATA.box.pos()) * SHARE, shape->box.size() * SHARE};
+    shape->radius *= std::min(SHARE.x, SHARE.y);
+
+    out.box   = DATA.box;
+    out.alpha = (*PIGNOREOPACITY ? DATA.blurA : DATA.a * DATA.blurA) * DATA.overallA;
+    out.cut   = DATA.ignoreAlpha.has_value() || (DATA.discardMode & DISCARD_ALPHA);
+    if (!still(modif)) {
+        auto change = *modif;
+        change.applyToBox(out.box);
+        change.applyToBox(shape->box);
+        if (std::abs(shape->box.rot) >= 0.0001F)
+            return eGlass::OTHER;
+    }
+    if (shape->box.w < 1 || shape->box.h < 1)
+        return eGlass::NONE;
+    out.key = keyOf(*shape, DATA.paneOf, SCALE);
+    return eGlass::PANE;
+}
+
+// Whose doing a damage can be. Everything else that is drawn (shadows, borders, plain boxes) has no name, and nor has its damage.
+static const void* nameOf(IPassElement& element) {
+    if (element.type() == EK_SURFACE)
+        return static_cast<CSurfacePassElement&>(element).m_data.surface.get();
+    return element.type() == EK_TEXTURE ? static_cast<CTexPassElement&>(element).m_data.tex.get() : nullptr;
+}
+
+SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement*>& elements) {
+    for (auto* element : elements) {
+        element->glass.reset();
+        if (element->type() == EK_TEXTURE)
+            static_cast<CTexPassElement*>(element)->m_data.glass.reset();
+    }
+    if (!canPlan(ctx))
+        return {};
+
+    const auto MONITOR = ctx.m_data.pMonitor.lock();
+    auto&      screen  = MONITOR->resources()->m_glass;
+    if (!screen)
+        screen = makeGlassScreen();
+    const CBox   SCREEN = {{}, MONITOR->m_transformedSize};
+    const double SCALE  = MONITOR->m_scale;
+    const auto   NOW    = Time::steadyNow();
+
+    Damages      damages = std::move(notes[&MONITOR->m_damage].frame);
+    notes[&MONITOR->m_damage].frame.clear();
+
+    // What of the screen is covered by something opaque further up, for each surface with glass; and what the renderer moves them by.
+    std::vector<const SRenderModifData*> modifs(elements.size(), ctx.m_data.renderModif.modifs.empty() ? nullptr : &ctx.m_data.renderModif);
+    std::set<const void*>                here;
+    const SRenderModifData*              modif = modifs.empty() ? nullptr : modifs[0];
+    for (size_t i = 0; i < elements.size(); ++i) {
+        if (elements[i]->type() == EK_HINTS) {
+            const auto& HINT = static_cast<CRendererHintsPassElement*>(elements[i])->m_data.renderModif;
+            if (HINT)
+                modif = &*HINT;
+        } else if (const auto NAME = nameOf(*elements[i]))
+            here.insert(NAME);
+        modifs[i] = modif;
+    }
+    std::vector<CRegion> covered(elements.size());
+    CRegion              cover;
+    for (size_t i = elements.size(); i-- > 0;) {
+        if (elements[i]->type() != EK_SURFACE)
+            continue;
+        covered[i] = cover;
+        if (still(modifs[i]))
+            cover.add(inner(elements[i]->opaqueRegion(ctx), SCALE, {}));
+    }
+
+    CRegion behind, any;
+    for (const auto& [who, what] : damages) {
+        if (who == &POINTER)
+            continue;
+        any.add(what);
+        if (!who || !here.contains(who))
+            behind.add(what);
+    }
+
+    SFrameGlass                all;
+    std::map<const void*, int> times;
+    const auto                 becomesStale = [&](SPane& pane, const CRegion& what) {
+        if (what.empty())
+            return;
+        CRegion near = what.copy().intersect(surroundings(pane.key, MONITOR->m_transformedSize));
+        if (!near.empty())
+            simplify(pane.stale.add(near.expand(std::ceil(reachOf(pane.key))).intersect(pane.whole)), 16);
+    };
+
+    std::set<const SPane*> seen;
+    for (size_t i = 0; i < elements.size(); ++i) {
+        auto&      element = *elements[i];
+        const auto NAME    = nameOf(element);
+        if (!NAME)
+            continue;
+        const auto OWN  = damages.find(NAME);
+        const auto DONE = [&] {
+            if (OWN != damages.end())
+                behind.add(OWN->second);
+        };
+        SWanted want;
+        CBox    clip;
+        auto    kind = eGlass::OTHER;
+        if (const auto MORPH = morphOf(element); MORPH && *MORPH)
+            kind = wanted(ctx, **MORPH, modifs[i], want);
+        else if (element.type() == EK_TEXTURE) {
+            kind = wanted(ctx, static_cast<CTexPassElement&>(element), modifs[i], want);
+            clip = static_cast<CTexPassElement&>(element).m_data.clipBox;
+        } else if (element.needsLiveBlurCached) {
+            kind = wanted(ctx, static_cast<CSurfacePassElement&>(element), modifs[i], want);
+            clip = static_cast<CSurfacePassElement&>(element).m_data.clipBox;
+        }
+        if (kind == eGlass::NONE)
+            element.needsLiveBlurCached = false;
+        if (kind != eGlass::PANE) {
+            DONE();
+            continue;
+        }
+
+        const int NTH = times[NAME]++;
+        auto      it  = std::ranges::find_if(screen->panes, [&](const auto& pane) { return pane->nth == NTH && pane->of == NAME; });
+        if (it == screen->panes.end()) {
+            screen->panes.emplace_back(makeShared<SPane>());
+            it         = std::prev(screen->panes.end());
+            (*it)->of  = NAME;
+            (*it)->nth = NTH;
+        }
+        auto& pane = **it;
+        pane.used  = NOW;
+        seen.insert(&pane);
+        if (pane.key != want.key) {
+            pane.key = want.key;
+            divide(pane);
+            pane.stale = pane.whole;
+        }
+        if (!fits(pane))
+            pane.stale = pane.whole;
+        becomesStale(pane, behind);
+
+        auto plan   = makeShared<SPanePlan>();
+        plan->pane  = *it;
+        plan->fresh = pane.stale.copy().intersect(SCREEN).intersect(want.box).subtract(covered[i]).subtract(want.hidden);
+        simplify(plan->fresh, 12);
+        if (!plan->fresh.empty())
+            plan->needs = plan->fresh.copy().expand(std::ceil(reachOf(pane.key))).intersect(surroundings(pane.key, MONITOR->m_transformedSize));
+
+        // The pane, but for its round corners and its outermost pixels.
+        if (want.alpha >= 1.F && !want.cut) {
+            const double IN = std::ceil(pane.key.radius) + 1;
+            const auto&  P  = pane.whole;
+            if (P.w > 2 * IN && P.h > 2 * IN)
+                plan->solid.add(CBox{P.x + 1, P.y + IN, P.w - 2, P.h - 2 * IN}).add(CBox{P.x + IN, P.y + 1, P.w - 2 * IN, P.h - 2}).intersect(want.box).intersect(SCREEN);
+            if (!clip.empty())
+                plan->solid.intersect(clip);
+        }
+
+        all.fresh.add(plan->fresh);
+        all.needs.add(plan->needs);
+        behind.add(plan->fresh);
+        element.needsLiveBlurCached = false;
+        element.glass               = plan;
+        if (element.type() == EK_TEXTURE)
+            static_cast<CTexPassElement&>(element).m_data.glass = plan;
+        DONE();
+    }
+
+    // Panes that are not in this frame may come back. Nobody knows then what was behind them, so everything counts.
+    for (const auto& pane : screen->panes)
+        if (!seen.contains(pane.get()))
+            becomesStale(*pane, any);
+    std::erase_if(screen->panes, [&](const auto& pane) { return NOW - pane->used > LIFETIME; });
+    return all;
+}
+
+// ---- drawing ---------------------------------------------------------------------------
+static CRegion squares(const CRegion& region, double size, int more, const Vector2D& from = {}) { // the squares of this size that it touches
+    CRegion out;
+    region.forEachRect([&](const auto& RECT) {
+        const double X = std::floor(RECT.x1 / size) - more, Y = std::floor(RECT.y1 / size) - more;
+        out.add(CBox{X - from.x, Y - from.y, std::ceil(RECT.x2 / size) + more - X, std::ceil(RECT.y2 / size) + more - Y});
+    });
+    return out;
+}
+
+static void fill(CRenderContext& ctx, WP<CShader> shader, const CRegion& where) {
+    static constexpr std::array<GLfloat, 9> ALL = {2, 0, -1, 0, 2, -1, 0, 0, 1}; // the whole picture; the scissors do the rest
+    shader->setUniformMatrix3fv(SHADER_PROJ, 1, GL_TRUE, ALL);
+    glBindVertexArray(shader->getUniformLocation(SHADER_SHADER_VAO));
+    where.forEachRect([&](const auto& RECT) {
+        g_pHyprOpenGL->scissor(ctx, &RECT, false);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    });
+    glBindVertexArray(0);
+}
+
+static void look(int unit, const SP<ITexture>& texture) {
+    g_pHyprOpenGL->setActiveTexture(GL_TEXTURE0 + unit);
+    texture->bind();
+    texture->setTexParameter(GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    texture->setTexParameter(GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+}
+
+static SP<CGLFramebuffer> picture(const Vector2D& size, DRMFormat format) {
+    auto fb = dynamicPointerCast<CGLFramebuffer>(g_pHyprRenderer->createFB("glass"));
+    fb->alloc(size.x, size.y, format);
+    return fb;
+}
+
+// A pane that grows, as a menu does when it opens, will be larger still in the next frame: it gets some room, so that a new picture is
+// needed three or four times on the way and not for each frame.
+static Vector2D withRoom(const SP<CGLFramebuffer>& before, const Vector2D& need) {
+    const auto GROWN = [](double had, double needs) { return had > 0 && needs > had ? std::ceil(needs * 1.4 / 16) * 16 : needs; };
+    return before && before->isAllocated() ? Vector2D{GROWN(before->m_size.x, need.x), GROWN(before->m_size.y, need.y)} : need;
+}
+
+// The blur as weights for pairs of pixels: the graphics card mixes two in one look. The square that was put together before and the soft
+// enlarging after it blur as well, so that is taken off.
+static std::vector<float> kernelOf(double sigma) {
+    const double       S = std::sqrt(std::max(sigma * sigma - 1.0 / 12 - 1.0 / 3, 0.2));
+    const auto         G = [&](int i) { return std::exp(-i * i / (2 * S * S)); };
+    std::vector<float> out{0.F, 1.F};
+    double             sum = 1;
+    for (int i = 1; i < KERNEL; i += 2) {
+        const double W = G(i) + G(i + 1);
+        out.push_back(W > 0 ? (i * G(i) + (i + 1) * G(i + 1)) / W : i);
+        out.push_back(W);
+        sum += 2 * W;
+    }
+    for (size_t i = 1; i < out.size(); i += 2)
+        out[i] /= sum;
+    return out;
+}
+
+void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
+    if (!plan || plan->fresh.empty())
+        return;
+    auto&      pane   = *plan->pane;
+    const auto SCREEN = ctx.m_data.pMonitor->resources()->m_glass;
+    const auto SOURCE = !ctx.m_backdropCaptures.empty() && ctx.m_backdropCaptures.back().framebuffer ? ctx.m_backdropCaptures.back().framebuffer : ctx.m_data.currentFB;
+    if (!SCREEN || !SOURCE || !SOURCE->getTexture())
+        return;
+
+    auto&             gl     = *g_pHyprOpenGL;
+    const auto        BEFORE = gl.blendEnabled();
+    const auto        GUARD  = g_pHyprRenderer->bindTempFB(ctx, ctx.m_data.currentFB); // the binding is as it was afterwards
+    const CScopeGuard RESTORE([&] {
+        gl.setActiveTexture(GL_TEXTURE0);
+        gl.blend(BEFORE);
+    });
+    gl.blend(false);
+    gl.setCapStatus(GL_STENCIL_TEST, false);
+
+    const auto&    KEY   = pane.key;
+    const int      SHARE = shareOf(KEY.sigma);
+    const Vector2D SIZE  = {std::ceil(SOURCE->m_size.x / SHARE), std::ceil(SOURCE->m_size.y / SHARE)};
+    for (auto& fb : SCREEN->scratch)
+        if (!fb || fb->m_size != SIZE)
+            fb = picture(SIZE, DRM_FORMAT_ABGR2101010);
+    for (size_t i = 0; i < pane.sizes.size(); ++i)
+        if (pane.sizes[i].x * pane.sizes[i].y > 0) {
+            if (!fits(pane.pictures[i], pane.sizes[i]))
+                pane.pictures[i] = picture(withRoom(pane.pictures[i], pane.sizes[i]), i == 0 ? DRM_FORMAT_ABGR2101010 : DRM_FORMAT_ABGR8888);
+        } else
+            pane.pictures[i].reset();
+
+    const CBox NEAR  = surroundings(KEY, SOURCE->m_size);
+    const auto LIMIT = [&](const WP<CShader>& shader) { shader->setUniformFloat4(SHADER_GLASS_LIMIT, NEAR.x, NEAR.y, NEAR.x + NEAR.w, NEAR.y + NEAR.h); };
+    const auto USE   = [&](ePreparedFragmentShader which) {
+        auto shader = gl.useShader(gl.getShaderVariant(which));
+        LIMIT(shader);
+        shader->setUniformInt(SHADER_TEX, 0);
+        shader->setUniformInt(SHADER_GLASS_SHARE, SHARE);
+        return shader;
+    };
+
+    // What each step needs of the one before.
+    const CRegion ALL     = squares(CRegion{NEAR}, SHARE, 2).intersect(CBox{{}, SIZE});
+    CRegion       around  = squares(plan->fresh, SHARE, 2).intersect(ALL);
+    CRegion       blurred = squares(plan->fresh.copy().expand(std::ceil(1.3 * (GLASS_REACH - 2) * KEY.scale) + 2), SHARE, 3).intersect(ALL);
+    simplify(around, 6);
+    simplify(blurred, 4);
+    CRegion across = blurred.copy().expand(KERNEL + 1).intersect(ALL);
+    simplify(across, 4);
+    CRegion gathered = across.copy().expand(KERNEL + 1).intersect(ALL);
+    simplify(gathered, 4);
+
+    const auto& [soft, half, worst] = SCREEN->scratch;
+    {
+        look(0, SOURCE->getTexture());
+        soft->bind();
+        auto shader = USE(SH_FRAG_GLASSGATHER);
+        shader->setUniformFloat(SHADER_CONTRAST, KEY.contrast);
+        shader->setUniformFloat(SHADER_BRIGHTNESS, KEY.brightness);
+        fill(ctx, shader, gathered);
+    }
+    {
+        auto shader = USE(SH_FRAG_GLASSBLUR);
+        shader->setUniform2fv(SHADER_GLASS_KERNEL, 5, kernelOf(KEY.sigma / SHARE));
+        look(0, soft->getTexture());
+        half->bind();
+        shader->setUniformFloat2(SHADER_GLASS_STEP, 1, 0);
+        fill(ctx, shader, across);
+        look(0, half->getTexture());
+        soft->bind();
+        shader->setUniformFloat2(SHADER_GLASS_STEP, 0, 1);
+        fill(ctx, shader, blurred);
+    }
+    {
+        look(0, soft->getTexture());
+        worst->bind();
+        auto shader = USE(SH_FRAG_GLASSAROUND);
+        shader->setUniformFloat4(SHADER_GLASS_LOOK, 0, 0, 0, (GLASS_REACH - 2) * KEY.scale);
+        fill(ctx, shader, around);
+    }
+
+    const SBlurShape SHAPE = {.box = KEY.box, .radius = KEY.radius, .roundingPower = KEY.power};
+    const auto       BODY  = [&](ePreparedFragmentShader which) {
+        auto shader = USE(which);
+        shader->setUniformInt(SHADER_GLASS_AROUND, 1);
+        shader->setUniformFloat4(SHADER_ACRYLIC_EXTENT, KEY.box.x, KEY.box.y, KEY.box.w, KEY.box.h);
+        shader->setUniformFloat(SHADER_ACRYLIC_RADIUS, KEY.radius);
+        shader->setUniformFloat(SHADER_ACRYLIC_ROUNDING_POWER, KEY.power);
+        bindGlass(ctx, shader, SHAPE, KEY.look);
+        return shader;
+    };
+    look(1, worst->getTexture());
+    look(0, soft->getTexture());
+    if (CRegion level = plan->fresh.copy().intersect(pane.level); !level.empty()) {
+        const auto FROM = levelFrom(pane);
+        pane.pictures[0]->bind();
+        auto shader = BODY(SH_FRAG_GLASSLEVEL);
+        shader->setUniformFloat4(SHADER_GLASS_FROM, FROM.x, FROM.y, 0, 0);
+        fill(ctx, shader, squares(level, SMALL, 1, FROM).intersect(CBox{{}, pane.pictures[0]->m_size}));
+    }
+    CRegion edge = plan->fresh.copy().intersect(pane.whole).subtract(pane.level);
+    if (edge.empty())
+        ;
+    else {
+        look(2, SOURCE->getTexture());
+        g_pHyprOpenGL->setActiveTexture(GL_TEXTURE0);
+        auto shader = BODY(SH_FRAG_GLASSRIM);
+        shader->setUniformInt(SHADER_SHARP_TEX, 2);
+        shader->setUniformFloat(SHADER_CONTRAST, KEY.contrast);
+        shader->setUniformFloat(SHADER_BRIGHTNESS, KEY.brightness);
+        for (const auto& STRIP : pane.strips) {
+            CRegion part = edge.copy().intersect(STRIP.box);
+            if (part.empty())
+                continue;
+            const auto FROM = STRIP.box.pos() - STRIP.in;
+            pane.pictures[STRIP.picture]->bind();
+            shader->setUniformFloat4(SHADER_GLASS_FROM, FROM.x, FROM.y, 0, 0);
+            fill(ctx, shader, part.translate(-FROM));
+        }
+    }
+    pane.stale.subtract(plan->fresh);
+}
+
+void Dynos::paintGlass(CRenderContext& ctx, const SP<SPanePlan>& plan, float alpha, const CRegion& where) {
+    static auto PNOISE      = CConfigValue<Config::FLOAT>("decoration:blur:noise");
+    static auto PBRIGHTNESS = CConfigValue<Config::FLOAT>("decoration:blur:brightness");
+    if (!plan || alpha <= 0 || !fits(*plan->pane))
+        return;
+    auto&      gl     = *g_pHyprOpenGL;
+    const auto BEFORE = gl.blendEnabled();
+    auto&      pane   = *plan->pane;
+    auto       shader = gl.useShader(gl.getShaderVariant(SH_FRAG_GLASSPAINT));
+    shader->setUniformInt(SHADER_TEX, 0);
+    shader->setUniformFloat(SHADER_ALPHA, alpha);
+    shader->setUniformFloat(SHADER_NOISE, *PNOISE);
+    shader->setUniformFloat(SHADER_BRIGHTNESS, std::min(*PBRIGHTNESS, 1.F));
+
+    if (CRegion level = where.copy().intersect(pane.level); !level.empty()) {
+        const auto FROM = levelFrom(pane) * SMALL, SIZE = pane.pictures[0]->m_size * SMALL;
+        look(0, pane.pictures[0]->getTexture());
+        shader->setUniformFloat4(SHADER_GLASS_FROM, FROM.x, FROM.y, 1 / SIZE.x, 1 / SIZE.y);
+        gl.blend(alpha < 1.F);
+        fill(ctx, shader, level);
+    }
+    gl.blend(true);
+    const CRegion EDGE = where.copy().intersect(pane.whole).subtract(pane.level);
+    for (const auto& STRIP : pane.strips) {
+        const CRegion PART = EDGE.copy().intersect(STRIP.box);
+        if (PART.empty())
+            continue;
+        const auto& FB   = pane.pictures[STRIP.picture];
+        const auto  FROM = STRIP.box.pos() - STRIP.in;
+        look(0, FB->getTexture());
+        shader->setUniformFloat4(SHADER_GLASS_FROM, FROM.x, FROM.y, 1 / FB->m_size.x, 1 / FB->m_size.y);
+        fill(ctx, shader, PART);
+    }
+    gl.blend(BEFORE);
+}
+
+void Dynos::paintMorph(CRenderContext& ctx, const SMorphed& morph, const SP<SPanePlan>& plan, float alpha, const CRegion& damage) {
+    alpha *= morph.glass;
+    const CBox BOX = SMorphed::pixels(morph.shape, ctx.m_data.pMonitor->m_scale);
+    if (alpha <= 0 || BOX.w < 2 || BOX.h < 2)
+        return;
+    if (plan) {
+        refreshGlass(ctx, plan);
+        paintGlass(ctx, plan, alpha, damage);
+        return;
+    }
+    glassBelongsTo(morph.paneOf);
+    const float BODY = glassLook().dark ? 0x18 / 255.F : 0xfb / 255.F;
+    g_pHyprOpenGL->renderRect(ctx, BOX, CHyprColor(BODY, BODY, BODY, 0.94F * alpha),
+                              {.damage = &damage, .round = static_cast<int>(std::lround(morph.radius * ctx.m_data.pMonitor->m_scale)), .roundingPower = static_cast<float>(morph.power)});
+}

@@ -28,7 +28,7 @@ namespace Newton {
         double softness = 1;
         double damping  = 1; // ζ. Below 1 it goes past its goal and comes back.
     };
-    constexpr SMaterial GLASS = {0.36, 1}, GEL = {0.5, 1}, RUBBER = {0.7, 0.9}; // as in Newton.js
+    constexpr SMaterial GLASS = {0.36, 1}, GEL = {0.5, 1}, RUBBER = {0.7, 0.9}, STEEL = {0.3, 1}; // as in Newton.js
 
     struct SState {
         double x = 0, v = 0;

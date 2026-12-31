@@ -1,0 +1,4 @@
+#!/bin/sh
+# After sleep, without holding up what else waits for the end of it.
+[ "$1" = post ] || exit 0
+exec systemd-run --quiet --no-block --collect --unit=dynos-all-cores /usr/local/lib/dynos/all-cores

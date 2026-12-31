@@ -90,6 +90,7 @@ enable_unit fstrim.timer timers.target "$u"
 enable_unit dynos-keys.path multi-user.target /etc/systemd/system
 mkdir -p "$r/etc/systemd/user/default.target.wants"; ln -sf /etc/systemd/user/dynos-keys.path "$r/etc/systemd/user/default.target.wants/dynos-keys.path"
 [[ $variant == full ]] && enable_unit dynos-wifi-driver@check.service multi-user.target /etc/systemd/system dynos-wifi-driver@.service
+[[ $variant == full ]] && enable_unit dynos-power-limit.service multi-user.target /etc/systemd/system      # cool, and never held at 400 MHz
 global dynos-printer-notes.path default.target
 global gnome-keyring-daemon.socket sockets.target
 ln -sf "$u/sddm.service" "$r/etc/systemd/system/display-manager.service"

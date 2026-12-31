@@ -1,0 +1,114 @@
+--- a/src/desktop/state/Fadeout.hpp
++++ b/src/desktop/state/Fadeout.hpp
+@@ -55,6 +55,8 @@ namespace Desktop {
+         bool                 forceBlend = false;
+         std::optional<float> ignoreAlpha;
+         std::optional<bool>  blockBlurOptimization;
++        CRegion              pane;     // dynOS: where the glass of a panel was, on its monitor, and whose it is
++        std::string          paneOf;
+     };
+ 
+     struct SFadeoutRenderEffects {
+--- a/src/desktop/state/LayerFadeout.cpp
++++ b/src/desktop/state/LayerFadeout.cpp
+@@ -7,6 +7,7 @@
+ #include "../../protocols/LayerShell.hpp"
+ #include "../../render/Framebuffer.hpp"
+ #include "../../render/Renderer.hpp"
++#include "../../dynos/Glass.hpp"
+ #include "../../dynos/Panes.hpp"
+ 
+ #include <algorithm>
+@@ -67,6 +68,13 @@ SP<CLayerFadeout> CLayerFadeout::create(PHLLS layer, SP<Render::IFramebuffer> sn
+     fadeout->m_effects.textureBlur.enabled = shouldBlurLayer(layer);
+     if (fadeout->m_effects.textureBlur.enabled)
+         fadeout->m_effects.textureBlur.ignoreAlpha = layer->m_ruleApplicator->ignoreAlpha().valueOr(0.01F);
++    // dynOS: a panel vanishes with the glass that it had, and not with a blur below all of it.
++    if (const auto SURFACE = layer->wlSurface(); fadeout->m_effects.textureBlur.enabled && SURFACE && SURFACE->m_hasBackgroundEffect) {
++        auto& glass  = fadeout->m_effects.textureBlur;
++        glass.pane   = Dynos::glassRegion(SURFACE->resource()).translate(layer->m_geometry.pos() - MONITOR->m_position);
++        glass.paneOf = layer->m_namespace;
++        glass.ignoreAlpha.reset();
++    }
+ 
+     switch (layer->m_layer) {
+         case ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND: fadeout->m_plane = FADEOUT_PLANE_LAYER_BACKGROUND; break;
+@@ -151,7 +159,7 @@ SFadeoutRenderEffects CLayerFadeout::effects() const {
+     effects.dimAroundAlpha *= alpha();
+ 
+     if (effects.textureBlur.enabled)
+-        effects.textureBlur.alpha = std::sqrt(std::max(alpha(), 0.F));
++        effects.textureBlur.alpha = effects.textureBlur.pane.empty() ? std::sqrt(std::max(alpha(), 0.F)) : 1.F; // dynOS: the glass and what lies on it, at the same pace
+ 
+     return effects;
+ }
+--- a/src/render/ElementRenderer.cpp
++++ b/src/render/ElementRenderer.cpp
+@@ -602,10 +602,10 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+                         .roundingPower = element->m_data.roundingPower,
+                     };
+                 // dynOS: the glass of a panel or a menu has the shape of that, not of its surface. A window has its own (roundBox).
+-                if (const auto PANE = shape && !element->m_data.roundBox ? Dynos::glassRegion(surface) : CRegion{}; !PANE.empty())
++                if (const auto PANE = shape && !element->m_data.roundBox ? element->m_data.pane.empty() ? Dynos::glassRegion(surface) : element->m_data.pane : CRegion{}; !PANE.empty())
+                     shape = Dynos::glassOf(PANE, shapeBox, m_renderData.pMonitor->m_scale);
+             }
+-            Dynos::glassBelongsTo(element->m_data.currentLS ? element->m_data.currentLS->m_namespace : "window");
++            Dynos::glassBelongsTo(!element->m_data.pane.empty() ? element->m_data.paneOf : element->m_data.currentLS ? element->m_data.currentLS->m_namespace : "window");
+             blurredFB = g_pHyprRenderer->blurMainFramebuffer(
+                 ctx, element->m_data.a, inverseOpaque,
+                 {.patternBox = patternBox, .owner = element->m_data.blurOwner, .shape = shape, .workspacePresentation = element->m_data.workspacePresentation});
+--- a/src/render/OpenGL.cpp
++++ b/src/render/OpenGL.cpp
+@@ -1972,7 +1972,7 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+ 
+         // handle ext-background-effect-v1 blur region if specified
+         CRegion blurClipRegion = data.clipRegion;
+-        if (const auto PANE = Dynos::glassRegion(data.surface); !PANE.empty()) {
++        if (const auto PANE = data.pane.empty() ? Dynos::glassRegion(data.surface) : data.pane; !PANE.empty()) {
+             CRegion protocolBlur = Dynos::glassArea(PANE);
+             protocolBlur.intersect(CBox{0, 0, box.width, box.height});
+             protocolBlur.scale(m_renderData.pMonitor->m_scale);
+--- a/src/render/OpenGL.hpp
++++ b/src/render/OpenGL.hpp
+@@ -173,6 +173,7 @@ namespace Render::GL {
+ 
+             CRegion                clipRegion;
+             PHLLSREF               currentLS;
++            CRegion                pane; // dynOS
+ 
+             Vector2D               primarySurfaceUVTopLeft     = Vector2D(-1, -1);
+             Vector2D               primarySurfaceUVBottomRight = Vector2D(-1, -1);
+--- a/src/render/Renderer.cpp
++++ b/src/render/Renderer.cpp
+@@ -3690,7 +3690,9 @@ void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desk
+         data.blur                  = EFFECTS.textureBlur.enabled;
+         data.blurA                 = EFFECTS.textureBlur.alpha;
+         data.forceBlurBlend        = EFFECTS.textureBlur.forceBlend;
+-        data.blurShapeInvalid      = true;
++        data.blurShapeInvalid      = EFFECTS.textureBlur.pane.empty();
++        data.pane                  = EFFECTS.textureBlur.pane; // dynOS
++        data.paneOf                = EFFECTS.textureBlur.paneOf;
+         data.ignoreAlpha           = EFFECTS.textureBlur.ignoreAlpha;
+         data.blockBlurOptimization = EFFECTS.textureBlur.blockBlurOptimization;
+ 
+--- a/src/render/gl/GLElementRenderer.cpp
++++ b/src/render/gl/GLElementRenderer.cpp
+@@ -111,6 +111,7 @@ void CGLElementRenderer::draw(CRenderContext& ctx, WP<CTexPassElement> element,
+                                      .discardOpacity = m_data.ignoreAlpha.has_value() ? *m_data.ignoreAlpha : m_data.discardOpacity,
+                                      .clipRegion     = m_data.clipRegion,
+                                      .currentLS      = m_data.currentLS,
++                                     .pane           = m_data.pane,
+ 
+                                      .primarySurfaceUVTopLeft     = ctx.m_data.primarySurfaceUVTopLeft,
+                                      .primarySurfaceUVBottomRight = ctx.m_data.primarySurfaceUVBottomRight,
+--- a/src/render/pass/TexPassElement.hpp
++++ b/src/render/pass/TexPassElement.hpp
+@@ -67,6 +67,8 @@ class CTexPassElement : public IPassElement {
+ 
+         CRegion                           clipRegion;
+         PHLLSREF                          currentLS;
++        CRegion                           pane;   // dynOS: the glass, when there is no surface any more that tells it
++        std::string                       paneOf; // whose look it has
+         PHLWINDOWREF                      blurOwner;
+ 
+         SP<Render::ITexture>              blurredBG;

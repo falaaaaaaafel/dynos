@@ -3,9 +3,9 @@
 @@ -1,3 +1,4 @@
 +#include "../dynos/Parallax.hpp"
  #include "../dynos/Room.hpp"
+ #include "../dynos/Panes.hpp"
  #include "../dynos/Part.hpp"
- #include "Renderer.hpp"
-@@ -1020,6 +1021,27 @@
+@@ -1026,6 +1027,27 @@ SP<ITexture> IHyprRenderer::createTexture(const SP<Aquamarine::IBuffer> buffer,
      return tex;
  }
  
@@ -33,7 +33,7 @@
  void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pMonitor, const Time::steady_tp& time, bool popups, bool lockscreen, bool workspaceScene) {
      if (!pLayer)
          return;
-@@ -1046,8 +1068,8 @@
+@@ -1052,8 +1074,8 @@ void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pM
  
      TRACY_GPU_ZONE("RenderLayer");
  

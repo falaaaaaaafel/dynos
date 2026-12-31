@@ -63,7 +63,7 @@ Item {
         readonly property matrix4x4 slopeB: glass.four(glass.drop.slope, 16)
         readonly property matrix4x4 riseA: glass.four(glass.drop.rise, 0)
         readonly property matrix4x4 riseB: glass.four(glass.drop.rise, 16)
-        readonly property vector4d body: Qt.vector4d(glass.body.r, glass.body.g, glass.body.b, 0.9 - 0.75 * glass.clear)
+        readonly property vector4d body: Qt.vector4d(glass.body.r, glass.body.g, glass.body.b, 0.55 - 0.5 * glass.clear)
         readonly property size size: Qt.size(width, height)
         readonly property real room: glass.room
         readonly property real gap: glass.gap
