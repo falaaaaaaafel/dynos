@@ -5,6 +5,7 @@ import Quickshell.Wayland
 import "../dock"
 import "../dock/Stack.js" as Files
 import "Reach.js" as Reach
+import "Under.js" as Under
 
 // The Downloads of the Dock: a click beside them puts them away. The folder is watched all the time, so a download that is complete
 // lands in the Dock.
@@ -19,6 +20,7 @@ Scope {
 
     function toggle(tile) { if (view.open) close(); else { view.from = tile; view.open = true } }
     function close() { view.open = false }
+    function menuAt(x, y) { return Under.open(view, x, y) } // on the screen
     function start(...command) { panel.close(); panel.desk.apps.run(command) }
     function openFolder() { start("dynos-vault", panel.folder) }
     function menuOf(file) {

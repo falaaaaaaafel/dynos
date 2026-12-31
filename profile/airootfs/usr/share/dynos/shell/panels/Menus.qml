@@ -5,7 +5,7 @@ import "../kit"
 import "Reach.js" as Reach
 
 // The one place where menus of the desktop open: the Dock's, the desktop's. Those of apps are in the island (desktop/MenuServer.qml).
-// A click beside one closes it, and nothing below gets that click.
+// A click beside one closes it, and nothing below gets that click. The other button also opens the menu of what lies there (`again`).
 //
 // Every menu and every submenu lies on a panel of its own, so the compositor draws the same glass for all of them. A menu that opens
 // while another is still on its way out takes the next panel: the old one closes as always, and nothing is ever gone at once.
@@ -20,6 +20,7 @@ Scope {
     readonly property var whole: screen ? { width: screen.width, height: screen.height } : { width: 1440, height: 900 }
     property var area: ({ x: 0, y: 0, width: 1, height: 1 }) // of the screen, for the menu
     signal gone(string owner)
+    signal again(real x, real y)          // on the screen
 
     // at: { x, y, up, centred }: where it hangs, on the screen; hand: { x, y } of the pointer, if that is elsewhere. All of it is laid out
     // before the panel is shown, so the panel has its size and its place from the first picture on.
@@ -34,6 +35,7 @@ Scope {
         sheet.open = true
     }
     function close() { if (!open) return; const was = owner; owner = ""; sheet.open = false; gone(was) }
+    function beside(button, x, y) { close(); if (button === Qt.RightButton) again(x, y) }
 
     // A panel with nothing on it, or the one whose menu has gone furthest on its way out.
     readonly property var leaves: [one, two, three]
@@ -67,7 +69,7 @@ Scope {
         visible: menus.open
         hole: Qt.rect(menus.area.x, menus.area.y, menus.area.width, menus.area.height)
         WlrLayershell.namespace: "dynos-menu-beside"
-        onClicked: menus.close()
+        onClicked: (button, x, y) => menus.beside(button, x, y)
     }
 
     component Leaf: Stage {
@@ -92,7 +94,7 @@ Scope {
         WlrLayershell.namespace: "dynos-menu"
         BackgroundEffect.blurRegion: GlassArea { pane: leaf.held ? leaf.held.pane : null }
 
-        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: menus.close() }
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: m => menus.beside(m.button, m.x + leaf.area.x, m.y + leaf.area.y) }
         Item {                            // the whole screen, of which the panel shows a part
             id: ground
             x: -leaf.area.x

@@ -8,7 +8,7 @@ import Quickshell.Wayland
 PanelWindow {
     id: beside
     property rect hole
-    signal clicked()
+    signal clicked(int button, real x, real y) // on the screen
 
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
@@ -19,5 +19,5 @@ PanelWindow {
         height: beside.height
         Region { x: beside.hole.x; y: beside.hole.y; width: beside.hole.width; height: beside.hole.height; intersection: Intersection.Subtract }
     }
-    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: beside.clicked() }
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: m => beside.clicked(m.button, m.x, m.y) }
 }

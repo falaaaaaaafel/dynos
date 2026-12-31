@@ -133,7 +133,8 @@ MorphPane {
             }
             HoverHandler { id: over }
             TapHandler { id: press; acceptedButtons: Qt.LeftButton; onTapped: view.chosen(cell.modelData.id) }
-            TapHandler { acceptedButtons: Qt.RightButton; onTapped: at => { const p = cell.mapToItem(null, at.position.x, at.position.y); view.menuWanted(cell.modelData.id, p.x, p.y) } }
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: at => cell.menuHere(at.position.x, at.position.y) }
+            function menuHere(x, y) { const p = mapToItem(null, x, y); view.menuWanted(modelData.id, p.x, p.y) }
         }
     }
     Scroller { id: roller; anchors.fill: grid; view: grid }

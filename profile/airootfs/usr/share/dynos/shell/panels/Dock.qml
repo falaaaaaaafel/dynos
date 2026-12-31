@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Wayland
 import "../dock"
 import "../physics"
+import "Under.js" as Under
 
 // The Dock at its edge of the screen, its menus, and the sky over it: a second, empty panel in which an icon is drawn that
 // is carried away from the Dock.
@@ -94,6 +95,7 @@ Scope {
         Item { id: air; width: panel.screen ? panel.screen.width : 0; height: panel.screen ? panel.screen.height : 0 }
     }
 
+    function menuAt(x, y) { return dock.shown && Under.open(dock, x - beside, y - panel.screen.height + panel.height) } // on the screen
     function chosen(id, button, modifiers) {
         const files = "dynos-vault"
         desk.mission.leave()

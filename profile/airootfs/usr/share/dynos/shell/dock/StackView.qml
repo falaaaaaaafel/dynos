@@ -72,9 +72,9 @@ Item {
         onEntered: hold.of.at = number
         onExited: if (hold.of.at === number) hold.of.at = -1
         onClicked: m => {
-            const p = mapToItem(hold.of, m.x, m.y)
-            if (m.button === Qt.RightButton) { if (file) hold.of.menuWanted(file, p.x, p.y) } else tapped()
+            if (m.button === Qt.RightButton) menuHere(m.x, m.y); else tapped()
         }
+        function menuHere(x, y) { const p = mapToItem(hold.of, x, y); if (file) hold.of.menuWanted(file, p.x, p.y) }
         drag.target: file ? ghost : null
         drag.threshold: 6
         Item {

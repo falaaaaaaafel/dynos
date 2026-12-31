@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import "../ground"
 import "../physics"
+import "Under.js" as Under
 
 // The desktop between the wallpaper and the windows. A click on it gives it the keyboard, a pointer on its way does not
 // (packages/hyprland, processMouseDownNormal).
@@ -13,6 +14,8 @@ PanelWindow {
     readonly property alias view: view
     // What the island and the Dock keep for themselves: left, top, right, bottom.
     readonly property var taken: desk.compositor.monitor && desk.compositor.monitor.lastIpcObject && desk.compositor.monitor.lastIpcObject.reserved || [0, 52, 0, 90]
+
+    function menuAt(x, y) { return Under.open(view, x, y) } // on the screen
 
     screen: desk.screen
     anchors { top: true; bottom: true; left: true; right: true }

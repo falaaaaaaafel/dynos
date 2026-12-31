@@ -259,6 +259,7 @@ Item {
             from = Qt.point(m.x, m.y)
             if (m.button === Qt.RightButton) ground.menuWanted([], m.x, m.y, null)
         }
+        function menuHere(x, y) { ground.forceActiveFocus(); ground.naming = ""; ground.chosen = []; ground.menuWanted([], x, y, null) }
         onPositionChanged: m => {
             if (!(pressedButtons & Qt.LeftButton)) return
             const x = Math.max(0, Math.min(width, m.x)), y = Math.max(0, Math.min(height, m.y))
@@ -373,6 +374,7 @@ Item {
                     bundle.from = mapToItem(ground, m.x, m.y)
                     more = ground.press(one.name, m, bundle.from)
                 }
+                function menuHere(x, y) { slow.stop(); ground.press(one.name, { button: Qt.RightButton, modifiers: 0 }, mapToItem(ground, x, y)) }
                 onClicked: m => {
                     if (m.button !== Qt.LeftButton || more) return
                     if (alone && m.y > words.y - hand.y) slow.restart(); else ground.chosen = [one.name]

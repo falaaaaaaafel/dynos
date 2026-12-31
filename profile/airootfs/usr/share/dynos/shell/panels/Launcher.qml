@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import "../launcher"
 import "Reach.js" as Reach
+import "Under.js" as Under
 
 // The window with all apps, exactly in the middle of the screen, and out of that point it comes.
 Scope {
@@ -28,6 +29,7 @@ Scope {
         view.opened()
     }
     function close() { open = false }
+    function menuAt(x, y) { return Under.open(view, x - rest.x, y - rest.y) } // on the screen
     function find(words) { view.search.text = words }
 
     Beside {

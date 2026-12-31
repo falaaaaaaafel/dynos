@@ -407,14 +407,17 @@ Item {
                 return
             if (dock.info[id].kind === "line") {
                 if (m.button === Qt.LeftButton) sizing = dock.base
-                else dock.menuWanted(id, Qt.rect(m.x + x, glass.y, 1, glass.height), Qt.point(m.x + x, m.y + y))
+                else menuHere(m.x, m.y)
                 return
             }
             dock.pressed = m.button === Qt.LeftButton ? id : ""
-            if (m.button === Qt.RightButton) {
-                const t = dock.tileOf(id)
-                dock.menuWanted(id, Qt.rect(t.x, t.y, t.width, t.height), Qt.point(m.x + x, m.y + y))
-            }
+            if (m.button === Qt.RightButton) menuHere(m.x, m.y)
+        }
+        function menuHere(px, py) {
+            const id = idAt({ x: px, y: py }), what = dock.info[id]
+            if (!what) return
+            const t = what.kind === "line" ? { x: px + x, y: glass.y, width: 1, height: glass.height } : dock.tileOf(id)
+            dock.menuWanted(id, Qt.rect(t.x, t.y, t.width, t.height), Qt.point(px + x, py + y))
         }
         onReleased: m => {
             sizing = 0

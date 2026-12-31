@@ -135,6 +135,7 @@ Item {
         onPressedChanged: pile.leave()
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onPressed: m => { const p = mapToItem(pile.ground, m.x, m.y); bundle.from = p; more = pile.ground.press(pile.name, m, p) }
+        function menuHere(x, y) { pile.ground.press(pile.name, { button: Qt.RightButton, modifiers: 0 }, mapToItem(pile.ground, x, y)) }
         onClicked: m => {
             if (m.button !== Qt.LeftButton || more) return
             pile.ground.chosen = []
