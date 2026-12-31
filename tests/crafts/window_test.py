@@ -26,13 +26,13 @@ APPS = {"theorem": ("wordcraft", "Theorem"), "tensor": ("gridcraft", "Tensor"), 
 KEY = re.compile(r"\b(?:ctrl|strg)\b", re.I)
 FIRST_NAME = re.compile(r"\b(?:Word|Grid|Deck|Photo|Film|Vector|Effect)Craft\b")
 # Where the first name belongs: who made it, their website, and the colour profiles, whose names are in the files that use them.
-FAIR = re.compile(r"Based on|contributors|©|who built|https?://|getartcraft\.com|github\.com|CMYK \(")
+FAIR = re.compile(r"Based on|contributors|©|who built|https?://|getartcraft\.com|github\.com|VectorCraft (?:Generic|Coated|Uncoated)\b")
 # What the first authors offer beside the apps. dynOS has none of it.
 OFFER = re.compile(r"discord|\bAI (?:Integrations|agents?)\b|\bLet (?:AI )?agents\b|\bMCP\b|ArtCraft Launcher|More ArtCraft|Part of (?:the )?ArtCraft", re.I)
 # A key that is written out instead of drawn as a sign.
 WRITTEN = re.compile(r"\w\+|\b(?:ctrl|cmd|alt|shift)\b", re.I)
-# Paper and side panels (theme/dynos.json).
-COLOURS = {"dark": ("1E1E20", "29292C"), "light": ("FFFFFF", "F2F2F5")}
+# Paper, the ground around it and side panels (theme/dynos.json).
+COLOURS = {"dark": ("1E1E20", "29292C"), "light": ("FFFFFF", "E9E9ED", "F2F2F5")}
 # What leaves the app, asks for a file through the desktop or ends it.
 LEAVE = re.compile(r"quit|exit|close|open|save|export|import|print|place|link|browse|folder|reveal|website|report|online|feedback|update|full ?screen|minimi[sz]e|new window", re.I)
 FAILED = []
@@ -258,6 +258,8 @@ def look_at_menus(app, desktop, running):
     check("the keys are signs", not written, written[:8] or f"{len(keys)} keys")
     wrong = [entry["label"] for _above, entry in entries if FIRST_NAME.search(entry["label"]) or KEY.search(entry["label"])]
     check("the menus use our names", not wrong, wrong[:8] or "")
+    offers = [entry["label"] for _above, entry in entries if OFFER.search(entry["label"])]
+    check("the menus offer nothing that dynOS does not have", not offers, offers[:8] or "")
     desktop.settled(app + "-menus-in-island")
     # Every command that opens a dialog: it must draw, and close again with Escape.
     dialogs = [entry for above, entry in entries

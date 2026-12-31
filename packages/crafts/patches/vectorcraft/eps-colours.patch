@@ -1,0 +1,62 @@
+An EPS of a document in RGB has the colours of the document. CMYK is still there as an option of the export.
+
+diff --git a/apps/vectorcraft-cli/Cargo.toml b/apps/vectorcraft-cli/Cargo.toml
+--- a/apps/vectorcraft-cli/Cargo.toml
++++ b/apps/vectorcraft-cli/Cargo.toml
+@@ -14,6 +14,8 @@ path = "src/main.rs"
+ workspace = true
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8" }
+ vectorcraft-color = { workspace = true }
+ vectorcraft-doc = { workspace = true }
+ vectorcraft-engine = { workspace = true, features = ["bundled-fonts", "heif"] }
+diff --git a/apps/vectorcraft-cli/src/main.rs b/apps/vectorcraft-cli/src/main.rs
+--- a/apps/vectorcraft-cli/src/main.rs
++++ b/apps/vectorcraft-cli/src/main.rs
+@@ -237,6 +237,7 @@ fn help() -> Result<(), String> {
+ }
+ 
+ fn main() -> ExitCode {
++    craft_dynos::start_if_asked();
+     // A copy of this program started with `--dwg-worker` alone converts one DWG drawing and exits.
+     if let Some(code) = vectorcraft_engine::dwg::serve_if_asked() {
+         std::process::exit(code);
+diff --git a/crates/engine/Cargo.toml b/crates/engine/Cargo.toml
+--- a/crates/engine/Cargo.toml
++++ b/crates/engine/Cargo.toml
+@@ -24,6 +24,8 @@ heif = ["dep:heic-rs", "dep:rayon"]
+ craft-objects = ["dep:craft-objects", "dep:md-5"]
+ 
+ [dependencies]
++# What dynOS changes: the look, the signs of the keys and the menus of its island.
++craft-dynos = { git = "https://github.com/storytold/craft-libs", rev = "98f178f25fc331ed06c91f17f8c5dab3624b22d8" }
+ craft-codepage = { workspace = true }
+ # Which paths stored in documents may be opened.
+ craft-docpath = { workspace = true }
+diff --git a/crates/engine/src/cmd/fileio/eps.rs b/crates/engine/src/cmd/fileio/eps.rs
+--- a/crates/engine/src/cmd/fileio/eps.rs
++++ b/crates/engine/src/cmd/fileio/eps.rs
+@@ -170,7 +170,8 @@ fn parse(p: &Value) -> Result<Settings> {
+         preview: choice("previewFormat", q.preview_format.clone(), Preview::from_id, d.preview, "none, tiffBw or tiffColor")?,
+         transparent_preview: q.transparent_preview.unwrap_or(true),
+         overprint,
+-        cmyk: q.cmyk_post_script.unwrap_or(true),
++        // In dynOS a document in RGB keeps its colours, unless the export asks for CMYK.
++        cmyk: q.cmyk_post_script.unwrap_or(!craft_dynos::here()),
+         compatible_gradients: q.compatible_gradients.unwrap_or(false),
+         ..d
+     };
+diff --git a/crates/ui-egui/src/dialogs/eps_options.rs b/crates/ui-egui/src/dialogs/eps_options.rs
+--- a/crates/ui-egui/src/dialogs/eps_options.rs
++++ b/crates/ui-egui/src/dialogs/eps_options.rs
+@@ -55,7 +55,7 @@ fn defaults() -> Map<String, Value> {
+         ("includeLinkedFiles", json!(false)),
+         ("editableEps", json!(false)),
+         ("thumbnails", json!(true)),
+-        ("cmykPostScript", json!(true)),
++        ("cmykPostScript", json!(!craft_dynos::here())),
+         ("compatibleGradients", json!(false)),
+         ("level", json!(Level::default().id())),
+     ] {

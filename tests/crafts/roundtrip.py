@@ -272,7 +272,7 @@ def chroma(to):
     check("psd: 16 bits and every layer are where Adobe's description has them", psd_layers(saved), lambda found: found[0] == 16 and len(found[1]) == 3 and "Above" in found[1])
     # ImageMagick finds the layers of a file with 16 bits only where the block for the masks is empty, and Adobe's own files have one.
     simple, plain = f"{to}/red-8.png", f"{to}/saved-8.psd"
-    run("magick", red, "-depth", "8", simple)
+    run("magick", red, "-depth", "8", "-define", "png:color-type=2", simple)
     run(cli, "run", simple, "--cmd", "layer.new.layer", "--params", '{"name": "Above"}', "--cmd", "type.create", "--params", '{"x": 40, "y": 120, "text": "Light"}', "--out", plain)
     check("psd: ImageMagick sees the layers", layers(plain), lambda count: count >= 3)
     run(cli, "convert", saved, f"{to}/chroma-picture.png")
@@ -407,7 +407,8 @@ def vector(to):
     check("its own format keeps the picture", differ(f"{to}/own.png", f"{to}/vector-drawing.png", "0.5%"), 0.0)
     run(cli, "convert", f"{to}/drawing.ai", f"{to}/back.svg")
     check("ai: read again, it holds the text", "Vector" in "".join(ElementTree.parse(f"{to}/back.svg").getroot().itertext()))
-    run(cli, "convert", saved, f"{to}/drawing.eps")
+    # As the app writes it in dynOS: a document in RGB keeps its colours.
+    run(cli, "convert", saved, f"{to}/drawing.eps", env={**os.environ, "DYNOS_APP": "1"})
     # An EPS may begin with a small table that says where its PostScript is and where a picture for programs that cannot draw it.
     data = open(f"{to}/drawing.eps", "rb").read()
     if data[:4] == b"\xc5\xd0\xd3\xc6":
