@@ -6,6 +6,7 @@
 #include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMimeDatabase>
 #include <QSignalSpy>
 #include <ctime>
 
@@ -134,6 +135,15 @@ class ListsTest : public QObject {
         QCOMPARE(l.get(12345)["name"].toString(), "file 12345");
         QVERIFY2(longest < 600, qPrintable(QString::number(longest)));
         QDir(g.path("big")).removeRecursively();
+    }
+
+    void knowsNamesWithoutAnEnding() {                         // as the database does, though it is not asked for each
+        for (const auto* name : {"Makefile", "makefile", "README", "readme-first", "Dockerfile", "COPYING", "notes~", "core", "file 12", "0A1B2C", "ideal", "changelogs"}) {
+            g.write(QString("bare/") + name, "");             // nothing to be read in it
+            const auto e = Entries::of(g.path("bare/") + name);
+            QVERIFY(e);
+            QCOMPARE(e->mime, QMimeDatabase().mimeTypeForFile(name, QMimeDatabase::MatchExtension).name());
+        }
     }
 
     void searches() {

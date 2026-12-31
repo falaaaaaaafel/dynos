@@ -18,7 +18,7 @@ Listing::Listing(QObject* parent) : QObject(parent) {
         if (m_stale.isEmpty())
             m_since.start();
         m_stale << folder;
-        if (!m_soon.isActive() || m_since.elapsed() < 500)     // one that never pauses is looked at twice a second
+        if (!m_soon.isActive() || m_since.elapsed() < std::max<qint64>(500, 4 * m_took)) // one that never pauses is looked at twice a second, a very large one less often
             m_soon.start();
     });
     connect(&m_soon, &QTimer::timeout, this, [this] {
@@ -115,6 +115,8 @@ void Listing::read(const QString& folder) {
         m_again << folder;
         return;
     }
+    if (m_under.isEmpty())
+        m_reading.start();
     m_under << folder;
     if (!m_watch.directories().contains(folder))
         m_watch.addPath(folder);                               // before reading: nothing is missed in between
@@ -145,6 +147,7 @@ void Listing::arrived(const Reading& r) {
         m_open.remove(r.folder);
     m_read[r.folder] = r.entries;
     arrange();
+    m_took = m_reading.elapsed();
 }
 
 void Listing::look() {

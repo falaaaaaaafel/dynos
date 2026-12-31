@@ -113,6 +113,8 @@ class Listing : public QObject {
     QSet<QString>                  m_stale;
     QTimer                         m_soon;
     QElapsedTimer                  m_since;                    // the first change that was not looked at yet
+    QElapsedTimer                  m_reading;
+    qint64                         m_took = 0;                 // ms from the start of a reading to the lines on the screen
     Stop                           m_stop;
     QFutureWatcher<QList<Entry>>   m_found;
 };
