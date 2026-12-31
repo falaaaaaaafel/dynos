@@ -98,7 +98,7 @@ Item {
             onTyped: bytes => pane.tab.typed(pane, bytes)
             onPasteWanted: text => pane.paste(text)
             onPositionChanged: if (Math.abs(flick.contentY - position) > 0.01) flick.contentY = position
-            onOpened: (kind, text, row) => desk.open(kind === "file" ? "file://" + encodeURI(text) : text)
+            onOpened: (kind, text, row) => desk.open(kind === "file" ? "file://" + encodeURI(text).replace(/#/g, "%23").replace(/\?/g, "%3F") : text)
             onMenuWanted: (x, y, kind, text) => pane.room.menu.put(term.mapToItem(pane.room, x, y), PaneMenu.items(pane, kind, text))
             onGoalChanged: fly => {
                 const to = Qt.point(goal.x, goal.y)

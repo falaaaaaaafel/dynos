@@ -72,8 +72,8 @@ Item {
         tabs.length ? focusPane() : empty()
     }
     function tearOff(t) {
+        if (!t || tabs.length < 2) return // before the shells are taken out of their panes: the last tab keeps them
         const state = t.describe(true)
-        if (tabs.length < 2) return
         removeTab(t, true)
         app.open({ tabs: [state], current: 0 })
     }

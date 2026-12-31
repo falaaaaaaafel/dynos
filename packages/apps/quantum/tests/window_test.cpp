@@ -3,6 +3,7 @@
 #include "../../common/Menus.hpp"
 #include "../src/Prepare.hpp"
 
+#include <QDesktopServices>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -13,6 +14,13 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <iostream>
+
+class Opened : public QObject {            // what would go to other programs
+    Q_OBJECT
+  public:
+    QStringList      files;
+    Q_INVOKABLE void file(const QUrl& url) { files << url.toLocalFile(); }
+};
 
 int main(int, char** argv) {
     const QDir    apps = QFileInfo(QString(QUANTUM_SOURCE) + "/app.cmake").canonicalFilePath().section('/', 0, -3);
@@ -39,6 +47,9 @@ int main(int, char** argv) {
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, stage.filePath("home"));
 
+    Opened opened;
+    QDesktopServices::setUrlHandler("file", &opened, "file");
+
     Desk        desk(stage.filePath("look.json"));
     QStringList wrong;
     QQmlEngine  engine;
@@ -54,6 +65,8 @@ int main(int, char** argv) {
     while (!test->property("done").toBool() && clock.elapsed() < 90000)
         QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 50);
     wrong += test->property("wrong").toStringList();
+    if (opened.files != QStringList{"/odd #1?/a b.txt"})
+        wrong << "a file that was clicked: " + opened.files.join(", ");
     // What the desktop shows in its island, and what comes back from there
     const auto menus = [&] { return desk.menus() ? desk.menus()->All() : QString(); };
     if (const QString all = menus(); !all.contains("\"New Tab\"") || !all.contains("\"⌘D\""))
@@ -71,3 +84,4 @@ int main(int, char** argv) {
     std::cout << test->property("count").toInt() << " looked at, " << wrong.size() << " failed" << std::endl;
     return !wrong.isEmpty() || !test->property("done").toBool();
 }
+#include "window_test.moc"
