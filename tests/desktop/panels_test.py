@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The panels of the desktop with a stand-in for Quickshell: a closed Mission Control keeps no pictures, Force Quit ends the app that
-was chosen and no other, Return closes a sheet that only tells something, menus leave nothing behind, and a window that says no
-name can be taken out of the Dock again. Needs PySide6: python3 tests/desktop/panels_test.py"""
+was chosen and no other, Return closes a sheet that only tells something, menus leave nothing behind, a window that says no
+name can be taken out of the Dock again, and a file's menu lists the apps for that file, also when another was asked about just before. Needs PySide6: python3 tests/desktop/panels_test.py"""
 import json, os, pathlib, re, shutil, sys, tempfile
 os.environ["QT_QPA_PLATFORM"] = "offscreen"; os.environ["QT_QUICK_BACKEND"] = "software"
 from PySide6.QtCore import Qt, QUrl
@@ -19,8 +19,11 @@ for name, text in {
     "stubs/Quickshell/Quickshell.qml": "pragma Singleton\nimport QtQuick\nQtObject { function execDetached(what) {} function iconPath(name, other) { return '' } function env(name) { return '/tmp' } }\n",
     "stubs/Quickshell/Scope.qml": "import QtQuick\nItem { anchors.fill: parent }\n",
     "stubs/Quickshell/PanelWindow.qml": "import QtQuick\nItem { property var screen; property color color; anchors.fill: visible ? parent : null }\n",
-    "stubs/Quickshell/Io/qmldir": "module Quickshell.Io\nProcess 1.0 Process.qml\nStdioCollector 1.0 StdioCollector.qml\nSocket 1.0 Socket.qml\nSplitParser 1.0 SplitParser.qml\n",
-    "stubs/Quickshell/Io/Process.qml": "import QtQuick\nItem { property var command; property bool running; property var stdout }\n",
+    "stubs/Quickshell/Io/qmldir": "module Quickshell.Io\nProcess 1.0 Process.qml\nFileView 1.0 FileView.qml\nStdioCollector 1.0 StdioCollector.qml\nSocket 1.0 Socket.qml\nSplitParser 1.0 SplitParser.qml\n",
+    "stubs/Quickshell/Io/Process.qml": "import QtQuick\nItem { property var command; property var environment; property bool running; property var stdout; property var next\n"
+        "    function exec(what) { if (running) next = what; else { command = what; running = true } }\n" # as Quickshell: what runs is ended, says what it has, and then the next starts
+        "    function ended(said) { running = false; stdout.text = said; stdout.streamFinished(); if (next) { command = next; next = undefined; running = true } } }\n",
+    "stubs/Quickshell/Io/FileView.qml": "import QtQuick\nItem { property string path; property bool watchChanges; property bool printErrors; property bool atomicWrites; signal loaded(); signal loadFailed(); signal fileChanged(); function reload() {} function text() { return '' } function setText(t) {} }\n",
     "stubs/Quickshell/Io/StdioCollector.qml": "import QtQuick\nQtObject { property string text; signal streamFinished() }\n",
     "stubs/Quickshell/Io/SplitParser.qml": "import QtQuick\nQtObject { property string splitMarker; signal read(string data) }\n",
     "stubs/Quickshell/Io/Socket.qml": "import QtQuick\nimport Quickshell.Hyprland\nItem { id: s; property string path; property bool connected; property var parser; property string asked; signal error(); Component.onCompleted: { connected = false; Qt.callLater(() => connected = true) } function write(t) { asked = t } function flush() { Qt.callLater(() => { parser.read(asked === 'j/clients' ? Hyprland.clients : 'ok'); connected = false }) } }\n",
@@ -91,6 +94,12 @@ Item {
     }
     function unroll() { menu.open = true; menu.current = 0; menu.unfold(); menu.sub.current = 0; menu.sub.unfold(); return sheets() }
     function roll() { menu.open = false }
+    QtObject { id: order; property string desktopSort: "" }
+    DesktopFiles { id: files; desk: ({ settings: { home: "/nowhere", state: "/nowhere", kept: order }, apps: { entryOf: id => ({}), nameOf: id => id } }) }
+    property var shown: []
+    function file(name) { const some = [{ name: name, path: "/x/" + name, url: "file:///x/" + name, folder: name === "folder" }]; files.withMenu(some, () => { const list = files.menuOf(some).find(i => i.label === "Open With"); shown = shown.concat([name + ": " + (list ? list.items[0].label : "none")]) }) }
+    function answer(said) { files.data.find(o => o.ended !== undefined && o.environment !== undefined).ended(said) }
+    function menusShown() { const l = shown; shown = []; return JSON.stringify(l) }
     function sheets() { return board.children.filter(c => c.unfold).length }
 }
 ''')
@@ -125,6 +134,11 @@ say("a menu of a menu of a menu", scene.unroll() == 3, scene.sheets()); QTest.qW
 say("nothing of it is left when it is closed", until(lambda: scene.sheets() == 1, 3), scene.sheets())
 
 opened("a", ("", "hidden"), ""); say("a window without a name that was put away is in the list, a menu of an old app is not", json.loads(scene.windows()) == ["Window of a", "Window of "] and json.loads(scene.away()) == ["0x1"], [scene.windows(), scene.away()])
+text = "= text/plain\nDefault application for “text/plain”: writer.desktop\nRegistered applications:\n\twriter.desktop\n"
+scene.file("picture"); scene.file("text"); scene.answer("= image/png\n"); scene.answer(text); seen = json.loads(scene.menusShown())
+say("a file's menu lists the apps for that file, not for the one before", seen == ["text: writer (default)"], seen)
+scene.file("text"); scene.file("folder"); scene.answer(text); QTest.qWait(500); seen = json.loads(scene.menusShown())
+say("the menu of a folder is not taken away by the file before", seen == ["folder: none"], seen)
 for line in told: print("FAILED", line); failed += 1
 shutil.rmtree(stage, ignore_errors=True)
 print("All passed." if not failed else f"{failed} failed."); sys.stdout.flush(); os._exit(bool(failed))
