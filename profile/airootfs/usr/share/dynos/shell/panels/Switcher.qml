@@ -22,7 +22,8 @@ PanelWindow {
     function choose() { if (!open) return; open = false; desk.apps.open(view.apps[view.current].id) }
 
     screen: desk.screen
-    visible: open
+    visible: open || view.there
+    mask: Region { width: panel.open ? panel.width : 0; height: panel.open ? panel.height : 0 }
     implicitWidth: view.implicitWidth + 80
     implicitHeight: view.implicitHeight + 80
     color: "transparent"
@@ -34,6 +35,7 @@ PanelWindow {
 
     SwitcherView {
         id: view
+        open: panel.open
         anchors.centerIn: parent
         width: implicitWidth
         height: implicitHeight

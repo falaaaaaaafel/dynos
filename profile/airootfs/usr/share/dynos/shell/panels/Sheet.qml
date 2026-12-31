@@ -7,7 +7,8 @@ import "../look/Corner.js" as Corner
 import "../physics"
 import "../physics/Newton.js" as Newton
 
-// A question or a small window of the desktop itself, in the middle of the screen: it falls in, and a wrong key shakes it.
+// A question or a small window of the desktop itself, in the middle of the screen: it opens out of its middle and closes there, and
+// a wrong key shakes it.
 PanelWindow {
     id: sheet
     required property var desk
@@ -17,12 +18,12 @@ PanelWindow {
     property var buttons: []              // [{ text, accent, run, stays }]: `stays` leaves it open
     signal cancelled()
 
-    function show() { open = true; fall.jump(-120); fall.goal = 0; room.forceActiveFocus() }
+    function show() { open = true; room.forceActiveFocus() }
     function close() { open = false }
     function refuse() { jolt.kick(1400) } // no: it shakes its head
 
     screen: desk.screen
-    visible: open
+    visible: open || board.there
     implicitWidth: room.width + 120
     implicitHeight: room.height + row.height + 180
     color: "transparent"
@@ -30,17 +31,19 @@ PanelWindow {
     WlrLayershell.namespace: sheet.name
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    BackgroundEffect.blurRegion: GlassArea { pane: pane }
+    BackgroundEffect.blurRegion: GlassArea { pane: board.pane }
 
-    Body { id: fall; size: 260; material: Newton.GEL }
     Body { id: jolt; size: 30; material: Newton.RUBBER }
-    Item {
+    mask: Region { width: sheet.open ? sheet.width : 0; height: sheet.open ? sheet.height : 0 }
+    MorphPane {
         id: board
+        look: sheet.desk.look
+        open: sheet.open
+        corner: Corner.around(16, 8)
         x: 60 + jolt.value
-        y: 60 + fall.value * 0.5
+        y: 60
         width: room.width
         height: room.height + (row.visible ? row.height + 20 : 0)
-        Pane { id: pane; anchors.fill: parent; look: sheet.desk.look; radius: Corner.around(16, 8) }
         FocusScope {
             id: room
             width: childrenRect.width

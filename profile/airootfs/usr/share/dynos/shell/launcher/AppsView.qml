@@ -2,20 +2,15 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../kit"
 import "../look"
-import "../physics"
-import "../physics/Newton.js" as Newton
 import "../look/Corner.js" as Corner
 
-// Apps: all that is installed on one pane of glass. Typing finds, by name and by what an app is for. The icons come up from
-// the Dock and settle, each on its own spring, the far ones last.
-Item {
+// Apps: all that is installed on one pane of glass. Typing finds, by name and by what an
+// app is for.
+MorphPane {
     id: view
-    required property var look
     property var apps: []                 // [{ id, name, source, plate, about: "words to find it by", kind: "Office;…", late: true }]
     property string kind: ""
     property int current: -1
-    property int wave: 0                  // counts how often it was opened
-    readonly property alias pane: pane
     readonly property alias search: search.input
     signal chosen(string id)
     signal menuWanted(string id, real x, real y)
@@ -43,11 +38,11 @@ Item {
         if (top < roller.at) roller.glideTo(top)
         else if (top + grid.cellHeight > roller.at + grid.height) roller.glideTo(top + grid.cellHeight - grid.height)
     }
-    function opened() { search.text = ""; kind = ""; current = -1; wave++; search.input.forceActiveFocus() }
+    function opened() { search.text = ""; kind = ""; current = -1; search.input.forceActiveFocus() }
 
     implicitWidth: 788
     implicitHeight: 560
-    Pane { id: pane; anchors.fill: parent; look: view.look; radius: Corner.around(search.height / 2, 18) }
+    corner: Corner.around(search.height / 2, 18)
 
     SearchField {
         id: search
@@ -87,7 +82,7 @@ Item {
                 color: on ? view.look.accent : hover.hovered ? view.look.hover : "transparent"
                 Text { id: label; anchors.centerIn: parent; text: chip.modelData[1]; color: chip.on ? "#ffffff" : view.look.text; font { family: view.look.font; pixelSize: 13; weight: Font.Medium } }
                 HoverHandler { id: hover }
-                TapHandler { onTapped: { search.text = ""; view.kind = chip.modelData[0]; view.wave++ } }
+                TapHandler { onTapped: { search.text = ""; view.kind = chip.modelData[0] } }
             }
         }
     }
@@ -108,18 +103,13 @@ Item {
             required property var modelData
             required property int index
             readonly property bool lit: index === view.current
-            readonly property int far: Math.floor(index / view.columns) + Math.abs(index % view.columns - (view.columns - 1) / 2)
             width: grid.cellWidth
             height: grid.cellHeight
-            readonly property int wave: view.wave
-            onWaveChanged: rise()
-            Component.onCompleted: rise()
-            function rise() { fall.jump(26 + 22 * far); fall.goal = 0 }
 
             Rectangle { anchors { fill: parent; margins: 3 } radius: Corner.free(height); color: view.look.hover; visible: cell.lit || over.hovered }
             Column {
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: 12 + fall.value
+                y: 12
                 spacing: 6
                 AppIcon {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -141,7 +131,6 @@ Item {
                     font { family: view.look.font; pixelSize: 12 }
                 }
             }
-            Body { id: fall; size: 90; material: Newton.GEL }
             HoverHandler { id: over }
             TapHandler { id: press; acceptedButtons: Qt.LeftButton; onTapped: view.chosen(cell.modelData.id) }
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: at => { const p = cell.mapToItem(null, at.position.x, at.position.y); view.menuWanted(cell.modelData.id, p.x, p.y) } }
