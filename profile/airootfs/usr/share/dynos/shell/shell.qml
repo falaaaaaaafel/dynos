@@ -52,6 +52,7 @@ ShellRoot {
     Questions { id: questions; desk: os }
     AirDrop { id: airdrop; desk: os; name: "dynos-airdrop" }
     Permission { desk: os }
+    Share { id: sharing; desk: os }
 
     // The compositor draws the glass and moves the windows: it gets the same look and the same physics.
     readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.clearness, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.minimizeEffect, prefs.kept.edgeTiling])
@@ -143,6 +144,7 @@ ShellRoot {
         function ask(what: string): void { questions.ask(what) }
         function forceQuit(): void { questions.forceQuit() }
         function airdrop(paths: string): void { try { airdrop.send(JSON.parse(paths)) } catch (e) {} }
+        function share(pipe: string, windows: string, screens: string): void { sharing.ask(pipe, windows, screens) }
         function tab(way: int): void { switcher.step(way) }
         function choose(): void { switcher.choose() }
         function downloads(): void { dock.toggleStack() }

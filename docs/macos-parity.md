@@ -28,6 +28,8 @@ Four words say how far each thing is:
 | Picture in Picture | On every desktop, without a bar | proven |
 | Zoom of the whole screen | Option + Command + plus, minus, 8; Command and a pinch | written |
 | Notifications, Control Center | the same | proven |
+| The question for an administrator's permission | the same: the app, what it wants, Touch ID or the password | written |
+| Choosing what an app sees of the screen | One screen or one window | written |
 | Force Quit | Option + Command + Escape | proven |
 | Screenshots and screen recording | Shift + Command + 3, 4, 5 | written |
 | Emoji and symbols | Control + Command + Space | written |
