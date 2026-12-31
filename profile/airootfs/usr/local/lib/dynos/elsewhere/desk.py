@@ -166,11 +166,14 @@ def fetch(url, to, far=lambda part, words=None: None, sha256=None, sha512=None, 
             ask = urllib.request.Request(url, headers={"User-Agent": "dynOS", **({"Range": f"bytes={have}-"} if have else {})})
             with urllib.request.urlopen(ask, timeout=60) as source, part.open("ab" if have and source.status == 206 else "wb") as f:
                 have = f.tell()
-                whole = have + int(source.headers.get("Content-Length") or 0) or length
+                end = have + int(source.headers.get("Content-Length") or 0)
+                whole = end or length
                 while block := source.read(1 << 18):
                     f.write(block)
                     have += len(block)
                     far(have / whole if whole else None, f"{size(have)} of {size(whole)}" if whole else size(have))
+            if have < end:                       # Python says nothing when the other side hangs up in the middle
+                raise ConnectionError(f"{have} of {end} bytes came")
             break
         except urllib.error.HTTPError as e:
             if e.code == 416:                    # all of it is there
