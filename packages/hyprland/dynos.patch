@@ -22,7 +22,16 @@ index 63a5d77..62a725a 100644
  #include "helpers/MiscFunctions.hpp"
  #include "render/decorations/DecorationPositioner.hpp"
  #include "config/supplementary/executor/Executor.hpp"
-@@ -590,6 +591,8 @@ void CCompositor::cleanup() {
+@@ -309,7 +310,7 @@
+ 
+     Aquamarine::SBackendOptions           options{};
+     SP<Hyprutils::CLI::CLoggerConnection> conn = makeShared<Hyprutils::CLI::CLoggerConnection>(Log::logger->hu());
+-    conn->setLogLevel(Log::DEBUG);
++    conn->setLogLevel(Env::isTrace() ? Log::DEBUG : Log::WARN); // it tells of every finger that moves, whether anyone wants a log or not
+     conn->setName("aquamarine");
+     options.logConnection = std::move(conn);
+ 
+@@ -590,6 +591,8 @@
      if (g_pHyprRenderer)
          g_pHyprRenderer->context().m_pass.clear();
  
@@ -31,7 +40,7 @@ index 63a5d77..62a725a 100644
      // unload all remaining plugins while the compositor is
      // still in a normal working state.
      g_pPluginSystem->unloadAllPlugins();
-@@ -767,6 +770,9 @@ void CCompositor::initManagers(eManagersInitStage stage) {
+@@ -767,6 +770,9 @@
              LOG(Log::DEBUG, "Creating the ANRManager!");
              g_pANRManager = makeUnique<CANRManager>();
  
