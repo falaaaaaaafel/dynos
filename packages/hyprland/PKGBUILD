@@ -46,6 +46,7 @@ check() {
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/corner-test.cpp" -o corner-test && ./corner-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/call-test.cpp" -o call-test && ./call-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/fingers-test.cpp" -o fingers-test && ./fingers-test
+    g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/spaces-test.cpp" -o spaces-test && ./spaces-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/lights-test.cpp" -o lights-test && ./lights-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/part-test.cpp" -o part-test && ./part-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/names-test.cpp" -o names-test && ./names-test

@@ -22,20 +22,24 @@ hl.config({
         -- Three fingers hold and drag: dynos/Hand.cpp
         touchpad = { natural_scroll = true, tap_to_click = true, clickfinger_behavior = true, disable_while_typing = true, drag_3fg = 1 },
     },
-    gestures = { workspace_swipe_distance = 500, workspace_swipe_cancel_ratio = 0.3, workspace_swipe_min_speed_to_force = 20 },
+    -- 500 units of the trackpad (4 cm) are a whole desktop. What a swipe does is in dynos/Spaces.hpp: where it lands, how fast it goes on.
+    gestures = { workspace_swipe_distance = 500, workspace_swipe_direction_lock = false },
+    -- Nothing on the screen but dynOS: no news and no questions of the compositor.
+    ecosystem = { no_update_news = true, no_donation_nag = true },
     xwayland = { force_zero_scaling = true }, -- X11 apps, Windows apps among them, draw every dot of the screen (dynos.patch says how many)
-    misc = { animate_manual_resizes = false, animate_mouse_windowdragging = false, focus_on_activate = true },
+    misc = { animate_manual_resizes = false, animate_mouse_windowdragging = false, focus_on_activate = true, disable_hyprland_guiutils_check = true, enable_anr_dialog = false },
     binds = { workspace_back_and_forth = false, drag_threshold = 4 }, -- less is a ⌘-click, and goes to the app (dynos/Hand.cpp)
 })
 
 -- Motion: `newton` is a spring whose weight the compositor takes from the size of each window (dynos/Throw.cpp) ------
 hl.curve("newton", { type = "spring", mass = 1, stiffness = 225, damping = 24.6 })
+hl.curve("spaces", { type = "spring", mass = 1, stiffness = 225, damping = 30 }) -- ω = 15/s and ζ = 1: a desktop does not swing over its place (dynos/Spaces.hpp)
 hl.curve("light", { type = "bezier", points = { { 0.3, 0 }, { 0.3, 1 } } })
 hl.animation({ leaf = "windows", enabled = true, speed = 4, spring = "newton" })
 hl.animation({ leaf = "windowsIn", enabled = true, speed = 4, spring = "newton", style = "popin 80%" })
 hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.6, bezier = "light", style = "popin 92%" })
 hl.animation({ leaf = "fade", enabled = true, speed = 1.6, bezier = "light" })
-hl.animation({ leaf = "workspaces", enabled = true, speed = 4, spring = "newton", style = "slide" })
+hl.animation({ leaf = "workspaces", enabled = true, speed = 4, spring = "spaces", style = "slide" })
 hl.animation({ leaf = "layers", enabled = false }) -- the desktop moves its panels itself
 
 -- Windows float, as on a Mac -------------------------------------------------------------------------------------
