@@ -25,7 +25,8 @@ wait_for 'pgrep -u tester Hyprland' 120; wait_for 'pgrep -u tester -f "qs -p /us
 check "user session: Hyprland" 'pgrep -u tester Hyprland'
 check "user session: DynoShell" 'pgrep -u tester "quickshell|qs"'
 check "user session: iPhone connector" 'pgrep -u tester tetherd'
-check "user session: Android connector" 'pgrep -u tester kdeconnectd'
+check "user session: no Android connector without a phone" '! pgrep -u tester kdeconnectd'
+check "user session: and it comes when somebody looks for phones" 'runuser -u tester -- env XDG_RUNTIME_DIR=/run/user/$(id -u tester) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u tester)/bus timeout 20 kdeconnect-cli --list-available; pgrep -u tester kdeconnectd'
 check "user session: lock before sleep" 'pgrep -u tester hypridle'
 check "user session: the desktop of dynOS" 'pgrep -u tester -f "qs -p /usr/share/dynos/shell"'
 test_t2 tester

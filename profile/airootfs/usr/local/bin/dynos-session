@@ -37,7 +37,9 @@ fi
     dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE
     systemctl --user start dynos-session.target
     [[ -d /run/archiso ]] && { dynos-installer & exit 0; }
-    hypridle & kdeconnectd & kdeconnect-indicator &
+    hypridle &
+    # A phone finds this Mac once they know each other: each has a folder here. Until then it starts when Constants looks for phones (D-Bus).
+    compgen -G "$conf/kdeconnect/*/" >/dev/null && kdeconnectd &
 ) >>"$log/background.log" 2>&1 &
 touch "$log/started"
 systemctl --user stop dynos-session.target 2>/dev/null   # left over from the previous session
