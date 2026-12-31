@@ -477,7 +477,7 @@ def sleep():
         return tell("sleep could not be tried here: " + text[-160:])
     printer.data = b""; sh(["lp", "-d", queue, PAGE], "tester"); data = printer.got(60)
     check("the computer slept and woke: the printer on USB prints", len(data) > 3000, f"{len(data)} bytes")
-    clean(8001); sh(["lp", "-d", "Kantor_Warna", PAGE], "tester"); path = printed(8001, 90); check("and the one in the network", path, path.name if path else sh("lpstat -p Kantor_Warna -o; ip -br addr; avahi-browse -rtp _ipps._tcp; journalctl -u cups -u avahi-daemon -n 25 --no-pager -o cat")[1][-2500:])
+    clean(8001); sent = sh(["lp", "-d", "Kantor_Warna", PAGE], "tester"); path = printed(8001, 90); check("and the one in the network", path, path.name if path else str(sent) + sh("lpstat -p Kantor_Warna -o; ip -br addr; avahi-browse -rtp _ipps._tcp; journalctl -u cups -u avahi-daemon -n 25 --no-pager -o cat")[1][-2500:])
 
 
 def main():
