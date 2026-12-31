@@ -44,8 +44,9 @@ Four words say how far each thing is:
 | Three fingers drag, four fingers change the desktop | the same, and Command + three moves the window from anywhere in it | proven |
 | Pinch, rotate, two fingers back and forth | as the app knows them | Mac only |
 | Force Touch, haptic clicks | The trackpad clicks by itself; the second, harder press does nothing | Mac only |
-| Touch Bar | tiny-dfr with the keys of the app and sliders | Mac only |
-| Touch ID | For the lock screen and passwords; fingers are added in macOS | Mac only |
+| Touch Bar | Controls, F1 to F12 or four buttons of your own, dragged there in Constants; no controls of the app in front | Mac only |
+| Touch ID | For the lock screen, permission dialogs and `sudo`, each with a switch; the sensor learns a finger in macOS, Constants adds it here | Mac only |
+| Keyboard light | Sixteen steps even to the eye, off after a time, with the light in the room | Mac only |
 
 ## Apps
 
