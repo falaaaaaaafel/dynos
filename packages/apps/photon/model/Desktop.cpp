@@ -3,9 +3,10 @@
 #include <QCoreApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QPointer>
 #include <QQuickWindow>
+#include <QTimer>
 #include <algorithm>
+#include <cmath>
 
 Desktop::Desktop(QObject* parent) : QObject(parent), m_there(qEnvironmentVariableIsSet("HYPRLAND_INSTANCE_SIGNATURE") && !Tool::path("hyprctl").isEmpty()) {}
 
@@ -21,26 +22,45 @@ void Desktop::run(const QStringList& arguments, std::function<void(const QByteAr
     tool->start({"hyprctl", arguments, {}, false, true});
 }
 
-// Windows of one program are told apart by their titles only: ours gets one for a moment that nobody else has.
+// One wish after the other, in the order in which they were made: a window that is made smaller and then put aside must
+// not be put back into the middle because one hyprctl was faster than the other.
 void Desktop::tell(QQuickWindow* window, std::function<QStringList(const QVariantMap&)> what) {
     if (!m_there || !window)
         return;
-    run({"-j", "clients"}, [this, w = QPointer<QQuickWindow>(window), what](const QByteArray& json) {
-        if (!w)
-            return;
-        QVariantMap found;
-        int         same = 0;
+    m_wishes << Wish{window, std::move(what)};
+    if (m_wishes.size() == 1)
+        next();
+}
+void Desktop::next() {
+    while (!m_wishes.isEmpty() && !m_wishes.first().window)
+        m_wishes.removeFirst();
+    if (m_wishes.isEmpty())
+        return;
+    run({"-j", "clients"}, [this](const QByteArray& json) {
+        auto&       wish = m_wishes.first();
+        const auto* w    = wish.window.data();
+        QVariantMap found;                                     // windows of one program are told apart by their titles only
         for (const auto& v : QJsonDocument::fromJson(json).array()) {
             const auto c = v.toObject();
-            if (qint64(c["pid"].toDouble()) != QCoreApplication::applicationPid() || c["title"].toString() != w->title())
+            if (!w || qint64(c["pid"].toDouble()) != QCoreApplication::applicationPid() || c["title"].toString() != w->title())
                 continue;
-            ++same;
             if (found.isEmpty() || (w->isActive() && c["focusHistoryID"].toInt() == 0))
                 found = c.toVariantMap();
         }
-        for (const auto& lua : same ? what(found) : QStringList())
-            run({"dispatch", lua});
+        // The compositor hears of a window with its first picture. Until then it is asked again, each time half as much later:
+        // twelve times are 50 ms · (1.5¹² − 1) / 0.5 = 13 s.
+        if (found.isEmpty() && w && w->isVisible() && wish.times < 12)
+            return QTimer::singleShot(int(50 * std::pow(1.5, wish.times++)), this, &Desktop::next);
+        say(found.isEmpty() ? QStringList() : wish.what(found));
     });
+}
+void Desktop::say(QStringList lua) {
+    if (!lua.isEmpty()) {
+        const auto one = lua.takeFirst();
+        return run({"dispatch", one}, [this, lua](const QByteArray&) { say(lua); });
+    }
+    m_wishes.removeFirst();
+    next();
 }
 
 void Desktop::resize(QQuickWindow* window, int wide, int high) {

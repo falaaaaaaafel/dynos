@@ -207,6 +207,8 @@ namespace {
     int hyprctl() {
         if (args.contains("monitors"))
             out(R"([{"name":"eDP-1","model":"Color LCD","x":0,"y":0,"width":2560,"height":1600,"scale":2,"focused":true,"activeWorkspace":{"id":1}},{"name":"DP-2","model":"Studio Display","x":1280,"y":0,"width":3840,"height":2160,"scale":2,"activeWorkspace":{"id":4}}])");
+        else if (QFile f(QDir::home().filePath("clients.json")); args.contains("clients") && f.open(QIODevice::ReadOnly))
+            out(f.readAll().replace("%1", QByteArray::number(getppid()))); // what a test wants to be there
         else if (args.contains("clients"))
             out(QStringLiteral(R"([{"address":"0x5a","mapped":true,"hidden":false,"at":[100,80],"size":[900,600],"workspace":{"id":1},"class":"org.dynos.Vault","title":"Documents","pid":11,"focusHistoryID":2},{"address":"0x5b","mapped":true,"hidden":false,"at":[10,20],"size":[640,360],"workspace":{"id":1},"class":"org.dynos.Photon","title":"Film","pid":%1,"focusHistoryID":0},
                 {"address":"0x5c","mapped":true,"hidden":false,"at":[0,0],"size":[800,600],"workspace":{"id":9},"class":"else","title":"On another desktop","pid":12,"focusHistoryID":1}])").arg(getppid()).toUtf8());

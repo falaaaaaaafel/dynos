@@ -3,6 +3,7 @@
 #pragma once
 #include "Tool.hpp"
 #include <QJsonArray>
+#include <QPointer>
 #include <QRect>
 #include <QVariant>
 #include <functional>
@@ -34,7 +35,11 @@ class Desktop : public QObject {
 
   private:
     void tell(QQuickWindow* window, std::function<QStringList(const QVariantMap& client)> what); // Lua, once the window is known there
+    void next();                                               // the first wish, when its window is known
+    void say(QStringList lua);
     void run(const QStringList& arguments, std::function<void(const QByteArray&)> then = {});
+    struct Wish { QPointer<QQuickWindow> window; std::function<QStringList(const QVariantMap&)> what; int times = 0; };
+    QList<Wish>  m_wishes;
     bool         m_there;
     QVariantList m_windows, m_screens;
 };

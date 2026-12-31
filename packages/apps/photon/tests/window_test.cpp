@@ -402,6 +402,25 @@ class WindowTest : public QObject {
             QVERIFY(!QSettings().value("window").toSize().isValid()); // the next film does not open in this size
         }
     }
+    void wishesWaitForTheWindow() {                            // the camera in the corner asks before the compositor knows it
+        g.write("clients.json", "[]");
+        qputenv("HYPRLAND_INSTANCE_SIGNATURE", "x");
+        s.start({}, "screen");
+        qunsetenv("HYPRLAND_INSTANCE_SIGNATURE");
+        QTRY_VERIFY(s.taker() && s.photon().recorder()->state() == "ready");
+        g.clearLog();
+        s.click("Yourself, in a corner of the screen", s.taker());
+        QTest::qWait(400);
+        QVERIFY(g.log().contains("hyprctl -j clients") && !g.log().contains("dispatch"));
+        g.write("clients.json", R"([{"address":"0xa","at":[100,80],"size":[480,340],"title":"New Screen Recording – Photon","pid":%1,"focusHistoryID":0},{"address":"0xb","at":[300,300],"size":[200,200],"title":"Camera – Photon","pid":%1,"focusHistoryID":1}])");
+        QTRY_VERIFY(g.log().contains("window.move({ x = 572, y = 572, window = \"address:0xb\" })"));
+        const auto log = g.log();
+        const auto big = log.indexOf("window.resize({ x = 640, y = 540, window = \"address:0xa\" })"), pin = log.indexOf("window.pin({ action = \"enable\", window = \"address:0xb\" })");
+        QVERIFY(big > 0 && pin > big && log.indexOf("address:0xb\" })", pin + 70) > pin); // in the order of the wishes
+        QFile::remove(g.home.filePath("clients.json"));
+        s.taker()->close();
+        QTRY_VERIFY(!s.taker());
+    }
     void theBarComesForTheWholeWindow() {                      // also above and in the side panel, where there is no film
         open({g.film("a.mp4", R"({"length": 120})"), g.film("b.mp4")});
         s.run("playlist");
