@@ -5,7 +5,7 @@
 # usage: build-drivers [FOLDER OF THE MODULES]     root; pacman runs it after a kernel or this package came or went
 set -uo pipefail
 here=$(dirname "$(readlink -f "$0")"); all=${1:-/usr/lib/modules}
-part() { make -s -j"$(nproc)" -C "$tree/build" M="$work/$1" "${flags[@]}" modules; }
+part() { make -s -j"$(nproc)" -C "$tree/build" M="$work/$1" "${@:2}" modules; }
 series=$(<"$here/series"); version=$(<"$here/version")
 for tree in "$all"/*/; do
     tree=${tree%/}; kernel=${tree##*/}; to=$tree/updates/dynos
@@ -17,10 +17,11 @@ for tree in "$all"/*/; do
     if [[ $kernel != "$series".* ]]; then echo "$kernel: no AirDrop, its driver is made for $series"
     elif [[ ! -e $tree/build/Makefile ]]; then echo "$kernel: no AirDrop, the headers of this kernel are not here"
     else
-        work=$(mktemp -d); cp -r "$here"/{brcmfmac,include,bluetooth} "$work/"; flags=()
-        # A kernel with the debug part of this driver builds it with DEBUG set (in a Makefile above, which is not here).
-        grep -qs '^CONFIG_BRCMDBG=y' "$tree/build/.config" && flags=(KCFLAGS=-DDEBUG)
-        if { part brcmfmac && part bluetooth; } > "$work/log" 2>&1; then
+        work=$(mktemp -d); cp -r "$here"/{brcmfmac,include,bluetooth} "$work/"; debug=()
+        # A kernel with the debug part of the Wi-Fi driver builds that with DEBUG set (in a Makefile above, which is not here).
+        # Only that: with it the Bluetooth driver writes every packet into the log of the kernel.
+        grep -qs '^CONFIG_BRCMDBG=y' "$tree/build/.config" && debug=(KCFLAGS=-DDEBUG)
+        if { part brcmfmac "${debug[@]}" && part bluetooth; } > "$work/log" 2>&1; then
             mkdir -p "$work/new"; find "$work/brcmfmac" "$work/bluetooth" -name '*.ko' -exec cp -t "$work/new" {} +
             strip -g "$work/new/"*.ko; zstd -q --rm -19 "$work/new/"*.ko; echo "$version" > "$work/new/version"
             mkdir -p "$tree/updates"; cp -r "$work/new" "$to.part" && mv "$to.part" "$to" && echo "$kernel: the driver with AirDrop is ready"
@@ -29,6 +30,6 @@ for tree in "$all"/*/; do
         fi
         rm -rf "$work"
     fi
-    depmod "$kernel"
+    [[ $# -gt 0 ]] || depmod "$kernel"
 done
 exit 0
