@@ -1,3 +1,24 @@
+--- a/src/animation/AnimationManager.cpp
++++ b/src/animation/AnimationManager.cpp
+@@ -10,6 +10,7 @@
+ #include "../desktop/view/LayerSurface.hpp"
+ #include "../desktop/view/WLSurface.hpp"
+ #include "../protocols/core/Compositor.hpp"
++#include "../dynos/Dynos.hpp"
+ #include "../dynos/Panes.hpp"
+ #include "../managers/eventLoop/EventLoopManager.hpp"
+ #include "../managers/fullscreen/FullscreenController.hpp"
+@@ -320,7 +321,9 @@
+         if (owner.window)
+             damageWindowForPolicies(owner.window, owner.entire, owner.decorations);
+         else if (owner.workspace) {
+-            if (owner.entire) {
++            if (owner.entire && Dynos::wallpaperGoes(owner.monitor)) // dynOS: it goes along, and is seen where no window is
++                g_pHyprRenderer->damageMonitor(owner.monitor);
++            else if (owner.entire) {
+                 for (auto const& w : Desktop::windowState()->windows()) {
+                     if (!validMapped(w) || w->m_workspace != owner.workspace || (w->m_state & Desktop::View::WINDOW_STATE_PINNED))
+                         continue;
 --- a/src/render/ElementRenderer.cpp
 +++ b/src/render/ElementRenderer.cpp
 @@ -301,6 +301,15 @@
@@ -18,17 +39,25 @@
  
 --- a/src/render/Renderer.cpp
 +++ b/src/render/Renderer.cpp
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,5 @@
++#include "../dynos/Dynos.hpp"
 +#include "../dynos/Parallax.hpp"
  #include "../dynos/Room.hpp"
  #include "../dynos/Panes.hpp"
  #include "../dynos/Part.hpp"
-@@ -1026,6 +1027,29 @@
+@@ -1026,6 +1028,36 @@
      return tex;
  }
  
 +static bool dynosHasParallax(PHLLS layer, PHLMONITOR monitor, const Vector2D& size) {
 +    return layer->m_layer == ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND && (size.x - monitor->m_size.x >= 1 || size.y - monitor->m_size.y >= 1);
++}
++
++bool Dynos::wallpaperGoes(PHLMONITOR monitor) {
++    return monitor && std::ranges::any_of(monitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND], [&](const auto& ref) {
++        const auto LAYER = ref.lock();
++        return LAYER && dynosHasParallax(LAYER, monitor, LAYER->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT));
++    });
 +}
 +
 +// How far a wallpaper that is larger than the screen has gone, for the desktop that is there now (dynos/Parallax.hpp).
@@ -53,7 +82,7 @@
  void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pMonitor, const Time::steady_tp& time, bool popups, bool lockscreen, bool workspaceScene) {
      if (!pLayer)
          return;
-@@ -1052,10 +1076,19 @@
+@@ -1052,10 +1084,19 @@
  
      TRACY_GPU_ZONE("RenderLayer");
  

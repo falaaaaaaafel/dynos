@@ -34,6 +34,9 @@ namespace Dynos {
     void                  restore(PHLWINDOW window, std::optional<CBox> dock = std::nullopt);
     bool                  minimized(PHLWINDOW window);
 
+    // Is there a wallpaper that goes with the desktops? Then all of the screen changes with them, not only the windows (Renderer.cpp).
+    bool                  wallpaperGoes(PHLMONITOR monitor);
+
     // What tells us where the menus of an app are: one in a sandbox (Flatpak) may use it as well (ProtocolManager.cpp).
     bool                  forMenus(const wl_global* global);
 }
