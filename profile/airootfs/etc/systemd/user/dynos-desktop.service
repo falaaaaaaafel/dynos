@@ -5,7 +5,8 @@ After=graphical-session.target
 
 [Service]
 # The session may be over while its last parts still stop: without a screen there is nothing to start, and nothing to try again.
-ExecCondition=/usr/bin/bash -c 'test -S "%t/$${WAYLAND_DISPLAY:-none}"'
+# The socket stays behind when the compositor ends, but not its hold on the lock beside it.
+ExecCondition=/usr/bin/bash -c 'w="%t/$${WAYLAND_DISPLAY:-none}"; test -S "$$w" && ! flock -n "$$w.lock" true'
 ExecStartPre=-/usr/bin/rm -f %t/dynos-menus.sock
 # A folder can be watched only when it is there: without these the first change of a setting and the first app of a person would
 # wait for the next login.
