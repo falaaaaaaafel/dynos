@@ -9,6 +9,7 @@
 
 #include <QQuickImageProvider>
 #include <QThread>
+#include <QTimer>
 #include <QSignalSpy>
 #include <QTest>
 #include <cmath>
@@ -183,6 +184,38 @@ class ModelTest : public QObject {
         p.isPrivate = true;
         open(&p, {film});
         QCOMPARE(p.resumed(), 0.);
+    }
+    void remembersWhenThePowerGoes() {                         // nobody closes the window then: only what is on the disk counts
+        const auto film = ground.film("power.mp4", R"({"length": 3600})");
+        const auto kept = [&] { return Memory().of(film)["at"].toDouble(); };
+        Photon     photon;
+        auto*      p = photon.make();
+        open(p, {film}, true);
+        QTRY_VERIFY(p->playing());
+        p->go(1200);
+        p->play(false);
+        QTRY_COMPARE(kept(), 1200.);
+        p->play(true);
+        p->go(2400);
+        auto* minute = p->findChild<QTimer*>("minute");
+        QVERIFY(minute && minute->isActive());
+        minute->start(20);
+        QTRY_VERIFY(kept() >= 2400);
+        p->play(false);
+        QVERIFY(!minute->isActive());                          // nothing wakes up for a film that stands still
+    }
+    void fewPicturesForTheIsland() {
+        const QDir run(Places::of(QStandardPaths::RuntimeLocation));
+        for (int i = 0; i < 60; ++i) {
+            QFile f(run.filePath(QString("dynos-photon-%1.jpg").arg(i)));
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.setFileTime(QDateTime::currentDateTime().addSecs(-1000 + i), QFileDevice::FileModificationTime));
+        }
+        Photon photon;
+        auto*  p = photon.make();
+        open(p, {ground.film("isle.mp4")});
+        QTRY_VERIFY(!p->picturePath().isEmpty());
+        QTRY_COMPARE(run.entryList({"dynos-photon-*.jpg"}).size(), 24);
+        QVERIFY(QFile::exists(p->picturePath()));
     }
     void sound() {
         Player p;

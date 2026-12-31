@@ -212,6 +212,15 @@ class WindowTest : public QObject {
         QVERIFY(player()->length() < 39.5 && player()->length() > 5);
         s.key(Qt::Key_Z, cmd);                                 // one pull is one step
         QTRY_COMPARE(player()->length(), 40.);
+        s.ask("theatre.choose('clip', 0)");                    // and so is one pull at a slider
+        auto* loud = Stage::seek(s.window()->contentItem(), [](QQuickItem* i) { return i->property("label").toString() == "Sound" && i->property("lead").isValid(); });
+        QVERIFY(loud);
+        const auto mid = loud->mapToScene({(loud->property("lead").toDouble() + loud->width() - 50) / 2, loud->height() / 2}).toPoint();
+        const auto was = c->film().pieces.first().volume;
+        s.pull(mid, mid + QPoint(30, 0), 15);
+        QVERIFY(c->film().pieces.first().volume > was + 0.1);
+        s.key(Qt::Key_Z, cmd);
+        QCOMPARE(c->film().pieces.first().volume, was);
         s.run("title"), s.run("hide");
         QVERIFY(c->film().titles.size() == 1 && c->film().patches.size() == 1);
         s.key(Qt::Key_K, cmd);
