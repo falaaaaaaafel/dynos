@@ -19,6 +19,11 @@ ruby -ryaml -e 'ARGV.each { |f| YAML.load(File.read(f)) or exit 1 }' .github/wor
 python3 -B tests/test_space.py >"$t/space" 2>&1 && ok "disk rules: $(grep -oE 'Ran [0-9]+' "$t/space" | cut -d' ' -f2) tests passed" || { fail "disk rules"; cat "$t/space"; }
 python3 -B tests/name_apps_test.py >"$t/names" 2>&1 && python3 -B tests/alarms_test.py >>"$t/names" 2>&1 && python3 -B tests/label_keys_test.py >>"$t/names" 2>&1 && ok "app names, pictures, alarms and keys" || { fail "app names"; cat "$t/names"; }
 python3 -B tests/keys_test.py >"$t/keys" 2>&1 && ok "names of keys: $(grep -c ^OK "$t/keys") tests passed$(grep "^NOT TESTED" "$t/keys" | sed 's/^/; /' | tr -d '\n')" || { fail "names of keys"; grep -v "^OK" "$t/keys"; }
+# The finger and the password at once: only our own line changes, once, and only where the module is.
+for f in ours theirs; do printf '#%%PAM-1.0\nauth sufficient pam_fprintd.so max-tries=%s timeout=10\nauth include system-auth\n' "$([[ $f == ours ]] && echo 2 || echo 5)" >"$t/$f"; cp "$t/$f" "$t/$f.old"; done
+turn() { sh profile/airootfs/usr/local/lib/dynos/touch-permission "$1" "$2"; }
+turn "$t/ours" /nowhere && cmp -s "$t/ours" "$t/ours.old" && turn "$t/ours" /bin/sh && cp "$t/ours" "$t/once" && turn "$t/ours" /bin/sh && cmp -s "$t/ours" "$t/once" && turn "$t/theirs" /bin/sh && cmp -s "$t/theirs" "$t/theirs.old" \
+    && [[ $(grep -v '^#' "$t/ours" | head -1) == -auth*sufficient*pam_dynos_touch.so && $(tail -1 "$t/ours") == 'auth include system-auth' ]] && grep -q '^#.*pam_fprintd\.so' "$t/ours" && ok "Touch ID for permissions" || fail "Touch ID for permissions"
 python3 -B tests/power_limit_test.py >"$t/power" 2>&1 && ok "power limit" || { fail "power limit"; cat "$t/power"; }
 python3 -B tests/elsewhere_test.py >"$t/elsewhere" 2>&1 && ok "apps from elsewhere: $(grep -c ^OK "$t/elsewhere") tests passed" || { fail "apps from elsewhere"; grep -v "^OK" "$t/elsewhere"; }
 python3 -B tests/update_test.py >"$t/update" 2>&1 && ok "updates, and taking them back: $(grep -c ^OK "$t/update") tests passed" || { fail "updates"; grep -v "^OK" "$t/update"; }

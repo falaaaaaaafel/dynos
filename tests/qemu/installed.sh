@@ -32,6 +32,7 @@ test_t2 tester
 check "screen sharing portal" 'systemctl --user -M tester@ start xdg-desktop-portal.service && systemctl --user -M tester@ is-active xdg-desktop-portal.service'
 [[ $V == full ]] && check "Touch ID for the account and sudo" 'grep -qx T2_TOUCHID_BIND_USER=tester /etc/kait2en/t2-touchid.conf && grep -qE "^auth.*pam_fprintd.so max-tries=2 timeout=10" /etc/pam.d/sudo'
 check "dynOS wallpaper" '[[ $(ls /usr/share/backgrounds/dynos/*.jpg | wc -l) == 38 ]] && grep -q newton-prism /home/tester/.config/dynoshell/settings.json'
+[[ $V == full ]] && check "Touch ID and the password at once for permissions" 'grep -q "^-auth.*sufficient.*pam_dynos_touch.so" /etc/pam.d/polkit-1 && ldd /usr/lib/security/pam_dynos_touch.so && ! ldd /usr/lib/security/pam_dynos_touch.so | grep "not found"'
 check "D-Bus names of the services" 'for s in org.bluez org.freedesktop.Avahi org.freedesktop.timesync1 org.freedesktop.nm-dispatcher; do systemctl cat dbus-$s.service >/dev/null || exit 1; done'
 photo tester 2-installed
 x=/run/user/$(id -u tester); w=$(find "$x" -maxdepth 1 -name "wayland-[0-9]" -printf "%f\n" | head -1)

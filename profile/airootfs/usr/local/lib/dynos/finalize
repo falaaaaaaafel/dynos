@@ -43,6 +43,7 @@ if pacman -Q t2-touchid >/dev/null 2>&1; then
         [[ -f /etc/pam.d/$s ]] || cp "/usr/lib/pam.d/$s" "/etc/pam.d/$s"
         grep -q pam_fprintd "/etc/pam.d/$s" || sed -i '0,/^auth/s//auth       sufficient   pam_fprintd.so max-tries=2 timeout=10\nauth/' "/etc/pam.d/$s"
     done
+    /usr/local/lib/dynos/touch-permission
     # A program that calls sudo without a terminal gives the password itself: no question for a finger out of nowhere.
     grep -q pam_succeed_if /etc/pam.d/sudo || sed -i '0,/^auth.*pam_fprintd/s//auth       [success=ignore default=1] pam_succeed_if.so quiet tty =~ \/dev\/*\n&/' /etc/pam.d/sudo
 fi
