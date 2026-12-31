@@ -41,7 +41,15 @@ Item {
     // ---- what is in it ------------------------------------------------------------------
     ListModel { id: rows }
 
+    // The windows are read again for every new title. News that changes nothing here must not wake the Dock.
+    property string known: ""
     onItemsChanged: {
+        const now = JSON.stringify(dock.items)
+        if (now === dock.known) return
+        dock.known = now
+        dock.fill()
+    }
+    function fill() {
         const info = {}
         for (const one of dock.items)
             info[one.id] = one
@@ -354,6 +362,7 @@ Item {
                 if (carriedIcon.y > dock.sky.height + 80 || c.falling.t > 4) {
                     dock.carried = null
                     dock.takenOut(c.id)
+                    dock.fill()           // an app that is still open has its place, thrown out or not
                 }
                 return
             }
@@ -406,7 +415,7 @@ Item {
                 dock.pointed(dock.under, t ? Qt.rect(t.x, t.y, t.width, t.height) : Qt.rect(0, 0, 0, 0))
             }
             const c = dock.carried
-            if (pressed && !c && dock.pressed && Math.hypot(m.x - down.x, m.y - down.y) > 8 && dock.info[dock.pressed].kind === "app") {
+            if (pressed && !c && dock.pressed && Math.hypot(m.x - down.x, m.y - down.y) > 8 && (dock.info[dock.pressed] || {}).kind === "app") {
                 const tile = dock.tileOf(dock.pressed)
                 tile.sim.held = true
                 tile.sim.air = null
@@ -424,7 +433,7 @@ Item {
                 mouse.far = off > dock.base * 1.2
                 const tile = dock.tileOf(c.id)
                 const to = dock.indexAt(along(m)), was = tile ? tile.index : -1
-                if (!mouse.far && tile && to !== was && to >= 0 && !(dock.info[rows.get(to).key].kind === "line" || dock.info[rows.get(to).key].kind === "trash")) {
+                if (!mouse.far && tile && to !== was && to >= 0 && !["line", "trash", undefined].includes((dock.info[rows.get(to).key] || {}).kind)) {
                     // The neighbour is pushed aside: it gets the speed of the one that comes.
                     const other = tiles.itemAt(to)
                     other.sim.slot.v += Math.max(-400, Math.min(400, c.vx * 0.25))
@@ -451,7 +460,7 @@ Item {
         }
         onReleased: m => {
             sizing = 0
-            const c = dock.carried, id = dock.pressed
+            const c = dock.carried && !dock.carried.falling ? dock.carried : null, id = dock.pressed
             dock.pressed = ""
             if (c) {
                 const tile = dock.tileOf(c.id)
@@ -470,7 +479,8 @@ Item {
                     const ids = []
                     for (let i = 0; i < rows.count; ++i) ids.push(rows.get(i).key)
                     dock.ordered(ids)
-                }
+                    dock.fill()
+                } else dock.carried = null // its app has ended meanwhile
                 mouse.far = false
                 dock.wake()
             } else if (id && containsMouse && idAt(m) === id)
