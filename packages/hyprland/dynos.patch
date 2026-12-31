@@ -1458,8 +1458,29 @@ index 93af902..5664fa1 100644
    private:
      void                                                              destroyManager(CExtBackgroundEffectManagerV1* res);
      void                                                              destroyEffect(CBackgroundEffect* effect);
+diff --git a/src/protocols/ToplevelExport.cpp b/src/protocols/ToplevelExport.cpp
+index 0707871..bff0d01 100644
+--- a/src/protocols/ToplevelExport.cpp
++++ b/src/protocols/ToplevelExport.cpp
+@@ -28,12 +28,12 @@ CToplevelExportClient::CToplevelExportClient(SP<CHyprlandToplevelExportManagerV1
+ }
+ 
+ void CToplevelExportClient::captureToplevel(uint32_t frame, int32_t overlayCursor_, PHLWINDOW handle) {
+-    if UNLIKELY (!handle) {
++    // dynOS: a window can close in the moment in which somebody asks for its picture. The frame has to exist all the same: without it, what the
++    // app says to it next is a mistake that ends the app, and Mission Control took the Dock with it.
++    if UNLIKELY (!handle)
+         LOG(Log::ERR, "Couldn't capture (window doesn't exist)");
+-        return;
+-    }
+ 
+-    auto session = Screenshare::mgr()->getManagedSession(m_resource->client(), handle);
++    auto session = handle ? Screenshare::mgr()->getManagedSession(m_resource->client(), handle) : WP<CScreenshareSession>{};
+ 
+     // create a frame
+     const auto FRAME = PROTO::toplevelExport->m_frames.emplace_back(
 diff --git a/src/render/ElementRenderer.cpp b/src/render/ElementRenderer.cpp
-index e6ffe0f..19e5f0c 100644
+index e6ffe0f..d8904db 100644
 --- a/src/render/ElementRenderer.cpp
 +++ b/src/render/ElementRenderer.cpp
 @@ -1,3 +1,5 @@
@@ -1502,7 +1523,7 @@ index e6ffe0f..19e5f0c 100644
  
      auto        windowBox = element->getTexBox();
  
-@@ -273,7 +290,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -273,13 +290,16 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
          return;
      }
  
@@ -1511,7 +1532,17 @@ index e6ffe0f..19e5f0c 100644
          windowBox.size() != m_data.surface->m_current.bufferSize /* misaligned */ && DELTALESSTHAN(windowBox.width, m_data.surface->m_current.bufferSize.x, 3) &&
          DELTALESSTHAN(windowBox.height, m_data.surface->m_current.bufferSize.y, 3) /* off by one-or-two */ &&
          (!m_data.pWindow || (!m_data.pWindow->sizeAnimation()->isBeingAnimated() && !INTERACTIVERESIZEINPROGRESS)) /* not window or not animated/resizing */ &&
-@@ -292,6 +309,29 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+         (!m_data.pLS || (!m_data.pLS->sizeAnimation()->isBeingAnimated())); /* not LS or not animated */
+ 
+-    calculateUVForSurface(ctx, m_data.pWindow, m_data.surface, m_data.pMonitor->m_self.lock(), m_data.mainSurface, windowBox.size(), PROJSIZEUNSCALED, MISALIGNEDFSV1);
++    // dynOS: a menu that grows is drawn smaller, not cut off.
++    const auto PROJSIZE =
++        m_data.morph ? getSurfaceExpectedSize(m_data.pWindow, m_data.surface, m_data.pMonitor->m_self.lock(), m_data.mainSurface).value_or(windowBox.size()) : windowBox.size();
++    calculateUVForSurface(ctx, m_data.pWindow, m_data.surface, m_data.pMonitor->m_self.lock(), m_data.mainSurface, PROJSIZE, PROJSIZEUNSCALED, MISALIGNEDFSV1);
+ 
+     auto    cancelRender = false;
+     CRegion clipRegion;
+@@ -292,6 +312,29 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
          }
      }
  
@@ -1541,7 +1572,7 @@ index e6ffe0f..19e5f0c 100644
      const auto surfaceDamage = [&m_renderData, &windowBox] {
          if (m_renderData.renderingTransformedSource)
              return m_renderData.damage.copy();
-@@ -318,6 +358,12 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -318,6 +361,12 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
          roundingPower = 2.0f;
      }
  
@@ -1554,7 +1585,7 @@ index e6ffe0f..19e5f0c 100644
      const bool WINDOWOPAQUE =
          m_data.pWindow && m_data.pWindow->wlSurface()->resource() == m_data.surface ? m_data.pWindow->presentation().opaque(m_data.workspacePresentation) : false;
      const bool CANDISABLEBLEND = ALPHA >= 1.f && OVERALL_ALPHA >= 1.f && rounding <= 0 && WINDOWOPAQUE;
-@@ -332,7 +378,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -332,7 +381,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
      // to what we do for misaligned surfaces (blur the entire thing and then render shit without blur)
      if (m_data.surfaceCounter == 0 && !m_data.popup) {
          if (BLUR) {
@@ -1563,7 +1594,7 @@ index e6ffe0f..19e5f0c 100644
              blurPatternBox.scale(m_data.pMonitor->m_scale).round();
  
              drawElement(ctx,
-@@ -344,6 +390,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -344,6 +393,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .overallA              = OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -1572,7 +1603,7 @@ index e6ffe0f..19e5f0c 100644
                              .blur                  = true,
                              .blurPatternBox        = blurPatternBox,
                              .blockBlurOptimization = m_data.blockBlurOptimization,
-@@ -356,6 +404,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -356,6 +407,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .clipRegion            = clipRegion,
                              .currentLS             = m_data.pLS,
                              .blurOwner             = m_data.pWindow,
@@ -1580,7 +1611,7 @@ index e6ffe0f..19e5f0c 100644
                              .workspacePresentation = m_data.workspacePresentation,
                          }),
  
-@@ -368,6 +417,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -368,6 +420,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .a                     = ALPHA * OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -1589,7 +1620,7 @@ index e6ffe0f..19e5f0c 100644
                              .discardActive         = false,
                              .allowCustomUV         = true,
                              .surface               = m_data.surface,
-@@ -391,6 +442,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -391,6 +445,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .overallA              = OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -1598,7 +1629,7 @@ index e6ffe0f..19e5f0c 100644
                              .blur                  = true,
                              .blockBlurOptimization = true,
                              .allowCustomUV         = true,
-@@ -401,6 +454,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -401,6 +457,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .discardOpacity        = m_data.discardOpacity,
                              .clipRegion            = clipRegion,
                              .currentLS             = m_data.pLS,
@@ -1606,7 +1637,7 @@ index e6ffe0f..19e5f0c 100644
                              .workspacePresentation = m_data.workspacePresentation,
                          }),
                          surfaceDamage());
-@@ -412,6 +466,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -412,6 +469,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .a                     = ALPHA * OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -1615,7 +1646,7 @@ index e6ffe0f..19e5f0c 100644
                              .discardActive         = false,
                              .allowCustomUV         = true,
                              .surface               = m_data.surface,
-@@ -457,6 +513,19 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -457,6 +516,19 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
  
      m_renderData.surface = element->m_data.surface;
  
@@ -1635,7 +1666,7 @@ index e6ffe0f..19e5f0c 100644
      const auto transformClipRegion = [&element, &m_renderData] {
          CRegion clipRegion = element->m_data.clipRegion.copy();
          m_renderData.renderModif.applyToRegion(clipRegion);
-@@ -491,8 +560,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -491,8 +563,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
          const auto& surface = element->m_data.surface;
          const auto& box     = element->m_data.box;
          CRegion     inverseOpaque;
@@ -1647,7 +1678,7 @@ index e6ffe0f..19e5f0c 100644
              pixman_box32_t surfbox = {0, 0, surface->m_current.size.x * surface->m_current.scale, surface->m_current.size.y * surface->m_current.scale};
              inverseOpaque          = surface->m_current.opaque;
              inverseOpaque.invert(&surfbox).intersect(0, 0, surface->m_current.size.x * surface->m_current.scale, surface->m_current.size.y * surface->m_current.scale);
-@@ -503,6 +573,8 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -503,6 +576,8 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
                  draw(ctx, element, damage);
                  return;
              }
@@ -1656,7 +1687,7 @@ index e6ffe0f..19e5f0c 100644
          } else
              inverseOpaque = {0, 0, element->m_data.box.width, element->m_data.box.height};
  
-@@ -511,7 +583,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -511,7 +586,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
  
          //   vvv TODO: layered blur fbs?
          SP<IFramebuffer> blurredFB;
@@ -1667,7 +1698,7 @@ index e6ffe0f..19e5f0c 100644
              inverseOpaque.translate(box.pos());
              m_renderData.renderModif.applyToRegion(inverseOpaque);
              inverseOpaque.intersect(element->m_data.damage);
-@@ -519,7 +593,7 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -519,7 +596,7 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
              m_renderData.renderModif.applyToBox(patternBox);
              std::optional<SBlurShape> shape;
              if (!element->m_data.blurShapeInvalid) {
@@ -1676,7 +1707,7 @@ index e6ffe0f..19e5f0c 100644
                  m_renderData.renderModif.applyToBox(shapeBox);
                  if (std::abs(shapeBox.rot) < 0.0001F)
                      shape = SBlurShape{
-@@ -527,7 +601,11 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -527,7 +604,11 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
                          .radius        = std::max(sc<float>(element->m_data.round), 0.F),
                          .roundingPower = element->m_data.roundingPower,
                      };

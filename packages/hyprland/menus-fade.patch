@@ -44,7 +44,7 @@
  }
 --- a/src/render/ElementRenderer.cpp
 +++ b/src/render/ElementRenderer.cpp
-@@ -602,10 +602,10 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -605,10 +605,10 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
                          .roundingPower = element->m_data.roundingPower,
                      };
                  // dynOS: the glass of a panel or a menu has the shape of that, not of its surface. A window has its own (roundBox).
