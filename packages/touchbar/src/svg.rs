@@ -50,6 +50,8 @@ fn read(text: &str) -> Option<Path> {
                 arc(&mut out, (x, y + r), r, r, 0.0, false, true, (x + r, y));
                 out.close();
             }
+            // Its points are the steps of a path without the letters.
+            "polyline" => path(&format!("M{}", get("points")?), &mut out)?,
             _ => return None,
         }
     }
@@ -96,6 +98,7 @@ impl Words<'_> {
 
 fn path(d: &str, out: &mut PathBuilder) -> Option<()> {
     let mut words = Words(d.as_bytes());
+    // `bend`: the last handle of the curve before, which a smooth one (S, T) mirrors.
     let (mut at, mut start, mut bend) = ((0.0f32, 0.0f32), (0.0f32, 0.0f32), None::<(f32, f32)>);
     let mut what = b'M';
     loop {
@@ -136,10 +139,11 @@ fn path(d: &str, out: &mut PathBuilder) -> Option<()> {
                 out.cubic_to(first.0, first.1, second.0, second.1, at.0, at.1);
                 next = Some(second);
             }
-            b'Q' => {
-                let first = to(&mut words)?;
+            b'Q' | b'T' => {
+                let first = if what.eq_ignore_ascii_case(&b'Q') { to(&mut words)? } else { bend.map_or(at, |b| (2.0 * at.0 - b.0, 2.0 * at.1 - b.1)) };
                 at = to(&mut words)?;
                 out.quad_to(first.0, first.1, at.0, at.1);
+                next = Some(first);
             }
             b'A' => {
                 let (rx, ry, turn) = (words.number()?, words.number()?, words.number()?);
