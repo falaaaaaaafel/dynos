@@ -44,8 +44,10 @@ bool Held::ends() const {
 }
 
 void Held::write() {
-    if (m_now == m_written || ends())
+    if (m_now == m_written)
         return;
+    if (ends())                                                // or not: an app may want to save something first, and the session goes on
+        return m_soon.start();
     // Names of files are nobody else's business.
     const auto folder = QFileInfo(m_file).path();
     if (!QFileInfo::exists(folder) && !(QDir().mkpath(folder) && QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)))
