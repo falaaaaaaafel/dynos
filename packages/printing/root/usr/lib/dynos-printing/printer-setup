@@ -26,7 +26,7 @@ import printers  # noqa: E402
 from printers import attribute, say, tell  # noqa: E402
 
 MOST = 10                                       # queues that are made by themselves for printers in the network: an office may have hundreds
-AWAY = 600                                      # seconds until a printer that left, and that nobody printed on, loses its queue
+AWAY = 570                                      # seconds until a printer that left, and that nobody printed on, loses its queue: the finder writes its list again after 600
 TRIES = 5                                       # how often a printer that does not answer is asked, once a minute
 EVENTS = ("printer-state-changed", "job-completed")
 
@@ -226,7 +226,7 @@ def everywhere(entry):
 
 
 def network():
-    """Gives the printers that are here a queue, and takes the queue from those that left. False: once more in a minute."""
+    """Gives the printers that are here a queue, and takes the queue from those that left. False: one did not answer."""
     mine = printers.load("network.json", {})                  # name of the printer -> its queue, whether it was used, since when it is away, how often it did not answer
     seen, now = listed(), int(time.time())
     here = {name for name, entry in seen.items() if entry["here"] and everywhere(entry)}
@@ -250,7 +250,25 @@ def network():
             queue = join(name, seen[name], there)
             mine[name] = {"queue": queue} if queue else {"tries": mine.get(name, {}).get("tries", 0) + 1}
     printers.save("network.json", mine)
-    return not any(m.get("tries", TRIES) < TRIES or ("away" in m and not m.get("used")) for m in mine.values())
+    return not any(name in here and m.get("tries", TRIES) < TRIES for name, m in mine.items())
+
+
+def follow():
+    """The list may change while its printers are set up, and systemd does not start twice what runs already: so this looks again.
+    A printer that did not answer is asked once more in a minute; the others do not wait for it."""
+    path = printers.RUN / "network" / "list"
+
+    def written():
+        return path.stat().st_mtime_ns if path.exists() else 0
+    while True:
+        before = written()
+        with alone():
+            good = network()
+        end = time.monotonic() + 60
+        while not good and written() == before and time.monotonic() < end:
+            time.sleep(1)
+        if good and written() == before:
+            return
 
 
 def join(name, entry, there):
@@ -299,15 +317,13 @@ def near():
 
 
 def main(command, *rest):
-    if command == "near":
-        return near()
+    if command in ("near", "network"):
+        return near() if command == "near" else follow()
     with alone():
         if command == "usb":
             usb()
         elif command == "gone":
             gone()
-        elif command == "network":
-            return 0 if network() else 75                     # a printer that did not answer: systemd tries once more in a minute
         elif command == "again":
             waiting, table, known = printers.load("waiting.json", {}), printers.index(), addresses()
             for uri, w in list(waiting.items()):

@@ -1,0 +1,11 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = etc/sane.d/dll.conf
+
+[Action]
+Description = Listing each scanner once...
+When = PostTransaction
+# airscan speaks eSCL and WSD and names a scanner as it is called; SANE's own "escl" would list the same scanner again, by its address.
+Exec = /usr/bin/sed -i s/^escl$/#escl/ /etc/sane.d/dll.conf

@@ -17,7 +17,7 @@ _capt=62719249ac34633338be54bc74beddd0e7003d38
 _carps=b9af5a7588d0bb92164a0a651d9adbc38d3cca47
 _kpsl=4305c4de0760bf164737f1d02d9060030a9a29e5
 _zj=ae3091a1a1ac31760ad9860377ce79095a368646
-source=(finder.c fold.py
+source=(finder.c lines.c fold.py
     $_debian/b/brlaser/brlaser_6.2.8.orig.tar.gz
     $_debian/e/epson-inkjet-printer-escpr/epson-inkjet-printer-escpr_1.8.10.orig.tar.gz
     $_debian/e/epson-inkjet-printer-escpr/epson-inkjet-printer-escpr_1.8.10-1.debian.tar.xz
@@ -45,7 +45,7 @@ source=(finder.c fold.py
     kpsl-$_kpsl.tar.gz::https://github.com/sv99/rastertokpsl-re/archive/$_kpsl.tar.gz
     zj-$_zj.tar.gz::https://github.com/RinWate/zj-58/archive/$_zj.tar.gz
     https://gdlp01.c-wss.com/gds/4/0100012534/01/cnijfilter2-source-6.81-1.tar.gz)
-sha256sums=(SKIP SKIP
+sha256sums=(SKIP SKIP SKIP
     16dae855aa7fff0eef0c05398fab37678243d7d610fa5f9af0d3a2cc9bf08cb0
     05bba6cfff028b46272d8d430dd421491c0c71b9f813ba33d611e3a3dcaa138e
     22ab25aa725a3c678fc0740687a14036901dcaafa80c1ed2bc349a2844277578
@@ -186,6 +186,7 @@ build() {
     export LC_ALL=C.UTF-8
     out=$srcdir/root filter=/usr/lib/cups/filter; mkdir -p "$out$filter" "$out/usr/bin" "$srcdir/ppd"
     gcc $CPPFLAGS $CFLAGS -Wall -o "$srcdir/finder" "$srcdir/finder.c" $LDFLAGS -lavahi-client -lavahi-common
+    gcc $CPPFLAGS $CFLAGS -Wall -Wno-deprecated-declarations -shared -fPIC -o "$srcdir/lines.so" "$srcdir/lines.c" $LDFLAGS
 
     # One after the other, each with a log of its own. TRIAL=1 goes on after one that fails, to see all that do.
     local d job failed=()
@@ -206,7 +207,7 @@ build() {
 
 package() {
     cp -r "$srcdir/root/usr" "$pkgdir/"; cp -r "$startdir/root/." "$pkgdir/"
-    install -Dm755 "$srcdir/finder" "$pkgdir/usr/lib/dynos-printing/finder"; install -m644 "$srcdir/fold.py" "$pkgdir/usr/lib/dynos-printing/"
+    install -Dm755 "$srcdir/finder" "$pkgdir/usr/lib/dynos-printing/finder"; install -m755 "$srcdir/lines.so" "$pkgdir/usr/lib/dynos-printing/"; install -m644 "$srcdir/fold.py" "$pkgdir/usr/lib/dynos-printing/"
     install -d "$pkgdir/usr/lib/cups/notifier"; ln -s /usr/lib/dynos-printing/printer-notifier "$pkgdir/usr/lib/cups/notifier/dynos"
     rm -rf "$pkgdir"/usr/share/{man,doc,locale,applications,foomatic,cups/model,pixmaps,foo2zjs/firmware}; find "$pkgdir" \( -name '*.la' -o -name '*.a' \) -delete
     chmod -R u+w "$pkgdir"; chmod 755 "$pkgdir"/usr/lib/cups/filter/*

@@ -49,7 +49,9 @@ def cupsd():
     own = Path("/usr/lib/dynos-printing"); log = work / "log"; subprocess.run(["systemd-tmpfiles", "--create"], capture_output=True)
     for folder in ("/run/cups/certs", "/var/spool/cups/tmp", "/var/cache/cups"):
         Path(folder).mkdir(parents=True, exist_ok=True)
-    (work / "files.conf").write_text(re.sub(r"(?m)^ErrorLog.*", f"ErrorLog {log}", (own / "cups-files.conf").read_text()))
+    (work / "tmp").mkdir(exist_ok=True)
+    # The machine below this container has AppArmor rules for /usr/bin/gs, which let it write to /tmp only.
+    (work / "files.conf").write_text(re.sub(r"(?m)^ErrorLog.*", f"ErrorLog {log}", (own / "cups-files.conf").read_text()) + f"TempDir {work / 'tmp'}\n")
     (work / "cupsd.conf").write_text(re.sub(r"(?m)^(LogLevel|IdleExitTimeout|MaxJobs).*\n", "", (own / "cupsd.conf").read_text()) + "\nLogLevel debug\nMaxLogSize 0\nMaxJobs 0\nListen /run/cups/cups.sock\n")
     server = subprocess.Popen(["/usr/bin/cupsd", "-f", "-c", str(work / "cupsd.conf"), "-s", str(work / "files.conf")], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     for _ in range(60):
@@ -84,11 +86,11 @@ def send(queue, path, to, seconds=150):
     if not number:
         return b"", 0, done.stderr
     end = time.time() + seconds; state = 3
-    while time.time() < end and state < 7:
+    while time.time() < end and state < 6:
         time.sleep(0.3); _, groups = printers.ask(0x0009, printers.attribute(0x21, "job-id", int(number[1])), uri=f"ipp://localhost/printers/{queue}")
         state = next((g["job-state"][0] for tag, g in groups if "job-state" in g), 0) or 8
     if state < 7:
-        subprocess.run(["cancel", number[1]])
+        subprocess.run(["cancel", number[1]], capture_output=True)
     with to.busy:
         return to.data, state, number[1]
 
@@ -110,10 +112,10 @@ def one(numbered):
     name = language.language(data) or ("a language of its own" if data else ""); sample = out / "samples" / re.sub(r"\W+", "_", driver.nick)[:60]
     if data:
         sample.with_suffix(".bin").write_bytes(data[:3000])
-    wrong = ("the job was stopped" if state == 8 else "it did not end" if state < 7 else "nothing came out" if not data else "only text came out" if name == "text" else f"{name} came out" if not right(driver, kind[1], name)
+    wrong = ("the job was stopped" if state in (6, 8) else "it did not end" if state < 7 else "nothing came out" if not data else "only text came out" if name == "text" else f"{name} came out" if not right(driver, kind[1], name)
              else "" if differ(data, empty) else "the page is empty")
     if not wrong:
-        return kind, driver, len(drivers), "OK", name, len(data), ""
+        return kind, driver, len(drivers), "OK", name, len(data), f"an empty page is {len(empty)} bytes"
     note = subprocess.run(["grep", "-aF", f"[Job {job}]", str(log)], capture_output=True).stdout.decode(errors="replace"); sample.with_suffix(".txt").write_text(note[-30000:])
     said = " / ".join(dict.fromkeys(re.findall(r"\] (.*(?:ERROR|rror:|stopped with|crashed|Unable|unable|annot|ould not|not found|No such).*)", note)))[-400:]
     return kind, driver, len(drivers), "asks the printer" if "unable to communicate with printer" in note else "FAILED", name, len(data), f"{wrong}: {data[:40]!r} {said}"

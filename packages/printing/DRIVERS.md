@@ -39,6 +39,10 @@ What a driver needs and is not in the system is not listed, so that no printer g
 Some LaserJets (1018, 1020, P1005 and relatives) forget their own program when they are switched off. Their queue waits while they are off
 (`dynos-printer-gone.service`), and when they are back they get HP's file before the first page.
 
+Most drivers get the page as a picture from libcups. Since CUPS 2.4.21 it gives out one whole line at a time and nothing else, and drivers that ask
+for a part of a line or for many lines printed black or empty pages: Gutenprint, Epson's, the receipt printers, perhaps some of the makers'.
+`lines.c` stands between them and libcups and answers as before. It can go when Gutenprint and the makers' drivers ask for whole lines.
+
 ## What runs
 
 Without a printer: `finder` (a small program in C that sleeps until Avahi hears of a printer), and nothing else. CUPS is started by its socket when
@@ -48,6 +52,7 @@ The group `lp` may not: the programs that read documents are in it.
 
 ## When something is renewed
 
+- cups: whoever takes `lines.c` out runs `tests/printers/drivers.sh` first; it finds a black or an empty page.
 - hplip: HP's plug-in fits one version only. Put the new version's address and checksum into `makers.tsv`; until then dynOS says that it comes with the next update.
 - a driver: its version and checksum in `PKGBUILD`. `TRIAL=1 build/build-packages.sh FOLDER printing` goes on after a driver that does not build and shows all that do not.
 - `makers.py` writes `makers-printers.tsv` from the lists of printers in the makers' archives.

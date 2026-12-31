@@ -7,9 +7,7 @@ StartLimitIntervalSec=0
 [Service]
 Type=oneshot
 ExecStart=/usr/lib/dynos-printing/printer-setup network
-Restart=on-failure
-RestartSec=60
-TimeoutStartSec=10min
+TimeoutStartSec=30min
 User=dynos-printers
 SyslogIdentifier=printer-setup
 StateDirectory=dynos-printers
