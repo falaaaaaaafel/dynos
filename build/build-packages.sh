@@ -5,7 +5,7 @@
 #   CCACHE_DIR=dir keep what was compiled for the next time
 set -Eeuo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd); to=$(realpath "$1"); shift
-[[ $# -gt 0 ]] || set -- hyprland quickshell uxplay tether-bin phoneuse binder_linux-dkms wifi-awdl windows mac apps dynio printing
+[[ $# -gt 0 ]] || set -- libinput hyprland quickshell uxplay tether-bin phoneuse binder_linux-dkms wifi-awdl windows mac apps dynio printing
 id builder >/dev/null 2>&1 || useradd -m builder
 echo 'builder ALL=(root) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
 stamp=$(date -u +%Y%m%d%H%M)
@@ -17,7 +17,7 @@ for d in "$@"; do
     # pacman compares numbers, not contents: what is built again gets a higher one, or no Update would bring it. 6.11 becomes 6.202612311030.
     sed -i -E "s/^pkgrel=([0-9]+).*/pkgrel=\\1.$stamp/" "$b/PKGBUILD"; grep -q "^pkgrel=[0-9]*\.$stamp$" "$b/PKGBUILD"
     chown -R builder: "$b"
-    options=(-d --noconfirm); case $d in hyprland|quickshell|uxplay|apps|dynio|printing) options=(-s --noconfirm);; esac   # the others are not compiled
+    options=(-d --noconfirm); case $d in libinput|hyprland|quickshell|uxplay|apps|dynio|printing) options=(-s --noconfirm);; esac   # the others are not compiled
     [[ $d != windows ]] || pacman -S --noconfirm --needed mingw-w64-gcc >/dev/null   # these two are compiled for other systems
     [[ $d != mac ]] || pacman -S --noconfirm --needed clang lld llvm >/dev/null
     if [[ -n ${CCACHE_DIR:-} ]]; then pacman -S --noconfirm --needed ccache; mkdir -p "$CCACHE_DIR"; chown -R builder: "$CCACHE_DIR"; fi
