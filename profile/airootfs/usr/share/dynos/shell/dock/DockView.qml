@@ -13,6 +13,7 @@ Item {
     property var items: []
     property real base: 52                // size of an icon
     property real magnified: 1.55         // how much larger under the pointer, 1: not at all
+    property int sharp: Math.ceil(base * magnified / 32) * 64 // dots of the pictures: in steps, for each other size reads them all again
     property string edge: "bottom"        // or left, right
     property bool shown: true
     property real margin: 6               // between the Dock and the edge of the screen

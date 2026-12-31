@@ -73,7 +73,7 @@ Scope {
         WlrLayershell.namespace: "dynos-stack"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: view.open && !view.carrying && !panel.desk.menus.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-        BackgroundEffect.blurRegion: GlassArea { pane: view.pane; there: view.open }
+        BackgroundEffect.blurRegion: GlassArea { pane: view.pane }
 
         MouseArea { id: ground; anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: panel.close() }
         StackView {                       // the whole screen, of which the panel shows a part

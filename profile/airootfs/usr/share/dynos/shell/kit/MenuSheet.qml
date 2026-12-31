@@ -5,8 +5,8 @@ import "../physics"
 import "../physics/Newton.js" as Newton
 import "../look/Corner.js" as Corner
 
-// A menu: a sheet of gel that drops out of its button and settles. Used by the Dock
-// and the apps. `items`: [{ label, key: "⌘N", glyph, checked, off: true, danger: true, line: true,
+// A menu, for the desktop, the Dock and all apps. It is one solid thing: it grows by a few hundredths out of the place that was
+// clicked, all of it by the same measure, and it goes by fading where it is. `items`: [{ label, key: "⌘N", glyph, checked, off: true, danger: true, line: true,
 // heading: true, items: [...submenu], id }]. The one that is chosen comes back through `chosen`.
 Item {
     id: sheet
@@ -19,37 +19,36 @@ Item {
     property MenuSheet sub: null
     property real most: 900               // height it may have
     property bool extra: false            // a submenu, see Pane
+    property bool fades: true             // false: the compositor lets the panel around it appear and vanish, with its glass
+    // The place in it out of which it comes, 0 to 1 from the left and from the top.
+    property real fromX: leftwards ? 1 : 0
+    property real fromY: upwards ? 1 : 0
     signal chosen(var item)
     signal closed()
 
     readonly property bool marks: items.some(i => i.checked !== undefined)
     readonly property bool glyphs: items.some(i => i.glyph)
     readonly property real wanted: Math.min(most, column.implicitHeight + 10)
-    readonly property bool there: fall.value > 0.02
-    readonly property alias stretch: fall.value
+    readonly property bool there: open || fades && ink.value > 0.01
 
     implicitWidth: Math.max(150, Math.min(420, column.wide + 24))
     implicitHeight: wanted
     visible: there
 
-    Body { id: fall; size: Math.max(120, sheet.wanted * 0.6); material: sheet.open ? Newton.GEL : Newton.STEEL; fine: 0.002; goal: sheet.open ? 1 : 0 }
+    readonly property real least: 0.95    // of its size, when it is first seen
+    Body { id: grown; size: 260; fine: 0.0004; goal: 1 }
+    Body { id: ink; size: 170; fine: 0.004; goal: sheet.open || !sheet.fades ? 1 : 0 }
+    scale: grown.value
+    transformOrigin: Math.round(2 * Math.max(0, Math.min(1, fromX))) + 3 * Math.round(2 * Math.max(0, Math.min(1, fromY))) // Item.TopLeft is 0, Item.BottomRight 8
+    opacity: fades ? ink.value : 1
     onOpenChanged: {
-        current = -1
+        if (open) current = -1            // what was chosen stays marked until it is gone
         if (sub) { sub.open = false; sub.destroy(400); sub = null }
-        if (open) { fall.jump(0); fall.goal = Qt.binding(() => sheet.open ? 1 : 0); fall.kick(3); keys.forceActiveFocus() }
+        if (open) { grown.jump(least); grown.goal = 1; keys.forceActiveFocus() }
     }
 
     // Its size is right at once, and not only when the next picture is drawn.
     function layOut() { column.fit(); column.forceLayout() }
-
-    // It keeps its volume: longer is narrower.
-    transform: Scale {
-        origin.x: sheet.width / 2
-        origin.y: sheet.upwards ? sheet.height : 0
-        yScale: fall.value > 1 ? 1 + (fall.value - 1) * 0.7 : 0.55 + 0.45 * fall.value
-        xScale: fall.value > 1 ? 1 / (1 + (fall.value - 1) * 0.35) : 0.9 + 0.1 * fall.value
-    }
-    opacity: Math.min(1, fall.value * 1.8)
 
     property alias pane: pane
     Pane { id: pane; anchors.fill: parent; look: sheet.look; extra: sheet.extra; radius: Math.min(16, Corner.free(Math.min(width, height))) }
@@ -115,14 +114,14 @@ Item {
                         font { family: sheet.look.font; pixelSize: 13 }
                         Glyph { visible: !!(row.modelData.items || row.modelData.load); anchors { right: parent.right; verticalCenter: parent.verticalCenter } name: "chevron-right"; size: 13; line: 2.4; color: row.ink }
                     }
-                    HoverHandler { onHoveredChanged: if (hovered && !row.modelData.line) { sheet.current = row.off ? -1 : row.index; wait.restart() } }
-                    TapHandler { onTapped: sheet.choose(row.index) }
+                    HoverHandler { onHoveredChanged: if (hovered && sheet.open && !row.modelData.line) { sheet.current = row.off ? -1 : row.index; wait.restart() } }
+                    TapHandler { onTapped: if (sheet.open) sheet.choose(row.index) }
                 }
             }
         }
     }
 
-    Timer { id: wait; interval: 130; onTriggered: sheet.unfold() }
+    Timer { id: wait; interval: 130; onTriggered: if (sheet.open) sheet.unfold() }
     function unfold() {
         const it = items[current]
         if (sub) { sub.open = false; sub.destroy(400); sub = null }
@@ -137,12 +136,13 @@ Item {
         if (sub) { sub.open = false; sub.destroy(400) }
         const row = rows.itemAt(at)
         sub = Qt.createComponent("MenuSheet.qml").createObject(sheet.parent, { look: look, items: list, most: most, extra: true })
-        const child = sub, top = sheet.y + row.y - flick.contentY // its size is known only once it is laid out
+        const child = sub, top = sheet.y + row.y - flick.contentY, middle = top + row.height / 2 // its size is known only once it is laid out
         sub.width = Qt.binding(() => child.implicitWidth)
         sub.height = Qt.binding(() => child.implicitHeight)
         sub.leftwards = Qt.binding(() => sheet.leftwards || sheet.x + sheet.width - 6 + child.width > sheet.parent.width - 4) // to the left where there is no room at the right
         sub.x = Qt.binding(() => child.leftwards ? sheet.x - child.width + 6 : sheet.x + sheet.width - 6)
         sub.y = Qt.binding(() => Math.max(4, Math.min(sheet.parent.height - child.height - 4, top)))
+        sub.fromY = Qt.binding(() => (middle - child.y) / Math.max(1, child.height)) // out of its row
         sub.chosen.connect(i => sheet.chosen(i))
         sub.closed.connect(() => { if (sheet.sub) { sheet.sub.open = false; keys.forceActiveFocus() } })
         sub.open = true

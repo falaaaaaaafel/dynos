@@ -99,6 +99,13 @@ Item {
     }
     function unroll() { menu.open = true; menu.current = 0; menu.unfold(); menu.sub.current = 0; menu.sub.unfold(); return sheets() }
     function roll() { menu.open = false }
+    // How a menu looks at this moment: its width, height and place against those at rest, how much of it is seen, and how far
+    // the glass that the compositor is told of lies from it.
+    GlassArea { id: glass; pane: menu.pane }
+    function grows() { menu.open = true; return stands() }
+    function stands() { const p = menu.mapToItem(board, 0, 0, menu.width, menu.height), b = menu.pane.box(); return JSON.stringify([p.width / menu.width, p.height / menu.height, p.x - menu.x, p.y - menu.y, menu.opacity, Math.max(Math.abs(glass.box.x - b.x), Math.abs(glass.box.y - b.y), Math.abs(glass.box.width - b.width), Math.abs(glass.box.height - b.height))]) }
+    function fades() { menu.current = 0; menu.open = false; return stands() }
+    function marked() { return menu.current }
     QtObject { id: order; property string desktopSort: ""; property string downloadsSort: "name"; property string downloadsView: "grid"; property string dockEdge: "bottom" }
     Stack { id: loads; desk: desk }
     readonly property Item pile: { let hit = null; const find = o => { if (o.wanted !== undefined && o.carrying !== undefined) hit = o; for (const c of o.children || []) if (!hit) find(c) }; find(loads); return hit }
@@ -159,6 +166,16 @@ scene.mission("update", 0.0); scene.mission("end", 0); until(lambda: not kept()[
 scene.ask("forceQuit"); QTest.qWait(200); say("an app is chosen to be ended", scene.choose("b"))
 opened("new", "a", "b", "c"); say("while it is chosen another app opens a window", scene.button("Force Quit")); seen = json.loads(scene.heard()); say("the chosen one ends and no other", seen == ["kill 0xb1"], seen)
 scene.ask("shortcuts"); QTest.qWait(200); QTest.keyClick(view, Qt.Key_Return); QTest.qWait(100); say("Return closes a sheet that only tells something", not told, told); told.clear()
+
+seen = [json.loads(scene.grows())]
+for _ in range(40): QTest.qWait(8); seen.append(json.loads(scene.stands()))
+wide = [s[0] for s in seen]
+say("a menu grows as one thing: never squashed, from no less than 0.94, and never past its size", all(abs(s[0] - s[1]) < 1e-6 for s in seen) and wide[0] >= 0.94 and wide == sorted(wide) and wide[-1] == 1, seen)
+say("out of the corner that it hangs from", all(abs(s[2]) < 1e-6 and abs(s[3]) < 1e-6 for s in seen), seen)
+say("its glass is where it is, in the same picture", all(s[5] == 0 for s in seen), [s[5] for s in seen])
+seen = [json.loads(scene.fades())]
+for _ in range(40): QTest.qWait(8); seen.append(json.loads(scene.stands()))
+say("it goes by fading where it is, with what was chosen marked", all(s[0] == 1 for s in seen) and [s[4] for s in seen] == sorted((s[4] for s in seen), reverse=True) and seen[-1][4] < 0.01 and scene.marked() == 0, seen); until(lambda: scene.sheets() == 1, 3)
 
 say("a menu of a menu of a menu", scene.unroll() == 3, scene.sheets()); QTest.qWait(300); scene.roll()
 say("nothing of it is left when it is closed", until(lambda: scene.sheets() == 1, 3), scene.sheets())

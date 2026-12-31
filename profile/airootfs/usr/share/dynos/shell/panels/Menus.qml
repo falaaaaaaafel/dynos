@@ -45,14 +45,14 @@ Scope {
         margins { left: menus.area.x; top: menus.area.y }
         implicitWidth: menus.area.width
         implicitHeight: menus.area.height
-        visible: menus.open || sheet.there
+        visible: menus.open
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "dynos-menu"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: menus.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         mask: Region { width: menus.open ? panel.width : 0; height: menus.open ? panel.height : 0 }
-        BackgroundEffect.blurRegion: GlassArea { pane: sheet.pane; there: sheet.there; follow: [sheet.x, sheet.y, sheet.stretch] }
+        BackgroundEffect.blurRegion: GlassArea { pane: sheet.pane }
 
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: menus.close() }
         Item {                            // the whole screen, of which the panel shows a part
@@ -68,6 +68,8 @@ Scope {
                 width: implicitWidth
                 height: implicitHeight
                 upwards: menus.place ? menus.place.up === true : false
+                fades: false
+                fromX: menus.place ? (menus.place.x - x) / Math.max(1, width) : 0
                 x: menus.place ? Math.round(Math.max(6, Math.min(menus.whole.width - width - 6, menus.place.x - (menus.place.centred ? width / 2 : 0)))) : 0
                 y: menus.place ? Math.round(Math.max(6, Math.min(menus.whole.height - height - 6, menus.place.y - (upwards ? height : 0)))) : 0
                 onChosen: item => { menus.close(); if (item.run) item.run() }
