@@ -18,7 +18,7 @@ namespace Dynos {
         static constexpr double RESTED  = 0.05; // s without a movement before they left: they had stopped
         static constexpr double COASTS  = 0.25; // s: at speed v they would come v·COASTS further
         static constexpr double GIVES   = 0.55; // of the way of the fingers, at the first moment past the last desktop
-        static constexpr double OMEGA   = 15;   // 1/s, of the spring `spaces` in hyprland.lua, which does not swing over (ζ = 1)
+        static constexpr double OMEGA   = 22;   // 1/s, of the spring `spaces` in hyprland.lua, which does not swing over (ζ = 1)
 
         void begin() {
             m_path.clear();

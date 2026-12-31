@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "../../shell/kit"
 import "../../shell/look/Corner.js" as Corner
 import "../vault" as Vault
 
@@ -79,5 +80,6 @@ Vault.Field {
                 TapHandler { onTapped: field.take(row.index) }
             }
         }
+        Scroller { anchors.fill: list; view: list }
     }
 }

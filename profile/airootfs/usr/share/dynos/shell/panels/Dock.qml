@@ -129,7 +129,7 @@ Scope {
 
     readonly property alias stack: stack
     function toggleStack() { stack.toggle(place(dock.tileOf("downloads"))) }
-    Stack { id: stack; desk: scope.desk; onLanded: dock.land("downloads", 0.8) }
+    Stack { id: stack; desk: scope.desk; onLanded: dock.land("downloads") }
     function place(tile) { return Qt.rect(beside + tile.x, panel.screen.height - panel.height + tile.y, tile.width, tile.height) } // on the screen
 
     // Where a window goes that is put away: beside the Trash, where its picture will lie.
@@ -149,6 +149,6 @@ Scope {
     property string told: ""
     Connections {
         target: scope.compositor
-        function onSaid(what, about) { if (what === "minimized") Qt.callLater(() => dock.land(about, 2.5)) }
+        function onSaid(what, about) { if (what === "minimized") Qt.callLater(() => dock.land(about)) }
     }
 }

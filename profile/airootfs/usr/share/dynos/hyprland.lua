@@ -32,8 +32,8 @@ hl.config({
 })
 
 -- Motion: `newton` is a spring whose weight the compositor takes from the size of each window (dynos/Throw.cpp) ------
-hl.curve("newton", { type = "spring", mass = 1, stiffness = 225, damping = 24.6 })
-hl.curve("spaces", { type = "spring", mass = 1, stiffness = 225, damping = 30 }) -- ω = 15/s and ζ = 1: a desktop does not swing over its place (dynos/Spaces.hpp)
+hl.curve("newton", { type = "spring", mass = 1, stiffness = 625, damping = 50 })
+hl.curve("spaces", { type = "spring", mass = 1, stiffness = 484, damping = 44 }) -- ω = 22/s and ζ = 1: a desktop does not swing over its place (dynos/Spaces.hpp)
 hl.curve("light", { type = "bezier", points = { { 0.3, 0 }, { 0.3, 1 } } })
 hl.animation({ leaf = "windows", enabled = true, speed = 4, spring = "newton" })
 hl.animation({ leaf = "windowsIn", enabled = true, speed = 4, spring = "newton", style = "popin 80%" })
@@ -64,7 +64,19 @@ bind("SUPER + Tab", ask("tab", 1), { repeating = true })
 bind("SUPER + SHIFT + Tab", ask("tab", -1), { repeating = true })
 bind("SUPER + grave", ask("nextWindow", 1))
 bind("SUPER + SHIFT + grave", ask("nextWindow", -1))
-bind("SUPER + Q", ask("quit"))
+-- ⌘Q ends the app in front: every window of it is asked to close. The compositor does it itself, so it works at once, and even
+-- while the desktop is busy or does not know the app.
+local function quit(class)
+    local front = hl.get_active_window()
+    local app = class or front and front.class
+    if not app then return end
+    if app == "" then return hl.dispatch(hl.dsp.window.close({ window = front })) end -- it has not said what it is: only this window
+    for _, window in ipairs(hl.get_windows()) do
+        if window.class == app then hl.dispatch(hl.dsp.window.close({ window = window })) end
+    end
+end
+DYNOS_QUIT = quit
+bind("SUPER + Q", function() quit() end)
 bind("SUPER + H", ask("hide"))
 bind("SUPER + ALT + H", ask("hideOthers"))
 bind("SUPER + M", ask("minimize"))
