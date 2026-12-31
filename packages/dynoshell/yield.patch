@@ -1,11 +1,12 @@
---- /dev/null
-+++ b/-
-@@ -0,0 +1 @@
-+video
-\ No newline at end of file
 --- a/IslandSettings.qml
 +++ b/IslandSettings.qml
-@@ -29,16 +29,10 @@ QtObject {
+@@ -26,20 +26,19 @@ QtObject {
+     required property var colorManager
+     required property var preferences
+ 
++    // How quick everything is, on the whole desktop (DeskManager.qml).
++    property real tempo: 1.6
++
      // Central motion controller.
      property MotionController motion: MotionController {
          global: MotionGlobal {
@@ -20,9 +21,12 @@
 -            speed: root.preferences.motionSpeed
 -
 -            preset: root.preferences.motionPreset
++            tempo: root.tempo
          }
++        morph: MotionMorph { tempo: root.tempo }
      }
  
+     property string accentThemeId: root.preferences.accentThemeId
 --- a/README.md
 +++ b/README.md
 @@ -34,8 +34,8 @@ calendar, weather, notifications, search, and a Settings window for the whole de
@@ -2219,7 +2223,7 @@
 +    function setSpeed(id) { root.set({ tempo: Desk.tempoOf(id) }) }
 +    // The island moves by the same clock as all the rest.
 +    readonly property real tempo: root.values.tempo
-+    onTempoChanged: { Newton.world.tempo = root.tempo; root.preferences.motion.global.tempo = root.tempo; root.preferences.motion.morph.tempo = root.tempo }
++    onTempoChanged: Newton.world.tempo = root.tempo
 +
      function setStill(on) {
          root.set(Desk.resting(root.values, on))
@@ -4300,7 +4304,15 @@
              // DynoShell's own lock screen (Settings > Lock Screen). On by default;
              // turned off, "lock" runs the configured command (hyprlock).
              property bool lockScreenEnabled: true
-@@ -1487,12 +1484,15 @@ PanelWindow {
+@@ -1024,6 +1021,7 @@ PanelWindow {
+         hyprlandBlurs: Glass.blurs(inputOptionsBackend.liquid.on ? ({}) : inputOptionsBackend.effective, windowModes.overrides)
+         onBattery: powerBackend.runningOnBattery
+         windowAccent: deskBackend.accent
++        tempo: deskBackend.tempo
+     }
+ 
+     // The desktop around DynoShell: Dock, colour, glass and movement of dynOS.
+@@ -1487,12 +1485,15 @@ PanelWindow {
          optionsManager: inputOptionsBackend
      }
  
