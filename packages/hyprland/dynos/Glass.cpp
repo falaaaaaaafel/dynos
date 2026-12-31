@@ -18,8 +18,6 @@
 
 using namespace Dynos;
 
-static constexpr float LAME = 3.022F; // the smoothest corner, see look/Corner.js
-
 // The top row of a rounded box is shorter. Either it alone is, then it tells the radius; or the rows follow a circle,
 // then it is r - sqrt(r^2 - (r - 1/2)^2) shorter at each end. Several boxes side by side share one shape: that of all.
 std::optional<SPanel> Dynos::panelIn(const CRegion& region) {
@@ -43,9 +41,9 @@ std::optional<Render::SBlurShape> Dynos::glassOf(const CRegion& region, const CB
         return std::nullopt;
     auto box = PANEL->box;
     box.scale(scale).translate(surface.pos());
-    // Round ends are half circles; everything else has the corner without a break.
-    const bool ROUND = 2 * PANEL->radius > std::min(PANEL->box.w, PANEL->box.h) - 1;
-    return Render::SBlurShape{.box = box, .radius = static_cast<float>(PANEL->radius * scale), .roundingPower = ROUND ? 2.F : LAME};
+    // A full circle cannot say so: something has to be left of its top row.
+    const double SMALL = std::min(PANEL->box.w, PANEL->box.h), RADIUS = 2 * PANEL->radius >= SMALL - 2 ? SMALL / 2 : PANEL->radius;
+    return Render::SBlurShape{.box = box, .radius = static_cast<float>(RADIUS * scale), .roundingPower = static_cast<float>(cornerPower(RADIUS, SMALL))};
 }
 
 CRegion Dynos::glassRegion(SP<CWLSurfaceResource> surface) {
@@ -85,6 +83,12 @@ void Dynos::glassBelongsTo(const std::string& name) {
     owner = looks.contains(name) ? name : "default";
 }
 
+const SGlassLook& Dynos::glassLook() {
+    static const SGlassLook USUAL;
+    const auto              KNOWN = looks.find(owner);
+    return KNOWN == looks.end() ? USUAL : KNOWN->second;
+}
+
 static float linear(float v) {
     return v <= 0.04045F ? v / 12.92F : std::pow((v + 0.055F) / 1.055F, 2.4F);
 }
@@ -103,8 +107,15 @@ static const Newton::SPane& paneFor(int half, double gravity) {
     return panes[half] = Newton::paneOf(half, gravity);
 }
 
-void Dynos::bindGlass(Render::CRenderContext& ctx, WP<CShader> shader, const Render::SBlurShape& shape) {
-    const auto  LOOK    = looks.contains(owner) ? looks[owner] : SGlassLook{};
+std::optional<double> Dynos::steepUntil(double half, float slope) {
+    const auto& PANE = paneFor(static_cast<int>(std::lround(half)), world().gravity);
+    for (int i = 0; i < Newton::SPane::N; ++i)
+        if (PANE.at[i].first < slope)
+            return PANE.reach * i * i / ((Newton::SPane::N - 1) * (Newton::SPane::N - 1));
+    return std::nullopt;
+}
+
+void Dynos::bindGlass(Render::CRenderContext& ctx, WP<CShader> shader, const Render::SBlurShape& shape, const SGlassLook& LOOK) {
     const auto  GRAVITY = world().gravity;
     const float SCALE   = ctx.m_data.pMonitor ? ctx.m_data.pMonitor->m_scale : 1.F, WIDE = 2 * Newton::capillary(GRAVITY) * std::sin(Newton::ANGLE / 2);
     const auto& PANE    = paneFor(static_cast<int>(std::lround(std::min(shape.box.w, shape.box.h) / 2 / SCALE)), GRAVITY);
@@ -119,5 +130,5 @@ void Dynos::bindGlass(Render::CRenderContext& ctx, WP<CShader> shader, const Ren
     shader->setUniform2fv(SHADER_GLASS_PANE, Newton::SPane::N, at);
     shader->setUniformFloat4(SHADER_GLASS_MEASURES, PANE.reach * SCALE, Newton::capillary(GRAVITY) * SCALE, 5.F * SCALE, WIDE * SCALE);
     shader->setUniformFloat4(SHADER_GLASS_LOOK, TEXT, LOOK.contrast, LOOK.shine, (GLASS_REACH - 2) * SCALE);
-    shader->setUniformFloat4(SHADER_ACRYLIC_TINT, BODY, BODY, BODY, 0.9F - 0.75F * LOOK.clear);
+    shader->setUniformFloat4(SHADER_ACRYLIC_TINT, BODY, BODY, BODY, 0.55F - 0.5F * LOOK.clear);
 }

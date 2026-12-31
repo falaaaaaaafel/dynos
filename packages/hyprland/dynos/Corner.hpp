@@ -20,6 +20,13 @@ namespace Dynos {
         return std::min(radius, SHORTER > 0 ? CORNER_SHARE * SHORTER : radius) * cornerReach(power);
     }
 
+    // How a corner of `radius` bends on a thing whose shorter side is `small`: round ends are half circles, everything else has the
+    // smoothest corner. What becomes the one out of the other (Morph.hpp) bends that way little by little (powerOf in Corner.js).
+    inline constexpr double SMOOTHEST = 3.022, ROUND = 2 * 0.419;
+    inline double           cornerPower(double radius, double small) {
+        return 2 + (SMOOTHEST - 2) * std::clamp((small - 1 - 2 * radius) / ((1 - ROUND) * std::max(small, 1e-9)), 0.0, 1.0);
+    }
+
     // A menu, wherever it comes from (shapes.css says the same to GTK).
     inline constexpr double MENU = 12;
 
