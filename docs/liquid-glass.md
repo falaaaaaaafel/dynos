@@ -10,10 +10,46 @@ edge mirrors by Fresnel's formulas (`dynos/liquidglass.glsl`). There are two pla
 
 | Where | Who draws it | Files |
 |---|---|---|
-| Panels, menus, the Dock | the compositor, in place of Hyprland's "acrylic" blur | `packages/hyprland/dynos/Glass.*`, `acrylicfinish.frag` |
+| Panels, menus, the Dock, windows | the compositor, in place of Hyprland's "acrylic" blur | `packages/hyprland/dynos/Glass.*`, `Panes.*`, `glass*.frag` |
+| The same where a finished pane cannot be kept: turned windows, screens with other colours, pictures of a window | the compositor, all of it for each frame | `acrylicfinish.frag` |
 | Controls inside a window | the app, over a picture of its own content | `look/LiquidGlass.qml`, `look/GlassGround.qml` |
 
 There is no plug-in: the code is part of our compositor and of our apps.
+
+## How it looks
+
+It is clear and not milky. What is behind is bent only near the edge, as by a lens, and there it is sharp; in the middle it is soft.
+A fine line of light runs along the rim, brightest towards the lamp at the upper left and, weaker, across from it. The glass takes just as
+much of its own light or dark colour as the text on it needs (WCAG contrast, 7 unless a panel says something else), measured against the
+darkest and the brightest light around each pixel, and gives colours back that the blur took (`glassTone`, `glassLit`).
+
+## Why it costs so little
+
+A pane keeps its finished picture (`Panes.cpp`), and only what has changed behind it is worked out again:
+
+1. *gather*: what is behind, put together to an eighth of the width and height.
+2. *blur*: a Gaussian in two directions at that size, 9 looks for 17 pixels.
+3. *around*: the darkest and the brightest light around each pixel, at that size.
+4. *level*: the middle of the pane, where its surface is level and bends nothing, at a quarter of the width and height.
+5. *edge*: the rim pixel for pixel, with all of the optics.
+6. Onto the screen: one look per pixel.
+
+The compositor remembers with each damage whose doing it is (`CCause`). A panel that only changes what is written on it leaves its glass as
+it is, and then only step 6 is done. A pane that changes its size on every frame gets pictures with room to grow, so no memory is asked for
+on the way. The old way cleared and replaced three pictures as large as the screen in each frame.
+
+For one pane of 1400 × 1040 pixels on an Intel Iris Plus 645, in milliseconds at its highest clock
+(`packages/hyprland/tests/glass_shader_test.py` runs the same shaders):
+
+| | in the old way | now | now, with nothing new behind it |
+|---|---|---|---|
+| in each frame | 8.0 | 1.15 | 0.18 |
+
+## A menu of an app
+
+Menus, lists and hints of all apps come out of a circle at the pointer and go back into it, as those of the desktop do
+(`physics/Morph.js`). `Morph.hpp` is the same law, `Morphing.cpp` decides for each frame what is seen of the app's menu, and the pane
+below it has exactly that shape in the same frame.
 
 ## What hyprglass does
 
@@ -46,8 +82,9 @@ lets the shell tell where its panes are and draws several panes of a panel in on
 No code was copied.
 
 - The glass looks at its surroundings and not only at one pixel. A pattern behind text is pressed together instead of
-  being cut off (`glassReadable`, `worst`).
+  being cut off (`glassTone`, `worst`).
 - Blurred glass gets back some of the colour that blurring takes away.
+- The picture of a pane is kept until something behind it changes. Ours is kept in parts, and what a surface changes on itself does not count.
 
 ## Worth doing later
 
