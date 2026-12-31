@@ -950,7 +950,7 @@
 +}
 --- a/components/island/IslandMorph.js
 +++ b/components/island/IslandMorph.js
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,75 @@
 +.pragma library
 +.import "../layout/Morph.js" as Law
 +
@@ -972,7 +972,10 @@
 +
 +function share(small, large, name, p) {
 +    var a = small.has[name] || 0, b = large.has[name] || 0
-+    return a > 0 && b > 0 ? Law.between(a, b, p) : a > 0 ? a * away(p) : b * Math.max(FAINT, Law.ink(p))
++    // On both ends: what is seen stays, and what is still missing comes when it would come anyway.
++    if (a > 0 && b > 0)
++        return a === b ? a : a < b ? Math.max(a, b * Law.ink(p)) : Math.max(b, a * away(p))
++    return a > 0 ? a * away(p) : b * Math.max(FAINT, Law.ink(p))
 +}
 +
 +// Where only one end has what it belongs to, it does not change on the way.
@@ -1098,7 +1101,7 @@
  
 --- a/components/island/PopupViewport.qml
 +++ b/components/island/PopupViewport.qml
-@@ -1,106 +1,71 @@
+@@ -1,106 +1,72 @@
  import QtQuick
  
 -// The clipped area one island popup lives in. The island's surface grows
@@ -1177,8 +1180,10 @@
  
 -    readonly property bool fading: popup.closing
 -
-     // For tests: how far the content has faded, and how tall it is.
+-    // For tests: how far the content has faded, and how tall it is.
 -    readonly property real contentOpacity: body.opacity
++    // For tests: whether it closes, how far the content has faded, and how tall it is.
++    readonly property bool fading: !popup.open
 +    readonly property real contentOpacity: root.share
      readonly property real contentHeight: body.childrenRect.height
  
@@ -1772,7 +1777,7 @@
  }
 --- a/components/pill/WindowPill.qml
 +++ b/components/pill/WindowPill.qml
-@@ -1,12 +1,11 @@
+@@ -1,12 +1,14 @@
  import QtQuick
  import "../windows"
 +import "../layout"
@@ -1783,12 +1788,15 @@
 -// icons (the first three, dots for the rest; all of them while the pointer is
 -// over the pill). A click on a part changes it, a click on an app brings its
 -// window back.
-+// window stands and the layout of the workspace. A click on a part changes it.
++// window stands, and without a window the file manager, as on a Mac. The layout
++// of the workspace is named while somebody changes it; the other button of the
++// mouse opens the list of layouts at any time. A click on a part changes what
++// it is about.
 +// The minimised windows lie in the Dock, and only there.
  SidePill {
      id: root
  
-@@ -16,52 +15,44 @@
+@@ -16,52 +18,74 @@
      property bool shown: false
      property bool stateShown: true
      property bool layoutShown: true
@@ -1804,7 +1812,12 @@
 -    readonly property var minimised: root.minimisedShown && root.manager ? root.manager.minimised : []
  
 -    wanted: root.shown && (root.client !== null || root.layout !== "" || root.minimised.length > 0)
--
++    // Its name is for the moment in which it changes. (Another workspace with
++    // another layout is no change.)
++    property bool naming: false
++    property string namedPlace: ""
++    readonly property string place: root.manager && root.manager.focusedPlace ? String(root.manager.focusedPlace.id) : ""
+ 
 -    // It stays open for a moment after the pointer left, so that its edge does
 -    // not run away from under it.
 -    property bool opened: false
@@ -1815,15 +1828,32 @@
 -        } else {
 -            closing.restart()
 -        }
--    }
--
++    Timer {
++        id: named
++
++        interval: 1600
++        onTriggered: root.naming = false
+     }
+ 
 -    Timer {
 -        id: closing
--
++    function layoutCame() {
++        // A workspace that has just come is not read yet: its layout is not known.
++        if (root.layout === "" || root.manager.layoutRead === "")
++            return
++
++        if (root.lastLayout !== "" && root.layout !== root.lastLayout && root.place === root.namedPlace) {
++            root.naming = true
++            named.restart()
++        } else if (root.place !== root.namedPlace)
++            root.naming = false
+ 
 -        interval: 350
 -        onTriggered: root.opened = false
--    }
--
++        root.lastLayout = root.layout
++        root.namedPlace = root.place
+     }
+ 
 -    readonly property var items: root.opened ? WindowActions.openItems(root.minimised) : WindowActions.closedItems(root.minimised)
 +    wanted: root.shown && (root.client !== null || root.layout !== "")
  
@@ -1856,14 +1886,16 @@
 +    property var lastClient: null
 +    onClientChanged: if (root.client !== null) root.lastClient = root.client
 +    property string lastLayout: ""
-+    onLayoutChanged: if (root.layout !== "") root.lastLayout = root.layout
++    onLayoutChanged: Qt.callLater(root.layoutCame)
++    onPlaceChanged: Qt.callLater(root.layoutCame)
 +    Component.onCompleted: {
 +        root.lastClient = root.client
 +        root.lastLayout = root.layout
++        root.namedPlace = root.place
      }
  
      // One part: as high as the pill, lit up under the pointer.
-@@ -73,9 +64,24 @@
+@@ -73,9 +97,24 @@
  
          signal picked()
  
@@ -1889,7 +1921,19 @@
          Accessible.role: Accessible.Button
          Accessible.name: part.words
          Accessible.onPressAction: part.picked()
-@@ -121,26 +127,26 @@
+@@ -111,6 +150,11 @@
+ 
+             onTapped: part.picked()
+         }
++
++        TapHandler {
++            acceptedButtons: Qt.RightButton
++            onTapped: if (root.layout !== "") root.menuRequested("layout", "", part)
++        }
+     }
+ 
+     // While the pill grows or shrinks its parts do not stand outside it.
+@@ -121,26 +165,26 @@
          Row {
              id: row
  
@@ -1922,25 +1966,25 @@
                      x: parent.width / 2 + 6
                      y: parent.height / 2 - 9
                      width: 5
-@@ -154,9 +160,9 @@
+@@ -154,9 +198,9 @@
                  id: layoutPart
  
                  objectName: "layoutPart"
 -                visible: root.layout !== ""
 -                words: "Layout: " + WindowActions.layoutLabel(root.layout)
 -                width: layoutName.implicitWidth + 12
-+                there: root.layout !== ""
++                there: root.layout !== "" && (root.client === null || root.naming)
 +                words: "Layout: " + WindowActions.layoutLabel(root.lastLayout)
 +                natural: layoutName.implicitWidth + 12
                  onPicked: root.menuRequested("layout", "", layoutPart)
  
                  Text {
-@@ -164,80 +170,13 @@
+@@ -164,80 +208,13 @@
  
                      anchors.centerIn: parent
                      textFormat: Text.PlainText
 -                    text: WindowActions.layoutLabel(root.layout)
-+                    text: WindowActions.layoutLabel(root.lastLayout)
++                    text: root.naming ? WindowActions.layoutLabel(root.lastLayout) : "Vault"
                      color: root.ink
                      font.family: root.settings.fontFamily
                      font.pixelSize: root.settings.textSize(11)
@@ -2441,6 +2485,59 @@
      }
  
      // Same routing rules as shell.qml onModuleRequested.
+@@ -892,20 +892,22 @@
+     function sample() {
+         const v = island.moduleViewportItem
+         const s = island.surfaceInputRegion
+-        // Popups being closed: how tall their viewport still is, against
+-        // their content, and how far the content has faded.
++        // As it is drawn: the row is laid out once and scaled with the surface.
++        const from = v.mapToItem(s.parent, 0, 0), to = v.mapToItem(s.parent, v.width, v.height)
++        // Popups being closed: how much room the surface still has for them,
++        // against how tall they are drawn, and how far the content has faded.
+         const layer = findLayer()
+         const fades = []
+         if (layer)
+             for (let i = 0; i < layer.children.length; ++i) {
+                 const p = layer.children[i]
+                 if (p.fading && p.visible)
+-                    fades.push({ name: popupName(p), fh: r2(p.height),
+-                                 ch: r2(p.contentHeight), fo: r2(p.contentOpacity) })
++                    fades.push({ name: popupName(p), fh: r2(s.height - p.mapToItem(s, 0, 0).y),
++                                 ch: r2(p.mapToItem(s, 0, p.height).y - p.mapToItem(s, 0, 0).y), fo: r2(p.contentOpacity) })
+             }
+         if (samples.length < 80)
+             samples.push({ fades: fades, sx: r2(s.x), sw: r2(s.width), sh: r2(s.height), vis: v.visible,
+-                           vw: r2(v.width), vh: r2(v.height), vx: r2(v.x), vy: r2(v.y),
++                           vw: r2(to.x - from.x), vh: r2(to.y - from.y), vx: r2(from.x), vy: r2(from.y),
+                            op: r2(island.moduleRevealOpacity), mp: r2(island.surfaceMorphProgress), cm: island.contentMode, open: island.moduleOpen,
+                            target: r2(island.moduleContentWidth) })
+     }
+--- a/tests/harness/run.py
++++ b/tests/harness/run.py
+@@ -138,9 +138,11 @@
+             found.append(f"module viewport height {s['vh']} > surface height {s['sh']}")
+     # While the module is being revealed its opacity follows the morph
+     # progress through the reveal window (hidden until `start`, complete at 1).
++    before = 0.0
+     for s in samples:
+-        if s["cm"] != "transition":
+-            continue                           # module already open: switching popups keeps it as it is
++        kept, before = s["op"] <= before + 0.03, s["op"]
++        if s["cm"] != "transition" or kept:
++            continue                           # what is seen already stays: a new goal on the way, or another popup
+         t = max(0.0, min(1.0, (s["mp"] - start) / (1 - start)))
+         allowed = t * t * (3 - 2 * t)
+         if s["op"] > allowed + 0.03:
+@@ -1062,7 +1064,7 @@
+         if run["scenario"] == "popup-matrix":
+             # The close-fade check must have seen popups mid-close, or it proved nothing.
+             cut = sum(1 for step in run["results"] for s in step.get("samples", [])
+-                      for f in s.get("fades", []) if f["ch"] > 0 and f["fh"] < f["ch"] * 0.9)
++                      for f in s.get("fades", []) if 0.05 < f["fo"] < 0.95)
+             if cut == 0:
+                 problems.append("no popup was sampled while closing: the close-fade check saw nothing")
+         problems.extend(media_width_problems(run["results"]))
 --- a/tests/harness/SettingsBehaviour.tail.qml
 +++ b/tests/harness/SettingsBehaviour.tail.qml
 @@ -672,12 +672,12 @@
@@ -2470,15 +2567,35 @@
      function menuLayer() { return layerItem || (layerItem = findWith(o => o.openAt !== undefined && o.kind !== undefined)) }
      function settingsFrame() { return frameItem || (frameItem = findWith(o => o.title === "Constants" && o.minimumSize !== undefined)) }
      function menuRow(text) { return findWith(o => o.text === text && o.pointed !== undefined && o.visible, menuLayer().menu) }
-@@ -103,7 +103,6 @@
-             check("the window pill is there", p !== null && p.enabled && p.width > 40, p ? p.width : "no pill")
+@@ -100,10 +100,9 @@
+     readonly property var steps: [
+         { wait: 2500, run: () => {
+             const p = pill()
+-            check("the window pill is there", p !== null && p.enabled && p.width > 40, p ? p.width : "no pill")
++            check("the window pill is there", p !== null && p.enabled && p.width > 24, p ? p.width : "no pill")
              check("it shows how the active window stands", p.client !== null && p.client.app === "foot" && p.client.state === "tiled", JSON.stringify(p.client))
-             check("and the layout of the workspace", p.layout === "dwindle", p.layout)
+-            check("and the layout of the workspace", p.layout === "dwindle", p.layout)
 -            check("nothing is minimised", p.minimised.length === 0, p.minimised.length)
++            check("and the layout of the workspace is known, but not named", p.layout === "dwindle" && !inPill("layoutPart").there, p.layout)
              const workspace = findWith(o => o.workspaceRequested !== undefined && o.indicator !== undefined)
              check("it stands left of the island, the workspace pill left of it", p.x + p.width < shell.width / 2 && workspace !== null, p.x + "+" + p.width)
              // Hyprland 0.55 cannot be asked for it: places like "Left half" would go behind the Island.
-@@ -193,25 +192,10 @@
+@@ -114,11 +113,12 @@
+         } },
+         { wait: 400, run: () => {
+             check("and again after it read its config", sent().indexOf("DYNOSHELL_RESERVED = ") >= 0, sent())
+-            clickItem(inPill("layoutPart"))
++            const part = inPill("statePart"), point = part.mapToItem(null, part.width / 2, part.height / 2)
++            HarnessCompositor.rightClick(part.Window.window, point.x, point.y)
+         } },
+         { wait: 400, run: () => {
+             const layer = menuLayer()
+-            check("a click on the layout opens the list of layouts", layer.kind === "layout" && layer.visible && menuRow("Splitting").checked === true && menuRow("Main window").checked === false, layer.kind)
++            check("the other button of the mouse opens the list of layouts", layer.kind === "layout" && layer.visible && menuRow("Splitting").checked === true && menuRow("Main window").checked === false, layer.kind)
+             check("under the pill, all of it on the screen", layer.menu.parent.x >= 8 && layer.menu.parent.x + layer.menu.width <= layer.width && layer.menu.parent.y > 20, layer.menu.parent.x + "," + layer.menu.parent.y)
+             markNow()
+             clickItem(menuRow("Strip"))
+@@ -193,25 +193,10 @@
          { wait: 400, run: () => {
              check("the arrow keys and Enter work: Minimise", sent().indexOf('workspace = "special:hidden", follow = false') > 0, sent())
              HarnessCompositor.move(shell, 10, 700)
@@ -2505,6 +2622,15 @@
 +            check("minimised windows are the Dock's: the pill has nothing of them", inPill("hiddenApp") === null && pill().minimised === undefined, pill().width)
              markNow()
              Hyprland.rawEvent({ name: "minimized", data: "a1,1" })
+         } },
+@@ -221,7 +206,7 @@
+             Hyprland.rawEvent({ name: "workspacev2", data: "2,2" })
+         } },
+         { wait: 500, run: () => {
+-            check("an empty workspace has no active window, but its own layout", pill().client === null && pill().layout === "master", pill().layout)
++            check("an empty workspace has no active window, but its own layout", pill().client === null && pill().layout === "master" && inPill("layoutPart").there && !pill().naming, pill().layout + pill().naming)
+             Hyprland.focusedWorkspace = { id: 1, name: "1" }
+             setClients(stage.clients.slice(0, 2))
          } },
 --- a/tests/harness/shell_windows_test.py
 +++ b/tests/harness/shell_windows_test.py
