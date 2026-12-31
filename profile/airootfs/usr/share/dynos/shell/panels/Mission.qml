@@ -43,13 +43,15 @@ PanelWindow {
         const ids = Hyprland.workspaces.values.filter(w => w.id > 0 && w.monitor === far).map(w => w.id).concat([view.desktop])
         view.desktops = [...new Set(ids)].sort((a, b) => a - b).map((id, i) => ({ id: id, name: "Desktop " + (i + 1) }))
     }
+    // The picture of a window is two buffers of its full size, for as long as it is here.
+    function rest() { if (!view.there) view.windows = [] }
     function open(mode, id) { take(mode, id); view.open() }
     function toggle(mode) { if (view.shown && view.mode === mode) view.close(); else open(mode) }
 
     // Fingers: `amount` is how far they have moved, 1 is all the way. Up opens Mission Control, down the windows of the
     // app, spreading them the desktop; the other way closes each again.
     function gesture(name, phase, amount) {
-        if (phase === "start") { from = view.shown ? 1 : 0; way = 0; past = []; pinched = 0 }
+        if (phase === "start") { from = view.there ? view.amount : 0; opens = !view.shown; way = 0; past = []; pinched = 0 }
         else if (phase === "update") {
             if (!way) {
                 if (Math.abs(amount) < 0.02) return
@@ -57,17 +59,21 @@ PanelWindow {
                 if (!view.shown) take(name === "pinch" ? "desktop" : amount > 0 ? "all" : "app")
                 way = view.mode === "app" ? -1 : 1
             }
+            if (!view.there && !view.windows.length) update()    // the fingers were back at the start for a moment
             view.hold(from + way * amount)
-            past = past.concat([{ t: Date.now(), a: view.held }]).slice(-5)
+            const now = Date.now()
+            past = past.concat([{ t: now, a: view.held }]).filter(p => now - p.t <= 60)
         } else if (pinched < -0.15 && !way) desk.act.apps()
         else if (way) {
-            const a = past[0], b = past[past.length - 1], speed = b && b.t > a.t ? (b.a - a.a) / (b.t - a.t) * 1000 : 0
-            // Where friction would bring them to rest decides.
-            if (view.held + speed * 0.12 > 0.5) view.open(speed); else view.close(speed)
+            // Where they would coast to in 0.25 s decides, as between desktops (dynos/Spaces.hpp): a quarter of the way is enough, so
+            // a short flick is too. Fingers that had stopped have no speed.
+            const a = past[0], b = past[past.length - 1], speed = b && b.t > a.t && Date.now() - b.t < 50 ? (b.a - a.a) / (b.t - a.t) * 1000 : 0
+            if (view.held + speed * 0.25 > (opens ? 0.25 : 0.75)) view.open(speed); else view.close(speed)
         }
     }
     property real from: 0
     property int way: 0
+    property bool opens: true             // it was closed when the fingers came
     property real pinched: 0              // fingers together, with nothing open: all apps
     property var past: []
 
@@ -95,6 +101,7 @@ PanelWindow {
             onMenuWanted: (some, x, y) => { panel.desk.menus.screen = panel.screen; panel.desk.menus.show("ground", lying.menuOf(some), { x: x, y: y }) }
         }
         picture: ScreencopyView { property var handle: null; captureSource: handle; live: panel.visible }
+        onFinished: Qt.callLater(panel.rest)
         onPicked: address => panel.compositor.raise(address)
         onDesktopPicked: id => panel.compositor.show(id)
         onDesktopWanted: { const last = Math.max(...desktops.map(d => d.id)); desktops = desktops.concat([{ id: last + 1, name: "Desktop " + (desktops.length + 1) }]) }

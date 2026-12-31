@@ -4,8 +4,8 @@ import "../look"
 import "../physics/Newton.js" as Newton
 import "../look/Corner.js" as Corner
 
-// The Dock, without knowing where its things come from. Every icon is a body: it has a mass, hangs on a spring at
-// its place, jumps against gravity, is squashed when it lands, and hands its momentum on to its neighbours.
+// The Dock, without knowing where its things come from. It stands still: nothing in it swings past its place (every spring has
+// ζ = 1), what lands on it does not move it, and while the pointer goes along it only the icons change, never its two ends.
 Item {
     id: dock
 
@@ -41,7 +41,15 @@ Item {
     // ---- what is in it ------------------------------------------------------------------
     ListModel { id: rows }
 
+    // The windows are read again for every new title. News that changes nothing here must not wake the Dock.
+    property string known: ""
     onItemsChanged: {
+        const now = JSON.stringify(dock.items)
+        if (now === dock.known) return
+        dock.known = now
+        dock.fill()
+    }
+    function fill() {
         const info = {}
         for (const one of dock.items)
             info[one.id] = one
@@ -81,7 +89,7 @@ Item {
     }
 
     function newSim(old) {
-        return { size: { x: dock.base, v: 0 }, grow: { x: old ? 1 : 0, v: 0 }, slot: { x: 0, v: 0 }, flat: { x: 0, v: 0 }, air: null, at: NaN, gone: false, held: false }
+        return { grow: { x: old ? 1 : 0, v: 0 }, slot: { x: 0, v: 0 }, flat: { x: 0, v: 0 }, air: null, at: NaN, gone: false, held: false }
     }
 
     function tileOf(id) {
@@ -91,46 +99,28 @@ Item {
     }
 
     // ---- forces from outside --------------------------------------------------------------
-    // An app starts: its icon jumps until the first window is there.
+    // An app starts: its icon jumps until the first window is there, and then ends the jump it is in.
     function jump(id) {
         const tile = dock.tileOf(id)
         if (!tile || !tile.sim || tile.sim.air)
             return
-        tile.sim.air = { t: 0, speed: Newton.jumpTo(dock.base * 0.85), hits: 0 }
+        tile.sim.air = { t: 0, speed: Newton.jumpTo(dock.base * 0.85) }
         dock.wake()
     }
 
-    // Something lands in the Dock at this place, for example a window that is put away. `mass` 1 is an icon.
-    function land(id, mass) {
+    // Something lands in the Dock at this place, for example a window that is put away: its icon gives way once.
+    function land(id) {
         const tile = dock.tileOf(id)
-        const speed = Newton.jumpTo(dock.base * 2)
-        const all = 4 + rows.count * 0.6   // mass of the Dock, in icons
-        dock.sink = { x: dock.sink.x, v: dock.sink.v + speed * Math.min(mass, 4) / all }
-        if (tile && tile.sim)
-            tile.sim.flat.v -= 5
-        dock.wake()
-    }
-
-    // An icon is pushed into the row with a speed: as in Newton's cradle the last one flies off, comes back, and
-    // sends the first one out again.
-    function push(from, speed) {
-        const way = Math.sign(speed)
-        let last = from
-        for (let i = from + way; i >= 0 && i < rows.count; i += way)
-            if (dock.info[rows.get(i).key] && dock.info[rows.get(i).key].kind !== "line") last = i
-        const end = tiles.itemAt(last)
-        if (!end || !end.sim || Math.abs(speed) < 30)
+        if (!tile || !tile.sim)
             return
-        end.sim.slot.v += speed * Math.pow(0.97, Math.abs(last - from))
-        dock.cradle = Math.abs(speed) > 90 && last !== from ? { last: last, first: from, way: way } : null
+        tile.sim.flat.v -= 5
         dock.wake()
     }
-    property var cradle: null
 
     // ---- the world, one step ----------------------------------------------------------------
     property real pointer: -1             // along the Dock, −1: not here
-    property real anchor: 0
-    property var sink: ({ x: 0, v: 0 })   // how deep the whole Dock is pushed down
+    property var anchor: ({ x: 0, v: 0 }) // where the hill stands: at the pointer, or where it was last
+    property var swell: ({ x: 0, v: 0 })  // how high the hill is, 0 to 1
     property var away: ({ x: 0, v: 0 })   // 0: in its place, 1: hidden
     property var carried: null
 
@@ -156,109 +146,81 @@ Item {
     function step(dt) {
         let alive = false
         const n = rows.count
-        const soft = Newton.springOf(dock.base, { softness: 0.75, damping: 0.8 })
-        const slotSpring = Newton.springOf(dock.base * 1.6, Newton.GEL)
-        const flatSpring = Newton.springOf(dock.base, Newton.RUBBER)
+        const calm = (softness, size) => Newton.springOf(size || dock.base, { softness: softness, damping: 1 })
+        const soft = calm(0.9), slotSpring = calm(0.9, dock.base * 1.6), flatSpring = calm(0.9)
         const lineSize = dock.base * 0.22
 
-        // Where everything would be without a pointer.
+        // Where everything is without a pointer.
         let length = dock.gap
-        const starts = [], bases = []
+        const starts = [], sizes = []
         for (let i = 0; i < n; ++i) {
             const tile = tiles.itemAt(i)
             if (!tile) return true
             if (!tile.sim) tile.sim = dock.newSim(!dock.settled)
-            bases[i] = tile.line ? lineSize : dock.base
+            alive = dock.toward(tile.sim.grow, tile.sim.gone ? 0 : 1, soft, dt) || alive
+            const grown = Math.max(0, tile.sim.grow.x)
+            sizes[i] = (tile.line ? lineSize : dock.base) * grown
             starts[i] = length
-            length += (bases[i] + dock.gap) * Math.max(0, tile.sim.grow.x)
+            length += sizes[i] + dock.gap * grown
         }
         const left = (dock.span - length) / 2
-        const here = dock.pointer >= 0 && dock.magnified > 1
-        if (here)
-            dock.anchor = dock.pointer
 
-        // Sizes: a cosine hill around the pointer, and each icon follows it on its own spring.
-        const reach = dock.base * 2.6
-        for (let i = 0; i < n; ++i) {
-            const tile = tiles.itemAt(i), sim = tile.sim
-            const far = Math.abs(left + starts[i] + bases[i] / 2 - dock.pointer) / reach
-            const hill = here && !tile.line && far < 1 ? Math.pow(Math.cos(Math.PI / 2 * far), 2) : 0
-            alive = dock.toward(sim.size, bases[i] * (1 + (dock.magnified - 1) * hill), soft, dt) || alive
-            alive = dock.toward(sim.grow, sim.gone ? 0 : 1, soft, dt) || alive
+        // The pointer lifts a hill of cos² under the Dock, and every edge moves by the area of the hill between it and the pointer.
+        // So what is under the pointer stays there, all icons share one smooth movement, and the whole hill, which is what the
+        // Dock is longer by, is the same wherever the pointer is.
+        const here = dock.pointer >= 0 && dock.magnified > 1
+        if (here && dock.swell.x < 0.02)
+            dock.anchor = { x: dock.pointer, v: 0 }
+        else if (here)
+            alive = dock.toward(dock.anchor, dock.pointer, calm(0.35), dt) || alive
+        alive = dock.toward(dock.swell, here ? 1 : 0, soft, dt) || alive
+        const reach = dock.base * 2.7, half = dock.base / 2
+        const height = (dock.magnified - 1) * dock.base / (half + reach / Math.PI * Math.sin(Math.PI * half / reach)) * dock.swell.x
+        const moved = at => {
+            const u = Math.max(-reach, Math.min(reach, at - dock.anchor.x))
+            return at + height * (u / 2 + reach / (2 * Math.PI) * Math.sin(Math.PI * u / reach))
         }
 
-        // The icon under the pointer stays under it, the others make room to both sides.
-        const widths = []
-        for (let i = 0; i < n; ++i)
-            widths[i] = (tiles.itemAt(i).sim.size.x + dock.gap) * Math.max(0, tiles.itemAt(i).sim.grow.x)
-        let k = 0
-        while (k < n - 1 && dock.anchor > left + starts[k] + bases[k] + dock.gap / 2)
-            ++k
-        const part = n ? Math.max(0, Math.min(1, (dock.anchor - left - starts[k]) / (bases[k] || 1))) : 0
-        let x = n ? left + starts[k] + part * bases[k] - part * tiles.itemAt(k).sim.size.x : left
-        for (let i = 0; i < k; ++i)
-            x -= widths[i]
-        const from = x - dock.gap
-
-        alive = dock.toward(dock.sink, 0, Newton.springOf(Math.max(length, 200), { softness: 0.9, damping: 0.45 }), dt) || alive
-        alive = dock.toward(dock.away, dock.shown ? 0 : 1, Newton.springOf(dock.base * 4, Newton.GLASS), dt) || alive
-        const under = dock.margin + dock.room - dock.sink.x - dock.away.x * (dock.base * 1.5 + dock.margin)
+        alive = dock.toward(dock.away, dock.shown ? 0 : 1, calm(0.55, dock.base * 4), dt) || alive
+        const lower = dock.away.x * (dock.base * 1.5 + dock.margin), under = dock.margin + dock.room - lower
 
         for (let i = 0; i < n; ++i) {
             const tile = tiles.itemAt(i), sim = tile.sim, one = dock.info[tile.key] || {}
+            const x = moved(left + starts[i]), size = Math.max(0, moved(left + starts[i] + sizes[i]) - x)
             // A new place: it starts from where it was, and its spring brings it there.
             if (!isNaN(sim.at) && sim.jumped !== i && sim.jumped !== undefined)
                 sim.slot.x += sim.at - x
             sim.jumped = i
             sim.at = x
-            const before = sim.slot.x
-            if (dock.toward(sim.slot, 0, slotSpring, dt))
-                alive = true
-            const c = dock.cradle
-            if (c && (i === c.last) && before * c.way > 0 && sim.slot.x * c.way <= 0) {
-                // Back with the speed it left with, less what the springs took: the impact goes through the row.
-                const speed = sim.slot.v * 0.86
-                sim.slot.v *= 0.1
-                dock.cradle = null
-                Qt.callLater(() => dock.push(c.last, speed))
-            }
+            alive = dock.toward(sim.slot, 0, slotSpring, dt) || alive
 
             let high = 0
             if (sim.air) {
                 sim.air.t += dt
-                const wait = one.starting === true
-                const now = Newton.bounceAt(sim.air.speed, wait ? 0.9999 : 0.5, sim.air.t)
-                high = now.y
-                if (now.hits > sim.air.hits) {
-                    sim.air.hits = now.hits
-                    sim.flat.v -= Math.min(7, now.impact / dock.base * 0.5)
-                    dock.sink.v += now.impact * 0.02
-                    if (!wait && !sim.air.last) { // the app is there: from now on it loses height
-                        sim.air = { t: 0, speed: now.impact * 0.5, hits: 0, last: true }
-                    }
-                }
-                if (now.done || sim.air.t > 60)
-                    sim.air = null
+                const whole = 2 * sim.air.speed / Newton.g()
+                if (sim.air.t >= whole)
+                    sim.air = one.starting === true ? { t: sim.air.t % whole, speed: Newton.jumpTo(dock.base * 0.85) } : null
+                if (sim.air)
+                    high = Math.max(0, sim.air.speed * sim.air.t - Newton.g() * sim.air.t * sim.air.t / 2)
                 alive = true
             }
             alive = dock.toward(sim.flat, 0, flatSpring, dt) || alive
             const shape = Newton.squash(sim.flat.x)
             tile.tall = shape.tall
             tile.wide = shape.wide
-            const size = sim.size.x * Math.max(0, sim.grow.x), along = x + sim.slot.x, across = under + high
+            const along = x + sim.slot.x, across = under + high
             tile.width = dock.upright && tile.line ? dock.base : size
             tile.height = tile.line && !dock.upright ? dock.base : size
             tile.x = dock.edge === "left" ? across : dock.edge === "right" ? dock.width - across - tile.width : along
             tile.y = dock.upright ? along : dock.height - across - tile.height
-            x += widths[i]
         }
         dock.settled = dock.settled || n > 0 // what comes from now on grows into its place
         for (let i = n - 1; i >= 0; --i)
             if (tiles.itemAt(i).sim.gone && tiles.itemAt(i).sim.grow.x < 0.01) rows.remove(i)
 
         // The glass: around the icons at rest, longer when they grow.
-        const thick = dock.base + 2 * dock.room, deep = dock.margin - dock.sink.x - dock.away.x * (dock.base * 1.5 + dock.margin)
-        const a = from - dock.room * 0.4, b = x + dock.room * 0.4
+        const thick = dock.base + 2 * dock.room, deep = dock.margin - lower
+        const a = moved(left) - dock.room * 0.4, b = moved(left + length) + dock.room * 0.4
         glass.width = dock.upright ? thick : b - a
         glass.height = dock.upright ? b - a : thick
         glass.x = dock.edge === "left" ? deep : dock.edge === "right" ? dock.width - deep - thick : a
@@ -354,6 +316,7 @@ Item {
                 if (carriedIcon.y > dock.sky.height + 80 || c.falling.t > 4) {
                     dock.carried = null
                     dock.takenOut(c.id)
+                    dock.fill()           // an app that is still open has its place, thrown out or not
                 }
                 return
             }
@@ -406,7 +369,7 @@ Item {
                 dock.pointed(dock.under, t ? Qt.rect(t.x, t.y, t.width, t.height) : Qt.rect(0, 0, 0, 0))
             }
             const c = dock.carried
-            if (pressed && !c && dock.pressed && Math.hypot(m.x - down.x, m.y - down.y) > 8 && dock.info[dock.pressed].kind === "app") {
+            if (pressed && !c && dock.pressed && Math.hypot(m.x - down.x, m.y - down.y) > 8 && (dock.info[dock.pressed] || {}).kind === "app") {
                 const tile = dock.tileOf(dock.pressed)
                 tile.sim.held = true
                 tile.sim.air = null
@@ -424,10 +387,7 @@ Item {
                 mouse.far = off > dock.base * 1.2
                 const tile = dock.tileOf(c.id)
                 const to = dock.indexAt(along(m)), was = tile ? tile.index : -1
-                if (!mouse.far && tile && to !== was && to >= 0 && !(dock.info[rows.get(to).key].kind === "line" || dock.info[rows.get(to).key].kind === "trash")) {
-                    // The neighbour is pushed aside: it gets the speed of the one that comes.
-                    const other = tiles.itemAt(to)
-                    other.sim.slot.v += Math.max(-400, Math.min(400, c.vx * 0.25))
+                if (!mouse.far && tile && to !== was && to >= 0 && !["line", "trash", undefined].includes((dock.info[rows.get(to).key] || {}).kind)) {
                     rows.move(was, to, 1)
                     dock.wake()
                 }
@@ -451,7 +411,7 @@ Item {
         }
         onReleased: m => {
             sizing = 0
-            const c = dock.carried, id = dock.pressed
+            const c = dock.carried && !dock.carried.falling ? dock.carried : null, id = dock.pressed
             dock.pressed = ""
             if (c) {
                 const tile = dock.tileOf(c.id)
@@ -463,14 +423,13 @@ Item {
                     tile.sim.held = false
                     tile.sim.slot = { x: (dock.upright ? c.y : c.x) - tile.sim.at - dock.base / 2, v: 0 }
                     const drop = Math.max(0, (glass.y + glass.height - c.y) - dock.base)
-                    tile.sim.air = { t: Newton.jumpTo(drop) / Newton.g(), speed: Newton.jumpTo(drop), hits: 0, last: true }
-                    const speed = dock.upright ? c.vy : c.vx
+                    tile.sim.air = drop > 0 ? { t: Newton.jumpTo(drop) / Newton.g(), speed: Newton.jumpTo(drop) } : null
                     dock.carried = null
-                    dock.push(tile.index, Math.max(-900, Math.min(900, speed)))
                     const ids = []
                     for (let i = 0; i < rows.count; ++i) ids.push(rows.get(i).key)
                     dock.ordered(ids)
-                }
+                    dock.fill()
+                } else dock.carried = null // its app has ended meanwhile
                 mouse.far = false
                 dock.wake()
             } else if (id && containsMouse && idAt(m) === id)
@@ -491,7 +450,7 @@ Item {
         onDropped: d => {
             const id = rows.get(dock.indexAt(dock.upright ? d.y + y : d.x + x)).key
             dock.pointer = -1
-            dock.land(id, 0.6)
+            dock.land(id)
             dock.filesDropped(id, d.urls)
         }
     }

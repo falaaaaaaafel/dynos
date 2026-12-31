@@ -15,11 +15,12 @@ var PLANETS = { Earth: 9.80665, Moon: 1.62, Mars: 3.72, Venus: 8.87, Jupiter: 24
 function g() { return world.gravity * METRE }
 
 // ---- on a spring: m·x'' + c·x' + k·x = 0 ----------------------------------------------
-// softness: the period next to that of a pendulum of its own size. damping: ζ, below 1 it swings past its goal.
-var GLASS = { softness: 0.55, damping: 0.82 }
-var GEL = { softness: 0.75, damping: 0.66 }
-var RUBBER = { softness: 1.6, damping: 0.42 }
-var STEEL = { softness: 0.4, damping: 1 }
+// softness: the period next to that of a pendulum of its own size. damping: ζ, below 1 it swings past its goal. What moves over the
+// screen is solid: ζ = 1, at its place in a quarter of a second, and it stays there. Only a small thing under a finger gives a little.
+var GLASS = { softness: 0.36, damping: 1 }
+var GEL = { softness: 0.5, damping: 1 }
+var RUBBER = { softness: 0.7, damping: 0.9 }
+var STEEL = { softness: 0.3, damping: 1 }
 
 // Large things are slow and small ones quick, by the root of their size.
 function springOf(size, material) {

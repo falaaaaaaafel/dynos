@@ -1,5 +1,6 @@
 [Unit]
-Description=Keep the Mac below the power at which its firmware holds it back, so that the CPU is not held at 400 MHz
+Description=Cool the Mac and give its CPU the power the T2 chip allows, so that it is never held at 400 MHz
+Conflicts=t2-fancontrol.service
 ConditionVirtualization=no
 ConditionPathExists=/sys/class/powercap/intel-rapl:0
 

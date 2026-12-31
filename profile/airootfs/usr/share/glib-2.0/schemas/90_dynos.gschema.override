@@ -15,6 +15,11 @@ enable-hot-corners=false
 [org.gnome.Lollypop]
 notification-flag=3
 
+# Spectra asks nothing at the start either. Whoever closed its window while that question was open got the window back, and could never
+# close it again (Shotwell 33: it takes itself for closed already).
+[org.gnome.shotwell.preferences.ui]
+show-welcome-dialog=false
+
 [org.gnome.desktop.sound]
 theme-name='dynos'
 input-feedback-sounds=false

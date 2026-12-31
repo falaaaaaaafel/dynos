@@ -27,6 +27,7 @@ turn "$t/ours" /nowhere && cmp -s "$t/ours" "$t/ours.old" && turn "$t/ours" /bin
 python3 -B tests/power_limit_test.py >"$t/power" 2>&1 && ok "power limit" || { fail "power limit"; cat "$t/power"; }
 python3 -B tests/elsewhere_test.py >"$t/elsewhere" 2>&1 && ok "apps from elsewhere: $(grep -c ^OK "$t/elsewhere") tests passed" || { fail "apps from elsewhere"; grep -v "^OK" "$t/elsewhere"; }
 python3 -B tests/update_test.py >"$t/update" 2>&1 && ok "updates, and taking them back: $(grep -c ^OK "$t/update") tests passed" || { fail "updates"; grep -v "^OK" "$t/update"; }
+[[ $(uname) != Linux ]] || { python3 -B tests/session_test.py >"$t/session" 2>&1 && ok "log in: $(grep -c ^OK "$t/session") tests passed" || { fail "log in"; cat "$t/session"; }; }
 
 # 2. Repo data, fetched in parallel
 R=https://geo.mirror.pkgbuild.com

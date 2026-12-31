@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""Keeps a T2 Mac below the power at which its firmware holds it back.
+"""Cools a T2 Mac and lets its CPU run as fast as the firmware allows, so that the firmware never has to stop it.
 
-The firmware sets a CPU limit of 100 W and leaves the rest to macOS. When the whole computer then takes too much, from the charger
-or from the battery, the SMC pulls PROCHOT: CPU at 400 MHz and GPU at 100 MHz for seconds, again and again. That protection stays
-on; this lowers the RAPL limit of the CPU package in time, so that it is not needed. How much is too much is not readable, so it is
-learned: every hold lowers the ceiling a step, until the charger is plugged in or pulled out.
+The SMC watches the heat and the power of the whole computer. When something is too much, it asks macOS for less, in steps: a slower
+CPU and GPU first ("PLimit"), then a share of forced rest. An operating system that does not listen is stopped by force: at 60 % rest
+the SMC pulls PROCHOT, CPU at 400 MHz and GPU at 100 MHz for 7 s and longer, again and again. That protection stays on. This does what
+macOS does: it listens. The more the SMC asks for, the faster the fan and the lower the RAPL limit of the CPU package. While it asks for
+nothing, the CPU has all of its power, and the fan keeps the case cool to the touch and is slow otherwise.
 
-It also saves what nobody can feel. On battery, "performance" asks the CPU for 32 instead of 0 (of 255): short work takes as long,
-and the computer takes about 2 W less. And the link to a Thunderbolt controller with nothing connected may sleep (ASPM L1), which the
-firmware leaves to macOS.
+It also saves what nobody can feel. "performance" asks the CPU for 32 instead of 0 (of 255): short work takes as long, and the computer
+takes about 2 W less. And the link to a Thunderbolt controller with nothing connected may sleep (ASPM L1), which the firmware leaves to
+macOS.
 """
-import glob, os, signal, struct, sys, time
+import glob, os, select, signal, struct, sys, time
 
-CEILINGS = (85.0, 58.0, 43.0, 28.5)  # watts for the whole computer: below chargers of 87-96, 61-67, 45 and 30 W
-MOST, LEAST, STEP = 28.0, 10.0, 0.5  # watts for the package; seconds
+MOST, MOST_BATTERY, ASKED, LEAST = 35.0, 25.0, 11.0, 7.0  # watts for the package: free, when most CPU steps are used up, before a hold
+REST = 60  # % of forced rest at which the SMC stops the CPU
+CASE, CHIP = (40.0, 46.5), (68.0, 95.0)  # degrees: slowest fan, fastest fan; the SMC starts to ask at a case of 46.5
+QUICKER, SLOWER = 500.0, 60.0  # rpm in a second
 RAPL = "/sys/class/powercap/intel-rapl:0/"
 LIMITS = [RAPL + f"constraint_{i}_power_limit_uw" for i in (0, 1)]
 WISHES = "/sys/devices/system/cpu/cpu[0-9]*/cpufreq/energy_performance_preference"
@@ -25,46 +28,53 @@ def read(path):
         return f.read().strip()
 
 
-class Budget:
-    """The decision alone, without hardware: watts in, limit out."""
-
-    def __init__(self):
-        self.replug()
-
-    def replug(self):
-        self.ceiling, self.rest, self.seen, self.hot = CEILINGS[0], 13.0, [], False
-        self.late, self.calm = None, 0
-
-    def step(self, supply, package, hot):
-        if hot and not self.hot:
-            peak = min(max(self.seen, default=self.ceiling), self.ceiling)
-            smaller = [c for c in CEILINGS if c < peak] or [c for c in CEILINGS if c < self.ceiling]
-            if smaller:
-                self.ceiling = smaller[0]
-            elif self.calm >= 10:  # not the echo of the hold before
-                self.ceiling = max(self.ceiling - 2, 20.0)
-        self.hot, self.calm = hot, 0 if hot else self.calm + 1
-        # The supply is reported about 2 s late: compare it with a package that is as late, and not at all just after a hold.
-        self.late = package if self.late is None else self.late + (package - self.late) * 0.4
-        if not hot:
-            self.seen = (self.seen + [max(supply, package + self.rest)])[-4:]
-        if self.calm > 8:
-            other = min(max(supply - self.late, 5.0), 40.0)
-            self.rest += (other - self.rest) * (0.15 if other > self.rest else 0.03)
-        return min(max(self.ceiling - self.rest, LEAST), MOST)
+def number(path):
+    try:
+        return int(read(path))
+    except (OSError, ValueError, TypeError):
+        return None  # the SMC is sometimes busy, and away while the Mac sleeps
 
 
-def wish(now, online):
+def asked(raw, version, steps):
+    """What the SMC asks for: 0 nothing, 1 all steps of the CPU, 2 the rest at which it stops the CPU. None: not readable here."""
+    if version != 3:
+        return None
+    word = int(raw.split()[0], 16)
+    return min((word & 0xFF) / steps, 1) + min((word >> 24) / REST, 1)
+
+
+def between(value, low, high):
+    return 0.0 if value is None else min(max((value - low) / (high - low), 0.0), 1.0)
+
+
+class Cooling:
+    """The decision alone, without hardware."""
+
+    def __init__(self, slowest=1200, fastest=7200, turning=None):
+        self.slowest, self.fastest = slowest, fastest
+        self.fan = turning if turning is not None else slowest
+
+    def step(self, ask, held, case, chip, online, dt):
+        """Returns watts for the package and rpm. `case` and `chip` are degrees or None."""
+        ask = 2.0 if held else ask or 0.0
+        most = MOST if online else MOST_BATTERY
+        watts = most + (ASKED - most) * between(ask, 0, 0.75) + (LEAST - ASKED) * between(ask, 0.75, 1.25)  # the SMC answers 2 s late
+        wind = 0.2 + 0.45 * min(ask, 1) + 0.35 * max(ask - 1, 0) if ask else 0.0
+        wind = max(wind, between(case, *CASE), between(chip, *CHIP))
+        goal = self.slowest + wind * (self.fastest - self.slowest)
+        self.fan = min(max(goal, self.fan - SLOWER * dt), self.fan + QUICKER * dt)
+        return watts, self.fan
+
+
+def wish(now):
     """What the CPU should be asked for, or None to leave it. Other profiles than performance are left alone."""
-    if online:
-        return FULL[0] if now == THRIFTY else None
     return THRIFTY if now in FULL else None
 
 
-def ask_cpu(online):
+def ask_cpu():
     for path in glob.glob(WISHES):
         try:
-            if value := wish(read(path), online):
+            if value := wish(read(path)):
                 with open(path, "w") as f:
                     f.write(value)
         except OSError:
@@ -103,65 +113,83 @@ def rest_thunderbolt():
             pass
 
 
-def sensor(label):
+def smc():
+    """The directory of the SMC, and its sensors by name."""
     for name in glob.glob("/sys/class/hwmon/hwmon*/name"):
         if read(name) == "t2smc":
-            for path in glob.glob(os.path.dirname(name) + "/power*_label"):
-                if read(path) == label:
-                    return path.replace("_label", "_input")
-    return None
+            home = os.path.dirname(name) + "/"
+            return home, {read(p): p.replace("_label", "_input") for p in glob.glob(home + "temp*_label")}
+    return None, {}
+
+
+def write(path, value):
+    try:
+        with open(path, "w") as f:
+            f.write(str(int(value)))
+    except OSError:
+        pass  # the next turn tries again
 
 
 def main():
     for _ in range(30):
-        supplies = [p for p in map(sensor, ("PDTR", "PPBR")) if p]  # from the charger, from the battery
-        if len(supplies) == 2 and os.path.exists(LIMITS[0]) and os.path.exists("/dev/cpu/0/msr"):
+        home, heat = smc()
+        if home and os.path.exists(LIMITS[0]) and os.path.exists("/dev/cpu/0/msr"):
             break
         time.sleep(1)
     else:
-        print("No T2 power sensor or no RAPL here: nothing to do.")
+        print("No T2 chip or no RAPL here: nothing to do.")
         return
+    case, chip = heat.get("Ts0S"), next((heat[k] for k in ("TC0F", "TC0E", "TC0P") if k in heat), None)
+    version = number(home + "smc_plimit_version")
+    try:
+        steps = max(sum(map(int, read(home + "smc_cpu_floor").split())) - 1, 1)
+    except (OSError, ValueError):
+        steps = 11
+    fans = [p[: -len("_target")] for p in glob.glob(home + "fan*_target")]
+    slowest, fastest = (number(fans[0] + end) if fans else None for end in ("_min", "_max"))
+    cooling = Cooling(slowest or 1200, fastest or 7200, number(fans[0] + "_input") if fans else None)
     mains = next((p + "/online" for p in glob.glob("/sys/class/power_supply/*") if read(p + "/type") == "Mains"), None)
     msr = os.open("/dev/cpu/0/msr", os.O_RDONLY)
-    energy_range = int(read(RAPL + "max_energy_range_uj"))
     before = [read(p) for p in LIMITS]
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    budget, was_online, last, ceiling = Budget(), None, None, None
-    energy, then = int(read(RAPL + "energy_uj")), time.monotonic()
-    turn = 0
+    news, request = select.poll(), None
+    if version == 3:
+        request = open(home + "smc_plimit_raw")
+        news.register(request, select.POLLPRI)  # the driver wakes us when the SMC asks for something else
+    then, chores, blown, ask, held = time.monotonic(), 0.0, None, 0.0, False
     try:
         while True:
-            time.sleep(STEP)
+            news.poll(1000 if ask or held else 2000)
+            now = time.monotonic()
             try:
-                online = mains is None or read(mains) == "1"
-                watts = max(int(read(p)) for p in supplies) / 1e6
-            except (OSError, ValueError):
-                continue  # the SMC is sometimes busy, and away while the Mac sleeps
-            if turn % 10 == 0 or online != was_online:
-                ask_cpu(online)
+                if request:
+                    request.seek(0)
+                    ask = asked(request.read(), version, steps) or 0.0
+            except (OSError, ValueError, IndexError):
+                pass
+            if now - then < 0.25:  # a flood of news: once is enough
+                time.sleep(0.25)
+                now = time.monotonic()
+            held = bool(struct.unpack("<Q", os.pread(msr, 8, 0x19C))[0] >> 2 & 1)
+            degrees = [None if v is None else v / 1000 for v in (number(case), number(chip))]
+            watts, rpm = cooling.step(ask, held, *degrees, mains is None or number(mains) != 0, min(now - then, 5))
+            then = now
+            for path in LIMITS:  # read again each time: a sleep can bring back the limit of the firmware
+                if abs((number(path) or 0) / 1e6 - watts) >= 0.3:
+                    write(path, watts * 1e6)
+            if blown is None or abs(rpm - blown) >= 50:
+                for fan in fans:
+                    write(fan + "_target", rpm)
+                blown = rpm
+            if now >= chores:
+                ask_cpu()
                 rest_thunderbolt()
-            turn += 1
-            now, joule = time.monotonic(), int(read(RAPL + "energy_uj"))
-            package = (joule - energy) % (energy_range + 1) / 1e6 / (now - then)
-            energy, then = joule, now
-            if online != was_online:
-                budget.replug()
-                was_online = online
-            hot = bool(struct.unpack("<Q", os.pread(msr, 8, 0x19C))[0] >> 2 & 1)
-            limit = budget.step(watts, package, hot)
-            if budget.ceiling != ceiling:
-                ceiling = budget.ceiling
-                print(f"Staying below {ceiling:g} W for the whole computer.", flush=True)
-            if last is None or abs(limit - last) >= 0.5:
-                for path in LIMITS:
-                    with open(path, "w") as f:
-                        f.write(str(int(limit * 1e6)))
-                last = limit
+                chores = now + 10
     finally:
-        ask_cpu(True)
+        for fan in fans:
+            write(fan + "_target", 0)  # 0 gives the fan back to the SMC
         for path, value in zip(LIMITS, before):
-            with open(path, "w") as f:
-                f.write(value)
+            write(path, value)
 
 
 if __name__ == "__main__":

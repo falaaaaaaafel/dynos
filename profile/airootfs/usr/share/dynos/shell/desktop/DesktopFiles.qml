@@ -102,8 +102,10 @@ Item {
     property var waiting: null
     function withMenu(some, show) {       // `show` comes when it is known, or when it takes too long
         able = { kinds: [], apps: [] }
+        waiting = null                    // whoever asked before has another menu now
         if (!some.length || some.some(f => f.folder || f.disk)) return show()
         waiting = show
+        openers.cut = openers.running     // what still runs is ended by this, and its half answer is about the files before
         openers.exec(["sh", "-c", 'for f; do gio info -a standard::content-type -- "$f" | sed -n "s/.*content-type: //p"; done | sort -u | while read -r kind; do echo "= $kind"; gio mime "$kind"; done', "openers"].concat(some.slice(0, 20).map(f => f.path)))
         late.restart()
     }
@@ -111,8 +113,9 @@ Item {
     Timer { id: late; interval: 400; onTriggered: lying.known() }
     Process {
         id: openers
+        property bool cut: false
         environment: ({ LC_ALL: "C" })
-        stdout: StdioCollector { onStreamFinished: { lying.able = Files.openers(text); lying.known() } }
+        stdout: StdioCollector { onStreamFinished: { if (openers.cut) { openers.cut = false; return } lying.able = Files.openers(text); lying.known() } }
     }
     function withs(some) {
         const paths = some.map(f => f.path), apps = able.apps.filter(id => { const entry = desk.apps.entryOf(id); return entry && !entry.noDisplay }), first = able.standard

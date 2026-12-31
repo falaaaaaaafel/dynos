@@ -1,29 +1,50 @@
 #!/usr/bin/env python3
-# The decisions of /usr/local/lib/dynos/power-limit against a simple model of a Mac that is held back above some power.
-import pathlib
-import importlib.machinery, importlib.util
-l=importlib.machinery.SourceFileLoader("pl",str(pathlib.Path(__file__).resolve().parent.parent/"profile/airootfs/usr/local/lib/dynos/power-limit")); s=importlib.util.spec_from_loader("pl",l); m=importlib.util.module_from_spec(s); s.loader.exec_module(m)
-def sim(real,rest=13,want=36,vary=False,secs=120,online=True,need=3,lag=.4,hot0=0):
-    b=m.Budget(); lim=100; over=0; hold=hot0; trips=0; supply=rest+5
-    for i in range(int(secs/.5)):
-        p=5.5 if hold>0 else min(want if not vary or i//9%2 else 4,lim); supply+=((rest+p)-supply)*lag
-        over=over+1 if supply>real else 0
-        if hold>0: hold-=1
-        elif over>=need: hold=6; trips+=1; over=0
-        lim=b.step(supply,p,hold>0)
-    return trips,round(lim,1),b.ceiling
-for r in (30,45,61,96): print(r,sim(r))
-print('vary',sim(30,vary=True)); assert sim(30,vary=True)[0]<=2;
-b=sim(30); assert b[0]<=2 and 14<=b[1]<=17, b
-assert sim(61)[0]==0 and sim(61)[1]==28
-x=m.Budget(); x.step(40,28,False); x.step(40,28,True); assert x.ceiling==28.5; x.replug(); assert x.ceiling==85
-for need in (1,2,3,16):
-  for lag in (.2,.4,.8):
-    for hot0 in (0,6):
-      for vary in (False,True):
-        r=sim(30,need=need,lag=lag,hot0=hot0,vary=vary); assert r[0]<=3 and r[1]>=13, (need,lag,hot0,vary,r)
-# On battery "performance" becomes thrifty, on the charger it is full again, and what a person chose otherwise stays.
-assert [m.wish(v,False) for v in ("performance","0","32","balance_power","power")]==["32","32",None,None,None]
-assert [m.wish(v,True) for v in ("performance","32","balance_performance")]==[None,"performance",None]
-c=bytearray(256); assert m.link_control(c) is None; c[6]=0x10; c[0x34]=0x80; c[0x80]=1; c[0x81]=0xc0; c[0xc0]=0x10; assert m.link_control(c)==0xd0
+# The decisions of /usr/local/lib/dynos/power-limit against a model of the SMC: it adds up what is too much, asks for less in steps,
+# then for rest, and stops the CPU for 7 s at 60 % rest. The numbers come from a MacBookPro15,4.
+import importlib.machinery, importlib.util, pathlib
+l = importlib.machinery.SourceFileLoader("pl", str(pathlib.Path(__file__).resolve().parent.parent / "profile/airootfs/usr/local/lib/dynos/power-limit"))
+m = importlib.util.module_from_spec(importlib.util.spec_from_loader("pl", l)); l.exec_module(m)
+
+
+def sim(allowed, listens=True, want=36, seconds=300, online=True, lag=0.4, heat=47.0, breaks=False):
+    """allowed: watts of the whole computer the SMC puts up with. Returns holds, watts at the end, the lowest, and the fan."""
+    c, step, rest, stop, power, holds, watts, rpm, low = m.Cooling(), 0.0, 0.0, 0, 13.0, 0, 35.0, 2600.0, 99
+    for second in range(seconds):
+        work = 4 if breaks and second // 20 % 2 else want
+        package = 5 if stop else min(work, watts if listens else 35)
+        power += (package + 13 - power) * lag
+        heat += (30 + package * 1.6 - (rpm - 1200) / 400 - heat) * 0.02
+        much = (power - allowed) * 0.11 + max(heat - 46.5, 0) * 0.3
+        if much > 0 and step >= 11: rest = min(rest + much * 15, 60)
+        elif much < 0 and rest > 0: rest = max(rest - 2.5, 0)
+        else: step = min(max(step + max(much, -0.5), 0), 11)
+        if stop: stop -= 1
+        elif rest >= 60: stop, holds = 7, holds + 1
+        raw = f"{int(rest) << 24 | 15 << 8 | int(step):08x} 00"
+        watts, rpm = c.step(m.asked(raw, 3, 11), stop > 0, heat, 70, online, 1.0)
+        low = min(low, watts)
+    return holds, round(watts, 1), round(low, 1), round(rpm)
+
+
+assert sim(33, listens=False)[0] >= 5, "the model must stop a CPU that does not listen"
+for allowed in (24, 28, 33, 40):
+    for lag in (0.25, 0.4, 0.8):
+        for breaks in (False, True):
+            for online in (False, True):
+                r = sim(allowed, lag=lag, breaks=breaks, online=online)
+                assert r[0] == 0, ("held", allowed, lag, breaks, online, r)
+print("33 W allowed:", sim(33), " 60 W allowed:", sim(60))
+assert sim(33)[1] >= 15 and sim(60, heat=40)[2] >= 20
+# Nothing asked: all of the power, a quiet fan. Everything asked: hardly any power, the fastest fan.
+c = m.Cooling()
+assert c.step(0, False, 38, 55, True, 1) == (35, 1200) and c.step(0, False, 38, 55, False, 1) == (25, 1200)
+for _ in range(20): last = c.step(2, False, 40, 60, True, 1)
+assert last == (7, 7200)
+assert c.step(0, True, 40, 60, True, 1)[0] == 7                                   # a hold counts as everything
+assert m.Cooling(turning=4000).step(0, False, 30, 40, True, 1)[1] == 3940         # it calms down slowly
+assert m.Cooling().step(None, False, None, None, True, 1) == (35, 1200)           # a Mac without these sensors
+assert m.asked("3c000f0b 00", 3, 11) == 2 and m.asked("00000300 00", 3, 11) == 0 and m.asked("3c000f0b 00", 0, 11) is None
+# "performance" becomes thrifty; what a person chose otherwise stays.
+assert [m.wish(v) for v in ("performance", "0", "32", "balance_performance", "balance_power", "power")] == ["32", "32", None, None, None, None]
+c = bytearray(256); assert m.link_control(c) is None; c[6] = 0x10; c[0x34] = 0x80; c[0x80] = 1; c[0x81] = 0xc0; c[0xc0] = 0x10; assert m.link_control(c) == 0xd0
 print("ok")

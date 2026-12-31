@@ -14,11 +14,13 @@ through; silence, an unclear answer and any failure mean no.
 """
 import asyncio
 import configparser
+import contextlib
 import json
 import os
 import re
 import shlex
 import shutil
+import signal
 import time
 import urllib.parse
 from collections import namedtuple
@@ -180,7 +182,7 @@ async def run(*command, text=None, timeout=15, limit=20_000):
     """What the command printed, or OSError in plain words."""
     try:
         p = await asyncio.create_subprocess_exec(*command, stdin=asyncio.subprocess.PIPE if text is not None else asyncio.subprocess.DEVNULL,
-                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, start_new_session=True)
     except FileNotFoundError:
         raise OSError(f"{command[0]} is not installed.") from None
     try:
@@ -189,7 +191,8 @@ async def run(*command, text=None, timeout=15, limit=20_000):
         raise OSError(f"{command[0]} took too long.") from None
     finally:
         if p.returncode is None:
-            p.kill()
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(p.pid, signal.SIGKILL)     # a shell would leave behind what it started
     out = out[:limit].decode("utf-8", "replace").strip()
     if p.returncode:
         raise OSError(out.splitlines()[-1] if out else f"{command[0]} did not work.")
@@ -254,6 +257,15 @@ class Tools:
         return [w["address"] for w in json.loads(await self.run("hyprctl", "clients", "-j", limit=2_000_000) or "[]")
                 if ids & {w.get("class", "").lower(), w.get("initialClass", "").lower()} and re.fullmatch(r"0x[0-9a-f]+", w.get("address", ""))]
 
+    async def _start(self, what, *command):
+        """Opens something in a unit of its own. As a child of Dynio the app would keep the pipe of run() open, so that run() waits
+        and gives up; it would end when Dynio ends, and be the first to go when memory runs out (dynio.service)."""
+        try:
+            await self.run("systemd-run", "--user", "--quiet", "--collect", "--expand-environment=no", "--slice=app.slice",
+                           "--service-type=forking", "--property=ExitType=cgroup", "--property=GuessMainPID=no", "--", *command)
+        except OSError:
+            raise OSError(f"{what} could not be opened.") from None
+
     async def open_app(self, name):
         app = self._find_app(name)
         if not app:
@@ -262,7 +274,7 @@ class Tools:
         if windows:
             await self.run("hyprctl", "eval", f'hl.dispatch(hl.dsp.focus({{ window = "address:{windows[0]}" }}))')
             return f"Here is {app.name}."
-        await self.run("gio", "launch", app.file)
+        await self._start(app.name, "gio", "launch", app.file)
         return f"Opening {app.name}."
 
     async def close_app(self, name):
@@ -275,7 +287,7 @@ class Tools:
         return f"{app.name} is closing."
 
     async def open_page(self, address):
-        await self.run("xdg-open", page(address))
+        await self._start("The page", "xdg-open", page(address))
         return "It is open in your browser."
 
     async def find_files(self, name):
@@ -285,7 +297,7 @@ class Tools:
     async def open_file(self, path):
         if not os.path.exists(home(path)):
             raise ValueError(f"There is no {path}.")
-        await self.run("xdg-open", home(path))
+        await self._start(os.path.basename(home(path)), "xdg-open", home(path))
         return f"Opening {os.path.basename(home(path))}."
 
     async def read(self, source, path=None):

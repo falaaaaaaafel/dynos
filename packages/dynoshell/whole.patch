@@ -2741,7 +2741,7 @@ index 0c6899a..bc3ba73 100755
  echo "  - earlier install backups in $BACKUP_ROOT"
  [[ ! -d "$STATE_HOME/dynoshell/titlebars" ]] || echo "  - the Hyprland plugin that was built here (title bars, faded colours) in $STATE_HOME/dynoshell/titlebars"
 diff --git a/shell.qml b/shell.qml
-index 2de82c6..b41d8d0 100644
+index deede0f..f5e7c3e 100644
 --- a/shell.qml
 +++ b/shell.qml
 @@ -1,5 +1,6 @@
@@ -2782,7 +2782,7 @@ index 2de82c6..b41d8d0 100644
              else if (panel.activePopup !== "spotlight" || !commandBackend.stop())
                  panel.closePopup()
          }
-@@ -344,6 +353,17 @@ PanelWindow {
+@@ -341,6 +350,17 @@ PanelWindow {
              controlCentreManager.toggleQuickDnd()
          }
  
@@ -2800,7 +2800,7 @@ index 2de82c6..b41d8d0 100644
          function caffeine(): void {
              controlCentreManager.toggleQuickCaffeine()
          }
-@@ -361,6 +381,17 @@ PanelWindow {
+@@ -358,6 +378,17 @@ PanelWindow {
          }
      }
  
@@ -2818,7 +2818,7 @@ index 2de82c6..b41d8d0 100644
      //   qs ipc call capture bar                 (the screenshot and recording bar)
      //   qs ipc call capture area | screen       (a photo; areaCopy, screenCopy: only copied)
      //   qs ipc call capture stop                (the recording, or the timer)
-@@ -609,7 +640,6 @@ PanelWindow {
+@@ -606,7 +637,6 @@ PanelWindow {
              property int caffeineAutoStopMinutes: 0
              property bool controlCentreMediaLarge: false
              property string notificationMutedApps: "[]"
@@ -2826,7 +2826,7 @@ index 2de82c6..b41d8d0 100644
  
              // Weather (Settings > Weather). Neutral default location.
              property string weatherLocationName: "Jakarta, Indonesia"
-@@ -650,7 +680,6 @@ PanelWindow {
+@@ -647,7 +677,6 @@ PanelWindow {
              // Settings > Hyprland (1.4.0).
              property string environmentJson: "[]"
              property string startupAppsJson: "[]"
@@ -2834,9 +2834,9 @@ index 2de82c6..b41d8d0 100644
              property string hyprlandConfigJson: "{}"
              property bool nightLightEnabled: false
              property string nightLightMode: "sun"
-@@ -1179,6 +1208,9 @@ PanelWindow {
-         if (activePopup !== "menus")
-             appMenuBackend.close()
+@@ -1180,6 +1209,9 @@ PanelWindow {
+         if (activePopup !== "dynio")
+             dynioBackend.stop()
  
 +        if (activePopup !== "notifications")
 +            notificationBackend.endReply()
@@ -2844,7 +2844,7 @@ index 2de82c6..b41d8d0 100644
          if (activePopup !== "spotlight")
              return
  
-@@ -1622,11 +1654,9 @@ PanelWindow {
+@@ -1623,11 +1655,9 @@ PanelWindow {
  
          mutedAppsText: userPreferences.notificationMutedApps
  
@@ -2857,7 +2857,7 @@ index 2de82c6..b41d8d0 100644
  
          onMutedAppsEdited: text =>
              userPreferences.notificationMutedApps = text
-@@ -1672,11 +1702,6 @@ PanelWindow {
+@@ -1673,11 +1703,6 @@ PanelWindow {
          tapsWanted: userPreferences.soundUiClicks
      }
  

@@ -30,6 +30,7 @@ hwclock --systohc --utc 2>/dev/null || true
 
 { /usr/local/lib/dynos/sign-keys --all && fc-cache -rs; } || true   # with the fonts that the ISO may only carry as they came
 
+systemctl disable systemd-userdbd.socket systemd-nsresourced.socket || true   # Arch enables the first when systemd is installed (00-dynos.preset says why not)
 pacman-key --init; pacman-key --populate
 /usr/local/lib/dynos/enable-t2
 

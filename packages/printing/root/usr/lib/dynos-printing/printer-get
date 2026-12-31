@@ -150,9 +150,13 @@ def main(asked):
             printers.tell(f"{title} could not be got", "Check the internet connection, then plug the printer in again.", "got-" + asked)
             raise SystemExit("not got")
         root = work / "root"; root.mkdir(); recipe = RECIPES.get(group) or (brother if group.startswith("brother-") else None)
-        version = recipe(file, work, root) or checksum[:8]
-        made = package(group, version, root, work)
-        subprocess.run(["pacman", "-U", "--noconfirm", "--overwrite", "var/lib/hp/hplip.state", str(made)], check=True)
+        try:
+            version = recipe(file, work, root) or checksum[:8]
+            made = package(group, version, root, work)
+            subprocess.run(["pacman", "-U", "--noconfirm", "--overwrite", "var/lib/hp/hplip.state", str(made)], check=True)
+        except Exception:                                     # an update of dynOS is being installed, or the disk is full
+            printers.tell(f"{title} could not be installed", "If dynOS is being updated, wait until that is done. Then plug the printer in again.", "got-" + asked)
+            raise
         KEEP.mkdir(parents=True, exist_ok=True)
         if group == "hp":
             for path in (root / HPLIP / "data/firmware").glob("hp_laserjet_*.fw.gz"):

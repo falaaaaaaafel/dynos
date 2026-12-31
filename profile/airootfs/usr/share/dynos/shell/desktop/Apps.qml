@@ -12,12 +12,16 @@ Item {
 
     // Windows are named by their class, apps by the name of their .desktop file. Not all agree.
     readonly property var others: ({ "libreoffice-startcenter": "libreoffice-startcenter", "soffice": "libreoffice-startcenter", "org.quickshell": "dynos-settings", "steam_app": "steam" })
-    property var known: ({})
+    property var known: ({})              // name: the id of its entry. Not the entry: Quickshell throws it away when it reads them again
     function entryOf(name) {
         if (!name) return null
         void DesktopEntries.applications.values.length  // they are read after the start, and again after an install
-        if (!known[name]) known[name] = DesktopEntries.byId(others[name] || name) || DesktopEntries.heuristicLookup(others[name] || name) || null
-        return known[name]
+        let entry = known[name] ? DesktopEntries.byId(known[name]) : null
+        if (!entry) {
+            entry = DesktopEntries.byId(others[name] || name) || DesktopEntries.heuristicLookup(others[name] || name) || null
+            if (entry) known[name] = entry.id
+        }
+        return entry
     }
     function idOf(window) {
         const entry = entryOf(window.class)
@@ -31,7 +35,8 @@ Item {
         const entry = entryOf(id)
         return Quickshell.iconPath(entry && entry.icon || id, "application-x-executable")
     }
-    function ours(id) { return id.startsWith("org.dynos.") || id.startsWith("dynos") }
+    // Its picture has the shape of dynOS. What counts is the picture: many apps of others have one that was made for dynOS (apps.conf).
+    function ours(id) { const entry = entryOf(id); return /(^|\/)(org\.dynos\.|dynos-)[^\/]*$/.test(entry && entry.icon || id) }
     function windowsOf(id) { return compositor.windows.filter(w => idOf(w) === id) }
 
     readonly property string active: compositor.window ? idOf(compositor.window) : "org.dynos.Vault"

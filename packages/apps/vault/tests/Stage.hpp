@@ -25,6 +25,9 @@ class Stage {
     Stage() {                                                  // before there is an application
         const auto home = Files::text(qgetenv("HOME"));
         qputenv("CFFIXED_USER_HOME", qgetenv("HOME"));         // the Mac asks for the home folder in its own way
+        qputenv("XDG_DATA_DIRS", qgetenv("HOME") + "/share");  // no app of this computer: opened for real, it stays, and ctest waits for it
+        QDir().mkpath(home + "/share");
+        QFile::link("/usr/share/mime", home + "/share/mime");  // but the types of files, which Linux keeps there
         qputenv("QT_QPA_PLATFORM", "offscreen");
         qputenv("QT_QUICK_BACKEND", "software");
         qputenv("QT_LOGGING_RULES", "qt.qpa.fonts=false;kf.*=false");

@@ -13,7 +13,7 @@ HOW_LONG = 600                                  # a question stays as long as th
 
 
 def main():
-    bus, loop, waiting = Gio.bus_get_sync(Gio.BusType.SESSION), GLib.MainLoop(), {}
+    bus, loop, waiting, end = Gio.bus_get_sync(Gio.BusType.SESSION), GLib.MainLoop(), {}, [0]
     for _ in range(60):                         # after the login the desktop may need a moment
         if bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", GLib.Variant("(s)", ("org.freedesktop.Notifications",)), None, 0, -1).unpack()[0]:
             break
@@ -39,19 +39,31 @@ def main():
                                                               0 if actions else -1)), GLib.VariantType("(u)"), 0, -1).unpack()[0]
         if actions:
             waiting[number] = note["actions"]
+            end[0] and GLib.source_remove(end[0]); end[0] = GLib.timeout_add_seconds(HOW_LONG, over)
+
+    def over():
+        """Nobody answered. When this program is gone, a button would do nothing any more."""
+        for number in waiting:
+            bus.call_sync("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "CloseNotification", GLib.Variant("(u)", (number,)), None, 0, -1)
+        loop.quit()
+
+    def look(*_):
+        for path in sorted((p for p in NOTES.glob("[!.]*")), key=lambda p: p.stat().st_mtime):
+            try:
+                note = json.loads(path.read_text())
+            except (OSError, ValueError):
+                note = None
+            path.unlink(missing_ok=True)
+            if note:
+                show(note)
 
     for signal in ("ActionInvoked", "NotificationClosed"):
         bus.signal_subscribe("org.freedesktop.Notifications", "org.freedesktop.Notifications", signal, "/org/freedesktop/Notifications", None, 0, answer)
-    for path in sorted((p for p in NOTES.glob("[!.]*")), key=lambda p: p.stat().st_mtime):
-        try:
-            note = json.loads(path.read_text())
-        except (OSError, ValueError):
-            note = None
-        path.unlink(missing_ok=True)
-        if note:
-            show(note)
+    folder = Gio.File.new_for_path(str(NOTES)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+    folder.connect("changed", look)             # while a question stays, systemd does not start this again for the next note
+    look()
     if waiting:
-        GLib.timeout_add_seconds(HOW_LONG, loop.quit); loop.run()
+        loop.run()
 
 
 if __name__ == "__main__":

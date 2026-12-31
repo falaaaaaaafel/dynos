@@ -534,8 +534,27 @@ def may_change_all():
     return "ID=dynos" in said.splitlines() or Path("/run/archiso").exists()
 
 
+def owner_of(place):
+    """Whose home folder this is. Root changes fonts there as that person: they may have put anything there, also ways to other files."""
+    home = Path(*place.parts[:3])
+    return (home.stat().st_uid, home.stat().st_gid) if os.geteuid() == 0 and place.parts[1:2] == ("home",) else None
+
+
 def work(job):
-    file, signs, everything = job
+    file, signs, everything, owner = job
+    if owner:
+        os.setgroups([])
+        os.setegid(owner[1])
+        os.seteuid(owner[0])
+    try:
+        return change(file, signs, everything)
+    finally:
+        if owner:
+            os.seteuid(0)
+            os.setegid(0)
+
+
+def change(file, signs, everything):
     try:
         with open(file, "rb") as f:
             kind = f.read(4)
@@ -572,12 +591,13 @@ def main(words):
         everything = everything and may_change_all()
     files, known = [], set()
     for place in map(Path, places):
+        owner = None if chosen else owner_of(place)
         for file in sorted(place.rglob("*")) if place.is_dir() else [place]:
             if file.suffix.lower() in (".ttf", ".otf", ".ttc", ".otc") and file.is_file() and not file.name.startswith("."):
                 real = file.resolve()
                 if real not in known and (chosen or os.access(real.parent, os.W_OK)):  # a person changes their own fonts
                     known.add(real)
-                    files.append((str(real), signs, everything))
+                    files.append((str(real), signs, everything, owner))
     files.sort(key=lambda job: -os.path.getsize(job[0]))  # the largest first, so that no core waits for it at the end
     changed = bad = 0
     with ProcessPoolExecutor() as pool:

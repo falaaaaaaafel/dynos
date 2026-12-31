@@ -32,6 +32,8 @@ Item {
     function rename(name) { view.rename(name) }
     property int times: 0
     Connections { target: view; function onCarryingChanged() { if (view.carrying) times++ } }
+    function hold(on) { view.carrying = on }
+    function lie() { return view.children.filter(c => c.cell !== undefined && c.file !== undefined).map(c => c.name).sort().join() }
     function carriedTimes() { return times }
     function dark(x, y) { return view.dark(x, y, 80, 28) }
     function bodies() { let n = 0; const look = o => { if (o.moving === true && o.goal !== undefined) ++n; for (const c of o.data || []) look(c) }; look(view); return n }
@@ -116,6 +118,10 @@ was = state()["kept"]; click(at("a.txt")); scene.carry("a.txt", -420, 115, 0); n
 say("carried: it lies there, and the others where they were", now["a.txt"] == {"c": was["a.txt"]["c"] + 4, "r": was["a.txt"]["r"] + 1} and all(now[n] == was[n] for n in ("b.txt", "c.txt", "Folder")), str(now)); heard()
 b, f = json.loads(scene.spot("b.txt")), json.loads(scene.spot("Folder")); scene.carry("b.txt", f[0] - b[0], f[1] - b[1], ["file:///x/y.pdf"]); say("dropped on a folder: into it", heard() == ["drop file:///x/y.pdf>/d/Folder"], "")
 scene.carry("b.txt", -500, 200, ["file:///x/y.pdf"]); say("dropped beside: onto the desktop", heard() == ["drop file:///x/y.pdf>"], "")
+# The end of a drag is told to the file it began with: without it the next file from another window would not be copied.
+scene.hold(True); scene.setProperty("names", ["a.txt", "b.txt", "Folder"]); QTest.qWait(60); stays = scene.lie(); scene.hold(False); QTest.qWait(60)
+say("a file that goes while it is carried stays until it is let go", "c.txt" in stays and "c.txt" not in scene.lie(), [stays, scene.lie()])
+scene.setProperty("names", ["a.txt", "b.txt", "c.txt", "Folder"]); QTest.qWait(400); heard()
 # A real drag begins after a few pixels. The screen of this test ends it at once, so where it lands is for the virtual machine.
 click(QPoint(300, 400)); pause(); p = at("c.txt"); steps = [p + QPoint(-20 * i, 6 * i) for i in range(1, 8)]
 def on():
