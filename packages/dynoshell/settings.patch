@@ -39231,7 +39231,7 @@ index 8e59652..2de82c6 100644
      // Open already: it comes to this workspace and to the front.
      function openSettings() {
          if (panel.settingsWindowOpen)
-@@ -472,7 +476,7 @@ PanelWindow {
+@@ -469,7 +473,7 @@ PanelWindow {
  
          onLoaded: {
              configBackend.fileLoaded(preferencesFile.text())
@@ -39240,7 +39240,7 @@ index 8e59652..2de82c6 100644
          }
  
          // First run: write the defaults so the file exists. Any other
-@@ -485,7 +489,7 @@ PanelWindow {
+@@ -482,7 +486,7 @@ PanelWindow {
                  configBackend.loadFailed(String(error))
              }
  
@@ -39249,7 +39249,7 @@ index 8e59652..2de82c6 100644
          }
  
          onSaveFailed: error => {
-@@ -498,7 +502,7 @@ PanelWindow {
+@@ -495,7 +499,7 @@ PanelWindow {
              // 0 = the file has no version (written before 0.3); raised to the
              // current version by ConfigManager after migrating.
              property int schemaVersion: 0
@@ -39258,7 +39258,7 @@ index 8e59652..2de82c6 100644
              property string iconStyle: "lucide"
              property string iconOverridesJson: "{}"
              property string appIconTheme: ""
-@@ -520,9 +524,10 @@ PanelWindow {
+@@ -517,9 +521,10 @@ PanelWindow {
              property int alarmSnoozeMinutes: 9
              property int alarmRingMinutes: 10
  
@@ -39271,7 +39271,7 @@ index 8e59652..2de82c6 100644
              property string appearanceSun: ""
  
              // Settings > Appearance: the "custom" theme's colour and the
-@@ -633,7 +638,7 @@ PanelWindow {
+@@ -630,7 +635,7 @@ PanelWindow {
              property string keybindingsJson: "{}"
              property string terminalApp: ""
              property string inputOptionsJson: "{}"
@@ -39280,7 +39280,7 @@ index 8e59652..2de82c6 100644
              property string liquidGlassJson: "{}"
              property bool windowFadeEnabled: false
              property int windowFadeAmount: 40
-@@ -648,7 +653,7 @@ PanelWindow {
+@@ -645,7 +650,7 @@ PanelWindow {
              property bool adminWindowEnabled: true
              property string hyprlandConfigJson: "{}"
              property bool nightLightEnabled: false
@@ -39289,7 +39289,7 @@ index 8e59652..2de82c6 100644
              property string nightLightFrom: "20:00"
              property string nightLightTo: "07:00"
              property int nightLightTemperature: 4000
-@@ -656,22 +661,22 @@ PanelWindow {
+@@ -653,22 +658,22 @@ PanelWindow {
              // Settings > Power: the battery ring on the Island, and automatic
              // power saver, battery notices and idle actions (all off by default).
              property string islandBattery: "always"
@@ -39319,7 +39319,7 @@ index 8e59652..2de82c6 100644
              property string wallpaperFill: "fill"
              property string wallpaperColor: "#101014"
              property int wallpaperSlideshowMinutes: 0
-@@ -705,7 +710,6 @@ PanelWindow {
+@@ -702,7 +707,6 @@ PanelWindow {
              property bool boldText: false
              property bool visualAlert: false
              property string typingResultsJson: "[]"
@@ -39327,7 +39327,7 @@ index 8e59652..2de82c6 100644
              property bool updateAutoCheck: true
              property bool surfaceOutlineEnabled: false
              property real surfaceOutlineWidth: 1
-@@ -718,6 +722,7 @@ PanelWindow {
+@@ -715,6 +719,7 @@ PanelWindow {
              property bool wallpaperPauseOnBattery: false
              property string wifiSortOrder: "signal"
              property bool wifiHideWeak: false
@@ -39335,7 +39335,7 @@ index 8e59652..2de82c6 100644
              property bool bluetoothHideUnnamed: false
              property int idleMediaArtPadding: 3
              property bool mediaAccentEnabled: true
-@@ -772,7 +777,6 @@ PanelWindow {
+@@ -769,7 +774,6 @@ PanelWindow {
          liquidResting: appSettings.highContrast || userPreferences.lowResourceMode
              || (inputOptionsBackend.liquid.battery && powerBackend.runningOnBattery)
  
@@ -39343,7 +39343,7 @@ index 8e59652..2de82c6 100644
          darkTheme: appSettings.isDarkAppearance
          session: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || ""
  
-@@ -783,14 +787,6 @@ PanelWindow {
+@@ -780,14 +784,6 @@ PanelWindow {
              userPreferences.inputOptionsJson = text
      }
  
@@ -39358,7 +39358,7 @@ index 8e59652..2de82c6 100644
      // Settings > Window Look, title bars and faded colours: DynoShell's own Hyprland plugin.
      TitleBarManager {
          id: titleBarBackend
-@@ -836,7 +832,7 @@ PanelWindow {
+@@ -833,7 +829,7 @@ PanelWindow {
              userPreferences.displaySettingsJson = text
      }
  
@@ -39367,7 +39367,7 @@ index 8e59652..2de82c6 100644
      HyprlandConfigManager {
          id: hyprlandConfigBackend
  
-@@ -847,20 +843,6 @@ PanelWindow {
+@@ -844,20 +840,6 @@ PanelWindow {
          sending: keybindingsBackend.sending
      }
  
@@ -39388,7 +39388,7 @@ index 8e59652..2de82c6 100644
      // =================================
      // WALLPAPER
      // =================================
-@@ -941,6 +923,7 @@ PanelWindow {
+@@ -938,6 +920,7 @@ PanelWindow {
          from: userPreferences.nightLightFrom
          to: userPreferences.nightLightTo
          temperature: userPreferences.nightLightTemperature
@@ -39396,7 +39396,7 @@ index 8e59652..2de82c6 100644
      }
  
      ConfigManager {
-@@ -963,35 +946,27 @@ PanelWindow {
+@@ -960,35 +943,27 @@ PanelWindow {
          command: ["sh", "-c", "[ -f \"$1\" ] && cp -p \"$1\" \"$1.bak\"; exit 0", "sh", preferencesFile.path]
      }
  
@@ -39437,7 +39437,7 @@ index 8e59652..2de82c6 100644
  
          stdout: StdioCollector {
              id: importOutput
-@@ -1001,7 +976,7 @@ PanelWindow {
+@@ -998,7 +973,7 @@ PanelWindow {
  
          onExited: (exitCode, exitStatus) => {
              if (exitCode !== 0)
@@ -39446,7 +39446,7 @@ index 8e59652..2de82c6 100644
          }
      }
  
-@@ -1016,6 +991,15 @@ PanelWindow {
+@@ -1013,6 +988,15 @@ PanelWindow {
          hyprlandOurs: hyprlandConfigBackend.ours
          hyprlandBlurs: Glass.blurs(inputOptionsBackend.liquid.on ? ({}) : inputOptionsBackend.effective, windowModes.overrides)
          onBattery: powerBackend.runningOnBattery
@@ -39462,7 +39462,7 @@ index 8e59652..2de82c6 100644
      }
  
      // App icons from an installed icon theme ("" = the system's).
-@@ -1025,21 +1009,47 @@ PanelWindow {
+@@ -1022,21 +1006,47 @@ PanelWindow {
          theme: userPreferences.appIconTheme
      }
  
@@ -39512,7 +39512,7 @@ index 8e59652..2de82c6 100644
          }
      }
  
-@@ -1129,7 +1139,7 @@ PanelWindow {
+@@ -1126,7 +1136,7 @@ PanelWindow {
          windowOptions: inputOptionsBackend
          preferences: userPreferences
          onPowerSettingsRequested: {
@@ -39521,7 +39521,7 @@ index 8e59652..2de82c6 100644
              panel.openSettings()
          }
  
-@@ -1344,7 +1354,6 @@ PanelWindow {
+@@ -1345,7 +1355,6 @@ PanelWindow {
          sleepMinutes: userPreferences.idleSleepMinutes
          sleepOnBatteryOnly: userPreferences.idleSleepOnBatteryOnly
          keepAwake: quickToggleBackend.caffeineEnabled
@@ -39529,7 +39529,7 @@ index 8e59652..2de82c6 100644
      }
  
      InputManager {
-@@ -1439,13 +1448,6 @@ PanelWindow {
+@@ -1440,13 +1449,6 @@ PanelWindow {
          optionsManager: inputOptionsBackend
      }
  
@@ -39543,7 +39543,7 @@ index 8e59652..2de82c6 100644
      // =================================
      // SETTINGS WINDOW
      // =================================
-@@ -1467,14 +1469,14 @@ PanelWindow {
+@@ -1468,14 +1470,14 @@ PanelWindow {
      FloatingWindow {
          id: settingsFrame
  
@@ -39560,7 +39560,7 @@ index 8e59652..2de82c6 100644
  
          // Closed by Hyprland (a shortcut, a rule, its title bar).
          onClosed: panel.settingsWindowOpen = false
-@@ -1508,8 +1510,9 @@ PanelWindow {
+@@ -1509,8 +1511,9 @@ PanelWindow {
              lockScreenManager: lockScreenManager
              inputManager: inputService
              inputOptionsManager: inputOptionsBackend
@@ -39571,7 +39571,7 @@ index 8e59652..2de82c6 100644
              languageManager: languageBackend
              notificationManager: notificationBackend
              powerManager: powerBackend
-@@ -1529,7 +1532,6 @@ PanelWindow {
+@@ -1530,7 +1533,6 @@ PanelWindow {
              alarmManager: alarmBackend
              weatherManager: weatherBackend
              configDirectory: panel.configDirectory

@@ -4972,7 +4972,7 @@ index 66ce6ba..8e59652 100644
          || activePopup === "spotlight"
          || island.wifiPasswordDialogOpen
          || island.calendarEditorOpen
-@@ -121,7 +124,55 @@ PanelWindow {
+@@ -121,7 +124,52 @@ PanelWindow {
          panel.activePopup = opening ? id : ""
      }
  
@@ -5022,13 +5022,10 @@ index 66ce6ba..8e59652 100644
      function closePopup() {
 +        appMenuBackend.close()
 +
-+        if (panel.activePopup === "dynio")
-+            dynioBackend.stop()
-+
          panel.activePopup = ""
          island.closeModules()
      }
-@@ -240,6 +291,11 @@ PanelWindow {
+@@ -240,6 +288,11 @@ PanelWindow {
          function settings(): void {
              panel.openSettings()
          }
@@ -5040,7 +5037,7 @@ index 66ce6ba..8e59652 100644
      }
  
      // (Declared before the preferences: every bool/int/real/string property
-@@ -466,6 +522,8 @@ PanelWindow {
+@@ -466,6 +519,8 @@ PanelWindow {
  
              property string accentThemeId: "amber"
              property string appearanceMode: "dark"
@@ -5049,7 +5046,7 @@ index 66ce6ba..8e59652 100644
  
              // Settings > Appearance: the "custom" theme's colour and the
              // palette options (see PaletteCatalog.themeKey).
-@@ -744,7 +802,9 @@ PanelWindow {
+@@ -744,7 +799,9 @@ PanelWindow {
          // A mode that wants nothing dimmed wants nothing faded either.
          fade: userPreferences.windowFadeEnabled && !WindowModes.undimmed(windowModes.overrides) ? userPreferences.windowFadeAmount : 0
  
@@ -5060,7 +5057,7 @@ index 66ce6ba..8e59652 100644
                    island: appSettings.idleColors.surfaceColor, islandText: appSettings.idleColors.clockColor })
          font: appSettings.fontFamily
          textScale: appSettings.textSize(100) / 100
-@@ -866,8 +926,6 @@ PanelWindow {
+@@ -866,8 +923,6 @@ PanelWindow {
          id: updateBackend
  
          preferences: userPreferences
@@ -5069,7 +5066,7 @@ index 66ce6ba..8e59652 100644
      }
  
      // One look at the window in front for everything that waits or stays quiet.
-@@ -967,6 +1025,24 @@ PanelWindow {
+@@ -967,6 +1022,24 @@ PanelWindow {
          theme: userPreferences.appIconTheme
      }
  
@@ -5094,7 +5091,7 @@ index 66ce6ba..8e59652 100644
      // Icon styles (R61): which drawing each UI icon uses.
      IconStyleManager {
          id: iconStyleBackend
-@@ -1017,6 +1093,9 @@ PanelWindow {
+@@ -1017,6 +1090,9 @@ PanelWindow {
          commandManager: commandBackend
          applicationManager: applicationBackend
          activePopup: panel.activePopup
@@ -5104,12 +5101,16 @@ index 66ce6ba..8e59652 100644
          powerManager: powerBackend
          inputManager: inputService
          weatherManager: weatherBackend
-@@ -1087,6 +1166,9 @@ PanelWindow {
+@@ -1087,6 +1163,13 @@ PanelWindow {
  
      // SPOTLIGHT INPUT HANDLER
      onActivePopupChanged: {
 +        if (activePopup !== "menus")
 +            appMenuBackend.close()
++
++        // Nor does Dynio go on listening behind another popup.
++        if (activePopup !== "dynio")
++            dynioBackend.stop()
 +
          if (activePopup !== "spotlight")
              return
