@@ -48,7 +48,7 @@ Sheet {
                 required property var modelData
                 width: parent.width
                 height: 52
-                FileIcon { id: picture; width: 44; height: 44; size: 44; entry: file.modelData.entry; dark: ask.look.dark }
+                FileIcon { id: picture; width: 44; height: 44; size: 44; entry: file.modelData.entry; look: ask.look }
                 Column {
                     anchors { left: picture.right; leftMargin: 12; right: parent.right; verticalCenter: picture.verticalCenter }
                     spacing: 2

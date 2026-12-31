@@ -15,7 +15,7 @@ Item {
         visible: !picture.shows
         retainWhileLoading: true          // from light to dark without a gap
         sourceSize: Qt.size(picture.size * 2, picture.size * 2)
-        source: picture.file ? FileIcons.of(picture.file, picture.size, "", picture.look.dark) : ""
+        source: picture.file ? FileIcons.of(picture.file, picture.size, "", picture.look.dark, picture.look.accent) : ""
     }
     Image {
         id: small

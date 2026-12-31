@@ -21,8 +21,10 @@ function free(shorter) {
 }
 function inside(outer, gap) { return Math.max(0, outer - gap) }
 function around(inner, gap) { return inner + gap }
-// Round ends are half circles; everything else has the corner without a break.
-function powerOf(radius, small) { return 2 * radius > small - 1 ? 2 : POWER }
+// Round ends are half circles; everything else has the corner without a break. What becomes the one out of the other
+// (physics/Morph.js) bends that way little by little: ROUND of its side is as round as a small thing with free corners.
+var ROUND = 2 * SHARE
+function powerOf(radius, small) { return 2 + (POWER - 2) * Math.max(0, Math.min(1, (small - 1 - 2 * radius) / ((1 - ROUND) * small))) }
 
 function capsule(height) { return height / 2 }
 

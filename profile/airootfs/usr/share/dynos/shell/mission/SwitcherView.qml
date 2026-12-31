@@ -1,19 +1,18 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "../kit"
 import "../look"
 import "../physics"
 import "../physics/Newton.js" as Newton
 import "../look/Corner.js" as Corner
 
 // ⌘Tab: the open apps in a row, the last used first. The light slides on a spring and the icon it reaches is pushed.
-Item {
+MorphPane {
     id: switcher
-    required property var look
     property var apps: []                 // [{ id, name, source, plate, windows }]
     property int current: 0
     property real most: 1200
     readonly property real side: Math.max(44, Math.min(104, (most - 48) / Math.max(1, apps.length)))
-    readonly property alias pane: pane
     signal chosen(int index)
 
     implicitWidth: apps.length * side + 28
@@ -21,7 +20,8 @@ Item {
 
     function step(way) { if (apps.length) current = (current + way + apps.length) % apps.length }
 
-    Pane { id: pane; anchors.fill: parent; look: switcher.look; contrast: 4.5; radius: Corner.around(light.radius, 14) }
+    contrast: 4.5
+    corner: Corner.around(light.radius, 14)
     Rectangle {
         id: light
         x: 14 + slide.value

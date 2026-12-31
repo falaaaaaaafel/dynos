@@ -45,6 +45,7 @@ ShellRoot {
     Ground { id: below; desk: os }
     Dock { id: dock; desk: os }
     Mission { id: overview; desk: os }
+    readonly property rect dockAt: dock.glassAt
     Switcher { id: switcher; desk: os }
     Launcher { id: launcher; desk: os }
     Corners { desk: os }
