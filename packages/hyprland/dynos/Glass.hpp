@@ -14,6 +14,7 @@ class CShader;
 class CWLSurfaceResource;
 namespace Render {
     class CRenderContext;
+    class ITexture;
 }
 
 namespace Dynos {
@@ -39,9 +40,14 @@ namespace Dynos {
         float clear    = 0.8F; // 0: like milk or smoke, 1: like a window pane
         float contrast = 7.F;  // of the text on it (WCAG 2), whatever is behind; 1: there is no text on it
         float shine    = 1.F;
+        bool  operator==(const SGlassLook&) const = default;
     };
     void                              setGlassLook(const std::string& name, const SGlassLook& look);
     void                              glassBelongsTo(const std::string& name); // the next pane that is drawn
-    void                              bindGlass(Render::CRenderContext& ctx, WP<CShader> shader, const Render::SBlurShape& shape);
+    const SGlassLook&                 glassLook();                               // and how it looks
+    void                              bindGlass(Render::CRenderContext& ctx, WP<CShader> shader, const Render::SBlurShape& shape, const SGlassLook& look);
+
+    // How far from the edge of a pane of the half width `half` its surface is steeper than `slope`, in logical pixels. Nothing: everywhere.
+    std::optional<double>             steepUntil(double half, float slope);
     inline constexpr float            GLASS_REACH = 24; // the farthest that light is moved, in logical pixels
 }

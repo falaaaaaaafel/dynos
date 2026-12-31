@@ -12,7 +12,9 @@ Region {
         void [pane.width, pane.height, pane.radius, follow]
         for (let item = pane; item; item = item.parent) void [item.x, item.y, item.scale]
         const b = there && pane.visible ? pane.box() : null
-        return b && b.width > 2 * b.radius && b.height > 2 ? b : { x: 0, y: 0, width: 0, height: 0, radius: 0 }
+        if (!b || b.width < 4 || b.height < 4) return { x: 0, y: 0, width: 0, height: 0, radius: 0 }
+        b.radius = Math.min(b.radius, Math.floor((b.width - 1) / 2)) // a circle keeps a pixel of its top row
+        return b
     }
     Region { x: area.box.x + area.box.radius; y: area.box.y; width: area.box.width - 2 * area.box.radius; height: area.box.height ? 1 : 0 }
     Region { x: area.box.x; y: area.box.y + 1; width: area.box.width; height: Math.max(0, area.box.height - 1) }
