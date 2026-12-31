@@ -1,7 +1,7 @@
 # From AUR tether-bin. Connects the iPhone: messages, notifications, clipboard, files, camera.
 pkgname=tether-bin
 pkgver=0.3.12
-pkgrel=1
+pkgrel=2
 pkgdesc="Bridge an iPhone to the Linux desktop: clipboard, files, messages, and notifications"
 arch=('x86_64')
 url="https://github.com/zackb/tether"
@@ -14,4 +14,7 @@ sha256sums=('0a406fee912469d7ccf35022ac39aeae4154ca68cf465939864c9fdd1096bf6d')
 package() {
     cd "tether-${pkgver}"
     cp -dr --no-preserve=ownership usr etc "$pkgdir/"
+    # The add-on of the browsers would start the daemon each time a browser starts, also for who has no iPhone.
+    sed -i '/^exec /i grep -qs : "${XDG_CONFIG_HOME:-$HOME/.config}/tether/known_hosts.json" || exit 0' "$pkgdir/usr/bin/tether-native-host"
+    grep -q known_hosts "$pkgdir/usr/bin/tether-native-host"
 }

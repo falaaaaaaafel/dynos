@@ -1,0 +1,4 @@
+# One place for passwords: that of the login (gnome-keyring). Without this a second one, with a password of its own, asks to be set up.
+[Wallet]
+Enabled=false
+First Use=false

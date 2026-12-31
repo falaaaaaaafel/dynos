@@ -32,6 +32,8 @@ class Desk : public QObject {
     // Hands the menus of a window to the desktop: all() gives them as JSON, choose(id, value) does one of them. See Menus.hpp.
     Q_INVOKABLE void    offer(QObject* window, const QJSValue& all, const QJSValue& choose);
     Menus*              menus() const { return m_menus; }
+    // What is chosen in the window in front, for the Touch Bar: { count, name } as JSON (packages/touchbar).
+    Q_INVOKABLE void    picked(const QString& what);
     // On the icon in the Dock: how far something is (0..1, below 0: nothing), and how many things wait.
     Q_INVOKABLE void    tell(double fraction, int count = 0);
     Q_INVOKABLE void    sound(const QString& name);            // complete, dialog-error, trash-empty: if sounds are wanted at all

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Touch ID and the password at the same time, in the window that asks for permission: puts the module of dynOS where dynos/finalize
+# had pam_fprintd. After an installation and after every update of dynos-system; whoever wrote other rules keeps them.
+# Usage: touch-permission [FILE [MODULE]]
+f=${1:-/etc/pam.d/polkit-1}
+[ -f "$f" ] && [ -e "${2:-/usr/lib/security/pam_dynos_touch.so}" ] || exit 0
+# The comment names pam_fprintd.so on purpose: the package of the sensor adds its own line to every file that does not.
+exec sed -i 's|^auth  *sufficient  *pam_fprintd\.so max-tries=2 timeout=10$|# A finger or the password, whichever comes first. (pam_fprintd.so waits for the finger first.)\n-auth      sufficient   pam_dynos_touch.so|' "$f"

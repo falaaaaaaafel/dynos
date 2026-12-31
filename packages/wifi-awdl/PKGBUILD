@@ -1,12 +1,14 @@
 # The Wi-Fi and Bluetooth drivers of this Mac (Broadcom BCM4377) with AWDL, the radio language of AirDrop. The kernel has none of
-# it yet; the changes are those of KaiT2en (patches/runtime/wireless), on the driver of the kernel they were made for.
+# it yet; the changes are those of KaiT2en (patches/runtime/wireless), on the driver of the kernel they were made for,
+# and two that KaiT2en does not have yet: 0028 is of its draft PR 153, 0029 is of dynOS (what an iPhone needs so that data passes).
 # build-drivers builds it on the computer, beside the kernel's own driver. /usr/local/lib/dynos/wifi-driver says when it is used.
 # A kernel of another series needs new patches: until then dynOS runs on without AirDrop.
 _linux=7.3.11
 _kait=bbbe40b3110af039a83c6672e6b231078547c63d
+_ours=(0028-wifi-brcmfmac-allow-selecting-AWDL-5GHz-channel.patch 0029-wifi-brcmfmac-follow-the-AWDL-channel-sequence-of-a-peer.patch)
 pkgname=dynos-wifi-awdl
 pkgver=$_linux.r27
-pkgrel=1
+pkgrel=2
 pkgdesc='The Broadcom Wi-Fi and Bluetooth drivers with AirDrop, beside those of the kernel'
 arch=(any)
 url=https://github.com/kaiT2en/KaiT2en-Fedora
@@ -15,18 +17,19 @@ depends=(gcc make kmod zstd)
 optdepends=('t2-drop: AirDrop')
 makedepends=(git)
 options=(!strip !debug)
-source=("https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$_linux.tar.xz" "kait::git+https://github.com/kaiT2en/KaiT2en-Fedora.git#commit=$_kait" build-drivers wifi-awdl.hook bluetooth.mk wifi.conf)
+source=("https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$_linux.tar.xz" "kait::git+https://github.com/kaiT2en/KaiT2en-Fedora.git#commit=$_kait" build-drivers wifi-awdl.hook bluetooth.mk wifi.conf "${_ours[@]}")
 noextract=("linux-$_linux.tar.xz")
-sha256sums=(8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e SKIP SKIP SKIP SKIP SKIP)
+sha256sums=(8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
 
 prepare() {
     rm -rf linux; mkdir linux
     bsdtar -xf "linux-$_linux.tar.xz" -C linux --strip-components=1 "linux-$_linux/"{drivers/bluetooth,drivers/net/wireless/broadcom/brcm80211,include/net/bluetooth,net/bluetooth}
-    local patch
+    local patch apply=(patch -d linux -Np1 --quiet --no-backup-if-mismatch)
     while read -r patch; do
         [[ -z $patch || $patch == \#* ]] && continue
-        echo "$patch"; patch -d linux -Np1 --quiet -i "$srcdir/kait/patches/runtime/wireless/$patch"
+        echo "$patch"; "${apply[@]}" -i "$srcdir/kait/patches/runtime/wireless/$patch"
     done < kait/patches/runtime/wireless/series
+    for patch in "${_ours[@]}"; do echo "$patch"; "${apply[@]}" -i "$srcdir/$patch"; done
     [[ -f linux/drivers/net/wireless/broadcom/brcm80211/brcmfmac/awdl.c ]]
 }
 

@@ -55,11 +55,11 @@ ok("no app of dynOS has numbers of its own", not loose, " ".join(loose))
 if len(sys.argv) > 1:
     from PySide6.QtGui import QImage
     qml = 'import QtQuick\nimport "shell/kit"\nimport "shell/look"\nItem { width: 640; height: 400\n property int stepIndex: 0\n signal finished(); signal clickRequested(real x, real y); signal pointerRequested(real x, real y)\n AppFrame { anchors.fill: parent; title: "Newton"; look: Look { dark: true } }\n Timer { interval: 700; running: true; onTriggered: parent.stepIndex = 1 }\n Timer { interval: 900; running: true; onTriggered: parent.finished() } }\n'
-    for scale in (1, 2):
+    for scale in (1, 2):  # nothing is shown; under Wayland the "offscreen" of Qt has no graphics card, and every picture would be white
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "shell").symlink_to(SHARE / "dynos/shell"); (Path(folder) / "Test.qml").write_text(qml)
             done = subprocess.run([sys.executable, str(ROOT / "tests/desktop/photo_runner.py"), str(Path(sys.argv[1]) / "tests/harness/stubs"), str(Path(folder) / "Test.qml"), "20"], capture_output=True, text=True,
-                                  env={**os.environ, "PHOTOS": folder, "SCALE": str(scale), "QT_QPA_PLATFORM": "" if sys.platform == "darwin" else "offscreen"}, timeout=60)
+                                  env={**os.environ, "PHOTOS": folder, "SCALE": str(scale), "QT_QPA_PLATFORM": "" if sys.platform == "darwin" else "wayland" if os.environ.get("WAYLAND_DISPLAY") else "offscreen"}, timeout=60)
             photos = sorted(Path(folder).glob("*.png"))
             if not photos: ok(f"a picture at {scale}", False, (done.stdout + done.stderr)[-600:]); continue
             image = QImage(str(photos[-1])); seen = []

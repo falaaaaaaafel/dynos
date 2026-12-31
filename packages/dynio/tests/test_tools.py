@@ -140,6 +140,9 @@ class Doing(unittest.TestCase):
         self.assertEqual(self.do("setting", {"name": "brightness", "value": "0"}, brightnessctl="x,backlight,500,50%,1000"), "Brightness 5 percent.")
         self.assertEqual(self.do("setting", {"name": "wifi", "value": "off"}, nmcli="disabled"), "Wi-Fi is off.")
         self.assertEqual(len(self.computer.ran), 1)              # it was off already
+        self.assertEqual(self.do("setting", {"name": "do not disturb", "value": "on"}, qs="false\n"), "Do not disturb is on.")
+        self.assertEqual(self.computer.ran, [("qs", "-c", "dynoshell", "ipc", "call", "toggles", word, *more) for word, *more in (("isQuiet",), ("quiet", "on"))])
+        self.assertEqual(self.do("setting", {"name": "do not disturb", "value": "get"}, qs="true\n"), "Do not disturb is on.")
         with self.assertRaises(ValueError):
             self.do("setting", {"name": "volume", "value": "900"}, wpctl="Volume: 0.45")
 

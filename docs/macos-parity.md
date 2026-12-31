@@ -30,6 +30,8 @@ Four words say how far each thing is:
 | Zoom of the whole screen | Option + Command + plus, minus, 8; Command and a pinch | written |
 | Reopen windows when logging back in | the same, also after a crash or an empty battery (`docs/reopen.md`) | written |
 | Notifications, Control Center | the same | proven |
+| The question for an administrator's permission | the same: the app, what it wants, Touch ID or the password | written |
+| Choosing what an app sees of the screen | One screen or one window | written |
 | Force Quit | Option + Command + Escape | proven |
 | Screenshots and screen recording | Shift + Command + 3, 4, 5 | written |
 | Emoji and symbols | Control + Command + Space | written |
@@ -46,8 +48,9 @@ Four words say how far each thing is:
 | Three fingers drag, four fingers change the desktop | the same, and Command + three moves the window from anywhere in it | proven |
 | Pinch, rotate, two fingers back and forth | as the app knows them | Mac only |
 | Force Touch, haptic clicks | The trackpad clicks by itself; the second, harder press does nothing | Mac only |
-| Touch Bar | tiny-dfr with the keys of the app and sliders | Mac only |
-| Touch ID | For the lock screen and passwords; fingers are added in macOS | Mac only |
+| Touch Bar | Follows the app in front, the player, the timer, the screenshot bar and Mission Control; sliders under the finger; F1 to F12 with fn; five buttons of your own, dragged there in Constants ([how](touchbar.md)). Apps cannot bring controls of their own | Mac only |
+| Touch ID | For the lock screen, permission dialogs and `sudo`, each with a switch; the sensor learns a finger in macOS, Constants adds it here | Mac only |
+| Keyboard light | Sixteen steps even to the eye, off after a time, with the light in the room | Mac only |
 
 ## Apps
 
@@ -70,7 +73,7 @@ Four words say how far each thing is:
 
 | macOS | dynOS | State |
 |---|---|---|
-| AirDrop | Sends and receives; needs the driver beside the original one | Mac only |
+| AirDrop | Sends and receives; an iPhone has to be on Everyone for 10 Minutes, Contacts Only takes a certificate of an Apple ID; needs the driver beside the original one | Mac only |
 | AirPlay to this Mac | uxplay | Mac only |
 | Continuity Camera | The phone as `Phone Camera`, over the network or a cable | Mac only |
 | Personal Hotspot by cable | Works by itself when the phone allows it | Mac only |

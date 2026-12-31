@@ -1,0 +1,11 @@
+#!/bin/bash
+# An app wants to see the screen: the desktop asks which part of it (shell/panels/Share.qml). The portal of the compositor starts this
+# (~/.config/hypr/xdph.conf), gives the lists in the environment, and reads the answer here. Without the desktop its own window asks.
+d=$(mktemp -d "${XDG_RUNTIME_DIR:?}/dynos-share.XXXXXXXX") || exit 1
+trap 'rm -rf "$d"' EXIT
+mkfifo -m 600 "$d/answer"; exec 3<>"$d/answer"
+if ! timeout 5 qs -p "${DYNOS_SHELL:-/usr/share/dynos/shell}" ipc call desktop share "$d/answer" "${XDPH_WINDOW_SHARING_LIST:-}" "${XDPH_OUTPUT_SHARING_LIST:-}" >/dev/null 2>&1; then
+    hyprland-share-picker "$@"; exit
+fi
+read -r -t 600 answer <&3 && [[ -n $answer ]] && printf '[SELECTION]/%s\n' "$answer"
+exit 0

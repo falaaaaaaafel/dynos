@@ -13,8 +13,9 @@ function processor(raw) {
     const name = raw.replace(/\((R|TM)\)/gi, "").replace(/ *@.*$/, "").replace(/ (CPU|Processor)\b/g, "").replace(/ [0-9]+-Core\b.*$/, "").replace(/ +/g, " ").trim()
     return name + (speed ? ", " + Number(speed[1]) + " GHz" : "")
 }
+// "7.3.11-arch1-2" is 7.3.11: who packed it says nothing to a person.
 function of(lines) {
-    const facts = { "Model": model(lines[0] || ""), "Processor": processor(lines[1] || ""), "Memory": lines[2], "Version": lines[3], "Kernel": lines[4], "Storage": lines[5] }
+    const facts = { "Model": model(lines[0] || ""), "Processor": processor(lines[1] || ""), "Memory": lines[2], "Version": lines[3], "Kernel": (lines[4] || "").replace(/^([0-9]+(\.[0-9]+)+)\b.*$/, "$1"), "Storage": lines[5] }
     for (const key of Object.keys(facts)) if (!facts[key]) delete facts[key]
     return facts
 }

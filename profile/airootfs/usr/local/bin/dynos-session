@@ -8,13 +8,16 @@ export QT_QPA_GENERIC_PLUGINS=dynos-keys                 # Qt apps show the keys
 export DYNOS_DYNIO=$XDG_RUNTIME_DIR/dynio.sock          # Dynio, for its panel in the island
 export RUSTICL_ENABLE=iris,radeonsi                     # OpenCL on the graphics chip: Mesa offers it only when asked
 if [[ ! -d $conf/quickshell/dynoshell ]]; then
-    ( cd /usr/share/dynos/dynoshell && bash scripts/install.sh --yes --hyprland-config --no-autostart --mako ) >"$log/dynoshell.log" 2>&1
+    ( cd /usr/share/dynos/dynoshell && bash scripts/install.sh --yes --hyprland-config --no-autostart ) >"$log/dynoshell.log" 2>&1
 elif ! cmp -s /usr/share/dynos/dynoshell/.dynos-build "$conf/quickshell/dynoshell/.dynos-build"; then      # dynOS brought a newer one, or went back to an older one
-    ( cd /usr/share/dynos/dynoshell && bash scripts/install.sh --yes --no-hyprland --no-autostart --no-mako ) >"$log/dynoshell.log" 2>&1
+    ( cd /usr/share/dynos/dynoshell && bash scripts/install.sh --yes --no-hyprland --no-autostart; sh "$conf/quickshell/dynoshell/scripts/hyprland-config.sh" refresh ) >"$log/dynoshell.log" 2>&1
     find "${XDG_STATE_HOME:-$HOME/.local/state}/dynoshell/backups" -mindepth 1 -maxdepth 1 -mtime +30 -exec rm -rf {} + 2>/dev/null
 fi
 [[ -e $conf/hypr/hyprlock.conf ]] || cp "$skel/hyprlock.conf" "$conf/hypr/hyprlock.conf"
 [[ -e $conf/hypr/hypridle.conf ]] || cp "$skel/hypridle.conf" "$conf/hypr/hypridle.conf"
+[[ -e $conf/hypr/xdph.conf ]] || cp "$skel/xdph.conf" "$conf/hypr/xdph.conf"
+# Timbre (Easy Effects) works on after its window is closed, as an app of a Mac does: without a second icon in the bar for it.
+[[ -e $conf/easyeffects/db/easyeffectsrc ]] || { mkdir -p "$conf/easyeffects/db"; printf '[Window]\nshowTrayIcon=false\n' > "$conf/easyeffects/db/easyeffectsrc"; }
 # The look of dynOS for apps made with GTK. In the home folder, because apps from Flatpak do not see /usr.
 mkdir -p "$conf/gtk-4.0" "$HOME/.themes"; cp /usr/share/dynos/gtk/4.css "$conf/gtk-4.0/dynos.css"
 for theme in dynOS dynOS-dark; do cp -rT "/usr/share/themes/$theme" "$HOME/.themes/$theme"; done
@@ -41,7 +44,10 @@ touch "$log/started"                                     # before anybody asks w
     dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE
     systemctl --user start dynos-session.target
     [[ -d /run/archiso ]] && { dynos-installer & exit 0; }
-    hypridle & kdeconnectd & kdeconnect-indicator &
+    hypridle &
+    # What a phone needs runs only for who has one: Constants > Devices starts it to find the first (kdeconnectd by D-Bus).
+    if grep -qs : "$conf/tether/known_hosts.json"; then systemctl --user start --no-block tetherd.service; fi
+    if grep -qs '^\[' "$conf/kdeconnect/trusted_devices"; then kdeconnectd & fi
 ) >>"$log/background.log" 2>&1 &
 systemctl --user stop dynos-session.target 2>/dev/null   # left over from the previous session
 if command -v start-hyprland >/dev/null; then start-hyprland; else Hyprland; fi; code=$?

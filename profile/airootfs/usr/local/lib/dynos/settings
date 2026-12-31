@@ -1,0 +1,163 @@
+#!/usr/bin/python3 -I
+"""The settings of Constants that belong to the whole Mac. pkexec starts it as root (id.dynos.settings.policy).
+
+  settings keyboard-light off-after 5 | 10 | 30 | 60 | 300 | never
+  settings touch-id use sudo | dialogs   on | off
+  settings touch-id remove FINGER
+
+These words and no others: no path, no command and no text of a person gets in here. A file is replaced as a whole or not at
+all, and one that asks for the password never loses its question.
+"""
+import os, pwd, re, subprocess, sys, tempfile
+
+ROOT = "/"  # tests put a folder here
+SECONDS = {"5": 5, "10": 10, "30": 30, "60": 60, "300": 300, "never": 0}
+QUESTIONS = {"sudo": "sudo", "dialogs": "polkit-1"}
+FINGERS = [f"{hand}-{finger}" for hand in ("right", "left") for finger in ("index-finger", "middle-finger", "thumb", "ring-finger", "little-finger")]
+
+# The line that finalize and the driver's own setup write. Taken out, it stays in the file behind these words: the driver looks for
+# the name of the module after every update and puts a line of its own where the name is missing.
+ASK = "auth       sufficient   pam_fprintd.so max-tries=2 timeout=10"
+OFF = "# off in Constants > Touch ID: "
+ASKS = re.compile(r"\s*-?auth\s.*\bpam_(fprintd|dynos_touch)\.so\b")  # the second takes a finger and the password at once
+AUTH = re.compile(r"\s*-?auth\s|\s*@include\s")
+JUMP = re.compile(r"\s*-?auth\s+\[[^\]]*=(\d+)[^\]]*\]")  # "leave out the next N rules"
+
+
+class Refused(Exception):
+    pass
+
+
+def place(path):
+    return os.path.join(ROOT, path.lstrip("/"))
+
+
+def read(path):
+    with open(place(path), encoding="utf-8") as f:
+        return f.read()
+
+
+def replace(path, text):
+    """The new file takes the place of the old one in one step, with its owner and its rights."""
+    path = place(path)
+    try:
+        was = os.stat(path)
+        mode, owner, group = was.st_mode & 0o777, was.st_uid, was.st_gid
+    except FileNotFoundError:
+        mode, owner, group = 0o644, os.geteuid(), os.getegid()
+    handle, new = tempfile.mkstemp(dir=os.path.dirname(path), prefix="." + os.path.basename(path) + ".")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fchmod(f.fileno(), mode)
+            os.fchown(f.fileno(), owner, group)
+            os.fsync(f.fileno())
+        os.replace(new, path)
+    except BaseException:
+        os.unlink(new)
+        raise
+
+
+def with_value(text, key, value):
+    """`key = value` in a file with one setting a line; its notes stay."""
+    line, there = f"{key} = {value}", re.compile(rf"^[ \t]*{re.escape(key)}[ \t]*=.*$", re.M)
+    if there.search(text):
+        return there.sub(lambda _: line, text, count=1)
+    return text.rstrip("\n") + ("\n" if text.strip() else "") + line + "\n"
+
+
+def run(*command):
+    subprocess.run(command, check=True, stdin=subprocess.DEVNULL, timeout=30)
+
+
+def keyboard_light(seconds):
+    path = "/etc/kait2en/kbd-backlight.toml"
+    text = with_value(read(path), "enabled", "true" if seconds else "false")
+    if seconds:
+        text = with_value(text, "idle_timeout_ms", seconds * 1000)
+    replace(path, text)
+    run("systemctl", "reset-failed", "t2-kbd-backlight.service")
+    run("systemctl", "restart", "t2-kbd-backlight.service")
+
+
+def asked(text, on):
+    """The rules of one question, with Touch ID in front of the password or without it."""
+    lines = text.splitlines()
+    rules = [i for i, line in enumerate(lines) if AUTH.match(line)]
+    here = [i for i in rules if ASKS.match(lines[i])]
+    if on == bool(here):
+        return text
+    if on:
+        if not rules:
+            raise Refused("these rules ask for no password")
+        if any(line.startswith(OFF) for line in lines):
+            lines = [line.removeprefix(OFF) for line in lines]
+        else:
+            lines.insert(rules[0], ASK)
+        return "\n".join(lines) + "\n"
+    # A rule before it may say "leave out the next one" (no finger without a terminal). It goes along, or it would leave out the
+    # password instead; anything that counts further than that was written by a person, who knows better.
+    out = set(here)
+    for at, i in enumerate(rules):
+        jump = JUMP.match(lines[i])
+        if jump and any(at < rules.index(one) <= at + int(jump[1]) for one in here):
+            if int(jump[1]) != 1:
+                raise Refused("these rules were written by hand")
+            out.add(i)
+    if not set(rules) - out:
+        raise Refused("without Touch ID nothing would ask for the password")
+    return "\n".join(OFF + line if i in out else line for i, line in enumerate(lines)) + "\n"
+
+
+def touch_id_use(what, on):
+    name = QUESTIONS[what]
+    try:
+        text = read(f"/etc/pam.d/{name}")
+    except FileNotFoundError:
+        text = read(f"/usr/lib/pam.d/{name}")
+    if on and not os.path.exists(place("/usr/lib/security/pam_fprintd.so")):
+        raise Refused("the part that asks the sensor is not on this Mac")
+    new = asked(text, on)
+    if new != text:
+        replace(f"/etc/pam.d/{name}", new)
+
+
+def person():
+    """Who asks: pkexec says it, and it is never root."""
+    who = os.environ.get("PKEXEC_UID", "")
+    if not who.isdigit() or int(who) < 1000:
+        raise Refused("only for the account of a person")
+    return pwd.getpwuid(int(who)).pw_name
+
+
+def touch_id_remove(finger):
+    name = person()
+    # The driver ties every finger of macOS to this account at each start; without this the removed one is back tomorrow.
+    path = "/etc/kait2en/t2-touchid.conf"
+    replace(path, re.sub(r"(?m)^[ \t]*T2_TOUCHID_BIND_USER=.*$", "T2_TOUCHID_BIND_USER=none", read(path)))
+    run("fprintd-delete", name, "-f", finger)
+
+
+def main(words):
+    match words:
+        case ["keyboard-light", "off-after", time] if time in SECONDS:
+            keyboard_light(SECONDS[time])
+        case ["touch-id", "use", what, ("on" | "off") as state] if what in QUESTIONS:
+            touch_id_use(what, state == "on")
+        case ["touch-id", "remove", finger] if finger in FINGERS:
+            touch_id_remove(finger)
+        case _:
+            print(__doc__, file=sys.stderr)
+            return 2
+    return 0
+
+
+if __name__ == "__main__":
+    os.environ["PATH"] = "/usr/bin"
+    os.umask(0o022)
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (Refused, OSError, KeyError, subprocess.SubprocessError) as error:
+        print(f"settings: {error}", file=sys.stderr)
+        sys.exit(1)

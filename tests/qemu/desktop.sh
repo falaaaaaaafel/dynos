@@ -116,7 +116,7 @@ say "and what is on it can be read" test "$(cat "$stick/Apple.txt")" = "It falls
 go $(spot /NEWTON); mouse 2; mouse 0; sleep 1; photo $U 01j-disk-menu; key esc
 click $(spot /NEWTON); key meta_l-e; say "Command E ejects it" lies false; say "and it is mounted no more" bash -c '! findmnt -S LABEL=NEWTON'; note "drives: $(lsblk -rno NAME,LABEL,MOUNTPOINT | tr '\n' ',')"
 pull; sleep 3; plug; say "plugged in again it is back" lies true; sleep 1; pull; say "pulled out it is gone" lies false; sleep 1.5; photo $U 01k-disk-pulled
-say "with a word about it" bash -c "grep -q 'Not Ejected' <<< '$(as makoctl history 2>/dev/null; as makoctl list 2>/dev/null)'"
+say "with a word about it" bash -c "grep -q 'Not Ejected' <<< '$(as qs -c dynoshell ipc call notices list 2>/dev/null)'"
 # The keyboard stays with a window when the pointer only passes over the desktop, and leaves it with a click.
 as sh -c 'kitty --class typing sh -c "read -r x; echo \"\$x\" > /tmp/typed; sleep 60" & sleep 0.1' >/dev/null 2>&1; for _ in {1..20}; do [[ $(active .class) == typing ]] && break; sleep 1; done; sleep 2
 go 40 700; PAUSE=0.4 key a; go 60 720; PAUSE=0.4 key b; key ret; say "a pointer over the desktop leaves the keyboard where it is" test "$(cat /tmp/typed)" = ab

@@ -26,7 +26,7 @@ Rectangle {
     readonly property var crowd: [{ id: "1", name: "Anna’s iPhone" }, { id: "2", name: "MacBook Air" }, { id: "3", name: "Studio iPad" }, { id: "4", name: "Ben" }]
     readonly property var steps: ({ "1": { state: "goes", part: goes, text: "Sending…" }, "2": { state: "done", part: 1, text: "Sent" }, "3": { state: "waits", part: 0, text: "Waiting…" }, "4": { state: "no", part: 0, text: "Declined" } })
     Board { x: 40; y: 30; look: light; Nearby { look: light; things: "holiday.jpg"; people: scene.crowd; steps: scene.steps } }
-    Board { x: 530; y: 30; look: night; Nearby { look: night; things: "3 items"; people: scene.crowd; steps: scene.steps } }
+    Board { x: 530; y: 30; look: night; Nearby { look: night; things: "3 items"; people: scene.crowd; steps: scene.steps; wrong: "No answer. Set AirDrop there to Everyone for 10 Minutes, keep its screen on, and try again." } }
     Board { x: 40; y: 318; look: light; Nearby { look: light; things: "holiday.jpg"; alone: true } }
     Board { x: 530; y: 318; look: night; Nearby { look: night; things: "holiday.jpg"; wrong: "Bluetooth is off." } }
 }

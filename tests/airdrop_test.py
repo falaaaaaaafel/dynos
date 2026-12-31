@@ -161,6 +161,11 @@ with tempfile.TemporaryDirectory() as home:
         go = subprocess.Popen([sys.executable, str(PROGRAM), "send", "a1", str(one)], env=env, stdout=subprocess.PIPE, text=True)
         wait(lambda: go.poll() is not None)
         check("and that the other side declined", go.returncode == 1 and "declined" in go.stdout.read(), go.returncode)
+        for bus.refuse in ("connect to [fe80::1%9]:8770: Connection refused (os error 111)", "receiver a1 is gone", "the receiver did not answer", "upload: Connection timed out (os error 110)"):
+            go = subprocess.Popen([sys.executable, str(PROGRAM), "send", "a1", str(one)], env=env, stdout=subprocess.PIPE, text=True)
+            wait(lambda: go.poll() is not None)
+            said = go.stdout.read()
+            check(f"what to do on the other side: {bus.refuse}", go.returncode == 1 and "Everyone for 10 Minutes" in said and "fe80" not in said, said)
         look = subprocess.Popen([sys.executable, str(PROGRAM), "browse"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         wait(lambda: "Receivers" in bus.log)
         bus.service.emit_signal(None, "/org/t2drop", "org.t2drop.Sender1", "ReceiversChanged", GLib.Variant("(a(ss))", ([],)))
