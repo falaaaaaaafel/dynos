@@ -174,6 +174,7 @@ def set_up(far):
         "Control Panel\\Desktop": {"FontSmoothing": "2", "FontSmoothingType": 1, "FontSmoothingGamma": 1400, "FontSmoothingOrientation": 1},
         "Software\\Wine\\DllOverrides": {"winemenubuilder.exe": "", **{d: "native,builtin" for d in DIRECT3D}},
         "Software\\Wine\\Fonts\\Replacements": FONTS,
+        "Software\\Wine\\Explorer": {"ShowSystray": 0},      # the island has no place for the small pictures of Windows: Wine would put them into a window of their own
     })
     # The signs of the keys in menus (packages/windows/menus.c) are in the font of dynOS. Wine looks there for what Tahoma lacks, and in
     # Tahoma for what any other font lacks.

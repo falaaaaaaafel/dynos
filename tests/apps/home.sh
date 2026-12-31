@@ -5,5 +5,5 @@ for s in @home @waydroid @opt; do btrfs -q subvolume create "/mnt/disk/$s"; done
 mkdir -p /var/lib/waydroid /opt
 mount -o noatime,compress=zstd:1,subvol=@home "$disk" /home; mount -o noatime,compress=zstd:1,subvol=@waydroid "$disk" /var/lib/waydroid; mount -o noatime,compress=zstd:1,subvol=@opt "$disk" /opt
 note "home: $(findmnt -no FSTYPE,SIZE /home), system: $(findmnt -no FSTYPE /), $(df -h --output=avail / | tail -1) free"
-mkdir -p "$H/.config/dynoshell"; echo 'hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 2 })' > "$H/.config/dynoshell/custom.lua"; chown -R $U: "$H/.config"
+mkdir -p "$H/.config/dynoshell"; printf '%s\n' 'hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 2 })' '-- a key of this slow machine is held longer than it was pressed' 'hl.config({ input = { repeat_delay = 4000 } })' > "$H/.config/dynoshell/custom.lua"; chown -R $U: "$H/.config"
 . /run/test/apps/lib.sh

@@ -1,23 +1,6 @@
 # Mac apps, opened by two clicks on their files. Darling runs them; nothing of Apple is here.
 GH=https://github.com
-get $GH/HexFiend/HexFiend/releases/download/v2.18.1/Hex_Fiend_2.18.1.dmg 837041623a21eaae59b9b6c0bb7f75533938ab96580861ee7e276bb926e0e076 Hex_Fiend_2.18.1.dmg
-get $GH/transmission/transmission/releases/download/4.1.5/Transmission-4.1.5.dmg 84c012b4660c33a1b511f7e8cfce45192e7131f399ff4744de348ad922e50782 Transmission-4.1.5.dmg
-get $GH/macvim-dev/macvim/releases/download/release-184/MacVim_10.9.dmg 02b70576fd6beb65267bd60856dee84692ca3a97e0d3c9d62af823673cd44240 MacVim.dmg
-get https://get.videolan.org/vlc/3.0.24/macosx/vlc-3.0.24-intel64.dmg 1ef6c903e2dc026d4e58ddf7b2a9ed0eb6f8caf80a9a9f46f96490340b962707 vlc-3.0.24-intel64.dmg
-get $GH/localsend/localsend/releases/download/v1.19.1/LocalSend-1.19.1.dmg 92e70bef9a521623de8e2575fe2f2092e72e72fa7c5482b8b4db3ce6a6649b8c LocalSend-1.19.1.dmg
-get $GH/chocolate-doom/chocolate-doom/releases/download/chocolate-doom-3.1.1/chocolate-doom-3.1.1-x86.dmg 483d926b0eb9adb2872218c16318ca0f62ab3a47c85f178f5168137d6afd4777 chocolate-doom-3.1.1-x86.dmg
-get $GH/keepassxreboot/keepassxc/releases/download/2.8.0/KeePassXC-2.8.0-1-x86_64.dmg 28492c5535570020179150b2871b3c54abd032cbb8cdee2f1b3fa7c46cdba43e KeePassXC-2.8.0-1-x86_64.dmg
-get $GH/sqlitebrowser/sqlitebrowser/releases/download/v3.13.1/DB.Browser.for.SQLite-v3.13.1.dmg - DB.Browser.for.SQLite.dmg
-get $GH/stella-emu/stella/releases/download/7.0/Stella-7.0-macos.dmg - Stella-7.0-macos.dmg
-get $GH/pencil2d/pencil/releases/download/v0.7.2/pencil2d-mac-v0.7.2.dmg 9d65cb23326c0b0bc9f86995e70c74d6745212c61d8f535fd340866854f64fe0 pencil2d.dmg
-get $GH/HandBrake/HandBrake/releases/download/1.12.0/HandBrake-1.12.0.dmg 8d3de56b9a72146bb1804e53af56a97816509f98f478a520e8ea15499ed31309 HandBrake-1.12.0.dmg
-get $GH/luanti-org/luanti/releases/download/5.18.1/luanti_5.18.1_macos12.3_x86_64.zip f27d22eb62971e3678e7aa114b8bde799e064e4b8fd39d1634ccdc7032197292 luanti.zip
-get $GH/IvanMathy/Boop/releases/download/1.4.0/Boop.zip 8c4492baf6d5b1d26d157877f53d063259e615d784e8ab4d046d3ee67fb9b345 Boop.zip
-get $GH/sveinbjornt/Platypus/releases/download/v5.5.0/platypus5.5.0.zip 2fad132e717e6543b41e5e7aeb357e8846baf8c9f3b3cb2919dc0f5eec3de415 Platypus.zip
-get $GH/sveinbjornt/Sloth/releases/download/3.6/sloth-3.6.zip d3997c364c0b5f58e8676d336b78943cfcbc54e6c78cab348bd1580c29332da6 Sloth.zip
-get $GH/MacPass/MacPass/releases/download/0.8.2/MacPass-0.8.2.zip 1e130f5322329ee75ed39c921ed4ea366101cd4bfb5c495d15735db90b961a73 MacPass.zip
-get $GH/MacDownApp/macdown/releases/download/v0.7.3/MacDown.app.zip - MacDown.zip
-get $GH/textmate/textmate/releases/download/v2.0.23/TextMate_2.0.23.tbz f8dba933209bd01070028892474bf0b72f36c673f7bcb8da5973f93ddc387420 TextMate.tbz
+while read -r name sum address <&3; do [[ -z $name || $name == \#* ]] || get "$address" "$sum" "$name.${address##*.}"; done 3< /run/test/apps/mac-apps.txt
 get $GH/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-apple-darwin.tar.gz aa9183b0e0bfac03c5818895ad18b75001c402d230063898abfe5a58cd413caa ripgrep.tar.gz
 get $GH/ip7z/7zip/releases/download/26.07/7z2607-mac.tar.xz - 7z-mac.tar.xz
 pacman -S --noconfirm --needed 7zip fuse2 glu ocl-icd libxkbfile giflib vulkan-swrast > "$r/mac-pacman.log" 2>&1 || tail -5 "$r/mac-pacman.log"

@@ -1,0 +1,20 @@
+name: Try one thing
+on:
+  push:
+    branches: [other-apps]
+    paths: [tests/apps/try.sh]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm --privileged -v "$PWD:/dynos" archlinux:latest bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm --needed base-devel >/dev/null && bash /dynos/tests/apps/try.sh'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: try
+          path: test-results/
+          retention-days: 7

@@ -30,7 +30,8 @@ bash "$root/build/desktop-parts.sh" "$work/dynoshell" "$b/new/usr/share/dynos"
 python3 "$root/build/make-labels.py" "$b/new"; python3 "$root/build/make-extension.py" "$b/new"
 [[ -z ${PARTS:-} ]] || echo "$PARTS" > "$b/parts"
 if [[ -n $elsewhere ]]; then
-    cp -r "$here/apps" "$b/apps"; p=(windows); [[ $elsewhere == android ]] && p+=(apklayer); bash "$root/build/build-packages.sh" "$b/packages" "${p[@]}"
+    cp -r "$here/apps" "$b/apps"; mkdir -p "$b/files"; bash "$here/apps/fetch.sh" "$elsewhere" "$b/files" "$root/profile/airootfs/usr/share/dynos"
+    p=(windows); [[ $elsewhere == android ]] && p+=(apklayer); bash "$root/build/build-packages.sh" "$b/packages" "${p[@]}"
 fi
 chmod -R a+rwX "$b"
 
