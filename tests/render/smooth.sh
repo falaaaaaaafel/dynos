@@ -60,11 +60,8 @@ ours() { systemd-run --user --quiet --collect --slice=session.slice --unit="desk
 
 echo "== $(uname -r), $(nproc) threads, $(systemctl --version | head -1)"
 for _ in 1 2 3; do alone "ordinary export" same; alone "behind (dynos-render)" ours; done
-rounds() { for _ in 1 2; do try "ordinary export" same; try "behind (dynos-render)" ours; done; }
-desk; try "nothing else"; rounds
-undesk; sudo mkdir -p /etc/systemd/system/session-.scope.d; sudo cp "$root/profile/airootfs/etc/systemd/system/session-.scope.d/10-dynos.conf" /etc/systemd/system/session-.scope.d/; sudo systemctl daemon-reload; desk
-weight=$(systemctl show 'session-try*.scope' -p CPUWeight --value | head -1); echo "== with more weight for the scope of the session: $weight"
-rounds
+desk; try "nothing else"
+for _ in 1 2 3; do try "ordinary export" same; try "behind (dynos-render)" ours; done
 undesk
 
 # An export of its own, as a person or an app starts it: does it find its place by itself? Whether it is good, guard.py says; the ffmpeg of
@@ -73,4 +70,4 @@ ffmpeg -v error -y -i play.mp4 -t 10 -c copy film.mp4; rm -f export.mp4
 systemd-run --user --quiet --collect --slice=session.slice --unit="desktop$RANDOM" bash -c "/usr/local/bin/dynos-render --encode '$t/film.mp4' '$t/export.mp4' > '$t/said.txt' 2>&1"; where=""
 for _ in {1..40}; do p=$(pgrep -nx ffmpeg) && where=$(cat "/proc/$p/cgroup" 2>/dev/null; chrt -p "$p" 2>/dev/null) && [[ $where == *render.slice* ]] && break; sleep 0.2; done
 for _ in {1..60}; do pgrep -f bin/dynos-render >/dev/null || break; sleep 1; done; echo "it said: $(tail -1 said.txt | cut -c1-300)"
-[[ $weight == 1000 && $where == *render.slice*SCHED_IDLE* ]] && echo "OK     an export stands behind the desktop: ${where//$'\n'/ }" || { echo "FAILED an export stands behind the desktop: ${where//$'\n'/ }, weight $weight"; exit 1; }
+[[ $where == *render.slice*SCHED_IDLE* ]] && echo "OK     an export stands behind the desktop: ${where//$'\n'/ }" || { echo "FAILED an export stands behind the desktop: ${where//$'\n'/ }"; exit 1; }

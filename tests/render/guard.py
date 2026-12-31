@@ -173,6 +173,10 @@ def text():
     film = films.make("text", at("text.mp4"), seconds=8, rate=30)
     log, _ = render("--encode", film, at("text-high.mkv"))
     judge("text", at("text-high.mkv"), film, log, HIGH)
+    film = films.parts(at("parts.mp4"), 11)                     # the samples meet each of the three, the hardest place is in one of them
+    log, _ = render("--encode", film, at("parts-high.mp4"), around={"XDG_CACHE_HOME": at("cache-parts")})
+    judge("three kinds in one film", at("parts-high.mp4"), film, log, HIGH, sound=False)
+    ok("three kinds in one film", len(log["tried"]) == 0, f"encoded once; {log['times']} {log['tried']}")
 
 
 @case

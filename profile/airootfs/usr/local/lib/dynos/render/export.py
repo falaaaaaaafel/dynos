@@ -248,7 +248,7 @@ class Export:
     def find(self, way):
         """The value at which the samples are as good as asked."""
         value, seen = way.fit(self.memory.value(self.kind(way)) or way.first(self.target.asked[0])), []
-        enough = 1.8 if self.length < 60 else 1.0               # so far above is no reason to try again; for a long film it is worth it
+        enough = 1.8 if self.length < 60 else 0.9               # so far above is no reason to measure again; for a long film it is worth it
         for _ in range(4):
             score, work, size = self.sample(way, value)
             seen.append({"value": value, "short": self.target.short(score), "vmaf": score.vmaf, "worst": score.worst, "colour": score.colour, "seconds": work, "bytes": size})
@@ -274,6 +274,8 @@ class Export:
         if not good:
             best = min(seen, key=lambda s: s["short"])
             raise Poor(f"It reaches VMAF {best['vmaf']:.1f} instead of {self.target.vmaf:.1f}.")
+        if good["short"] < -0.9:                                # two points too many can double the file: some of it is given back, for a line that is
+            good = {**good, "value": max(good["value"], way.fit(good["value"] + (-good["short"] - 0.6) / (1.5 * way.lean) - (0.5 if way.whole else 0)))}     # steeper than most
         self.memory.keep(self.kind(way), good["value"])
         return {"value": good["value"], "vmaf": round(good["vmaf"], 2), "worst": round(good["worst"], 2), "colour": round(good["colour"], 1), "times": len(seen),
                 "seconds": round(good["seconds"] * self.length, 1), "bytes": round(good["bytes"] * self.length)}

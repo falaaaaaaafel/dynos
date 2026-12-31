@@ -77,3 +77,12 @@ def real(path, seconds=3):
     for part, _ in parts:
         os.remove(part)
     return path
+
+
+def parts(path, seconds, rate=30):
+    """A film as people cut them: grain, motion and text one after the other, so many seconds of each."""
+    names = [make(kind, f"{path}-{kind}.mp4", rate=rate, seconds=seconds) for kind in ("grain", "motion", "text")]
+    with open(path + ".txt", "w", encoding="utf-8") as file:
+        file.writelines(f"file {os.path.basename(n)}\n" for n in names)
+    ffmpeg("-f", "concat", "-i", path + ".txt", "-c", "copy", path)
+    return path
