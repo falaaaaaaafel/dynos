@@ -25,16 +25,6 @@ printf 'output HEADLESS-1 resolution 1440x900@60Hz\ndefault_border none\n' > swa
 # An app of the desktop: in its service, in the slice of the session.
 app() { systemd-run --user --quiet --wait --collect --slice=session.slice -E WAYLAND_DISPLAY="$W" -E GDK_BACKEND=wayland -E GSK_RENDERER=cairo -E HOME="$HOME" --unit="desktop$RANDOM" "$@"; }
 
-numbers() {  # of the times in a file: how long between two pictures, and how many of a screen with 60 were missed
-    python3 - "$1" <<'PY'
-import sys
-t = [int(x) for x in open(sys.argv[1])][30:]
-gaps = sorted((b - a) / 1000 for a, b in zip(t, t[1:]))
-missed = sum(max(0, round(g / (1000 / 60)) - 1) for g in gaps)
-at = lambda q: gaps[min(len(gaps) - 1, int(q * len(gaps)))]
-print(f"{len(gaps)} pictures, middle {at(.5):5.1f} ms, 95 of 100 within {at(.95):5.1f}, 99 within {at(.99):6.1f}, longest {gaps[-1]:6.1f} ms; missed {100 * missed / (missed + len(gaps)):5.1f} %")
-PY
-}
 cat > player <<'SH'
 #!/bin/sh
 exec mpv --no-config --vo=wlshm --no-audio --hwdec=no --length=12 --term-status-msg='shown ${estimated-frame-number} dropped ${frame-drop-count} by the decoder ${decoder-frame-drop-count} late ${vo-delayed-frame-count}' "$1"
@@ -45,7 +35,7 @@ try() {  # NAME, and the command that starts the render
     local name=$1 a b; shift; rm -f progress times play.txt open.txt; stop; sleep 1
     [[ $# -gt 0 ]] && { "$@" & sleep 4; }
     a=$(frames); app python3 "$here/scroll.py" 15 "$t/times" 9; b=$(frames)
-    printf '%-46s scrolling: %s; the render: %5.1f pictures in a second\n' "$name" "$(numbers times)" "$(echo "(${b:-0}-${a:-0})/16" | bc -l)"
+    printf '%-46s scrolling: %s; the render: %5.1f pictures in a second\n' "$name" "$(python3 "$here/scroll.py" numbers times)" "$(echo "(${b:-0}-${a:-0})/16" | bc -l)"
     for _ in 1 2 3 4 5 6 7; do app bash -c "python3 '$here/scroll.py' open >> '$t/open.txt'"; done
     printf '%-46s a window opens in: %s ms (middle of %s)\n' "" "$(sort -n open.txt | sed -n 4p)" "$(sort -n open.txt | tr '\n' ' ')"
     app bash -c "'$t/player' '$t/play.mp4' > '$t/play.txt' 2>&1"

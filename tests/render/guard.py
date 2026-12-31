@@ -388,6 +388,11 @@ def stopped():
     ok("stopped by its app", not left and not busy, f"nothing is left behind and nothing runs on ({len(seen)} lines of progress were heard)")
     said, _ = render(at("nothing.mp4"), at("none.mp4"), code=1)
     ok("a film that is not there", "no file" in said, said.strip())
+    was = os.stat(film)
+    for words in (["--replace", film, film], ["--replace", "--length", "2", "--", "-i", film, "-map", "0:v", film]):
+        run = subprocess.run([sys.executable, PROGRAM, *words], capture_output=True, text=True, check=False)
+        now = os.stat(film)
+        ok("a film in its own place", run.returncode == 1 and (was.st_ino, was.st_size, was.st_mtime_ns) == (now.st_ino, now.st_size, now.st_mtime_ns), run.stderr.strip()[:120])
     with open(film, "rb") as file, open(at("broken.mp4"), "wb") as broken:
         broken.write(file.read(200000))
     said, _ = render(at("broken.mp4"), at("none.mp4"), code=1)
