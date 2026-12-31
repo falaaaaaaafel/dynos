@@ -1,0 +1,9 @@
+# What a maker gives to everybody but lets nobody else pass on. It is not in dynOS; printer-get gets it when the person at the computer says so.
+# piece	maker	size	SHA-256	address(es)
+hp	HP	11506038	7d5478ab8acfd225ca1ad1a8852dbf4bb95422f1a302523876cbefc69ccaf774	https://www.openprinting.org/download/printdriver/auxfiles/HP/plugins/hplip-3.26.10-plugin.run
+canon-ij	Canon	3207300	a75716fc9b2823ed61bda09bd720e188f0cb309c012e975a89815738ae71bb1b	https://gdlp01.c-wss.com/gds/4/0100012534/01/cnijfilter2-source-6.81-1.tar.gz
+canon-ufr2	Canon	51689788	ff69c541b9e12df716fa649cb5307839bb2a4d9ba05dd93b81435df1f60c7834	https://gdlp01.c-wss.com/gds/8/0100007658/51/linux-UFRII-drv-v640-m17n-05.tar.gz
+canon-ufr2lt	Canon	18710058	199ff0dd12c75d5f521c27c25d729e260d25f8fcaa98c1aa7ae11a9d989d6976	https://gdlp01.c-wss.com/gds/0/0100005950/11/linux-UFRIILT-drv-v510-m17n.tar.gz
+samsung	Samsung	15443851	0c38213b846644500526bf281caaa6e36c40b8f2241cac2f0398c97c3814540e	https://ftp.hp.com/pub/softlib/software13/printers/SS/SL-M4580FX/uld_V1.00.39_01.17.tar.gz
+brother-dcpt310	Brother	3512902	bd555540561eff3e64874a399df233f2af7e0f13c3cb4ed334edd7772bf5303d	https://download.brother.com/welcome/dlf103618/dcpt310pdrv-1.0.1-0.i386.deb
+brother-dcpt420w	Brother	82176	3ede819a65aec379ec7676f7ac0cacabd70879fbaaf2c7978eeae406c0e1c1f2	https://download.brother.com/welcome/dlf105168/dcpt420wpdrv-3.5.0-1.i386.deb

@@ -1,0 +1,170 @@
+#!/usr/bin/python3
+"""Gets what a maker lets nobody else pass on: printer-get PIECE. Runs as root, after somebody at this computer pressed
+"Get It" (polkit: 60-dynos-printers.rules). Only what is in makers.tsv can be got: from the maker's own address, and only
+if it is byte for byte the file that was looked at when dynOS was made (SHA-256). No program of the maker runs here; the
+needed files are taken out and become a package of pacman, so that they can be removed like any other."""
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import printers  # noqa: E402
+
+KEEP = printers.STATE / "makers"
+HPLIP = "usr/share/hplip"
+
+
+def unpack(path, to):
+    to.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["bsdtar", "--no-same-owner", "-C", str(to), "-xf", str(path)], check=True)
+    return to
+
+
+def one(folder, pattern):
+    found = sorted(folder.rglob(pattern))
+    if not found:
+        raise RuntimeError(f"{pattern} is not in the maker's file")
+    return found[0]
+
+
+def put(path, to, mode=0o644):
+    to.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(path, to); to.chmod(mode)
+
+
+def hp(file, work, root):
+    """A shell script with an archive behind it. The archive is taken out by its place, and the script is not run."""
+    raw = file.read_bytes(); start = raw.index(b"\x1f\x8b\x08", raw.index(b"filesizes="))
+    (work / "in.tar.gz").write_bytes(raw[start:]); found = unpack(work / "in.tar.gz", work / "in")
+    for so in ("lj", "hbpl1"):
+        put(found / f"{so}-x86_64.so", root / HPLIP / f"prnt/plugins/{so}-x86_64.so", 0o755); (root / HPLIP / f"prnt/plugins/{so}.so").symlink_to(f"{so}-x86_64.so")
+    for so in found.glob("bb_*-x86_64.so"):                   # the scanner of a printer that also scans
+        put(so, root / HPLIP / "scan/plugins" / so.name, 0o755); (root / HPLIP / "scan/plugins" / so.name.replace("-x86_64", "")).symlink_to(so.name)
+    for fw in found.glob("*.fw.gz"):
+        put(fw, root / HPLIP / "data/firmware" / fw.name)
+    put(found / "license.txt", root / "usr/share/licenses/dynos-maker-hp/license.txt")
+    version = re.search(rb"HPLIP ([\d.]+) Plugin", raw[:4000]).group(1).decode()
+    state = root / "var/lib/hp/hplip.state"; state.parent.mkdir(parents=True)
+    state.write_text(f"[plugin]\ninstalled = 1\neula = 1\nversion = {version}\n")
+    return version
+
+
+def canon_ij(file, work, root):
+    found = one(unpack(file, work / "in"), "libs_bin_x86_64")
+    for so in found.glob("lib*.so.*"):
+        put(so, root / "usr/lib" / so.name, 0o755)
+        (root / "usr/lib" / (so.name.split(".so.")[0] + ".so")).symlink_to(so.name); short = so.name.split(".so.")[0] + ".so." + so.name.split(".so.")[1].split(".")[0]
+        if short != so.name:
+            (root / "usr/lib" / short).symlink_to(so.name)
+    put(one(work / "in", "cnnet.ini"), root / "usr/lib/bjlib2/cnnet.ini")
+    put(one(work / "in", "LICENSE-cnijfilter-*EN.txt"), root / "usr/share/licenses/dynos-maker-canon-ij/LICENSE.txt")
+
+
+def ppds(folder, piece, root, change=lambda t: t):
+    for path in folder.rglob("*.ppd"):
+        to = root / "usr/share/ppd/dynos-makers" / piece / path.name; to.parent.mkdir(parents=True, exist_ok=True)
+        to.write_text(change(path.read_bytes().decode("utf-8", "replace")))
+
+
+def canon_laser(piece):
+    def recipe(file, work, root):
+        found = unpack(file, work / "in")
+        package = next(p for p in sorted(found.rglob("*.rpm")) if "x86_64" in p.name and "utility" not in p.name)
+        inner = unpack(package, work / "rpm")
+        for path in inner.rglob("*"):
+            where = path.relative_to(inner).as_posix()
+            if path.is_dir() or path.suffix == ".ppd" or re.match(r"(etc/|usr/share/(locale|doc|applications|cups/usb))", where):
+                continue
+            to = root / where.replace("usr/lib64/", "usr/lib/")
+            to.parent.mkdir(parents=True, exist_ok=True)
+            to.symlink_to(os.readlink(path)) if path.is_symlink() else put(path, to, 0o755 if path.stat().st_mode & 0o100 or ".so" in path.name else 0o644)
+        ppds(inner, piece, root)
+        for text in list(found.rglob("LICENSE*EN*"))[:1]:
+            put(text, root / f"usr/share/licenses/dynos-maker-{piece}/{text.name}")
+    return recipe
+
+
+def samsung(file, work, root):
+    found = unpack(file, work / "in") / "uld"
+    put(found / "x86_64/rastertospl", root / "usr/lib/cups/filter/rastertospl", 0o755); put(found / "x86_64/pstosecps", root / "usr/lib/cups/filter/pstosecps", 0o755)
+    put(found / "x86_64/libscmssc.so", root / "opt/smfp-common/printer/lib/libscmssc.so", 0o755)
+    put(found / "noarch/license/eula.txt", root / "usr/share/licenses/dynos-maker-samsung/eula.txt")
+    ppds(found / "noarch/share/ppd", "samsung", root)
+    for path in (found / "noarch/share/ppd").rglob("*.cts"):
+        put(path, root / "usr/share/ppd/dynos-makers/samsung/cms" / path.name)
+
+
+def brother(file, work, root):
+    found = unpack(file, work / "in")
+    for data in found.glob("data.tar.*"):
+        unpack(data, found); data.unlink()
+    for path in (p for top in ("opt", "usr") for p in (found / top).rglob("*") if p.is_file() and not p.is_symlink()):
+        put(path, root / path.relative_to(found), 0o755 if path.stat().st_mode & 0o100 or path.parent.name in ("lpd", "x86_64", "i686", "cupswrapper") and path.suffix != ".ppd" else 0o644)
+    wrapper = one(root, "brother_lpdwrapper_*"); model = wrapper.name.rsplit("_", 1)[1]
+    link = root / "usr/lib/cups/filter" / wrapper.name; link.parent.mkdir(parents=True, exist_ok=True); link.symlink_to("/" + str(wrapper.relative_to(root)))
+    for name in ("filter", "brprintconf"):                    # some models bring their programs for two kinds of processor
+        for path in (root / f"opt/brother/Printers/{model}/lpd/x86_64").glob(f"*{name}*") if (root / f"opt/brother/Printers/{model}/lpd/x86_64").is_dir() else []:
+            to = root / (f"opt/brother/Printers/{model}/lpd/{path.name}" if name == "filter" else f"usr/bin/{path.name}")
+            if not to.exists():
+                put(path, to, 0o755)
+    ppds(root / "opt", "brother-" + model, root)
+    (root / "var/spool/lpd").mkdir(parents=True)
+
+
+RECIPES = {"hp": hp, "canon-ij": canon_ij, "canon-ufr2": canon_laser("canon-ufr2"), "canon-ufr2lt": canon_laser("canon-ufr2lt"), "samsung": samsung}
+
+
+def package(piece, version, root, work):
+    size = sum(p.stat().st_size for p in root.rglob("*") if p.is_file() and not p.is_symlink())
+    (root / ".PKGINFO").write_text(f"pkgname = dynos-maker-{piece}\npkgbase = dynos-maker-{piece}\npkgver = {version}-1\npkgdesc = Printer software from its maker, got on request\n"
+                                   f"url = https://github.com/falaaaaaaafel/dynos\nbuilddate = 0\npackager = this computer\nsize = {size}\narch = x86_64\nlicense = custom\n")
+    out = work / f"dynos-maker-{piece}-{version}-1-x86_64.pkg.tar.zst"
+    subprocess.run(["bsdtar", "--uid", "0", "--gid", "0", "-C", str(root), "--zstd", "-cf", str(out), ".PKGINFO", *sorted(p.name for p in root.iterdir() if p.name != ".PKGINFO")], check=True)
+    return out
+
+
+def main(asked):
+    group = "hp" if asked.startswith("hp-") else asked
+    row = next((r for r in (l.rstrip("\n").split("\t") for l in (printers.SHARE / "makers.tsv").read_text().splitlines() if l and l[0] != "#") if r[0] == group), None)
+    if not row:
+        raise SystemExit("not in makers.tsv")
+    _, maker, size, checksum, *addresses = row
+    title = f"The software from {maker}"
+    if group == "hp":                                         # HP's library works with one version of HP's free driver only
+        have = subprocess.run(["pacman", "-Q", "hplip"], capture_output=True, text=True).stdout.split(" ")[-1].rpartition("-")[0].split(":")[-1]
+        if have and have not in addresses[0]:
+            printers.tell(f"{title} is not there yet", f"dynOS has version {have} of HP's driver. The part that goes with it comes with the next update of dynOS.", "got-" + asked)
+            raise SystemExit(f"no plug-in for hplip {have}")
+    with tempfile.TemporaryDirectory(prefix="dynos-maker-") as folder:
+        work = Path(folder); file = work / "file"
+        for address in addresses:
+            done = subprocess.run(["curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "2", "-m", "900", "--max-filesize", "200000000", "-A", "dynOS-printers/1.0", "-o", str(file), address])
+            if done.returncode == 0 and hashlib.sha256(file.read_bytes()).hexdigest() == checksum:
+                break
+            printers.say(address, "did not give the expected file", f"(curl: {done.returncode})")
+        else:
+            printers.tell(f"{title} could not be got", "Check the internet connection, then plug the printer in again.", "got-" + asked)
+            raise SystemExit("not got")
+        root = work / "root"; root.mkdir(); recipe = RECIPES.get(group) or (brother if group.startswith("brother-") else None)
+        version = recipe(file, work, root) or checksum[:8]
+        made = package(group, version, root, work)
+        subprocess.run(["pacman", "-U", "--noconfirm", "--overwrite", "var/lib/hp/hplip.state", str(made)], check=True)
+        KEEP.mkdir(parents=True, exist_ok=True)
+        if group == "hp":
+            for path in (root / HPLIP / "data/firmware").glob("hp_laserjet_*.fw.gz"):
+                import gzip
+                to = KEEP / ("hp-firmware-" + path.name[len("hp_laserjet_"):-len(".fw.gz")]); to.write_bytes(gzip.decompress(path.read_bytes())); to.chmod(0o644)
+            (KEEP / "hp-plugin").touch()
+        (KEEP / asked).touch(exist_ok=True)
+    subprocess.run(["/usr/lib/dynos-printing/printer-index"], check=True)
+    subprocess.run(["systemctl", "start", "--no-block", "dynos-printer-again.service"], check=False)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or not re.fullmatch(r"[a-z0-9_-]{2,40}", sys.argv[1]):
+        raise SystemExit(__doc__)
+    main(sys.argv[1])

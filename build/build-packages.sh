@@ -5,7 +5,7 @@
 #   CCACHE_DIR=dir keep what was compiled for the next time
 set -Eeuo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd); to=$(realpath "$1"); shift
-[[ $# -gt 0 ]] || set -- hyprland quickshell uxplay tether-bin phoneuse binder_linux-dkms wifi-awdl windows apps dynio
+[[ $# -gt 0 ]] || set -- hyprland quickshell uxplay tether-bin phoneuse binder_linux-dkms wifi-awdl windows apps dynio printing
 id builder >/dev/null 2>&1 || useradd -m builder
 echo 'builder ALL=(root) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
 for d in "$@"; do
@@ -14,9 +14,9 @@ for d in "$@"; do
     [[ $d == hyprland ]] && cp "$root/profile/airootfs/usr/share/dynos/keys.conf" "$b/"
     [[ $d == apps ]] && cp -r "$root/profile/airootfs/usr/share/dynos/shell" "$b/shell"   # their windows are tested with it
     chown -R builder: "$b"
-    options=(-d --noconfirm); case $d in hyprland|quickshell|uxplay|apps|dynio) options=(-s --noconfirm);; esac   # the others are not compiled
+    options=(-d --noconfirm); case $d in hyprland|quickshell|uxplay|apps|dynio|printing) options=(-s --noconfirm);; esac   # the others are not compiled
     [[ $d != windows ]] || pacman -S --noconfirm --needed mingw-w64-gcc >/dev/null   # the only one of those with something to compile
     if [[ -n ${CCACHE_DIR:-} ]]; then pacman -S --noconfirm --needed ccache; mkdir -p "$CCACHE_DIR"; chown -R builder: "$CCACHE_DIR"; fi
-    ( cd "$b" && sudo -u builder env ${CCACHE_DIR:+CCACHE_DIR="$CCACHE_DIR" CCACHE_MAXSIZE=2G CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime CCACHE_NOHASHDIR=1 CCACHE_BASEDIR="$b"} MAKEFLAGS="-j$(nproc)" makepkg "${options[@]}" )
+    ( cd "$b" && sudo -u builder env ${CCACHE_DIR:+CCACHE_DIR="$CCACHE_DIR" CCACHE_MAXSIZE=2G CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime CCACHE_NOHASHDIR=1 CCACHE_BASEDIR="$b"} MAKEFLAGS="-j$(nproc)" ${TRIAL:+TRIAL=1} makepkg "${options[@]}" )
     cp "$b"/*.pkg.tar.zst "$to/"; echo "PACKAGE built: $d"
 done

@@ -1,0 +1,7 @@
+[Unit]
+Description=Show the notes about printers
+StartLimitIntervalSec=60
+StartLimitBurst=30
+
+[Service]
+ExecStart=/usr/lib/dynos-printing/printer-notes

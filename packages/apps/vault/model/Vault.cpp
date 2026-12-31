@@ -21,6 +21,7 @@
 #include <QQuickItem>
 #include <QQuickItemGrabResult>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUrl>
 #include <sys/stat.h>
@@ -145,6 +146,19 @@ bool Vault::hasTerminal() const { return Tools::missing({"dynos-quantum"}).isEmp
 void Vault::terminal(const QString& folder) { QProcess::startDetached("dynos-quantum", {}, folder); }
 bool Vault::hasAirDrop() const { return Tools::missing({"t2drop", "dynos-airdrop"}).isEmpty(); }
 void Vault::airDrop(const QStringList& paths) { QProcess::startDetached("dynos-airdrop", QStringList{"share"} + paths); }
+bool Vault::canPrint(const QStringList& mimes) const {
+    static const QRegularExpression  PRINTS("^(text/|image/(png|jpeg|gif|tiff|bmp|webp|hei[cf]|avif|jxl|svg\\+xml)$|application/(pdf|postscript|rtf|msword|vnd\\.(ms-(excel|powerpoint)|openxmlformats-officedocument\\.|oasis\\.opendocument\\.)))");
+    return !mimes.isEmpty() && Tools::missing({"dynos-printers"}).isEmpty() && std::all_of(mimes.begin(), mimes.end(), [](const QString& m) { return PRINTS.match(m).hasMatch(); });
+}
+void Vault::print(const QStringList& paths) {
+    auto* const p = new QProcess(this);
+    connect(p, &QProcess::finished, this, [this, p](int code) {
+        if (code)
+            emit problem(QString::fromUtf8(p->readAllStandardError()).trimmed());
+        p->deleteLater();
+    });
+    p->start("dynos-printers", QStringList{"print"} + paths);
+}
 
 // ---- what the sheets and menus ask ---------------------------------------------------------------------------------------
 QVariantList Vault::targets(const QStringList& mimes) const { return Convert::targets(mimes); }

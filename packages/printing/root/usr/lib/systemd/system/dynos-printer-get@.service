@@ -1,0 +1,10 @@
+[Unit]
+Description=Get the software for a printer from its maker (%i)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/dynos-printing/printer-get %i
+TimeoutStartSec=20min
+ProtectHome=yes
+PrivateTmp=yes

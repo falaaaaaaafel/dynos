@@ -1,0 +1,14 @@
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = usr/lib/cups/driver/*
+Target = usr/lib/cups/filter/*
+Target = usr/share/ppd/*
+Target = usr/share/dynos-printing/ppds.*
+
+[Action]
+Description = Listing the printers that have a driver...
+When = PostTransaction
+Exec = /usr/lib/dynos-printing/printer-index

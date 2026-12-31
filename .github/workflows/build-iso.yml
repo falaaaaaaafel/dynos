@@ -30,8 +30,12 @@ jobs:
     needs: check
     if: inputs.use_run == ''
     uses: ./.github/workflows/build-apps.yml
+  printing:
+    needs: check
+    if: inputs.use_run == ''
+    uses: ./.github/workflows/build-printing.yml
   iso:
-    needs: [packages, apps]
+    needs: [packages, apps, printing]
     if: inputs.use_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -56,9 +60,14 @@ jobs:
           path: prebuilt-apps
           key: ${{ needs.apps.outputs.key }}
           fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: prebuilt-printing
+          key: ${{ needs.printing.outputs.key }}
+          fail-on-cache-miss: true
       - name: Build the ISO
         run: |
-          mv prebuilt-apps/* prebuilt/
+          mv prebuilt-apps/* prebuilt-printing/* prebuilt/
           docker run --rm --privileged -v "$PWD:/dynos" -v /mnt:/work -e WORK=/work/dynos -e PREBUILT=/dynos/prebuilt archlinux:latest \
             bash -c 'pacman-key --init && pacman-key --populate && pacman -Sy --noconfirm squashfs-tools && bash /dynos/build/build-iso.sh ${{ matrix.variant }}'
       # Not in the cache: two of them would push everything else out of it.

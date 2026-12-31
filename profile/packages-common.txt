@@ -148,16 +148,21 @@ squashfs-tools
 gptfdisk
 parted
 exfatprogs
-# Print and scan: modern Wi-Fi/USB printers without drivers, gutenprint for older models
+# Print and scan. dynos-printing (packages/printing) sets a printer up by itself: modern ones need no driver (ipp-usb brings
+# those on USB into the same way as those in the Wi-Fi), older ones get one from dynos-printing, hplip or gutenprint.
+# usb_modeswitch: some LaserJets say they are a CD first. libxml2-legacy: for Canon's own driver, which is got on request.
+dynos-printing
 cups
-cups-pk-helper
-system-config-printer
+cups-filters
+ghostscript
 gutenprint
-foomatic-db-engine
-foomatic-db
+hplip
 ipp-usb
+usb_modeswitch
+libxml2-legacy
 avahi
 nss-mdns
+sane
 sane-airscan
 simple-scan
 # iPhone (tether-bin, uxplay, phoneuse are built from the packages/ folder)

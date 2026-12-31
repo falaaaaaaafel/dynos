@@ -1,0 +1,48 @@
+#!/usr/bin/python3
+"""CUPS starts this when a printer has something to say (as /usr/lib/cups/notifier/dynos), and stops it when it is quiet.
+Paper that ran out, paper that is stuck, an open cover: one note each time, in words for a person."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import printers  # noqa: E402
+
+WORDS = [("media-jam", "Paper is stuck", "Take it out; the page is printed again after that."), ("media-empty", "Paper is empty", "Put paper in, and printing goes on by itself."),
+         ("media-needed", "Paper is needed", "Put the right paper in, and printing goes on by itself."), ("input-tray-missing", "The paper tray is out", "Push it in, and printing goes on by itself."),
+         ("cover-open", "A cover is open", "Close it, and printing goes on by itself."), ("door-open", "A door is open", "Close it, and printing goes on by itself."), ("interlock-open", "A door is open", "Close it, and printing goes on by itself."),
+         ("output-area-full", "The output tray is full", "Take the pages out, and printing goes on by itself."), ("marker-supply-empty", "Ink or toner is empty", "Put a new cartridge in, and printing goes on by itself."),
+         ("toner-empty", "Toner is empty", "Put a new cartridge in, and printing goes on by itself."), ("marker-supply-low", "Ink or toner is low", "It still prints. Have a new cartridge ready."), ("toner-low", "Toner is low", "It still prints. Have a new cartridge ready."),
+         ("marker-waste-full", "The waste ink or toner box is full", "It has to be changed before the printer goes on."), ("offline", "does not answer", "Switch it on. What waits is printed by itself then.")]
+
+
+def message(stream):
+    """One IPP message from CUPS: read up to its end mark."""
+    data = stream.read(8)
+    if len(data) < 8:
+        return None
+    while True:
+        tag = stream.read(1); data += tag
+        if not tag or tag[0] == 3:
+            return data
+        if tag[0] < 0x10:
+            continue
+        for _ in range(2):
+            size = stream.read(2); data += size + stream.read(int.from_bytes(size, "big"))
+
+
+def main():
+    told = {}
+    while (data := message(sys.stdin.buffer)) is not None:
+        for _, g in printers.ipp(data)[1]:
+            name = (g.get("printer-name") or [""])[0]
+            reasons = [r for r in g.get("printer-state-reasons", []) if isinstance(r, str)]
+            if not name or "printer-state-reasons" not in g:
+                continue
+            now = {key for key, _, _ in WORDS if any(r.startswith(key) for r in reasons)}
+            for key, title, text in WORDS:
+                if key in now and key not in told.get(name, set()):
+                    printers.tell(name.replace("_", " ") + (" " if key == "offline" else ": ") + title, text, f"state-{name}-{key}", urgent=not key.endswith("-low"))
+            told[name] = now
+
+
+main()

@@ -1,0 +1,23 @@
+[Unit]
+Description=Set up the printers that waited for their maker's software
+After=cups.socket
+Wants=cups.socket
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/dynos-printing/printer-setup again
+User=dynos-printers
+SyslogIdentifier=printer-setup
+StateDirectory=dynos-printers
+UMask=0022
+ProtectSystem=strict
+ReadWritePaths=/run/dynos-printers
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK

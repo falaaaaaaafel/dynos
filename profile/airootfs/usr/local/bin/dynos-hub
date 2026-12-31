@@ -36,7 +36,7 @@ MENU = [
         ("Games", "Steam with Proton", ["steam"]),
     ]),
     ("Devices", [
-        ("Printers", "Modern Wi-Fi and USB printers show up by themselves when you print. Open this for older ones", ["system-config-printer"]),
+        ("Printers", "Printers in the Wi-Fi and on USB set themselves up. Settings shows them", ["qs", "-c", "dynoshell", "ipc", "call", "island", "settings"]),
         ("Scan documents", "Wi-Fi and USB scanners", ["simple-scan"]),
         ("Check hardware", "Quick test of every device in this Mac", app_("check")),
     ]),

@@ -1,0 +1,44 @@
+name: Test printing
+# Without a printer: every driver prints a page into a file, and a small computer of its own (a virtual machine) gets printers
+# plugged in that are imitated down to the USB cable, and finds others in a network of its own. See tests/printers.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: drivers, computer, or both
+        default: both
+  workflow_call:
+    inputs:
+      only:
+        type: string
+        default: both
+permissions:
+  contents: read
+jobs:
+  build:
+    uses: ./.github/workflows/build-printing.yml
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.only == 'both' && '["drivers","computer"]' || format('["{0}"]', inputs.only)) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: prebuilt-printing
+          key: ${{ needs.build.outputs.key }}
+          fail-on-cache-miss: true
+      - name: ${{ matrix.part == 'drivers' && 'Print with every driver' || 'Plug imitated printers into a virtual machine' }}
+        run: |
+          mkdir -p results; df -h / /mnt | cat; ls -l /dev/kvm || true
+          docker run --rm --privileged --shm-size=1g -v "$PWD:/dynos" -v /mnt:/work archlinux:latest bash /dynos/tests/printers/${{ matrix.part }}.sh /dynos/prebuilt-printing /dynos/results
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: printers-${{ matrix.part }}
+          path: results
+          retention-days: 14

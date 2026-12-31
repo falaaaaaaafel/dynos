@@ -1,0 +1,4 @@
+# A printer was plugged in: 0701 is the class that every USB printer has. Printers that speak IPP are ipp-usb's (71-ipp-usb.rules).
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:0701*:*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="dynos-printer-usb@$kernel.service"
+# One that needs firmware each time (HP LaserJet 1020 and its relatives) was switched off: its queue waits, see firmware() in printer-setup. The unit starts nothing where there is no such printer.
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", ENV{INTERFACE}=="7/1/*", RUN+="/usr/bin/systemctl start --no-block dynos-printer-gone.service"
