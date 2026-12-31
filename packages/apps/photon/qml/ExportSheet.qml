@@ -24,7 +24,7 @@ V.Sheet {
         if (g.words && kind === "film") w.wordsFrom = theatre.wordsFrom()
         return Object.assign(w, kind === "pictures" && g.pictures === "frame" ? {} : part)
     }
-    readonly property var plan: { player.cutter.film; photon.queue.checked; return open ? photon.plan(player, wish) : ({}) }
+    readonly property var plan: { player.cutter.film; player.cutter.saving; photon.queue.checked; return open ? photon.plan(player, wish) : ({}) }
 
     function set(name, value) { const g = Object.assign({}, given); g[name] = value; if (name === "to" && value === "webm") g.codec = "vp9"; if (name === "to" && value !== "webm" && g.codec === "vp9") g.codec = "h264"; given = g; trouble = "" }
     function ask(list, name) { return (x, y) => theatre.popup(list.map(i => ({ id: String(i[0]), label: i[1], checked: given[name] === i[0] })), x, y, id => set(name, list.find(i => String(i[0]) === id)[0])) }

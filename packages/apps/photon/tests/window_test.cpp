@@ -270,6 +270,15 @@ class WindowTest : public QObject {
         s.window()->close();                                   // nothing is left to do: it may go
         QTRY_VERIFY(s.windows().isEmpty());
     }
+    void exportsWhatIsStillBeingRead() {                       // the sheet is open before anything is known about the film
+        open({g.film("a.mp4", R"({"slow": 1500})")});
+        s.key(Qt::Key_Space);
+        s.key(Qt::Key_E, cmd | shift);
+        QTRY_VERIFY(s.word("Moving Picture").x() > 0);
+        QTRY_VERIFY(s.photon().queue()->checked());            // nothing else will ever ask for the plan again
+        QVERIFY(!s.inside("exporting.plan.ready").toBool());
+        QTRY_VERIFY(s.inside("exporting.plan.ready").toBool());
+    }
     void exportsAPart() {
         open({g.film("a.mp4", R"({"length": 100})")});
         s.key(Qt::Key_Space);

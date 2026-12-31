@@ -101,6 +101,7 @@ class Cutter : public QObject {
     Bake::Marks                   m_marks;                     // the pictures near the cuts
     QSet<QString>                 m_asked;                     // "path at"
     int                           m_chosen = -1, m_waits = 0;
+    bool         m_wants = false;                              // to know how it can be saved, as soon as its files are known
     bool                          m_cropping = false, m_held = false, m_heldOne = false;
     QVariantMap                   m_saving;
 };

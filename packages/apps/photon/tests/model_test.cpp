@@ -514,6 +514,16 @@ class ModelTest : public QObject {
         QVERIFY(!p->words()[0].toMap()["on"].toBool() && !p->words()[1].toMap()["on"].toBool());
         QVERIFY(called(static_cast<Pretend*>(p->engine()), "sub-add").contains(words));
     }
+    void savesWhatIsStillBeingRead() {                         // it is cut and saved before anything is known about the film
+        Photon photon;
+        auto*  p = photon.make();
+        open(p, {ground.film("slow.mp4", R"({"slow": 400})")});
+        QVERIFY(p->cutter()->facts().isEmpty() && p->cutter()->removeRange(5, 10));
+        p->cutter()->prepare();
+        QVERIFY(!p->cutter()->saving()["ready"].toBool());
+        QTRY_VERIFY(p->cutter()->saving()["ready"].toBool());
+        QVERIFY2(p->cutter()->saving()["smart"].toBool(), qPrintable(p->cutter()->saving()["why"].toString()));
+    }
     void savesOverTheOriginal() {
         Photon     photon;
         auto*      p    = photon.make();

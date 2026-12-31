@@ -50,6 +50,7 @@ namespace {
             }
             return 0;
         }
+        usleep(useconds_t(f["slow"].toInt() * 1000));          // a large file on a slow disk
         QJsonArray streams;
         if (f["wide"].toInt(1920) > 0)
             streams << QJsonObject{{"codec_type", "video"}, {"codec_name", f["video"].toString("h264")}, {"width", f["wide"].toInt(1920)}, {"height", f["high"].toInt(1080)}, {"avg_frame_rate", QString::number(f["rate"].toDouble(25)) + "/1"}, {"pix_fmt", "yuv420p"}, {"profile", "High"}, {"time_base", "1/12800"}, {"has_b_frames", 1}, {"bit_rate", "8000000"}};

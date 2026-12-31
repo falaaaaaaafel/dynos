@@ -31,6 +31,7 @@ void Cutter::start(const QString& path, double length) {
         return;
     m_original = m_film = Film::of(path, length);
     m_saved    = {};
+    m_wants    = false;
     learn(path);
     emit changed();
 }
@@ -43,7 +44,7 @@ void Cutter::learn(const QString& path, std::function<void(const Facts&)> then) 
         m_facts[path] = f;
         if (then)
             then(f);
-        emit savingChanged();
+        m_wants ? prepare() : emit savingChanged();
     });
 }
 
@@ -278,6 +279,11 @@ double Cutter::lengthOf(const QString& source) const {
 }
 void Cutter::prepare() {
     m_waits = 0;
+    m_wants = !std::all_of(m_film.pieces.begin(), m_film.pieces.end(), [this](const Piece& p) { return m_facts.contains(p.source); });
+    if (m_wants) {                                             // it goes on when they are known
+        m_saving = {{"ready", false}};
+        return emit savingChanged();
+    }
     for (const auto& p : m_film.pieces)
         for (const double at : {p.from, p.to}) {
             const auto name = p.source + '\n' + QString::number(at, 'f', 2);
