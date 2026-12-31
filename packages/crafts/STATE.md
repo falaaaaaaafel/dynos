@@ -65,6 +65,19 @@ and an arrow, which the general lines turn into Control and an arrow.
 `.github/workflows/build-iso.yml`: a job `crafts` that uses `build-crafts.yml` with the green apps, `crafts` in the `needs` of `iso`,
 and before "Build the ISO" the artifacts `crafts-NAME`, their `*.pkg.tar.zst` moved into `prebuilt/`.
 
+`profile/packages-common.txt`: `dynos-crafts-theorem` and so on, one line for each green app. LibreOffice stays for what the tests do not
+prove: .doc, .xls, .ppt, .odp, and .odt and .ods, which are read but whose way back is not tested.
+
+`profile/airootfs/etc/xdg/mimeapps.list`, only for kinds whose way there and back is proven:
+
+    application/vnd.openxmlformats-officedocument.wordprocessingml.document=org.dynos-crafts.Theorem.desktop;libreoffice-writer.desktop
+    application/vnd.openxmlformats-officedocument.spreadsheetml.sheet=org.dynos-crafts.Tensor.desktop;libreoffice-calc.desktop
+    application/vnd.openxmlformats-officedocument.presentationml.presentation=org.dynos-crafts.Parallax.desktop;libreoffice-impress.desktop
+    image/vnd.adobe.photoshop=org.dynos-crafts.Chroma.desktop
+    application/x-filmcraft=org.dynos-crafts.Momentum.desktop
+
+`profile/airootfs/usr/share/dynos/apps.conf`: nothing, the packages bring their names, pictures and kinds of files themselves.
+
 ## Next three steps
 
 1. Test the packages of the runs 52892373170 (Theorem), 52892393241 (Tensor), 52892415758 (Parallax), 52892436839 (Chroma) and

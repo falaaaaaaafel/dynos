@@ -15,6 +15,13 @@ pacman -S --noconfirm --needed "${tools[@]}"
 setcap -r /usr/bin/sway 2>/dev/null || true
 id tester >/dev/null 2>&1 || useradd -m tester
 install -m755 "$built"/cli/*-cli -t /usr/local/bin/
+# dynOS's program for exports, where the repository has it: the apps then start their encoder with it.
+parts=$here/../../profile/airootfs/usr/local
+if [[ -f $parts/bin/dynos-render ]]; then
+    install -Dm755 "$parts/bin/dynos-render" /usr/local/bin/dynos-render
+    mkdir -p /usr/local/lib/dynos; cp -r "$parts/lib/dynos/render" /usr/local/lib/dynos/
+    sudo -u tester dynos-render --background true && echo "exports: started by dynos-render"
+fi
 failed=()
 for app in "$@"; do
     pacman -U --noconfirm "$built"/dynos-crafts-"$app"-*.pkg.tar.zst
