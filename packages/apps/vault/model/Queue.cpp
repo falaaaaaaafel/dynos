@@ -1,8 +1,11 @@
 #include "Queue.hpp"
 #include "Entry.hpp"
 
+#include <QCoreApplication>
+#include <QDataStream>
 #include <QFileInfo>
 #include <QMutex>
+#include <QSaveFile>
 #include <QWaitCondition>
 #include <cmath>
 
@@ -198,6 +201,69 @@ void Queue::over(Job* job, bool again) {
     if (!out.troubles.isEmpty())
         emit troubled(out.troubles);
     job->deleteLater();
+}
+constexpr quint32 DEEDS = 0x64794f31;                          // what the file begins with
+void Queue::keepIn(const QString& path) {
+    m_file = path;
+    connect(qApp, &QCoreApplication::aboutToQuit, this, &Queue::write);
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+    QDataStream in(&file);
+    in.setVersion(QDataStream::Qt_6_5);
+    quint32 kind = 0;
+    in >> kind;
+    QList<Deed> read[2];
+    for (auto& stack : read) {
+        quint32 deeds = 0;
+        in >> deeds;
+        for (quint32 i = 0; i < deeds && in.status() == QDataStream::Ok; ++i) {
+            Deed    deed;
+            quint32 steps = 0;
+            in >> deed.title >> steps;
+            for (quint32 k = 0; k < steps && in.status() == QDataStream::Ok; ++k) {
+                Step   step{};
+                qint32 what = 0;
+                in >> what >> step.a >> step.b >> step.before >> step.after;
+                step.kind = Step::Kind(what);
+                deed.steps << step;
+            }
+            stack << deed;
+        }
+    }
+    file.close();
+    QFile::remove(path);                                       // each deed is undone once
+    if (kind != DEEDS || in.status() != QDataStream::Ok)       // half a file is no file
+        return;
+    m_undo = read[0];
+    m_redo = read[1];
+    emit undoChanged();
+}
+void Queue::write() const {
+    qsizetype steps = 0;
+    QList<Deed> last[2];
+    const QList<Deed>* all[2] = {&m_undo, &m_redo};
+    for (int i = 0; i < 2; ++i)                                // the newest of each, as long as it stays a small file
+        for (auto it = all[i]->rbegin(); it != all[i]->rend() && last[i].size() < 20 && (steps += it->steps.size()) <= 20000; ++it)
+            last[i].prepend(*it);
+    if (m_file.isEmpty() || (last[0].isEmpty() && last[1].isEmpty()))
+        return;
+    QSaveFile file(m_file);
+    if (!file.open(QIODevice::WriteOnly))
+        return;
+    file.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+    QDataStream out(&file);
+    out.setVersion(QDataStream::Qt_6_5);
+    out << DEEDS;
+    for (const auto& stack : last) {
+        out << quint32(stack.size());
+        for (const auto& deed : stack) {
+            out << deed.title << quint32(deed.steps.size());
+            for (const auto& s : deed.steps)
+                out << qint32(s.kind) << s.a << s.b << s.before << s.after;
+        }
+    }
+    file.commit();
 }
 bool Queue::busy() const { return std::any_of(m_jobs.begin(), m_jobs.end(), [](auto* job) { return !static_cast<Job*>(job)->m_over; }); }
 double Queue::fraction() const {

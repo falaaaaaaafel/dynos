@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as folder:
     work = Path(folder) / "dynoshell"
     shutil.copytree(sys.argv[1], work, ignore=shutil.ignore_patterns(".git"))
     for patch in sorted(PATCHES.glob("*.patch")):
-        subprocess.run(["patch", "-p1", "-s", "-i", str(patch)], cwd=work, check=True)
+        subprocess.run(["patch", "-p1", "-E", "-s", "-i", str(patch)], cwd=work, check=True)
     engine = QQmlEngine()
     part = QQmlComponent(engine)
     part.setData(QML.encode(), QUrl.fromLocalFile(str(work / "Probe.qml")))
@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as folder:
         taken = {k: v for k, v in keys.items() if re.search("SUPER|CTRL|ALT", v)}
         failed += bool(taken)
         print("FAILED" if taken else "OK    ", name, taken or f"{len(keys)} keys, none with Command, Control or Option")
-    wrong = [f"{spec}: {probe.shown(spec)}, read back as {probe.read(probe.shown(spec))}" for spec, want in SHOWN.items() if probe.shown(spec) != want or probe.read(want) != (spec if spec != "F11" else "")]
+    wrong = [f"{spec}: {probe.shown(spec)}, read back as {probe.read(probe.shown(spec))}" for spec, want in SHOWN.items() if probe.shown(spec) != want or probe.read(want) != spec]
     wrong += [f"{text!r} read as {probe.read(text)!r}" for text, want in TYPED.items() if probe.read(text) != want]
     for path in [*work.glob("components/**/*.qml"), *work.glob("components/**/*.js")]:
         for number, line in enumerate(path.read_text().splitlines(), 1):

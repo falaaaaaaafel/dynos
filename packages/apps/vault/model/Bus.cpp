@@ -52,7 +52,9 @@ void Instance::Look(const QStringList& uris) {
 }
 void Instance::Do(const QString& verb, const QStringList& what, const QString& into, const QStringList& names) {
     // Nothing that cannot be taken back.
-    static const QStringList known{"take", "copy", "move", "duplicate", "rename", "folder", "compress", "trash"};
+    static const QStringList known{"take", "copy", "move", "duplicate", "rename", "folder", "compress", "trash", "undo", "redo"};
+    if (verb == "undo" || verb == "redo")
+        return verb == "undo" ? m_vault.jobs()->undo() : m_vault.jobs()->redo();
     const auto               to = into.isEmpty() ? into : local(into);
     QStringList              paths;
     for (const auto& one : what)

@@ -1,0 +1,33 @@
+name: Test the essential apps
+# The apps of other people that dynOS brings along: each opened with our look and used once, its lights measured. No virtual machine.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  essentials:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        apps: [nova, entropy mass pendulum, epoch meridian, spectra resonance, quark tachyon lattice bitwarden]
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
+      - run: |
+          mkdir -p essentials-results
+          docker run --rm --shm-size=1g --privileged -v /dev:/dev -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/essentials/run.sh /dynos/essentials-results ${{ matrix.apps }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: essentials ${{ matrix.apps }}
+          path: essentials-results
+          retention-days: 14
+  sizes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
+      - run: docker run --rm -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/essentials/sizes.sh

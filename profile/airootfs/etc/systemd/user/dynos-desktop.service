@@ -7,7 +7,12 @@ After=graphical-session.target
 # The session may be over while its last parts still stop: without a screen there is nothing to start, and nothing to try again.
 ExecCondition=/usr/bin/bash -c 'test -S "%t/$${WAYLAND_DISPLAY:-none}"'
 ExecStartPre=-/usr/bin/rm -f %t/dynos-menus.sock
+# A file can be watched only in a folder that is there: without these the first change of a setting would wait for the next login.
+ExecStartPre=/usr/bin/mkdir -p %E/dynos %S/dynos
 ExecStart=/usr/bin/qs -p /usr/share/dynos/shell --no-duplicate
 Restart=always
 RestartSec=1
+# It needs about 300 MB. Should it ever take without end, it alone starts again, before the whole computer stands still.
+MemoryMax=2G
+MemorySwapMax=256M
 Slice=session.slice

@@ -20,7 +20,7 @@ namespace {
     Room wanted(PHLWINDOW window, bool evenFull = false) {
         static auto ROUNDING = CConfigValue<Config::INTEGER>("decoration:rounding");
         static auto POWER    = CConfigValue<Config::FLOAT>("decoration:rounding_power");
-        if (!valid(window) || window->backend().traits().overrideRedirect || (!evenFull && fullscreen(window)) || !window->m_ruleApplicator->decorate().valueOrDefault() ||
+        if (!valid(window) || window->backend().traits().overrideRedirect || (!evenFull && fullscreen(window)) || Dynos::picture(window) || !window->m_ruleApplicator->decorate().valueOrDefault() ||
             windowClass(window).starts_with("org.dynos.") || windowClass(window) == "org.quickshell")
             return {};
         const auto   SIZE   = window->sizeAnimation()->goal();
@@ -171,6 +171,10 @@ std::optional<double> Dynos::menuOf(const Desktop::View::CWindow& window) {
     return SEEN && SEEN->m_opaque ? MENU : 0;
 }
 
+bool Dynos::picture(PHLWINDOW window) {
+    return window->m_ruleApplicator->m_tagKeeper.isTagged("dynos-picture");
+}
+
 Vector2D Dynos::intoApp(PHLWINDOW window, const Vector2D& at) {
     const CBox APP = box(window);
     if (APP.w < 1 || APP.h < 1 || APP.containsPoint(at) || !bodyOf(window).containsPoint(at))
@@ -192,10 +196,16 @@ CRegion Dynos::withRoom(SP<CWLSurfaceResource> surface, CRegion damage) {
     const CBox APP = box(WINDOW);
     CRegion    all = damage.copy();
     damage.forEachRect([&](const auto& rect) {
-        const double LEFT = rect.x1 <= APP.x + 1 ? ROOM.topLeft.x + 1 : 0, TOP = rect.y1 <= APP.y + 1 ? ROOM.topLeft.y + 1 : 0;
-        const double RIGHT = rect.x2 >= APP.x + APP.w - 1 ? ROOM.bottomRight.x + 1 : 0, BOTTOM = rect.y2 >= APP.y + APP.h - 1 ? ROOM.bottomRight.y + 1 : 0;
-        if (LEFT + TOP + RIGHT + BOTTOM > 0)
-            all.add(CBox{rect.x1 - LEFT, rect.y1 - TOP, rect.x2 - rect.x1 + LEFT + RIGHT, rect.y2 - rect.y1 + TOP + BOTTOM});
+        // The colour of the room comes from this far beside it and this deep in the app (onward() in surface.frag).
+        const double FAR = 3.4 * ROOM.bottomRight.x + 1, DEEP = 1.8 * ROOM.bottomRight.x + 1, X = rect.x1 - FAR, Y = rect.y1 - FAR, W = rect.x2 - rect.x1 + 2 * FAR, H = rect.y2 - rect.y1 + 2 * FAR;
+        if (rect.x1 <= APP.x + DEEP && ROOM.topLeft.x > 0)
+            all.add(CBox{APP.x - ROOM.topLeft.x - 1, Y, ROOM.topLeft.x + 2, H});
+        if (rect.x2 >= APP.x + APP.w - DEEP && ROOM.bottomRight.x > 0)
+            all.add(CBox{APP.x + APP.w - 1, Y, ROOM.bottomRight.x + 2, H});
+        if (rect.y1 <= APP.y + DEEP && ROOM.topLeft.y > 0)
+            all.add(CBox{X, APP.y - ROOM.topLeft.y - 1, W, ROOM.topLeft.y + 2});
+        if (rect.y2 >= APP.y + APP.h - DEEP && ROOM.bottomRight.y > 0)
+            all.add(CBox{X, APP.y + APP.h - 1, W, ROOM.bottomRight.y + 2});
     });
     return all;
 }

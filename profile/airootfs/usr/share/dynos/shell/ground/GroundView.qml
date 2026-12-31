@@ -28,7 +28,7 @@ Item {
 
     signal opened(var files)
     signal menuWanted(var files, real x, real y)
-    signal wanted(string what, var files) // copy, paste, duplicate, trash, info, folder, look
+    signal wanted(string what, var files) // copy, paste, duplicate, trash, eject, info, folder, look, undo, redo
     signal placed(var places)             // everything that is there has a place
     signal carried(var places)            // by hand
     signal renamed(var file, string name)
@@ -45,7 +45,7 @@ Item {
         else chosen = [name]
         at = name
     }
-    function rename(name) { if (fileNamed(name)) { pick(name); naming = name } }
+    function rename(name) { if (fileNamed(name) && !Ground.isDisk(name)) { pick(name); naming = name } }
 
     // ---- which of them there are ---------------------------------------------------------------
     ListModel { id: rows }
@@ -79,7 +79,9 @@ Item {
         else if (command && e.key === Qt.Key_A) chosen = names.slice()
         else if (command && e.key === Qt.Key_C) { if (some.length) wanted("copy", some) }
         else if (command && e.key === Qt.Key_V) wanted("paste", [])
+        else if (command && e.key === Qt.Key_Z) wanted(shift ? "redo" : "undo", [])
         else if (command && e.key === Qt.Key_D) { if (some.length) wanted("duplicate", some) }
+        else if (command && e.key === Qt.Key_E) { if (some.length) wanted("eject", some) }
         else if (command && e.key === Qt.Key_I) { if (some.length) wanted("info", some) }
         else if (command && shift && e.key === Qt.Key_N) wanted("folder", [])
         else if (command && e.key === Qt.Key_Backspace) { if (some.length) wanted("trash", some) }
@@ -88,13 +90,13 @@ Item {
             const next = Ground.next(places, at, arrow[0], arrow[1])
             if (next && shift && chosen.length) { if (!chosen.includes(next)) chosen = chosen.concat([next]); at = next } else if (next) pick(next)
         }
-        else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { if (some.length === 1) naming = some[0].name }
+        else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { if (some.length === 1) rename(some[0].name) }
         else if (e.key === Qt.Key_Space && !typed) { if (some.length) wanted("look", some) }
         else if (e.key === Qt.Key_Escape && chosen.length) chosen = []
         else if (e.text && e.text >= " " && e.key !== Qt.Key_Delete && e.key !== Qt.Key_Backspace) {
             typed += e.text.toLowerCase()
             typing.restart()
-            const hit = names.slice().sort((a, b) => a.localeCompare(b)).find(n => n.toLowerCase().startsWith(typed))
+            const hit = names.slice().sort((a, b) => a.localeCompare(b)).find(n => Ground.shownAs(n).toLowerCase().startsWith(typed))
             if (hit) pick(hit)
         }
         else e.accepted = false
@@ -102,13 +104,16 @@ Item {
 
     // ---- how light the wallpaper is, where a name stands on it -------------------------------------
     // The picture in 256 columns, each part of it as the light that comes from it (WCAG 2, relative luminance).
+    // A screen that goes away has no width for a moment, and Mission Control ends so each time: a picture that keeps the shape of
+    // that would be 400,000 rows high. There is nothing to measure then.
+    readonly property bool there: width >= 64 && height >= 64
     readonly property int across: 256
-    readonly property int down: Math.max(1, Math.round(across * height / Math.max(1, width)))
+    readonly property int down: there ? Math.max(1, Math.min(4 * across, Math.round(across * height / width))) : 1
     property var tones: null
     Image {
         id: small
         visible: false
-        source: ground.wallpaper
+        source: ground.there ? ground.wallpaper : ""
         sourceSize: Qt.size(ground.across, ground.down)
         fillMode: Image.PreserveAspectCrop
         onStatusChanged: if (status === Image.Ready) sheet.take(); else ground.tones = null
@@ -135,7 +140,7 @@ Item {
             return red ? red / 16 : 1
         }
         onPaint: {
-            if (small.status !== Image.Ready || !isImageLoaded(small.source)) return
+            if (!ground.there || small.status !== Image.Ready || !isImageLoaded(small.source)) return
             const c = getContext("2d"), dots = scaleOf(c), scale = Math.max(width / small.implicitWidth, height / small.implicitHeight), w = small.implicitWidth * scale, h = small.implicitHeight * scale
             c.save()
             c.scale(1 / dots, 1 / dots)
@@ -147,10 +152,11 @@ Item {
         }
     }
     function letters(x, y, w, h) {        // which letters can be read there: see Ground.letters
-        const k = across / width, lights = []
-        if (tones && tones.length === across * down)
-            for (let r = Math.floor(y * k); r <= (y + h) * k; ++r) for (let c = Math.floor(x * k); c <= (x + w) * k; ++c)
-                lights.push(tones[Math.max(0, Math.min(down - 1, r)) * across + Math.max(0, Math.min(across - 1, c))])
+        // Only the rows and columns that are there: across / width has no end when there is no width.
+        const k = across / width, lights = [], within = (v, most) => Math.max(0, Math.min(most - 1, Math.floor(v)))
+        if (there && tones && tones.length === across * down)
+            for (let r = within(y * k, down), last = within((y + h) * k, down); r <= last; ++r) for (let c = within(x * k, across), end = within((x + w) * k, across); c <= end; ++c)
+                lights.push(tones[r * across + c])
         return Ground.letters(lights)
     }
     function dark(x, y, w, h) { return letters(x, y, w, h).dark }
@@ -213,7 +219,7 @@ Item {
             Component.onCompleted: if (ground.filled) { born.jump(0); born.goal = 1 }
 
             Accessible.role: Accessible.ListItem
-            Accessible.name: name
+            Accessible.name: Ground.shownAs(name)
             Accessible.selected: on
 
             Rectangle {
@@ -241,7 +247,7 @@ Item {
                 maximumLineCount: 2
                 elide: Text.ElideRight
                 lineHeight: 0.95
-                text: one.name
+                text: Ground.shownAs(one.name)
                 font { family: ground.look.font; pixelSize: 12; weight: Font.Medium }
             }
             // A glow of the other shade around the letters, and where a bright line of the wallpaper crosses them as much of it as
@@ -304,7 +310,7 @@ Item {
                     if (alone && m.y > words.y - hand.y) slow.restart(); else ground.chosen = [one.name]
                 }
                 onDoubleClicked: m => { slow.stop(); if (m.button === Qt.LeftButton) ground.opened(ground.picked) }
-                Timer { id: slow; interval: Qt.styleHints.mouseDoubleClickInterval + 100; onTriggered: if (one.on && !hand.drag.active) ground.naming = one.name }
+                Timer { id: slow; interval: Qt.styleHints.mouseDoubleClickInterval + 100; onTriggered: if (one.on && !hand.drag.active) ground.rename(one.name) }
                 drag.target: ghost
                 drag.threshold: 6
                 Item {

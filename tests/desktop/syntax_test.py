@@ -12,10 +12,11 @@ if not tool: sys.exit("FAILED qmlformat is missing, so nothing was read")
 files = [p for d in (ROOT / "profile", ROOT / "packages", ROOT / "tests") for p in sorted(d.rglob("*.qml"))]
 work = tempfile.TemporaryDirectory()
 if sys.argv[1:]:                          # of DynoShell, what the patch changes
-    shutil.copytree(sys.argv[1], work.name, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git", "tests"))
+    shutil.copytree(sys.argv[1], work.name, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git"))
     for patch in sorted((ROOT / "packages/dynoshell").glob("*.patch")):
-        subprocess.run(["patch", "-p1", "-s", "-i", str(patch)], cwd=work.name, check=True)
-        files += [Path(work.name, name) for name in re.findall(r"^\+\+\+ b/(\S+\.qml)", patch.read_text(), re.M)]
+        subprocess.run(["patch", "-p1", "-E", "-s", "-i", str(patch)], cwd=work.name, check=True)
+        files += [Path(work.name, name) for name in re.findall(r"^\+\+\+ b/(\S+\.qml)", patch.read_text(), re.M) if not name.startswith("tests/")]
+    files = [f for f in files if f.exists()]        # a later patch may take a file away
 
 def read(path):
     done = subprocess.run([tool, str(path)], capture_output=True, text=True)

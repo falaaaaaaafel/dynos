@@ -1,0 +1,88 @@
+# What a Mac does, and what dynOS does
+
+Four words say how far each thing is:
+
+- **proven**: a test in the virtual machine does it and looks at the result.
+- **written**: it is there and its own tests pass, but no whole system has shown it yet.
+- **Mac only**: it needs this MacBook, so only the real one can prove it.
+- **missing**: it is not there.
+
+`tests/qemu/desktop.sh` and `tests/test-vm.sh` are the tests meant here. Whoever changes a line in this file has seen the result.
+
+## The desktop
+
+| macOS | dynOS | State |
+|---|---|---|
+| Menu bar | The menus of every app are in the island; Option opens them | proven |
+| Apple menu | The menu with the logo: About This Mac, Constants, Recent Items, Force Quit, Sleep, Restart, Lock | proven |
+| Dock: magnify, hide, badges, progress, minimize into it, folders as fan or grid | the same, and `Dock` in Constants | proven |
+| Mission Control, windows of one app, Show Desktop | F3, Control + Down, F11, four fingers | proven |
+| Spaces | Desktops; four fingers, Control + number | proven |
+| Launchpad / Apps | All apps, with search | proven |
+| Spotlight | Command + Space: apps, files, sums, settings | proven |
+| Hot corners | Four of them, in Constants | proven |
+| Files on the desktop, Clean Up, Sort By, Quick Look, new names | the same | proven |
+| Disks on the desktop, Eject | the same, also by dropping one on the Trash | proven, on the Trash: written |
+| Open With, Undo on the desktop | the same; Undo works after Vault has ended | written |
+| Zoom, halves and quarters at the edges of the screen | the same, with the glass that shows the place first | proven |
+| Picture in Picture | On every desktop, without a bar | proven |
+| Zoom of the whole screen | Option + Command + plus, minus, 8; Command and a pinch | written |
+| Notifications, Control Center | the same | proven |
+| Force Quit | Option + Command + Escape | proven |
+| Screenshots and screen recording | Shift + Command + 3, 4, 5 | written |
+| Emoji and symbols | Control + Command + Space | written |
+| Widgets | | missing |
+| Stage Manager | | missing |
+| Two apps beside each other in full screen | Two halves fill a desktop; there is no full screen for two | missing |
+| Accents by holding a key | Another keyboard layout has them | missing |
+
+## Keyboard and trackpad
+
+| macOS | dynOS | State |
+|---|---|---|
+| Command in every app | `docs/keys.md` | proven, with 24 apps from four sources |
+| Three fingers drag, four fingers change the desktop | the same, and Command + three moves the window from anywhere in it | proven |
+| Pinch, rotate, two fingers back and forth | as the app knows them | Mac only |
+| Force Touch, haptic clicks | The trackpad clicks by itself; the second, harder press does nothing | Mac only |
+| Touch Bar | tiny-dfr with the keys of the app and sliders | Mac only |
+| Touch ID | For the lock screen and passwords; fingers are added in macOS | Mac only |
+
+## Apps
+
+| macOS | dynOS | State |
+|---|---|---|
+| Finder | Vault | proven |
+| Terminal | Quantum | proven |
+| System Settings | Constants | written |
+| Preview | Prism | written, on its branch |
+| QuickTime Player | Photon | written, on its branch |
+| Siri | Dynio, on this computer, without an account | proven without a microphone |
+| App Store, Activity Monitor, Disk Utility, Clock, Calendar, Photos, Music, Notes, Maps, Time Machine, Font Book, Passwords | Nova, Entropy, Mass, Pendulum, Epoch, Spectra, Resonance, Quark, Meridian, Tachyon, Lattice, Bitwarden | proven |
+| Calculator, TextEdit, Photo Booth, Archive Utility | Sigma, Axiom, Focal, Density | proven but for the camera |
+| Pages, Numbers, Keynote | LibreOffice; Theorem, Tensor, Parallax are being built | proven / written |
+| Contacts | In Epoch's program (Thunderbird) | written |
+| Voice Memos | Photon records sound | written |
+| Dictionary, Books, Stocks, Weather, Home, News, Podcasts | Dynio knows the weather; the others are web pages or in Nova | missing |
+
+## With an iPhone
+
+| macOS | dynOS | State |
+|---|---|---|
+| AirDrop | Sends and receives; needs the driver beside the original one | Mac only |
+| AirPlay to this Mac | uxplay | Mac only |
+| Continuity Camera | The phone as `Phone Camera`, over the network or a cable | Mac only |
+| Personal Hotspot by cable | Works by itself when the phone allows it | Mac only |
+| Photos from a cable | Vault and Spectra | Mac only |
+| iCloud | Web pages; mail, calendars and contacts in Thunderbird | needs the owner's sign-in |
+| Handoff, Universal Clipboard, iPhone Mirroring with touch, Apple Pay, Messages and FaceTime as apps | Apple's servers accept only Apple's devices. The screen of the phone can be shown in a window | cannot be done |
+
+## The system
+
+| macOS | dynOS | State |
+|---|---|---|
+| Installation beside macOS, without a USB stick | the installer | proven |
+| Updates that can be taken back | A copy of the system before each; the last one is in the start menu | proven for one that breaks something, the others: written |
+| FileVault | The owner decided against it | left out |
+| Sleep, battery, sound, camera, Wi-Fi, Bluetooth | T2 drivers | Mac only |
+| Printing without drivers | being built | written, on its branch |
+| Apps of Windows, Android and macOS | being built | written, on its branch |

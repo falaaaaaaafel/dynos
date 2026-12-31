@@ -6,8 +6,9 @@ set -Eeuo pipefail
 patches=$(cd -- "$(dirname -- "$0")/../packages/dynoshell" && pwd); to=$2
 mkdir -p "$to/dynoshell"
 git -C "$1" archive HEAD | tar -xf - -C "$to/dynoshell"
-for p in "$patches"/*.patch; do patch -s -p1 -d "$to/dynoshell" -i "$p"; done
+for p in "$patches"/*.patch; do patch -s -E -p1 -d "$to/dynoshell" -i "$p"; done
 cp "$patches/../../profile/airootfs/usr/share/dynos/shell/look"/{EdgeBlur.qml,EdgeFade.js,edge.frag,edge.frag.qsb} "$to/dynoshell/components/layout/"    # the edge of a list is one for both
+cp "$patches/../../profile/airootfs/usr/share/dynos/shell/panels/Facts.js" "$to/dynoshell/components/data/"    # About This Mac and Constants name a Mac alike
 python3 "$patches/../../build/name-shell.py" "$to/dynoshell"    # the words that people read
 rm "$to/dynoshell/scripts/dynoshell-update"        # it would put the plain DynoShell in its place; dynos-update does the work
 ( cd "$to/dynoshell" && find . -type f ! -name .dynos-build -exec sha256sum {} + | LC_ALL=C sort | sha256sum | cut -c1-16 ) > "$to/dynoshell/.dynos-build"

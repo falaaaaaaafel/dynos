@@ -3,6 +3,7 @@ failed=0; r=/run/test/results; V=$(. /etc/dynos-release; echo "$VARIANT")
 touch "$r/started"; echo    # The terminal puts control codes in front of the first line of the log, so test-vm.sh looks for this file instead.
 test_t2() {  # user. The virtual machine says it is a MacBookPro15,4, so the choices made by model are tested too.
     check "internet and DNS" 'getent hosts archlinux.org'
+    check "looking for updates works" "runuser -l $1 -c '/usr/local/lib/dynos/update check; /usr/local/lib/dynos/update status --json' | jq -es '.[-1] | .problem == \"\" and .checkedAt > 0'"
     check "only NetworkManager handles the network" 'systemctl is-active NetworkManager && ! systemctl is-active systemd-networkd && ! systemctl is-active systemd-resolved'
     check "no questions during boot" '[[ $(systemctl is-enabled systemd-firstboot.service) == masked ]]'
     check "graphical session is marked as ready" "systemctl --user -M $1@ is-active graphical-session.target"

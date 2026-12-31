@@ -158,6 +158,7 @@ class ModelTest : public QObject {
             {object("/b/sda1"), {{BLOCK, block("HOLIDAY", "filesystem", false, 32'000'000'000)}, {FILES, files({QByteArray("/run/media/u/HOLIDAY\0", 21)})}}},
             {object("/b/sda2"), {{BLOCK, block("", "filesystem", false, 8'000'000'000)}, {FILES, files({})}}},
             {object("/b/sda3"), {{BLOCK, block("swap", "other", false, 1)}}},
+            {object("/b/sdb1"), {{BLOCK, block("DYNOS_202612", "filesystem", false, 6'000'000'000)}, {FILES, files({QByteArray("/run/archiso/bootmnt\0", 21)})}}},
             {object("/b/nvme0n1p2"), {{BLOCK, block("root", "filesystem", true, 1)}, {FILES, files({QByteArray("/\0", 2)})}}},
         };
         const auto all = Drives::read(objects);
@@ -280,6 +281,32 @@ class ModelTest : public QObject {
         for (const auto* no : {"delete", "empty", "convert", "nonsense"}) {
             QTest::ignoreMessage(QtWarningMsg, qPrintable(QStringLiteral("Vault: %1 cannot be done").arg(no)));
             instance.Do(no, {g.path("o/c.txt")}, g.path("o"), {});
+        }
+        // Undone by the next Vault, for the first one has ended in between.
+        const auto file = g.path("deeds"), portrait = QDir(g.path("o")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).join('|');
+        instance.Do("rename", {g.path("o/c.txt")}, "", {"d.txt"});
+        QTRY_VERIFY(there("d.txt") && !v.jobs()->busy());
+        v.jobs()->keepIn(file);
+        QVERIFY(QMetaObject::invokeMethod(qApp, "aboutToQuit"));
+        QVERIFY(QFileInfo(file).isFile() && !(QFile::permissions(file) & (QFile::ReadGroup | QFile::ReadOther)));
+        {
+            Vault    next;
+            Instance other(next);
+            next.jobs()->keepIn(file);
+            QVERIFY(!QFileInfo::exists(file) && next.jobs()->undoText() == v.jobs()->undoText() && !next.jobs()->undoText().isEmpty());
+            other.Do("undo", {}, "", {});
+            QTRY_VERIFY(!next.jobs()->busy() && there("c.txt"));
+            QCOMPARE(QDir(g.path("o")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).join('|'), portrait);
+            other.Do("redo", {}, "", {});
+            QTRY_VERIFY(!next.jobs()->busy() && there("d.txt") && !there("c.txt"));
+            other.Do("undo", {}, "", {});
+            QTRY_VERIFY(!next.jobs()->busy() && there("c.txt"));
+        }
+        g.write("deeds", "not one of ours");
+        {
+            Vault next;
+            next.jobs()->keepIn(file);
+            QVERIFY(next.jobs()->undoText().isEmpty() && !QFileInfo::exists(file));
         }
         QTest::ignoreMessage(QtWarningMsg, "Vault: move cannot be done");
         instance.Do("move", {g.path("o/c.txt")}, g.path("nowhere"), {});

@@ -11,6 +11,10 @@ font-hinting='none'
 overlay-scrolling=true
 enable-hot-corners=false
 
+# Resonance asks nothing at the start and for no donation later: its two questions count as answered with no. Covers come from the files.
+[org.gnome.Lollypop]
+notification-flag=3
+
 [org.gnome.desktop.sound]
 theme-name='dynos'
 input-feedback-sounds=false
