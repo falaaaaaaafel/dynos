@@ -1,0 +1,9 @@
+#!/bin/sh
+# Before sleep: the Wi-Fi card may not wake the computer. Any packet did so on a T2 Mac (9 of 9 sleeps ended within two seconds with
+# the lid closed, over and over, hot and on battery). The lid, the power button and USB still may.
+[ "$1" = pre ] || exit 0
+for card in "${DYNOS_PCI:-/sys/bus/pci/devices}"/*; do
+    case $(cat "$card/class" 2> /dev/null) in 0x0280*) ;; *) continue ;; esac
+    [ -e "$card/power/wakeup" ] && echo disabled > "$card/power/wakeup"
+done
+exit 0

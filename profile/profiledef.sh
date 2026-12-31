@@ -26,6 +26,7 @@ file_permissions=(
   ["/usr/local/bin/dynos-airdrop"]="0:0:755"
   ["/usr/local/bin/dynos-render"]="0:0:755"
   ["/usr/local/lib/dynos/"]="0:0:755"
+  ["/usr/lib/systemd/system-sleep/"]="0:0:755"
   ["/usr/share/dynos/dynoshell/scripts/"]="0:0:755"
   ["/usr/share/dynos/dynoshell/plugins/"]="0:0:755"
 )

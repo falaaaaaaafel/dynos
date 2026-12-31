@@ -30,6 +30,7 @@ r=$(command -v qmltestrunner6 qmltestrunner /usr/lib/qt6/bin/qmltestrunner | hea
 QT_QPA_PLATFORM=offscreen "$r" -input tests/apps/kit >"$t/kit" 2>&1 && ok "what the apps share: a sheet keeps every click" || { fail "what the apps share"; cat "$t/kit"; }
 python3 -B tests/power_limit_test.py >"$t/power" 2>&1 && ok "power limit" || { fail "power limit"; cat "$t/power"; }
 bash tests/all_cores_test.sh >"$t/cores" 2>&1 && ok "all cores after sleep" || { fail "all cores after sleep"; cat "$t/cores"; }
+bash tests/sleep_test.sh >"$t/sleep" 2>&1 && ok "sleep holds, and what has to run may run" || { fail "sleep holds, and what has to run may run"; cat "$t/sleep"; }
 python3 -B tests/settings_helper_test.py >"$t/helper" 2>&1 && ok "Touch ID and keyboard light, the parts outside the shell: $(grep -c ^OK "$t/helper") tests passed" || { fail "Touch ID and keyboard light"; grep -v "^OK" "$t/helper"; }
 python3 -B tests/elsewhere_test.py >"$t/elsewhere" 2>&1 && ok "apps from elsewhere: $(grep -c ^OK "$t/elsewhere") tests passed" || { fail "apps from elsewhere"; grep -v "^OK" "$t/elsewhere"; }
 python3 -B tests/update_test.py >"$t/update" 2>&1 && ok "updates, and taking them back: $(grep -c ^OK "$t/update") tests passed" || { fail "updates"; grep -v "^OK" "$t/update"; }
