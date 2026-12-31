@@ -8,11 +8,14 @@ root=$(cd -- "$(dirname -- "$0")/.." && pwd); to=$(realpath "$1"); shift
 [[ $# -gt 0 ]] || set -- hyprland quickshell uxplay tether-bin phoneuse binder_linux-dkms wifi-awdl windows apps dynio printing
 id builder >/dev/null 2>&1 || useradd -m builder
 echo 'builder ALL=(root) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
+stamp=$(date -u +%Y%m%d%H%M)
 for d in "$@"; do
     if ready=$(compgen -G "${PREBUILT:-/nowhere}/$d-*.pkg.tar.zst" || compgen -G "${PREBUILT:-/nowhere}/dynos-$d-*.pkg.tar.zst"); then cp $ready "$to/"; echo "PACKAGE ready: $d"; continue; fi
     b=$(mktemp -d /home/builder/package.XXXX); cp -r "$root/packages/$d/." "$b/"
     [[ $d == hyprland ]] && cp "$root/profile/airootfs/usr/share/dynos/keys.conf" "$b/"
     [[ $d == apps ]] && cp -r "$root/profile/airootfs/usr/share/dynos/shell" "$b/shell"   # their windows are tested with it
+    # pacman compares numbers, not contents: what is built again gets a higher one, or no Update would bring it. 6.11 becomes 6.202612311030.
+    sed -i -E "s/^pkgrel=([0-9]+).*/pkgrel=\\1.$stamp/" "$b/PKGBUILD"; grep -q "^pkgrel=[0-9]*\.$stamp$" "$b/PKGBUILD"
     chown -R builder: "$b"
     options=(-d --noconfirm); case $d in hyprland|quickshell|uxplay|apps|dynio|printing) options=(-s --noconfirm);; esac   # the others are not compiled
     [[ $d != windows ]] || pacman -S --noconfirm --needed mingw-w64-gcc >/dev/null   # the only one of those with something to compile
