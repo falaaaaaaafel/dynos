@@ -189,6 +189,17 @@ class Fetching(unittest.TestCase):
         with self.assertRaisesRegex(OSError, "continues from here"):
             self.fetch(self.DATA[:10], *[b""] * 6)
 
+    def test_leaves_half_of_the_line_to_others(self):
+        for others, share in (0, 1), (200_000, 0.5):
+            now, total, done, rested = [0.0], [0], 0, []
+            def rest(s): rested.append(s); now[0] += s; total[0] += others * s
+            manners = brain.Manners(lambda: total[0], lambda: now[0], rest)
+            for i in range(400):                    # pieces of 256 KB on a line of 5 MB a second
+                took = 262144 / (5e6 - others)
+                now[0] += took; total[0] += 1.04 * 262144 + others * took; done += 262144
+                manners.took(262144)
+            self.assertAlmostEqual(done / now[0] / (5e6 - others), share, delta=0.07)     # the first second is not known yet
+
     def test_a_wrong_file_is_thrown_away(self):
         with self.assertRaisesRegex(OSError, "damaged"):
             self.fetch(self.DATA[:-1] + b"x")

@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import time
 import urllib.request
 from collections import namedtuple
@@ -118,6 +119,38 @@ def advise(wish, free=available):
     return wish if wish != "auto" else "large" if free() >= MODELS["large"].needs else "small"
 
 
+def received():
+    """Bytes that came over the network since the start, whoever they were for."""
+    with open("/proc/net/dev", encoding="utf-8") as f:
+        return sum(int(line.split(":")[1].split()[0]) for line in f if ":" in line and line.split(":")[0].strip() != "lo")
+
+
+class Manners:
+    """A download of gigabytes takes the whole line only while nobody else wants it. As soon as anything else comes in, it takes half of
+    what the line can carry, at most: the most that ever came over it in a second says how much that is."""
+    OTHERS, REMEMBER = 40_000, 20       # bytes a second that count as somebody; seconds after which they are gone
+
+    def __init__(self, heard=received, clock=time.monotonic, rest=time.sleep):
+        self.heard, self.clock, self.rest = heard, clock, rest
+        self.since = self.due = clock()
+        self.start, self.ours, self.until, self.most = heard(), 0, 0, 0
+
+    def took(self, size):
+        now = self.clock()
+        self.ours += size
+        if now - self.since >= 1:
+            line = (self.heard() - self.start) / (now - self.since)
+            self.most = max(self.most, line)
+            if line - 1.06 * self.ours / (now - self.since) > self.OTHERS:      # 1.06: what the line itself needs
+                self.until = now + self.REMEMBER
+            self.since, self.start, self.ours = now, self.heard(), 0
+        self.due = max(self.due, now - 0.5)
+        if now < self.until and self.most:
+            self.due += size / (self.most / 2)
+            if self.due > now:
+                self.rest(min(2, self.due - now))
+
+
 def fetch_model(name, progress=lambda done: None, stopped=lambda: False):
     """Downloads a model, goes on where an earlier try stopped, and keeps it only if it is exactly the right file."""
     model = MODELS[name]
@@ -133,13 +166,19 @@ def fetch_model(name, progress=lambda done: None, stopped=lambda: False):
         try:
             with urllib.request.urlopen(request, timeout=30) as answer, open(part, "ab" if answer.status == 206 else "wb") as f:
                 done = f.tell()
+                manners = Manners()
+                try:                    # a small room before the door: otherwise the line goes on filling it while we rest
+                    answer.fp.raw._sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 19)
+                except (AttributeError, OSError):
+                    pass
                 while not stopped():
-                    block = answer.read(1 << 20)
+                    block = answer.read(1 << 18)
                     if not block:
                         break
                     f.write(block)
                     done += len(block)
                     progress(done)
+                    manners.took(len(block))
         except (OSError, http.client.HTTPException):
             done = os.path.getsize(part) if os.path.exists(part) else 0
         tries = 0 if done > before else tries + 1        # a line that stalls now and then is no reason to give up
