@@ -81,7 +81,7 @@ def main():
             raise SystemExit("There is no driver for this printer in dynOS." if not found["driver"] else f"This printer needs software from its maker first: dynos-printers get {found['needs'][0]}")
         driver, _ = printers.choose(printers.parse_id(found["id"]), printers.index())
         with tempfile.NamedTemporaryFile("w", suffix=".ppd") as file:
-            file.write(printers.for_this_country(printers.ppd(driver))); file.flush()
+            file.write(printers.whole_lines(printers.for_this_country(printers.ppd(driver)))); file.flush()
             run("lpadmin", "-p", printers.queue_name(found["name"]), "-v", found["uri"], "-D", found["name"], "-o", "printer-error-policy=retry-job", "-P", file.name, "-E")
     elif command == "remove" and len(rest) == 1:
         run("lpadmin", "-x", rest[0])

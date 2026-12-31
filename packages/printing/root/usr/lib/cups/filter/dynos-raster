@@ -1,0 +1,7 @@
+#!/usr/bin/bash
+# Starts the driver of this queue with lines.so in front of libcups, so that it may read a page in pieces of any length (see lines.c).
+# printers.whole_lines() put this program into the queue's PPD, and the name of the driver into a comment there. cupsd starts drivers as
+# the user cups, with the queue's name in the place of the program's own; that stays as it is.
+name=$(sed -n '/^\*% driver: /{s///p;q;}' "$PPD")
+if [[ -z $name || $name == */* || $name == dynos-raster ]]; then echo "ERROR: $PPD does not name a driver" >&2; exit 1; fi
+LD_PRELOAD=/usr/lib/dynos-printing/lines.so exec -a "$PRINTER" "${CUPS_SERVERBIN:-/usr/lib/cups}/filter/$name" "$@"
