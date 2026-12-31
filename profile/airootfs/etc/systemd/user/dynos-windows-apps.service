@@ -1,0 +1,11 @@
+[Unit]
+Description=Gives new Windows apps their place in Apps
+PartOf=dynos-session.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# A folder comes first and its entries after it.
+ExecStartPre=/usr/bin/sleep 2
+ExecStart=/usr/local/bin/dynos-app new
+Slice=background.slice

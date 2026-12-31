@@ -68,6 +68,8 @@ file(menu + "Great Calculator.lnk", lnk("C:\\Program Files\\Great\\Calc.exe")); 
 ok("what an installer put into the Start menu is in Apps, and only the app", windows.scan() == ["Great Calculator"] and list(desk.entries()) == ["dynos-windows-great-calculator"], desk.entries())
 text = (desk.ENTRIES / "dynos-windows-great-calculator.desktop").read_text()
 ok("with its window, and a way out", "StartupWMClass=calc.exe\n" in text and "Exec=dynos-app run dynos-windows-great-calculator %F\n" in text and "Exec=dynos-app remove dynos-windows-great-calculator\n" in text, text)
+said, notify = [], desk.notify; desk.notify = lambda title, *_: said.append(title); desk.leave("dynos-windows-great-calculator"); windows.new(); windows.new(); desk.notify = notify
+ok("a new app is said once, though the Start menu and the end of its installer both ask", said == ["Great Calculator"], said)
 ok("a second look finds nothing new", windows.scan() == []); app.unlink(); (home / menu / "Great Calculator.lnk").unlink(); windows.scan(); ok("what is gone leaves", not desk.entries(), desk.entries())
 
 # Mac apps

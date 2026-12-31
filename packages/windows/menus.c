@@ -148,6 +148,35 @@ static void name(HMENU menu) {
 #endif
 
 #else
+// Wine starts these when an app first needs them, so they belong to the job of that app, and they never end.
+static const WCHAR *const OWN[] = {L"\\explorer.exe", L"\\rpcss.exe", L"\\services.exe", L"\\svchost.exe", L"\\winedevice.exe", L"\\plugplay.exe", L"\\conhost.exe", L"\\tabtip.exe"};
+
+static BOOL own(DWORD id) {
+    WCHAR  path[1024];
+    DWORD  length = 1024;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
+    BOOL   is = !process; // it has ended by now
+    if (process && QueryFullProcessImageNameW(process, 0, path, &length))
+        for (unsigned i = 0; !is && i < sizeof(OWN) / sizeof(*OWN); ++i) {
+            const DWORD NAME = lstrlenW(OWN[i]);
+            is = length > NAME && !lstrcmpiW(path + length - NAME, OWN[i]);
+        }
+    if (process)
+        CloseHandle(process);
+    return is;
+}
+
+// Nothing of the app is left. When in doubt it is still there.
+static BOOL over(HANDLE job) {
+    static struct { JOBOBJECT_BASIC_PROCESS_ID_LIST list; ULONG_PTR more[255]; } there;
+    if (!QueryInformationJobObject(job, JobObjectBasicProcessIdList, &there, sizeof(there), NULL) || there.list.NumberOfAssignedProcesses > 256)
+        return FALSE;
+    for (DWORD i = 0; i < there.list.NumberOfProcessIdsInList; ++i)
+        if (!own(there.list.ProcessIdList[i]))
+            return FALSE;
+    return TRUE;
+}
+
 void WINAPI Run(void) {
     WCHAR *command = GetCommandLineW();
     BOOL   inside  = FALSE;
@@ -160,6 +189,7 @@ void WINAPI Run(void) {
     if (menus)
         SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_CREATE, menus, (WINEVENTPROC)(void *)GetProcAddress(menus, "Made"), 0, 0, WINEVENT_INCONTEXT);
 
+    GetDesktopWindow(); // Wine's explorer.exe comes with the first window: let it be ours and not the app's
     STARTUPINFOW        how = {.cb = sizeof(how)};
     PROCESS_INFORMATION app;
     if (!CreateProcessW(NULL, command, NULL, NULL, FALSE, CREATE_SUSPENDED, NULL, NULL, &how, &app))
@@ -172,7 +202,9 @@ void WINAPI Run(void) {
     DWORD      what = 0, code = 0;
     ULONG_PTR  key;
     OVERLAPPED *process;
-    while (ALL && what != JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO && GetQueuedCompletionStatus(port, &what, &key, &process, INFINITE)) {}
+    while (ALL && GetQueuedCompletionStatus(port, &what, &key, &process, INFINITE)) // a message for each process that comes or goes
+        if (what == JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO || (what != JOB_OBJECT_MSG_NEW_PROCESS && over(job)))
+            break;
     WaitForSingleObject(app.hProcess, INFINITE);
     GetExitCodeProcess(app.hProcess, &code);
     ExitProcess(code);

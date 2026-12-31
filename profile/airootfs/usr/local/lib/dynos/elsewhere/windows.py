@@ -1,6 +1,7 @@
 """Windows apps, through Wine: translated call by call, no virtual machine. They share one place (a "prefix": the drive C: and
 the registry), so that they find each other as on a PC and one small server is enough for all."""
 import contextlib
+import fcntl
 import json
 import os
 import re
@@ -447,13 +448,23 @@ def start(command, folder, name):
     desk.become("windows", name, sheltered(command), environment(), LOG, fresh=not awake())
 
 
-def after(code, seconds, begin, name):
-    """An app has ended: what it installed gets its place, and what kept it from starting is said."""
-    fresh = scan()
+def new():
+    """What was just installed gets its place, and is said once: an installer that opens its app at the end lasts as long as that
+    app, so this runs when the Start menu changes (dynos-windows-apps.path) and again when the installer has ended."""
+    desk.STATE.mkdir(parents=True, exist_ok=True)
+    with open(desk.STATE / "windows.lock", "w") as alone:
+        fcntl.flock(alone, fcntl.LOCK_EX)
+        fresh = scan()
     if fresh:
         kept = desk.entries("windows")
         icon = next((e["icon"] for e in kept.values() if e["name"] == fresh[0]), HANDLER)
         desk.notify(fresh[0] if len(fresh) == 1 else f"{len(fresh)} new apps", "It is in Apps now." if len(fresh) == 1 else ", ".join(fresh) + " are in Apps now.", icon)
+    return fresh
+
+
+def after(code, seconds, begin, name):
+    """An app has ended: what it installed gets its place, and what kept it from starting is said."""
+    if new():
         return
     if int(code) == 0 or int(seconds) > 25:
         return

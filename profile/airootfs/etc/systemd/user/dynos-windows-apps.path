@@ -1,0 +1,9 @@
+[Unit]
+Description=Sees when a Windows app is installed or removed
+PartOf=dynos-session.target
+
+[Path]
+PathChanged=%h/.local/share/dynos/windows/drive_c/ProgramData/Microsoft/Windows/Start Menu/Programs
+PathChanged=%h/.local/share/dynos/windows/drive_c/users/%u/AppData/Roaming/Microsoft/Windows/Start Menu/Programs
+Unit=dynos-windows-apps.service
+TriggerLimitIntervalSec=0

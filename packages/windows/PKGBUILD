@@ -3,7 +3,7 @@
 # the place of the Windows apps when it is made.
 pkgname=dynos-windows
 pkgver=3.2.1
-pkgrel=2
+pkgrel=3
 pkgdesc="Direct3D over Vulkan and the font for Windows apps on dynOS"
 arch=('any')
 url="https://github.com/doitsujin/dxvk"

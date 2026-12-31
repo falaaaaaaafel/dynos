@@ -75,6 +75,8 @@ def main(argv):
             part.start(*what, entry["name"])
     elif do in ("after", "late") and rest:       # what the shells call that wait for an app
         getattr(module(rest[0]), do)(*rest[1:])
+    elif do == "new":                            # the Start menu of the Windows apps has changed
+        module("windows").new()
     elif do == "remove" and rest:
         entry = desk.entries().get(rest[0])
         if not entry:
