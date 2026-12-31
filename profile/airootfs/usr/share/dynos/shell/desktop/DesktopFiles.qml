@@ -15,7 +15,7 @@ Item {
     property bool ready: false            // both the folder and the places have been read
     property bool listed: false
     property bool placesRead: false
-    readonly property var files: disks.all.concat(mine) // the disks first, as on a Mac
+    readonly property var files: disks.all.filter(d => d.disk !== "disk" || prefs.desktopDisks).concat(mine) // the disks first, as on a Mac
     property var mine: []                 // what is in the folder
     property var places: ({})
     property string awaited: ""           // a folder that was just made: it gets its name next
@@ -133,7 +133,8 @@ Item {
             { label: "Paste", key: "⌘V", run: () => act("paste", []) },
             { label: "Undo", key: "⌘Z", run: () => act("undo", []) }, { line: true },
             { label: "Sort By", items: [by("", "None"), { line: true }, by("name", "Name"), by("kind", "Kind"), by("added", "Date Added")] },
-            { label: "Clean Up", off: prefs.desktopSort !== "", run: () => place(Ground.arrange(files.map(f => f.name), {}, lying.grid, false)) }, { line: true },
+            { label: "Clean Up", off: prefs.desktopSort !== "", run: () => place(Ground.arrange(files.map(f => f.name), {}, lying.grid, false)) },
+            { label: "Show Internal Disks", checked: prefs.desktopDisks, run: () => prefs.desktopDisks = !prefs.desktopDisks }, { line: true },
             { label: "Open Desktop in Vault", run: () => desk.apps.run(["dynos-vault", folder]) },
             { label: "Open Desktop in Quantum", run: () => desk.apps.run(["dynos-quantum"], folder) }, { line: true },
             { label: "Change Wallpaper…", run: () => desk.dynoshell("island", "settingsPage", "wallpaper") }]

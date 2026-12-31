@@ -33,7 +33,7 @@ Item {
 }
 """)
 f = stage / "shell/panels/Dock.qml"; text = f.read_text()
-text = re.sub(r"^.*(WlrLayershell|BackgroundEffect|exclusionMode|Quickshell\.Wayland)\b.*\n", "", text, flags=re.M); text = re.sub(r"^        anchors \{", "        at {", text, flags=re.M)
+text = re.sub(r"^.*(WlrLayershell|BackgroundEffect|exclusionMode|Quickshell\.Wayland|ScreencopyView)\b.*\n", "", text, flags=re.M); text = re.sub(r"^        anchors \{", "        at {", text, flags=re.M)
 f.write_text(re.sub(r"^    Stack \{.*$", "    Item { id: stack; property var from; function toggle(tile) { from = tile } function openFolder() {} }", text, flags=re.M))
 (stage / "Scene.qml").write_text('''
 import QtQuick
@@ -76,7 +76,7 @@ Item {
         property var compositor: Item { property var minimized: []; property string active: ""; signal said(string what, string about); function measure() {} function tell(what) { scene.told = what } }
         property var apps: Item { property var dock: [scene.app("a"), { id: "downloads", kind: "stack", name: "", source: "", plate: false, progress: -1, badge: "" }]; property var running: []; function entryOf() { return null } function windowsOf() { return [] } function nameOf(id) { return id } }
         property var menus: Item { property string owner: ""; property var screen; function show(who, what, at) { scene.hung = at } }
-        property var act: ({}); property var lying: ({ files: [] }); property var mission: null
+        property var act: ({}); property var lying: ({ files: [] }); property var mission: ({ leave: () => {} })
         Item { id: kept; property string dockEdge: "bottom"; property real dockMagnified: 1.55; property real dockSize: 52; property bool dockHides: false; property bool dockRecents: true; property string minimizeEffect: "genie"; property var pinned: ["a"] }
         Dock { id: whole; desk: desk }
     }

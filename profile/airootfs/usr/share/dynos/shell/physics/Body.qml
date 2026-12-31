@@ -34,6 +34,11 @@ QtObject {
         body.start = { x: body.value - body.goal, v: body.speed, t: 0 }
         if (Math.abs(body.start.x) > body.fine || Math.abs(body.speed) > body.fine)
             clock.start()
+        else { // near enough: it is there, not almost
+            clock.stop()
+            body.value = body.goal
+            body.speed = 0
+        }
     }
 
     onGoalChanged: if (body.ready) body.go(); else body.value = body.goal
@@ -45,8 +50,9 @@ QtObject {
     property FrameAnimation clock: FrameAnimation {
         id: clock
         onTriggered: {
-            // A computer that was asleep, or busy, does not fling things around.
-            body.start.t += Math.min(clock.frameTime, 0.1)
+            // A computer that was asleep, or busy, does not fling things around: after a frame that took long a thing goes on from
+            // where it was seen, it does not leap to where it would have been.
+            body.start.t += Math.min(clock.frameTime, 0.034)
             const spring = Newton.springOf(body.size, body.material)
             const now = Newton.springAt(spring, body.start.x, body.start.v, body.start.t)
             if (Math.abs(now.x) < body.fine && Math.abs(now.v) < body.fine * spring.omega) {

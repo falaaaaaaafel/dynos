@@ -15,6 +15,7 @@ Scope {
     readonly property string edge: kept.dockEdge
     readonly property real deep: dock.base * kept.dockMagnified + dock.base + 60 // it grows, jumps, and carries a name
     readonly property alias view: dock
+    readonly property rect glassAt: panel.screen ? Qt.rect(beside + dock.glass.x, panel.screen.height - panel.height + dock.glass.y, dock.glass.width, dock.glass.height) : Qt.rect(0, 0, 0, 0) // on the screen
     readonly property real beside: edge === "right" && panel.screen ? panel.screen.width - panel.width : 0 // the panel begins there, not at the left
 
     PanelWindow {
@@ -43,6 +44,9 @@ Scope {
             height: dock.upright ? parent.height : 3
         }
         Item { id: touch; x: dock.glass.x - 6; y: dock.glass.y - 6; width: dock.glass.width + 12; height: dock.glass.height + 12 }
+        // Pictures of windows need to know how this screen is drawn, and learn it from the first window that asks. Mission Control
+        // would have to be on the screen for that, and it comes only with its pictures.
+        ScreencopyView { width: 0; height: 0 }
         HoverHandler { id: near }
         readonly property bool needed: near.hovered || scope.desk.menus.owner === "dock"
         property bool stays: false
@@ -84,6 +88,7 @@ Scope {
 
     function chosen(id, button, modifiers) {
         const files = "dynos-vault"
+        desk.mission.leave()
         if (id === "apps") return desk.act.apps()
         if (id === "trash") return apps.run([files, "trash:///"])
         if (id === "downloads") return modifiers & Qt.ControlModifier ? stack.openFolder() : toggleStack()

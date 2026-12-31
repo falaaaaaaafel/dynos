@@ -29,6 +29,10 @@ Item {
     function dispatch(what) { lua("hl.dispatch(" + what + ")") }
     function text(s) { return '"' + String(s).replace(/[\\"]/g, "\\$&").replace(/\n/g, " ") + '"' }
 
+    // Mission Control shows pictures of the windows of a screen, and the windows step aside for them (hyprland.lua).
+    property bool away: false
+    function hideWindows(yes, screen) { ask("/eval DYNOS_AWAY(" + yes + ", " + text(screen) + ")", a => { if (a.trim() === "ok") away = yes; else console.warn("windows stay: " + a) }) }
+
     function press(shortcut) { tell("press " + shortcut) }
     function raise(address) {           // not `focus`: an Item has a property of that name
         if (!address) return
@@ -62,6 +66,7 @@ Item {
         onTriggered: compositor.ask("j/clients", answer => {
             let all
             try { all = JSON.parse(answer) } catch (e) { return later.restart() }
+            all.forEach((w, i) => w.depth = i) // the compositor names the lowest first
             // Without a name it is a menu of an old app, or a window that says none: that one is only in the Dock when it was put away.
             all = all.filter(w => w.mapped && (w.class !== "" || w.workspace.name === "special:hidden")).sort((a, b) => a.focusHistoryID - b.focusHistoryID)
             compositor.minimized = all.filter(w => w.workspace.name === "special:hidden").map(w => w.address)
@@ -83,6 +88,7 @@ Item {
             if (event.name === "activewindowv2") compositor.active = event.data ? "0x" + event.data.replace(/^0x/, "") : ""
             if (event.name === "closewindow") compositor.gone("0x" + event.data.replace(/^0x/, ""))
             if (compositor.changes.includes(event.name)) compositor.refresh()
+            else if (event.name === "openlayer" && event.data === "dynos-mission") compositor.away = true
             else if (event.name === "openlayer" && /^(dynos-dock|dynoshell)/.test(event.data)) compositor.measure()
             else if (event.name === "dynos") {
                 const at = event.data.indexOf(",")
