@@ -14,11 +14,12 @@ PanelWindow {
     property bool open: false
     property string name: "dynos-sheet"
     default property alias content: room.data
-    property var buttons: []              // [{ text, accent, run }]
+    property var buttons: []              // [{ text, accent, run, stays }]: `stays` leaves it open
     signal cancelled()
 
     function show() { open = true; fall.jump(-120); fall.goal = 0; room.forceActiveFocus() }
     function close() { open = false }
+    function refuse() { jolt.kick(1400) } // no: it shakes its head
 
     screen: desk.screen
     visible: open
@@ -32,9 +33,10 @@ PanelWindow {
     BackgroundEffect.blurRegion: GlassArea { pane: pane; there: sheet.open; follow: fall.value }
 
     Body { id: fall; size: 260; material: Newton.GEL }
+    Body { id: jolt; size: 30; material: Newton.RUBBER }
     Item {
         id: board
-        x: 60
+        x: 60 + jolt.value
         y: 60 + fall.value * 0.5
         width: room.width
         height: room.height + (row.visible ? row.height + 20 : 0)
@@ -45,7 +47,7 @@ PanelWindow {
             height: childrenRect.height
             focus: true
             Keys.onEscapePressed: { sheet.close(); sheet.cancelled() }
-            Keys.onReturnPressed: { const b = sheet.buttons.find(one => one.accent); if (b) { sheet.close(); b.run() } }
+            Keys.onReturnPressed: { const b = sheet.buttons.find(one => one.accent); if (b) { if (!b.stays) sheet.close(); b.run() } }
         }
         Row {
             id: row
@@ -54,7 +56,7 @@ PanelWindow {
             spacing: 10
             Repeater {
                 model: sheet.buttons
-                GlassButton { required property var modelData; look: sheet.desk.plain; text: modelData.text; accent: modelData.accent === true; onClicked: { sheet.close(); if (modelData.run) modelData.run() } }
+                GlassButton { required property var modelData; look: sheet.desk.plain; text: modelData.text; accent: modelData.accent === true; onClicked: { if (!modelData.stays) sheet.close(); if (modelData.run) modelData.run() } }
             }
         }
     }

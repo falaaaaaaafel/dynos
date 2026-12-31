@@ -51,6 +51,7 @@ ShellRoot {
     Corners { desk: os }
     Questions { id: questions; desk: os }
     AirDrop { id: airdrop; desk: os; name: "dynos-airdrop" }
+    Permission { desk: os }
 
     // The compositor draws the glass and moves the windows: it gets the same look and the same physics.
     readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.clearness, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.minimizeEffect, prefs.kept.edgeTiling])

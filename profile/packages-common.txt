@@ -47,7 +47,6 @@ sddm
 weston
 hyprlock
 hyprshutdown
-hyprpolkitagent
 xdg-desktop-portal-hyprland
 xdg-desktop-portal-gtk
 xdg-user-dirs
