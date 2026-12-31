@@ -50,7 +50,7 @@ U
 printf '[Unit]\nWants=test.service\n' > "$work/wants.conf"
 run() {  # stage, limit in seconds, extra QEMU options
     local stage=$1 limit=$2 b; shift 2
-    b=$work/share-$stage; mkdir -p "$b/results"; cp "$here"/qemu/*.sh "$b/"; echo "$stage" > "$b/stage"; chmod -R a+rwX "$b"
+    b=$work/share-$stage; mkdir -p "$b/results"; cp "$here"/qemu/*.sh "$here"/../tools/first-update.sh "$b/"; echo "$stage" > "$b/stage"; chmod -R a+rwX "$b"
     cp /usr/share/edk2/x64/OVMF_VARS.4m.fd "$work/vars-$stage.fd"    # empty NVRAM: it must boot without a boot entry
     echo "=== Stage: $stage"
     # A screenshot every 30 seconds. If the test script has not started after 6 minutes, the machine is stopped: waiting longer tells nothing new.
@@ -80,6 +80,11 @@ grep -aq "^OK     installation finished" "$results/live.log" || { echo "The inst
 fb=$(losetup -b $S --show -f -o $((a4 * S)) --sizelimit $((1024 ** 3)) "$d"); mount "$fb" "$work/ex"
 mv "$work/ex/EFI" "$work/ex/EFI-installer"; umount "$work/ex"; losetup -d "$fb"
 run installed 900 || failed=1
+# An image from before the updates had a place: only its first update is asked for then.
+if [[ ${FIRST_UPDATE:-} == 1 ]]; then
+    for s in update after; do run "first-$s" 1500 || { failed=1; break; }; done
+    (( failed == 0 )) && echo "The first update works." || echo "Some tests failed."; exit $failed
+fi
 # Updates: one that breaks something, one that works, the way back, and what is there then
 for s in breaks works undone gone; do run "update-$s" 1500 || { failed=1; break; }; done
 (( failed == 0 )) || { echo "Some tests failed."; exit 1; }
