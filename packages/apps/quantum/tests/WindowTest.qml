@@ -71,7 +71,13 @@ QtObject {
             is([room.tabs.length, other.tabs.length, other.pane.session === kept, kept.running], [2, 1, true, true], "with the same shell")
             kept.write("echo $KEPT-$KEPT\r")
         }],
-        ["that shell lives on", () => page(app.windows[1].room.pane).includes("yes-yes"), () => app.save()],
+        ["that shell lives on", () => page(app.windows[1].room.pane).includes("yes-yes"), () => {
+            const other = app.windows[1].room
+            other.tearOff(other.tab)
+            is([app.windows.length, other.tabs.length, other.pane && other.pane.session === kept], [2, 1, true], "the only tab of a window stays, and keeps its shell")
+            other.pane.term.opened("file", "/odd #1?/a b.txt", 0, 0)
+            app.save()
+        }],
         ["all is written down", () => JSON.parse(desk.remembered("session", "[]")).length === 2, () => {
             const all = JSON.parse(desk.remembered("session", "[]"))
             is([all[0].tabs.length, all[0].tabs[1].tree.row, typeof all[0].tabs[1].tree.a.folder, all[1].tabs[0].profile], [2, true, "string", "Work"], "windows, tabs and panes")

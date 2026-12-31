@@ -19,6 +19,7 @@ namespace Take {
         QString output, address;                               // of the compositor
         QRect   region;                                        // over all outputs
         bool    pointer = true, mirror = false, hardware = false;
+        bool    frugal = false;                                // by the encoder alone: 3 % of what draws the screen, not 22 %, at 2560x1600
         bool    lossless = false;                              // sound without loss
         int     high = 0;                                      // of the camera's picture
         static Shot fromMap(const QVariantMap& m);

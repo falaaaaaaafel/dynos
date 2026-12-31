@@ -263,6 +263,7 @@ void Recorder::begin(double wait) {
     }
     auto shot     = Take::Shot::fromMap(m_shot);
     shot.hardware = m_card = !m_soft && m_queue && m_queue->hardware().contains("h264");
+    shot.frugal   = shot.hardware && m_queue->frugal();
     m_parts << QStringLiteral("%1/%2.mkv").arg(m_folder).arg(m_parts.size() + 1, 3, 10, QChar(u'0'));
     m_writes = m_begins = true;
     m_since.invalidate();

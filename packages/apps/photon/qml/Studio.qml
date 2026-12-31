@@ -206,7 +206,7 @@ FocusScope {
                 Key { visible: studio.recorder.state === "recording" || studio.recorder.state === "paused"; glyph: studio.recorder.state === "paused" ? "play" : "pause"; hint: studio.recorder.state === "paused" ? "Go On" : "Pause"; onClicked: studio.recorder.pause(studio.recorder.state === "recording") }
             }
         }
-        MouseArea { anchors.fill: parent; enabled: menu.open; acceptedButtons: Qt.AllButtons; onPressed: menu.end() }
+        Shield { anchors.fill: parent; enabled: menu.open; onTouched: menu.end() }
         MenuSheet {
             id: menu
             property point at

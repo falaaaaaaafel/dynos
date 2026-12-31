@@ -5,13 +5,30 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRandomGenerator>
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <sys/xattr.h>
+#endif
 
 namespace {
+    // What others wrote beside the content: the tags of Vault, where a download came from. A disk that holds none of it is no reason to stop.
+    void carry([[maybe_unused]] const QByteArray& from, [[maybe_unused]] const QByteArray& to) {
+#ifdef __linux__
+        QByteArray names(64 << 10, 0);
+        const auto got = ::listxattr(from.constData(), names.data(), size_t(names.size()));
+        for (const auto& name : names.left(std::max<qsizetype>(0, got)).split('\0')) {
+            if (!name.startsWith("user.")) continue;
+            QByteArray value(64 << 10, 0);
+            if (const auto n = ::getxattr(from.constData(), name.constData(), value.data(), size_t(value.size())); n >= 0)
+                ::setxattr(to.constData(), name.constData(), value.constData(), size_t(n), 0);
+        }
+#endif
+    }
     QString why(int code) {
         switch (code) {
             case EACCES: case EPERM: return "You don’t have permission to save here.";
@@ -38,6 +55,7 @@ void Safe::write(const QString& given, const std::function<void(const QString&)>
     make(part);
     struct stat was {};
     const bool  there = ::stat(QFile::encodeName(path), &was) == 0;
+    if (there) carry(QFile::encodeName(path), QFile::encodeName(part));
     const mode_t mask = ::umask(0);
     ::umask(mask);
     ::chmod(QFile::encodeName(part), there ? was.st_mode & 0777 : 0666 & ~mask);

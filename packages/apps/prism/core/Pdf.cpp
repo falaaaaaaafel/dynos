@@ -400,8 +400,10 @@ bool Pdf::set(int page, int id, const QVariant& value) {
         }
         ++m_filled;
         {
-            const QMutexLocker known(&m_known);
+            const QMutexLocker known(&m_known);                // others read these at the same time: a search, and the pages that are drawn ahead
             m_fields.clear();
+            m_words.remove(page);
+            m_texts.remove(page);
         }
         for (const auto& [at, one] : group) {
             const auto k = key(at, one->id());
@@ -410,8 +412,6 @@ bool Pdf::set(int page, int id, const QVariant& value) {
             else
                 m_values[k] = now;
         }
-        m_words.remove(page);
-        m_texts.remove(page);
         return true;
     }
     return false;

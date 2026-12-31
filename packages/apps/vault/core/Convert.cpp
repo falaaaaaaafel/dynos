@@ -248,11 +248,15 @@ QString Convert::formOf(const QString& mime) {
 
 QVariantList Convert::targets(const QStringList& mimes) {
     QVariantList all;
+    QStringList  from;                                         // a thousand photos are one question, not a thousand
+    for (const auto& mime : mimes)
+        if (const auto form = formOf(mime); !from.contains(form))
+            from << form;
     for (const auto& f : FORMS) {
         QString missing;
-        bool    can = !mimes.isEmpty();
-        for (const auto& mime : mimes)
-            can = can && way(formOf(mime), f.id, &missing);
+        bool    can = !from.isEmpty();
+        for (const auto& form : std::as_const(from))
+            can = can && way(form, f.id, &missing);
         if (can)
             all << QVariantMap{{"id", f.id}, {"label", f.label}, {"group", f.group}, {"quality", f.options.contains('q')}, {"size", f.options.contains('s')}, {"metadata", f.options.contains('m')}, {"missing", missing}};
     }

@@ -428,7 +428,7 @@ FocusScope {
             theatre: theatre
         }
         Hud { id: hud; look: over.sheetLook; x: over.edge + Math.round((theatre.width - width) / 2); y: Corner.BAR + 6 }
-        MouseArea { anchors.fill: parent; enabled: over.jobs || menu.open; acceptedButtons: Qt.AllButtons; onPressed: { over.jobs = false; menu.end() } onWheel: w => w.accepted = true }
+        Shield { anchors.fill: parent; enabled: over.jobs || menu.open; onTouched: { over.jobs = false; menu.end() } }
         JobPanel { visible: over.jobs; x: over.width - width - 12; y: Corner.BAR; look: over.sheetLook; theatre: theatre }
         V.Ask { id: ask; look: over.sheetLook }
         SaveSheet { id: saving; look: over.sheetLook; theatre: theatre }

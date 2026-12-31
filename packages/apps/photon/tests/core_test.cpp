@@ -433,6 +433,11 @@ class CoreTest : public QObject {
         w.kind = "sheet", w.to = "png", w.across = 3, w.down = 2;
         const auto sheet = Bake::plan(film, known, w);
         QCOMPARE(sheet.steps.size(), 7);
+        auto late = Film::of("/s.mp3", 60);                    // it begins with sound alone
+        QVERIFY(late.insert(1, {"/a.mp4", 0, 60}));
+        const auto mixed = Bake::plan(late, known, w);
+        QVERIFY(mixed.trouble.isEmpty());
+        QCOMPARE(mixed.steps.size(), 4);
         w.kind = "film";
         QVERIFY(!Bake::plan(Film::of("/s.mp3", 60), known, w).trouble.isEmpty()); // no picture in it
         QVERIFY(!Bake::plan(Film::of("/gone.mp4", 60), known, w).trouble.isEmpty());
@@ -521,6 +526,9 @@ class CoreTest : public QObject {
         fast.what = "region", fast.pointer = true, fast.hardware = true;
         a = Take::screen(fast, "/t/1.mkv", {}, {}).arguments;
         QVERIFY(a.contains("h264_vaapi") && a.contains("-d") && a.join(' ').contains("scale_vaapi=format=nv12:out_range=limited") && !a.contains("-x")); // no picture passes through the processor
+        QVERIFY(a.contains("low_power=0"));
+        fast.frugal = true;
+        QVERIFY(Take::screen(fast, "/t/1.mkv", {}, {}).arguments.contains("low_power=1"));
         QCOMPARE(Take::screen(s, "/t/1.mkv", {}, "/x.sh").arguments, (QStringList{"/x.sh", "window:55aa", "/t/1.mkv", "default_output|default_input", "yes"}));
         bool peak = false;
         QVERIFY(Take::level("lavfi.astats.Overall.Peak_level=-12.5", &peak) == -12.5 && peak);

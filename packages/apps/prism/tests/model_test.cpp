@@ -3,15 +3,19 @@
 #include "core/Exif.hpp"
 #include "model/Bench.hpp"
 #include "model/Folio.hpp"
+#include "model/Printing.hpp"
+#include "model/SheetItem.hpp"
 
 #include <QAbstractItemModelTester>
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QQuickWindow>
 #include <QSignalSpy>
 
 namespace {
     QVariantList ids(const Folio& f, std::initializer_list<int> which) { QVariantList all; for (const int i : which) all << f.leafAt(i); return all; }
     QString      order(const Folio& f) { QString s; for (int i = 0; i < f.count(); ++i) s += f.state().leaves[i].page < 0 ? "-" : QString::number(f.state().leaves[i].page); return s; }
+    struct Nowhere : Printers { QList<PrinterFacts> all() override { return {}; } void facts(PrinterFacts&) override {} int print(const PrintJob&, const QByteArray&) override { return 0; } };
     QImage       scene() {                                     // left red, right blue
         QImage i(80, 40, QImage::Format_RGB32);
         i.fill(QColor("#c02020"));
@@ -48,6 +52,40 @@ class ModelTest : public QObject {
         QVERIFY(!Folio::load(m_dir.path(), {}, nullptr).trouble.isEmpty());
         QVERIFY(!Folio::load(put("half.pdf", Paper::usual().left(400)), {}, nullptr).trouble.isEmpty());
         QCOMPARE(Folio::load(put("p.png", encoded(scene(), "PNG")), {}, nullptr).kind, "pictures");
+    }
+    void movesOnlyWhereItIsSeen() {
+        const QByteArray one = QByteArray::fromHex("21f90400030000002c0000000001000100000202440100"); // a dot, for 30 ms
+        const auto f = open({put("dots.gif", QByteArray::fromHex("47494638396101000100800000ffffff000000") + one + one + one + ";")});
+        QQuickWindow w;
+        w.resize(100, 100);
+        Reel reel;
+        reel.setProperty("folio", QVariant::fromValue(f.get()));
+        reel.setParentItem(w.contentItem());
+        reel.setSize({50, 50});
+        reel.setLeaf(f->leafAt(0));
+        QTRY_COMPARE(reel.count(), 3);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QSignalSpy steps(&reel, &Reel::indexChanged);
+        reel.setPlaying(true);
+        QTRY_VERIFY(steps.size() > 4);
+        w.hide();
+        QTest::qWait(100);
+        steps.clear();
+        QTest::qWait(500);
+        QCOMPARE(steps.size(), 0);                             // nobody sees it: it waits
+        QVERIFY(reel.playing());
+        w.show();
+        QTRY_VERIFY(steps.size() > 4);
+    }
+    void theNewestPaperCounts() {                              // the choice is changed while the paper before is still being laid out
+        const auto f = open({put("paper.pdf", Paper::usual())});
+        Printing   p(std::make_unique<Nowhere>());
+        for (const int per : {1, 2, 4, 2, 1, 2})
+            p.prepare(f.get(), {{"per", per}, {"leaves", ids(*f, {0, 1, 2})}});
+        QTRY_VERIFY_WITH_TIMEOUT(!p.busy(), 30000);
+        QVERIFY(p.sheets());
+        QCOMPARE(p.sheets()->count(), 2);
     }
     void pagesAndUndo() {
         const auto f = open({put("pages.pdf", Paper::usual())});
@@ -396,6 +434,111 @@ class ModelTest : public QObject {
         QStringList names;
         for (const auto& v : spy[0][1].toMap()["facts"].toList()) names << v.toMap()["group"].toString() + '/' + v.toMap()["name"].toString();
         for (const auto* n : {"File/Size", "Document/Author", "Document/Page Size", "Permissions/Printing", "Fonts/Helvetica"}) QVERIFY2(names.contains(n), n);
+    }
+    void ofAnotherProgram() {                                  // the file was replaced after Prism had changed it: the two are not mixed up
+        const auto path = put("shot.png", encoded(plain(40, 20, Qt::red), "PNG"));
+        {
+            const auto f = open({path});
+            f->turn(ids(*f, {0}), 1);
+            f->save();
+            QVERIFY(done(*f));
+        }
+        QFile::remove(path);
+        put("shot.png", encoded(plain(60, 30, Qt::blue), "PNG"));
+        {
+            const auto f = open({path});
+            QCOMPARE(f->state().leaves[0].seen(), QSizeF(60, 30));
+            f->turn(ids(*f, {0}), 1);
+            f->save();
+            QVERIFY(done(*f));
+        }
+        const auto f = open({path});
+        QCOMPARE(f->state().leaves[0].seen(), QSizeF(30, 60));
+        QCOMPARE(f->colourAt(f->leafAt(0), 5, 5)["colour"].value<QColor>(), QColor(Qt::blue));
+        // A document in the same way
+        const auto paper = put("bill.pdf", Paper::usual());
+        Paper      p;
+        p.page({{72, 80, "Another"}});
+        for (const auto& b : {Paper::usual(), p.file()}) {
+            QFile::remove(paper);
+            put("bill.pdf", b);
+            const auto d = open({paper});
+            d->turn(ids(*d, {0}), 1);
+            d->save();
+            QVERIFY(done(*d));
+        }
+        const auto d = open({paper});
+        d->toOriginal();
+        QFile raw(paper);
+        QVERIFY(raw.open(QIODevice::ReadOnly));
+        QCOMPARE(raw.readAll(), p.file());
+    }
+    void originalWithPassword() {                              // the password was taken off since
+        const auto path = put("lock.pdf", Paper::usual());
+        {
+            const auto f = open({path});
+            f->setLock({{"open", "word"}});
+            f->save();
+            QVERIFY(done(*f));
+        }
+        m_old->forget(path);
+        {
+            Folio f({Folio::load(path, "word", m_old.get())}, m_old);
+            QCOMPARE(f.count(), 3);
+            f.setLock({});
+            f.save();
+            QVERIFY(done(f));
+        }
+        const auto  f = open({path});
+        QSignalSpy  said(f.get(), &Folio::said);
+        const auto  was = Safe::read(path);
+        QVERIFY(f->hasOriginal());
+        f->toOriginal();
+        QCOMPARE(said.size(), 1);
+        QCOMPARE(f->count(), 3);
+        QCOMPARE(Safe::read(path), was);
+    }
+    void nothingLeft() {                                       // every picture was taken out
+        const auto f = open({put("only.png", encoded(scene(), "PNG"))});
+        f->remove(ids(*f, {0}));
+        QCOMPARE(f->count(), 0);
+        QSignalSpy out(f.get(), &Folio::exported), saved(f.get(), &Folio::saved);
+        f->saveAs(QUrl::fromLocalFile(m_dir.filePath("none.png")));
+        QVERIFY(done(*f));
+        f->exportTo(QUrl::fromLocalFile(m_dir.filePath("none.jpg")), {{"format", "jpeg"}});
+        QVERIFY(done(*f));
+        f->estimate({{"format", "jpeg"}});
+        QTest::qWait(200);
+        QCOMPARE(out.size() + saved.size(), 0);
+        QVERIFY(!QFile::exists(m_dir.filePath("none.png")));
+    }
+    void cutsTheRightOne() {                                   // while one is cut out another is taken away
+        const auto   f    = open({put("one.png", encoded(plain(50, 50, Qt::red), "PNG")), put("two.png", encoded(plain(80, 80, Qt::blue), "PNG"))});
+        const auto   two  = ids(*f, {1});
+        QVariantMap  part{{"kind", "lasso"}, {"points", QVariantList{0.25, 0.25, 0.75, 0.25, 0.75, 0.75, 0.25, 0.75}}};
+        f->apply(two, "cut", part);
+        f->remove(ids(*f, {0}));
+        QVERIFY(done(*f));
+        QTRY_COMPARE(f->state().leaves[0].recipe.steps.size(), 1);
+        QCOMPARE(f->count(), 1);
+        QCOMPARE(f->state().leaves[0].size, QSizeF(40, 40));
+    }
+    void whatIsGoneIsAskedForOnce() {                          // a file that went away is not drawn again and again
+        const auto path = put("away.png", encoded(scene(), "PNG"));
+        const auto f    = open({path});
+        QFile::remove(path);
+        QQuickWindow w;
+        w.resize(200, 200);
+        w.show();
+        SheetItem  s(w.contentItem());
+        QSignalSpy drawn(&s, &SheetItem::readyChanged);
+        s.setSize({160, 80});
+        s.setFolio(f.get());
+        s.setLeaf(f->leafAt(0));
+        QTRY_VERIFY(!s.trouble().isEmpty());
+        drawn.clear();
+        QTest::qWait(500);
+        QVERIFY2(drawn.size() <= 1, qPrintable(QString::number(drawn.size())));
     }
     void neverHalfWritten() {
         const auto path = put("locked/x.pdf", {});             // the folder does not exist

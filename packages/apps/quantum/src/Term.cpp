@@ -93,7 +93,8 @@ void Term::heard() {
     if (m_finder.active() && !m_seek.isActive())
         m_seek.start(0, this);
     blink(true);
-    polish();
+    if (isVisible())                               // a tab in the background: all of it is drawn when it comes back
+        polish();
 }
 
 void Term::fit() {

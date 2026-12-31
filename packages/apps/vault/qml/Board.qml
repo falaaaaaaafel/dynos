@@ -46,8 +46,8 @@ FocusScope {
 
     Connections {
         target: board.list
-        function onChanged() { board.turn++; soon.move() }
-        function onPicksChanged() { board.turn++ }
+        function onChanged() { if (board) { board.turn++; soon.move() } }   // the list outlives a window that closes
+        function onPicksChanged() { if (board) board.turn++ }
         function onAppeared(index) { board.show(index) }
         function onLocationChanged() { scroller.stop(); view.contentY = 0; board.renaming = ""; board.shown = {} }
     }

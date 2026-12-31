@@ -5,9 +5,11 @@
 #include "../core/Tags.hpp"
 #include "Thumbs.hpp"
 
+#include <QFile>
 #include <QLocale>
 #include <QMimeDatabase>
 #include <QRegularExpression>
+#include <QStandardPaths>
 #include <QThreadStorage>
 #include <cerrno>
 
@@ -16,13 +18,31 @@ namespace {
     constexpr Group GROUPS[] = {{"folder", "Folders"}, {"app", "Applications"}, {"document", "Documents"}, {"pdf", "PDF Documents"}, {"table", "Tables"}, {"slides", "Presentations"}, {"image", "Images"}, {"video", "Videos"},
                                 {"sound", "Sound"}, {"text", "Text"}, {"code", "Source Code"}, {"archive", "Archives"}, {"font", "Fonts"}, {"disk", "Disk Images"}, {"other", "Other"}};
 
+    // Whether a name without any dot can say something (Makefile, README). The database builds its patterns anew for every name that it is asked for,
+    // which was three quarters of the time that a large folder of such files took.
+    bool telling(const QString& name) {
+        static const QRegularExpression any = [] {
+            QStringList all;
+            for (const auto& path : QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, "mime/globs2")) {
+                QFile f(path);
+                if (!f.open(QIODevice::ReadOnly))
+                    return QRegularExpression();               // it matches everything
+                for (const auto& line : f.readAll().split('\n'))
+                    if (const auto glob = QString::fromUtf8(line.split(':').value(2)); !line.startsWith('#') && !glob.isEmpty() && (!glob.contains('.') || glob.contains('[')))
+                        all << QRegularExpression::wildcardToRegularExpression(glob);
+            }
+            return QRegularExpression(all.join('|'), QRegularExpression::CaseInsensitiveOption);
+        }();
+        return name.contains('.') || any.match(name).hasMatch();
+    }
+
     // Most files are known by their ending, and asking once for each ending is enough.
     QString typeOf(const QString& name, const QString& path, bool regular, qint64 size) {
         static QThreadStorage<QHash<QString, QString>> known;
         QMimeDatabase db;
         const auto    end = name.mid(Names::ending(name)).toLower();
         auto&         all = known.localData();
-        QString       type = end.isEmpty() ? db.mimeTypeForFile(name, QMimeDatabase::MatchExtension).name() : all.value(end);
+        QString       type = !end.isEmpty() ? all.value(end) : telling(name) ? db.mimeTypeForFile(name, QMimeDatabase::MatchExtension).name() : QStringLiteral("application/octet-stream");
         if (type.isEmpty())
             type = all[end] = db.mimeTypeForFile("a" + end, QMimeDatabase::MatchExtension).name();
         // Only a file without a telling name is opened, and never one that could block.

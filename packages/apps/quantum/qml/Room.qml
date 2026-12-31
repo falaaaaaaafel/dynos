@@ -72,8 +72,8 @@ Item {
         tabs.length ? focusPane() : empty()
     }
     function tearOff(t) {
+        if (!t || tabs.length < 2) return // before the shells are taken out of their panes: the last tab keeps them
         const state = t.describe(true)
-        if (tabs.length < 2) return
         removeTab(t, true)
         app.open({ tabs: [state], current: 0 })
     }
@@ -237,7 +237,7 @@ Item {
 
     FindBar { id: find; room: room; look: room.sheetLook; anchors { right: parent.right; rightMargin: 14; top: parent.top; topMargin: room.barHeight + 2 } }
 
-    MouseArea { anchors.fill: parent; visible: menu.open; acceptedButtons: Qt.AllButtons; onPressed: menu.shut() }
+    Shield { anchors.fill: parent; visible: menu.open; onTouched: menu.shut() }
     MenuSheet {
         id: menu
         look: room.sheetLook

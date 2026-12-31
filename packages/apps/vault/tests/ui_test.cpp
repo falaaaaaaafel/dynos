@@ -322,6 +322,18 @@ class UiTest : public QObject {
         s.key(Qt::Key_Z, cmd);
         s.settled();
         QCOMPARE(s.names("i"), (QStringList{"IMG_1.jpg", "IMG_10.jpg", "IMG_2.jpg"}));
+        s.key(Qt::Key_A, cmd);
+        s.key(Qt::Key_Return);
+        QTest::qWait(300);
+        QTest::mouseClick(s.window(), Qt::LeftButton, {}, s.word("Add Text"));
+        s.key(Qt::Key_Escape);
+        QTest::qWait(500);
+        s.key(Qt::Key_Return);                                 // the next time it opens as it was left, and what is typed arrives
+        QTest::qWait(300);
+        s.type("x");
+        s.key(Qt::Key_Return);
+        s.settled();
+        QCOMPARE(s.names("i"), (QStringList{"IMG_10x.jpg", "IMG_1x.jpg", "IMG_2x.jpg"}));
     }
     void convertsOnlyWhatItCan() {
         s.set("j", {"note.txt"});

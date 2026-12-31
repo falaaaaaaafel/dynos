@@ -257,7 +257,7 @@ Item {
 
         Falling { id: air; anchors.fill: parent; look: space.look; home: space.vault.home }
         QuickLook { id: quick; look: over.sheetLook; space: space }
-        MouseArea { anchors.fill: parent; visible: menu.open || activity.open; acceptedButtons: Qt.AllButtons; onPressed: { menu.end(); activity.open = false } onWheel: w => w.accepted = true }
+        Shield { anchors.fill: parent; visible: menu.open || activity.open; onTouched: { menu.end(); activity.open = false } }
         JobList { id: activity; property real end: 0; property bool open: false; visible: open; x: Math.max(8, end - width); look: over.sheetLook; jobs: space.lasting }
         MenuSheet {
             id: menu

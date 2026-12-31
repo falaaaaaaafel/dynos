@@ -35,7 +35,7 @@ Sheet {
     readonly property real old: folio.path ? space.prism.weight(folio.path) : 0
     wide: 480
     title: squeeze ? "Reduce File Size" : "Export"
-    buttons: [{ id: "", label: "Cancel" }, { id: "go", label: "Export…", accent: true, off: count < 1 }]
+    buttons: [{ id: "", label: "Cancel" }, { id: "go", label: "Export…", accent: true, off: count < 1 || format === "pdf" && !squeeze && locks && word.text === "" }]
     onCancelled: open = false
     onPressed: id => {
         open = false

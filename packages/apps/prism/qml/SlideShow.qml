@@ -21,7 +21,7 @@ FocusScope {
         folio.current = to
         first = !first
         put(first ? one : two, to)
-        wait.restart()
+        if (wait.running) wait.restart()  // the full time for this one; while it is paused, nothing follows by itself
     }
     Component.onCompleted: { was = space.full; if (!was) space.fulled(); put(one, folio.current); forceActiveFocus(); space.setTable(false); hide.restart() }
     function end() { if (!was && space.full) space.fulled(); ended() }

@@ -3,6 +3,7 @@
 #include <QVariantMap>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 Printing::Printing(std::unique_ptr<Printers> printers, QObject* parent) : QObject(parent), m_printers(std::move(printers)) {}
 Printing::~Printing() = default;
@@ -111,11 +112,11 @@ void Printing::prepare(Folio* folio, const QVariantMap& how) {
         else
             m_trouble = now.trouble;
         emit changed();
-        if (m_next) m_next();
+        if (const auto next = std::exchange(m_next, {})) next();   // it sets m_next itself: what runs must not lie in there
     }, [this](const QString& t) {
         if (!t.isEmpty()) m_trouble = t;
         emit changed();
-        if (m_next) m_next();
+        if (const auto next = std::exchange(m_next, {})) next();
     });
     emit changed();
 }

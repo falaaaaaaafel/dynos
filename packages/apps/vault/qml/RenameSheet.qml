@@ -17,7 +17,7 @@ Sheet {
     readonly property var wrong: names.find(n => n.wrong) || null
     signal started(var files, var names)
 
-    function ask(paths) { files = paths; base.text = ""; find.text = ""; put.text = ""; text.text = ""; open = true; find.input.forceActiveFocus() }
+    function ask(paths) { files = paths; base.text = ""; find.text = ""; put.text = ""; text.text = ""; open = true; (mode === "replace" ? find : mode === "add" ? text : base).input.forceActiveFocus() }
     wide: 520
     title: "Rename " + files.length + " Items"
     buttons: [{ id: "", label: "Cancel" }, { id: "go", label: "Rename", accent: true, off: wrong !== null || names.every(n => n.from === n.to) }]

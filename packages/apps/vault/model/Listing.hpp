@@ -2,6 +2,7 @@
 // knows what is chosen. Views ask for lines by their number and are told by `changed` when these are others.
 #pragma once
 #include "Search.hpp"
+#include <QElapsedTimer>
 #include <QFileSystemWatcher>
 #include <QFutureWatcher>
 #include <QSet>
@@ -107,9 +108,13 @@ class Listing : public QObject {
     bool                           m_busy = false, m_backwards = false, m_foldersFirst = true, m_hidden = false, m_seen = false;
     int                            m_revision = 0;
     quint64                        m_turn = 0;                 // of the location: what comes for an earlier one is dropped
+    quint64                        m_sought = 0;               // the turn of the search
     QFileSystemWatcher             m_watch;
     QSet<QString>                  m_stale;
     QTimer                         m_soon;
+    QElapsedTimer                  m_since;                    // the first change that was not looked at yet
+    QElapsedTimer                  m_reading;
+    qint64                         m_took = 0;                 // ms from the start of a reading to the lines on the screen
     Stop                           m_stop;
     QFutureWatcher<QList<Entry>>   m_found;
 };

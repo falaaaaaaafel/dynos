@@ -35,7 +35,7 @@ Item {
         onHeadMenu: (x, y) => page.space.onHeadMenu(x, y)
         onNamed: (path, name) => page.space.rename(path, name)
         onChangedOptions: change => page.space.change(change)
-        Connections { target: one.list; function onChanged() { page.space.touch() } function onPicksChanged() { page.space.touch() } }
+        Connections { target: one.list; function onChanged() { page?.space?.touch() } function onPicksChanged() { page?.space?.touch() } }   // the list outlives a window that closes
         onLocationChanged: { const own = page.space.viewOf(location); if (own) options = own }
         Component.onCompleted: go(page.start)
     }

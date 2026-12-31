@@ -8,8 +8,9 @@ Item {
     property real load: 0
     property color tint: "#ffffff"
     readonly property real temperature: 1 + 3 * load
-    property real warmth: temperature     // it takes a while to warm up
-    Behavior on warmth { NumberAnimation { duration: 800 } }
+    readonly property bool moves: active && Qt.application.state === Qt.ApplicationActive
+    property real warmth: temperature     // it takes a while to warm up, where someone sees it: the load changes every second
+    Behavior on warmth { enabled: heat.moves; NumberAnimation { duration: 800 } }
 
     Loader {
         anchors.fill: parent
@@ -24,7 +25,7 @@ Item {
             mesh: GridMesh { resolution: Qt.size(2 * gas.count - 1, 1) }
             vertexShader: Qt.resolvedUrl("heat.vert.qsb")
             fragmentShader: Qt.resolvedUrl("heat.frag.qsb")
-            FrameAnimation { running: heat.active && Qt.application.state === Qt.ApplicationActive; onTriggered: gas.way += 14 * Math.sqrt(heat.warmth) * Math.min(frameTime, 0.05) }
+            FrameAnimation { running: heat.moves; onTriggered: gas.way += 14 * Math.sqrt(heat.warmth) * Math.min(frameTime, 0.05) }
         }
     }
 }

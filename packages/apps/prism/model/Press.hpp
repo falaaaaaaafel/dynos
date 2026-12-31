@@ -29,6 +29,7 @@ class Press {
     };
     QImage picture(const Leaf& leaf, const Stop& stop = {}, bool deep = false); // the whole picture after its recipe, without marks; throws Trouble if its file is gone
     QImage bare(const Leaf& leaf, double scale, const QRectF& area, const Stop& stop = {}, bool deep = false); // a part of a page without marks, in the space of the marks
+    QImage after(const Leaf& leaf, qsizetype steps, int halves, bool deep, const Stop& stop); // the picture after so many steps, in its own size: nothing is stretched to the page
     void   ready(const Leaf& leaf, double scale);             // reads now what a nearer look will need
     double finest(const Leaf& leaf);                           // the largest scale at which its original is in memory now; 0: it is not
     QImage below(const Leaf& leaf, const QRectF& area, double scale);
@@ -44,7 +45,6 @@ class Press {
     QImage once(const QByteArray& key, const Stop& stop, const std::function<QImage()>& make); // kept in m_whole; two that want the same thing wait for one
     QImage original(const Source& s, int halves, bool deep, const Stop& stop);
     QImage third(const Source& s, const QRect& px, const Stop& stop);
-    QImage after(const Leaf& leaf, qsizetype steps, int halves, bool deep, const Stop& stop);
     QSizeF sizeAfter(const Leaf& leaf, qsizetype steps);
     QImage made(const Leaf& leaf, qsizetype steps, double scale, const QRect& px, bool deep, const Stop& stop);
     QThreadPool                m_pool;

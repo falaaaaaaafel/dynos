@@ -14,7 +14,13 @@
 Listing::Listing(QObject* parent) : QObject(parent) {
     m_soon.setSingleShot(true);
     m_soon.setInterval(120);                                   // a program that unpacks changes a folder a thousand times
-    connect(&m_watch, &QFileSystemWatcher::directoryChanged, this, [this](const QString& folder) { m_stale << folder; m_soon.start(); });
+    connect(&m_watch, &QFileSystemWatcher::directoryChanged, this, [this](const QString& folder) {
+        if (m_stale.isEmpty())
+            m_since.start();
+        m_stale << folder;
+        if (!m_soon.isActive() || m_since.elapsed() < std::max<qint64>(500, 4 * m_took)) // one that never pauses is looked at twice a second, a very large one less often
+            m_soon.start();
+    });
     connect(&m_soon, &QTimer::timeout, this, [this] {
         for (const auto& folder : std::exchange(m_stale, {}))
             if (m_location.startsWith('/'))
@@ -23,11 +29,19 @@ Listing::Listing(QObject* parent) : QObject(parent) {
                 look();
     });
     connect(&m_found, &QFutureWatcherBase::resultsReadyAt, this, [this](int from, int to) {
+        if (m_sought != m_turn)                                // the search was left for a folder
+            return;
         for (int i = from; i < to; ++i)
             m_read[m_location] += m_found.resultAt(i);
         arrange();
     });
-    connect(&m_found, &QFutureWatcherBase::finished, this, [this] { m_seen = true; work(false); arrange(); });
+    connect(&m_found, &QFutureWatcherBase::finished, this, [this] {
+        if (m_sought != m_turn)
+            return;
+        m_seen = true;
+        work(false);
+        arrange();
+    });
 }
 Listing::~Listing() {
     if (m_stop)
@@ -64,6 +78,8 @@ void Listing::setLocation(const QString& to) {
     m_room.clear();
     m_seen = false;
     ++m_turn;
+    if (m_stop)
+        *m_stop = true;
     if (const auto old = m_watch.directories(); !old.isEmpty())
         m_watch.removePaths(old);
     emit locationChanged();
@@ -99,6 +115,8 @@ void Listing::read(const QString& folder) {
         m_again << folder;
         return;
     }
+    if (m_under.isEmpty())
+        m_reading.start();
     m_under << folder;
     if (!m_watch.directories().contains(folder))
         m_watch.addPath(folder);                               // before reading: nothing is missed in between
@@ -129,12 +147,14 @@ void Listing::arrived(const Reading& r) {
         m_open.remove(r.folder);
     m_read[r.folder] = r.entries;
     arrange();
+    m_took = m_reading.elapsed();
 }
 
 void Listing::look() {
     if (m_stop)
         *m_stop = true;
-    m_stop = std::make_shared<std::atomic<bool>>(false);
+    m_stop   = std::make_shared<std::atomic<bool>>(false);
+    m_sought = m_turn;
     if (m_location == "trash:")
         for (const auto& trash : Trash::folders())
             m_watch.addPath(Files::text(trash) + "/files");

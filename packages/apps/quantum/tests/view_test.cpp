@@ -15,6 +15,8 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <algorithm>
+#include <unistd.h>
 
 static const QString SOURCE = QUANTUM_SOURCE; // packages/apps/quantum
 
@@ -71,6 +73,25 @@ struct Stand {
         control.polishItems();
     }
 };
+
+// ⌘T makes a page under the pointer while ⌘ is still held: it is asked for a link before it was ever laid out.
+static void early() {
+#ifdef Q_OS_MACOS
+    const auto command = Qt::ControlModifier;
+#else
+    const auto command = Qt::MetaModifier;
+#endif
+    QQuickRenderControl control;
+    QQuickWindow        window(&control);
+    Session             session({"/bin/sh", "-c", "sleep 60"}, "/", {});
+    Term                term;
+    term.setParentItem(window.contentItem());
+    term.setSession(&session);
+    term.QQuickItem::setSize({100, 100});
+    QHoverEvent e(QEvent::HoverMove, QPointF(50, 50), QPointF(50, 50), QPointF(20, 20), command);
+    QCoreApplication::sendEvent(&term, &e);
+    SAME(term.grid(), QSize(0, 0));
+}
 
 static void page() {
     Stand s(30, 5);
@@ -151,6 +172,20 @@ static void page() {
     s.say("\x1b[?1049l");
     OK(!s.term.full());
     SAME(s.term.limit(), limit);
+
+    // A page that nobody sees draws nothing, whatever a program says. All of it is there when it comes back.
+    int frames = 0;
+    QObject::connect(&s.control, &QQuickRenderControl::sceneChanged, [&] { ++frames; });
+    s.term.setVisible(false);
+    s.control.polishItems();
+    frames = 0;
+    for (int i = 0; i < 10; ++i)
+        s.say("unseen\r\n");
+    SAME(frames, 0);
+    s.term.setVisible(true);
+    s.control.polishItems();
+    OK(s.term.limit() > limit);
+    SAME(s.term.position(), s.term.limit());
 }
 
 // ---- shells: they tell where commands begin and end, without a change to the files of the user ---------------
@@ -225,6 +260,10 @@ static void outside() {
     write("work/.git/HEAD", "0123456789abcdef0123456789abcdef01234567\n");
     IS(branchOf(folder.filePath("work")).left(7), "0123456");
 
+    const auto mine = processes(getsid(0)); // of this session, and of no other
+    OK(std::any_of(mine.begin(), mine.end(), [](const Process& p) { return p.id == getpid() && !p.name.isEmpty() && p.memory > 0; }));
+    OK(std::all_of(mine.begin(), mine.end(), [](const Process& p) { return p.session == getsid(0); }));
+
     Host host({}, {});
     IS(host.quoted({QUrl::fromLocalFile("/a b/it's")}), "'/a b/it'\\''s' ");
     IS(host.shortened(QDir::homePath() + "/x"), "~/x");
@@ -297,6 +336,7 @@ int main(int argc, char** argv) {
     QTimer          tick;                 // so that waiting for events ends
     tick.start(10);
     names();
+    early();
     page();
     for (const char* name : {"zsh", "bash", "fish"})
         shell(name);

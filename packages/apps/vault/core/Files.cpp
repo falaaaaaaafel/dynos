@@ -297,6 +297,14 @@ void Files::rename(const Bytes& from, const Bytes& to) {
             throw trouble(to, EEXIST);
         r = ::rename(from, to);
     }
+    // A folder of ours that nobody may write to does not go to another folder, for ".." is written in it: it may for a moment.
+    struct stat s;
+    if (r && errno == EACCES && look(from, &s) && S_ISDIR(s.st_mode) && !(s.st_mode & S_IWUSR) && ::chmod(from, (s.st_mode & 07777) | S_IWUSR) == 0) {
+        r              = renameNew(from, to);
+        const int code = errno;
+        ::chmod(r ? from : to, s.st_mode & 07777);
+        errno = code;
+    }
     if (r)
         throw trouble(errno == EEXIST ? to : from, errno);
 }

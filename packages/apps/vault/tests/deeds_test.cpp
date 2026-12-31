@@ -1,6 +1,7 @@
 // Names, tags, permissions, the Trash, and undoing all of it.
 #include "Ground.hpp"
 
+#include <QElapsedTimer>
 #include <QRandomGenerator>
 
 class DeedsTest : public QObject {
@@ -81,6 +82,23 @@ class DeedsTest : public QObject {
         QCOMPARE(Tags::of(g.path("a")), (QStringList{"with comma", "spaces", "é"}));
     }
 
+    void many() {                                              // ten thousand chosen files begin at once, and none is named twice
+        Ground      g;
+        QStringList what;
+        for (int i = 0; i < 10'000; ++i)
+            what << g.path("from/file " + QString::number(i));
+        what << g.path("from/file 1") << g.path("from/file 2/inside");
+        for (const auto& p : {what[0], what[1], what[2]})
+            QVERIFY(QDir().mkpath(p));
+        QElapsedTimer clock;
+        clock.start();
+        const auto out = act(order(Order::Trash, what));
+        qInfo() << clock.elapsed() << "ms for ten thousand names";
+        QCOMPARE(out.steps.size(), 3);
+        QCOMPARE(out.troubles.size(), 9997);                   // the others were never there
+        QVERIFY(act(order(Order::EmptyTrash, {})).troubles.isEmpty());
+    }
+
     void trash() {
         Ground g;
         g.everything();
@@ -124,6 +142,15 @@ class DeedsTest : public QObject {
             QCOMPARE(g.read("same.txt"), QByteArray(i == 0 ? "one" : i == 1 ? "two" : "three"));
             QFile::remove(g.path("same.txt"));
         }
+        // A folder that nobody may write to, as the ones that Go keeps.
+        g.write("module/file", "code");
+        ::chmod(Files::bytes(g.path("module")), 0555);
+        const auto locked = act(order(Order::Trash, {g.path("module")}));
+        QCOMPARE(locked.troubles, QStringList());
+        QVERIFY(!g.there("module") && undo(locked).troubles.isEmpty() && g.read("module/file") == "code");
+        struct stat s;
+        QVERIFY(Files::look(Files::bytes(g.path("module")), &s) && (s.st_mode & 0777) == 0555);
+        ::chmod(Files::bytes(g.path("module")), 0755);
         // Its folder is gone, or its place is taken.
         g.write("gone/f", "f");
         const auto lost = act(order(Order::Trash, {g.path("gone/f")}));

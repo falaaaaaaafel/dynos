@@ -358,8 +358,10 @@ void Folio::save() {
             if (b.isEmpty()) b = turnedOnly(l, state, original);
             if (b.isEmpty()) b = coded(l, jobs[n].index, state, {{"format", l.source->info.format}, {"quality", 93}}, w, nullptr);
             l.source->hold(original);
+            const bool other = originals && !originals->goesOn(l.source->path);
             Safe::write(l.source->path, b);
             l.source->stamp = Safe::stamp(l.source->path);
+            if (other) originals->forget(l.source->path);      // steps of this picture must never lie upon another one
             if (originals) l.has(Mark::Redact) || l.forget ? originals->forget(l.source->path) : originals->keep(l.source->path, original, l.recipe, l.marks);
             done[QString::number(l.id)] = double(l.rev);
         }
@@ -376,7 +378,7 @@ void Folio::save() {
 
 void Folio::saveAs(const QUrl& to) {
     const auto path = to.toLocalFile();
-    if (path.isEmpty())
+    if (path.isEmpty() || !count())                            // the last picture may have been removed
         return;
     const auto state = m_now;
     if (pictures()) {
@@ -418,10 +420,11 @@ void Folio::saveAs(const QUrl& to) {
         const auto  check    = Pdf::open(b, password, &a);
         if (!check || check->pages() != all.size()) throw Trouble("The saved file could not be verified.");
         const auto before = over && !seals && main && main->pdf ? main->pdf->bytes() : QByteArray();
+        const bool other = over && originals && !originals->goesOn(path);
         Safe::write(path, b);
         if (originals) {
-            if (seals || state.forgets) originals->forget(path);
-            else if (!before.isEmpty()) originals->keep(path, before);
+            if (seals || state.forgets || other) originals->forget(path);
+            if (!seals && !state.forgets && !before.isEmpty()) originals->keep(path, before);
         }
         return QVariant(password);
     }, [=, this](const QVariant& v) {
@@ -450,7 +453,7 @@ void Folio::exportTo(const QUrl& to, const QVariantMap& how) {
     const auto path   = to.toLocalFile();
     const auto format = how["format"].toString();
     auto       which  = rows(how["leaves"].toList());
-    if (path.isEmpty())
+    if (path.isEmpty() || !count())
         return;
     if (which.isEmpty())
         for (int i = 0; i < count(); ++i) which << i;
@@ -517,6 +520,8 @@ void Folio::estimate(const QVariantMap& how) {
         return;
     }
     m_nextSize.clear();
+    if (!count())
+        return;
     const auto state = m_now;
     auto       which = rows(how["leaves"].toList());
     if (which.isEmpty())
@@ -563,9 +568,12 @@ void Folio::toOriginal() {
     }
     // A PDF goes back at once, in its file too; the one that was there is the original's successor no more.
     try {
+        const auto word = m_main ? m_main->password : QByteArray();
+        if (Pdf::Answer a; !Pdf::open(k->original, word, &a) && (a == Pdf::NeedsPassword || a == Pdf::WrongPassword)) // it was taken off since, and nobody knows it here
+            throw Trouble("The original is protected with a password that this document no longer has. The existing file was not changed.");
         Safe::write(m_path, k->original);
         m_originals->forget(m_path);
-        auto again = load(m_path, m_main ? m_main->password : QByteArray(), nullptr);
+        auto again = load(m_path, word, nullptr);
         if (!again.trouble.isEmpty()) throw Trouble(again.trouble);
         replace({again});
         emit saved(m_path);

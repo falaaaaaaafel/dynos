@@ -156,8 +156,8 @@ double Bake::bitsFor(const QSize& size, double rate, const QString& codec, int q
     return 0.07 * pixels * 24 * std::pow(std::max(rate, 1.) / 24, 0.7) * std::pow(1920. * 1080 / std::max(pixels, 1.), 0.25) * better * std::pow(2, (ground - from) / 6) * (hardware ? 1.3 : 1);
 }
 
-Call Bake::tryHardware(const QString& codec) {
-    return {"ffmpeg", {"-nostdin", "-v", "error", "-vaapi_device", CARD, "-f", "lavfi", "-i", "color=black:s=320x240:r=25:d=0.2", "-vf", "format=nv12,hwupload", "-c:v", codec + "_vaapi", "-f", "null", "-"}, {}};
+Call Bake::tryHardware(const QString& codec, bool frugal) {
+    return {"ffmpeg", QStringList{"-nostdin", "-v", "error", "-vaapi_device", CARD, "-f", "lavfi", "-i", "color=black:s=320x240:r=25:d=0.2", "-vf", "format=nv12,hwupload", "-c:v", codec + "_vaapi"} + (frugal ? QStringList{"-low_power", "1"} : QStringList{}) + QStringList{"-f", "null", "-"}, {}};
 }
 
 double Bake::heard(const QByteArray& line) {
@@ -617,9 +617,13 @@ Plan Bake::plan(const Film& given, const Known& known, const Wish& wish, double 
         for (int i = 0; i < count; ++i) {
             const auto  at = film.at(times[i]);
             const auto  f  = known.value(film.pieces[at.piece].source);
+            if (!f.first("video"))
+                continue;                                      // its place stays grey
             plan.steps << Step{{"ffmpeg", QUIET + QStringList{"-ss", n(std::min(at.source, std::max(0., f.length - 0.5)))} + Input::of(f.path) + QStringList{"-frames:v", "1", "-vf", QStringLiteral("scale=trunc(iw*sar/2)*2:ih,setsar=1,") + (f.hdr() ? DOWN + ',' : QString()) + "scale=480:-2:flags=lanczos", QStringLiteral("still-%1.png").arg(i)}, {}}, "Looking through the film", 0, 1. / count, {}};
         }
-        const auto told = QStringList{Media::clock(length), QStringLiteral("%1 × %2").arg(facts.wide).arg(facts.high), QStringLiteral("%1 fps").arg(facts.rate, 0, 'g', 4), facts.first("video")->codec.toUpper(), Media::size(facts.size)}.join("   ");
+        // Of the first part that has a picture: a film may begin with sound alone.
+        const auto of   = known.value(std::find_if(film.pieces.begin(), film.pieces.end(), [&](const Piece& p) { return known.value(p.source).first("video"); })->source);
+        const auto told = QStringList{Media::clock(length), QStringLiteral("%1 × %2").arg(of.wide).arg(of.high), QStringLiteral("%1 fps").arg(of.rate, 0, 'g', 4), of.first("video")->codec.toUpper(), Media::size(of.size)}.join("   ");
         plan.steps << Step{{}, "Drawing", 0, 0.02, [times, count, across = wish.across, told, out, name = Media::name(source)](const QString& folder) -> QString {
             QList<QImage> all;
             for (int i = 0; i < count; ++i)
