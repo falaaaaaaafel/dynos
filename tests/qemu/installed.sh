@@ -6,6 +6,7 @@ check "login screen (SDDM) is shown" 'systemctl is-active sddm && pgrep -u sddm 
 check "login screen uses the dynOS theme" '! journalctl -b --no-pager | grep -E "sddm-greeter.*(Main.qml:[0-9]+|[Ff]allback|not installed)"'
 check "account is created" 'id tester | grep -q wheel'
 check "live account and passwordless sudo are removed" '! id liveuser && ! test -e /etc/sudoers.d/99-dynos-live && visudo -c'
+check "the services that only containers need stay out of the memory" '! pgrep "systemd-(userdbd|userwork|nsresou)"'
 check "root is locked" 'passwd -S root | grep -qE "^root L"'
 check "account password is correct" 'printf "secret12\n" | runuser -u tester -- sudo -S -k -p "" true'
 check "installer is not left behind" '! test -e /usr/share/applications/org.dynos.Installer.desktop'
