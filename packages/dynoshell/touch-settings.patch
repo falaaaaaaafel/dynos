@@ -1,8 +1,8 @@
 diff --git a/IslandSettings.qml b/IslandSettings.qml
-index 5719994..a906d76 100644
+index 767d74b..155ed8b 100644
 --- a/IslandSettings.qml
 +++ b/IslandSettings.qml
-@@ -594,7 +594,7 @@ QtObject {
+@@ -584,7 +584,7 @@ QtObject {
      }
  
      // The Settings window has the pictures of dynOS's own windows (Lucide), whatever style the Island has.
@@ -13,11 +13,11 @@ index 5719994..a906d76 100644
          return windowGlyphs.indexOf(String(name)) >= 0 ? Qt.resolvedUrl("assets/icons/window/" + name + ".svg") : settingsIconSource(name)
 diff --git a/assets/icons/touchbar/apps.svg b/assets/icons/touchbar/apps.svg
 new file mode 100644
-index 0000000..e584b8a
+index 0000000..e491323
 --- /dev/null
 +++ b/assets/icons/touchbar/apps.svg
 @@ -0,0 +1,6 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 +  <rect width="7" height="7" x="3" y="3" rx="1"/>
 +  <rect width="7" height="7" x="14" y="3" rx="1"/>
 +  <rect width="7" height="7" x="14" y="14" rx="1"/>
@@ -25,43 +25,162 @@ index 0000000..e584b8a
 +</svg>
 diff --git a/assets/icons/touchbar/awake.svg b/assets/icons/touchbar/awake.svg
 new file mode 100644
-index 0000000..06ac0f5
+index 0000000..844c8b5
 --- /dev/null
 +++ b/assets/icons/touchbar/awake.svg
-@@ -0,0 +1,6 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <path d="M10 2v2"/>
-+  <path d="M14 2v2"/>
-+  <path d="M6 2v2"/>
-+  <path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>
-+</svg>
-diff --git a/assets/icons/touchbar/brightness-down.svg b/assets/icons/touchbar/brightness-down.svg
-new file mode 100644
-index 0000000..4d279f8
---- /dev/null
-+++ b/assets/icons/touchbar/brightness-down.svg
 @@ -0,0 +1,4 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -18 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <circle r="3.6"/>
-+  <path d="M7 0L8 0M4.95 4.95L5.66 5.66M0 7L0 8M-4.95 4.95L-5.66 5.66M-7 0L-8 0M-4.95 -4.95L-5.66 -5.66M0 -7L0 -8M4.95 -4.95L5.66 -5.66"/>
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/>
++  <circle cx="12" cy="12" r="3"/>
 +</svg>
-diff --git a/assets/icons/touchbar/brightness-up.svg b/assets/icons/touchbar/brightness-up.svg
+diff --git a/assets/icons/touchbar/back.svg b/assets/icons/touchbar/back.svg
 new file mode 100644
-index 0000000..ce74fd1
+index 0000000..8341864
 --- /dev/null
-+++ b/assets/icons/touchbar/brightness-up.svg
-@@ -0,0 +1,4 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -18 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <circle r="4.6"/>
-+  <path d="M8.2 0L11 0M5.8 5.8L7.78 7.78M0 8.2L0 11M-5.8 5.8L-7.78 7.78M-8.2 0L-11 0M-5.8 -5.8L-7.78 -7.78M0 -8.2L0 -11M5.8 -5.8L7.78 -7.78"/>
++++ b/assets/icons/touchbar/back.svg
+@@ -0,0 +1,3 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="m15 18-6-6 6-6"/>
 +</svg>
 diff --git a/assets/icons/touchbar/control.svg b/assets/icons/touchbar/control.svg
 new file mode 100644
-index 0000000..cb38090
+index 0000000..b4552e5
 --- /dev/null
 +++ b/assets/icons/touchbar/control.svg
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M14 17H5"/>
++  <path d="M19 7h-9"/>
++  <circle cx="17" cy="17" r="3"/>
++  <circle cx="7" cy="7" r="3"/>
++</svg>
+diff --git a/assets/icons/touchbar/dark.svg b/assets/icons/touchbar/dark.svg
+new file mode 100644
+index 0000000..802292a
+--- /dev/null
++++ b/assets/icons/touchbar/dark.svg
+@@ -0,0 +1,3 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>
++</svg>
+diff --git a/assets/icons/touchbar/desktop.svg b/assets/icons/touchbar/desktop.svg
+new file mode 100644
+index 0000000..a514aa4
+--- /dev/null
++++ b/assets/icons/touchbar/desktop.svg
+@@ -0,0 +1,5 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <rect width="20" height="14" x="2" y="3" rx="2"/>
++  <line x1="8" x2="16" y1="21" y2="21"/>
++  <line x1="12" x2="12" y1="17" y2="21"/>
++</svg>
+diff --git a/assets/icons/touchbar/dnd.svg b/assets/icons/touchbar/dnd.svg
+new file mode 100644
+index 0000000..ef43af9
+--- /dev/null
++++ b/assets/icons/touchbar/dnd.svg
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M10.268 21a2 2 0 0 0 3.464 0"/>
++  <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742"/>
++  <path d="m2 2 20 20"/>
++  <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05"/>
++</svg>
+diff --git a/assets/icons/touchbar/dynio.svg b/assets/icons/touchbar/dynio.svg
+new file mode 100644
+index 0000000..326374c
+--- /dev/null
++++ b/assets/icons/touchbar/dynio.svg
+@@ -0,0 +1,8 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M2 10v3"/>
++  <path d="M6 6v11"/>
++  <path d="M10 3v18"/>
++  <path d="M14 8v7"/>
++  <path d="M18 5v13"/>
++  <path d="M22 10v3"/>
++</svg>
+diff --git a/assets/icons/touchbar/emoji.svg b/assets/icons/touchbar/emoji.svg
+new file mode 100644
+index 0000000..98517e9
+--- /dev/null
++++ b/assets/icons/touchbar/emoji.svg
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <circle cx="12" cy="12" r="10"/>
++  <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
++  <path d="M9 9h.01"/>
++  <path d="M15 9h.01"/>
++</svg>
+diff --git a/assets/icons/touchbar/forward.svg b/assets/icons/touchbar/forward.svg
+new file mode 100644
+index 0000000..e235f74
+--- /dev/null
++++ b/assets/icons/touchbar/forward.svg
+@@ -0,0 +1,3 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="m9 18 6-6-6-6"/>
++</svg>
+diff --git a/assets/icons/touchbar/keys.svg b/assets/icons/touchbar/keys.svg
+new file mode 100644
+index 0000000..77369d0
+--- /dev/null
++++ b/assets/icons/touchbar/keys.svg
+@@ -0,0 +1,9 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M7 15A5 5 0 0 1 17 15Z"/>
++  <path d="M2 15h1"/>
++  <path d="M21 15h1"/>
++  <path d="m5 8 .7.7"/>
++  <path d="m19 8-.7.7"/>
++  <path d="M12 5v1"/>
++  <path d="M5 20h14"/>
++</svg>
+diff --git a/assets/icons/touchbar/light.svg b/assets/icons/touchbar/light.svg
+new file mode 100644
+index 0000000..3ac3d07
+--- /dev/null
++++ b/assets/icons/touchbar/light.svg
 @@ -0,0 +1,11 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <circle cx="12" cy="12" r="4"/>
++  <path d="M12 2v2"/>
++  <path d="M12 20v2"/>
++  <path d="m4.93 4.93 1.41 1.41"/>
++  <path d="m17.66 17.66 1.41 1.41"/>
++  <path d="M2 12h2"/>
++  <path d="M20 12h2"/>
++  <path d="m6.34 17.66-1.41 1.41"/>
++  <path d="m19.07 4.93-1.41 1.41"/>
++</svg>
+diff --git a/assets/icons/touchbar/lock.svg b/assets/icons/touchbar/lock.svg
+new file mode 100644
+index 0000000..1440b07
+--- /dev/null
++++ b/assets/icons/touchbar/lock.svg
+@@ -0,0 +1,4 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
++  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
++</svg>
+diff --git a/assets/icons/touchbar/mission.svg b/assets/icons/touchbar/mission.svg
+new file mode 100644
+index 0000000..ee1d87f
+--- /dev/null
++++ b/assets/icons/touchbar/mission.svg
+@@ -0,0 +1,5 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <rect x="2" y="4" width="9" height="7" rx="1.5"/>
++  <rect x="14" y="4" width="8" height="7" rx="1.5"/>
++  <rect x="6" y="14" width="12" height="7" rx="1.5"/>
++</svg>
+diff --git a/assets/icons/touchbar/more.svg b/assets/icons/touchbar/more.svg
+new file mode 100644
+index 0000000..1d9d913
+--- /dev/null
++++ b/assets/icons/touchbar/more.svg
+@@ -0,0 +1,11 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 +  <path d="M10 5H3"/>
 +  <path d="M12 19H3"/>
 +  <path d="M14 3v4"/>
@@ -72,205 +191,119 @@ index 0000000..cb38090
 +  <path d="M8 10v4"/>
 +  <path d="M8 12H3"/>
 +</svg>
-diff --git a/assets/icons/touchbar/dark.svg b/assets/icons/touchbar/dark.svg
-new file mode 100644
-index 0000000..44e757f
---- /dev/null
-+++ b/assets/icons/touchbar/dark.svg
-@@ -0,0 +1,3 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>
-+</svg>
-diff --git a/assets/icons/touchbar/desktop.svg b/assets/icons/touchbar/desktop.svg
-new file mode 100644
-index 0000000..db241f8
---- /dev/null
-+++ b/assets/icons/touchbar/desktop.svg
-@@ -0,0 +1,5 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <rect width="20" height="14" x="2" y="3" rx="2"/>
-+  <line x1="8" x2="16" y1="21" y2="21"/>
-+  <line x1="12" x2="12" y1="17" y2="21"/>
-+</svg>
-diff --git a/assets/icons/touchbar/dnd.svg b/assets/icons/touchbar/dnd.svg
-new file mode 100644
-index 0000000..901c3f6
---- /dev/null
-+++ b/assets/icons/touchbar/dnd.svg
-@@ -0,0 +1,6 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <path d="M10.268 21a2 2 0 0 0 3.464 0"/>
-+  <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742"/>
-+  <path d="m2 2 20 20"/>
-+  <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05"/>
-+</svg>
-diff --git a/assets/icons/touchbar/dynio.svg b/assets/icons/touchbar/dynio.svg
-new file mode 100644
-index 0000000..e57f7cc
---- /dev/null
-+++ b/assets/icons/touchbar/dynio.svg
-@@ -0,0 +1,8 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <path d="M2 10v3"/>
-+  <path d="M6 6v11"/>
-+  <path d="M10 3v18"/>
-+  <path d="M14 8v7"/>
-+  <path d="M18 5v13"/>
-+  <path d="M22 10v3"/>
-+</svg>
-diff --git a/assets/icons/touchbar/emoji.svg b/assets/icons/touchbar/emoji.svg
-new file mode 100644
-index 0000000..78bfd93
---- /dev/null
-+++ b/assets/icons/touchbar/emoji.svg
-@@ -0,0 +1,6 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <circle cx="12" cy="12" r="10"/>
-+  <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
-+  <path d="M9 9h.01"/>
-+  <path d="M15 9h.01"/>
-+</svg>
-diff --git a/assets/icons/touchbar/keylight-down.svg b/assets/icons/touchbar/keylight-down.svg
-new file mode 100644
-index 0000000..4561754
---- /dev/null
-+++ b/assets/icons/touchbar/keylight-down.svg
-@@ -0,0 +1,5 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -18 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <path d="M-4.2 3A4.2 4.2 0 0 1 4.2 3Z"/>
-+  <path d="M-7 3L-8 3M-4.95 -1.95L-5.66 -2.66M0 -4L0 -5M4.95 -1.95L5.66 -2.66M7 3L8 3"/>
-+  <path d="M-6 8H6"/>
-+</svg>
-diff --git a/assets/icons/touchbar/keylight-up.svg b/assets/icons/touchbar/keylight-up.svg
-new file mode 100644
-index 0000000..363a5a4
---- /dev/null
-+++ b/assets/icons/touchbar/keylight-up.svg
-@@ -0,0 +1,5 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -18 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <path d="M-4.2 3A4.2 4.2 0 0 1 4.2 3Z"/>
-+  <path d="M-7.5 3L-10.5 3M-5.3 -2.3L-7.42 -4.42M0 -4.5L0 -7.5M5.3 -2.3L7.42 -4.42M7.5 3L10.5 3"/>
-+  <path d="M-6 8H6"/>
-+</svg>
-diff --git a/assets/icons/touchbar/lock.svg b/assets/icons/touchbar/lock.svg
-new file mode 100644
-index 0000000..62608ea
---- /dev/null
-+++ b/assets/icons/touchbar/lock.svg
-@@ -0,0 +1,4 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
-+  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-+</svg>
-diff --git a/assets/icons/touchbar/microphone.svg b/assets/icons/touchbar/microphone.svg
-new file mode 100644
-index 0000000..8173d46
---- /dev/null
-+++ b/assets/icons/touchbar/microphone.svg
-@@ -0,0 +1,6 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -18 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <rect x="-3.6" y="-11" width="7.2" height="13.5" rx="3.6"/>
-+  <path d="M7.4 -2A7.4 7.4 0 0 1 -7.4 -2"/>
-+  <path d="M0 5.4V9.5"/>
-+  <path d="M-8.5 -10L8.5 9"/>
-+</svg>
-diff --git a/assets/icons/touchbar/mission.svg b/assets/icons/touchbar/mission.svg
-new file mode 100644
-index 0000000..d359054
---- /dev/null
-+++ b/assets/icons/touchbar/mission.svg
-@@ -0,0 +1,5 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <rect x="2" y="4" width="9" height="7" rx="1.5"/>
-+  <rect x="14" y="4" width="8" height="7" rx="1.5"/>
-+  <rect x="6" y="14" width="12" height="7" rx="1.5"/>
-+</svg>
 diff --git a/assets/icons/touchbar/mute.svg b/assets/icons/touchbar/mute.svg
 new file mode 100644
-index 0000000..3cb2ae2
+index 0000000..25e34b6
 --- /dev/null
 +++ b/assets/icons/touchbar/mute.svg
+@@ -0,0 +1,5 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z"/>
++  <path d="m16.5 14.5 5-5"/>
++  <path d="m16.5 9.5 5 5"/>
++</svg>
+diff --git a/assets/icons/touchbar/new.svg b/assets/icons/touchbar/new.svg
+new file mode 100644
+index 0000000..b801a7e
+--- /dev/null
++++ b/assets/icons/touchbar/new.svg
 @@ -0,0 +1,4 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -18 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <path d="M-10 -3.6H-6L-.8 -8.4V8.4L-6 3.6H-10Z" fill="#FFFFFF" stroke="none"/>
-+  <path d="M-11 -9.5L6 9.5"/>
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M5 12h14"/>
++  <path d="M12 5v14"/>
 +</svg>
 diff --git a/assets/icons/touchbar/next.svg b/assets/icons/touchbar/next.svg
 new file mode 100644
-index 0000000..ee0d72a
+index 0000000..eac039c
 --- /dev/null
 +++ b/assets/icons/touchbar/next.svg
-@@ -0,0 +1,3 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -18 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <path d="M-9 -6.8L0.5 0L-9 6.8ZM0.5 -6.8L10 0L0.5 6.8ZM11.2 -6.8H13.8V6.8H11.2Z" fill="#FFFFFF" stroke="none"/>
+@@ -0,0 +1,4 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M21 4v16"/>
++  <path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"/>
 +</svg>
 diff --git a/assets/icons/touchbar/notifications.svg b/assets/icons/touchbar/notifications.svg
 new file mode 100644
-index 0000000..d129031
+index 0000000..805cf63
 --- /dev/null
 +++ b/assets/icons/touchbar/notifications.svg
 @@ -0,0 +1,4 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <path d="M10.268 21a2 2 0 0 0 3.464 0"/>
-+  <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/>
++  <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/>
++</svg>
+diff --git a/assets/icons/touchbar/page.svg b/assets/icons/touchbar/page.svg
+new file mode 100644
+index 0000000..fa44042
+--- /dev/null
++++ b/assets/icons/touchbar/page.svg
+@@ -0,0 +1,5 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <circle cx="12" cy="12" r="10"/>
++  <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/>
++  <path d="M2 12h20"/>
 +</svg>
 diff --git a/assets/icons/touchbar/play.svg b/assets/icons/touchbar/play.svg
 new file mode 100644
-index 0000000..6ebbfe2
+index 0000000..22a5b19
 --- /dev/null
 +++ b/assets/icons/touchbar/play.svg
 @@ -0,0 +1,3 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -18 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <path d="M-11 -6.8L-1.5 0L-11 6.8ZM2.5 -6.8H5.5V6.8H2.5ZM8 -6.8H11V6.8H8Z" fill="#FFFFFF" stroke="none"/>
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>
 +</svg>
 diff --git a/assets/icons/touchbar/previous.svg b/assets/icons/touchbar/previous.svg
 new file mode 100644
-index 0000000..4bd300e
+index 0000000..9f442e2
 --- /dev/null
 +++ b/assets/icons/touchbar/previous.svg
-@@ -0,0 +1,3 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -18 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <path d="M9 -6.8L-0.5 0L9 6.8ZM-0.5 -6.8L-10 0L-0.5 6.8ZM-13.8 -6.8H-11.2V6.8H-13.8Z" fill="#FFFFFF" stroke="none"/>
+@@ -0,0 +1,4 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z"/>
++  <path d="M3 20V4"/>
++</svg>
+diff --git a/assets/icons/touchbar/reload.svg b/assets/icons/touchbar/reload.svg
+new file mode 100644
+index 0000000..63f4436
+--- /dev/null
++++ b/assets/icons/touchbar/reload.svg
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
++  <path d="M21 3v5h-5"/>
++  <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
++  <path d="M8 16H3v5"/>
 +</svg>
 diff --git a/assets/icons/touchbar/screenshot.svg b/assets/icons/touchbar/screenshot.svg
 new file mode 100644
-index 0000000..b16f426
+index 0000000..db3c040
 --- /dev/null
 +++ b/assets/icons/touchbar/screenshot.svg
 @@ -0,0 +1,4 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 +  <path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/>
 +  <circle cx="12" cy="13" r="3"/>
 +</svg>
 diff --git a/assets/icons/touchbar/search.svg b/assets/icons/touchbar/search.svg
 new file mode 100644
-index 0000000..e9e46e2
+index 0000000..8fcdc11
 --- /dev/null
 +++ b/assets/icons/touchbar/search.svg
 @@ -0,0 +1,4 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 +  <path d="m21 21-4.34-4.34"/>
 +  <circle cx="11" cy="11" r="8"/>
 +</svg>
-diff --git a/assets/icons/touchbar/volume-down.svg b/assets/icons/touchbar/volume-down.svg
+diff --git a/assets/icons/touchbar/sound.svg b/assets/icons/touchbar/sound.svg
 new file mode 100644
-index 0000000..f0896a0
+index 0000000..49b9ce3
 --- /dev/null
-+++ b/assets/icons/touchbar/volume-down.svg
-@@ -0,0 +1,4 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -18 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <path d="M-10 -3.6H-6L-.8 -8.4V8.4L-6 3.6H-10Z" fill="#FFFFFF" stroke="none"/>
-+  <path d="M4.3 -2.99A4.6 4.6 0 0 1 4.3 2.99"/>
-+</svg>
-diff --git a/assets/icons/touchbar/volume-up.svg b/assets/icons/touchbar/volume-up.svg
-new file mode 100644
-index 0000000..7c37176
---- /dev/null
-+++ b/assets/icons/touchbar/volume-up.svg
-@@ -0,0 +1,4 @@
-+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -18 36 36" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-+  <path d="M-10 -3.6H-6L-.8 -8.4V8.4L-6 3.6H-10Z" fill="#FFFFFF" stroke="none"/>
-+  <path d="M4.3 -2.99A4.6 4.6 0 0 1 4.3 2.99M7.6 -4.93A8.4 8.4 0 0 1 7.6 4.93M11.22 -6.35A12.2 12.2 0 0 1 11.22 6.35"/>
++++ b/assets/icons/touchbar/sound.svg
+@@ -0,0 +1,5 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/>
++  <path d="M16 9a5 5 0 0 1 0 6"/>
++  <path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>
 +</svg>
 diff --git a/assets/icons/window/fingerprint.svg b/assets/icons/window/fingerprint.svg
 new file mode 100644
@@ -302,7 +335,7 @@ index 0000000..cb6dc48
 +  <path d="M16.5 12h2"/>
 +</svg>
 diff --git a/components/data/ConfigSchema.js b/components/data/ConfigSchema.js
-index edc0328..cade498 100644
+index 12b958e..94ef4e1 100644
 --- a/components/data/ConfigSchema.js
 +++ b/components/data/ConfigSchema.js
 @@ -40,6 +40,7 @@ var SCHEMA = [
@@ -666,150 +699,116 @@ index fb79700..e1fc476 100644
  ACTIONS.forEach(function (a) { a.system = true })
 diff --git a/components/data/TouchBar.js b/components/data/TouchBar.js
 new file mode 100644
-index 0000000..6d3f13b
+index 0000000..c416526
 --- /dev/null
 +++ b/components/data/TouchBar.js
-@@ -0,0 +1,280 @@
+@@ -0,0 +1,186 @@
 +.pragma library
 +
-+// The Touch Bar (kait2en-touchbar): what its three rows show and where each button stands, the person's four own buttons,
-+// and its two files. All of it is the person's own; a change counts when the program starts anew. Pure functions,
-+// unit-tested. Sizes are those of the bar itself: 2008 by 60 points.
++// The Touch Bar (packages/touchbar in dynOS): where things stand on it, the person's own buttons at its right, and its file,
++// ~/.config/dynos/touchbar.json. The program watches the file: a change is on the bar at once. Pure functions, unit-tested.
++// Sizes are those of the bar itself, 2008 by 60 points, by the same laws as there (lay.rs).
 +
 +var WIDTH = 2008
 +var HEIGHT = 60
-+var GAP = 10          // between two buttons
-+var GROUP_GAP = 56    // between two groups
-+var INSET = 6.5       // from the edge of the bar to a button
-+var RADIUS = 8
-+var OWN_MOST = 4      // so many buttons of the person's fit
++var TALL = 52         // what can be touched
++var SIGN = 32
++var SIDE = 20         // beside a sign or a word
++var NEAR = 12         // from a sign to its word
++var GAP = 8           // between two buttons
++var APART = 52        // between two groups
++var EDGE = 4          // from the edge of the bar
++var ESC = 104
++var WORDS = 28        // of the letters
++var KEY = SIGN + 2 * SIDE
++
++var MOST = 5          // so many buttons of the person's
 +var LABEL_MOST = 12   // letters
 +
-+// ---- the rows ----
++// The last place is always the way to everything else.
++var OWN_END = WIDTH - EDGE - KEY - GAP
 +
-+var ROWS = [
-+    { id: "media", label: "Controls" },
-+    { id: "function", label: "F1 to F12" },
-+    { id: "special", label: "Your buttons" }
++// ---- the picture ----
++
++var WAYS = [
++    { id: "app", label: "Buttons for the app in front" },
++    { id: "keys", label: "F1 to F12" }
 +]
 +
-+function glyphs(names) { return names.map(function (n) { return { glyph: n } }) }
-+function words(names) { return names.map(function (n) { return { text: n } }) }
-+
-+var GROUPS = {
-+    media: [glyphs(["brightness-down", "brightness-up"]), glyphs(["keylight-down", "keylight-up"]),
-+            glyphs(["previous", "play", "next"]), glyphs(["microphone", "mute", "volume-down", "volume-up"])],
-+    "function": [words(["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"])],
-+    special: [words(["print"]), words(["insert", "delete"]), words(["home", "end", "page up", "page down"])]
++// The bar measures its letters; here a letter counts as wide as those of Inter are on average.
++function wordsWide(text) { return Math.round(Array.from(String(text)).length * WORDS * 0.56) }
++function wide(face) {
++    return 2 * SIDE + (face.glyph ? SIGN : 0) + (face.glyph && face.text ? NEAR : 0) + (face.text ? wordsWide(face.text) : 0)
 +}
 +
-+// Where the buttons of a row stand: [{ left, right, glyph | text, own }]; `own` is the place in the person's list, else -1.
-+// The first is always esc. The program works it out the same way (its Layout), so the picture is the bar.
-+function layout(row, own) {
-+    var escRight = GAP + Math.floor(WIDTH / 14), start = escRight + GROUP_GAP
-+    var all = [at(GAP, escRight, { text: "esc" }, -1)]
-+    var groups = GROUPS[row] || GROUPS.media
-+
-+    if (row === "special") {
-+        var media = layout("media"), cell = media[media.length - 1].right - media[media.length - 1].left
-+        var right = WIDTH - GAP, placed = []
-+        groups.slice().reverse().forEach(function (group) {
-+            group.slice().reverse().forEach(function (one) {
-+                placed.unshift(at(right - cell, right, one, -1))
-+                right -= cell + GAP
-+            })
-+            right -= GROUP_GAP - GAP
-+        })
-+        var fit = Math.min(Math.floor((right - start + GAP) / (cell + GAP)), (own || []).length)
-+        for (var i = fit - 1; i >= 0; --i) {
-+            placed.unshift(at(right - cell, right, own[i], i))
-+            right -= cell + GAP
-+        }
-+        return all.concat(placed)
++// Beside one another with their right end at `end`: [{ left, right }].
++function spots(widths, end) {
++    var right = end, out = []
++    for (var i = widths.length - 1; i >= 0; --i) {
++        out.unshift({ left: right - widths[i], right: right })
++        right -= widths[i] + GAP
 +    }
++    return out
++}
 +
-+    // From edge to edge; what is left over by rounding makes the first ones wider by one.
-+    var count = groups.reduce(function (n, g) { return n + g.length }, 0)
-+    var usable = WIDTH - start - GAP - GAP * (count - groups.length) - GROUP_GAP * (groups.length - 1)
-+    var wide = Math.floor(usable / count), extra = usable - wide * count, left = start
-+    groups.forEach(function (group) {
-+        group.forEach(function (one) {
-+            var w = wide + (extra-- > 0 ? 1 : 0)
-+            all.push(at(left, left + w, one, -1))
-+            left += w + GAP
-+        })
-+        left += GROUP_GAP - GAP
-+    })
++function place(all, faces, places) { faces.forEach(function (f, i) { all.push({ left: places[i].left, right: places[i].right, glyph: f.glyph || "", text: f.text || "", main: f.main === true }) }) }
++
++// What stands on the bar: [{ left, right, glyph, text, main }]. Of the app in front it shows a browser. `own` are faces.
++function layout(way, own) {
++    var esc = { left: EDGE, right: EDGE + ESC, glyph: "", text: "esc", main: false }, all = [esc], start = EDGE + ESC + APART
++
++    if (way === "keys") {
++        var cell = (WIDTH - EDGE - start - 11 * GAP) / 12
++        for (var i = 0; i < 12; ++i)
++            all.push({ left: start + i * (cell + GAP), right: start + i * (cell + GAP) + cell, glyph: "", text: "F" + (i + 1), main: false })
++        return all
++    }
++    var left = [{ glyph: "back" }, { glyph: "forward" }, { glyph: "reload" }], right = [{ glyph: "search" }, { glyph: "new" }]
++    place(all, left, left.map(function (f, n) { return { left: start + n * (KEY + GAP), right: start + n * (KEY + GAP) + KEY } }))
++    var strip = spots((own || []).map(wide), OWN_END), end = strip.length ? strip[0].left - APART : OWN_END + GAP - APART
++    var rights = spots(right.map(wide), end), from = start + 3 * (KEY + GAP) - GAP + APART
++    place(all, [{ glyph: "page", text: "What the page is called", main: true }], [{ left: from, right: rights[0].left - APART }])
++    place(all, right, rights)
++    place(all, own || [], strip)
++    place(all, [{ glyph: "more" }], [{ left: OWN_END + GAP, right: WIDTH - EDGE }])
 +    return all
 +}
 +
-+function at(left, right, one, own) { return { left: left, right: right, glyph: one.glyph || "", text: one.text || "", own: own } }
++// ---- the buttons ----
 +
-+// The four places for the person's buttons, from the left.
-+function places() {
-+    var row = layout("special", [{}, {}, {}, {}])
-+    return row.filter(function (b) { return b.own >= 0 }).map(function (b) { return { left: b.left, right: b.right } })
-+}
-+
-+// Which place is nearest to `x` (0 to 3); -1 further off than half a button.
-+function placeAt(x) {
-+    var all = places(), half = (all[0].right - all[0].left) / 2
-+    if (x < all[0].left - half || x > all[OWN_MOST - 1].right + half) return -1
-+    return all.reduce(function (best, p, i) { return Math.abs((p.left + p.right) / 2 - x) < Math.abs((all[best].left + all[best].right) / 2 - x) ? i : best }, 0)
-+}
-+
-+// ---- what a button of one's own can do ----
-+
-+function shell(words) { return "qs -c dynoshell ipc call " + words }
-+function island(name) { return shell("island toggle " + name) }
-+function desktop(name) { return "hyprctl dispatch 'hl.dsp.event(\"dynos-gesture " + name + " do 0.0000\")'" }
-+
-+// In the order of the tray. `id` is also the name of its picture (assets/icons/touchbar); `label` stands on the bar should the
-+// picture be missing there.
++// In the order of the tray. `id` is the word in the file and the name of the picture (assets/icons/touchbar); the bar has the
++// same words (wish.rs, and dynio).
 +var ACTIONS = [
-+    { id: "mission", title: "Mission Control", label: "Mission", run: desktop("mission") },
-+    { id: "desktop", title: "Show Desktop", label: "Desktop", run: desktop("desktop") },
-+    { id: "apps", title: "All Apps", label: "Apps", run: desktop("apps") },
-+    { id: "search", title: "Search", label: "Search", run: island("spotlight") },
-+    { id: "dynio", title: "Dynio", label: "Dynio", run: "dynio listen" },
-+    { id: "control", title: "Control Center", label: "Controls", run: island("control-centre") },
++    { id: "light", title: "Display Brightness" },
++    { id: "sound", title: "Volume" },
++    { id: "keys", title: "Keyboard Light" },
++    { id: "dynio", title: "Dynio" },
++    { id: "search", title: "Search" },
 +
-+    { id: "notifications", title: "Notifications", label: "Notices", run: island("notifications") },
-+    { id: "dnd", title: "Do Not Disturb", label: "Quiet", run: shell("toggles dnd") },
-+    { id: "dark", title: "Dark Mode", label: "Dark", run: shell("toggles darkmode") },
-+    { id: "awake", title: "Keep Awake", label: "Awake", run: shell("toggles caffeine") },
-+    { id: "lock", title: "Lock Screen", label: "Lock", run: shell("lock lock") },
-+    { id: "screenshot", title: "Screenshot", label: "Picture", run: shell("capture bar") },
++    { id: "mission", title: "Mission Control" },
++    { id: "desktop", title: "Show Desktop" },
++    { id: "apps", title: "All Apps" },
++    { id: "control", title: "Control Center" },
++    { id: "notifications", title: "Notifications" },
 +
-+    { id: "emoji", title: "Emoji", label: "Emoji", run: desktop("emoji") },
-+    { id: "previous", title: "Previous", label: "Previous", run: "playerctl previous" },
-+    { id: "play", title: "Play or Pause", label: "Play", run: "playerctl play-pause" },
-+    { id: "next", title: "Next", label: "Next", run: "playerctl next" },
-+    { id: "microphone", title: "Microphone", label: "Mic", run: "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle" },
-+    { id: "mute", title: "Mute", label: "Mute", run: "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle" },
++    { id: "previous", title: "Previous" },
++    { id: "play", title: "Play or Pause" },
++    { id: "next", title: "Next" },
++    { id: "mute", title: "Mute" },
++    { id: "emoji", title: "Emoji" },
 +
-+    { id: "volume-down", title: "Quieter", label: "Quieter", run: "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-" },
-+    { id: "volume-up", title: "Louder", label: "Louder", run: "wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+" },
-+    { id: "brightness-down", title: "Darker", label: "Darker", run: shell("brightness down") },
-+    { id: "brightness-up", title: "Brighter", label: "Brighter", run: shell("brightness up") },
-+    { id: "keylight-down", title: "Keys Darker", label: "Keys -", run: "/usr/local/lib/dynos/keylight down" },
-+    { id: "keylight-up", title: "Keys Brighter", label: "Keys +", run: "/usr/local/lib/dynos/keylight up" }
++    { id: "screenshot", title: "Screenshot" },
++    { id: "dnd", title: "Do Not Disturb" },
++    { id: "dark", title: "Dark Mode" },
++    { id: "awake", title: "Keep Awake" },
++    { id: "lock", title: "Lock Screen" }
 +]
-+
-+// What "Restore Default" puts there.
-+var DEFAULT = ["mission", "search", "dynio", "screenshot"]
++var DEFAULT = ["light", "sound", "dynio"]
 +
 +function action(id) { return ACTIONS.filter(function (a) { return a.id === id })[0] || null }
-+function fileOf(id) { return "dynos-" + id + ".svg" }
 +
-+// A button for an action, and one for an app: its name on the bar, as much of it as fits.
-+function keyOf(id) {
-+    var a = action(id)
-+    return { label: a.label, run: a.run, send: "", icon: fileOf(a.id), raw: "" }
-+}
-+function appKey(name, command, terminal) {
-+    return { label: short(name), run: (terminal ? "xdg-terminal-exec " : "") + command, send: "", icon: "", raw: "" }
-+}
++// A button is the word of an action, or { label, run } for an app: its name on the bar, as much of it as fits.
++function appKey(name, command, terminal) { return { label: short(name), run: (terminal ? "xdg-terminal-exec " : "") + command } }
 +
 +// "LibreOffice Writer" -> "LibreOffice": whole words while they fit, else cut.
 +function short(name) {
@@ -821,135 +820,133 @@ index 0000000..6d3f13b
 +
 +// How a button looks and what it is called: { title, glyph, text }.
 +function face(key) {
-+    var known = ACTIONS.filter(function (a) { return a.run === key.run })[0]
-+    if (known) return { title: known.title, glyph: known.id, text: known.label }
-+    return { title: key.label, glyph: "", text: key.label }
++    var known = typeof key === "string" ? action(key) : null
++    return known ? { title: known.title, glyph: known.id, text: "" } : { title: key.label, glyph: "", text: key.label }
 +}
 +
 +// ---- moving them ----
 +
 +function without(keys, i) { return keys.filter(function (k, n) { return n !== i }) }
-+
-+// `key` at place `i` of the four; the buttons stand at the right, so the first of three is at place 1. A full bar gives up
-+// the button that is there.
++// `key` before the button `i`. A full bar gives up the button that is there.
 +function put(keys, key, i) {
-+    if (keys.length >= OWN_MOST) return keys.map(function (k, n) { return n === i ? key : k })
-+    var n = Math.max(0, Math.min(keys.length, i - (OWN_MOST - 1 - keys.length)))
-+    return keys.slice(0, n).concat([key], keys.slice(n))
++    if (keys.length >= MOST) return keys.map(function (k, n) { return n === i ? key : k })
++    return keys.slice(0, i).concat([key], keys.slice(i))
 +}
 +// The button `from` goes to where `to` is, the others move up.
-+function move(keys, from, to) {
-+    var rest = without(keys, from)
-+    var n = Math.max(0, Math.min(rest.length, to))
-+    return rest.slice(0, n).concat([keys[from]], rest.slice(n))
++function move(keys, from, to) { return put(without(keys, from), keys[from], Math.max(0, Math.min(keys.length - 1, to))) }
++
++// Before which button something comes that is dropped at `x`; -1: beside the bar's own part. `faces` are those that stay.
++function before(faces, x) {
++    var all = spots(faces.map(wide), OWN_END)
++    if (x > WIDTH || x < (all.length ? all[0].left : OWN_END) - 2 * KEY) return -1
++    return all.filter(function (p) { return (p.left + p.right) / 2 < x }).length
++}
++// Which of them is nearest to `x`.
++function nearest(faces, x) {
++    var far = spots(faces.map(wide), OWN_END).map(function (p) { return Math.abs((p.left + p.right) / 2 - x) })
++    return far.indexOf(Math.min.apply(null, far))
 +}
 +
-+// ---- keys.toml ----
++// ---- the file ----
 +
-+// A text in TOML quotes, or null when it is none (with what may stand after it).
-+function unquote(text) {
-+    var plain = /^'([^']*)'\s*(#.*)?$/.exec(text), rich = /^"((?:[^"\\]|\\.)*)"\s*(#.*)?$/.exec(text)
-+    if (/^('''|""")/.test(text)) return null
-+    if (plain) return plain[1]
-+    if (!rich) return null
-+    try {
-+        return JSON.parse('"' + rich[1].replace(/\t/g, "\\t").replace(/\\U([0-9a-fA-F]{8})/g, function (all, hex) { return String.fromCodePoint(parseInt(hex, 16)) }) + '"')
-+    } catch (error) { return null }
-+}
-+function quote(text) { return JSON.stringify(String(text)).replace(/\x7f/g, "\\u007F") }
++var LAMPS = [{ id: "dim", label: "Dim" }, { id: "bright", label: "Bright" }, { id: "keys", label: "Like the keys" }]
++var LIT = [10, 30, 60, 300]
 +
-+// { ok, head, keys: [{ label, run, send, icon, raw }] }. `head` is what stands before the first button; `raw` is a button as
-+// it was written, so that one nobody changed keeps its notes. Not ok: a person wrote it in a way that is not read here.
-+function readKeys(text) {
-+    var out = { ok: true, head: "", keys: [] }, head = [], now = null
-+
-+    String(text || "").split("\n").forEach(function (line) {
-+        if (/^\s*\[\[\s*key\s*\]\]\s*(#.*)?$/.test(line)) {
-+            now = { label: "", run: "", send: "", icon: "", raw: [line] }
-+            out.keys.push(now)
-+            return
-+        }
-+        if (now) now.raw.push(line)
-+        else head.push(line)
-+        if (/^\s*(#.*)?$/.test(line)) return
-+        var set = /^\s*(label|run|send|icon)\s*=\s*(.*)$/.exec(line), value = set && now ? unquote(set[2].trim()) : null
-+        if (value === null) out.ok = false
-+        else now[set[1]] = value
-+    })
-+    out.keys.forEach(function (k) { k.raw = k.raw.join("\n").replace(/\s+$/, "") })
-+    out.head = head.join("\n").replace(/\s+$/, "")
-+    return out
++function own(key) {
++    return typeof key === "string" ? action(key) !== null
++        : key !== null && typeof key === "object" && typeof key.label === "string" && key.label.trim() !== "" && typeof key.run === "string" && key.run.trim() !== ""
 +}
 +
-+function writeKeys(head, keys) {
-+    return [head].concat(keys.map(function (k) {
-+        return k.raw !== "" ? k.raw : "[[key]]\nlabel = " + quote(k.label) + "\n" + (k.send !== "" ? "send = " + quote(k.send) : "run = " + quote(k.run))
-+            + (k.icon !== "" ? "\nicon = " + quote(k.icon) : "")
-+    })).filter(function (part) { return part !== "" }).join("\n\n") + "\n"
-+}
-+
-+// The pictures that these buttons need: names of assets/icons/touchbar.
-+function pictures(keys) {
-+    return keys.map(function (k) { return /^dynos-([a-z-]+)\.svg$/.exec(k.icon) }).filter(function (m) { return m }).map(function (m) { return m[1] })
-+}
-+
-+// ---- config.toml and state.toml: one word a line ----
-+
-+// What the program does when nothing is said.
-+var USUAL = { minimum_timeout_ms: 5000, maximum_timeout_ms: 30000, active_brightness: 128, haptic_feedback: true,
-+              follow_keyboard_backlight: true, activity_escape: true, show_track_changes: true }
-+
-+function readConfig(text) {
-+    var out = {}
-+    Object.keys(USUAL).forEach(function (key) {
-+        var found = new RegExp("^\\s*" + key + "\\s*=\\s*([\\w-]+)", "m").exec(String(text || ""))
-+        out[key] = !found ? USUAL[key] : typeof USUAL[key] === "boolean" ? found[1] === "true" : Number(found[1].replace(/_/g, ""))
-+    })
-+    return out
-+}
-+
-+// `text` with `key` set; its line is replaced, or one is added before the first table.
-+function withValue(text, key, value) {
-+    var line = key + " = " + (typeof value === "string" ? quote(value) : String(value)), there = new RegExp("^[ \\t]*" + key + "[ \\t]*=.*$", "m")
-+    if (there.test(text)) return text.replace(there, line)
-+    var table = /^\s*\[/m.exec(text)
-+    if (!table) return text.replace(/\s*$/, "") + (text.trim() === "" ? "" : "\n") + line + "\n"
-+    return text.slice(0, table.index) + (table.index > 0 && text[table.index - 1] !== "\n" ? "\n" : "") + line + "\n" + text.slice(table.index)
-+}
-+function withValues(text, values) { return Object.keys(values).reduce(function (all, key) { return withValue(all, key, values[key]) }, String(text || "")) }
-+
-+// Which row shows, and which one a long press of fn brings: { row, other }. From another row than the controls it is always
-+// back to them.
-+function readState(text) {
-+    var word = function (key) {
-+        var found = new RegExp("^\\s*" + key + "\\s*=\\s*\"(media|function|special)\"", "m").exec(String(text || ""))
-+        return found ? found[1] : "media"
++// What it says, with the usual for what it does not say or says wrong. What is not known here stays in it.
++function read(text) {
++    var all
++    try { all = JSON.parse(text) } catch (error) { all = null }
++    if (all === null || typeof all !== "object" || Array.isArray(all)) all = {}
++    var known = {
++        strip: Array.isArray(all.strip) ? all.strip.filter(own).slice(0, MOST) : DEFAULT.slice(),
++        first: all.first === "keys" ? "keys" : "app",
++        lit: typeof all.lit === "number" && (all.lit === 0 || all.lit >= 5 && all.lit <= 3600) ? all.lit : 60,
++        lamp: LAMPS.some(function (l) { return l.id === all.lamp }) ? all.lamp : "keys",
++        click: all.click !== false
 +    }
-+    var other = word("alternate")
-+    return { row: word("mode"), other: other === "media" ? "function" : other }
++    for (var key in all)
++        if (!(key in known)) known[key] = all[key]
++    return known
 +}
-+function withState(text, row, other) { return withValues(text, { mode: row, alternate: row === "media" ? other : row }) }
-+
-+// ---- how long it stays lit, in seconds; 0: it learns the time itself ----
-+
-+var LIT = [5, 10, 30, 60, 300]
-+function litFor(config) { return config.minimum_timeout_ms === config.maximum_timeout_ms ? Math.round(config.minimum_timeout_ms / 1000) : 0 }
-+function litValues(seconds) {
-+    return seconds > 0 ? { minimum_timeout_ms: seconds * 1000, maximum_timeout_ms: seconds * 1000 }
-+        : { minimum_timeout_ms: USUAL.minimum_timeout_ms, maximum_timeout_ms: USUAL.maximum_timeout_ms }
++function withValues(choice, values) {
++    var out = {}
++    for (var a in choice) out[a] = choice[a]
++    for (var b in values) out[b] = values[b]
++    return out
 +}
++function write(choice) { return JSON.stringify(choice, null, 2) + "\n" }
++
++// How long it stays lit, in seconds; 0: always.
 +function litLabel(seconds) {
-+    return seconds === 0 ? "By itself" : seconds < 60 ? seconds + " seconds" : seconds === 60 ? "1 minute" : Math.round(seconds / 60) + " minutes"
++    return seconds === 0 ? "Never" : seconds < 60 ? seconds + " seconds" : seconds === 60 ? "1 minute" : seconds % 60 ? Math.floor(seconds / 60) + " min " + seconds % 60 + " s" : seconds / 60 + " minutes"
 +}
 +function litChoices(now) {
 +    var all = LIT.indexOf(now) >= 0 || !(now > 0) ? LIT : LIT.concat([now]).sort(function (a, b) { return a - b })
-+    return [0].concat(all).map(function (n) { return { value: String(n), label: litLabel(n) } })
++    return all.concat([0]).map(function (n) { return { value: String(n), label: litLabel(n) } })
++}
+diff --git a/components/data/TouchBarWords.js b/components/data/TouchBarWords.js
+new file mode 100644
+index 0000000..6c8bd66
+--- /dev/null
++++ b/components/data/TouchBarWords.js
+@@ -0,0 +1,52 @@
++.pragma library
++
++// What DynoShell tells the Touch Bar (packages/touchbar in dynOS), and what the
++// bar may ask for. One JSON object a line, both ways.
++
++// The parts of `now` that differ from `before`, or null.
++function changes(before, now) {
++    var out = {}
++    var any = false
++    for (var key in now) {
++        if (!before || JSON.stringify(before[key]) !== JSON.stringify(now[key])) {
++            out[key] = now[key]
++            any = true
++        }
++    }
++    return any ? out : null
 +}
 +
-+// Its lamp has two steps; at the bright one the signs can also grow dim with the light of the keys.
-+var LAMPS = [{ id: "dim", label: "Dim" }, { id: "bright", label: "Bright" }, { id: "keys", label: "Like the keys" }]
-+function lampOf(config) { return config.active_brightness <= 1 ? "dim" : config.follow_keyboard_backlight ? "keys" : "bright" }
-+function lampValues(id) { return { active_brightness: id === "dim" ? 1 : USUAL.active_brightness, follow_keyboard_backlight: id === "keys" } }
++// The timer of Alarms.js in few words; null without one. A timer that rings has run out.
++function timerWords(timer, rings) {
++    if (!timer)
++        return null
++    return { whole: timer.durationMs, ends: timer.running ? timer.endsAt : 0, left: timer.remainingMs, runs: timer.running && !rings, rings: rings === true }
++}
++
++var WAYS = ["photo-area", "photo-window", "photo-screen", "video-area", "video-window", "video-screen"]
++var TIMER = ["pause", "resume", "add", "clear", "snooze", "dismiss"]
++var DO = ["island toggle spotlight", "island toggle control-centre", "island toggle notifications", "toggles dnd", "toggles darkmode",
++    "toggles caffeine", "lock lock", "capture bar", "capture take", "capture stop"]
++
++// One line of the bar: { what: "do" | "timer" | "capture" | "idle", value }, or null for anything else. While the
++// screen is locked nothing but the seconds until it goes dark is taken.
++function asked(line, locked) {
++    var said
++    try {
++        said = JSON.parse(line)
++    } catch (e) {
++        return null
++    }
++    if (said === null || typeof said !== "object")
++        return null
++    if (typeof said.idle === "number" && said.idle >= 0 && said.idle <= 3600)
++        return { what: "idle", value: said.idle }
++    if (locked)
++        return null
++    var lists = { do: DO, timer: TIMER, capture: WAYS }
++    for (var what in lists) {
++        if (lists[what].indexOf(said[what]) >= 0)
++            return { what: what, value: said[what] }
++    }
++    return null
++}
 diff --git a/components/services/CapabilityManager.qml b/components/services/CapabilityManager.qml
 index 30dac34..724cf37 100644
 --- a/components/services/CapabilityManager.qml
@@ -1260,113 +1257,171 @@ index 0000000..0d708cb
 +        queue.run(KeyLight.ROOM_STATE, 5000, (code, out) => root.room = out.trim() === "enabled")
 +    }
 +}
+diff --git a/components/services/TouchBarLink.qml b/components/services/TouchBarLink.qml
+new file mode 100644
+index 0000000..c905a75
+--- /dev/null
++++ b/components/services/TouchBarLink.qml
+@@ -0,0 +1,108 @@
++import QtQuick
++import Quickshell
++import Quickshell.Io
++import Quickshell.Wayland
++import "../data/TouchBarWords.js" as Words
++
++// What the Touch Bar cannot know by itself, told when it changes and only
++// while a bar listens: the levels, the timer, whether somebody is there. And
++// what its buttons ask of the Island. Only this account reaches the socket.
++Item {
++    id: root
++
++    property var levels: null
++    property var alarms: null
++    property var capture: null
++    property bool quiet: false
++    property bool dark: false
++    property bool locked: false
++    property string dynio: "idle"
++    property string accent: ""
++
++    // "do", "timer" or "capture" with one of the words of TouchBarWords.js.
++    signal asked(string what, string value)
++
++    readonly property bool heard: root.bar !== null
++    property var bar: null
++    property var told: null
++
++    // Seconds without a key, a touch or a movement until the bar goes dark; 0: never.
++    property int patience: 0
++
++    readonly property var now: !root.heard ? null : ({
++        light: root.levels ? root.levels.internalBrightness / 100 : 0,
++        sound: root.levels ? root.levels.volume / 100 : 0,
++        muted: root.levels ? root.levels.muted : false,
++        timer: root.alarms ? Words.timerWords(root.alarms.timer, root.alarms.ringing !== null && root.alarms.ringing.kind === "timer") : null,
++        capture: root.capture && root.capture.choosing ? root.capture.modeId : "",
++        records: root.capture ? root.capture.recording : false,
++        quiet: root.quiet,
++        dark: root.dark,
++        locked: root.locked,
++        dynio: root.dynio,
++        accent: root.accent,
++        away: watch.item !== null && watch.item.isIdle
++    })
++
++    onNowChanged: Qt.callLater(root.tell)
++
++    function tell() {
++        if (!root.heard || root.now === null)
++            return
++        const news = Words.changes(root.told, root.now)
++        if (news === null)
++            return
++        root.told = root.now
++        root.bar.write(JSON.stringify(news) + "\n")
++        root.bar.flush()
++    }
++
++    function meet(line) {
++        root.told = null
++        root.bar = line
++    }
++
++    function hear(line) {
++        const what = Words.asked(line, root.locked)
++        if (what === null)
++            return
++        if (what.what === "idle")
++            root.patience = what.value
++        else
++            root.asked(what.what, String(what.value))
++    }
++
++    // The compositor counts; it says so once, and once more at the next key.
++    Loader {
++        id: watch
++
++        active: root.heard && root.patience > 0
++
++        sourceComponent: IdleMonitor {
++            timeout: root.patience
++            respectInhibitors: false
++        }
++    }
++
++    SocketServer {
++        path: Quickshell.env("XDG_RUNTIME_DIR") + "/dynos-bar.sock"
++        active: (Quickshell.env("XDG_RUNTIME_DIR") || "") !== ""
++
++        handler: Component {
++            Socket {
++                id: line
++
++                // Quickshell connects it before it hands it over.
++                Component.onCompleted: if (line.connected) root.meet(line)
++                onConnectedChanged: {
++                    if (line.connected)
++                        root.meet(line)
++                    else if (root.bar === line)
++                        root.bar = null
++                }
++
++                parser: SplitParser { onRead: text => root.hear(text) }
++            }
++        }
++    }
++}
 diff --git a/components/services/TouchBarManager.qml b/components/services/TouchBarManager.qml
 new file mode 100644
-index 0000000..18f6860
+index 0000000..5837fe2
 --- /dev/null
 +++ b/components/services/TouchBarManager.qml
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,46 @@
 +import QtQuick
 +import Quickshell
 +import Quickshell.Io
 +import "../data/TouchBar.js" as TouchBar
 +
-+// The Touch Bar (kait2en-touchbar): its three files in the person's own folders, read and written as TouchBar.js has them,
-+// and the program that is started anew after a change. It lives only while a page that shows it is open.
++// The Touch Bar (packages/touchbar in dynOS): the person's file, which the program watches. It lives only while a page that
++// shows it is open.
 +QtObject {
 +    id: root
 +
-+    // The files were read.
-+    readonly property bool known: keysFile.done && ownConfig.done && systemConfig.done && stateFile.done
-+    // The buttons were written by hand in a way that is not read here; they are left alone.
-+    readonly property bool byHand: !root.read.ok
-+    readonly property var read: TouchBar.readKeys(keysFile.now)
-+    readonly property var keys: root.read.keys
++    // The file was read, or there is none yet.
++    property bool known: false
++    readonly property var choice: TouchBar.read(root.text)
++    property string text: ""
 +
-+    // The person's own file takes the place of the one of the Mac.
-+    readonly property string configText: ownConfig.now !== "" ? ownConfig.now : systemConfig.now
-+    readonly property var config: TouchBar.readConfig(root.configText)
-+    // Which row shows, and which one a long press of fn brings. A swipe on the bar changes it too.
-+    readonly property var state: TouchBar.readState(stateFile.now)
++    // The program does not run.
++    property bool dark: false
 +
-+    property string problem: ""
-+
-+    readonly property string home: Quickshell.env("HOME") || ""
-+    readonly property string folder: (Quickshell.env("XDG_CONFIG_HOME") || root.home + "/.config") + "/kait2en-touchbar"
-+
-+    function setKeys(keys) {
-+        keysFile.write(TouchBar.writeKeys(root.read.head, keys))
-+        root.later()
-+    }
-+    function restoreKeys() {
-+        // What was written by hand is kept beside it, whatever it was.
-+        if (root.byHand)
-+            keptFile.setText(keysFile.now)
-+        keysFile.write(TouchBar.writeKeys(root.byHand ? "" : root.read.head, TouchBar.DEFAULT.map(TouchBar.keyOf)))
-+        root.later()
-+    }
-+    function setConfig(values) {
-+        ownConfig.write(TouchBar.withValues(root.configText, values))
-+        root.later()
-+    }
-+    function setState(row, other) {
-+        stateFile.write(TouchBar.withState(stateFile.now, row, other))
-+        root.later()
++    function set(values) {
++        root.text = TouchBar.write(TouchBar.withValues(root.choice, values))
++        file.setText(root.text)
 +    }
 +
-+    // The program reads its files when it starts. A few changes in a row are one start: it counts them, and more than five in
-+    // half a minute would keep it off (so that count begins anew as well).
-+    property bool waiting: false
-+    function later() {
-+        root.waiting = true
-+        root.problem = ""
-+        soon.restart()
-+    }
-+    readonly property Timer soon: Timer {
-+        id: soon
++    readonly property FileView file: FileView {
++        id: file
 +
-+        interval: 450
-+        onTriggered: {
-+            root.waiting = false
-+            queue.run(root.startCommand(), 15000, (code, out) =>
-+                root.problem = out.trim() === "active" ? "" : "The Touch Bar did not start again. Restart this Mac if it stays dark.")
-+        }
-+    }
-+    function startCommand() {
-+        const pictures = Quickshell.shellPath("assets/icons/touchbar")
-+        return ["sh", "-c", "to=$1/icons from=$2; shift 2; mkdir -p \"$to\"; for name; do cp -f \"$from/$name.svg\" \"$to/dynos-$name.svg\"; done; "
-+            + "systemctl --user reset-failed kait2en-touchbar; systemctl --user restart kait2en-touchbar; sleep 1; systemctl --user is-active kait2en-touchbar",
-+            "touchbar", root.folder, pictures].concat(TouchBar.pictures(root.keys))
-+    }
-+    // The page closes before the pause is over.
-+    Component.onDestruction: if (root.waiting) Quickshell.execDetached(root.startCommand())
-+
-+    readonly property CommandQueue queue: CommandQueue { id: queue; name: "Touch Bar" }
-+
-+    // A file of which the newest text is known at once, also the one that is being written.
-+    component Own: FileView {
-+        property bool done: false
-+        property string now: ""
-+
++        path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") || "") + "/.config") + "/dynos/touchbar.json"
 +        printErrors: false
 +        atomicWrites: true
 +        blockWrites: true
 +        watchChanges: true
 +        onFileChanged: reload()
-+        onLoaded: { now = text(); done = true }
-+        onLoadFailed: done = true
-+
-+        function write(text) {
-+            now = text
-+            setText(text)
-+        }
++        onLoaded: { root.text = text(); root.known = true }
++        onLoadFailed: root.known = true
 +    }
 +
-+    readonly property Own keysFile: Own { path: root.folder + "/keys.toml" }
-+    readonly property Own ownConfig: Own { path: root.folder + "/config.toml" }
-+    readonly property Own systemConfig: Own { path: "/etc/kait2en/touchbar.toml" }
-+    readonly property Own stateFile: Own { path: (Quickshell.env("XDG_STATE_HOME") || root.home + "/.local/state") + "/kait2en-touchbar/state.toml" }
-+    readonly property FileView keptFile: FileView { path: root.folder + "/keys-by-hand.toml"; printErrors: false; blockWrites: true; preload: false }
++    readonly property CommandQueue queue: CommandQueue { id: queue; name: "Touch Bar" }
++    function look() {
++        queue.run(["systemctl", "--user", "is-active", "kait2en-touchbar"], 5000, (code, out) => root.dark = out.trim() !== "active")
++    }
++    function start() {
++        queue.run(["sh", "-c", "systemctl --user reset-failed kait2en-touchbar; systemctl --user restart kait2en-touchbar; sleep 1; systemctl --user is-active kait2en-touchbar"],
++            15000, (code, out) => root.dark = out.trim() !== "active")
++    }
++    Component.onCompleted: root.look()
 +}
 diff --git a/components/settings/FingerPicture.qml b/components/settings/FingerPicture.qml
 new file mode 100644
@@ -1415,7 +1470,7 @@ index 0000000..c496313
 +    }
 +}
 diff --git a/components/settings/PlaceEntries.js b/components/settings/PlaceEntries.js
-index 5e02ec9..474f3cd 100644
+index b6da277..e9bcbfe 100644
 --- a/components/settings/PlaceEntries.js
 +++ b/components/settings/PlaceEntries.js
 @@ -2,7 +2,7 @@
@@ -1446,7 +1501,7 @@ index 5e02ec9..474f3cd 100644
      { page: "input", title: "Keyboard Shortcuts", keywords: "hotkeys keys bindings change command" },
      { page: "input", title: "Trackpad speed", keywords: "tracking speed pointer touchpad fast slow cursor" },
      { page: "input", title: "Tap to click", keywords: "touchpad trackpad tap press" },
-@@ -126,13 +129,30 @@ var ENTRIES = [
+@@ -126,13 +129,27 @@ var ENTRIES = [
      // ---- Privacy & Lock ----
      { page: "privacy", title: "Lock after", keywords: "password require immediately screen saver idle timeout" },
      { page: "privacy", title: "After sleep", keywords: "require password wake lid locked" },
@@ -1464,13 +1519,10 @@ index 5e02ec9..474f3cd 100644
 +    { page: "touchid", title: "sudo in the terminal", keywords: "touch id fingerprint administrator password root command" },
 +
 +    // ---- Touch Bar ----
-+    { page: "touchbar", title: "The Touch Bar shows", keywords: "function keys f1 f12 controls expanded control strip app controls row" },
++    { page: "touchbar", title: "The Touch Bar shows", keywords: "function keys f1 f12 fn hold controls expanded control strip app controls row" },
 +    { page: "touchbar", title: "Customize Touch Bar", keywords: "control strip buttons add remove drag own edit customise" },
-+    { page: "touchbar", title: "Holding fn shows", keywords: "touch bar function key press f1 f12" },
 +    { page: "touchbar", title: "Brightness", keywords: "touch bar light dim bright keyboard follow" },
 +    { page: "touchbar", title: "Turn off after", keywords: "touch bar dim timeout sleep idle seconds" },
-+    { page: "touchbar", title: "Keep esc while you type", keywords: "touch bar escape key" },
-+    { page: "touchbar", title: "Show the song that begins", keywords: "touch bar music track title now playing" },
 +    { page: "touchbar", title: "Click when touched", keywords: "touch bar haptic feedback vibration tap" },
 +    { page: "touchbarbuttons", title: "Your buttons", keywords: "touch bar customize control strip screenshot lock mission control dynio mute add drag" },
 +    { page: "touchbarbuttons", title: "A button for an app", keywords: "touch bar open launch app" },
@@ -1518,10 +1570,10 @@ index 71136ad..9910915 100644
  
      { id: "apple", of: "general", label: "Apple Account", component: "AppleStep" },
 diff --git a/components/settings/SettingsCatalog.js b/components/settings/SettingsCatalog.js
-index 0febe45..774f911 100644
+index 82be519..ad8e74e 100644
 --- a/components/settings/SettingsCatalog.js
 +++ b/components/settings/SettingsCatalog.js
-@@ -452,8 +452,9 @@ var ENTRIES = [
+@@ -451,8 +451,9 @@ var ENTRIES = [
  // ---------------------------------------------------------------------------
  
  // The places in the order the sidebar shows them, in sets with some room between.
@@ -1533,7 +1585,7 @@ index 0febe45..774f911 100644
  }
  
  function pages() {
-@@ -473,8 +474,8 @@ function page(id) {
+@@ -472,8 +473,8 @@ function page(id) {
  }
  
  // The place `delta` steps away from the one that `id` is in, wrapping around.
@@ -1544,7 +1596,7 @@ index 0febe45..774f911 100644
      var here = page(canonicalPage(id))
      var at = Math.max(0, order.indexOf(here ? here.place : ""))
      var step = Math.round(Number(delta) || 0)
-@@ -540,6 +541,7 @@ var NEEDS = {
+@@ -539,6 +540,7 @@ var NEEDS = {
      "apple/Mail, contacts and calendars": "thunderbird", "apple/FaceTime links": "chromium",
      "otherapps/Windows apps": "winecfg", "otherapps/Android apps": "dynos-app", "otherapps/Games": "steam",
      "privacy/App Permissions": "flatpak", "permissions": "flatpak",
@@ -1618,14 +1670,14 @@ index 6ddc095..a87f11c 100644
      Component { id: islandStep; IslandStep { settings: root.settings; win: root } }
 diff --git a/components/settings/TouchBarDesk.qml b/components/settings/TouchBarDesk.qml
 new file mode 100644
-index 0000000..d2ef418
+index 0000000..4564ad5
 --- /dev/null
 +++ b/components/settings/TouchBarDesk.qml
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,293 @@
 +import QtQuick
 +import "../data/TouchBar.js" as TouchBar
 +
-+// The part of the Touch Bar where the person's own four buttons stand, and a tray with everything they can do. Drag one onto
++// The right end of the Touch Bar, where the person's own buttons stand, and a tray with everything they can do. Drag one onto
 +// the bar, along it, or off it; a click on one in the tray puts it at the end. By the keyboard: Return puts a button there
 +// and takes it away, the arrows move it.
 +Rectangle {
@@ -1633,62 +1685,56 @@ index 0000000..d2ef418
 +
 +    required property var settings
 +    property string title: "Your buttons"
-+    // The buttons on the bar (TouchBar.readKeys).
++    // The buttons on the bar (TouchBar.read).
 +    property var keys: []
 +
 +    signal edited(var keys)
 +
 +    readonly property bool boxedByItself: true
 +    readonly property var colors: root.settings.windowColors
-+    readonly property var places: TouchBar.places()
-+    readonly property bool full: root.keys.length >= TouchBar.OWN_MOST
++    readonly property bool full: root.keys.length >= TouchBar.MOST
 +
-+    // From esc to the first button that is always there.
-+    readonly property real end: root.places[TouchBar.OWN_MOST - 1].right + TouchBar.GROUP_GAP + root.places[0].right - root.places[0].left + 28
 +    readonly property real ratio: strip.ratio
-+    readonly property real keyWidth: (root.places[0].right - root.places[0].left) * root.ratio
++    function wide(key) { return TouchBar.wide(TouchBar.face(key)) }
 +
-+    // What is dragged: { key, from } (`from` is its place in `keys`, -1 out of the tray), where the pointer is, and the place
-+    // of the four that it is over (-1 for none).
++    // What is dragged: { key, from } (`from` is its place in `keys`, -1 out of the tray), and where the pointer is.
 +    property var held: null
 +    property point at: Qt.point(0, 0)
++    readonly property real along: strip.from + (root.at.x - strip.x) / root.ratio
++    // Those that stay where they are, and before which of them it would come; -1: not on the bar.
++    readonly property var rest: root.held === null || root.held.from < 0 ? root.keys : TouchBar.without(root.keys, root.held.from)
 +    readonly property int over: root.held === null || Math.abs(root.at.y - strip.y - strip.height / 2) > strip.height * 1.5 ? -1
-+        : TouchBar.placeAt((root.at.x - strip.x) / root.ratio)
++        : TouchBar.before(root.rest.map(TouchBar.face), root.along)
++    // A full bar: a new one takes the place of this one.
++    readonly property int leaving: root.held !== null && root.held.from < 0 && root.full && root.over >= 0 ? TouchBar.nearest(root.keys.map(TouchBar.face), root.along) : -1
++
++    // Where all of them stand, with room for the one that is dragged: `gap` is that room, `free` how many more fit.
++    readonly property var places: {
++        const room = root.over >= 0 && root.leaving < 0
++        const widths = root.rest.map(root.wide)
++        if (room)
++            widths.splice(root.over, 0, root.wide(root.held.key))
++        const spare = Array(Math.max(0, TouchBar.MOST - widths.length)).fill(TouchBar.KEY)
++        const all = TouchBar.spots(spare.concat(widths), TouchBar.OWN_END)
++        return { free: all.slice(0, spare.length), buttons: all.slice(spare.length).filter((p, i) => !room || i !== root.over), gap: room ? all[spare.length + root.over] : null }
++    }
++    function placeOf(i) { return root.places.buttons[root.held !== null && root.held.from >= 0 && i > root.held.from ? i - 1 : i] || { left: 0, right: 0 } }
 +
 +    // Said for a moment, when a click on the tray finds no room.
 +    property bool noRoom: false
 +    onKeysChanged: root.noRoom = false
 +
-+    // Where button `i` stands while something is dragged: the others make room for it.
-+    function placeOf(i) {
-+        const n = root.keys.length
-+        if (root.held === null)
-+            return TouchBar.OWN_MOST - n + i
-+        if (root.held.from >= 0) {
-+            const rest = i > root.held.from ? i - 1 : i
-+            if (root.over < 0)
-+                return TouchBar.OWN_MOST - n + 1 + rest
-+            const to = root.targetOf(root.over)
-+            return TouchBar.OWN_MOST - n + (rest >= to ? rest + 1 : rest)
-+        }
-+        if (root.over < 0 || root.full)
-+            return TouchBar.OWN_MOST - n + i
-+        return TouchBar.OWN_MOST - n - 1 + (i >= Math.max(0, Math.min(n, root.over - (TouchBar.OWN_MOST - 1 - n))) ? i + 1 : i)
-+    }
-+    // The place in the list for a button of the bar that is over place `p`.
-+    function targetOf(p) { return Math.max(0, Math.min(root.keys.length - 1, p - (TouchBar.OWN_MOST - root.keys.length))) }
-+
 +    function drop() {
-+        const held = root.held, over = root.over
++        const held = root.held, over = root.over, leaving = root.leaving
 +        root.held = null
 +        if (held === null)
 +            return
 +        if (held.from < 0) {
-+            if (over >= 0) root.edited(TouchBar.put(root.keys, held.key, over))
++            if (over >= 0) root.edited(TouchBar.put(root.keys, held.key, leaving >= 0 ? leaving : over))
 +        } else if (over < 0)
 +            root.edited(TouchBar.without(root.keys, held.from))
-+        else if (root.targetOf(over) !== held.from)
-+            root.edited(TouchBar.move(root.keys, held.from, root.targetOf(over)))
++        else if (over !== held.from)
++            root.edited(TouchBar.move(root.keys, held.from, over))
 +    }
 +
 +    // A button out of the tray (or of an app) at the end of the others.
@@ -1696,7 +1742,7 @@ index 0000000..d2ef418
 +        if (root.full)
 +            root.noRoom = true
 +        else
-+            root.edited(TouchBar.put(root.keys, key, TouchBar.OWN_MOST - 1))
++            root.edited(TouchBar.put(root.keys, key, root.keys.length))
 +    }
 +    // The list is made anew after a change: the ring goes to where the button went.
 +    function step(i, by) {
@@ -1719,29 +1765,29 @@ index 0000000..d2ef418
 +        y: 16
 +        width: parent.width - 28
 +        settings: root.settings
-+        row: "special"
-+        end: root.end
-+        // It goes on to the right.
-+        topRightRadius: 0
-+        bottomRightRadius: 0
++        // As far as five signs and a group beside them reach, or as five long names do.
++        from: Math.max(0, Math.min(TouchBar.OWN_END - 7 * (TouchBar.KEY + TouchBar.GAP), TouchBar.OWN_END - (TouchBar.MOST - root.keys.length) * (TouchBar.KEY + TouchBar.GAP)
++            - root.keys.reduce((sum, key) => sum + root.wide(key) + TouchBar.GAP, 0) - TouchBar.APART))
++        buttons: TouchBar.layout("app", []).slice(-1)
++        // It goes on to the left.
++        topLeftRadius: 0
++        bottomLeftRadius: 0
 +    }
 +
-+    // The places that are free.
++    // The places that are free, and the one that waits for what is dragged.
 +    Repeater {
-+        model: root.places
++        model: root.places.free.concat(root.places.gap ? [root.places.gap] : [])
 +
 +        Rectangle {
 +            required property var modelData
 +            required property int index
 +
-+            readonly property bool aim: root.held !== null && root.over === index
-+
-+            x: strip.x + modelData.left * root.ratio
-+            y: strip.y + TouchBar.INSET * root.ratio
-+            width: root.keyWidth
-+            height: strip.height - 2 * TouchBar.INSET * root.ratio
-+            radius: TouchBar.RADIUS * root.ratio
-+            color: aim ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.05)
++            x: strip.x + (modelData.left - strip.from) * root.ratio
++            y: strip.y + TouchBar.EDGE * root.ratio
++            width: (modelData.right - modelData.left) * root.ratio
++            height: TouchBar.TALL * root.ratio
++            radius: height / 2
++            color: index === root.places.free.length ? "#38383c" : "#17171a"
 +        }
 +    }
 +
@@ -1757,8 +1803,7 @@ index 0000000..d2ef418
 +            required property int index
 +            readonly property var face: TouchBar.face(modelData)
 +            readonly property bool lifted: root.held !== null && root.held.from === index
-+            // A full bar: the new one takes its place.
-+            readonly property bool leaving: root.held !== null && root.held.from < 0 && root.full && root.over === index
++            readonly property var place: root.placeOf(index)
 +            property alias ring: focus
 +
 +            objectName: "own-" + index
@@ -1766,10 +1811,10 @@ index 0000000..d2ef418
 +            ratio: root.ratio
 +            glyph: face.glyph
 +            text: face.text
-+            width: root.keyWidth
-+            x: strip.x + root.places[Math.max(0, root.placeOf(index))].left * root.ratio
-+            y: strip.y + TouchBar.INSET * root.ratio
-+            opacity: button.lifted ? 0 : button.leaving ? 0.3 : 1
++            width: root.wide(modelData) * root.ratio
++            x: strip.x + (place.left - strip.from) * root.ratio
++            y: strip.y + TouchBar.EDGE * root.ratio
++            opacity: button.lifted ? 0 : root.leaving === index ? 0.3 : 1
 +
 +            Behavior on x {
 +                enabled: root.held !== null && root.settings.motion.global.motionEnabled
@@ -1829,8 +1874,8 @@ index 0000000..d2ef418
 +        y: strip.y + strip.height + 10
 +        width: parent.width - 28
 +        settings: root.settings
-+        text: root.noRoom ? "There is room for four. Drag it onto one of them to take its place."
-+            : root.keys.length === 0 ? "Drag buttons into the four places, or click them."
++        text: root.noRoom ? "There is room for five. Drag it onto one of them to take its place."
++            : root.keys.length === 0 ? "Drag buttons onto the bar, or click them."
 +            : "Drag to move a button; off the bar it is gone."
 +        color: root.noRoom ? root.colors.text : root.colors.secondaryText
 +    }
@@ -1838,7 +1883,7 @@ index 0000000..d2ef418
 +    Grid {
 +        id: tray
 +
-+        readonly property int across: Math.max(2, Math.floor((root.width - 28 + 10) / (root.keyWidth + 14)))
++        readonly property int across: Math.max(2, Math.min(5, Math.floor((root.width - 28) / 86)))
 +
 +        x: 14
 +        y: hint.y + hint.height + 14
@@ -1854,7 +1899,7 @@ index 0000000..d2ef418
 +
 +                required property var modelData
 +                // It is on the bar already.
-+                readonly property bool there: root.keys.some(k => k.run === tile.modelData.run)
++                readonly property bool there: root.keys.indexOf(tile.modelData.id) >= 0
 +
 +                objectName: "tray-" + tile.modelData.id
 +                width: tray.width / tray.across
@@ -1868,21 +1913,21 @@ index 0000000..d2ef418
 +                    anchors.horizontalCenter: parent.horizontalCenter
 +                    settings: root.settings
 +                    ratio: root.ratio
-+                    width: root.keyWidth
++                    width: TouchBar.KEY * root.ratio
 +                    glyph: tile.modelData.id
 +
 +                    KeyFocus {
 +                        settings: root.settings
 +                        corner: picture.radius
 +                        words: tile.modelData.title
-+                        onActivated: root.add(TouchBar.keyOf(tile.modelData.id))
++                        onActivated: root.add(tile.modelData.id)
 +                    }
 +
 +                    TouchBarGrip {
 +                        desk: root
-+                        held: ({ key: TouchBar.keyOf(tile.modelData.id), from: -1 })
++                        held: ({ key: tile.modelData.id, from: -1 })
 +                        words: tile.modelData.title
-+                        onTapped: root.add(TouchBar.keyOf(tile.modelData.id))
++                        onTapped: root.add(tile.modelData.id)
 +                    }
 +                }
 +
@@ -1912,7 +1957,7 @@ index 0000000..d2ef418
 +        z: 10
 +        settings: root.settings
 +        ratio: root.ratio
-+        width: root.keyWidth
++        width: root.held !== null ? root.wide(root.held.key) * root.ratio : 0
 +        x: root.at.x - width / 2
 +        y: root.at.y - height / 2
 +        scale: 1.06
@@ -1971,69 +2016,73 @@ index 0000000..6510466
 +}
 diff --git a/components/settings/TouchBarKey.qml b/components/settings/TouchBarKey.qml
 new file mode 100644
-index 0000000..904504e
+index 0000000..2da6e3b
 --- /dev/null
 +++ b/components/settings/TouchBarKey.qml
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,46 @@
 +import QtQuick
 +import "../data/TouchBar.js" as TouchBar
 +
-+// One button of the Touch Bar as the bar draws it, `ratio` times its size: a thin outline, and a picture or a word.
++// One button of the Touch Bar as the bar draws it, `ratio` times its size: a sign, a word, or both. Only what is meant has a
++// field of its own.
 +Rectangle {
 +    id: root
 +
 +    required property var settings
 +    property string glyph: ""
 +    property string text: ""
++    property bool main: false
 +    property real ratio: 1
 +
-+    readonly property color ink: "#dce6ff"
++    height: TouchBar.TALL * root.ratio
++    radius: root.height / 2
++    color: root.main ? "#1f1f22" : "#000000"
 +
-+    height: (TouchBar.HEIGHT - 2 * TouchBar.INSET) * root.ratio
-+    radius: TouchBar.RADIUS * root.ratio
-+    color: "#000000"
-+    border.width: Math.max(0.5, 1.5 * root.ratio)
-+    border.color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.26)
-+
-+    Image {
-+        visible: root.glyph !== ""
++    Row {
 +        anchors.centerIn: parent
-+        width: root.height
-+        height: root.height
-+        source: root.glyph !== "" ? Qt.resolvedUrl("../../assets/icons/touchbar/" + root.glyph + ".svg") : ""
-+        sourceSize: Qt.size(Math.ceil(width * 2), Math.ceil(height * 2))
-+        opacity: 0.94
-+    }
++        spacing: TouchBar.NEAR * root.ratio
 +
-+    Text {
-+        visible: root.glyph === ""
-+        anchors.centerIn: parent
-+        width: Math.min(implicitWidth, parent.width - 4 * root.ratio)
-+        textFormat: Text.PlainText
-+        text: root.text
-+        elide: Text.ElideRight
-+        color: root.ink
-+        font.family: root.settings.windowFont
-+        font.pixelSize: Math.max(1, 23 * root.ratio)
-+        font.weight: Font.Medium
++        Image {
++            visible: root.glyph !== ""
++            anchors.verticalCenter: parent.verticalCenter
++            width: TouchBar.SIGN * root.ratio
++            height: width
++            source: root.glyph !== "" ? Qt.resolvedUrl("../../assets/icons/touchbar/" + root.glyph + ".svg") : ""
++            sourceSize: Qt.size(Math.ceil(width * 2), Math.ceil(height * 2))
++            opacity: 0.94
++        }
++
++        Text {
++            visible: root.text !== ""
++            anchors.verticalCenter: parent.verticalCenter
++            width: Math.min(implicitWidth, root.width - TouchBar.SIDE * root.ratio)
++            textFormat: Text.PlainText
++            text: root.text
++            elide: Text.ElideRight
++            color: Qt.rgba(1, 1, 1, 0.94)
++            font.family: root.settings.windowFont
++            font.pixelSize: Math.max(1, TouchBar.WORDS * root.ratio)
++            font.weight: Font.Medium
++        }
 +    }
 +}
 diff --git a/components/settings/TouchBarRows.qml b/components/settings/TouchBarRows.qml
 new file mode 100644
-index 0000000..ecc0383
+index 0000000..cc8522a
 --- /dev/null
 +++ b/components/settings/TouchBarRows.qml
 @@ -0,0 +1,89 @@
 +import QtQuick
 +import "../data/TouchBar.js" as TouchBar
 +
-+// What the Touch Bar shows: its three rows as they look, and the one that is chosen.
++// What the Touch Bar shows first: its two ways as they look, and the one that is chosen.
 +Column {
 +    id: root
 +
 +    required property var settings
 +    property string title: "The Touch Bar shows"
 +    property string value: ""
++    // The person's buttons, as TouchBar.face has them.
 +    property var own: []
 +
 +    readonly property bool boxedByItself: true
@@ -2049,7 +2098,7 @@ index 0000000..ecc0383
 +    Accessible.name: root.title
 +
 +    Repeater {
-+        model: TouchBar.ROWS
++        model: TouchBar.WAYS
 +
 +        Item {
 +            id: choice
@@ -2093,8 +2142,7 @@ index 0000000..ecc0383
 +                    y: 5
 +                    width: parent.width - 10
 +                    settings: root.settings
-+                    row: choice.modelData.id
-+                    own: root.own
++                    buttons: TouchBar.layout(choice.modelData.id, root.own)
 +                }
 +
 +                KeyFocus {
@@ -2115,43 +2163,42 @@ index 0000000..ecc0383
 +}
 diff --git a/components/settings/TouchBarStrip.qml b/components/settings/TouchBarStrip.qml
 new file mode 100644
-index 0000000..5578996
+index 0000000..a2a3364
 --- /dev/null
 +++ b/components/settings/TouchBarStrip.qml
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,35 @@
 +import QtQuick
 +import "../data/TouchBar.js" as TouchBar
 +
-+// The Touch Bar in its own proportions: one of its rows, with every button where it really stands. `end` is where the
-+// picture stops, for the left part of it alone.
++// The Touch Bar in its own proportions, with every button where it stands. `from` is where the picture begins, for the right
++// part of it alone.
 +Rectangle {
 +    id: root
 +
 +    required property var settings
-+    property string row: "media"
-+    // The person's buttons, as TouchBar.face has them.
-+    property var own: []
-+    property real end: TouchBar.WIDTH
++    property var buttons: []
++    property real from: 0
 +
-+    readonly property real ratio: root.width / root.end
++    readonly property real ratio: root.width / (TouchBar.WIDTH - root.from)
 +
 +    height: Math.round(TouchBar.HEIGHT * root.ratio)
-+    radius: 12 * root.ratio
++    radius: root.height / 2
 +    color: "#000000"
 +
 +    Repeater {
-+        model: TouchBar.layout(root.row, root.own).filter(b => b.right < root.end)
++        model: root.buttons
 +
 +        TouchBarKey {
 +            required property var modelData
 +
 +            settings: root.settings
 +            ratio: root.ratio
-+            x: modelData.left * root.ratio
++            x: (modelData.left - root.from) * root.ratio
 +            width: (modelData.right - modelData.left) * root.ratio
 +            anchors.verticalCenter: parent.verticalCenter
 +            glyph: modelData.glyph
 +            text: modelData.text
++            main: modelData.main
 +        }
 +    }
 +}
@@ -2278,10 +2325,10 @@ index b09a866..79a8c9e 100644
          settings: root.settings
 diff --git a/components/settings/places/TouchBarPlace.qml b/components/settings/places/TouchBarPlace.qml
 new file mode 100644
-index 0000000..754d0f6
+index 0000000..d175a33
 --- /dev/null
 +++ b/components/settings/places/TouchBarPlace.qml
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,68 @@
 +import QtQuick
 +import ".."
 +import "../rows"
@@ -2296,15 +2343,23 @@ index 0000000..754d0f6
 +
 +    TouchBarManager { id: bar }
 +
-+    SettingsBanner { settings: root.settings; visible: bar.problem !== ""; heading: "The Touch Bar is dark"; detail: bar.problem }
++    SettingsBanner {
++        settings: root.settings
++        visible: bar.dark
++        heading: "The Touch Bar is off"
++        detail: "Its program does not run. If it stays dark after a new start, restart this Mac."
++        actionLabel: "Start"
++        busy: bar.queue.busy === true
++        onActionClicked: bar.start()
++    }
 +
-+    SettingsSection { settings: root.settings; heading: "The Touch Bar shows"; description: "Two fingers along it go to the next row. While it is dark they change the volume, and three the brightness." }
++    SettingsSection { settings: root.settings; heading: "The Touch Bar shows"; description: "While fn is held it shows the other one. Two fingers anywhere on it change the volume, three the brightness." }
 +
 +    TouchBarRows {
 +        settings: root.settings
-+        own: bar.keys.map(TouchBar.face)
-+        value: bar.known ? bar.state.row : ""
-+        onValueEdited: next => bar.setState(next, bar.state.other)
++        own: bar.choice.strip.map(TouchBar.face)
++        value: bar.known ? bar.choice.first : ""
++        onValueEdited: next => bar.set({ first: next })
 +    }
 +
 +    SettingsGap {}
@@ -2312,19 +2367,9 @@ index 0000000..754d0f6
 +    StepRow {
 +        win: root.win
 +        page: "touchbarbuttons"
-+        description: "Put your own buttons beside esc"
-+        detail: bar.keys.length === 0 ? "" : bar.keys.length === 1 ? "1 button" : Math.min(TouchBar.OWN_MOST, bar.keys.length) + " buttons"
++        description: "The buttons at its right, whatever app is in front"
++        detail: bar.choice.strip.length === 1 ? "1 button" : bar.choice.strip.length + " buttons"
 +    }
-+
-+    SettingsDropdown {
-+        settings: root.settings
-+        visible: bar.state.row === "media"
-+        title: "Holding fn shows"
-+        options: TouchBar.ROWS.filter(r => r.id !== "media").map(r => ({ value: r.id, label: r.label }))
-+        value: bar.state.other
-+        onValueEdited: next => bar.setState(bar.state.row, next)
-+    }
-+    SettingsLine { settings: root.settings; visible: bar.state.row !== "media"; title: "Holding fn shows"; detail: TouchBar.ROWS[0].label }
 +
 +    SettingsGap {}
 +
@@ -2332,46 +2377,32 @@ index 0000000..754d0f6
 +        settings: root.settings
 +        title: "Brightness"
 +        options: TouchBar.LAMPS.map(l => ({ value: l.id, label: l.label }))
-+        value: TouchBar.lampOf(bar.config)
-+        onValueEdited: next => bar.setConfig(TouchBar.lampValues(next))
++        value: bar.choice.lamp
++        onValueEdited: next => bar.set({ lamp: next })
 +    }
 +
 +    SettingsDropdown {
 +        settings: root.settings
 +        title: "Turn off after"
-+        description: "A touch or fn lights it up again. By itself it learns how long you need, 5 to 30 seconds."
-+        options: TouchBar.litChoices(TouchBar.litFor(bar.config))
-+        value: String(TouchBar.litFor(bar.config))
-+        onValueEdited: next => bar.setConfig(TouchBar.litValues(Number(next)))
-+    }
-+
-+    SettingsToggle {
-+        settings: root.settings
-+        title: "Keep esc while you type"
-+        value: bar.config.activity_escape
-+        onValueEdited: on => bar.setConfig({ activity_escape: on })
-+    }
-+
-+    SettingsToggle {
-+        settings: root.settings
-+        title: "Show the song that begins"
-+        value: bar.config.show_track_changes
-+        onValueEdited: on => bar.setConfig({ show_track_changes: on })
++        description: "When nobody types, touches or moves anything. The first touch only lights it up again."
++        options: TouchBar.litChoices(bar.choice.lit)
++        value: String(bar.choice.lit)
++        onValueEdited: next => bar.set({ lit: Number(next) })
 +    }
 +
 +    SettingsToggle {
 +        settings: root.settings
 +        title: "Click when touched"
-+        value: bar.config.haptic_feedback
-+        onValueEdited: on => bar.setConfig({ haptic_feedback: on })
++        value: bar.choice.click
++        onValueEdited: on => bar.set({ click: on })
 +    }
 +}
 diff --git a/components/settings/places/TouchBarStep.qml b/components/settings/places/TouchBarStep.qml
 new file mode 100644
-index 0000000..ef6240a
+index 0000000..8c826e7
 --- /dev/null
 +++ b/components/settings/places/TouchBarStep.qml
-@@ -0,0 +1,74 @@
+@@ -0,0 +1,52 @@
 +import QtQuick
 +import ".."
 +import "../../data/TouchBar.js" as TouchBar
@@ -2386,32 +2417,19 @@ index 0000000..ef6240a
 +
 +    TouchBarManager { id: bar }
 +
-+    SettingsBanner { settings: root.settings; visible: bar.problem !== ""; heading: "The Touch Bar is dark"; detail: bar.problem }
-+
-+    SettingsBanner {
-+        settings: root.settings
-+        visible: bar.known && bar.byHand
-+        tone: "info"
-+        icon: "info"
-+        heading: "Your buttons were written by hand"
-+        detail: "They work, but this page cannot read them. Restore Default puts new ones there and keeps yours in a file beside them."
-+    }
-+
 +    TouchBarDesk {
 +        id: desk
 +
 +        settings: root.settings
-+        visible: !bar.byHand
-+        keys: bar.keys.slice(0, TouchBar.OWN_MOST)
-+        // More than fit wait behind them.
-+        onEdited: keys => bar.setKeys(keys.concat(bar.keys.slice(TouchBar.OWN_MOST)))
++        keys: bar.choice.strip
++        onEdited: keys => bar.set({ strip: keys })
 +    }
 +
 +    SettingsGap {}
 +
 +    SettingsLine {
 +        settings: root.settings
-+        visible: !picker.visible && !bar.byHand
++        visible: !picker.visible
 +        title: "A button for an app"
 +
 +        SettingsButton { settings: root.settings; label: "Choose…"; onClicked: desk.full ? desk.noRoom = true : picker.visible = true }
@@ -2431,19 +2449,10 @@ index 0000000..ef6240a
 +
 +    SettingsLine {
 +        settings: root.settings
-+        visible: bar.known
-+        title: "On the Touch Bar now"
-+        detail: TouchBar.ROWS.find(r => r.id === bar.state.row).label
-+
-+        SettingsButton { settings: root.settings; visible: bar.state.row !== "special"; label: "Show your buttons"; onClicked: bar.setState("special", bar.state.other) }
-+    }
-+
-+    SettingsLine {
-+        settings: root.settings
 +        title: "Default buttons"
 +        description: TouchBar.DEFAULT.map(id => TouchBar.action(id).title).join(", ")
 +
-+        SettingsButton { settings: root.settings; label: "Restore Default"; onClicked: bar.restoreKeys() }
++        SettingsButton { settings: root.settings; label: "Restore Default"; onClicked: bar.set({ strip: TouchBar.DEFAULT }) }
 +    }
 +}
 diff --git a/components/settings/places/TouchIdPlace.qml b/components/settings/places/TouchIdPlace.qml
@@ -2640,10 +2649,10 @@ index ac48647..95630b2 100644
  Item {
      id: root
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 3b87bea..19ddadb 100644
+index 3b87bea..bc36b70 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -112,12 +112,14 @@ program that cannot be started, so "busy" would never end. `Command` ends such a
+@@ -112,12 +112,15 @@ program that cannot be started, so "busy" would never end. `Command` ends such a
  | `DefaultAppsManager` | Default apps: which app opens what (`DefaultApps.js`, `xdg-mime`). It lives only while its page is open |
  | `DeskManager` | The desktop's own settings in `~/.config/dynos/desktop.json` (`DeskSettings.js`): the Dock, Downloads, corners, colour, glass, movement. Colour, movement, glass and sounds stand in `settings.json` too; it keeps both the same, whoever changes one |
  | `DynioChoices` | Dynio & Search: talks to the voice assistant's socket, one JSON object a line. It lives only while its page is open |
@@ -2655,11 +2664,12 @@ index 3b87bea..19ddadb 100644
  | `PhoneManager` | The paired phones and what opens them (`Phones.js`: `tether`, `kdeconnect-cli`, `dynos-app`). It lives only while its page is open |
  | `PrinterManager` | The printers (`Printers.js`): from `dynos-printers`, which also adds, removes and gets what a maker gives away; without it from `lpstat`. It lives only while its page is open |
  | `StorageManager` | How full the disk is and what takes the room (`Storage.js`, `df`, `du`). It lives only while its page is open |
-+| `TouchBarManager` | The Touch Bar (`TouchBar.js`): the three files of `kait2en-touchbar` in the person's folders, with the notes in them. The program reads them when it starts, so it is started anew once, 450 ms after the last change or when the page closes. It lives only while its page is open |
++| `TouchBarManager` | The Touch Bar (`TouchBar.js`): the person's file `~/.config/dynos/touchbar.json`, which the program of the bar watches, and whether that program runs. It lives only while its page is open |
++| `TouchBarLink` | What the Touch Bar cannot know by itself (the levels, the timer, the screenshot bar, Do Not Disturb, the lock screen, whether somebody is there), told over a socket when it changes and only while a bar listens, and what its buttons ask for (`TouchBarWords.js`) |
  | `NetworkDetailsManager` | `nmcli` (`NetworkSettings.js` builds every command from checked values): IP address, router, DNS, hardware address, saved Wi-Fi password, private Wi-Fi address, low data mode, hidden networks, hotspot, VPN import and connect. One command at a time with a time limit; saved connections found by UUID; a password goes on standard input only; after a change to the connection in use it checks the internet and puts the old settings back if it broke; a change asked for while another runs waits for it (combined with others that wait); nmcli's own wait for a connection (40 s) is shorter than the manager's limit (50 s); reads nothing until Settings is open (`ready`) and never polls |
  | `NotificationManager` | `makoctl` and a bounded-retry `dbus-monitor` |
  | `MediaManager`, `PowerManager`, `SystemInfoManager` | MPRIS, UPower, a one-shot system snapshot |
-@@ -238,7 +240,7 @@ A page that checks typed text sets the field's `problem` and stores only what th
+@@ -238,7 +241,7 @@ A page that checks typed text sets the field's `problem` and stores only what th
    it again.
  * One home per option (R53): an option lives on one page. Where it used to be, a `SettingsMovedLink` names the new
    page and tab and opens it; the search entry points at the new place (`tab`).
@@ -2669,14 +2679,14 @@ index 3b87bea..19ddadb 100644
    few people need stands behind "Advanced" (the pages in `pages/`). Everyday repeats a few settings on purpose;
    `scripts/settings-keys.py` checks that every other setting is set in one page only.
 diff --git a/docs/COMPATIBILITY.md b/docs/COMPATIBILITY.md
-index 84b43a0..5d15828 100644
+index 84b43a0..3ff6add 100644
 --- a/docs/COMPATIBILITY.md
 +++ b/docs/COMPATIBILITY.md
 @@ -56,6 +56,8 @@ just the feature listed.
  | `dnsmasq` | Personal Hotspot |
  | `openvpn` | Importing an OpenVPN file (with NetworkManager's plug-in for it) |
  | `fprintd-list` (fprintd) | Touch ID |
-+| `kait2en-touchbar` (t2-touchbar) | Touch Bar. Written against 0.1.0: it takes four buttons of a person, with names of at most 12 letters, and reads its files only when it starts |
++| `kait2en-touchbar` (t2-touchbar) with `dynos-touchbar` | Touch Bar. The first brings the devices and the service, the second draws the bar and reads `~/.config/dynos/touchbar.json` |
 +| `t2-kbd-backlight`, UPower | Keyboard Light |
  | `flatpak` | Permissions of apps from the app store |
  | `lpstat`, `dynos-printers` (or `system-config-printer`), `simple-scan` | Printers, adding one, scanning |
@@ -2760,20 +2770,8 @@ index 371a1b9..2b2e89e 100755
  check_command lpstat     optional "Settings > Bluetooth & Devices > Printers"
  check_command dynos-printers optional "setting printers up"
  check_command system-config-printer optional "adding a printer, where dynos-printers is not"
-diff --git a/scripts/settings-keys.py b/scripts/settings-keys.py
-index 66be6dc..257a390 100644
---- a/scripts/settings-keys.py
-+++ b/scripts/settings-keys.py
-@@ -31,6 +31,7 @@ ALONG = {
-     ("opening", "WindowsPage"),                   # the size of what the place opens next to the pointer
-     ("windowRules", "WindowsPage"),               # how one app opens is an ordinary rule of Rules for apps
-     ("manager.setDeviceOption", "PointerPage"),   # one trackpad or mouse among several; the place sets them all
-+    ("bar.setState", "TouchBarStep"),             # shows the buttons that were just put on the Touch Bar
-     # A device has its switches in the detailed list; the place shows the same row without them.
-     ("manager.setBluetoothTrusted", "DevicesPlace"), ("manager.setBluetoothBlocked", "DevicesPlace"), ("manager.setBluetoothWakeAllowed", "DevicesPlace"),
- }
 diff --git a/shell.qml b/shell.qml
-index deede0f..548eafa 100644
+index 431cba7..aff4b1c 100644
 --- a/shell.qml
 +++ b/shell.qml
 @@ -517,6 +517,7 @@ PanelWindow {
@@ -2784,8 +2782,62 @@ index deede0f..548eafa 100644
              property int alarmRiseSeconds: 30
              property int alarmSnoozeMinutes: 9
              property int alarmRingMinutes: 10
+@@ -1763,6 +1764,53 @@ PanelWindow {
+         }
+     }
+ 
++    // =================================
++    // TOUCH BAR
++    // =================================
++
++    // What the bar cannot know by itself, and what its buttons ask for.
++    TouchBarLink {
++        levels: levelsBackend
++        alarms: alarmBackend
++        capture: captureBackend
++        quiet: controlCentreManager.quickToggleDndEnabled
++        dark: userPreferences.appearanceMode !== "light"
++        locked: lockScreenManager.active
++        dynio: dynioBackend.state
++        accent: "#" + String(appSettings.popupColors.common.accent).slice(-6)
++
++        onAsked: (what, value) => {
++            if (what === "capture")
++                return captureBackend.choosing ? captureBackend.choose(value) : undefined
++
++            if (what === "timer") {
++                switch (value) {
++                case "pause": return alarmBackend.pauseTimer()
++                case "resume": return alarmBackend.resumeTimer()
++                case "add": return alarmBackend.addToTimer(60000)
++                case "clear": return alarmBackend.cancelTimer()
++                case "snooze": return alarmBackend.snooze()
++                case "dismiss": return alarmBackend.dismiss()
++                }
++            }
++
++            switch (value) {
++            case "toggles dnd": return controlCentreManager.toggleQuickDnd()
++            case "toggles caffeine": return controlCentreManager.toggleQuickCaffeine()
++            case "toggles darkmode":
++                userPreferences.appearanceMode = userPreferences.appearanceMode === "light" ? "dark" : "light"
++                return
++            case "lock lock": return lockScreenManager.lock()
++            case "capture bar": return captureBackend.open("", false, false)
++            case "capture take": return captureBackend.take()
++            case "capture stop": return captureBackend.stop()
++            }
++
++            // "island toggle NAME"
++            panel.togglePopup(IpcRoutes.resolvePopup(value.split(" ")[2]))
++        }
++    }
++
+     // =================================
+     // SOUND DEVICES (SETTINGS)
+     // =================================
 diff --git a/tests/harness/SettingsPlaces.tail.qml b/tests/harness/SettingsPlaces.tail.qml
-index c67c76b..2b1a6a4 100644
+index c67c76b..1e8cd9b 100644
 --- a/tests/harness/SettingsPlaces.tail.qml
 +++ b/tests/harness/SettingsPlaces.tail.qml
 @@ -43,6 +43,19 @@
@@ -2795,11 +2847,11 @@ index c67c76b..2b1a6a4 100644
 +    // Rows that say this now, and what the button of a new finger is called.
 +    function sayings(what) { return stage.collect(win.pageItem, o => typeof o.text === "string" && o.visible && o.children.length === 0 && what.test(o.text)).length }
 +    function addLabel() { return stage.collect(stage.row("Add a finger"), o => o.clicked !== undefined && o.label !== undefined)[0].label }
-+    // The Touch Bar: a button of the tray, one on the bar, one of the four places on it, and a point off it.
++    // The Touch Bar: a button of the tray, one on the bar, a point so far right of the first of them (in points of the bar), and one off it.
 +    function desk() { return stage.collect(win.pageItem, o => o.placeOf !== undefined)[0] }
 +    function tray(id) { return stage.collect(win.pageItem, o => o.objectName === "tray-" + id)[0].children[0] }
 +    function ownKey(i) { return stage.collect(win.pageItem, o => o.objectName === "own-" + i)[0] }
-+    function spot(p) { const d = stage.desk(), at = d.places[p]; return d.mapToItem(null, 14 + (at.left + at.right) / 2 * d.ratio, 16 + 30 * d.ratio) }
++    function spot(by) { const d = stage.desk(), at = stage.ownKey(0); return at.mapToItem(null, by * d.ratio, at.height / 2) }
 +    function below() { const d = stage.desk(); return d.mapToItem(null, d.width / 2, d.height - 40) }
 +    function drag(item, to) {
 +        const from = item.mapToItem(null, item.width / 2, item.height / 2)
@@ -2809,7 +2861,7 @@ index c67c76b..2b1a6a4 100644
      function press(title, label) { stage.tap(stage.part(title, o => o.clicked !== undefined && o.label === label)) }
      property var walked: []
 diff --git a/tests/harness/SettingsPrograms.part.qml b/tests/harness/SettingsPrograms.part.qml
-index 4626990..4f00b0b 100644
+index 4626990..7ff9962 100644
 --- a/tests/harness/SettingsPrograms.part.qml
 +++ b/tests/harness/SettingsPrograms.part.qml
 @@ -3,7 +3,7 @@
@@ -2817,11 +2869,11 @@ index 4626990..4f00b0b 100644
          printer: "Office_Laser", own: true, printers: [{ name: "Office_Laser", title: "Office_Laser", state: "ready", jobs: 0, problems: [] }, { name: "HP_DeskJet_2700", title: "HP DeskJet 2700", state: "printing", jobs: 3, problems: ["media-empty-error"] }],
          waiting: [{ title: "HP LaserJet 1020", needs: "hp", address: "usb://HP/LaserJet%201020" }], canLimit: true, limited: false,
 -        fingers: 0, listens: false, trash: 1.3e9, name: "MacBook", dynio: true, said: [],
-+        fingers: [], uses: { sudo: true, dialogs: true }, sensorLog: "BiometricKit session open\n", keys: 128, most: 512, room: false, bar: [], listens: false, trash: 1.3e9, name: "MacBook", dynio: true, said: [],
++        fingers: [], uses: { sudo: true, dialogs: true }, sensorLog: "BiometricKit session open\n", keys: 128, most: 512, room: false, barRuns: false, listens: false, trash: 1.3e9, name: "MacBook", dynio: true, said: [],
          permissions: [["devices", "camera", "org.signal.Signal", "yes"], ["devices", "microphone", "org.signal.Signal", "yes"], ["location", "location", "org.gnome.Maps", "EXACT,0"], ["notifications", "notification", "org.signal.Signal", "yes"], ["background", "background", "org.gnome.Maps", "no"]]
      })
      readonly property string typesText: "[MIME Cache]\nx-scheme-handler/https=firefox.desktop;chromium.desktop;\nx-scheme-handler/http=firefox.desktop;chromium.desktop;\ntext/html=firefox.desktop;chromium.desktop;org.gnome.TextEditor.desktop;\nx-scheme-handler/mailto=org.mozilla.Thunderbird.desktop;\ninode/directory=org.dynos.Vault.desktop;\ntext/plain=org.gnome.TextEditor.desktop;libreoffice-writer.desktop;\nimage/jpeg=org.dynos.Prism.desktop;firefox.desktop;\nimage/png=org.dynos.Prism.desktop;\n"
-@@ -42,8 +42,32 @@
+@@ -42,8 +42,33 @@
          // ---- Touch ID, permissions, storage, the name of the Mac, Dynio, the iPhone ----
          if (cmd[2] === "fprintd-list")
              return ok("found 1 devices\nDevice at /net/reactivated/Fprint/Device/0\nUsing device /net/reactivated/Fprint/Device/0\n"
@@ -2852,11 +2904,12 @@ index 4626990..4f00b0b 100644
 +        }
 +        if (cmd[0] === "sh" && String(cmd[2]).indexOf("in_illuminance_raw") >= 0) return ok("120\n")
 +        if (cmd[0] === "systemctl" && cmd[cmd.length - 1] === "dynos-keylight.path") return ok(m.room ? "enabled\n" : "disabled\n")
-+        if (cmd[0] === "sh" && cmd[3] === "touchbar") { m.bar = m.bar.concat([cmd.slice(6).join()]); return ok("active\n") }
++        if (cmd[0] === "systemctl" && cmd[3] === "kait2en-touchbar") return ok(m.barRuns ? "active\n" : "inactive\n")
++        if (cmd[0] === "sh" && /restart kait2en-touchbar/.test(cmd[2])) { m.barRuns = true; return ok("active\n") }
          if (cmd[2] === "flatpak" && cmd[3] === "permissions")
              return ok(m.permissions.map(p => p.concat(["0x00"]).join("\t")).join("\n") + "\n")
          if (cmd[0] === "flatpak" && cmd[1] === "permission-set") {
-@@ -68,6 +92,18 @@
+@@ -68,6 +93,20 @@
          if (cmd[0] === "tether") return ok('{"1a2b": "iPhone"}\n')
          return null
      }
@@ -2869,21 +2922,21 @@ index 4626990..4f00b0b 100644
 +        FakeSystem.holding = FakeSystem.holding.filter(p => p !== program)
 +        FakeSystem.finish(program, lines.some(l => /completed/.test(l)) ? 0 : 1)
 +    }
-+    readonly property string barFolder: "/home/me/.config/kait2en-touchbar/"
-+    function barFile(name) { return FakeSystem.files[stage.barFolder + name] || "" }
-+    function barKeys() { return (stage.barFile("keys.toml").match(/^label = .*$/gm) || []).map(l => JSON.parse(l.slice(8))).join() }
++    readonly property string barFile: "/home/me/.config/dynos/touchbar.json"
++    function barText() { return FakeSystem.files[stage.barFile] || "" }
++    function bar() { return JSON.parse(stage.barText()) }
++    property bool off: false
++    function barKeys() { return stage.bar().strip.map(k => k.label || k).join() }
      // Dynio's service: a line in, lines out.
      property var dynioState: ({ voice: "Bohrin", model: "auto", history: false, place: "" })
      function dynio(line) {
-@@ -105,6 +141,13 @@
+@@ -105,6 +144,11 @@
          power.batteryHealthText = "91%"
          FakeSystem.environment = { USER: "me", HOME: "/home/me", DYNOS_DYNIO: "/run/dynio" }
          FakeSystem.sockets = { "/run/dynio": stage.dynio }
 +        FakeSystem.files = Object.assign({}, FakeSystem.files, {
 +            "/etc/kait2en/kbd-backlight.toml": "# Notes\nenabled = true\nidle_timeout_ms = 30000\n",
-+            "/etc/kait2en/touchbar.toml": "# Notes\nminimum_timeout_ms = 5000\nmaximum_timeout_ms = 30000\nactive_brightness = 128\nhaptic_feedback = true\nfollow_keyboard_backlight = true\n",
-+            "/home/me/.local/state/kait2en-touchbar/state.toml": 'mode = "media"\nalternate = "function"\n\n[media]\ntimeout_ms = 5000\n',
-+            [stage.barFolder + "keys.toml"]: "# Personal keys\n",
++            [stage.barFile]: '{"strip":[],"later":1}',
 +            "/home/me/.config/hypr/hyprlock.conf": "auth {\n    fingerprint {\n        enabled = true\n    }\n}\n"
 +        })
          FakeSystem.configStatus = "main=/cfg/hyprland.lua\nown=yes\nwanted=yes\nprovider=lua\nexplicit=\nnow=lua\ncustom=/cfg/custom.lua\n"
@@ -2924,7 +2977,7 @@ index 19dce7c..76cdcff 100644
      try:
          Path(args.out).mkdir(parents=True, exist_ok=True)
 diff --git a/tests/harness/settings_places_checks.js b/tests/harness/settings_places_checks.js
-index 000940d..487c254 100644
+index 000940d..b584a8c 100644
 --- a/tests/harness/settings_places_checks.js
 +++ b/tests/harness/settings_places_checks.js
 @@ -1,5 +1,5 @@
@@ -2943,7 +2996,7 @@ index 000940d..487c254 100644
          ["Lock now", "privacy", () => { stage.press("Lock the screen", "Lock now") }, () => lockScreen.locks === 1 || lockScreen.locks],
          ["Nobody listens", "privacy", () => {}, () => stage.row("Microphone").detail === "Nobody listens" || stage.row("Microphone").detail],
          ["Remember what you copy", "privacy", () => stage.flip("Remember what you copy"), () => prefs.clipboardRecordingEnabled === false || "on"],
-@@ -190,6 +190,66 @@
+@@ -190,6 +190,64 @@
          ["... and given back", "", () => stage.flip("Signal"), () => stage.machine.permissions[0][3] === "yes" && stage.row("Signal").value === true || JSON.stringify(stage.machine.permissions)],
          ["The location of an app", "permissions", () => stage.flip("Maps"), () => stage.machine.permissions[2][3] === "NONE,0" || JSON.stringify(stage.machine.permissions)],
  
@@ -2980,36 +3033,57 @@ index 000940d..487c254 100644
 +        ["... and then yes", "", () => { stage.machine.refuses = false; stage.choose("Turn off after", "30 seconds") }, () => /^Without typing/.test(stage.row("Turn off after").description) && stage.row("Turn off after").value === "30" || stage.row("Turn off after").description],
 +
 +        // ---- Touch Bar ----
-+        ["The function keys: a click on their picture", "touchbar", () => stage.tap(stage.collect(win.pageItem, o => o.objectName === "touchbar-function")[0]), () => /^mode = "function"\nalternate = "function"\n\n\[media\]\ntimeout_ms = 5000\n$/.test(FakeSystem.files["/home/me/.local/state/kait2en-touchbar/state.toml"]) || FakeSystem.files["/home/me/.local/state/kait2en-touchbar/state.toml"]],
-+        ["... the program starts anew, once", "", () => {}, () => stage.machine.bar.length === 1 || stage.machine.bar.length],
-+        ["... and fn brings the controls", "", () => {}, () => stage.row("Holding fn shows").detail === "Controls" || stage.row("Holding fn shows").detail],
-+        ["The controls, and fn for the buttons of one's own", "touchbar", () => { stage.tap(stage.collect(win.pageItem, o => o.objectName === "touchbar-media")[0]); stage.choose("Holding fn shows", "Your buttons") }, () => /^mode = "media"\nalternate = "special"/.test(FakeSystem.files["/home/me/.local/state/kait2en-touchbar/state.toml"]) || FakeSystem.files["/home/me/.local/state/kait2en-touchbar/state.toml"]],
-+        ["Dim: a file of one's own with the notes of the Mac's", "touchbar", () => stage.choose("Brightness", "Dim"), () => stage.barFile("config.toml") === FakeSystem.files["/etc/kait2en/touchbar.toml"].replace("= 128", "= 1").replace("follow_keyboard_backlight = true", "follow_keyboard_backlight = false") || stage.barFile("config.toml")],
-+        ["Off after ten seconds", "touchbar", () => stage.choose("Turn off after", "10 seconds"), () => /minimum_timeout_ms = 10000\nmaximum_timeout_ms = 10000/.test(stage.barFile("config.toml")) || stage.barFile("config.toml")],
-+        ["... by itself again", "", () => stage.choose("Turn off after", "By itself"), () => /minimum_timeout_ms = 5000\nmaximum_timeout_ms = 30000/.test(stage.barFile("config.toml")) || stage.barFile("config.toml")],
-+        ["Bright, and like the keys", "touchbar", () => stage.choose("Brightness", "Bright"), () => /active_brightness = 128\n/.test(stage.barFile("config.toml")) && /follow_keyboard_backlight = false/.test(stage.barFile("config.toml")) || stage.barFile("config.toml")],
-+        ["... with them", "", () => stage.choose("Brightness", "Like the keys"), () => /active_brightness = 128\n/.test(stage.barFile("config.toml")) && /follow_keyboard_backlight = true/.test(stage.barFile("config.toml")) || stage.barFile("config.toml")],
-+        ["Its three switches", "touchbar", () => ["Keep esc while you type", "Show the song that begins", "Click when touched"].forEach(stage.flip), () => ["activity_escape", "show_track_changes", "haptic_feedback"].every(k => stage.barFile("config.toml").indexOf(k + " = false") >= 0) || stage.barFile("config.toml")],
++        ["The function keys: a click on their picture", "touchbar", () => stage.tap(stage.collect(win.pageItem, o => o.objectName === "touchbar-keys")[0]), () => stage.bar().first === "keys" || stage.barText()],
++        ["... and what is not known here stays in the file", "", () => {}, () => stage.bar().later === 1 || stage.barText()],
++        ["The app in front", "touchbar", () => stage.tap(stage.collect(win.pageItem, o => o.objectName === "touchbar-app")[0]), () => stage.bar().first === "app" || stage.barText()],
++        ["Dim, bright and like the keys", "touchbar", () => stage.choose("Brightness", "Dim"), () => stage.bar().lamp === "dim" || stage.barText()],
++        ["... with them", "", () => stage.choose("Brightness", "Like the keys"), () => stage.bar().lamp === "keys" || stage.barText()],
++        ["Off after ten seconds", "touchbar", () => stage.choose("Turn off after", "10 seconds"), () => stage.bar().lit === 10 || stage.barText()],
++        ["... never", "", () => stage.choose("Turn off after", "Never"), () => stage.bar().lit === 0 || stage.barText()],
++        ["No click", "touchbar", () => stage.flip("Click when touched"), () => stage.bar().click === false || stage.barText()],
 +        ["Customize leads one step in", "touchbar", () => stage.tap(stage.row("Customize Touch Bar")), () => win.currentPage === "touchbarbuttons" || win.currentPage],
-+        ["A click puts a button on the bar", "touchbarbuttons", () => stage.tap(stage.tray("lock")), () => stage.barKeys() === "Lock" && stage.barFile("keys.toml").indexOf("# Personal keys\n\n[[key]]") === 0 || stage.barFile("keys.toml")],
++        ["A click puts a button on the bar", "touchbarbuttons", () => stage.tap(stage.tray("lock")), () => stage.barKeys() === "lock" || stage.barText()],
 +        ["... and it cannot be put there twice", "", () => {}, () => !stage.tray("lock").parent.enabled || "it can"],
-+        ["A drag puts one before it", "", () => stage.drag(stage.tray("dynio"), stage.spot(2)), () => stage.barKeys() === "Dynio,Lock" || stage.barKeys()],
-+        ["... and one behind it", "", () => stage.drag(stage.tray("dnd"), stage.spot(3)), () => stage.barKeys() === "Dynio,Lock,Quiet" || stage.barKeys()],
-+        ["Along the bar they change places", "", () => stage.drag(stage.ownKey(0), stage.spot(3)), () => stage.barKeys() === "Lock,Quiet,Dynio" || stage.barKeys()],
-+        ["Off the bar it is gone", "", () => stage.drag(stage.ownKey(1), stage.below()), () => stage.barKeys() === "Lock,Dynio" || stage.barKeys()],
-+        ["Next to the bar nothing comes of it", "", () => stage.drag(stage.tray("emoji"), stage.below()), () => stage.barKeys() === "Lock,Dynio" || stage.barKeys()],
-+        ["The arrows move a button", "", () => { stage.collect(stage.ownKey(1), o => o.isKeyFocus === true)[0].forceActiveFocus(); stage.key(Qt.Key_Left) }, () => stage.barKeys() === "Dynio,Lock" && /^Dynio, button 1 of 2/.test(stage.focused().words) || stage.barKeys() + stage.focused().words],
-+        ["... Return takes it away", "", () => stage.key(Qt.Key_Return), () => stage.barKeys() === "Lock" || stage.barKeys()],
-+        ["Return in the tray puts one there", "", () => { stage.collect(stage.tray("mute"), o => o.isKeyFocus === true)[0].forceActiveFocus(); stage.key(Qt.Key_Return) }, () => stage.barKeys() === "Lock,Mute" || stage.barKeys()],
-+        ["A button for an app", "", () => { stage.press("A button for an app", "Choose\u2026"); const p = stage.collect(win.pageItem, o => o.picked !== undefined && o.apps !== undefined)[0]; p.pick(p.apps.find(a => a.name === "LibreOffice Writer")) }, () => stage.barKeys() === "Lock,Mute,LibreOffice" && /run = "libreoffice-writer"/.test(stage.barFile("keys.toml")) || stage.barFile("keys.toml")],
-+        ["A full bar says so", "", () => { stage.tap(stage.tray("play")); stage.tap(stage.tray("next")) }, () => stage.barKeys() === "Lock,Mute,LibreOffice,Play" && stage.sayings(/room for four/) === 1 || stage.barKeys()],
-+        ["... and a drag takes the place of one", "", () => stage.drag(stage.tray("next"), stage.spot(0)), () => stage.barKeys() === "Next,Mute,LibreOffice,Play" || stage.barKeys()],
-+        ["Restore Default, with their pictures", "", () => { stage.machine.bar = []; stage.press("Default buttons", "Restore Default") }, () => stage.barKeys() === "Mission,Search,Dynio,Picture" && stage.machine.bar.join() === "mission,search,dynio,screenshot" || stage.barKeys() + stage.machine.bar.join()],
-+        ["Show your buttons", "", () => stage.press("On the Touch Bar now", "Show your buttons"), () => /^mode = "special"/.test(FakeSystem.files["/home/me/.local/state/kait2en-touchbar/state.toml"]) && stage.row("On the Touch Bar now").detail === "Your buttons" || FakeSystem.files["/home/me/.local/state/kait2en-touchbar/state.toml"]],
++        ["A drag puts one before it", "", () => stage.drag(stage.tray("dynio"), stage.spot(-60)), () => stage.barKeys() === "dynio,lock" || stage.barKeys()],
++        ["... and one behind it", "", () => stage.drag(stage.tray("dnd"), stage.spot(200)), () => stage.barKeys() === "dynio,lock,dnd" || stage.barKeys()],
++        ["Along the bar they change places", "", () => stage.drag(stage.ownKey(0), stage.spot(200)), () => stage.barKeys() === "lock,dnd,dynio" || stage.barKeys()],
++        ["Off the bar it is gone", "", () => stage.drag(stage.ownKey(1), stage.below()), () => stage.barKeys() === "lock,dynio" || stage.barKeys()],
++        ["Next to the bar nothing comes of it", "", () => stage.drag(stage.tray("emoji"), stage.below()), () => stage.barKeys() === "lock,dynio" || stage.barKeys()],
++        ["The arrows move a button", "", () => { stage.collect(stage.ownKey(1), o => o.isKeyFocus === true)[0].forceActiveFocus(); stage.key(Qt.Key_Left) }, () => stage.barKeys() === "dynio,lock" && /^Dynio, button 1 of 2/.test(stage.focused().words) || stage.barKeys() + stage.focused().words],
++        ["... Return takes it away", "", () => stage.key(Qt.Key_Return), () => stage.barKeys() === "lock" || stage.barKeys()],
++        ["Return in the tray puts one there", "", () => { stage.collect(stage.tray("mute"), o => o.isKeyFocus === true)[0].forceActiveFocus(); stage.key(Qt.Key_Return) }, () => stage.barKeys() === "lock,mute" || stage.barKeys()],
++        ["A button for an app", "", () => { stage.press("A button for an app", "Choose\u2026"); const p = stage.collect(win.pageItem, o => o.picked !== undefined && o.apps !== undefined)[0]; p.pick(p.apps.find(a => a.name === "LibreOffice Writer")) }, () => stage.barKeys() === "lock,mute,LibreOffice" && stage.bar().strip[2].run === "libreoffice-writer" || stage.barText()],
++        ["A full bar says so", "", () => { stage.tap(stage.tray("play")); stage.tap(stage.tray("next")); stage.tap(stage.tray("light")) }, () => stage.barKeys() === "lock,mute,LibreOffice,play,next" && stage.sayings(/room for five/) === 1 || stage.barKeys()],
++        ["... and a drag takes the place of one", "", () => stage.drag(stage.tray("light"), stage.ownKey(0).mapToItem(null, 10, 10)), () => stage.barKeys() === "light,mute,LibreOffice,play,next" || stage.barKeys()],
++        ["Restore Default", "", () => stage.press("Default buttons", "Restore Default"), () => stage.barKeys() === "light,sound,dynio" || stage.barKeys()],
++        ["A bar that does not run is started", "touchbar", () => { const b = stage.collect(win.pageItem, o => o.heading === "The Touch Bar is off" && o.actionClicked !== undefined)[0]; stage.off = b.visible; b.actionClicked() }, () => stage.off === true && stage.machine.barRuns && !stage.collect(win.pageItem, o => o.heading === "The Touch Bar is off")[0].visible || "still off"],
 +
          // ---- Dynio & Search ----
          ["Another voice, which says hello", "dynio", () => stage.choose("Voice", "Faradine, bright and quick"), () => stage.dynioState.voice === "Faradine" && stage.machine.said.some(l => /"do":"preview","voice":"Faradine"/.test(l)) || stage.machine.said.join()],
          ["Thinks with", "dynio", () => stage.choose("Thinks with", "The small one, faster"), () => stage.dynioState.model === "small" || stage.machine.said.join()],
+diff --git a/tests/harness/stubs/Quickshell/Io/SocketServer.qml b/tests/harness/stubs/Quickshell/Io/SocketServer.qml
+new file mode 100644
+index 0000000..a05ec47
+--- /dev/null
++++ b/tests/harness/stubs/Quickshell/Io/SocketServer.qml
+@@ -0,0 +1,8 @@
++import QtQuick
++
++// Stub of Quickshell.Io SocketServer: nobody ever connects, unless a test makes a line with `handler`.
++QtObject {
++    property bool active: false
++    property string path: ""
++    property Component handler: null
++}
+diff --git a/tests/harness/stubs/Quickshell/Io/qmldir b/tests/harness/stubs/Quickshell/Io/qmldir
+index b6386f8..b2b0925 100644
+--- a/tests/harness/stubs/Quickshell/Io/qmldir
++++ b/tests/harness/stubs/Quickshell/Io/qmldir
+@@ -8,3 +8,4 @@ IpcHandler IpcHandler.qml
+ JsonAdapter JsonAdapter.qml
+ singleton FileViewError FileViewError.qml
+ Socket Socket.qml
++SocketServer SocketServer.qml
 diff --git a/tests/unit/config-store.test.cjs b/tests/unit/config-store.test.cjs
 index 2dc7323..df94bcd 100644
 --- a/tests/unit/config-store.test.cjs
@@ -3033,16 +3107,16 @@ index 2dc7323..df94bcd 100644
  
  // A damaged settings file must never be taken for an empty one (R75).
 diff --git a/tests/unit/icons.test.cjs b/tests/unit/icons.test.cjs
-index 04e999d..209c618 100644
+index 04e999d..a79d7b7 100644
 --- a/tests/unit/icons.test.cjs
 +++ b/tests/unit/icons.test.cjs
 @@ -50,6 +50,13 @@ for (const name of files) {
      if (EXEMPT.has(name)) continue;
      const text = fs.readFileSync(path.join(iconRoot, name), 'utf8');
      const head = (text.match(/<svg\b[^>]*>/) || [''])[0];
-+    // The Touch Bar has 36 points for a sign, drawn with a line of 1.8; its program takes the whole field.
++    // The signs of the Touch Bar are those of dynOS, as packages/touchbar draws them.
 +    if (name.startsWith('touchbar/')) {
-+        assert.match(head, /viewBox="-(6 -6|18 -18) 36 36" fill="none" stroke="#FFFFFF" stroke-width="1\.8" stroke-linecap="round" stroke-linejoin="round"/, `${name}: not as the bar has them`);
++        assert.match(head, /viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/, `${name}: not as the bar has them`);
 +        assert.ok(!/<image|<script|href|url\(/.test(text), `${name}: shapes only`);
 +        checked += 1;
 +        continue;
@@ -3177,14 +3251,14 @@ index 36a8207..87fea04 100644
  console.log(`ok   settings-catalog: ${cases} cases`);
 diff --git a/tests/unit/touch-bar.test.cjs b/tests/unit/touch-bar.test.cjs
 new file mode 100644
-index 0000000..5a75281
+index 0000000..2ad0478
 --- /dev/null
 +++ b/tests/unit/touch-bar.test.cjs
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,97 @@
 +#!/usr/bin/env node
 +'use strict';
 +
-+// The Touch Bar in Constants: where its buttons stand, moving them, and the three files that the program reads.
++// The Touch Bar in Constants: where its buttons stand, moving them, its file, and what the Island and the bar tell each other.
 +
 +const assert = require('node:assert/strict');
 +const fs = require('node:fs');
@@ -3200,103 +3274,82 @@ index 0000000..5a75281
 +
 +// ---- the picture is the bar: 2008 points wide ----
 +
-+const four = ['mission', 'search', 'dynio', 'lock'].map((id) => m.face(m.keyOf(id)));
-+for (const [row, count] of [['media', 12], ['function', 13], ['special', 12]]) {
-+    const all = m.layout(row, four);
-+    check(() => assert.equal(all.length, count, row));
-+    check(() => assert.deepEqual([all[0].text, all[0].left, all[0].right], ['esc', 10, 153], `${row}: esc is always there`));
-+    check(() => assert.equal(all[all.length - 1].right, 1998, `${row}: it ends where esc begins`));
-+    all.slice(1).forEach((b, i) => check(() => assert.ok(b.left - all[i].right >= m.GAP, `${row}: button ${i + 1} touches none`)));
-+    const wide = all.slice(1).map((b) => b.right - b.left);
-+    check(() => assert.ok(Math.max(...wide) - Math.min(...wide) <= 1, `${row}: all as wide`));
-+    all.forEach((b) => check(() => assert.ok(b.text || fs.existsSync(path.join(icons, b.glyph + '.svg')), `${row}: ${b.glyph} has a picture`)));
++const golden = (power) => 2 * Math.round(32 * ((1 + Math.sqrt(5)) / 2) ** power / 2);
++same([m.TALL, m.SIGN, m.SIDE, m.NEAR, m.GAP], [1, 0, -1, -2, -3].map(golden), 'the measures of the title bars');
++const five = ['light', 'sound', 'dynio', 'lock', { label: 'Letters', run: 'x' }].map((k) => m.face(k));
++for (const way of ['app', 'keys']) {
++    const all = m.layout(way, five).sort((a, b) => a.left - b.left);
++    check(() => assert.deepEqual([all[0].text, all[0].left], ['esc', m.EDGE], `${way}: esc is always there`));
++    check(() => assert.ok(Math.abs(all[all.length - 1].right - (m.WIDTH - m.EDGE)) < 0.01, `${way}: it ends at the edge`));
++    all.slice(1).forEach((b, i) => check(() => assert.ok(b.left - all[i].right >= m.GAP - 0.01 && b.right > b.left, `${way}: button ${i + 1} touches none`)));
++    all.forEach((b) => check(() => assert.ok(b.glyph === '' || fs.existsSync(path.join(icons, b.glyph + '.svg')), `${way}: ${b.glyph} has a picture`)));
 +}
-+check(() => assert.equal(m.layout('nonsense').length, 12));
-+for (let n = 0; n <= 6; n++)
-+    check(() => assert.equal(m.layout('special', Array(n).fill({ text: 'x' })).filter((b) => b.own >= 0).length, Math.min(4, n), `${n} buttons`));
-+// Fewer stand at the right, next to the others.
-+const places = m.places();
-+check(() => assert.equal(places.length, 4));
-+check(() => assert.equal(m.layout('special', [{ text: 'x' }]).find((b) => b.own === 0).left, places[3].left));
-+places.forEach((p, i) => check(() => assert.equal(m.placeAt((p.left + p.right) / 2), i)));
-+check(() => assert.equal(m.placeAt(0), -1));
-+check(() => assert.equal(m.placeAt(2000), -1));
++check(() => assert.equal(m.layout('keys', []).length, 13));
++same(m.spots([10, 20], 100), [{ left: 62, right: 72 }, { left: 80, right: 100 }]);
 +
 +// ---- moving ----
 +
-+const [a, b, c, d, e] = ['a', 'b', 'c', 'd', 'e'];
++const [a, b, c, d, e, f] = ['light', 'sound', 'keys', 'dynio', 'search', 'lock'];
 +same(m.put([], a, 0), [a]);
-+same(m.put([a, b], c, 1), [c, a, b], 'before the first');
-+same(m.put([a, b], c, 2), [a, c, b], 'between them');
-+same(m.put([a, b], c, 3), [a, b, c], 'behind the last');
-+same(m.put([a, b, c, d], e, 1), [a, e, c, d], 'a full bar gives one up');
++same(m.put([a, b], c, 0), [c, a, b]);
++same(m.put([a, b], c, 2), [a, b, c]);
++same(m.put([a, b, c, d, e], f, 1), [a, f, c, d, e], 'a full bar gives one up');
 +same(m.move([a, b, c], 0, 2), [b, c, a]);
-+same(m.move([a, b, c], 2, 0), [c, a, b]);
++same(m.move([a, b, c, d, e], 4, 0), [e, a, b, c, d]);
 +same(m.move([a, b, c], 1, 99), [a, c, b]);
 +same(m.without([a, b, c], 1), [a, c]);
++const faces = [a, b, c].map((k) => m.face(k)), places = m.spots(faces.map((x) => m.wide(x)), m.OWN_END);
++places.forEach((p, i) => {
++    check(() => assert.equal(m.before(faces, p.left + 1), i, 'before the one it is dropped on'));
++    check(() => assert.equal(m.before(faces, p.right - 1), i + 1, 'or behind it'));
++    check(() => assert.equal(m.nearest(faces, (p.left + p.right) / 2), i));
++});
++check(() => assert.equal(m.before(faces, 900), -1, 'the part of the app takes none'));
++check(() => assert.equal(m.before([], m.OWN_END - 10), 0));
 +
 +// ---- the tray ----
 +
 +check(() => assert.equal(new Set(m.ACTIONS.map((x) => x.id)).size, m.ACTIONS.length));
-+check(() => assert.equal(new Set(m.ACTIONS.map((x) => x.run)).size, m.ACTIONS.length, 'no two do the same'));
 +for (const x of m.ACTIONS) {
 +    check(() => assert.ok(fs.existsSync(path.join(icons, x.id + '.svg')), `${x.id}: a picture`));
-+    check(() => assert.ok(x.title && x.label.length <= m.LABEL_MOST, `${x.id}: the program takes ${m.LABEL_MOST} letters`));
-+    same(m.face(m.keyOf(x.id)), { title: x.title, glyph: x.id, text: x.label });
++    same(m.face(x.id), { title: x.title, glyph: x.id, text: '' });
 +}
 +for (const id of m.DEFAULT) check(() => assert.ok(m.action(id), id));
-+check(() => assert.equal(m.action('nope'), null));
-+
 +for (const [name, label] of [['Firefox', 'Firefox'], ['LibreOffice Writer', 'LibreOffice'], ['Visual Studio Code', 'Visual'], ['Supercalifragilistic', 'Supercalifr…'],
 +        ['  Two   words ', 'Two words'], ['', 'App'], ['Twelve chars', 'Twelve chars']])
 +    check(() => assert.equal(m.short(name), label));
 +check(() => assert.equal(Array.from(m.short('😀'.repeat(20))).length, 12, 'no letter is cut in two'));
-+check(() => assert.equal(m.appKey('Top', 'htop', true).run, 'xdg-terminal-exec htop'));
++same(m.appKey('Top', 'htop', true), { label: 'Top', run: 'xdg-terminal-exec htop' });
 +
-+// ---- keys.toml ----
++// ---- the file ----
 +
-+const FILE = '# My keys\n\n[[key]]\nlabel = "Term"   # the terminal\nrun = \'foot -e "sh"\'\n\n[[key]]\nlabel = "Copy \\u2318"\nsend = "ctrl+c"\nicon = "copy.svg"\n';
-+const read = m.readKeys(FILE);
-+check(() => assert.equal(read.ok, true));
-+check(() => assert.equal(read.head, '# My keys'));
-+same(read.keys.map((k) => [k.label, k.run, k.send, k.icon]), [['Term', 'foot -e "sh"', '', ''], ['Copy ⌘', '', 'ctrl+c', 'copy.svg']]);
-+check(() => assert.equal(m.writeKeys(read.head, read.keys), FILE, 'what nobody touched stays as it was written'));
-+check(() => assert.equal(m.writeKeys(read.head, [read.keys[1]]), '# My keys\n\n[[key]]\nlabel = "Copy \\u2318"\nsend = "ctrl+c"\nicon = "copy.svg"\n'));
-+for (const x of m.ACTIONS.map((q) => m.keyOf(q.id)).concat([m.appKey('A "quoted" \\ one', 'env X="a b" y')])) {
-+    const back = m.readKeys(m.writeKeys('', [x]));
-+    check(() => assert.ok(back.ok));
-+    same([back.keys[0].label, back.keys[0].run, back.keys[0].icon], [x.label, x.run, x.icon], 'written and read again');
-+}
-+same(m.readKeys(''), { ok: true, head: '', keys: [] });
-+for (const odd of ['[[key]]\nlabel = """x"""\n', '[[key]]\nlabel = 7\n', 'label = "x"\n', '[[key]]\ncolor = "red"\n', '[table]\n', '[[key]]\nlabel = "\\q"\n'])
-+    check(() => assert.equal(m.readKeys(odd).ok, false, `not one of ours, so it is left alone: ${odd}`));
-+same(m.pictures([m.keyOf('lock'), m.appKey('X', 'x'), { icon: '../../dynos-x.svg' }, { icon: 'dynos-../x.svg' }]), ['lock'], 'only our own names');
++const usual = { strip: ['light', 'sound', 'dynio'], first: 'app', lit: 60, lamp: 'keys', click: true };
++for (const text of ['', '{', '[]', '7', 'null', '{}']) same(m.read(text), usual, `the usual for ${text || 'nothing'}`);
++same(m.read('{"strip":["lock","nope",7,{"label":"A","run":"b"},{"label":"","run":"b"},null],"first":"keys","lit":0,"lamp":"dim","click":false,"later":1}'),
++    { strip: ['lock', { label: 'A', run: 'b' }], first: 'keys', lit: 0, lamp: 'dim', click: false, later: 1 });
++same(m.read('{"strip":[],"lit":2,"lamp":"red"}'), { ...usual, strip: [] }, 'no buttons is a choice too');
++same(m.read(m.write(m.withValues(m.read('{"later":1}'), { lit: 10 }))), { ...usual, lit: 10, later: 1 }, 'written and read again');
++same(m.litChoices(60).map((x) => x.label), ['10 seconds', '30 seconds', '1 minute', '5 minutes', 'Never']);
++same(m.litChoices(45).map((x) => x.value), ['10', '30', '45', '60', '300', '0']);
++same(m.litChoices(0).map((x) => x.value), ['10', '30', '60', '300', '0']);
 +
-+// ---- config.toml ----
++// ---- the words between the Island and the bar ----
 +
-+const CONFIG = '# Notes\nminimum_timeout_ms = 5000\nmaximum_timeout_ms = 30_000\nactive_brightness = 128\n\n[later]\nx = 1\n';
-+const config = m.readConfig(CONFIG);
-+same(config, plain(m.USUAL), 'what is not said is as usual');
-+same(m.readConfig('haptic_feedback = false\n').haptic_feedback, false);
-+check(() => assert.equal(m.withValues(CONFIG, { active_brightness: 1 }), CONFIG.replace('= 128', '= 1')));
-+check(() => assert.equal(m.withValues(CONFIG, { haptic_feedback: false }), CONFIG.replace('\n[later]', 'haptic_feedback = false\n\n[later]'), 'before the first table'));
-+check(() => assert.equal(m.withValues('', { haptic_feedback: false }), 'haptic_feedback = false\n'));
-+for (const { id } of m.LAMPS)
-+    check(() => assert.equal(m.lampOf(m.readConfig(m.withValues(CONFIG, m.lampValues(id)))), id, `the light: ${id}`));
-+check(() => assert.equal(m.lampOf(config), 'keys'));
-+for (const seconds of [0, 5, 10, 30, 60, 300])
-+    check(() => assert.equal(m.litFor(m.readConfig(m.withValues(CONFIG, m.litValues(seconds)))), seconds, `lit for ${seconds} s`));
-+same(m.litChoices(0).map((x) => x.label), ['By itself', '5 seconds', '10 seconds', '30 seconds', '1 minute', '5 minutes']);
-+same(m.litChoices(45).map((x) => x.value), ['0', '5', '10', '30', '45', '60', '300']);
-+
-+// ---- state.toml ----
-+
-+same(m.readState(''), { row: 'media', other: 'function' });
-+same(m.readState('mode = "function"\nalternate = "function"\n'), { row: 'function', other: 'function' });
-+same(m.readState('mode = "media"\nalternate = "special"\n[media]\ntimeout_ms = 5000\n'), { row: 'media', other: 'special' });
-+same(m.readState('mode = "nonsense"\n'), { row: 'media', other: 'function' });
-+check(() => assert.equal(m.withState('mode = "media"\nalternate = "function"\n\n[media]\ntimeout_ms = 7000\n', 'special', 'function'),
-+    'mode = "special"\nalternate = "special"\n\n[media]\ntimeout_ms = 7000\n', 'what it has learned stays'));
++const w = load('components/data/TouchBarWords.js');
++same(w.changes(null, { a: 1, b: null }), { a: 1, b: null }, 'the first time everything');
++same(w.changes({ a: 1, t: { x: 1 } }, { a: 1, t: { x: 2 } }), { t: { x: 2 } });
++check(() => assert.equal(w.changes({ a: 1, t: { x: 1 } }, { a: 1, t: { x: 1 } }), null));
++check(() => assert.equal(w.timerWords(null, false), null));
++same(w.timerWords({ durationMs: 60000, endsAt: 99, remainingMs: 60000, running: true }, false), { whole: 60000, ends: 99, left: 60000, runs: true, rings: false });
++same(w.timerWords({ durationMs: 60000, endsAt: 99, remainingMs: 0, running: true }, true), { whole: 60000, ends: 99, left: 0, runs: false, rings: true });
++same(w.asked('{"do":"toggles dnd"}', false), { what: 'do', value: 'toggles dnd' });
++same(w.asked('{"timer":"add"}', false), { what: 'timer', value: 'add' });
++same(w.asked('{"capture":"video-screen"}', false), { what: 'capture', value: 'video-screen' });
++same(w.asked('{"idle":60}', true), { what: 'idle', value: 60 });
++for (const line of ['', 'x', 'null', '7', '{"do":"lock unlock"}', '{"do":["lock lock"]}', '{"timer":"nope"}', '{"idle":-1}', '{"idle":1e9}'])
++    check(() => assert.equal(w.asked(line, false), null, `not one of ours: ${line}`));
++for (const line of ['{"do":"toggles dnd"}', '{"timer":"add"}', '{"capture":"photo-area"}'])
++    check(() => assert.equal(w.asked(line, true), null, `locked, so not: ${line}`));
 +
 +console.log(`ok   touch-bar: ${cases} cases`);
 diff --git a/tests/unit/touch-id.test.cjs b/tests/unit/touch-id.test.cjs
