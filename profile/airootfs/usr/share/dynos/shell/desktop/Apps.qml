@@ -89,7 +89,13 @@ Item {
         const mine = windowsOf(id)
         if (!mine.length) return launch(id)
         const up = mine.filter(w => !compositor.minimized.includes(w.address))
-        if (!up.length) return compositor.raise(mine[0].address)
+        const away = mine.filter(w => compositor.minimized.includes(w.address)), gone = hidden[id] || []
+        delete hidden[id]
+        // It was hidden as a whole, and is back as a whole.
+        const whole = up.length ? [] : away.filter(w => gone.includes(w.address))
+        if (whole.length) return whole.reverse().forEach(w => compositor.raise(w.address))
+        // None is up, or all that are up lie in front already: then one that was put away comes back, the last used first.
+        if (away.length && (!up.length || up.some(w => w.address === compositor.active))) return compositor.raise(away[0].address)
         for (const w of up.slice().reverse()) compositor.raise(w.address) // all of them, the last used on top
     }
     // ⌘`: the other windows of this app, in the order they were opened.
@@ -97,7 +103,12 @@ Item {
         const mine = windowsOf(active).filter(w => !compositor.minimized.includes(w.address)).map(w => w.address).sort()
         return mine[(mine.indexOf(compositor.active) + way + mine.length) % mine.length] || ""
     }
-    function hide(id) { for (const w of windowsOf(id)) if (!compositor.minimized.includes(w.address)) compositor.tell("minimize " + w.address) }
+    property var hidden: ({})             // id: the windows that went when it was hidden
+    function hide(id) {
+        const up = windowsOf(id).filter(w => !compositor.minimized.includes(w.address)).map(w => w.address)
+        if (up.length) hidden[id] = up
+        for (const address of up) compositor.tell("minimize " + address)
+    }
     function quit(id) { for (const w of windowsOf(id)) compositor.close(w.address) }
 
     // What lies in the Trash: its picture shows whether there is anything. A folder that is not there yet cannot be watched.
@@ -113,7 +124,7 @@ Item {
         }
         const pinned = settings.kept.pinned.filter(id => entryOf(id)), extra = running.filter(id => !pinned.includes(id)).reverse()
         const late = settings.kept.dockRecents ? recents.filter(id => !running.includes(id) && !pinned.includes(id) && entryOf(id)).slice(0, 3) : []
-        const away = compositor.windows.filter(w => compositor.minimized.includes(w.address))
+        const away = settings.kept.minimizeIntoApp ? [] : compositor.windows.filter(w => compositor.minimized.includes(w.address))
         const grid = { id: "apps", kind: "app", name: "Apps", source: Qt.resolvedUrl("../look/apps.svg"), plate: false, running: false, starting: false, progress: -1, badge: "" }
         const first = pinned.map(app)
         first.splice(1, 0, grid)          // beside the files, as on a Mac

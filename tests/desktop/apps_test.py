@@ -46,8 +46,15 @@ Item {
     function binReady() { apps.data.concat([...apps.resources]).find(o => o.command && o.command[0] === "mkdir").exited(0) }
     function done(there) { Quickshell.there = JSON.parse(there); shaping().running = false; shaping().exited(0) }
     id: world
-    Item { id: wm; property var windows: []; property var window: null; property var minimized: []; property string active: "" }
-    Item { id: prefs; property QtObject kept: QtObject { property list<string> pinned: ["notes", "maps"]; property bool dockRecents: true } }
+    Item { id: wm; property var windows: []; property var window: null; property var minimized: []; property string active: ""
+        property var asked: []; function raise(a) { asked.push(a); minimized = minimized.filter(m => m !== a); active = a } function tell(what) { const a = what.split(" ")[1]; asked.push(what); minimized = minimized.concat([a]); active = "" } }
+    function windows(what) { wm.windows = JSON.parse(what).map(w => ({ address: w[0], class: w[1], title: w[0] })); wm.minimized = []; wm.active = ""; wm.asked = [] }
+    function away(all) { wm.minimized = JSON.parse(all) }
+    function click(id) { wm.asked = []; apps.open(id); return wm.asked.join(" ") }
+    function hide(id) { wm.asked = []; apps.hide(id); return wm.asked.join(" ") }
+    function tiles() { return apps.dock.filter(d => d.kind === "window").map(d => d.id).join(" ") }
+    function into(on) { prefs.kept.minimizeIntoApp = on }
+    Item { id: prefs; property QtObject kept: QtObject { property list<string> pinned: ["notes", "maps"]; property bool dockRecents: true; property bool minimizeIntoApp: true } }
     Apps { id: apps; compositor: wm; settings: prefs }
     function read(ids) { DesktopEntries.read(JSON.parse(ids)) }
     function start(id) { try { apps.launch(id) } catch (e) { return String(e) } return Quickshell.started[Quickshell.started.length - 1] || "" }
@@ -80,6 +87,14 @@ with tempfile.TemporaryDirectory() as box:
     read("notes"); ok("one that was removed leaves the Dock", world.dock(), '["NOTES"]')
     read("notes", "maps"); ok("and is back when it is installed again", world.dock(), '["NOTES","MAPS"]')
     ok("and starts", world.start("maps"), "maps --run")
+    # Windows that are put away
+    world.windows('[["0x1","notes"],["0x2","notes"],["0x3","maps"]]'); world.away('["0x1"]')
+    ok("a window that was put away lies in the icon of its app, not beside it", world.tiles(), "")
+    world.into(False); ok("or beside the Trash, when that is chosen", world.tiles(), "0x1"); world.into(True)
+    ok("a click brings forward what is up", world.click("notes"), "0x2"); ok("and once that is in front, what was put away", world.click("notes"), "0x1")
+    world.away('["0x1","0x2"]'); ok("with none up, the last used one comes back, then the next", [world.click("notes"), world.click("notes")], ["0x1", "0x2"])
+    world.away("[]"); ok("a hidden app goes as a whole", world.hide("notes"), "minimize 0x1 minimize 0x2"); ok("and comes back as a whole, the last used on top", world.click("notes"), "0x2 0x1")
+    world.windows("[]")
     # Their pictures: shape-icon is asked once for what has none, and again only when an app comes or goes
     ok("apps without a picture in our shape lie on a plate, and theirs are asked for", [world.picture("maps"), world.asked()], ["maps on a plate", "/usr/local/lib/dynos/shape-icon --mine"])
     there = json.dumps(["dynos-app-maps", "dynos-app-application-x-executable", "own-window"]); world.done(there); world.done(there)

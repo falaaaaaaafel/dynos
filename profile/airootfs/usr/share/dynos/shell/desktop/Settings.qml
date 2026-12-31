@@ -38,6 +38,7 @@ Item {
             property bool dockHides: false
             property bool dockRecents: true
             property string minimizeEffect: "genie"
+            property bool minimizeIntoApp: true    // into the icon of the app; off: each window gets a place of its own beside the Trash
             property bool sounds: true
             property real soundLevel: 0.6
             property string downloadsView: "auto"  // or fan, grid, list

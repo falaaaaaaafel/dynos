@@ -114,7 +114,8 @@ Scope {
             { label: "Turn Magnification " + (kept.dockMagnified > 1 ? "Off" : "On"), run: () => kept.dockMagnified = kept.dockMagnified > 1 ? 1 : 1.55 },
             { label: "Turn Hiding " + (kept.dockHides ? "Off" : "On"), run: () => kept.dockHides = !kept.dockHides },
             { label: "Show Recent Apps", checked: kept.dockRecents || undefined, run: () => kept.dockRecents = !kept.dockRecents }, line,
-            { label: "Minimize Using", items: [["Genie", "genie"], ["Scale", "scale"]].map(e => ({ label: e[0], checked: kept.minimizeEffect === e[1] || undefined, run: () => kept.minimizeEffect = e[1] })) }, line,
+            { label: "Minimize Using", items: [["Genie", "genie"], ["Scale", "scale"]].map(e => ({ label: e[0], checked: kept.minimizeEffect === e[1] || undefined, run: () => kept.minimizeEffect = e[1] })) },
+            { label: "Minimize Windows into App Icon", checked: kept.minimizeIntoApp || undefined, run: () => kept.minimizeIntoApp = !kept.minimizeIntoApp }, line,
             { label: "Dock Settings…", run: () => desk.act.settings("desktop") }]
         if (id === "trash") return [{ label: "Open", run: () => chosen(id, 1, 0) }, { label: "Empty Trash…", run: () => desk.act.ask("empty the Trash") }]
         if (id === "apps") return [{ label: "Open", run: () => desk.act.apps() }]
@@ -143,23 +144,29 @@ Scope {
     Stack { id: stack; desk: scope.desk; onLanded: dock.land("downloads") }
     function place(tile) { return Qt.rect(beside + tile.x, panel.screen.height - panel.height + tile.y, tile.width, tile.height) } // on the screen
 
-    // Where a window goes that is put away: beside the Trash, where its picture will lie.
+    // Where a window goes that is put away: into the icon of its app, or beside the Trash, where its picture will lie.
+    function homeOf(address) {
+        const window = kept.minimizeIntoApp ? compositor.windows.find(w => w.address === address) : null
+        return window ? apps.idOf(window) : address
+    }
     function tellPlaces() {
         const at = panel.screen
         if (!at) return
-        const all = ["default"].concat(apps.running, compositor.minimized), out = []
-        for (const id of all) {
-            const tile = dock.tileOf(id === "default" ? "downloads" : id)
+        const out = []
+        for (const name of ["default"].concat(compositor.windows.map(w => w.address))) {
+            const tile = dock.tileOf(name === "default" ? "downloads" : homeOf(name))
             if (!tile) continue
             const box = [at.x + beside + tile.x, at.y + at.height - panel.height + tile.y, tile.width, tile.height].map(Math.round).join(" ")
-            for (const name of id === "default" || id.startsWith("0x") ? [id] : []) out.push(name + " " + box)
+            out.push(name + " " + box)
         }
         const text = out.join("; ")
         if (text !== scope.told) { scope.told = text; compositor.tell("places " + text) }
     }
     property string told: ""
+    readonly property string windows: compositor.windows.map(w => w.address).join() + kept.minimizeIntoApp
+    onWindowsChanged: if (!dock.busy) Qt.callLater(tellPlaces)      // a second window of an app that is there does not move the Dock
     Connections {
         target: scope.compositor
-        function onSaid(what, about) { if (what === "minimized") Qt.callLater(() => dock.land(about)) }
+        function onSaid(what, about) { if (what === "minimized") Qt.callLater(() => dock.land(scope.homeOf(about))) }
     }
 }

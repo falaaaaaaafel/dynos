@@ -1,3 +1,21 @@
+--- /dev/null
++++ b/-
+@@ -0,0 +1 @@
++video
+\ No newline at end of file
+--- a/components/Island.qml
++++ b/components/Island.qml
+@@ -713,6 +713,10 @@ Item {
+         return morphController.popupLay(popup)
+     }
+ 
++    function popupWidth(popup) {
++        return morphController.popupWidth(popup)
++    }
++
+     // How deep it is open, 0 to 1: its glass goes with that, and the pills beside
+     // it are gone before what is in it comes.
+     readonly property real deep: morphController.deep
 --- a/components/data/Capture.js
 +++ b/components/data/Capture.js
 @@ -437,7 +437,8 @@ function wfCommand(options, job, source, screen) {
@@ -10,6 +28,17 @@
          "dynoshell-recording", options.folder, source, job.what === "screen" ? job.screen : "",
          job.what === "screen" ? "" : geometry(job.area, screen)]
  }
+--- a/components/data/DeskSettings.js
++++ b/components/data/DeskSettings.js
+@@ -7,7 +7,7 @@
+ var DEFAULTS = {
+     accent: "#0a84ff", solid: false, clearness: 0.8,
+     gravity: 9.80665, friction: 0.35, amount: 1,
+-    dockSize: 52, dockMagnified: 1.55, dockEdge: "bottom", dockHides: false, dockRecents: true, minimizeEffect: "genie",
++    dockSize: 52, dockMagnified: 1.55, dockEdge: "bottom", dockHides: false, dockRecents: true, minimizeEffect: "genie", minimizeIntoApp: true,
+     downloadsView: "auto", downloadsSort: "added", desktopFiles: true, desktopSort: "", edgeTiling: true,
+     cornerTopLeft: "", cornerTopRight: "", cornerBottomLeft: "", cornerBottomRight: "",
+     sounds: true, soundLevel: 0.6
 --- a/components/data/Recording.js
 +++ b/components/data/Recording.js
 @@ -29,8 +29,22 @@ var SCREENSHOT_COMMAND = ["bash", "-c",
@@ -75,6 +104,22 @@
  }
  
  // Where only one end has what it belongs to, it does not change on the way.
+--- a/components/island/IslandMorphController.qml
++++ b/components/island/IslandMorphController.qml
+@@ -86,6 +86,13 @@ Item {
+         return { share: 0, part: 1, top: 0, width: popup.viewportWidth + 2 * popup.outerInset, height: popup.surfaceHeight, corner: 0, fit: popup.fit }
+     }
+ 
++    // How wide it is laid out. By itself, not out of popupLay: how high a popup
++    // is can follow from how wide it is, and never the other way round.
++    function popupWidth(popup) {
++        const name = "popup " + popup.moduleId
++        return root.small.has[name] || root.large.has[name] ? Morph.frame(root.small, root.large, name, root.p).width - 2 * popup.outerInset : popup.viewportWidth
++    }
++
+     // The cover and the ring are on the clock, and as clear as it is: what they are beyond that.
+     function onClock(name) {
+         const clock = Morph.share(root.small, root.large, "clock", root.p)
 --- a/components/island/IslandPopupLayer.qml
 +++ b/components/island/IslandPopupLayer.qml
 @@ -75,7 +75,7 @@ Item {
@@ -82,7 +127,7 @@
              active: controller.dashboardPopup.open
  
 -            width: controller.dashboardPopup.viewportWidth
-+            width: dashboardViewport.lay.width - 2 * controller.dashboardPopup.outerInset
++            width: controller.popupWidth(controller.dashboardPopup)
              height: root.settings.dashboardPopupHeight
  
              x: (dashboardViewport.innerWidth - width) / 2
@@ -91,7 +136,7 @@
              active: controller.spotlightPopup.open
  
 -            width: controller.spotlightPopup.viewportWidth
-+            width: spotlightViewport.lay.width - 2 * controller.spotlightPopup.outerInset
++            width: controller.popupWidth(controller.spotlightPopup)
              height: root.settings.spotlightPopupHeight
  
              x: (spotlightViewport.innerWidth - width) / 2
@@ -114,7 +159,7 @@
 +    // As wide as it was laid out for the end it belongs to. What it would be now
 +    // is another width as soon as it closes: the menus are back in the module
 +    // row then, and that is as wide as all of them.
-+    width: lay.width - 2 * popup.outerInset
++    width: island.popupWidth(popup)
      height: Math.max(0, lay.height - y - popup.outerInset)
  
      visible: popup.open || share > 0.001
@@ -167,3 +212,58 @@
  
              onRequested: which => root.menuRequested(which)
          }
+--- a/components/settings/PlaceEntries.js
++++ b/components/settings/PlaceEntries.js
+@@ -30,6 +30,7 @@ var ENTRIES = [
+     { page: "desktop", title: "Magnification", keywords: "dock zoom hover grow icons" },
+     { page: "desktop", title: "Position on screen", keywords: "dock side of the screen left right bottom edge place" },
+     { page: "desktop", title: "Minimize windows using", keywords: "minimise genie scale effect dock" },
++    { page: "desktop", title: "Minimize windows into the app icon", keywords: "minimise dock tidy clean application" },
+     { page: "desktop", title: "Automatically hide and show the Dock", keywords: "autohide" },
+     { page: "desktop", title: "Show recent apps in the Dock", keywords: "suggested recents" },
+     { page: "desktop", title: "Open Downloads as", keywords: "stack dock fan grid list folder view" },
+--- a/components/settings/places/DesktopPlace.qml
++++ b/components/settings/places/DesktopPlace.qml
+@@ -54,6 +54,14 @@ PageColumn {
+         onValueEdited: next => root.desk.set({ minimizeEffect: next })
+     }
+ 
++    SettingsToggle {
++        settings: root.settings
++        title: "Minimize windows into the app icon"
++        description: "Off: each window gets a place of its own beside the Trash"
++        value: root.dock.minimizeIntoApp
++        onValueEdited: on => root.desk.set({ minimizeIntoApp: on })
++    }
++
+     SettingsToggle {
+         settings: root.settings
+         title: "Automatically hide and show the Dock"
+--- a/tests/harness/run.py
++++ b/tests/harness/run.py
+@@ -137,13 +137,13 @@ def reveal_problems(step: dict, start: float = 0.35) -> list[str]:
+         if s["vh"] > s["sh"] + 0.6:
+             found.append(f"module viewport height {s['vh']} > surface height {s['sh']}")
+     # While the module is being revealed its opacity follows the morph
+-    # progress through the reveal window (hidden until `start`, complete at 1).
++    # progress through the reveal window (hidden until `start`, complete at 0.7).
+     before = 0.0
+     for s in samples:
+         kept, before = s["op"] <= before + 0.03, s["op"]
+         if s["cm"] != "transition" or kept:
+             continue                           # what is seen already stays: a new goal on the way, or another popup
+-        t = max(0.0, min(1.0, (s["mp"] - start) / (1 - start)))
++        t = max(0.0, min(1.0, (s["mp"] - start) / (0.7 - start)))    # IslandMorph.js, THERE: the surface is not to be empty on its way
+         allowed = t * t * (3 - 2 * t)
+         if s["op"] > allowed + 0.03:
+             found.append(f"module opacity {s['op']} ahead of the morph (progress {s['mp']}, allowed {allowed:.2f})")
+--- a/tests/harness/settings_places_checks.js
++++ b/tests/harness/settings_places_checks.js
+@@ -64,6 +64,7 @@
+         ["Magnification", "desktop", () => stage.slide("Magnification", 0), () => stage.desktop().dockMagnified === 1 || JSON.stringify(stage.desktop())],
+         ["Position on screen", "desktop", () => stage.choose("Position on screen", "Left"), () => stage.desktop().dockEdge === "left" || JSON.stringify(stage.desktop())],
+         ["Minimize windows using", "desktop", () => stage.choose("Minimize windows using", "Scale"), () => stage.desktop().minimizeEffect === "scale" || JSON.stringify(stage.desktop())],
++        ["Minimize windows into the app icon", "desktop", () => stage.flip("Minimize windows into the app icon"), () => stage.desktop().minimizeIntoApp === false || JSON.stringify(stage.desktop())],
+         ["Automatically hide and show the Dock", "desktop", () => stage.flip("Automatically hide and show the Dock"), () => stage.desktop().dockHides === true || JSON.stringify(stage.desktop())],
+         ["Show recent apps in the Dock", "desktop", () => stage.flip("Show recent apps in the Dock"), () => stage.desktop().dockRecents === false || JSON.stringify(stage.desktop())],
+         ["Open Downloads as", "desktop", () => stage.choose("Open Downloads as", "Grid"), () => stage.desktop().downloadsView === "grid" || JSON.stringify(stage.desktop())],
