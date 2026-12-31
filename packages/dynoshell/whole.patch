@@ -2141,7 +2141,7 @@ index a14fde8..0000000
 -[mode=do-not-disturb]
 -invisible=1
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 3b87bea..9abe198 100644
+index 3b87bea..e0f11c8 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -18,7 +18,7 @@ components/services/          All access to the system (programs, D-Bus, Quicksh
@@ -2179,7 +2179,7 @@ index 3b87bea..9abe198 100644
 +`NotificationManager` receives the notifications and keeps the history arranged by `components/data/NotificationModel.js` (newest first,
  grouped by application), suppresses banners for muted applications (`notificationMutedApps`, a JSON array owned by the
 -preferences) and runs `makoctl invoke` for action buttons. `components/data/DashboardModel.js` shortens the system
-+preferences) and answers the application: action buttons, a written reply (`components/notifications/ReplyField.qml`), dismissing and expiry. `components/data/DashboardModel.js` shortens the system
++preferences) and answers the application: action buttons, a written reply (`components/notifications/ReplyField.qml`), dismissing and expiry. An urgent one with buttons and no time of its own is a question (`NotificationModel.question`): its banner stays until it is answered. `components/data/DashboardModel.js` shortens the system
  snapshot for the dashboard.
  
  `WeatherManager` owns the Open-Meteo requests, caching and error states; `components/data/WeatherModel.js` builds
@@ -2276,7 +2276,7 @@ index e1b0557..0000000
 -- If the dynoshell section is missing from the Mako config, the setting has no
 -  visible effect and banners are still duplicated.
 diff --git a/docs/MANUAL.md b/docs/MANUAL.md
-index 4c7bcd8..8be46ac 100644
+index 4c7bcd8..73a077b 100644
 --- a/docs/MANUAL.md
 +++ b/docs/MANUAL.md
 @@ -82,7 +82,7 @@ light colours. Defaults are the values a fresh install starts with.
@@ -2368,7 +2368,7 @@ index 4c7bcd8..8be46ac 100644
  
  #### Notification banners
  
-@@ -1070,13 +1055,14 @@ When a notification arrives, the resting Island grows into a card that shows:
+@@ -1070,15 +1055,18 @@ When a notification arrives, the resting Island grows into a card that shows:
  
  - the app's icon and name,
  - the title and the text,
@@ -2383,9 +2383,14 @@ index 4c7bcd8..8be46ac 100644
 +- Click an action button to send that action to the app. **Reply** opens a field in the notification centre: write, and
 +  press Enter to send or Esc to leave it.
  - Click × to close the banner.
- - Do nothing: it goes away after 4 seconds.
+-- Do nothing: it goes away after 4 seconds.
++- Do nothing: it goes away after 4 seconds. One that asks something and waits for the answer (AirDrop: Accept or
++  Decline; a reminder: Snooze or Done) stays until you answer it or click ×. When several ask, the next one comes after
++  your answer. After the screen was locked, the question is there again.
  
-@@ -1115,18 +1101,18 @@ Long lists scroll and fade softly at their edges.
+ No banner appears for an app you have muted, or (during Do Not Disturb) for anything except **critical**
+ notifications. The notification is still kept in the centre.
+@@ -1115,18 +1103,18 @@ Long lists scroll and fade softly at their edges.
  - **Mute an app:** click **Mute** next to its name. Its notifications still appear in the centre, but never as a
    banner. Click **Unmute** to undo.
  
@@ -2408,7 +2413,7 @@ index 4c7bcd8..8be46ac 100644
  - use the "Do Not Disturb" shortcut once you set one.
  
  **How to turn it on automatically every night:**
-@@ -1140,11 +1126,9 @@ on.
+@@ -1140,11 +1128,9 @@ on.
  
  #### If something goes wrong
  
@@ -2423,7 +2428,7 @@ index 4c7bcd8..8be46ac 100644
  
  ### Spotlight
  
-@@ -1927,7 +1911,6 @@ ready). Your own downloaded copy is never touched. The command `dynoshell-update
+@@ -1927,7 +1913,6 @@ ready). Your own downloaded copy is never touched. The command `dynoshell-update
  
  | Place | What is there |
  |---|---|
@@ -2431,7 +2436,7 @@ index 4c7bcd8..8be46ac 100644
  | `~/.config/hypr/hyprland.lua` | Your Hyprland settings. DynoShell adds a line or takes its place only if you agree, and keeps a backup. |
  | Your cache folder (normally `~/.cache`) | Clipboard history. The program `cliphist` stores it there, **not encrypted**. `cliphist wipe` deletes it. |
  | `$XDG_RUNTIME_DIR/dynoshell-lock-state` | Remembers that the screen is locked, so a restarted DynoShell locks again. |
-@@ -1982,7 +1965,7 @@ qs kill -c dynoshell; hyprctl eval 'hl.exec_cmd("qs -c dynoshell --no-duplicate"
+@@ -1982,7 +1967,7 @@ qs kill -c dynoshell; hyprctl eval 'hl.exec_cmd("qs -c dynoshell --no-duplicate"
  ```
  
  Your settings are kept, and the previous install is backed up. `--yes` only skips the questions. It never adds the
@@ -2440,7 +2445,7 @@ index 4c7bcd8..8be46ac 100644
  
  **An update went wrong. How do I go back?**
  Open **Settings > General > Software Update** and click **Go back** next to an earlier version. Or run
-@@ -1990,8 +1973,7 @@ Open **Settings > General > Software Update** and click **Go back** next to an e
+@@ -1990,8 +1975,7 @@ Open **Settings > General > Software Update** and click **Go back** next to an e
  30 seconds, the previous one comes back by itself, and a notice says why. Your settings are not changed.
  
  **How do I remove DynoShell?**
@@ -2450,7 +2455,7 @@ index 4c7bcd8..8be46ac 100644
  clipboard history. It prints the list at the end.
  
  **How do I get my old Hyprland config back?**
-@@ -2085,25 +2067,11 @@ The weather uses the free Open-Meteo service. It needs an internet connection.
+@@ -2085,25 +2069,11 @@ The weather uses the free Open-Meteo service. It needs an internet connection.
  Fixed in 1.0.0. A scan now ends after its time limit, when you click Stop, or when the radio goes off. Update
  DynoShell.
  
@@ -2480,7 +2485,7 @@ index 4c7bcd8..8be46ac 100644
  
  **Do Not Disturb is on, but some banners still appear.**
  Critical notifications still get a banner. Everything stays in the notification centre.
-@@ -2181,7 +2149,6 @@ are never stored. Turn off **Settings > Desktop & Dock > Advanced > Control Cent
+@@ -2181,7 +2151,6 @@ are never stored. Turn off **Settings > Desktop & Dock > Advanced > Control Cent
  | **QML** | The language DynoShell's screens are written in. |
  | **Qt** | The library under Quickshell. |
  | **Wayland** | The modern way Linux programs show windows. DynoShell needs a Wayland session. |
@@ -2489,7 +2494,7 @@ index 4c7bcd8..8be46ac 100644
  | **NetworkManager** | The system service that manages Wi-Fi, cable and VPN connections. |
  | **BlueZ** | The Linux Bluetooth service. |
 diff --git a/docs/TESTING.md b/docs/TESTING.md
-index 89799a8..c349113 100644
+index 89799a8..570156f 100644
 --- a/docs/TESTING.md
 +++ b/docs/TESTING.md
 @@ -9,10 +9,10 @@ scripts/run-tests.sh          # everything below that can run without Quickshell
@@ -2511,7 +2516,7 @@ index 89799a8..c349113 100644
  | Volume and brightness HUD | `python3 -I tests/harness/idle_hud_test.py --python <python-with-PySide6>` | The real `SystemLevelsManager` and `IdleTransientManager` against the fake system: no HUD at login when PipeWire answers late or WirePlumber restores the volume, none when the sound output switches (a new sink or a new default), and one HUD for each volume key, slider move and brightness key | Real PipeWire and WirePlumber timing at boot |
 -| Toggles service | `python3 -I tests/harness/toggles_service_test.py --python <python-with-PySide6>` | The real `QuickToggleManager` against a fake `Quickshell.Io` (stubs/Quickshell/Io) and a fake Mako: DND schedule (window opens/closes, user-enabled DND left alone, invalid times, disabling) and Caffeine auto-stop | Real `makoctl`/`systemd-inhibit` behaviour |
 +| Toggles service | `python3 -I tests/harness/toggles_service_test.py --python <python-with-PySide6>` | The real `QuickToggleManager` against a fake `Quickshell.Io` (stubs/Quickshell/Io): DND by hand and its note in the runtime folder, the DND schedule (window opens/closes, user-enabled DND left alone, invalid times, disabling) and Caffeine auto-stop | Real `systemd-inhibit` behaviour |
-+| Notification service | `python3 -I tests/harness/notification_service_test.py --python <python-with-PySide6>` | The real `NotificationManager` against a fake server (stubs/Quickshell/Services/Notifications): banner and list, one that takes the place of another, buttons and written answers, pictures, urgency, muted apps, Do Not Disturb, expiry, transient ones, dismissing, and the list after a restart | Real applications on a real message bus |
++| Notification service | `python3 -I tests/harness/notification_service_test.py --python <python-with-PySide6>` | The real `NotificationManager` against a fake server (stubs/Quickshell/Services/Notifications): banner and list, one that takes the place of another, buttons and written answers, pictures, urgency, muted apps, Do Not Disturb, expiry, transient ones, dismissing, questions that stay until they are answered (several at once, with messages between them, over a lock), and the list after a restart | Real applications on a real message bus |
  | Config service | `python3 -I tests/harness/config_service_test.py --python <python-with-PySide6>` | The real `ConfigManager`: load normalisation, reset, export/import, profiles | `FileView` reads/writes, atomic rename |
  | Harness | `python3 -I tests/harness/run.py --python <python-with-PySide6>` | The real `Island`, `IslandSettings` and popup layers settle correctly for its scripted scenarios (liquid glass of R76: which surfaces are panes with, without and after blur, on battery, in every shape, and that they are solid otherwise; the shapes of R72: round, squircle and notch at rest, hovered, with a badge and open; the notch at the top edge with the pills centred beside it and clear of its shoulders, the room kept above the windows; 196-step popup matrix; closed popups, which stay loaded, are not told about the corners of the surface; reduced motion, auto-close, size settings, idle HUD / mini media geometry, idle hover with centring and radius checks, media accent follow and return, charging bolt / plugged-in dot / clock separator: shown right of the clock, surface widened by exactly its width, blink off with reduced motion or low-resource mode, odd separators fall back to the dot; the battery ring: when it is there, its colour, bolt or number, as big and as far from the end as the cover, at rest and hovered; the power popup of a real right click: beside the Island, which stays grown, with every button clicked and what it stores; workspace numbers centred on an ink box measured in their own font, a leading 1 nudged a quarter of its flag) | See below |
  | Shell start | `python3 -I tests/harness/shell_start_test.py --python <python-with-PySide6>` | The **real `shell.qml`** and everything it creates start with no QML error or warning, against stand-ins for Quickshell (`PanelWindow`, `Region`, `IpcHandler`, `JsonAdapter`, `FileView`, the session lock, PAM, Mpris; `WlrLayershell` is registered by `shell_runner.py`, since attached properties cannot be written in QML) and the fake system. Driven through its IPC handlers: first run writes the settings file (lock screen on), the wallpaper is off with no window, then has one background window per screen when turned on and none when turned off again, with parallax its picture follows the screen's Hyprland workspace (a special workspace keeps the place) and stops sliding when parallax is off, every popup opens and closes, Settings opens and closes, a changed preference is saved, Control Centre > Lock closes the island and then locks, a wrong password keeps the lock, the right one unlocks, the password is never written; in the Calendar a real mouse click on + opens the reminder form, real key presses type its title and a click on Add saves it to `reminders.json` (R56). **All of it runs twice: at display scale 1 and at 1.25 while every window keeps moving between 1.25 and 1.0** (R49: a scale change made Qt delete an icon effect mid-walk and crashed the shell; the old code fails this run with a crash). The only allowed warning is the weather fetch failing (the test is offline on purpose). Three deliberate breakages of `shell.qml` were tried: a wrong id and a broken assignment are caught here; a misspelled property is caught by the lint below | What real Quickshell, Hyprland and PAM do (the stand-ins follow Quickshell's source); how it looks; real focus |
