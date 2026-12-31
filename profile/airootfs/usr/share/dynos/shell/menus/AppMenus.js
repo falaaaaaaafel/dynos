@@ -26,7 +26,7 @@ const SIGNS = { return: "↩", kp_enter: "⌤", enter: "⌤", escape: "⎋", tab
 const MODIFIERS = { control: "⌘", primary: "⌘", ctrl: "⌘", super: "⌃", meta: "⌃", alt: "⌥", shift: "⇧" }
 // The app hears Control where the person presses Command (keys.conf), except where the desktop keeps ⌘ and that key for itself:
 // keys/taken.json in one line, by what is held besides (S Shift, A Alt). tests/keys_test.py compares them.
-const TAKEN = { "": { "⌃": "tab space grave h m period", "⌥": "left right up down backspace delete" }, S: { "⌃": "tab grave q 3 4 5", "⌥": "left right up down" }, A: { "⌃": "h d c q t escape space return" }, AS: { "⌃": "3 4" } }
+const TAKEN = { "": { "⌃": "tab space grave h m period", "⌥": "left right up down backspace delete" }, S: { "⌃": "tab grave q 3 4 5", "⌥": "left right up down" }, A: { "⌃": "h d c q t escape space return equal minus 8" }, AS: { "⌃": "3 4" } }
 function control(low) {
     const held = (low.includes("alt") ? "A" : "") + (low.includes("shift") ? "S" : ""), key = low.find(w => !MODIFIERS[w])
     return Object.keys(TAKEN[held] || {}).find(sign => TAKEN[held][sign].split(" ").includes(key)) || "⌘"

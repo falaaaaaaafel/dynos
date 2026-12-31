@@ -31,6 +31,7 @@
 #include "../managers/fullscreen/FullscreenController.hpp"
 #include "../managers/input/InputManager.hpp"
 #include "../output/Monitor.hpp"
+#include "../pointer/PointerManager.hpp"
 #include "../render/Renderer.hpp"
 #include "../render/transformer/TransformerList.hpp"
 #include "../state/MonitorState.hpp"
@@ -407,6 +408,20 @@ static std::string onCommand(const std::string& request) {
             return "throw active|<address> <px/s to the right> <px/s down>";
         slide(WINDOW, speed);
         return "ok";
+    }
+    if (verb == "closer") { // the magnifier: where the pointer is, by a factor, or there and back
+        static float last   = 2;
+        float        factor = 0;
+        if (what != "toggle" && (!(std::istringstream(what) >> factor) || factor <= 0))
+            return "closer <factor> | toggle";
+        const auto MONITOR = State::monitorState()->query().vec(Pointer::mgr()->untransformedPosition()).run();
+        if (!MONITOR)
+            return "no such screen";
+        const float NOW = std::max(MONITOR->m_cursorZoom->goal(), 1.F), NEXT = what == "toggle" ? (NOW > 1 ? 1 : last) : std::clamp(NOW * factor, 1.F, 20.F);
+        *MONITOR->m_cursorZoom = NEXT < 1.05F ? 1.F : NEXT;
+        if (what == "toggle" && NOW > 1)
+            last = NOW;
+        return std::format("{:.2f}", MONITOR->m_cursorZoom->goal());
     }
     if (verb == "edges") {
         if (what != "on" && what != "off")

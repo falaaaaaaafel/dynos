@@ -87,6 +87,7 @@ spot() { desk state | jq -r --arg n "$1" '.ground | .places[$n] as $p | "\(.area
 mouse() { printf 'mouse_button %s\n' "$1" > /run/test/keys/m.tmp; mv /run/test/keys/m.tmp /run/test/keys/m.key; sleep 0.8; }
 go() { as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $1, y = $2 }))" >/dev/null; sleep 0.2; }
 note "on the desktop: $(ground '|[.files, .places, .area]|tostring')"; photo $U 01d-ground
+say "the disk that dynOS was started from is not for people" bash -c "! grep -q DYNOS_ '$X/dynos-drives.json'"
 say "the files of the folder Desktop lie on the screen" test "$(ground '.files|sort|join(",")')" = "Budget.xlsx,Plan.txt,Sunset.png,Work"
 click $(spot Plan.txt); say "a click chooses one" test "$(ground '.chosen|join(",")')" = Plan.txt
 key meta_l-d; say "Command D duplicates it" test "$(ls "$H/Desktop" | grep -c '^Plan.*txt$')" = 2; note "there are: $(ls "$H/Desktop" | tr '\n' ',')"
@@ -100,6 +101,9 @@ key down; key down; key right; sleep 0.5; photo $U 01g-ground-openers; key esc; 
 click $(spot Budget.xlsx); key meta_l-backspace; say "Command and Backspace put it into the Trash" test ! -e "$H/Desktop/Budget.xlsx" -a -e "$H/.local/share/Trash/files/Budget.xlsx"
 for _ in {1..10}; do pgrep -u $U -x dynos-vault >/dev/null || break; sleep 1; done; note "Vault after it: $(pgrep -u $U -x dynos-vault || echo has ended), deeds: $(stat -c '%a %s' "$X/dynos-vault-deeds" 2>&1)"
 key meta_l-z; sleep 2; say "and Command Z brings it back, although Vault had ended" test -e "$H/Desktop/Budget.xlsx" -a ! -e "$H/.local/share/Trash/files/Budget.xlsx"
+# The magnifier: two steps are twice as large, and the same key brings it there and back.
+key meta_l-alt-equal; key meta_l-alt-equal; note "magnified: $(as hyprctl dynos closer 1)"; photo $U 01g-magnified; say "Option Command + twice is twice as large" test "$(as hyprctl dynos closer 1)" = 2.00
+key meta_l-alt-8; say "Option Command 8 puts it away" test "$(as hyprctl dynos closer 1)" = 1.00
 click $(spot Sunset.png); PAUSE=5 key spc; photo $U 01h-ground-look; say "Space shows what is in it" test "$(active .class)" = org.dynos.Vault; pkill -u $U -x dynos-vault; sleep 1
 # A stick that is plugged in lies on the desktop at once; it is ejected, plugged in again, and pulled out while it is in use.
 plug() { printf 'device_add usb-storage,drive=stick,id=stick,bus=usb.0,removable=on\n' > /run/test/keys/m.tmp; mv /run/test/keys/m.tmp /run/test/keys/m.key; }
@@ -236,6 +240,26 @@ for _ in {1..20}; do [[ -n $(film .address) ]] && break; sleep 0.5; done; sleep 
 say "a film out of a page is a picture that stays" bash -c "[[ '$(film '.pinned and (.tags | any(startswith("dynos-picture"))) and (.tags | any(startswith("dynos-room")) | not) and .at[0] + .size[0] > 1200')' == true ]]"; as sh -c 'pkill -f "title=Picture-in-Picture"'; sleep 1
 opens archive 'oller' file-roller
 opens calculator 'peed[Cc]runch' speedcrunch
+# Prism: a PDF of a few pages that is turned and saved, the sheet to print, and a picture in a second window of the same program
+as python3 - /tmp/Optics.pdf <<'PY'
+import sys
+words = ["When a ray of light passes from one medium into another it changes", "its direction. The sine of the angle of incidence stands in a fixed", "ratio to the sine of the angle of refraction, and this ratio depends", "on nothing but the two media and the color of the light.", ""]
+def page(n): return ("BT /B 28 Tf 72 740 Td (Optics, Part %d) Tj ET BT /F 13 Tf 72 700 Td 20 TL %sET 0.86 0.2 0.18 RG 3 w 110 150 m 300 250 l 500 190 l S 0.1 0.35 0.75 RG 110 250 m 500 250 l S" % (n, "".join("(%s) Tj T* " % w for w in words * 4))).encode()
+all = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Count 3 /Kids [5 0 R 7 0 R 9 0 R] >>", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"]
+for n in 1, 2, 3: all += [b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F 3 0 R /B 4 0 R >> >> /Contents %d 0 R >>" % (4 + 2 * n), b"<< /Length %d >>\nstream\n%s\nendstream" % (len(page(n)), page(n))]
+out, at = b"%PDF-1.4\n", []
+for i, o in enumerate(all, 1): at.append(len(out)); out += b"%d 0 obj\n%s\nendobj\n" % (i, o)
+end = len(out); out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(all) + 1) + b"".join(b"%010d 00000 n \n" % a for a in at) + b"trailer << /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(all) + 1, end)
+open(sys.argv[1], "wb").write(out)
+PY
+as magick -size 2400x1600 gradient:'#f4c987-#6d8fb5' -fill '#48607a' -draw 'polygon 0,1050 500,760 1000,1020 1600,700 2400,1000 2400,1600 0,1600' -fill '#26384a' -draw 'polygon 0,1300 700,1080 1500,1340 2400,1150 2400,1600 0,1600' -quality 92 /tmp/Hills.jpg
+opens prism-pdf 'org.dynos.Prism' dynos-prism /tmp/Optics.pdf; photo $U 17f-prism-pdf; note "Prism: $(active .title), $(menus)"
+say "Prism hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *,Go,* ]]"
+key meta_l-p; sleep 3; photo $U 17f-prism-print; key esc
+key meta_l-r; key meta_l-s; sleep 2; say "a page that is turned is saved" bash -c "pdfinfo -f 1 -l 1 /tmp/Optics.pdf | grep -q 'rot: *90'"
+opens prism-picture 'org.dynos.Prism' dynos-prism /tmp/Hills.jpg; photo $U 17g-prism-picture
+say "one Prism has both windows" test "$(active .title | cut -d' ' -f1), $(pgrep -u $U -xc dynos-prism)" = "Hills.jpg, 1"
+as grim -g "1560,560 220x500" /tmp/before.png; key shift-meta_l-c; sleep 2; photo $U 17g-prism-light; as grim -g "1560,560 220x500" /tmp/after.png; say "Shift Command C brings the light and the colors" bash -c "! cmp -s /tmp/before.png /tmp/after.png"; key meta_l-q; sleep 1; say "Command Q closes them" bash -c "! pgrep -u $U -x dynos-prism"
 mkdir -p /tmp/electron; echo '{"name":"probe","version":"1.0.0","main":"main.js"}' > /tmp/electron/package.json
 cat > /tmp/electron/main.js <<'JS'
 const { app, BrowserWindow } = require("electron")
@@ -266,7 +290,7 @@ desktop() { as hyprctl -j activeworkspace | jq .id; }
 cat > /tmp/fingers.html <<'H'
 <title>fingers</title><body style="margin:0;font:28px sans-serif" onmousedown="last = event.ctrlKey || event.metaKey ? 'with Command' : 'without'; document.title = 'click ' + last">
 <script>var last = ''; document.onselectionchange = () => { const n = String(getSelection()).length; if (n && last != 'with Command') document.title = 'selected ' + n }
-for (let i = 0; i < 40; i++) document.write('What goes up must come down, says the apple to the tree. '.repeat(4) + '<br>')</script>
+for (let i = 0; i < 40; i++) document.write('What goes up must come down, says the apple to the tree. '.repeat(4) + '<br>')</script><style>body { white-space: nowrap; overflow: hidden }</style>
 H
 # With a profile of its own: the one that was ended just now brings its old window back, and that one would get the fingers.
 chmod 666 /tmp/fingers.html; as mkdir -p /tmp/fingers; as sh -c 'firefox --new-instance --profile /tmp/fingers file:///tmp/fingers.html & sleep 0.1' >/dev/null 2>&1; for _ in {1..40}; do [[ $(active .title) == fingers* ]] && break; as hyprctl eval 'hl.dispatch(hl.dsp.focus({ window = "title:^fingers" }))' >/dev/null; sleep 1; done; sleep 6; note "the page for the fingers: $(active .title), of $(as hyprctl -j clients | jq -c '[.[].title]')"
@@ -294,7 +318,7 @@ was=$(desktop); hand 4 -45 0 0.35; sleep 1; is=$(desktop); note "four fingers: d
 hand --keys meta 4 -45 0 0.35; sleep 1.5; say "with Command they take the window along" test "$(active .title | cut -c1-5)" != null -a "$(desktop)" -gt "$was"; hand --keys meta 4 45 0 0.35; sleep 1.5
 hand 4 0 -40 0.6; sleep 1.5; photo $U 17o-four-fingers-up; note "overview: $(desk state | jq -r .overview)"; say "four fingers up: Mission Control" has .overview all; key esc
 pkill -u $U -x firefox; as hyprctl eval 'hl.monitor({ output = "Virtual-1", mode = "2560x1600", position = "0x0", scale = 1 }); hl.config({ decoration = { blur = { enabled = true }, shadow = { enabled = true } } })'; sleep 5
-as sh -c 'firefox --new-window file:///tmp/click.html & sleep 0.1' >/dev/null 2>&1; sleep 6
+as sh -c 'firefox --new-window file:///tmp/click.html & sleep 0.1' >/dev/null 2>&1; for _ in {1..40}; do [[ $(active .class) == firefox ]] && break; sleep 1; done; sleep 5 # its first start with this profile takes a while
 key ctrl-meta_l-f; sleep 2; note "full screen: $(active '[.at,.size,.fullscreen]|tostring')"; say "an app that fills the screen gets all of it" bash -c "[[ '$(active '[.at,.size]|tostring')' == '[[0,0],[2560,1600]]' ]]"; photo $U 17c-full-screen; key ctrl-meta_l-f; sleep 2
 corners firefox-again
 read -r x y w h <<< "$(body)"; click $((x+w-30)) $((y+72)); sleep 1; photo $U 17e-firefox-keys; key esc
@@ -318,6 +342,9 @@ journalctl --since "$began" --no-pager _SYSTEMD_USER_UNIT=dynos-desktop.service 
 find "$X/quickshell" -name '*.log' -exec sh -c 'cp "$1" "$2/quickshell-$(basename "$(dirname "$1")").log"' _ {} "$r" \; 2>/dev/null
 # A virtual machine has no graphics card, which Quickshell calls an error.
 faults=$(grep -E 'ERROR|TypeError|ReferenceError|Binding loop|is not defined' "$r/desktop-journal.txt" | grep -cv 'Failed to find render device'); say "no mistakes in the desktop's log ($faults)" test "$faults" = 0
+# It starts again by itself so soon that nothing else here would tell: once it had eaten all memory after each Mission Control.
+again=$(as systemctl --user show dynos-desktop.service -p NRestarts --value); say "the desktop never had to start again ($again)" test "$again" = 0; say "nothing ran out of memory" bash -c "! grep -q oom-kill <<< \"\$(journalctl -k -b --no-pager | grep oom-kill | cut -c1-300 | tee /dev/stderr)\""
+note "the most the desktop needed: $(( $(as systemctl --user show dynos-desktop.service -p MemoryPeak --value) >> 20 )) MB"
 note "memory: $(free -m | awk 'NR==2{print $3 " MB used"}'), desktop $(ps -u $U -o rss=,args= | awk '/dynos\/shell/{s+=$1} END{print int(s/1024) " MB"}')"
 save_logs desktop
 (( failed == 0 )) && touch "$r/desktop.passed"

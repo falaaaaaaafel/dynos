@@ -38,6 +38,8 @@ QList<Drive> Drives::read(const DriveObjects& objects) {
         if (!it.value().contains(FILES) || block["HintIgnore"].toBool() || block["IdUsage"].toString() != "filesystem")
             continue;
         const auto mount = firstMount(it.value()[FILES]);
+        if (block["IdLabel"].toString().startsWith("DYNOS_")) // what dynOS was started from; the desktop leaves it out too
+            continue;
         // The disks of the computer itself are its own business, unless someone has mounted one where the others are.
         if (block["HintSystem"].toBool() && !mount.startsWith("/run/media/") && !mount.startsWith("/media/") && !mount.startsWith("/mnt/"))
             continue;

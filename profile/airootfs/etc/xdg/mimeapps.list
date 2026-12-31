@@ -1,16 +1,17 @@
 [Default Applications]
 inode/directory=org.dynos.Vault.desktop
 # A picture, a song: the app that shows or plays one file. The libraries (Spectra, Resonance) claim them too.
-image/jpeg=org.dynos.Prism.desktop;org.gnome.Loupe.desktop
-image/png=org.dynos.Prism.desktop;org.gnome.Loupe.desktop
-image/gif=org.dynos.Prism.desktop;org.gnome.Loupe.desktop
-image/webp=org.dynos.Prism.desktop;org.gnome.Loupe.desktop
-image/avif=org.dynos.Prism.desktop;org.gnome.Loupe.desktop
-image/heif=org.dynos.Prism.desktop;org.gnome.Loupe.desktop
-image/jxl=org.dynos.Prism.desktop;org.gnome.Loupe.desktop
-image/bmp=org.dynos.Prism.desktop;org.gnome.Loupe.desktop
-image/tiff=org.dynos.Prism.desktop;org.gnome.Loupe.desktop
-image/svg+xml=org.dynos.Prism.desktop;org.gnome.Loupe.desktop
+application/pdf=org.dynos.Prism.desktop
+image/jpeg=org.dynos.Prism.desktop
+image/png=org.dynos.Prism.desktop
+image/gif=org.dynos.Prism.desktop
+image/webp=org.dynos.Prism.desktop
+image/avif=org.dynos.Prism.desktop
+image/heif=org.dynos.Prism.desktop
+image/jxl=org.dynos.Prism.desktop
+image/bmp=org.dynos.Prism.desktop
+image/tiff=org.dynos.Prism.desktop
+image/svg+xml=org.dynos.Prism.desktop
 audio/aac=org.dynos.Photon.desktop;mpv.desktop
 audio/ac3=org.dynos.Photon.desktop;mpv.desktop
 audio/flac=org.dynos.Photon.desktop;mpv.desktop

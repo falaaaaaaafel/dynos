@@ -12,4 +12,7 @@ ExecStartPre=/usr/bin/mkdir -p %E/dynos %S/dynos
 ExecStart=/usr/bin/qs -p /usr/share/dynos/shell --no-duplicate
 Restart=always
 RestartSec=1
+# It needs about 300 MB. Should it ever take without end, it alone starts again, before the whole computer stands still.
+MemoryMax=2G
+MemorySwapMax=256M
 Slice=session.slice

@@ -104,13 +104,16 @@ Item {
 
     // ---- how light the wallpaper is, where a name stands on it -------------------------------------
     // The picture in 256 columns, each part of it as the light that comes from it (WCAG 2, relative luminance).
+    // A screen that goes away has no width for a moment, and Mission Control ends so each time: a picture that keeps the shape of
+    // that would be 400,000 rows high. There is nothing to measure then.
+    readonly property bool there: width >= 64 && height >= 64
     readonly property int across: 256
-    readonly property int down: Math.max(1, Math.round(across * height / Math.max(1, width)))
+    readonly property int down: there ? Math.max(1, Math.min(4 * across, Math.round(across * height / width))) : 1
     property var tones: null
     Image {
         id: small
         visible: false
-        source: ground.wallpaper
+        source: ground.there ? ground.wallpaper : ""
         sourceSize: Qt.size(ground.across, ground.down)
         fillMode: Image.PreserveAspectCrop
         onStatusChanged: if (status === Image.Ready) sheet.take(); else ground.tones = null
@@ -137,7 +140,7 @@ Item {
             return red ? red / 16 : 1
         }
         onPaint: {
-            if (small.status !== Image.Ready || !isImageLoaded(small.source)) return
+            if (!ground.there || small.status !== Image.Ready || !isImageLoaded(small.source)) return
             const c = getContext("2d"), dots = scaleOf(c), scale = Math.max(width / small.implicitWidth, height / small.implicitHeight), w = small.implicitWidth * scale, h = small.implicitHeight * scale
             c.save()
             c.scale(1 / dots, 1 / dots)
@@ -149,10 +152,11 @@ Item {
         }
     }
     function letters(x, y, w, h) {        // which letters can be read there: see Ground.letters
-        const k = across / width, lights = []
-        if (tones && tones.length === across * down)
-            for (let r = Math.floor(y * k); r <= (y + h) * k; ++r) for (let c = Math.floor(x * k); c <= (x + w) * k; ++c)
-                lights.push(tones[Math.max(0, Math.min(down - 1, r)) * across + Math.max(0, Math.min(across - 1, c))])
+        // Only the rows and columns that are there: across / width has no end when there is no width.
+        const k = across / width, lights = [], within = (v, most) => Math.max(0, Math.min(most - 1, Math.floor(v)))
+        if (there && tones && tones.length === across * down)
+            for (let r = within(y * k, down), last = within((y + h) * k, down); r <= last; ++r) for (let c = within(x * k, across), end = within((x + w) * k, across); c <= end; ++c)
+                lights.push(tones[r * across + c])
         return Ground.letters(lights)
     }
     function dark(x, y, w, h) { return letters(x, y, w, h).dark }

@@ -10,6 +10,7 @@ grub
 efibootmgr
 btrfs-progs
 pacman-contrib
+fakeroot
 diffutils
 dosfstools
 e2fsprogs
@@ -93,7 +94,6 @@ firefox
 libdbusmenu-glib
 libdbusmenu-gtk3
 libreoffice-fresh
-papers
 gnome-text-editor
 gvfs
 gvfs-smb
@@ -107,7 +107,6 @@ pandoc-cli
 ripgrep
 zstd
 file-roller
-loupe
 mpv
 xdg-terminal-exec
 flatpak
@@ -131,6 +130,12 @@ bitwarden
 dynos-apps
 dynio
 dynio-models
+# Formats of images for Prism: HEIC of iPhones, AVIF, JPEG XL; and letters that a Chinese, Japanese or Korean PDF does not bring itself
+kimageformats
+libheif
+libavif
+libjxl
+poppler-data
 
 # Installer and dynOS Hub
 python-gobject
