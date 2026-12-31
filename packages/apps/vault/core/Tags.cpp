@@ -7,7 +7,7 @@
 namespace {
     constexpr auto ATTRIBUTE = "user.xdg.tags";
     const QList<std::pair<QString, QString>> COLOURS = {{"Red", "#ff3b30"},  {"Orange", "#ff9500"}, {"Yellow", "#ffcc00"}, {"Green", "#34c759"},
-                                                        {"Blue", "#0a84ff"}, {"Purple", "#af52de"}, {"Grey", "#8e8e93"}};
+                                                        {"Blue", "#0a84ff"}, {"Purple", "#af52de"}, {"Gray", "#8e8e93"}};
 }
 
 QVariantList Tags::colours() {

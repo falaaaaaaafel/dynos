@@ -9,7 +9,7 @@ const KINDS = [["screenshot", "Screenshots"], ["image", "Images"], ["pdf", "PDF 
     ["sound", "Music"], ["archive", "Archives"], ["code", "Code"], ["folder", "Folders"], ["other", "Other"]]
 const SIZES = [[1e9, "Over 1 GB"], [1e8, "100 MB to 1 GB"], [1e7, "10 MB to 100 MB"], [1e6, "1 MB to 10 MB"], [0, "Under 1 MB"]]
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-const TAGS = ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Grey"] // in the order of Vault (core/Tags.cpp)
+const TAGS = ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray"] // in the order of Vault (core/Tags.cpp)
 const WAYS = [["kind", "Kind"], ["added", "Date Added"], ["modified", "Date Modified"], ["size", "Size"], ["tag", "Tag"]]
 const OLD = 30                            // days
 
