@@ -24,8 +24,9 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-# The shape: 824 of 1024 dots, corners |x|^n + |y|^n = r^n (look/Corner.js), light from above. packages/apps/icon.py draws with it too.
-POWER, HALF, REACH, MIDDLE, STEPS, RIM = 3.022, 412, 230, 512, 24, 12
+# The shape: 824 of 1024 dots, corners |x|^n + |y|^n = r^n (look/Corner.js), light from above. The rim lies within
+# the shape as a whole, because Qt draws these too, and it does not know how to cut something off. packages/apps/icon.py draws with it too.
+POWER, HALF, REACH, MIDDLE, STEPS, RIM = 3.022, 412, 230, 512, 24, 6
 BODY = 2 * HALF
 CORNER = (1 - 2 ** (-1 / POWER)) * REACH / BODY     # how deep it is cut off, across from its tip
 SIDE = 512                               # dots of what is written: enough for the largest place, and smaller ones are made from it
@@ -38,12 +39,14 @@ PREFIX = "dynos-app-"
 
 # ---- the shape ---------------------------------------------------------------------------------------------------------------
 @functools.cache
-def outline():
-    corner = [(REACH * math.cos(t) ** (2 / POWER), REACH * math.sin(t) ** (2 / POWER)) for t in (math.pi / 2 * i / STEPS for i in range(STEPS + 1))]
+def outline(inside=0):
+    """The line around the shape, or one that runs so far within it."""
+    half, reach = HALF - inside, REACH - inside
+    corner = [(reach * math.cos(t) ** (2 / POWER), reach * math.sin(t) ** (2 / POWER)) for t in (math.pi / 2 * i / STEPS for i in range(STEPS + 1))]
     points = []
     for sx, sy, turn in ((1, 1, False), (-1, 1, True), (-1, -1, False), (1, -1, True)):
         for x, y in (reversed(corner) if turn else corner):
-            points.append(f"{MIDDLE + sx * (HALF - REACH + x):.1f} {MIDDLE + sy * (HALF - REACH + y):.1f}")
+            points.append(f"{MIDDLE + sx * (half - reach + x):.1f} {MIDDLE + sy * (half - reach + y):.1f}")
     return "M" + "L".join(points) + "Z"
 
 
@@ -57,7 +60,7 @@ def tile(stops, drawing, more=""):
 <clipPath id="cut"><path d="{path}"/></clipPath>{more}</defs>
 <g clip-path="url(#cut)"><path d="{path}" fill="url(#plate)"/>
 {drawing}
-<path d="{path}" fill="none" stroke="url(#rim)" stroke-width="{RIM}"/></g></svg>
+<path d="{outline(RIM / 2)}" fill="none" stroke="url(#rim)" stroke-width="{RIM}"/></g></svg>
 '''
 
 
@@ -213,7 +216,7 @@ def shaped(data):
         stops = seen.edge(inside * 0.97, centre)[0] or [(0, rgb(PAPER[0])), (1, rgb(PAPER[1]))]                # glass has no colour: paper behind it
         if page is not None: centre = (seen.left + page * seen.wide, centre[1]) if seen.wide > seen.high else (centre[0], seen.top + page * seen.high)
         # It ends one dot before our edge, so that the edge itself is drawn as in every other icon.
-        within = f'<clipPath id="in"><path transform="translate({MIDDLE} {MIDDLE}) scale({1 - 1024 / SIDE / HALF:.4f}) translate(-{MIDDLE} -{MIDDLE})" d="{outline()}"/></clipPath>'
+        within = f'<clipPath id="in"><path d="{outline(1024 / SIDE)}"/></clipPath>'
         return tile([(at, colour(c)) for at, c in stops], f'<g clip-path="url(#in)">{image(BODY / min(seen.wide, seen.high) / inside, *centre)}</g>', within), "tile" if flat else "page"
     if seen.filled > 0.92 and seen.even():
         found = [(part, *seen.edge(part, centre)) for part in (0.96, 0.9, 0.85)]; best = max(f[2] for f in found)
