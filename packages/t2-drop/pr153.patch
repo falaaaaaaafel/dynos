@@ -1,0 +1,3710 @@
+KaiT2en-Fedora, draft PR 153 (https://github.com/kaiT2en/KaiT2en-Fedora/pull/153, state fbb08f2), its part for t2-drop.
+The device addresses in its tests are replaced by invented ones.
+
+--- a/apps/t2-drop/src/airdrop.rs
++++ b/apps/t2-drop/src/airdrop.rs
+@@ -113,9 +113,9 @@
+     }
+ 
+-    fn connect(&self, timeout: Duration) -> Result<Tls> {
+-        let tcp = TcpStream::connect_timeout(&self.addr.into(), Duration::from_secs(3))
++    fn connect(&self, connect_timeout: Duration, io_timeout: Duration) -> Result<Tls> {
++        let tcp = TcpStream::connect_timeout(&self.addr.into(), connect_timeout)
+             .with_context(|| format!("connect to {}", self.addr))?;
+-        tcp.set_read_timeout(Some(timeout))?;
+-        tcp.set_write_timeout(Some(timeout))?;
++        tcp.set_read_timeout(Some(io_timeout))?;
++        tcp.set_write_timeout(Some(io_timeout))?;
+         let name = ServerName::IpAddress(std::net::IpAddr::V6(*self.addr.ip()).into());
+         let conn = ClientConnection::new(self.config.clone(), name)?;
+@@ -152,5 +152,5 @@
+     /// The name the receiver shows for itself, None if it does not answer.
+     pub fn discover(&self) -> Result<Option<String>> {
+-        let mut tls = self.connect(Duration::from_secs(15))?;
++        let mut tls = self.connect(Duration::from_millis(1500), Duration::from_secs(5))?;
+         tls.write_all(&self.request("/Discover", &plist_bytes(Dictionary::new())?, &[]))?;
+         let reply = read_reply(&mut BufReader::new(&mut tls))?;
+@@ -204,5 +204,35 @@
+         let archive = gz.finish()?;
+ 
+-        let mut tls = self.connect(wait)?;
++        // Retry transient TCP connect failures on AWDL before sending /Ask so
++        // a missed Availability Window or a receiver still waking port 8770
++        // never fails the transfer or sends duplicate prompts.
++        let mut tls = {
++            let mut last_err = None;
++            let mut connected = None;
++            for attempt in 1..=3 {
++                match self.connect(Duration::from_secs(3), wait) {
++                    Ok(t) => {
++                        connected = Some(t);
++                        break;
++                    }
++                    Err(err) => {
++                        let refused = err
++                            .chain()
++                            .any(|c| c.downcast_ref::<io::Error>().is_some_and(|e| e.kind() == io::ErrorKind::ConnectionRefused));
++                        last_err = Some(err);
++                        if attempt < 3 {
++                            // Give a waking iPhone ~1 s to open port 8770 on ConnectionRefused;
++                            // retry timeouts faster.
++                            let pause = if refused { Duration::from_secs(1) } else { Duration::from_millis(250) };
++                            std::thread::sleep(pause);
++                        }
++                    }
++                }
++            }
++            match connected {
++                Some(t) => t,
++                None => return Err(last_err.unwrap()),
++            }
++        };
+         tls.write_all(&self.request("/Ask", &plist_bytes(ask)?, &[]))?;
+         tls.write_all(&self.head(
+--- a/apps/t2-drop/src/awdl.rs
++++ b/apps/t2-drop/src/awdl.rs
+@@ -10,5 +10,6 @@
+ //! name.
+ 
+-use std::collections::HashMap;
++use std::collections::{HashMap, HashSet};
++use std::io;
+ use std::process::Command;
+ use std::time::{Duration, Instant};
+@@ -31,4 +32,5 @@
+ const TLV_SERVICE_RESPONSE: u8 = 0x02;
+ const TLV_SERVICE_PARAMS: u8 = 0x06;
++const TLV_DATA_PATH_STATE: u8 = 0x0c;
+ const TLV_ARPA: u8 = 0x10;
+ const TLV_VERSION: u8 = 0x15;
+@@ -41,9 +43,26 @@
+ 
+ /// How often and how long a master the firmware rejected is tried again.
+-/// The firmware took up to about 8 s to take a new master.
+-const SYNC_RETRY: Duration = Duration::from_millis(250);
+-const SYNC_RETRY_FOR: Duration = Duration::from_secs(10);
++/// After AWDL starts, Broadcom firmware can take ~2-2.5 s to finish channel
++/// setup and learn a peer before `awdl_opmode` succeeds, so retrying every
++/// 500 ms for 3 s lets local peers settle without false rejection.
++const SYNC_RETRY: Duration = Duration::from_millis(500);
++const SYNC_RETRY_FOR: Duration = Duration::from_secs(3);
++/// How long a master may stay silent before re-electing from live peers.
++const MASTER_TIMEOUT: Duration = Duration::from_secs(8);
++/// Cooldown before retrying a master that the firmware repeatedly rejected.
++const MASTER_REJECT_COOLDOWN: Duration = Duration::from_secs(10);
++/// Cooldown during which a master that recently timed out will not preempt a
++/// currently-synced master (still eligible if no other master is available).
++const MASTER_TIMEOUT_COOLDOWN: Duration = Duration::from_secs(60);
++/// Broadcom BCM4364 AWDL firmware peer table capacity (peer 9+ returns EBADE).
++pub const MAX_FW_PEERS: usize = 8;
++/// Minimum age advantage before an unpinned background peer may evict another
++/// unpinned peer, preventing slot thrashing in dense neighborhoods.
++const EVICT_HYSTERESIS: Duration = Duration::from_secs(5);
+ /// The compressed name macOS uses for _airdrop._tcp.local in PTR records.
+ const AIRDROP_PTR_NAME: [u8; 2] = [0xc0, 0x07];
++/// Uncompressed suffix for _airdrop._tcp (with compressed .local 0xc00c).
++const AIRDROP_UNCOMPRESSED_LOCAL: [u8; 16] =
++    *b"\x08_airdrop\x04_tcp\xc0\x0c";
+ const DNS_PTR: u8 = 0x0c;
+ const DNS_SRV: u8 = 0x21;
+@@ -121,8 +140,25 @@
+ #[derive(Debug, Clone, Copy)]
+ struct Election {
++    /// Root (top) master of the AWDL election tree.
+     master: [u8; 6],
++    /// Direct 1-hop peer whose action frame carried this election.
++    sync_peer: [u8; 6],
+     master_counter: u32,
+     distance: u32,
+     master_metric: u32,
++    last_seen: Instant,
++}
++
++impl Election {
++    /// True when the peer we directly hear is itself the root master.
++    fn is_direct(&self) -> bool {
++        self.master == self.sync_peer && self.distance == 0
++    }
++
++    /// Address to pass to the firmware's awdl_opmode: always a directly-heard
++    /// 1-hop neighbor (which equals `master` when `is_direct()`).
++    fn sync_addr(&self) -> [u8; 6] {
++        if self.is_direct() { self.master } else { self.sync_peer }
++    }
+ }
+ 
+@@ -134,8 +170,19 @@
+     /// AirDrop service instance and port, from its PTR and SRV records
+     pub airdrop: Option<(String, u16)>,
++    airdrop_instance: Option<String>,
++    airdrop_port: Option<u16>,
+     pub last_seen: Option<Instant>,
+     /// HT and VHT capabilities elements for awdl_peer_op, built from its
+     /// TLVs as macOS builds them
+     pub ies: Vec<u8>,
++    election: Option<Election>,
++}
++
++/// Firmware peer table entry tracked in user space.
++#[derive(Debug, Clone)]
++struct PeerOp {
++    ies: Vec<u8>,
++    pinned: bool,
++    last_used: Instant,
+ }
+ 
+@@ -170,15 +217,45 @@
+     pub ifname: String,
+     host: String,
++    /// Two-letter country code written into TLV_DATA_PATH_STATE (0x0c).
++    country: [u8; 2],
++    /// Selected 5 GHz AWDL channel (149 or 44) for TLV_DATA_PATH_STATE social map.
++    chan: u8,
+     master: Option<Election>,
++    /// True once the firmware accepted awdl_opmode for the current master.
++    sync_ok: bool,
+     pub peers: HashMap<[u8; 6], Peer>,
+-    /// Peers added to the firmware, with the elements they were added with
+-    peer_ops: HashMap<[u8; 6], Vec<u8>>,
+-    /// The firmware rejected the master: when it was first and last tried
++    /// Peers currently installed in the firmware peer table (bounded by MAX_FW_PEERS).
++    peer_ops: HashMap<[u8; 6], PeerOp>,
++    /// The firmware rejected the master: when it was first and last tried.
+     sync_pending: Option<(Instant, Instant)>,
++    /// Masters recently rejected by the firmware, skipped during cooldown.
++    rejected_masters: HashMap<[u8; 6], Instant>,
++    /// Masters that recently timed out; deprioritized so flaky distant peers
++    /// cannot repeatedly hijack sync away from a working local master.
++    timed_out_masters: HashMap<[u8; 6], Instant>,
+ }
+ 
+ impl Awdl {
+     /// Creates the AWDL interface and starts AWDL with the firmware.
+-    pub fn up(nl: Nl80211, mac: [u8; 6], host: String) -> Result<Self> {
++    pub fn up(mut nl: Nl80211, mac: [u8; 6], host: String) -> Result<Self> {
++        let (country, chan) = match nl.reg_info() {
++            Ok(reg) => {
++                let code = if reg.alpha2[0].is_ascii_uppercase() && reg.alpha2[1].is_ascii_uppercase() {
++                    reg.alpha2
++                } else {
++                    *b"DE"
++                };
++                let ch = reg.awdl_chan();
++                info!(
++                    "AWDL region {}: using 5 GHz channel {ch}",
++                    std::str::from_utf8(&code).unwrap_or("DE")
++                );
++                (code, Some(ch))
++            }
++            Err(err) => {
++                debug!("nl80211 GET_REG failed ({err:#}), defaulting to DE / ch 44");
++                (*b"DE", None)
++            }
++        };
+         let mut awdl = Awdl {
+             service: None,
+@@ -188,11 +265,21 @@
+             ifname: String::new(),
+             host,
++            country,
++            chan: chan.unwrap_or(44),
+             master: None,
++            sync_ok: false,
+             peers: HashMap::new(),
+             peer_ops: HashMap::new(),
+             sync_pending: None,
++            rejected_masters: HashMap::new(),
++            timed_out_masters: HashMap::new(),
+         };
+         let (payload, oob) = awdl.frames();
+-        awdl.ifindex = awdl.nl.start(mac, &payload, &oob)?;
++        let (ifindex, effective_chan) = awdl.nl.start(mac, &payload, &oob, chan)?;
++        awdl.ifindex = ifindex;
++        if effective_chan != awdl.chan {
++            awdl.chan = effective_chan;
++            let _ = awdl.refresh();
++        }
+         awdl.ifname = match ifname(awdl.ifindex) {
+             Ok(name) => name,
+@@ -230,8 +317,8 @@
+         while i + 3 <= buf.len() {
+             let len = u16::from_le_bytes([buf[i + 1], buf[i + 2]]) as usize;
+-            if buf[i] == TLV_ELECTION_V2 && len >= 0x28 {
++            if buf[i] == TLV_ELECTION_V2 && len >= 0x28 && i + 3 + 24 <= buf.len() {
+                 let v = i + 3;
+                 buf[v..v + 6].copy_from_slice(&m.master);
+-                buf[v + 6..v + 12].copy_from_slice(&m.master);
++                buf[v + 6..v + 12].copy_from_slice(&m.sync_peer);
+                 buf[v + 12..v + 16].copy_from_slice(&m.master_counter.to_le_bytes());
+                 buf[v + 16..v + 20].copy_from_slice(&(m.distance + 1).to_le_bytes());
+@@ -243,7 +330,14 @@
+     }
+ 
++    /// Patches the country code and social channel bitmask in TLV 0x0c
++    /// (Data Path State) to match the active regulatory domain and 5 GHz channel.
++    fn patch_country_tlv(&self, buf: &mut [u8], tlv_off: usize) {
++        patch_data_path_tlv(buf, tlv_off, self.country, self.chan);
++    }
++
+     fn payload(&self) -> Vec<u8> {
+         let mut buf = insert_tlv(&self.template(PAYLOAD), 14, 0, &self.arpa_tlv());
+         self.patch_election_tlv(&mut buf, 14);
++        self.patch_country_tlv(&mut buf, 14);
+         if self.service.is_some() {
+             // The empty service params TLV at offset 2 gets the value macOS sends
+@@ -256,4 +350,5 @@
+         let mut buf = insert_tlv(&self.template(OOB_AF_AUTO), 46, 44, &self.arpa_tlv());
+         self.patch_election_tlv(&mut buf, 46);
++        self.patch_country_tlv(&mut buf, 46);
+         if let Some(service) = &self.service {
+             // The empty service params TLV at the end is replaced by the
+@@ -328,12 +423,12 @@
+     }
+ 
+-    /// Updates master and peers from a firmware event.
+-    pub fn handle_event(&mut self, ev: &Event) -> Result<()> {
++    /// Updates master and peers from a firmware event. When `busy` is true
++    /// (an AirDrop transfer is active), an already-synced master is kept
++    /// untouched so the transfer is never interrupted.
++    pub fn handle_event(&mut self, ev: &Event, busy: bool) -> Result<()> {
+         match ev {
+             Event::Role(role) => debug!("AWDL role {role}"),
+-            Event::Frame { addr, body } => {
+-                if body.len() > AWDL_AF_HDR && body.starts_with(&AWDL_AF) {
+-                    self.handle_frame(*addr, body)?;
+-                }
++            Event::Frame { addr, body } if body.len() > AWDL_AF_HDR && body.starts_with(&AWDL_AF) => {
++                self.handle_frame(*addr, body, busy)?;
+             }
+             _ => {}
+@@ -342,5 +437,5 @@
+     }
+ 
+-    fn handle_frame(&mut self, addr: [u8; 6], body: &[u8]) -> Result<()> {
++    fn handle_frame(&mut self, addr: [u8; 6], body: &[u8], busy: bool) -> Result<()> {
+         let mut election = None;
+         let mut host = None;
+@@ -349,4 +444,5 @@
+         let mut ht = None;
+         let mut vht = None;
++        let now = Instant::now();
+         for (kind, value) in tlvs(&body[AWDL_AF_HDR..]) {
+             match kind {
+@@ -356,7 +452,9 @@
+                     election = Some(Election {
+                         master: value[0..6].try_into().unwrap(),
++                        sync_peer: addr,
+                         master_counter: u32::from_le_bytes(value[12..16].try_into().unwrap()),
+                         distance: u32::from_le_bytes(value[16..20].try_into().unwrap()),
+                         master_metric: u32::from_le_bytes(value[20..24].try_into().unwrap()),
++                        last_seen: now,
+                     });
+                 }
+@@ -369,10 +467,10 @@
+                 TLV_SERVICE_RESPONSE => {
+                     if let Some((name, kind, data)) = service_record(value) {
+-                        if kind == DNS_PTR && name == AIRDROP_PTR_NAME {
++                        if kind == DNS_PTR && is_airdrop_service_name(name) {
+                             if let Some(label) = first_label(data) {
+                                 instance = Some(label);
+                             }
+                         } else if kind == DNS_SRV
+-                            && name.ends_with(&AIRDROP_PTR_NAME)
++                            && ends_with_airdrop_service_name(name)
+                             && data.len() >= 6
+                         {
+@@ -380,4 +478,7 @@
+                             // announces other services the same way
+                             airdrop = Some(u16::from_be_bytes([data[4], data[5]]));
++                            if instance.is_none() {
++                                instance = first_label(name);
++                            }
+                         }
+                     }
+@@ -389,5 +490,4 @@
+             return Ok(());
+         }
+-        let now = Instant::now();
+         let new = !self.peers.contains_key(&addr);
+         let peer = self.peers.entry(addr).or_insert_with(|| Peer { mac: addr, ..Default::default() });
+@@ -404,13 +504,31 @@
+             peer.host = host;
+         }
+-        if let (Some(instance), Some(port)) = (instance, airdrop) {
+-            if peer.airdrop.as_ref().map(|a| &a.0) != Some(&instance) {
+-                info!("AirDrop service {instance} on {} port {port}", mac_str(&addr));
+-            }
+-            peer.airdrop = Some((instance, port));
+-        }
+-        // A peer added before its capabilities were known gets them now
+-        if ies_changed && self.peer_ops.contains_key(&addr) {
+-            self.update_peer(addr)?;
++        if let Some(inst) = instance {
++            peer.airdrop_instance = Some(inst);
++        }
++        if let Some(port) = airdrop {
++            peer.airdrop_port = Some(port);
++        }
++        if let (Some(inst), Some(port)) = (&peer.airdrop_instance, peer.airdrop_port) {
++            if peer.airdrop.as_ref().map(|a| a.0.as_str()) != Some(inst.as_str())
++                || peer.airdrop.as_ref().map(|a| a.1) != Some(port)
++            {
++                info!("AirDrop service {inst} on {} port {port}", mac_str(&addr));
++            }
++            peer.airdrop = Some((inst.clone(), port));
++        }
++        if let Some(e) = election {
++            peer.election = Some(e);
++        }
++        // A peer added before its capabilities were known gets them now.
++        // Do not abort frame handling on failure so election still runs.
++        if ies_changed
++            && self.peer_ops.contains_key(&addr)
++            && let Err(err) = self.update_peer(addr)
++        {
++            debug!("peer {} IE update failed: {err:#}", mac_str(&addr));
++            if is_ebade(&err) {
++                self.peer_ops.remove(&addr);
++            }
+         }
+         if new {
+@@ -418,38 +536,63 @@
+         }
+         if let Some(e) = election {
+-            self.follow(e)?;
++            self.follow(e, busy)?;
+         }
+         Ok(())
+     }
+ 
++    fn is_rejected(&self, sync_addr: &[u8; 6], now: Instant) -> bool {
++        self.rejected_masters
++            .get(sync_addr)
++            .is_some_and(|t| now.duration_since(*t) < MASTER_REJECT_COOLDOWN)
++    }
++
++    fn is_timed_out(&self, sync_addr: &[u8; 6], now: Instant) -> bool {
++        self.timed_out_masters
++            .get(sync_addr)
++            .is_some_and(|t| now.duration_since(*t) < MASTER_TIMEOUT_COOLDOWN)
++    }
++
+     /// Makes the firmware a slave of the current master. The firmware rejects
+-    /// a master it does not know yet for a few seconds, retry_sync() tries
+-    /// again until it takes it.
++    /// a master it does not know yet; retry_sync() tries again briefly and
++    /// switches to another candidate if it stays rejected.
+     fn sync(&mut self) {
+         let Some(e) = self.master else { return };
++        let sync_addr = e.sync_addr();
+         match self.nl.set_sync(Some(Master {
+-            addr: e.master,
++            addr: sync_addr,
+             metric: e.master_metric,
+-            distance: (e.distance + 1) as u8,
++            distance: (e.distance + 1).min(u8::MAX as u32) as u8,
+         })) {
+             Ok(()) => {
++                self.sync_ok = true;
++                self.rejected_masters.remove(&sync_addr);
+                 if self.sync_pending.take().is_some() {
+-                    debug!("AWDL synchronized to {}", mac_str(&e.master));
++                    info!("AWDL synchronized to {}", mac_str(&sync_addr));
+                 }
+             }
+             Err(err) => {
++                self.sync_ok = false;
++                let now = Instant::now();
+                 let first = match self.sync_pending {
+                     Some((first, _)) => first,
+                     None => {
+-                        debug!("AWDL sync to {}: {err:#}, trying again", mac_str(&e.master));
+-                        Instant::now()
++                        debug!("AWDL sync to {}: {err:#}, trying again", mac_str(&sync_addr));
++                        now
+                     }
+                 };
+-                if first.elapsed() >= SYNC_RETRY_FOR {
+-                    // The refresh of the frames sends the master again
+-                    debug!("AWDL sync to {}: still rejected, left to the refresh", mac_str(&e.master));
++                if now.duration_since(first) >= SYNC_RETRY_FOR {
++                    warn!(
++                        "AWDL sync to {} rejected after {} s, cooling down and re-electing",
++                        mac_str(&sync_addr),
++                        SYNC_RETRY_FOR.as_secs()
++                    );
++                    self.rejected_masters.insert(sync_addr, now);
++                    self.master = None;
+                     self.sync_pending = None;
++                    if let Err(err) = self.elect_master() {
++                        debug!("AWDL re-election: {err:#}");
++                    }
+                 } else {
+-                    self.sync_pending = Some((first, Instant::now()));
++                    self.sync_pending = Some((first, now));
+                 }
+             }
+@@ -457,7 +600,25 @@
+     }
+ 
+-    /// Tries a rejected master again every SYNC_RETRY, for SYNC_RETRY_FOR
+-    /// at most.
+-    pub fn retry_sync(&mut self) {
++    /// Tries a rejected master again every SYNC_RETRY, expires silent masters,
++    /// and re-elects if the current master disappears. Skipped while `busy` so
++    /// an active AirDrop transfer is never disrupted by master churn.
++    pub fn retry_sync(&mut self, busy: bool) {
++        let now = Instant::now();
++        self.rejected_masters.retain(|_, t| now.duration_since(*t) < MASTER_REJECT_COOLDOWN);
++        self.timed_out_masters.retain(|_, t| now.duration_since(*t) < MASTER_TIMEOUT_COOLDOWN);
++        if busy {
++            return;
++        }
++        if let Some(m) = self.master
++            && now.duration_since(m.last_seen) >= MASTER_TIMEOUT
++        {
++            info!("AWDL master {} timed out, re-electing", mac_str(&m.sync_addr()));
++            self.timed_out_masters.insert(m.sync_addr(), now);
++            self.master = None;
++            self.sync_ok = false;
++            self.sync_pending = None;
++            let _ = self.elect_master();
++            return;
++        }
+         if self.sync_pending.is_some_and(|(_, last)| last.elapsed() >= SYNC_RETRY) {
+             self.sync();
+@@ -465,7 +626,75 @@
+     }
+ 
+-    /// Follows the master with the highest metric any peer announces.
+-    fn follow(&mut self, e: Election) -> Result<()> {
+-        if e.master == self.mac {
++    /// Picks the best currently-alive, non-rejected master from `self.peers`,
++    /// preferring peers that have not recently timed out, or reverts the
++    /// firmware to self-master if none is reachable.
++    fn elect_master(&mut self) -> Result<()> {
++        let now = Instant::now();
++        let best = self
++            .peers
++            .values()
++            .filter_map(|p| p.election)
++            .filter(|e| {
++                e.master != [0; 6]
++                    && e.master != self.mac
++                    && e.sync_addr() != self.mac
++                    && now.duration_since(e.last_seen) < MASTER_TIMEOUT
++                    && !self.is_rejected(&e.sync_addr(), now)
++            })
++            .max_by(|a, b| {
++                master_priority(a, self.is_timed_out(&a.sync_addr(), now))
++                    .cmp(&master_priority(b, self.is_timed_out(&b.sync_addr(), now)))
++            });
++        match best {
++            Some(e) => {
++                info!(
++                    "following AWDL master {} (via {}, {}) metric {:#x}",
++                    mac_str(&e.master),
++                    mac_str(&e.sync_addr()),
++                    if e.is_direct() { "direct" } else { "relay" },
++                    e.master_metric
++                );
++                self.master = Some(e);
++                self.sync_ok = false;
++                self.sync_pending = None;
++                self.refresh()?;
++                self.sync();
++            }
++            None => {
++                self.master = None;
++                self.sync_ok = false;
++                self.sync_pending = None;
++                self.refresh()?;
++                let _ = self.nl.set_sync(None);
++            }
++        }
++        Ok(())
++    }
++
++    /// Follows the best reachable master peers announce, preferring direct
++    /// 1-hop masters that our firmware can actually synchronize to.
++    /// Never abandons a working synced master for a candidate the firmware
++    /// rejects, and never switches masters while an AirDrop transfer is active.
++    fn follow(&mut self, e: Election, busy: bool) -> Result<()> {
++        let now = e.last_seen;
++        if e.master == [0; 6] || e.master == self.mac || e.sync_addr() == self.mac {
++            return Ok(());
++        }
++        if self.is_rejected(&e.sync_addr(), now) {
++            return Ok(());
++        }
++        let same = self.master.is_some_and(|m| m.sync_addr() == e.sync_addr() && m.master == e.master);
++        if same {
++            // Keep the counter and last_seen of the current master up to date
++            self.master = Some(e);
++            return Ok(());
++        }
++        // Keep AWDL sync untouched while an AirDrop transfer is in flight
++        if busy {
++            return Ok(());
++        }
++        let e_timed_out = self.is_timed_out(&e.sync_addr(), now);
++        // Do not abandon a healthy master for a flaky peer that recently timed out.
++        if e_timed_out && self.master.is_some_and(|m| !self.is_timed_out(&m.sync_addr(), now)) {
+             return Ok(());
+         }
+@@ -473,41 +702,195 @@
+             None => true,
+             Some(m) => {
+-                m.master != e.master
+-                    && (e.master_metric > m.master_metric
+-                        || (e.master_metric == m.master_metric && e.master > m.master))
++                let m_timed_out = self.is_timed_out(&m.sync_addr(), now);
++                if !self.sync_ok && e.is_direct() && !m.is_direct() && !e_timed_out {
++                    true
++                } else {
++                    master_priority(&e, e_timed_out) > master_priority(&m, m_timed_out)
++                }
+             }
+         };
+-        let same = self.master.map(|m| m.master == e.master) == Some(true);
+-        if better {
+-            info!("following AWDL master {} metric {:#x}", mac_str(&e.master), e.master_metric);
+-            self.master = Some(e);
+-            self.sync_pending = None;
+-            self.sync();
+-            self.refresh()?;
+-        } else if same {
+-            // Keep the counter of the current master up to date
+-            self.master = Some(e);
++        if !better {
++            return Ok(());
+         }
++        // If we already have a working synced master, probe the new candidate
++        // once and immediately roll back if the firmware rejects it instead of
++        // breaking sync and triggering a -52 storm.
++        if self.sync_ok
++            && let Some(prev) = self.master
++        {
++            let cand_addr = e.sync_addr();
++            match self.nl.set_sync(Some(Master {
++                addr: cand_addr,
++                metric: e.master_metric,
++                distance: (e.distance + 1).min(u8::MAX as u32) as u8,
++            })) {
++                Ok(()) => {
++                    info!(
++                        "switched AWDL master to {} (via {}, {}) metric {:#x}",
++                        mac_str(&e.master),
++                        mac_str(&cand_addr),
++                        if e.is_direct() { "direct" } else { "relay" },
++                        e.master_metric
++                    );
++                    self.master = Some(e);
++                    self.sync_ok = true;
++                    self.sync_pending = None;
++                    self.rejected_masters.remove(&cand_addr);
++                    self.refresh()?;
++                }
++                Err(err) => {
++                    debug!(
++                        "keeping synced AWDL master {}, candidate {} rejected ({err:#})",
++                        mac_str(&prev.sync_addr()),
++                        mac_str(&cand_addr)
++                    );
++                    self.rejected_masters.insert(cand_addr, now);
++                    // Restore previous working master in firmware
++                    if self
++                        .nl
++                        .set_sync(Some(Master {
++                            addr: prev.sync_addr(),
++                            metric: prev.master_metric,
++                            distance: (prev.distance + 1).min(u8::MAX as u32) as u8,
++                        }))
++                        .is_err()
++                    {
++                        self.sync_ok = false;
++                        self.sync_pending = Some((now, now));
++                    }
++                }
++            }
++            return Ok(());
++        }
++        info!(
++            "following AWDL master {} (via {}, {}) metric {:#x}",
++            mac_str(&e.master),
++            mac_str(&e.sync_addr()),
++            if e.is_direct() { "direct" } else { "relay" },
++            e.master_metric
++        );
++        self.master = Some(e);
++        self.sync_ok = false;
++        self.sync_pending = None;
++        self.refresh()?;
++        self.sync();
+         Ok(())
+     }
+ 
+-    /// Makes a peer reachable for unicast: neighbour entry for its link
+-    /// local address and the firmware peer entry.
+-    pub fn add_peer(&mut self, mac: [u8; 6]) -> Result<()> {
+-        if self.peer_ops.contains_key(&mac) {
+-            return Ok(());
++    fn current_sync_addr(&self) -> Option<[u8; 6]> {
++        self.master.map(|m| m.sync_addr())
++    }
++
++    /// Evicts one lower-priority / oldest peer from the firmware peer table to
++    /// make room for `incoming`. Returns true if a slot was freed.
++    fn evict_one(&mut self, incoming: [u8; 6], incoming_pinned: bool) -> bool {
++        let master = self.current_sync_addr();
++        let victim = pick_eviction_victim(&self.peer_ops, &self.peers, incoming, incoming_pinned, master);
++        if let Some(mac) = victim {
++            debug!("evicting AWDL firmware peer {} to make room for {}", mac_str(&mac), mac_str(&incoming));
++            self.remove_peer(mac);
++            true
++        } else {
++            false
++        }
++    }
++
++    /// Removes `mac` from the firmware peer table and neighbor cache.
++    pub fn remove_peer(&mut self, mac: [u8; 6]) {
++        if self.peer_ops.remove(&mac).is_some() {
++            let _ = self.nl.peer_del(mac);
++            let ll = link_local(&mac);
++            let _ = Command::new("ip").args(["-6", "neigh", "del", &ll, "dev", &self.ifname]).output();
++        }
++    }
++
++    /// Clears a peer's cached AirDrop service record (e.g. after the receiver
++    /// closes port 8770 or browsing has been idle) so it is only re-discovered
++    /// once it advertises `_airdrop._tcp` again, and unpins its firmware slot.
++    pub fn clear_airdrop(&mut self, mac: &[u8; 6]) {
++        if let Some(peer) = self.peers.get_mut(mac) {
++            peer.airdrop = None;
++            peer.airdrop_instance = None;
++            peer.airdrop_port = None;
++        }
++        self.unpin_peer(mac);
++    }
++
++    /// Allows a firmware peer slot to be evicted by active peers.
++    pub fn unpin_peer(&mut self, mac: &[u8; 6]) {
++        if let Some(op) = self.peer_ops.get_mut(mac) {
++            op.pinned = false;
++        }
++    }
++
++    /// Drops peers silent for `timeout` (except those in `keep`) and frees
++    /// their firmware peer slots so the 8-peer BCM4364 table never leaks.
++    pub fn prune_peers(&mut self, timeout: Duration, keep: &HashSet<[u8; 6]>) {
++        let now = Instant::now();
++        let expired: Vec<[u8; 6]> = self
++            .peers
++            .iter()
++            .filter(|(mac, p)| {
++                !keep.contains(*mac) && !p.last_seen.is_some_and(|t| now.duration_since(t) < timeout)
++            })
++            .map(|(mac, _)| *mac)
++            .collect();
++        for mac in expired {
++            self.peers.remove(&mac);
++            self.remove_peer(mac);
++        }
++        let orphaned: Vec<[u8; 6]> = self
++            .peer_ops
++            .keys()
++            .copied()
++            .filter(|mac| !self.peers.contains_key(mac) && !keep.contains(mac))
++            .collect();
++        for mac in orphaned {
++            self.remove_peer(mac);
++        }
++    }
++
++    /// Makes a peer reachable for unicast: firmware peer entry and neighbour
++    /// entry for its link local address. `pinned` peers (active AirDrop
++    /// receivers/transfers) can evict background peers when the 8-slot
++    /// firmware table is full. Returns Ok(true) if installed in firmware,
++    /// Ok(false) if deferred because all slots hold higher-priority peers.
++    pub fn add_peer(&mut self, mac: [u8; 6], pinned: bool) -> Result<bool> {
++        let now = Instant::now();
++        if let Some(op) = self.peer_ops.get_mut(&mac) {
++            op.pinned |= pinned;
++            op.last_used = now;
++            return Ok(true);
++        }
++        if self.peer_ops.len() >= MAX_FW_PEERS && !self.evict_one(mac, pinned) {
++            return Ok(false);
++        }
++        let ies = self.peers.get(&mac).map(|p| p.ies.clone()).unwrap_or_default();
++        if let Err(err) = self.nl.peer_add(mac, &ies) {
++            if is_ebade(&err) && self.evict_one(mac, pinned) {
++                self.nl.peer_add(mac, &ies)?;
++            } else {
++                return Err(err);
++            }
+         }
+         let ll = link_local(&mac);
+-        let status = Command::new("ip")
++        let status = match Command::new("ip")
+             .args(["-6", "neigh", "replace", &ll, "lladdr", &mac_str(&mac), "nud", "permanent", "dev", &self.ifname])
+-            .status()?;
++            .status()
++        {
++            Ok(status) => status,
++            Err(err) => {
++                let _ = self.nl.peer_del(mac);
++                return Err(err.into());
++            }
++        };
+         if !status.success() {
+             warn!("neighbour entry for {ll} failed");
+         }
+-        self.peer_ops.insert(mac, Vec::new());
+-        self.update_peer(mac)
++        self.peer_ops.insert(mac, PeerOp { ies, pinned, last_used: now });
++        Ok(true)
+     }
+ 
+-    /// Sends the peer with its current capabilities elements to the firmware.
++    /// Updates an already-installed firmware peer with its latest capabilities.
+     fn update_peer(&mut self, mac: [u8; 6]) -> Result<()> {
+         let ies = self.peers.get(&mac).map(|p| p.ies.clone()).unwrap_or_default();
+@@ -516,5 +899,8 @@
+         }
+         self.nl.peer_add(mac, &ies)?;
+-        self.peer_ops.insert(mac, ies);
++        if let Some(op) = self.peer_ops.get_mut(&mac) {
++            op.ies = ies;
++            op.last_used = Instant::now();
++        }
+         Ok(())
+     }
+@@ -531,4 +917,97 @@
+ }
+ 
++/// Replaces the 2-byte country code (bytes 2..4) and social-channel bitmask
++/// (byte 5: bit 0 = ch 6, bit 1 = ch 44, bit 2 = ch 149) in TLV 0x0c.
++fn patch_data_path_tlv(buf: &mut [u8], tlv_off: usize, country: [u8; 2], chan: u8) {
++    let mut i = tlv_off;
++    while i + 3 <= buf.len() {
++        let len = u16::from_le_bytes([buf[i + 1], buf[i + 2]]) as usize;
++        if buf[i] == TLV_DATA_PATH_STATE && len >= 6 && i + 3 + len <= buf.len() {
++            buf[i + 5] = country[0];
++            buf[i + 6] = country[1];
++            if chan == 149 {
++                buf[i + 8] |= 0x04;
++            }
++            return;
++        }
++        i += 3 + len;
++    }
++}
++
++/// Ordering for AWDL master candidates: strongly prefer directly-heard masters
++/// (`distance == 0`, `master == sync_peer`) so Broadcom firmware accepts
++/// `awdl_opmode`, then compare standard AWDL election metric and MAC.
++fn election_rank(e: &Election) -> (bool, u32, [u8; 6]) {
++    (e.is_direct(), e.master_metric, e.master)
++}
++
++/// Election ordering with penalty for masters that recently timed out so flaky
++/// distant peers cannot repeatedly hijack sync from a stable local peer.
++fn master_priority(e: &Election, recently_timed_out: bool) -> (bool, (bool, u32, [u8; 6])) {
++    (!recently_timed_out, election_rank(e))
++}
++
++/// Returns true if an anyhow error chain wraps Linux EBADE (errno 52), which
++/// Broadcom firmware returns when the AWDL peer table is full.
++fn is_ebade(err: &anyhow::Error) -> bool {
++    err.chain()
++        .find_map(|c| c.downcast_ref::<io::Error>())
++        .and_then(io::Error::raw_os_error)
++        == Some(libc::EBADE)
++}
++
++/// Chooses the lowest-priority, oldest peer to evict from the firmware table.
++/// For unpinned incoming peers, only evicts a background peer that is older
++/// than the incoming peer by at least EVICT_HYSTERESIS, preventing slot
++/// thrashing when more than MAX_FW_PEERS devices are in range.
++fn pick_eviction_victim(
++    peer_ops: &HashMap<[u8; 6], PeerOp>,
++    peers: &HashMap<[u8; 6], Peer>,
++    incoming: [u8; 6],
++    incoming_pinned: bool,
++    master: Option<[u8; 6]>,
++) -> Option<[u8; 6]> {
++    let activity = |mac: &[u8; 6], op: &PeerOp| {
++        peers.get(mac).and_then(|p| p.last_seen).unwrap_or(op.last_used)
++    };
++    let is_airdrop = |mac: &[u8; 6]| peers.get(mac).is_some_and(|p| p.airdrop.is_some());
++    let incoming_seen = peers.get(&incoming).and_then(|p| p.last_seen);
++
++    // Pass 1: unpinned, non-AirDrop, non-master peers (oldest first).
++    let background = peer_ops
++        .iter()
++        .filter(|(mac, op)| {
++            **mac != incoming && Some(**mac) != master && !op.pinned && !is_airdrop(mac)
++        })
++        .min_by_key(|(mac, op)| activity(mac, op))
++        .and_then(|(mac, op)| {
++            if incoming_pinned {
++                return Some(*mac);
++            }
++            let victim_seen = activity(mac, op);
++            let newer_enough = incoming_seen
++                .is_some_and(|inc| inc.saturating_duration_since(victim_seen) >= EVICT_HYSTERESIS);
++            newer_enough.then_some(*mac)
++        });
++    if background.is_some() || !incoming_pinned {
++        return background;
++    }
++
++    // Pass 2 (only for pinned AirDrop peers): any non-master peer (oldest first).
++    peer_ops
++        .iter()
++        .filter(|(mac, _)| **mac != incoming && Some(**mac) != master)
++        .min_by_key(|(mac, op)| (op.pinned, activity(mac, op)))
++        .map(|(mac, _)| *mac)
++}
++
++fn is_airdrop_service_name(name: &[u8]) -> bool {
++    name == AIRDROP_PTR_NAME || name == AIRDROP_UNCOMPRESSED_LOCAL
++}
++
++fn ends_with_airdrop_service_name(name: &[u8]) -> bool {
++    name.ends_with(&AIRDROP_PTR_NAME) || name.ends_with(&AIRDROP_UNCOMPRESSED_LOCAL)
++}
++
+ /// The AWDL action frame body inside the data of an event.
+ fn tlv(kind: u8, value: &[u8]) -> Vec<u8> {
+@@ -694,3 +1173,107 @@
+         assert_eq!(vht.expect("VHT TLV in the payload"), hex("bf0c32008003faff0000faff0000"));
+     }
++
++    #[test]
++    fn direct_master_outranks_higher_metric_relay() {
++        let now = Instant::now();
++        let relay = Election {
++            master: [0x02, 0, 0, 0, 0, 0x0a],
++            sync_peer: [0x02, 0, 0, 0, 0, 0x0b],
++            master_counter: 1,
++            distance: 1,
++            master_metric: 0x21a,
++            last_seen: now,
++        };
++        let direct = Election {
++            master: [0x02, 0, 0, 0, 0, 0x0c],
++            sync_peer: [0x02, 0, 0, 0, 0, 0x0c],
++            master_counter: 1,
++            distance: 0,
++            master_metric: 0x20c,
++            last_seen: now,
++        };
++        assert!(!relay.is_direct());
++        assert_eq!(relay.sync_addr(), relay.sync_peer);
++        assert!(direct.is_direct());
++        assert_eq!(direct.sync_addr(), direct.master);
++        assert!(election_rank(&direct) > election_rank(&relay));
++        // A stable local direct master outranks a higher-metric peer that recently timed out
++        let flaky = Election { master_metric: 0x220, ..direct };
++        assert!(master_priority(&direct, false) > master_priority(&flaky, true));
++    }
++
++    #[test]
++    fn eviction_prefers_oldest_background_peer_and_protects_pinned_and_master() {
++        let now = Instant::now();
++        let old = now - Duration::from_secs(20);
++        let mid = now - Duration::from_secs(10);
++        let m_master = [0x01; 6];
++        let m_pinned = [0x02; 6];
++        let m_bg_old = [0x03; 6];
++        let m_bg_new = [0x04; 6];
++        let m_incoming = [0x05; 6];
++
++        let mut peer_ops = HashMap::new();
++        peer_ops.insert(m_master, PeerOp { ies: vec![], pinned: false, last_used: old });
++        peer_ops.insert(m_pinned, PeerOp { ies: vec![], pinned: true, last_used: old });
++        peer_ops.insert(m_bg_old, PeerOp { ies: vec![], pinned: false, last_used: old });
++        peer_ops.insert(m_bg_new, PeerOp { ies: vec![], pinned: false, last_used: mid });
++
++        let mut peers = HashMap::new();
++        peers.insert(m_bg_old, Peer { mac: m_bg_old, last_seen: Some(old), ..Default::default() });
++        peers.insert(m_bg_new, Peer { mac: m_bg_new, last_seen: Some(mid), ..Default::default() });
++        peers.insert(m_incoming, Peer { mac: m_incoming, last_seen: Some(now), ..Default::default() });
++
++        // Fresh background peer evicts strictly older background peer, never master or pinned
++        assert_eq!(
++            pick_eviction_victim(&peer_ops, &peers, m_incoming, false, Some(m_master)),
++            Some(m_bg_old)
++        );
++
++        // An older background peer must NOT evict newer installed peers (prevents slot thrashing)
++        let m_older_incoming = [0x06; 6];
++        peers.insert(
++            m_older_incoming,
++            Peer { mac: m_older_incoming, last_seen: Some(old - Duration::from_secs(1)), ..Default::default() },
++        );
++        assert_eq!(
++            pick_eviction_victim(&peer_ops, &peers, m_older_incoming, false, Some(m_master)),
++            None
++        );
++
++        // If only master and pinned remain, unpinned background peer gets None
++        peer_ops.remove(&m_bg_old);
++        peer_ops.remove(&m_bg_new);
++        assert_eq!(
++            pick_eviction_victim(&peer_ops, &peers, m_incoming, false, Some(m_master)),
++            None
++        );
++        // Pinned incoming AirDrop peer can evict oldest non-master peer
++        assert_eq!(
++            pick_eviction_victim(&peer_ops, &peers, m_incoming, true, Some(m_master)),
++            Some(m_pinned)
++        );
++    }
++
++    #[test]
++    fn detects_ebade_in_anyhow_chain() {
++        let err: anyhow::Error = io::Error::from_raw_os_error(libc::EBADE).into();
++        let wrapped = err.context("AWDL peer add");
++        assert!(is_ebade(&wrapped));
++        let other: anyhow::Error = io::Error::from_raw_os_error(libc::ENOENT).into();
++        assert!(!is_ebade(&other));
++    }
++
++    #[test]
++    fn patches_country_code_in_data_path_tlv() {
++        let mut p_au = hex(PAYLOAD);
++        assert!(p_au.windows(4).any(|w| w == [b'D', b'E', 0x00, 0x03]));
++        patch_data_path_tlv(&mut p_au, 14, *b"AU", 149);
++        assert!(p_au.windows(4).any(|w| w == [b'A', b'U', 0x00, 0x07]));
++        assert!(!p_au.windows(2).any(|w| w == b"DE"));
++
++        let mut p_de = hex(PAYLOAD);
++        patch_data_path_tlv(&mut p_de, 14, *b"DE", 44);
++        assert!(p_de.windows(4).any(|w| w == [b'D', b'E', 0x00, 0x03]));
++    }
+ }
+--- a/apps/t2-drop/src/ble.rs
++++ b/apps/t2-drop/src/ble.rs
+@@ -8,17 +8,23 @@
+ 
+ use std::collections::HashMap;
++use std::io;
++use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
++use std::sync::atomic::{AtomicBool, Ordering};
+ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant};
+ 
+ use anyhow::{Context, Result};
+-use futures_util::StreamExt;
+ use log::{debug, warn};
+ use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+-use zbus::{Connection, MatchRule, MessageStream, interface, proxy};
++use zbus::{Connection, interface, proxy};
+ 
+-use crate::mgmt::{self, ScanTiming};
++use crate::mgmt::{self, AdvMonitor, AdvPattern, AdvTiming, MonitorEvent, ScanTiming};
+ 
+ const ADVERTISEMENT_PATH: &str = "/org/t2drop/advertisement";
+ const APPLE: u16 = 0x004c;
++const EIR_MANUFACTURER_DATA: u8 = 0xff;
++/// Runtime record of the active kernel monitor handle, used to clean up an
++/// orphaned monitor if the daemon is killed abruptly (SIGKILL).
++const MONITOR_STATE_PATH: &str = "/run/t2-drop-adv-monitor";
+ /// Type 0x05, length 0x12, 8 zero bytes, version 1, four 16 bit contact
+ /// hashes, one zero byte
+@@ -36,14 +42,4 @@
+ }
+ 
+-#[proxy(interface = "org.bluez.Adapter1", default_service = "org.bluez")]
+-trait Adapter1 {
+-    fn set_discovery_filter(&self, filter: HashMap<&str, &Value<'_>>) -> zbus::Result<()>;
+-    fn start_discovery(&self) -> zbus::Result<()>;
+-    fn stop_discovery(&self) -> zbus::Result<()>;
+-
+-    #[zbus(property)]
+-    fn discovering(&self) -> zbus::Result<bool>;
+-}
+-
+ #[proxy(interface = "org.freedesktop.DBus.ObjectManager", default_service = "org.bluez", default_path = "/")]
+ trait BluezObjects {
+@@ -114,21 +110,48 @@
+ }
+ 
+-/// The Apple data in a ManufacturerData property value.
+-fn apple_data(value: &Value<'_>) -> Option<Vec<u8>> {
+-    let Value::Dict(dict) = value else { return None };
+-    let data: HashMap<u16, OwnedValue> = dict.try_clone().ok()?.try_into().ok()?;
+-    Vec::<u8>::try_from(data.get(&APPLE)?.try_clone().ok()?).ok()
+-}
+-
+-/// How long a paired sender counts as near after its last signal. BlueZ
+-/// removes devices that are not paired once they stop advertising
+-/// (TemporaryTimeout, 30 s by default), paired ones stay.
+-const PAIRED_LOST: Duration = Duration::from_secs(30);
+-
+-/// LE scan timing while looking for senders: 30 ms out of every 300 ms.
+-/// A Mac advertises every 30 ms while its AirDrop window is open.
+-const SENDER_SCAN: ScanTiming = ScanTiming { interval: 480, window: 48 };
+-/// The kernel's discovery timing, 11.25 ms out of 11.25 ms
+-const KERNEL_SCAN: ScanTiming = ScanTiming { interval: 0x12, window: 0x12 };
++/// Whether raw BLE EIR/AD bytes contain an Apple AirDrop (0x05) element.
++fn eir_has_airdrop(mut eir: &[u8]) -> bool {
++    while let Some(&len) = eir.first() {
++        let len = len as usize;
++        if len == 0 {
++            break;
++        }
++        let Some(field) = eir.get(1..1 + len) else { break };
++        if field.len() >= 3
++            && field[0] == EIR_MANUFACTURER_DATA
++            && u16::from_le_bytes([field[1], field[2]]) == APPLE
++            && is_airdrop(&field[3..])
++        {
++            return true;
++        }
++        eir = &eir[1 + len..];
++    }
++    false
++}
++
++/// How long a sender counts as near after its last AirDrop advertisement.
++pub(crate) const SENDER_LOST: Duration = Duration::from_secs(30);
++
++/// LE passive scan timing for the advertisement monitor: 30 ms every 120 ms
++/// (25% duty cycle, lowered from the kernel's 50% default to leave 75%
++/// airtime for Wi-Fi while still catching iPhone AirDrop beacons quickly).
++const SENDER_SCAN: ScanTiming = ScanTiming { interval: 192, window: 48 };
++/// Kernel default for `le_scan_int_adv_monitor` / `le_scan_window_adv_monitor`
++/// (`DISCOV_LE_SCAN_INT_FAST` / `DISCOV_LE_SCAN_WIN_FAST`: 60 ms / 30 ms).
++const KERNEL_ADV_MONITOR_SCAN: ScanTiming = ScanTiming { interval: 0x0060, window: 0x0030 };
++
++/// Fast LE advertising interval while waking AirDrop receivers: 25-40 ms
++/// (units of 0.625 ms), instead of the Linux kernel's 1280 ms default.
++const AIRDROP_ADV: AdvTiming = AdvTiming { min: 40, max: 64 };
++/// The kernel's default LE advertising interval: 1280 ms.
++const KERNEL_ADV: AdvTiming = AdvTiming { min: 0x0800, max: 0x0800 };
++
++/// Lowers the adapter's LE advertising interval for fast AirDrop wake-up,
++/// returning the timing to restore when the beacon stops.
++fn speed_up_adv(index: u16) -> Result<AdvTiming> {
++    let before = mgmt::adv_timing(index)?;
++    mgmt::set_adv_timing(index, AIRDROP_ADV)?;
++    Ok(if before == AIRDROP_ADV { KERNEL_ADV } else { before })
++}
+ 
+ /// The adapter index of a BlueZ adapter path like /org/bluez/hci0.
+@@ -137,61 +160,76 @@
+ }
+ 
+-/// Lowers the discovery scan timing of the adapter, returns the timing to
+-/// set back. A timing equal to the own one is left over from a run that
+-/// did not end cleanly, the kernel's then.
+-fn lower_scan(index: u16) -> Result<ScanTiming> {
+-    let before = mgmt::discovery_scan(index)?;
+-    mgmt::set_discovery_scan(index, SENDER_SCAN)?;
+-    Ok(if before == SENDER_SCAN { KERNEL_SCAN } else { before })
+-}
+-
+-/// A BlueZ device that carries the AirDrop element.
+-struct Sender {
+-    paired: bool,
+-    last: Instant,
+-}
+-
+-type Senders = Arc<Mutex<HashMap<OwnedObjectPath, Sender>>>;
+-
+-fn bool_prop(props: &HashMap<String, OwnedValue>, name: &str) -> Option<bool> {
+-    props.get(name).and_then(|v| bool::try_from(v).ok())
+-}
+-
+-/// Updates the senders from the Device1 properties `props` of `path`,
+-/// `added` for a new device or a complete property set.
+-fn update_sender(senders: &Senders, path: OwnedObjectPath, props: &HashMap<String, OwnedValue>, added: bool) {
+-    let mut senders = senders.lock().unwrap();
+-    let airdrop = props.get("ManufacturerData").map(|v| apple_data(v).is_some_and(|d| is_airdrop(&d)));
+-    let paired = bool_prop(props, "Paired").unwrap_or(false) || bool_prop(props, "Bonded").unwrap_or(false);
+-    match (airdrop, senders.get_mut(&path)) {
+-        (Some(false), _) => {
+-            senders.remove(&path);
+-        }
+-        (Some(true), Some(sender)) => sender.last = Instant::now(),
+-        (Some(true), None) => {
+-            senders.insert(path, Sender { paired: added && paired, last: Instant::now() });
+-        }
+-        (None, Some(sender)) => {
+-            sender.last = Instant::now();
+-            if props.contains_key("Paired") || props.contains_key("Bonded") {
+-                sender.paired = paired;
+-            }
++/// Sets the adapter's advertisement-monitor passive scan timing, returning
++/// the previous value to restore on stop.
++fn lower_adv_monitor_scan(index: u16) -> Result<ScanTiming> {
++    let before = mgmt::adv_monitor_scan(index)?;
++    mgmt::set_adv_monitor_scan(index, SENDER_SCAN)?;
++    Ok(if before == SENDER_SCAN { KERNEL_ADV_MONITOR_SCAN } else { before })
++}
++
++fn parse_monitor_state(text: &str) -> Option<(u16, u16)> {
++    let mut parts = text.split_whitespace();
++    let index = parts.next()?.parse().ok()?;
++    let handle = parts.next()?.parse().ok()?;
++    (handle != 0 && parts.next().is_none()).then_some((index, handle))
++}
++
++fn cleanup_stale_monitor(index: u16) {
++    let Ok(text) = std::fs::read_to_string(MONITOR_STATE_PATH) else { return };
++    let _ = std::fs::remove_file(MONITOR_STATE_PATH);
++    let Some((saved_index, handle)) = parse_monitor_state(&text) else { return };
++    if saved_index != index {
++        return;
++    }
++    if let Ok(handles) = mgmt::adv_monitor_handles(index)
++        && handles.contains(&handle)
++    {
++        if let Err(err) = mgmt::remove_adv_monitor(index, handle) {
++            warn!("remove stale advertisement monitor {handle}: {err:#}");
++        } else {
++            debug!("removed stale advertisement monitor {handle} on hci{index}");
+         }
+-        (None, None) => {}
+     }
+ }
+ 
+-/// Bluetooth LE discovery that tracks the AirDrop senders nearby. BlueZ
+-/// reports a new device with its advertisement data once and changes only
+-/// when the data changes, so a device that carries the AirDrop element
+-/// counts as near until BlueZ removes it. BlueZ ends the discovery when the
+-/// connection closes.
++fn save_monitor_handle(index: u16, handle: u16) {
++    if let Err(err) = std::fs::write(MONITOR_STATE_PATH, format!("{index} {handle}\n")) {
++        debug!("record advertisement monitor handle: {err}");
++    }
++}
++
++fn clear_monitor_handle() {
++    let _ = std::fs::remove_file(MONITOR_STATE_PATH);
++}
++
++fn make_eventfd() -> Result<OwnedFd> {
++    // SAFETY: plain Linux syscall, checked below.
++    let fd = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
++    if fd < 0 {
++        return Err(io::Error::last_os_error()).context("eventfd");
++    }
++    // SAFETY: fd is a new descriptor owned by nobody else.
++    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
++}
++
++fn signal_eventfd(fd: &OwnedFd) {
++    let one = 1u64.to_ne_bytes();
++    // SAFETY: valid 8-byte buffer for eventfd write.
++    let _ = unsafe { libc::write(fd.as_raw_fd(), one.as_ptr().cast(), one.len()) };
++}
++
++type Senders = Arc<Mutex<HashMap<[u8; 6], Instant>>>;
++
++/// Passive kernel LE advertisement monitor that tracks nearby AirDrop senders.
++///
++/// Unlike BlueZ's `Adapter1.StartDiscovery()`, a kernel advertisement monitor
++/// leaves adapter discovery stopped so Linux's passive accept-list scan keeps
++/// auto-reconnecting bonded BLE keyboards and mice across sleep and idle.
+ pub struct BeaconScanner {
+-    connection: Connection,
+-    adapter: OwnedObjectPath,
+-    /// Adapter index and the scan timing to set back
+-    restore: Option<(u16, ScanTiming)>,
+     senders: Senders,
+-    tasks: Vec<tokio::task::JoinHandle<()>>,
++    alive: Arc<AtomicBool>,
++    wake: Arc<OwnedFd>,
++    worker: Option<std::thread::JoinHandle<()>>,
++    restore: Option<(u16, ScanTiming)>,
+ }
+ 
+@@ -200,128 +238,144 @@
+         let connection = Connection::system().await.context("system bus")?;
+         let adapter_path = le_adapter(&connection).await?;
+-        let signals = |interface: &'static str, member: &'static str| -> Result<MatchRule<'static>> {
+-            Ok(MatchRule::builder()
+-                .msg_type(zbus::message::Type::Signal)
+-                .sender("org.bluez")?
+-                .interface(interface)?
+-                .member(member)?
+-                .build())
+-        };
+-        let mut changes = MessageStream::for_match_rule(
+-            signals("org.freedesktop.DBus.Properties", "PropertiesChanged")?,
+-            &connection,
+-            None,
+-        )
+-        .await?;
+-        let mut added =
+-            MessageStream::for_match_rule(signals("org.freedesktop.DBus.ObjectManager", "InterfacesAdded")?, &connection, None)
+-                .await?;
+-        let mut removed = MessageStream::for_match_rule(
+-            signals("org.freedesktop.DBus.ObjectManager", "InterfacesRemoved")?,
+-            &connection,
+-            None,
+-        )
+-        .await?;
++        let index = adapter_index(&adapter_path)
++            .with_context(|| format!("unexpected Bluetooth adapter path {}", adapter_path.as_str()))?;
+ 
+-        // Devices BlueZ knows already, the ones not paired were seen within
+-        // its TemporaryTimeout
+-        let senders: Senders = Arc::default();
+-        for (path, interfaces) in BluezObjectsProxy::new(&connection).await?.get_managed_objects().await? {
+-            if let Some(props) = interfaces.get("org.bluez.Device1") {
+-                update_sender(&senders, path, props, true);
+-            }
+-        }
++        let wake = Arc::new(make_eventfd()?);
+ 
+-        let restore = match adapter_index(&adapter_path) {
+-            Some(index) => match tokio::task::spawn_blocking(move || lower_scan(index)).await? {
++        let (monitor, restore) = tokio::task::spawn_blocking(move || -> Result<_> {
++            cleanup_stale_monitor(index);
++            let restore = match lower_adv_monitor_scan(index) {
+                 Ok(before) => Some((index, before)),
+                 Err(err) => {
+-                    warn!("lower the Bluetooth scan timing: {err:#}");
++                    warn!("lower the Bluetooth advertisement monitor scan timing: {err:#}");
+                     None
+                 }
+-            },
+-            None => None,
+-        };
+-        let adapter = Adapter1Proxy::builder(&connection).path(adapter_path.clone())?.build().await?;
+-        let le = Value::from("le");
+-        let duplicates = Value::from(true);
+-        adapter
+-            .set_discovery_filter(HashMap::from([("Transport", &le), ("DuplicateData", &duplicates)]))
+-            .await
+-            .context("Bluetooth discovery filter")?;
+-        adapter.start_discovery().await.context("start Bluetooth discovery")?;
+-
+-        let s = senders.clone();
+-        let changes = tokio::spawn(async move {
+-            while let Some(Ok(msg)) = changes.next().await {
+-                let Some(path) = msg.header().path().map(|p| OwnedObjectPath::from(p.to_owned())) else { continue };
+-                if let Ok((interface, props, _)) =
+-                    msg.body().deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
+-                {
+-                    if interface == "org.bluez.Device1" {
+-                        update_sender(&s, path, &props, false);
++            };
++            let apple = APPLE.to_le_bytes();
++            let pattern = AdvPattern { ad_type: EIR_MANUFACTURER_DATA, offset: 0, value: &apple };
++            let monitor = match AdvMonitor::add(index, &[pattern]) {
++                Ok(monitor) => monitor,
++                Err(err) => {
++                    if let Some((idx, timing)) = restore {
++                        let _ = mgmt::set_adv_monitor_scan(idx, timing);
+                     }
+-                }
+-            }
+-        });
+-        let s = senders.clone();
+-        let added = tokio::spawn(async move {
+-            while let Some(Ok(msg)) = added.next().await {
+-                if let Ok((path, interfaces)) = msg
+-                    .body()
+-                    .deserialize::<(OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>)>()
+-                {
+-                    if let Some(props) = interfaces.get("org.bluez.Device1") {
+-                        update_sender(&s, path, props, true);
++                    if err.downcast_ref::<BluetoothOff>().is_some() {
++                        return Err(err);
+                     }
++                    return Err(err).context("register kernel BLE advertisement monitor");
+                 }
+-            }
+-        });
+-        let s = senders.clone();
+-        let removed = tokio::spawn(async move {
+-            while let Some(Ok(msg)) = removed.next().await {
+-                if let Ok((path, interfaces)) = msg.body().deserialize::<(OwnedObjectPath, Vec<String>)>() {
+-                    if interfaces.iter().any(|i| i == "org.bluez.Device1") {
+-                        s.lock().unwrap().remove(&path);
+-                    }
++            };
++            save_monitor_handle(index, monitor.handle());
++            Ok((monitor, restore))
++        })
++        .await??;
++
++        let senders: Senders = Arc::default();
++        let alive = Arc::new(AtomicBool::new(true));
++
++        let thread_senders = senders.clone();
++        let thread_alive = alive.clone();
++        let thread_wake = wake.clone();
++        let worker = match std::thread::Builder::new()
++            .name("t2drop-ble-mon".into())
++            .spawn(move || run_monitor(monitor, thread_wake, thread_senders, thread_alive))
++        {
++            Ok(worker) => worker,
++            Err(err) => {
++                // `monitor` was moved into the closure and dropped on spawn failure.
++                clear_monitor_handle();
++                if let Some((idx, timing)) = restore {
++                    let _ = tokio::task::spawn_blocking(move || mgmt::set_adv_monitor_scan(idx, timing)).await;
+                 }
++                return Err(err).context("spawn Bluetooth monitor thread");
+             }
+-        });
+-        debug!("scanning for AirDrop senders on {}", adapter_path.as_str());
+-        Ok(Self { connection, adapter: adapter_path, restore, senders, tasks: vec![changes, added, removed] })
+-    }
+-
+-    /// Whether an AirDrop sender is nearby.
+-    pub fn sender_near(&self) -> bool {
+-        let senders = self.senders.lock().unwrap();
+-        senders.values().any(|s| !s.paired || s.last.elapsed() < PAIRED_LOST)
+-    }
+-
+-    /// Whether the adapter still discovers, it stops when Bluetooth goes
+-    /// off or the adapter goes away.
+-    pub async fn alive(&self) -> bool {
+-        let Ok(builder) = Adapter1Proxy::builder(&self.connection).path(self.adapter.clone()) else { return false };
+-        let Ok(adapter) = builder.cache_properties(zbus::proxy::CacheProperties::No).build().await else {
+-            return false;
+         };
+-        adapter.discovering().await.unwrap_or(false) && !self.tasks.iter().any(|t| t.is_finished())
++
++        debug!("monitoring for AirDrop senders on hci{index}");
++        Ok(Self { senders, alive, wake, worker: Some(worker), restore })
+     }
+ 
+-    pub async fn stop(self) {
+-        for task in &self.tasks {
+-            task.abort();
++    /// When an AirDrop sender was most recently seen, if within `SENDER_LOST`.
++    pub fn last_seen(&self) -> Option<Instant> {
++        let mut senders = self.senders.lock().unwrap();
++        senders.retain(|_, last| last.elapsed() < SENDER_LOST);
++        senders.values().copied().max()
++    }
++
++    /// Whether the kernel advertisement monitor is still active.
++    pub fn alive(&self) -> bool {
++        self.alive.load(Ordering::Acquire)
++    }
++
++    pub async fn stop(mut self) {
++        signal_eventfd(&self.wake);
++        if let Some(worker) = self.worker.take() {
++            let _ = tokio::task::spawn_blocking(move || {
++                let _ = worker.join();
++            })
++            .await;
+         }
+-        if let Ok(builder) = Adapter1Proxy::builder(&self.connection).path(self.adapter) {
+-            if let Ok(adapter) = builder.build().await {
+-                let _ = adapter.stop_discovery().await;
++        if let Some((index, timing)) = self.restore.take() {
++            let r = tokio::task::spawn_blocking(move || mgmt::set_adv_monitor_scan(index, timing)).await;
++            if let Ok(Err(err)) = r {
++                warn!("set the Bluetooth advertisement monitor scan timing back: {err:#}");
+             }
+         }
+-        if let Some((index, timing)) = self.restore {
+-            let r = tokio::task::spawn_blocking(move || mgmt::set_discovery_scan(index, timing)).await;
+-            if let Ok(Err(err)) = r {
+-                warn!("set the Bluetooth scan timing back: {err:#}");
++    }
++}
++
++impl Drop for BeaconScanner {
++    fn drop(&mut self) {
++        signal_eventfd(&self.wake);
++    }
++}
++
++fn run_monitor(monitor: AdvMonitor, wake: Arc<OwnedFd>, senders: Senders, alive: Arc<AtomicBool>) {
++    let mut buf = [0u8; 2048];
++    let mut fds = [
++        libc::pollfd { fd: monitor.as_raw_fd(), events: libc::POLLIN, revents: 0 },
++        libc::pollfd { fd: wake.as_raw_fd(), events: libc::POLLIN, revents: 0 },
++    ];
++    'poll: loop {
++        fds[0].revents = 0;
++        fds[1].revents = 0;
++        // SAFETY: fds points to two valid pollfd entries.
++        let r = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, -1) };
++        if r < 0 {
++            if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
++                continue;
++            }
++            break;
++        }
++        if fds[1].revents != 0 {
++            break;
++        }
++        if fds[0].revents & libc::POLLIN != 0 {
++            loop {
++                match monitor.read_event(&mut buf) {
++                    Ok(Some(MonitorEvent::DeviceFound { addr, eir })) => {
++                        if eir_has_airdrop(eir) {
++                            senders.lock().unwrap().insert(addr, Instant::now());
++                        }
++                    }
++                    Ok(Some(MonitorEvent::Stopped)) => break 'poll,
++                    Ok(Some(MonitorEvent::Other)) => {}
++                    Ok(None) => break,
++                    Err(err) => {
++                        warn!("read Bluetooth advertisement monitor: {err}");
++                        break 'poll;
++                    }
++                }
+             }
+         }
++        if fds[0].revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0 {
++            break;
++        }
++    }
++    alive.store(false, Ordering::Release);
++    if let Err(err) = monitor.close() {
++        debug!("remove advertisement monitor: {err:#}");
+     }
++    clear_monitor_handle();
+ }
+ 
+@@ -330,4 +384,6 @@
+     connection: Connection,
+     adapter: OwnedObjectPath,
++    /// Adapter index and the advertising interval to set back
++    restore: Option<(u16, AdvTiming)>,
+ }
+ 
+@@ -336,14 +392,35 @@
+         let connection = Connection::system().await.context("system bus")?;
+         let adapter = le_adapter(&connection).await?;
+-        connection.object_server().at(ADVERTISEMENT_PATH, Advertisement).await?;
+-        LEAdvertisingManager1Proxy::builder(&connection)
+-            .path(adapter.clone())?
+-            .build()
+-            .await?
+-            .register_advertisement(&ObjectPath::try_from(ADVERTISEMENT_PATH)?, HashMap::new())
+-            .await
+-            .context("register AirDrop advertisement")?;
++        let restore = match adapter_index(&adapter) {
++            Some(index) => match tokio::task::spawn_blocking(move || speed_up_adv(index)).await? {
++                Ok(before) => Some((index, before)),
++                Err(err) => {
++                    warn!("speed up the Bluetooth advertising interval: {err:#}");
++                    None
++                }
++            },
++            None => None,
++        };
++        let register: Result<()> = async {
++            connection.object_server().at(ADVERTISEMENT_PATH, Advertisement).await?;
++            LEAdvertisingManager1Proxy::builder(&connection)
++                .path(adapter.clone())?
++                .build()
++                .await?
++                .register_advertisement(&ObjectPath::try_from(ADVERTISEMENT_PATH)?, HashMap::new())
++                .await
++                .context("register AirDrop advertisement")?;
++            Ok(())
++        }
++        .await;
++        if let Err(err) = register {
++            let _ = connection.object_server().remove::<Advertisement, _>(ADVERTISEMENT_PATH).await;
++            if let Some((index, timing)) = restore {
++                let _ = tokio::task::spawn_blocking(move || mgmt::set_adv_timing(index, timing)).await;
++            }
++            return Err(err);
++        }
+         debug!("AirDrop advertisement on {}", adapter.as_str());
+-        Ok(Self { connection, adapter })
++        Ok(Self { connection, adapter, restore })
+     }
+ 
+@@ -359,4 +436,10 @@
+         }
+         let _ = self.connection.object_server().remove::<Advertisement, _>(ADVERTISEMENT_PATH).await;
++        if let Some((index, timing)) = self.restore {
++            let r = tokio::task::spawn_blocking(move || mgmt::set_adv_timing(index, timing)).await;
++            if let Ok(Err(err)) = r {
++                warn!("set the Bluetooth advertising interval back: {err:#}");
++            }
++        }
+     }
+ }
+@@ -377,11 +460,26 @@
+ 
+     #[test]
+-    fn reads_apple_data_as_bluez_sends_it() {
+-        // ManufacturerData is a{qv} with the data as ay in the variant
+-        let inner: HashMap<u16, Value<'_>> = HashMap::from([(APPLE, Value::from(vec![0x05u8, 0x12]))]);
+-        let value = OwnedValue::try_from(Value::from(inner)).unwrap();
+-        let wire = zbus::zvariant::to_bytes(zbus::zvariant::serialized::Context::new_dbus(zbus::zvariant::LE, 0), &value).unwrap();
+-        let back: OwnedValue = wire.deserialize().unwrap().0;
+-        assert_eq!(apple_data(&back), Some(vec![0x05, 0x12]));
++    fn finds_airdrop_in_raw_eir() {
++        // Flags AD structure followed by Apple Manufacturer Specific Data containing AirDrop
++        let mut eir = vec![0x02, 0x01, 0x1a];
++        let mut apple = vec![0xff, 0x4c, 0x00, 0x10, 0x02, 0x0b, 0x1c];
++        apple.extend(AIRDROP);
++        eir.push(apple.len() as u8);
++        eir.extend(apple);
++        assert!(eir_has_airdrop(&eir));
++
++        // Non-Apple manufacturer data with 0x05 byte must not match
++        let other = [0x05, 0xff, 0x06, 0x00, 0x05, 0x01];
++        assert!(!eir_has_airdrop(&other));
++
++        // Truncated AD structure must fail cleanly
++        assert!(!eir_has_airdrop(&[0x20, 0xff, 0x4c, 0x00]));
++    }
++
++    #[test]
++    fn parses_monitor_state_file() {
++        assert_eq!(parse_monitor_state("0 3\n"), Some((0, 3)));
++        assert_eq!(parse_monitor_state("0 0\n"), None);
++        assert_eq!(parse_monitor_state("garbage"), None);
+     }
+ }
+--- a/apps/t2-drop/src/mgmt.rs
++++ b/apps/t2-drop/src/mgmt.rs
+@@ -1,9 +1,11 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ // Copyright (C) 2026 André Eikmeyer <andre.eikmeyer@kait2en.org>
+-//! The Bluetooth management interface of the kernel, for the LE scan
+-//! timing of discovery. The kernel scans 11.25 ms out of every 11.25 ms
+-//! while discovering, fine for a short device search but not for looking
+-//! for AirDrop senders all the time. The setting applies to every
+-//! discovery of the adapter until it is set back.
++//! Kernel Bluetooth management (MGMT) helpers for passive AirDrop sender
++//! monitoring and LE scan/advertising timing.
++//!
++//! Using a kernel advertisement monitor keeps adapter discovery stopped, so
++//! Linux's passive accept-list scan continues to reconnect paired BLE mice
++//! and keyboards after sleep or idle without enabling experimental BlueZ
++//! D-Bus interfaces.
+ 
+ use std::io;
+@@ -11,18 +13,37 @@
+ use std::time::Duration;
+ 
+-use anyhow::{Context, Result, bail};
++use anyhow::{Context, Result, bail, ensure};
+ 
+ const BTPROTO_HCI: libc::c_int = 1;
+ const HCI_CHANNEL_CONTROL: u16 = 3;
+ const HCI_DEV_NONE: u16 = 0xffff;
++const HCI_MAX_AD_LENGTH: usize = 31;
+ 
+ const MGMT_EV_CMD_COMPLETE: u16 = 0x0001;
+ const MGMT_EV_CMD_STATUS: u16 = 0x0002;
++const MGMT_EV_INDEX_REMOVED: u16 = 0x0005;
++const MGMT_EV_NEW_SETTINGS: u16 = 0x0006;
++const MGMT_EV_DEVICE_FOUND: u16 = 0x0012;
++const MGMT_EV_ADV_MONITOR_REMOVED: u16 = 0x002c;
++const MGMT_EV_ADV_MONITOR_DEVICE_FOUND: u16 = 0x002f;
++
++const MGMT_SETTING_POWERED: u32 = 1 << 0;
++
++const MGMT_OP_READ_INFO: u16 = 0x0004;
+ const MGMT_OP_READ_DEF_SYSTEM_CONFIG: u16 = 0x004b;
+ const MGMT_OP_SET_DEF_SYSTEM_CONFIG: u16 = 0x004c;
++const MGMT_OP_READ_ADV_MONITOR_FEATURES: u16 = 0x0051;
++const MGMT_OP_ADD_ADV_PATTERNS_MONITOR: u16 = 0x0052;
++const MGMT_OP_REMOVE_ADV_MONITOR: u16 = 0x0053;
++
++/// LE advertising min/max interval, in units of 0.625 ms (net/bluetooth/mgmt_config.c)
++const LE_ADV_MIN_INTERVAL: u16 = 0x000a;
++const LE_ADV_MAX_INTERVAL: u16 = 0x000b;
++/// LE scan interval and window for advertisement monitors, in units of 0.625 ms
++const LE_SCAN_INT_ADV_MONITOR: u16 = 0x0013;
++const LE_SCAN_WINDOW_ADV_MONITOR: u16 = 0x0014;
+ 
+-/// LE scan interval and window for discovery, in units of 0.625 ms
+-const LE_SCAN_INT_DISCOVERY: u16 = 0x0011;
+-const LE_SCAN_WINDOW_DISCOVERY: u16 = 0x0012;
++const BDADDR_LE_PUBLIC: u8 = 0x01;
++const BDADDR_LE_RANDOM: u8 = 0x02;
+ 
+ #[repr(C)]
+@@ -33,5 +54,5 @@
+ }
+ 
+-/// LE scan timing of discovery in units of 0.625 ms.
++/// LE scan timing in units of 0.625 ms.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub struct ScanTiming {
+@@ -40,4 +61,27 @@
+ }
+ 
++/// LE advertising interval range in units of 0.625 ms.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct AdvTiming {
++    pub min: u16,
++    pub max: u16,
++}
++
++/// One byte pattern for `MGMT_OP_ADD_ADV_PATTERNS_MONITOR`.
++#[derive(Debug, Clone, Copy)]
++pub struct AdvPattern<'a> {
++    pub ad_type: u8,
++    pub offset: u8,
++    pub value: &'a [u8],
++}
++
++/// Relevant events read from an `AdvMonitor` management socket.
++#[derive(Debug, PartialEq, Eq)]
++pub enum MonitorEvent<'a> {
++    DeviceFound { addr: [u8; 6], eir: &'a [u8] },
++    Stopped,
++    Other,
++}
++
+ struct Mgmt(OwnedFd);
+ 
+@@ -80,4 +124,5 @@
+     /// its Command Complete event.
+     fn command(&self, opcode: u16, index: u16, params: &[u8]) -> Result<Vec<u8>> {
++        ensure!(params.len() <= u16::MAX as usize, "Bluetooth management command too large");
+         let mut msg = Vec::with_capacity(6 + params.len());
+         msg.extend(opcode.to_le_bytes());
+@@ -85,7 +130,16 @@
+         msg.extend((params.len() as u16).to_le_bytes());
+         msg.extend(params);
+-        // SAFETY: msg is a valid buffer of the given length.
+-        if unsafe { libc::write(self.0.as_raw_fd(), msg.as_ptr().cast(), msg.len()) } < 0 {
+-            return Err(io::Error::last_os_error()).context("Bluetooth management command");
++        loop {
++            // SAFETY: msg is a valid buffer of the given length.
++            let written = unsafe { libc::write(self.0.as_raw_fd(), msg.as_ptr().cast(), msg.len()) };
++            if written >= 0 {
++                ensure!(written as usize == msg.len(), "short write to Bluetooth management socket");
++                break;
++            }
++            let err = io::Error::last_os_error();
++            if err.kind() == io::ErrorKind::Interrupted {
++                continue;
++            }
++            return Err(err).context("Bluetooth management command");
+         }
+         let started = std::time::Instant::now();
+@@ -95,5 +149,9 @@
+             let n = unsafe { libc::read(self.0.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
+             if n < 0 {
+-                return Err(io::Error::last_os_error()).context("Bluetooth management reply");
++                let err = io::Error::last_os_error();
++                if err.kind() == io::ErrorKind::Interrupted {
++                    continue;
++                }
++                return Err(err).context("Bluetooth management reply");
+             }
+             let n = n as usize;
+@@ -103,11 +161,15 @@
+             let event = u16::from_le_bytes([buf[0], buf[1]]);
+             let ev_index = u16::from_le_bytes([buf[2], buf[3]]);
++            let param_len = u16::from_le_bytes([buf[4], buf[5]]) as usize;
++            if ev_index != index || param_len < 3 || 6 + param_len > n {
++                continue;
++            }
+             let ev_opcode = u16::from_le_bytes([buf[6], buf[7]]);
+-            if ev_index != index || ev_opcode != opcode {
++            if ev_opcode != opcode {
+                 continue;
+             }
+             let status = buf[8];
+             match event {
+-                MGMT_EV_CMD_COMPLETE if status == 0 => return Ok(buf[9..n].to_vec()),
++                MGMT_EV_CMD_COMPLETE if status == 0 => return Ok(buf[9..6 + param_len].to_vec()),
+                 MGMT_EV_CMD_COMPLETE | MGMT_EV_CMD_STATUS => {
+                     bail!("Bluetooth management command {opcode:#06x} failed with status {status:#04x}")
+@@ -120,4 +182,210 @@
+ }
+ 
++/// Registered kernel LE advertisement monitor and its non-blocking event socket.
++/// Dropping it removes the handle if `close()` was not called.
++pub struct AdvMonitor {
++    fd: OwnedFd,
++    index: u16,
++    handle: u16,
++}
++
++impl AdvMonitor {
++    pub fn add(index: u16, patterns: &[AdvPattern<'_>]) -> Result<Self> {
++        let params = encode_adv_patterns(patterns)?;
++        let mgmt = Mgmt::open()?;
++        let reply = mgmt.command(MGMT_OP_ADD_ADV_PATTERNS_MONITOR, index, &params)?;
++        ensure!(reply.len() >= 2, "short reply to MGMT_OP_ADD_ADV_PATTERNS_MONITOR");
++        let handle = u16::from_le_bytes([reply[0], reply[1]]);
++        ensure!(handle != 0, "kernel returned invalid advertisement monitor handle 0");
++
++        // Verify the adapter is still powered after binding the event socket so
++        // a power-off between the D-Bus check and monitor setup cannot be missed.
++        let info = match mgmt.command(MGMT_OP_READ_INFO, index, &[]) {
++            Ok(info) => info,
++            Err(err) => {
++                let _ = remove_adv_monitor(index, handle);
++                return Err(err);
++            }
++        };
++        if !parse_read_info_powered(&info) {
++            let _ = remove_adv_monitor(index, handle);
++            return Err(crate::ble::BluetoothOff.into());
++        }
++
++        let fd = mgmt.0;
++        if let Err(err) = set_nonblocking(fd.as_raw_fd()) {
++            let _ = remove_adv_monitor(index, handle);
++            return Err(err).context("set management socket non-blocking");
++        }
++        Ok(Self { fd, index, handle })
++    }
++
++    pub fn handle(&self) -> u16 {
++        self.handle
++    }
++
++    pub fn as_raw_fd(&self) -> libc::c_int {
++        self.fd.as_raw_fd()
++    }
++
++    /// Reads one queued event from the non-blocking socket, or `Ok(None)` when empty.
++    pub fn read_event<'a>(&self, buf: &'a mut [u8]) -> io::Result<Option<MonitorEvent<'a>>> {
++        loop {
++            // SAFETY: buf is a valid writable buffer of the given length.
++            let n = unsafe { libc::read(self.fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
++            if n < 0 {
++                let err = io::Error::last_os_error();
++                match err.kind() {
++                    io::ErrorKind::WouldBlock => return Ok(None),
++                    io::ErrorKind::Interrupted => continue,
++                    _ => return Err(err),
++                }
++            }
++            if n == 0 {
++                return Ok(Some(MonitorEvent::Stopped));
++            }
++            return Ok(Some(parse_monitor_event(&buf[..n as usize], self.index, self.handle)));
++        }
++    }
++
++    /// Removes the monitor from the kernel.
++    pub fn close(mut self) -> Result<()> {
++        let handle = std::mem::replace(&mut self.handle, 0);
++        if handle != 0 {
++            remove_adv_monitor(self.index, handle)?;
++        }
++        Ok(())
++    }
++}
++
++impl Drop for AdvMonitor {
++    fn drop(&mut self) {
++        let handle = std::mem::replace(&mut self.handle, 0);
++        if handle != 0 {
++            let _ = remove_adv_monitor(self.index, handle);
++        }
++    }
++}
++
++fn parse_read_info_powered(reply: &[u8]) -> bool {
++    // mgmt_rp_read_info: bdaddr(6) + version(1) + manufacturer(2) + supported(4) + current(4)
++    let Some(bytes) = reply.get(13..17) else { return false };
++    let current = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
++    current & MGMT_SETTING_POWERED != 0
++}
++
++fn set_nonblocking(fd: libc::c_int) -> io::Result<()> {
++    // SAFETY: valid open file descriptor.
++    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
++    if flags < 0 {
++        return Err(io::Error::last_os_error());
++    }
++    // SAFETY: valid open file descriptor and flags from F_GETFL.
++    if unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
++        return Err(io::Error::last_os_error());
++    }
++    Ok(())
++}
++
++fn encode_adv_patterns(patterns: &[AdvPattern<'_>]) -> Result<Vec<u8>> {
++    ensure!(!patterns.is_empty() && patterns.len() <= u8::MAX as usize, "invalid pattern count");
++    let mut params = Vec::with_capacity(1 + patterns.len() * (3 + HCI_MAX_AD_LENGTH));
++    params.push(patterns.len() as u8);
++    for p in patterns {
++        ensure!(
++            !p.value.is_empty() && (p.offset as usize) + p.value.len() <= HCI_MAX_AD_LENGTH,
++            "advertisement pattern out of bounds"
++        );
++        params.push(p.ad_type);
++        params.push(p.offset);
++        params.push(p.value.len() as u8);
++        params.extend_from_slice(p.value);
++        params.resize(params.len() + HCI_MAX_AD_LENGTH - p.value.len(), 0);
++    }
++    Ok(params)
++}
++
++fn parse_monitor_event(packet: &[u8], index: u16, handle: u16) -> MonitorEvent<'_> {
++    if packet.len() < 6 {
++        return MonitorEvent::Other;
++    }
++    let event = u16::from_le_bytes([packet[0], packet[1]]);
++    let ev_index = u16::from_le_bytes([packet[2], packet[3]]);
++    let param_len = u16::from_le_bytes([packet[4], packet[5]]) as usize;
++    if ev_index != index {
++        return MonitorEvent::Other;
++    }
++    let Some(params) = packet.get(6..6 + param_len) else {
++        return MonitorEvent::Other;
++    };
++    match event {
++        MGMT_EV_INDEX_REMOVED => MonitorEvent::Stopped,
++        MGMT_EV_NEW_SETTINGS if params.len() >= 4 => {
++            let settings = u32::from_le_bytes([params[0], params[1], params[2], params[3]]);
++            if settings & MGMT_SETTING_POWERED == 0 {
++                MonitorEvent::Stopped
++            } else {
++                MonitorEvent::Other
++            }
++        }
++        MGMT_EV_ADV_MONITOR_REMOVED if params.len() >= 2 => {
++            let removed = u16::from_le_bytes([params[0], params[1]]);
++            if removed == handle { MonitorEvent::Stopped } else { MonitorEvent::Other }
++        }
++        MGMT_EV_DEVICE_FOUND => parse_device_found(params),
++        MGMT_EV_ADV_MONITOR_DEVICE_FOUND if params.len() >= 2 => {
++            let ev_handle = u16::from_le_bytes([params[0], params[1]]);
++            // Handle 0 is emitted for software-filtered monitors (no controller offload);
++            // non-zero handles identify a controller-offloaded monitor.
++            if ev_handle == 0 || ev_handle == handle {
++                parse_device_found(&params[2..])
++            } else {
++                MonitorEvent::Other
++            }
++        }
++        _ => MonitorEvent::Other,
++    }
++}
++
++fn parse_device_found(params: &[u8]) -> MonitorEvent<'_> {
++    // mgmt_addr_info (7) + rssi (1) + flags (4) + eir_len (2) = 14 bytes
++    if params.len() < 14 {
++        return MonitorEvent::Other;
++    }
++    let addr_type = params[6];
++    if addr_type != BDADDR_LE_PUBLIC && addr_type != BDADDR_LE_RANDOM {
++        return MonitorEvent::Other;
++    }
++    let eir_len = u16::from_le_bytes([params[12], params[13]]) as usize;
++    let Some(eir) = params.get(14..14 + eir_len) else {
++        return MonitorEvent::Other;
++    };
++    let mut addr = [0u8; 6];
++    addr.copy_from_slice(&params[0..6]);
++    MonitorEvent::DeviceFound { addr, eir }
++}
++
++/// Active advertisement monitor handles registered on adapter `index`.
++pub fn adv_monitor_handles(index: u16) -> Result<Vec<u16>> {
++    let reply = Mgmt::open()?.command(MGMT_OP_READ_ADV_MONITOR_FEATURES, index, &[])?;
++    parse_adv_monitor_handles(&reply)
++}
++
++fn parse_adv_monitor_handles(reply: &[u8]) -> Result<Vec<u16>> {
++    // supported (4) + enabled (4) + max_handles (2) + max_patterns (1) + num_handles (2) = 13
++    ensure!(reply.len() >= 13, "short reply to MGMT_OP_READ_ADV_MONITOR_FEATURES");
++    let count = u16::from_le_bytes([reply[11], reply[12]]) as usize;
++    let bytes = reply.get(13..13 + count * 2).context("truncated advertisement monitor handle list")?;
++    Ok(bytes.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect())
++}
++
++/// Removes a single advertisement monitor handle from adapter `index`.
++pub fn remove_adv_monitor(index: u16, handle: u16) -> Result<()> {
++    // Handle 0 removes every monitor on the adapter, including other clients'.
++    ensure!(handle != 0, "refusing to remove all advertisement monitors");
++    Mgmt::open()?.command(MGMT_OP_REMOVE_ADV_MONITOR, index, &handle.to_le_bytes())?;
++    Ok(())
++}
++
+ /// The value of TLV `kind` in a system configuration.
+ fn tlv_u16(mut data: &[u8], kind: u16) -> Option<u16> {
+@@ -134,18 +402,38 @@
+ }
+ 
+-/// The LE scan timing of discovery of adapter `index`.
+-pub fn discovery_scan(index: u16) -> Result<ScanTiming> {
++/// The LE passive scan timing for advertisement monitors on adapter `index`.
++pub fn adv_monitor_scan(index: u16) -> Result<ScanTiming> {
+     let config = Mgmt::open()?.command(MGMT_OP_READ_DEF_SYSTEM_CONFIG, index, &[])?;
+     Ok(ScanTiming {
+-        interval: tlv_u16(&config, LE_SCAN_INT_DISCOVERY).context("no LE discovery scan interval")?,
+-        window: tlv_u16(&config, LE_SCAN_WINDOW_DISCOVERY).context("no LE discovery scan window")?,
++        interval: tlv_u16(&config, LE_SCAN_INT_ADV_MONITOR).context("no LE adv monitor scan interval")?,
++        window: tlv_u16(&config, LE_SCAN_WINDOW_ADV_MONITOR).context("no LE adv monitor scan window")?,
++    })
++}
++
++/// Sets the LE passive scan timing for advertisement monitors on adapter `index`.
++pub fn set_adv_monitor_scan(index: u16, timing: ScanTiming) -> Result<()> {
++    let mut params = Vec::new();
++    for (kind, value) in [(LE_SCAN_INT_ADV_MONITOR, timing.interval), (LE_SCAN_WINDOW_ADV_MONITOR, timing.window)] {
++        params.extend(kind.to_le_bytes());
++        params.push(2);
++        params.extend(value.to_le_bytes());
++    }
++    Mgmt::open()?.command(MGMT_OP_SET_DEF_SYSTEM_CONFIG, index, &params)?;
++    Ok(())
++}
++
++/// The default LE advertising interval of adapter `index`.
++pub fn adv_timing(index: u16) -> Result<AdvTiming> {
++    let config = Mgmt::open()?.command(MGMT_OP_READ_DEF_SYSTEM_CONFIG, index, &[])?;
++    Ok(AdvTiming {
++        min: tlv_u16(&config, LE_ADV_MIN_INTERVAL).context("no LE adv min interval")?,
++        max: tlv_u16(&config, LE_ADV_MAX_INTERVAL).context("no LE adv max interval")?,
+     })
+ }
+ 
+-/// Sets the LE scan timing of discovery of adapter `index`, it applies
+-/// from the next scan start.
+-pub fn set_discovery_scan(index: u16, timing: ScanTiming) -> Result<()> {
++/// Sets the default LE advertising interval of adapter `index`.
++pub fn set_adv_timing(index: u16, timing: AdvTiming) -> Result<()> {
+     let mut params = Vec::new();
+-    for (kind, value) in [(LE_SCAN_INT_DISCOVERY, timing.interval), (LE_SCAN_WINDOW_DISCOVERY, timing.window)] {
++    for (kind, value) in [(LE_ADV_MIN_INTERVAL, timing.min), (LE_ADV_MAX_INTERVAL, timing.max)] {
+         params.extend(kind.to_le_bytes());
+         params.push(2);
+@@ -162,8 +450,113 @@
+     #[test]
+     fn reads_tlvs() {
+-        let data = [0x11, 0x00, 0x02, 0x12, 0x00, 0x12, 0x00, 0x02, 0x12, 0x00];
+-        assert_eq!(tlv_u16(&data, LE_SCAN_INT_DISCOVERY), Some(0x12));
+-        assert_eq!(tlv_u16(&data, LE_SCAN_WINDOW_DISCOVERY), Some(0x12));
+-        assert_eq!(tlv_u16(&data, 0x0013), None);
++        let data = [
++            0x0a, 0x00, 0x02, 0x00, 0x08, 0x0b, 0x00, 0x02, 0x00, 0x08, 0x13, 0x00, 0x02, 0x60,
++            0x00, 0x14, 0x00, 0x02, 0x30, 0x00,
++        ];
++        assert_eq!(tlv_u16(&data, LE_ADV_MIN_INTERVAL), Some(0x0800));
++        assert_eq!(tlv_u16(&data, LE_ADV_MAX_INTERVAL), Some(0x0800));
++        assert_eq!(tlv_u16(&data, LE_SCAN_INT_ADV_MONITOR), Some(0x0060));
++        assert_eq!(tlv_u16(&data, LE_SCAN_WINDOW_ADV_MONITOR), Some(0x0030));
++        assert_eq!(tlv_u16(&data, 0x0015), None);
++    }
++
++    #[test]
++    fn encodes_apple_pattern() {
++        let encoded = encode_adv_patterns(&[AdvPattern { ad_type: 0xff, offset: 0, value: &[0x4c, 0x00] }]).unwrap();
++        assert_eq!(encoded.len(), 1 + 3 + HCI_MAX_AD_LENGTH);
++        assert_eq!(&encoded[..6], &[1, 0xff, 0, 2, 0x4c, 0x00]);
++        assert!(encoded[6..].iter().all(|&b| b == 0));
++        assert!(encode_adv_patterns(&[]).is_err());
++        assert!(encode_adv_patterns(&[AdvPattern { ad_type: 0xff, offset: 30, value: &[0x4c, 0x00] }]).is_err());
++    }
++
++    #[test]
++    fn parses_device_found_and_adv_monitor_events() {
++        let eir = [0x05, 0xff, 0x4c, 0x00, 0x05, 0x12];
++
++        // Software-filtered MGMT_EV_DEVICE_FOUND
++        let mut pkt = Vec::new();
++        pkt.extend(MGMT_EV_DEVICE_FOUND.to_le_bytes());
++        pkt.extend(0u16.to_le_bytes());
++        pkt.extend(((14 + eir.len()) as u16).to_le_bytes());
++        pkt.extend([1, 2, 3, 4, 5, 6, BDADDR_LE_RANDOM, 0xc0]);
++        pkt.extend(0u32.to_le_bytes());
++        pkt.extend((eir.len() as u16).to_le_bytes());
++        pkt.extend(eir);
++        assert_eq!(
++            parse_monitor_event(&pkt, 0, 7),
++            MonitorEvent::DeviceFound { addr: [1, 2, 3, 4, 5, 6], eir: &eir }
++        );
++        // Different adapter index is ignored
++        assert_eq!(parse_monitor_event(&pkt, 1, 7), MonitorEvent::Other);
++        // BR/EDR (type 0) is ignored
++        pkt[12] = 0;
++        assert_eq!(parse_monitor_event(&pkt, 0, 7), MonitorEvent::Other);
++
++        // Hardware-offloaded MGMT_EV_ADV_MONITOR_DEVICE_FOUND matching handle 7
++        let mut hw = Vec::new();
++        hw.extend(MGMT_EV_ADV_MONITOR_DEVICE_FOUND.to_le_bytes());
++        hw.extend(0u16.to_le_bytes());
++        hw.extend(((16 + eir.len()) as u16).to_le_bytes());
++        hw.extend(7u16.to_le_bytes());
++        hw.extend([6, 5, 4, 3, 2, 1, BDADDR_LE_PUBLIC, 0xc0]);
++        hw.extend(0u32.to_le_bytes());
++        hw.extend((eir.len() as u16).to_le_bytes());
++        hw.extend(eir);
++        assert_eq!(
++            parse_monitor_event(&hw, 0, 7),
++            MonitorEvent::DeviceFound { addr: [6, 5, 4, 3, 2, 1], eir: &eir }
++        );
++        assert_eq!(parse_monitor_event(&hw, 0, 8), MonitorEvent::Other);
++        // Software-filtered MGMT_EV_ADV_MONITOR_DEVICE_FOUND uses handle 0
++        hw[6..8].copy_from_slice(&0u16.to_le_bytes());
++        assert_eq!(
++            parse_monitor_event(&hw, 0, 7),
++            MonitorEvent::DeviceFound { addr: [6, 5, 4, 3, 2, 1], eir: &eir }
++        );
++
++        // Power off triggers Stopped; powered-on settings update is ignored
++        let mut settings = Vec::new();
++        settings.extend(MGMT_EV_NEW_SETTINGS.to_le_bytes());
++        settings.extend(0u16.to_le_bytes());
++        settings.extend(4u16.to_le_bytes());
++        settings.extend(0u32.to_le_bytes());
++        assert_eq!(parse_monitor_event(&settings, 0, 7), MonitorEvent::Stopped);
++        settings[6..10].copy_from_slice(&MGMT_SETTING_POWERED.to_le_bytes());
++        assert_eq!(parse_monitor_event(&settings, 0, 7), MonitorEvent::Other);
++
++        // Adapter removal triggers Stopped
++        let mut gone = Vec::new();
++        gone.extend(MGMT_EV_INDEX_REMOVED.to_le_bytes());
++        gone.extend(0u16.to_le_bytes());
++        gone.extend(0u16.to_le_bytes());
++        assert_eq!(parse_monitor_event(&gone, 0, 7), MonitorEvent::Stopped);
++
++        // Monitor removed for our handle triggers Stopped, other handles ignored
++        let mut rm = Vec::new();
++        rm.extend(MGMT_EV_ADV_MONITOR_REMOVED.to_le_bytes());
++        rm.extend(0u16.to_le_bytes());
++        rm.extend(2u16.to_le_bytes());
++        rm.extend(7u16.to_le_bytes());
++        assert_eq!(parse_monitor_event(&rm, 0, 7), MonitorEvent::Stopped);
++        assert_eq!(parse_monitor_event(&rm, 0, 8), MonitorEvent::Other);
++    }
++
++    #[test]
++    fn parses_read_info_power_state() {
++        let mut info = vec![0u8; 17];
++        assert!(!parse_read_info_powered(&info));
++        info[13..17].copy_from_slice(&MGMT_SETTING_POWERED.to_le_bytes());
++        assert!(parse_read_info_powered(&info));
++        assert!(!parse_read_info_powered(&[0u8; 10]));
++    }
++
++    #[test]
++    fn parses_adv_monitor_feature_handles() {
++        let mut reply = vec![0u8; 13];
++        reply[11..13].copy_from_slice(&2u16.to_le_bytes());
++        reply.extend(3u16.to_le_bytes());
++        reply.extend(9u16.to_le_bytes());
++        assert_eq!(parse_adv_monitor_handles(&reply).unwrap(), vec![3, 9]);
+     }
+ }
+--- a/apps/t2-drop/src/nl80211.rs
++++ b/apps/t2-drop/src/nl80211.rs
+@@ -25,10 +25,21 @@
+ const NETLINK_ADD_MEMBERSHIP: i32 = 1;
+ 
++const NL80211_CMD_GET_REG: u8 = 31;
+ const NL80211_CMD_VENDOR: u8 = 103;
+ const NL80211_ATTR_IFINDEX: u16 = 3;
++const NL80211_ATTR_REG_ALPHA2: u16 = 33;
++const NL80211_ATTR_REG_RULES: u16 = 34;
+ const NL80211_ATTR_VENDOR_ID: u16 = 195;
+ const NL80211_ATTR_VENDOR_SUBCMD: u16 = 196;
+ const NL80211_ATTR_VENDOR_DATA: u16 = 197;
+ 
++const NL80211_ATTR_REG_RULE_FLAGS: u16 = 1;
++const NL80211_ATTR_FREQ_RANGE_START: u16 = 2;
++const NL80211_ATTR_FREQ_RANGE_END: u16 = 3;
++const NL80211_ATTR_FREQ_RANGE_MAX_BW: u16 = 4;
++const NL80211_ATTR_POWER_RULE_MAX_EIRP: u16 = 6;
++const NL80211_RRF_DFS: u32 = 0x10;
++const NL80211_RRF_NO_IR: u32 = 0x80;
++
+ const BROADCOM_OUI: u32 = 0x001018;
+ 
+@@ -59,4 +70,5 @@
+ const ATTR_FRAME: u16 = 10;
+ const ATTR_ROLE: u16 = 11;
++const ATTR_CHAN: u16 = 12;
+ 
+ /// How long AWDL_START and AWDL_STOP may take, the driver waits up to 2 s
+@@ -177,4 +189,19 @@
+ }
+ 
++/// Global Wi-Fi regulatory info used to choose the regional AWDL 5 GHz channel.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct RegInfo {
++    /// Two-letter ISO-3166 alpha2 country code (e.g. *b"AU", *b"DE").
++    pub alpha2: [u8; 2],
++    /// True when 5 GHz Channel 149 (5735-5815 MHz @ 80 MHz) is allowed at >= 20 dBm
++    /// without DFS or NO_IR (AU, US, CA, NZ, etc.); false in EU/ETSI (Channel 44).
++    pub chan149_allowed: bool,
++}
++
++impl RegInfo {
++    pub fn awdl_chan(&self) -> u8 {
++        if self.chan149_allowed { 149 } else { 44 }
++    }
++}
+ /// The master to synchronize to.
+ #[derive(Debug, Clone, Copy)]
+@@ -281,12 +308,62 @@
+     }
+ 
++    /// Queries the kernel's global regulatory domain (`NL80211_CMD_GET_REG`).
++    pub fn reg_info(&mut self) -> Result<RegInfo> {
++        let family = self.family;
++        let reply = self.request_raw(family, NL80211_CMD_GET_REG, &[]).context("nl80211 GET_REG")?;
++        let alpha2 = reply
++            .get(&NL80211_ATTR_REG_ALPHA2)
++            .and_then(|v| v.get(..2))
++            .map(|v| [v[0], v[1]])
++            .unwrap_or(*b"00");
++        let mut chan149_allowed = false;
++        if let Some(rules_raw) = reply.get(&NL80211_ATTR_REG_RULES) {
++            for rule_bytes in parse_attrs(rules_raw).values() {
++                let r = parse_attrs(rule_bytes);
++                let flags = attr_u32(&r, NL80211_ATTR_REG_RULE_FLAGS).unwrap_or(0);
++                let start = attr_u32(&r, NL80211_ATTR_FREQ_RANGE_START).unwrap_or(0);
++                let end = attr_u32(&r, NL80211_ATTR_FREQ_RANGE_END).unwrap_or(0);
++                let max_bw = attr_u32(&r, NL80211_ATTR_FREQ_RANGE_MAX_BW).unwrap_or(0);
++                let max_eirp = attr_u32(&r, NL80211_ATTR_POWER_RULE_MAX_EIRP).unwrap_or(0);
++                if reg_rule_allows_chan149(flags, start, end, max_bw, max_eirp) {
++                    chan149_allowed = true;
++                    break;
++                }
++            }
++        }
++        Ok(RegInfo { alpha2, chan149_allowed })
++    }
++
+     /// Creates the AWDL interface with `mac` and starts AWDL with the TLVs
+-    /// of awdl_payload and awdl_oob_af_auto. Returns the ifindex of awdl0.
+-    pub fn start(&mut self, mac: [u8; 6], payload: &[u8], oob: &[u8]) -> Result<u32> {
++    /// of awdl_payload and awdl_oob_af_auto. Returns `(ifindex, effective_chan)`.
++    /// Passes optional 5 GHz social/data channel `chan` (44 or 149) and falls
++    /// back without it (channel 44) on older kernels that reject ATTR_CHAN.
++    pub fn start(&mut self, mac: [u8; 6], payload: &[u8], oob: &[u8], chan: Option<u8>) -> Result<(u32, u8)> {
+         let mut d = attr(ATTR_ADDR, &mac);
+         d.extend(attr(ATTR_PAYLOAD, payload));
+         d.extend(attr(ATTR_OOB, oob));
++        if let Some(ch) = chan {
++            let mut with_chan = d.clone();
++            with_chan.extend(attr(ATTR_CHAN, &[ch]));
++            match self.vendor_wait(CMD_AWDL_START, &with_chan, EVT_AWDL_STARTED) {
++                Ok(Event::Started { status: 0, ifindex }) => return Ok((ifindex, ch)),
++                Ok(Event::Started { status, .. }) => {
++                    return Err(io::Error::from_raw_os_error(-status)).context("AWDL start");
++                }
++                Err(err)
++                    if err
++                        .chain()
++                        .find_map(|c| c.downcast_ref::<io::Error>())
++                        .and_then(io::Error::raw_os_error)
++                        == Some(libc::EINVAL) =>
++                {
++                    // Older brcmfmac without BRCMF_AWDL_ATTR_CHAN: fall back cleanly
++                }
++                Err(err) => return Err(err).context("AWDL start"),
++                _ => unreachable!(),
++            }
++        }
+         match self.vendor_wait(CMD_AWDL_START, &d, EVT_AWDL_STARTED).context("AWDL start")? {
+-            Event::Started { status: 0, ifindex } => Ok(ifindex),
++            Event::Started { status: 0, ifindex } => Ok((ifindex, 44)),
+             Event::Started { status, .. } => Err(io::Error::from_raw_os_error(-status)).context("AWDL start"),
+             _ => unreachable!(),
+@@ -357,4 +434,12 @@
+ }
+ 
++fn reg_rule_allows_chan149(flags: u32, start_khz: u32, end_khz: u32, max_bw_khz: u32, max_eirp_mbm: u32) -> bool {
++    (flags & (NL80211_RRF_DFS | NL80211_RRF_NO_IR)) == 0
++        && start_khz <= 5_735_000
++        && end_khz >= 5_815_000
++        && max_bw_khz >= 80_000
++        && max_eirp_mbm >= 2_000
++}
++
+ pub struct EventSocket {
+     fd: OwnedFd,
+@@ -404,2 +489,19 @@
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn selects_chan149_for_au_us_and_chan44_for_eu_world() {
++        // AU: 5730-5850 @ 80 MHz, 36 dBm, no DFS/NO_IR -> ch 149
++        assert!(reg_rule_allows_chan149(0, 5_730_000, 5_850_000, 80_000, 3_600));
++        // US: 5735-5835 @ 80 MHz, 30 dBm -> ch 149
++        assert!(reg_rule_allows_chan149(0, 5_735_000, 5_835_000, 80_000, 3_000));
++        // DE/EU SRD: 5725-5875 @ 80 MHz, 14 dBm (1400 mBm) -> ch 44
++        assert!(!reg_rule_allows_chan149(0, 5_725_000, 5_875_000, 80_000, 1_400));
++        // World 00: NO_IR set -> ch 44
++        assert!(!reg_rule_allows_chan149(NL80211_RRF_NO_IR, 5_735_000, 5_835_000, 80_000, 3_000));
++    }
++}
+--- a/apps/t2-drop/src/receive.rs
++++ b/apps/t2-drop/src/receive.rs
+@@ -9,9 +9,10 @@
+ //! uploaded archive are kept, paths with ".." or a leading "/" are dropped.
+ 
++use std::collections::HashMap;
+ use std::io::{BufRead, BufReader, Read, Write};
+ use std::net::{Ipv6Addr, SocketAddrV6, TcpListener, TcpStream};
+-use std::sync::Arc;
++use std::sync::{Arc, Mutex, Weak};
+ use std::sync::atomic::{AtomicBool, Ordering};
+-use std::time::Duration;
++use std::time::{Duration, Instant};
+ 
+ use anyhow::{Context, Result, anyhow, bail};
+@@ -26,6 +27,15 @@
+ /// Largest request body accepted, the files are held in memory.
+ const MAX_BODY: usize = 2 << 30;
+-/// How long a connection may stay idle, the ask waits for the user.
+-const IDLE: Duration = Duration::from_secs(180);
++/// How long a connection may stay idle between requests or stalled mid-read.
++/// User approval on /Ask blocks in the D-Bus call (AGENT_TIMEOUT), not on TCP I/O.
++const IDLE: Duration = Duration::from_secs(30);
++/// Grace period to wait for the final `0\r\n\r\n` HTTP chunk once a chunked
++/// `/Upload` already contains a complete cpio archive ending in `TRAILER!!!`.
++/// iOS `sharingd` sometimes omits the terminating chunk after flushing the
++/// final DVZip block and waits for the HTTP 200 reply instead.
++const COMPLETE_CHUNK_GRACE: Duration = Duration::from_millis(500);
++/// How long an accepted /Ask stays matchable if the sender opens a fresh
++/// connection for /Upload from the same AWDL IPv6 address.
++const ACCEPTED_ASK_TTL: Duration = Duration::from_secs(60);
+ 
+ /// What the sender asks for.
+@@ -50,8 +60,15 @@
+ }
+ 
+-/// Reports the end of an accepted transfer however its connection ends.
+-struct Transfer<'a>(&'a dyn Handler);
++/// Reports the end of an accepted transfer once it completes or the connection ends.
++struct Transfer(Arc<dyn Handler>);
+ 
+-impl Drop for Transfer<'_> {
++impl Transfer {
++    fn start(handler: Arc<dyn Handler>) -> Self {
++        handler.transfer(true);
++        Self(handler)
++    }
++}
++
++impl Drop for Transfer {
+     fn drop(&mut self) {
+         self.0.transfer(false);
+@@ -59,4 +76,26 @@
+ }
+ 
++type SharedTransfer = Arc<Mutex<Option<Transfer>>>;
++
++/// Releases a shared transfer guard as soon as an /Upload request finishes
++/// (or errors out), even when the /Ask keep-alive socket stays open.
++struct ClearOnDrop(Option<SharedTransfer>);
++
++impl Drop for ClearOnDrop {
++    fn drop(&mut self) {
++        if let Some(shared) = self.0.take() {
++            *shared.lock().unwrap() = None;
++        }
++    }
++}
++
++struct PendingAsk {
++    ask: Ask,
++    transfer: Weak<Mutex<Option<Transfer>>>,
++    accepted_at: Instant,
++}
++
++type AcceptedAsks = Arc<Mutex<HashMap<Ipv6Addr, PendingAsk>>>;
++
+ pub struct Server {
+     listener: TcpListener,
+@@ -88,4 +127,5 @@
+             return;
+         }
++        let accepted_asks: AcceptedAsks = Arc::default();
+         while !stop.load(Ordering::Relaxed) {
+             let stream = match self.listener.accept() {
+@@ -105,8 +145,13 @@
+             let config = self.config.clone();
+             let handler = handler.clone();
++            let accepted_asks = accepted_asks.clone();
+             std::thread::spawn(move || {
++                let peer_ip = stream.peer_addr().ok().and_then(|a| match a {
++                    std::net::SocketAddr::V6(v6) => Some(*v6.ip()),
++                    _ => None,
++                });
+                 let peer = stream.peer_addr().map(|a| a.to_string()).unwrap_or_default();
+-                if let Err(err) = serve_connection(stream, config, handler.as_ref()) {
+-                    debug!("AirDrop connection {peer}: {err:#}");
++                if let Err(err) = serve_connection(stream, peer_ip, config, handler, &accepted_asks) {
++                    warn!("AirDrop connection {peer}: {err:#}");
+                 }
+             });
+@@ -119,58 +164,140 @@
+     content_type: Option<String>,
+     body: Vec<u8>,
++    close_after_reply: bool,
++}
++
++trait ReadTimeout {
++    fn set_read_timeout(&mut self, timeout: Option<Duration>) -> std::io::Result<()>;
+ }
+ 
+-fn serve_connection(tcp: TcpStream, config: Arc<ServerConfig>, handler: &dyn Handler) -> Result<()> {
++impl ReadTimeout for StreamOwned<ServerConnection, TcpStream> {
++    fn set_read_timeout(&mut self, timeout: Option<Duration>) -> std::io::Result<()> {
++        self.sock.set_read_timeout(timeout)
++    }
++}
++
++fn serve_connection(
++    tcp: TcpStream,
++    peer_ip: Option<Ipv6Addr>,
++    config: Arc<ServerConfig>,
++    handler: Arc<dyn Handler>,
++    accepted_asks: &AcceptedAsks,
++) -> Result<()> {
+     tcp.set_read_timeout(Some(IDLE))?;
+     tcp.set_write_timeout(Some(IDLE))?;
++    let _ = tcp.set_nodelay(true);
+     let conn = ServerConnection::new(config)?;
+-    let mut tls = StreamOwned::new(conn, tcp);
++    // Keep ONE persistent BufReader for the whole connection so pipelined
++    // /Upload bytes read ahead after /Ask are never dropped!
++    let mut reader = BufReader::new(StreamOwned::new(conn, tcp));
+     let mut ask: Option<(Ask, bool)> = None;
+-    let mut transfer = None;
++    let mut transfer: Option<SharedTransfer> = None;
+     loop {
+-        let request = {
+-            let mut reader = BufReader::new(&mut tls);
+-            match read_request(&mut reader)? {
+-                Some(r) => r,
+-                None => return Ok(()),
+-            }
++        let request = match read_request_stream(&mut reader)? {
++            Some(r) => r,
++            None => return Ok(()),
+         };
+         debug!("AirDrop {} {} bytes", request.path, request.body.len());
++        let mut upload_guard = ClearOnDrop(None);
+         let (status, body) = match request.path.as_str() {
+-            "/Discover" => (200, plist_reply(handler, Dictionary::new())?),
++            "/Discover" => (200, plist_reply(handler.as_ref(), Dictionary::new())?),
+             "/Ask" => {
+                 let a = parse_ask(&request.body)?;
+                 info!("AirDrop from {} ({}): {:?}", a.sender_name, a.sender_model, a.files);
+                 let accepted = handler.ask(&a);
+-                ask = Some((a, accepted));
+-                if accepted && transfer.is_none() {
+-                    handler.transfer(true);
+-                    transfer = Some(Transfer(handler));
++                if accepted {
++                    // Release any stale guard on this connection before starting a new one.
++                    if let Some(old) = transfer.take() {
++                        *old.lock().unwrap() = None;
++                    }
++                    let shared: SharedTransfer = Arc::new(Mutex::new(Some(Transfer::start(handler.clone()))));
++                    if let Some(ip) = peer_ip {
++                        let mut map = accepted_asks.lock().unwrap();
++                        map.retain(|_, p| p.accepted_at.elapsed() < ACCEPTED_ASK_TTL);
++                        map.insert(
++                            ip,
++                            PendingAsk {
++                                ask: a.clone(),
++                                transfer: Arc::downgrade(&shared),
++                                accepted_at: Instant::now(),
++                            },
++                        );
++                    }
++                    transfer = Some(shared);
++                } else if let Some(ip) = peer_ip {
++                    accepted_asks.lock().unwrap().remove(&ip);
+                 }
++                ask = Some((a, accepted));
+                 if accepted {
+-                    (200, plist_reply(handler, Dictionary::new())?)
++                    (200, plist_reply(handler.as_ref(), Dictionary::new())?)
+                 } else {
+                     (403, Vec::new())
+                 }
+             }
+-            "/Upload" => match &ask {
+-                Some((a, true)) => {
+-                    info!("AirDrop upload {:?}, {} bytes", request.content_type, request.body.len());
+-                    match unpack(&request.body, request.content_type.as_deref()) {
+-                        Ok(files) => {
+-                            handler.deliver(a, files)?;
+-                            (200, Vec::new())
++            "/Upload" => {
++                let matched = match ask.take() {
++                    Some((a, true)) => {
++                        if let Some(ip) = peer_ip {
++                            accepted_asks.lock().unwrap().remove(&ip);
+                         }
+-                        Err(err) => {
+-                            warn!("AirDrop upload: {err:#}");
+-                            (415, Vec::new())
++                        let shared = transfer
++                            .take()
++                            .filter(|s| s.lock().unwrap().is_some())
++                            .unwrap_or_else(|| Arc::new(Mutex::new(Some(Transfer::start(handler.clone())))));
++                        Some((a, shared))
++                    }
++                    Some((_, false)) => None,
++                    None => peer_ip.and_then(|ip| {
++                        let mut map = accepted_asks.lock().unwrap();
++                        map.retain(|_, p| p.accepted_at.elapsed() < ACCEPTED_ASK_TTL);
++                        map.remove(&ip).map(|p| {
++                            let shared = p
++                                .transfer
++                                .upgrade()
++                                .filter(|s| s.lock().unwrap().is_some())
++                                .unwrap_or_else(|| Arc::new(Mutex::new(Some(Transfer::start(handler.clone())))));
++                            (p.ask, shared)
++                        })
++                    }),
++                };
++                match matched {
++                    Some((a, shared)) => {
++                        upload_guard.0 = Some(shared);
++                        info!(
++                            "AirDrop upload {:?}, {} bytes{}",
++                            request.content_type,
++                            request.body.len(),
++                            if request.close_after_reply { " (without 0 chunk)" } else { "" }
++                        );
++                        match unpack(&request.body, request.content_type.as_deref()) {
++                            Ok(files) => {
++                                handler.deliver(&a, files)?;
++                                (200, Vec::new())
++                            }
++                            Err(err) => {
++                                warn!("AirDrop upload: {err:#}");
++                                (415, Vec::new())
++                            }
+                         }
+                     }
++                    None => (403, Vec::new()),
+                 }
+-                _ => (403, Vec::new()),
+-            },
++            }
+             _ => (404, Vec::new()),
+         };
+-        write_reply(&mut tls, status, &body)?;
++        write_reply(reader.get_mut(), status, &body, !request.close_after_reply)?;
++        if request.close_after_reply {
++            let tls = reader.get_mut();
++            tls.conn.send_close_notify();
++            while tls.conn.wants_write() {
++                match tls.conn.write_tls(&mut tls.sock) {
++                    Ok(0) | Err(_) => break,
++                    Ok(_) => {}
++                }
++            }
++            let _ = tls.sock.flush();
++            return Ok(());
++        }
++        // `upload_guard` drops here, releasing `incoming` immediately after /Upload finishes.
+     }
+ }
+@@ -184,5 +311,5 @@
+ }
+ 
+-fn write_reply(w: &mut impl Write, status: u16, body: &[u8]) -> Result<()> {
++fn write_reply(w: &mut impl Write, status: u16, body: &[u8], keep_alive: bool) -> Result<()> {
+     let reason = match status {
+         200 => "OK",
+@@ -192,20 +319,221 @@
+         _ => "Error",
+     };
+-    let head = format!(
++    let connection = if keep_alive { "keep-alive" } else { "close" };
++    let mut buf = format!(
+         "HTTP/1.1 {status} {reason}\r\nContent-Type: application/octet-stream\r\n\
+-         Content-Length: {}\r\nConnection: keep-alive\r\n\r\n",
++         Content-Length: {}\r\nConnection: {connection}\r\n\r\n",
+         body.len()
+-    );
+-    w.write_all(head.as_bytes())?;
+-    w.write_all(body)?;
++    )
++    .into_bytes();
++    buf.extend_from_slice(body);
++    w.write_all(&buf)?;
+     w.flush()?;
+     Ok(())
+ }
+ 
+-/// Reads one request, None when the peer closed the connection.
+-fn read_request(r: &mut impl BufRead) -> Result<Option<Request>> {
++/// Incrementally tracks cpio headers across streamed bytes to detect when an
++/// archive reaches its real `TRAILER!!!` entry without buffering file data or
++/// scanning inside file payloads.
++#[derive(Default)]
++struct CpioTracker {
++    buf: Vec<u8>,
++    skip: usize,
++    saw_trailer: bool,
++    failed: bool,
++}
++
++impl CpioTracker {
++    fn feed(&mut self, mut data: &[u8]) {
++        while !data.is_empty() && !self.failed && !self.saw_trailer {
++            if self.skip > 0 {
++                let n = self.skip.min(data.len());
++                self.skip -= n;
++                data = &data[n..];
++                continue;
++            }
++            if self.buf.len() < 6 {
++                let need = (6 - self.buf.len()).min(data.len());
++                self.buf.extend_from_slice(&data[..need]);
++                data = &data[need..];
++                if self.buf.len() < 6 {
++                    break;
++                }
++            }
++            let (hdr_len, align) = match &self.buf[..6] {
++                b"070707" => (76usize, 1usize),
++                b"070701" | b"070702" => (110usize, 4usize),
++                _ => {
++                    self.failed = true;
++                    break;
++                }
++            };
++            if self.buf.len() < hdr_len {
++                let need = (hdr_len - self.buf.len()).min(data.len());
++                self.buf.extend_from_slice(&data[..need]);
++                data = &data[need..];
++                if self.buf.len() < hdr_len {
++                    break;
++                }
++            }
++            let parsed = match &self.buf[..6] {
++                b"070707" => (
++                    std::str::from_utf8(&self.buf[59..65]).ok().and_then(|s| usize::from_str_radix(s, 8).ok()),
++                    std::str::from_utf8(&self.buf[65..76]).ok().and_then(|s| u64::from_str_radix(s, 8).ok()),
++                ),
++                _ => (
++                    std::str::from_utf8(&self.buf[94..102]).ok().and_then(|s| usize::from_str_radix(s, 16).ok()),
++                    std::str::from_utf8(&self.buf[54..62]).ok().and_then(|s| u64::from_str_radix(s, 16).ok()),
++                ),
++            };
++            let (Some(namesize), Some(filesize)) = parsed else {
++                self.failed = true;
++                break;
++            };
++            if namesize == 0 || namesize > 65536 || filesize > MAX_BODY as u64 {
++                self.failed = true;
++                break;
++            }
++            let name_end = hdr_len + namesize;
++            if self.buf.len() < name_end {
++                let need = (name_end - self.buf.len()).min(data.len());
++                self.buf.extend_from_slice(&data[..need]);
++                data = &data[need..];
++                if self.buf.len() < name_end {
++                    break;
++                }
++            }
++            if &self.buf[hdr_len..name_end - 1] == b"TRAILER!!!" && filesize == 0 {
++                self.saw_trailer = true;
++                self.buf.clear();
++                break;
++            }
++            let data_start = name_end.next_multiple_of(align);
++            let Some(entry_end) = usize::try_from(filesize)
++                .ok()
++                .and_then(|size| data_start.checked_add(size))
++                .and_then(|end| end.checked_next_multiple_of(align))
++            else {
++                self.failed = true;
++                break;
++            };
++            self.skip = entry_end - name_end;
++            self.buf.clear();
++        }
++    }
++}
++
++/// Incrementally checks chunked `/Upload` bodies (DVZip or plain cpio) for a
++/// complete cpio archive ending in `TRAILER!!!`.
++enum UploadTracker {
++    Dvzip {
++        pos: usize,
++        unpacked: usize,
++        scratch: Vec<u8>,
++        cpio: CpioTracker,
++        failed: bool,
++    },
++    Plain {
++        pos: usize,
++        cpio: CpioTracker,
++    },
++}
++
++impl UploadTracker {
++    fn new(content_type: Option<&str>) -> Self {
++        if content_type.is_some_and(|t| t.contains("dvzip")) {
++            Self::Dvzip {
++                pos: 0,
++                unpacked: 0,
++                scratch: Vec::new(),
++                cpio: CpioTracker::default(),
++                failed: false,
++            }
++        } else {
++            Self::Plain { pos: 0, cpio: CpioTracker::default() }
++        }
++    }
++
++    fn advance(&mut self, body: &[u8]) {
++        match self {
++            Self::Dvzip { pos, unpacked, scratch, cpio, failed } => {
++                while !*failed && body.len().saturating_sub(*pos) >= 4 {
++                    let header = u32::from_be_bytes(body[*pos..*pos + 4].try_into().unwrap());
++                    let len = (header & 0x7fff_ffff) as usize;
++                    if len > MAX_BODY {
++                        *failed = true;
++                        break;
++                    }
++                    let Some(end) = pos.checked_add(4).and_then(|p| p.checked_add(len)) else {
++                        *failed = true;
++                        break;
++                    };
++                    if body.len() < end {
++                        break;
++                    }
++                    let chunk = &body[*pos + 4..end];
++                    if header & 0x8000_0000 != 0 {
++                        *unpacked = unpacked.saturating_add(chunk.len());
++                        if *unpacked > MAX_BODY {
++                            *failed = true;
++                            break;
++                        }
++                        cpio.feed(chunk);
++                    } else {
++                        scratch.clear();
++                        if ZlibDecoder::new(chunk).take(0x20000).read_to_end(scratch).is_err() {
++                            *failed = true;
++                            break;
++                        }
++                        *unpacked = unpacked.saturating_add(scratch.len());
++                        if *unpacked > MAX_BODY {
++                            *failed = true;
++                            break;
++                        }
++                        cpio.feed(scratch);
++                    }
++                    *pos = end;
++                    if cpio.failed {
++                        *failed = true;
++                        break;
++                    }
++                }
++            }
++            Self::Plain { pos, cpio } => {
++                if *pos < body.len() {
++                    cpio.feed(&body[*pos..]);
++                    *pos = body.len();
++                }
++            }
++        }
++    }
++
++    fn is_complete(&self, body: &[u8]) -> bool {
++        match self {
++            Self::Dvzip { pos, cpio, failed, .. } => !*failed && *pos == body.len() && cpio.saw_trailer,
++            Self::Plain { pos, cpio } => !cpio.failed && *pos == body.len() && cpio.saw_trailer,
++        }
++    }
++}
++
++/// Reads one HTTP request from a persistent `BufReader<S>`, answering
++/// `Expect: 100-continue` before reading the body if the sender requested it.
++fn read_request_stream<S: Read + Write + ReadTimeout>(reader: &mut BufReader<S>) -> Result<Option<Request>> {
+     let mut line = String::new();
+-    if r.read_line(&mut line)? == 0 {
+-        return Ok(None);
++    match reader.read_line(&mut line) {
++        Ok(0) => return Ok(None),
++        Ok(_) => {}
++        Err(err)
++            if line.is_empty()
++                && matches!(
++                    err.kind(),
++                    std::io::ErrorKind::UnexpectedEof
++                        | std::io::ErrorKind::WouldBlock
++                        | std::io::ErrorKind::TimedOut
++                        | std::io::ErrorKind::ConnectionReset
++                ) =>
++        {
++            return Ok(None);
++        }
++        Err(err) => return Err(err.into()),
+     }
+     let mut parts = line.split_whitespace();
+@@ -218,7 +546,10 @@
+     let mut chunked = false;
+     let mut content_type = None;
++    let mut expect_continue = false;
+     loop {
+         line.clear();
+-        r.read_line(&mut line)?;
++        if reader.read_line(&mut line)? == 0 {
++            bail!("unexpected EOF in headers for {path}");
++        }
+         let l = line.trim_end();
+         if l.is_empty() {
+@@ -233,26 +564,76 @@
+             } else if k.eq_ignore_ascii_case("content-type") {
+                 content_type = Some(v.to_owned());
++            } else if k.eq_ignore_ascii_case("expect") && v.to_ascii_lowercase().contains("100-continue") {
++                expect_continue = true;
+             }
+         }
+     }
++    if expect_continue {
++        let w = reader.get_mut();
++        w.write_all(b"HTTP/1.1 100 Continue\r\n\r\n")?;
++        w.flush()?;
++    }
+     let mut body = Vec::new();
++    let mut close_after_reply = false;
+     if chunked {
++        let mut tracker = (path == "/Upload").then(|| UploadTracker::new(content_type.as_deref()));
+         loop {
+             line.clear();
+-            r.read_line(&mut line)?;
++            let complete = tracker.as_ref().is_some_and(|t| t.is_complete(&body));
++            if complete {
++                let _ = reader.get_mut().set_read_timeout(Some(COMPLETE_CHUNK_GRACE));
++            }
++            let read_res = reader.read_line(&mut line);
++            if complete {
++                let _ = reader.get_mut().set_read_timeout(Some(IDLE));
++            }
++            match read_res {
++                Ok(0) if complete && line.is_empty() => {
++                    debug!("AirDrop {path}: sender closed after complete archive without 0 chunk");
++                    close_after_reply = true;
++                    break;
++                }
++                Err(err)
++                    if complete
++                        && line.is_empty()
++                        && matches!(
++                            err.kind(),
++                            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
++                        ) =>
++                {
++                    debug!("AirDrop {path}: complete archive received without 0 chunk, replying now");
++                    close_after_reply = true;
++                    break;
++                }
++                Ok(0) => bail!("unexpected EOF in chunked body for {path}"),
++                Err(err) => return Err(err).with_context(|| format!("read chunk size for {path}")),
++                Ok(_) => {}
++            }
+             let size = usize::from_str_radix(line.trim().split(';').next().unwrap_or("0"), 16)?;
+             if size == 0 {
+-                line.clear();
+-                r.read_line(&mut line)?;
++                // Drain optional trailer headers until empty line
++                loop {
++                    line.clear();
++                    if reader.read_line(&mut line).with_context(|| format!("read trailers for {path}"))? == 0
++                        || line.trim_end().is_empty()
++                    {
++                        break;
++                    }
++                }
+                 break;
+             }
+-            if body.len() + size > MAX_BODY {
++            if body.len().saturating_add(size) > MAX_BODY {
+                 bail!("request body too large");
+             }
+             let start = body.len();
+             body.resize(start + size, 0);
+-            r.read_exact(&mut body[start..])?;
++            reader.read_exact(&mut body[start..]).with_context(|| format!("read chunk body for {path}"))?;
+             line.clear();
+-            r.read_line(&mut line)?;
++            if reader.read_line(&mut line).with_context(|| format!("read chunk CRLF for {path}"))? == 0 {
++                bail!("unexpected EOF after chunk for {path}");
++            }
++            if let Some(t) = tracker.as_mut() {
++                t.advance(&body);
++            }
+         }
+     } else if let Some(n) = length {
+@@ -261,7 +642,7 @@
+         }
+         body.resize(n, 0);
+-        r.read_exact(&mut body)?;
++        reader.read_exact(&mut body).with_context(|| format!("read body for {path}"))?;
+     }
+-    Ok(Some(Request { path, content_type, body }))
++    Ok(Some(Request { path, content_type, body, close_after_reply }))
+ }
+ 
+@@ -446,3 +827,242 @@
+         assert!(safe_path("a/../../b").is_none());
+     }
++
++    #[test]
++    fn persistent_reader_keeps_pipelined_upload_and_handles_100_continue() {
++        struct MemStream {
++            input: std::io::Cursor<Vec<u8>>,
++            written: Vec<u8>,
++        }
++        impl Read for MemStream {
++            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
++                self.input.read(buf)
++            }
++        }
++        impl Write for MemStream {
++            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
++                self.written.extend_from_slice(buf);
++                Ok(buf.len())
++            }
++            fn flush(&mut self) -> std::io::Result<()> {
++                Ok(())
++            }
++        }
++        impl ReadTimeout for MemStream {
++            fn set_read_timeout(&mut self, _: Option<Duration>) -> std::io::Result<()> {
++                Ok(())
++            }
++        }
++
++        // Two requests pipelined back-to-back in a single buffer, second with Expect: 100-continue
++        let wire = concat!(
++            "POST /Ask HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc",
++            "POST /Upload HTTP/1.1\r\nExpect: 100-continue\r\nContent-Length: 5\r\n\r\nhello"
++        )
++        .as_bytes()
++        .to_vec();
++        let mut reader = BufReader::new(MemStream {
++            input: std::io::Cursor::new(wire),
++            written: Vec::new(),
++        });
++        let r1 = read_request_stream(&mut reader).unwrap().unwrap();
++        assert_eq!(r1.path, "/Ask");
++        assert_eq!(r1.body, b"abc");
++        assert!(!r1.close_after_reply);
++        assert!(reader.get_ref().written.is_empty());
++
++        let r2 = read_request_stream(&mut reader).unwrap().unwrap();
++        assert_eq!(r2.path, "/Upload");
++        assert_eq!(r2.body, b"hello");
++        assert!(!r2.close_after_reply);
++        assert_eq!(reader.get_ref().written, b"HTTP/1.1 100 Continue\r\n\r\n");
++
++        assert!(read_request_stream(&mut reader).unwrap().is_none());
++    }
++
++    #[test]
++    fn chunked_dvzip_upload_completes_when_sender_omits_final_zero_chunk() {
++        use flate2::{Compression, write::ZlibEncoder};
++
++        struct TimeoutAtEndStream {
++            input: std::io::Cursor<Vec<u8>>,
++            timeouts: Vec<Option<Duration>>,
++            timeout_on_eof: bool,
++        }
++        impl Read for TimeoutAtEndStream {
++            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
++                let n = self.input.read(buf)?;
++                if n == 0 && self.timeout_on_eof {
++                    return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock, "simulated stall"));
++                }
++                Ok(n)
++            }
++        }
++        impl Write for TimeoutAtEndStream {
++            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
++                Ok(buf.len())
++            }
++            fn flush(&mut self) -> std::io::Result<()> {
++                Ok(())
++            }
++        }
++        impl ReadTimeout for TimeoutAtEndStream {
++            fn set_read_timeout(&mut self, timeout: Option<Duration>) -> std::io::Result<()> {
++                self.timeouts.push(timeout);
++                Ok(())
++            }
++        }
++
++        // Include literal "TRAILER!!!" inside the file payload to verify the
++        // tracker only triggers on the real cpio TRAILER!!! entry.
++        let payload = b"file body containing TRAILER!!! inside data";
++        let mut cpio = Vec::new();
++        for (name, mode, data) in [("./doc.txt", 0o100644u32, &payload[..]), ("TRAILER!!!", 0, &b""[..])] {
++            cpio.extend(format!(
++                "070707{:06o}{:06o}{:06o}{:06o}{:06o}{:06o}{:06o}{:011o}{:06o}{:011o}",
++                0,
++                1,
++                mode,
++                0,
++                0,
++                1,
++                0,
++                0,
++                name.len() + 1,
++                data.len()
++            )
++            .as_bytes());
++            cpio.extend(name.as_bytes());
++            cpio.push(0);
++            cpio.extend(data);
++        }
++        // Pack into two DVZip chunks: first zlib-compressed (split mid-file), second stored
++        let split = 95;
++        let mut z = ZlibEncoder::new(Vec::new(), Compression::default());
++        z.write_all(&cpio[..split]).unwrap();
++        let part1 = z.finish().unwrap();
++        let part2 = &cpio[split..];
++        let mut dv1 = (part1.len() as u32).to_be_bytes().to_vec();
++        dv1.extend_from_slice(&part1);
++        let mut dv2 = ((part2.len() as u32) | 0x8000_0000).to_be_bytes().to_vec();
++        dv2.extend_from_slice(part2);
++
++        // Case 1: sender omits 0\r\n\r\n and stalls after the final DVZip block
++        let mut wire = b"POST /Upload HTTP/1.1\r\nContent-Type: application/x-dvzip\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();
++        wire.extend(format!("{:x}\r\n", dv1.len()).as_bytes());
++        wire.extend_from_slice(&dv1);
++        wire.extend_from_slice(b"\r\n");
++        wire.extend(format!("{:x}\r\n", dv2.len()).as_bytes());
++        wire.extend_from_slice(&dv2);
++        wire.extend_from_slice(b"\r\n");
++
++        let mut reader = BufReader::new(TimeoutAtEndStream {
++            input: std::io::Cursor::new(wire.clone()),
++            timeouts: Vec::new(),
++            timeout_on_eof: true,
++        });
++        let req = read_request_stream(&mut reader).unwrap().unwrap();
++        assert_eq!(req.path, "/Upload");
++        assert!(req.close_after_reply);
++        assert_eq!(reader.get_ref().timeouts, vec![Some(COMPLETE_CHUNK_GRACE), Some(IDLE)]);
++        let files = unpack(&req.body, req.content_type.as_deref()).unwrap();
++        assert_eq!(files.len(), 1);
++        assert_eq!(files[0].data, payload);
++
++        // Case 2: sender sends 0\r\n\r\n normally -> keep-alive stays enabled
++        wire.extend_from_slice(b"0\r\n\r\n");
++        let mut reader = BufReader::new(TimeoutAtEndStream {
++            input: std::io::Cursor::new(wire),
++            timeouts: Vec::new(),
++            timeout_on_eof: false,
++        });
++        let req = read_request_stream(&mut reader).unwrap().unwrap();
++        assert!(!req.close_after_reply);
++        assert_eq!(reader.get_ref().timeouts, vec![Some(COMPLETE_CHUNK_GRACE), Some(IDLE)]);
++
++        // Case 3: incomplete archive (only part1, even though it contains "TRAILER!!!" in data)
++        // MUST NOT falsely complete!
++        let mut partial = b"POST /Upload HTTP/1.1\r\nContent-Type: application/x-dvzip\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();
++        partial.extend(format!("{:x}\r\n", dv1.len()).as_bytes());
++        partial.extend_from_slice(&dv1);
++        partial.extend_from_slice(b"\r\n");
++        let mut reader = BufReader::new(TimeoutAtEndStream {
++            input: std::io::Cursor::new(partial),
++            timeouts: Vec::new(),
++            timeout_on_eof: true,
++        });
++        assert!(read_request_stream(&mut reader).is_err());
++        assert!(reader.get_ref().timeouts.is_empty());
++    }
++
++    #[test]
++    fn cpio_tracker_handles_newc_alignment_and_one_byte_feeds() {
++        let mut a = Vec::new();
++        for (name, mode, data) in [("./a.pdf", 0o100644u32, &b"hello"[..]), ("TRAILER!!!", 0, &b""[..])] {
++            a.extend(format!(
++                "070701{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}",
++                1,
++                mode,
++                0,
++                0,
++                1,
++                0,
++                data.len(),
++                0,
++                0,
++                0,
++                0,
++                name.len() + 1,
++                0
++            )
++            .as_bytes());
++            a.extend(name.as_bytes());
++            a.push(0);
++            while a.len() % 4 != 0 {
++                a.push(0);
++            }
++            a.extend(data);
++            while a.len() % 4 != 0 {
++                a.push(0);
++            }
++        }
++        let mut tracker = CpioTracker::default();
++        for &b in &a[..a.len() - 4] {
++            tracker.feed(&[b]);
++            assert!(!tracker.failed);
++        }
++        tracker.feed(&a[a.len() - 4..]);
++        assert!(tracker.saw_trailer);
++        assert!(!tracker.failed);
++    }
++
++    #[test]
++    fn shared_transfer_releases_once_when_cleared_across_connections() {
++        use std::sync::atomic::AtomicI32;
++        struct CountingHandler(AtomicI32);
++        impl Handler for CountingHandler {
++            fn name(&self) -> String { "Test".into() }
++            fn ask(&self, _: &Ask) -> bool { true }
++            fn deliver(&self, _: &Ask, _: Vec<File>) -> Result<()> { Ok(()) }
++            fn transfer(&self, active: bool) {
++                self.0.fetch_add(if active { 1 } else { -1 }, Ordering::SeqCst);
++            }
++        }
++        let h = Arc::new(CountingHandler(AtomicI32::new(0)));
++        let shared: SharedTransfer = Arc::new(Mutex::new(Some(Transfer::start(h.clone()))));
++        assert_eq!(h.0.load(Ordering::SeqCst), 1);
++
++        // Simulate conn 1 keeping `shared` alive on an idle keep-alive socket while
++        // conn 2 finishes /Upload and drops its `ClearOnDrop`.
++        let conn1_hold = shared.clone();
++        {
++            let _upload_guard = ClearOnDrop(Some(shared));
++            assert_eq!(h.0.load(Ordering::SeqCst), 1);
++        }
++        // Released immediately even though conn 1 is still open!
++        assert_eq!(h.0.load(Ordering::SeqCst), 0);
++
++        // Dropping conn 1 later does NOT double-decrement.
++        drop(conn1_hold);
++        assert_eq!(h.0.load(Ordering::SeqCst), 0);
++    }
+ }
+--- a/apps/t2-drop/src/service.rs
++++ b/apps/t2-drop/src/service.rs
+@@ -10,11 +10,11 @@
+ //!
+ //! Receiving follows macOS 15: while an agent is registered and its
+-//! session is active and unlocked, the service scans Bluetooth LE for the
+-//! AirDrop advertisement of senders. It brings AWDL up and advertises the
+-//! own AirDrop service while one is near, BlueZ forgets a sender 30 s after
+-//! its last advertisement, and stops then unless a transfer goes on. Before sleep everything is taken down, after
+-//! resume it comes back as needed. Without an agent the service exits
+-//! after a minute without callers and is started again by D-Bus
+-//! activation.
++//! session is active and unlocked, the service passively monitors
++//! Bluetooth LE for the AirDrop advertisement of senders. It brings AWDL
++//! up and advertises the own AirDrop service while one is near, forgets a
++//! sender 30 s after its last advertisement, and stops then unless a
++//! transfer goes on. Before sleep everything is taken down, after resume
++//! it comes back as needed. Without an agent the service exits after a
++//! minute without callers and is started again by D-Bus activation.
+ 
+ use std::collections::HashSet;
+@@ -35,5 +35,5 @@
+ 
+ use crate::airdrop::{File, SendProgress};
+-use crate::ble::{AirDropBeacon, BeaconScanner, BluetoothOff};
++use crate::ble::{AirDropBeacon, BeaconScanner, BluetoothOff, SENDER_LOST};
+ use crate::logind;
+ use crate::receive::{Ask, Handler};
+@@ -99,4 +99,6 @@
+     /// Whether a sender was near at the last housekeeping
+     sender_near: bool,
++    /// When an AirDrop sender was last heard over BLE or actively connected
++    last_sender_at: Option<Instant>,
+     receivers: Vec<ReceiverInfo>,
+     /// Since when AWDL is not needed
+@@ -134,4 +136,8 @@
+     /// Whether the session advertises the own AirDrop service
+     receiving: Arc<AtomicBool>,
++    /// Whether any caller is browsing or sending over AirDrop
++    browsing: Arc<AtomicBool>,
++    /// True while an incoming or outgoing AirDrop transfer is active
++    busy: Arc<AtomicBool>,
+ }
+ 
+@@ -147,4 +153,6 @@
+             beacon_starting: Arc::default(),
+             receiving: Arc::default(),
++            browsing: Arc::default(),
++            busy: Arc::default(),
+         }
+     }
+@@ -159,4 +167,5 @@
+             state.agent = None;
+         }
++        self.browsing.store(!state.browsers.is_empty() || state.sending > 0, Ordering::Relaxed);
+     }
+ 
+@@ -172,4 +181,14 @@
+     }
+ 
++    /// Stops the own AirDrop advertisement, serialized with `ensure_beacon` so
++    /// BlueZ registration and MGMT adv-interval restore never race.
++    async fn stop_beacon(&self) {
++        let _guard = self.beacon_starting.lock().await;
++        let beacon = self.state.lock().unwrap().beacon.take();
++        if let Some(beacon) = beacon {
++            beacon.stop().await;
++        }
++    }
++
+     /// Brings AWDL up unless it runs already.
+     async fn ensure_session(&self) -> Result<()> {
+@@ -189,10 +208,13 @@
+         let handler: Arc<dyn Handler> = Arc::new(AgentHandler {
+             state: self.state.clone(),
++            busy: self.busy.clone(),
+             connection: connection.clone(),
+             handle: handle.clone(),
+         });
+         let receiving = self.receiving.clone();
++        let browsing = self.browsing.clone();
++        let busy = self.busy.clone();
+         let session = tokio::task::spawn_blocking(move || {
+-            Session::start(&primary_interface()?, handler, receiving, move |list| {
++            Session::start(&primary_interface()?, handler, receiving, browsing, busy, move |list| {
+                 let pairs: Vec<(String, String)> = list.iter().map(|r| (r.id.clone(), r.name.clone())).collect();
+                 state.lock().unwrap().receivers = list;
+@@ -227,5 +249,5 @@
+         let scanner = self.state.lock().unwrap().scanner.take();
+         let scanner = match scanner {
+-            Some(scanner) if wanted && scanner.alive().await => Some(scanner),
++            Some(scanner) if wanted && scanner.alive() => Some(scanner),
+             Some(scanner) => {
+                 scanner.stop().await;
+@@ -260,24 +282,38 @@
+         }
+         let usable = self.agent_usable().await;
+-        let (has_agent, uploading) = {
++        let (has_agent, uploading, incoming) = {
+             let state = self.state.lock().unwrap();
+-            (state.agent.is_some(), state.uploading > 0)
++            (state.agent.is_some(), state.uploading > 0, state.incoming > 0)
+         };
+-        self.update_scanner(has_agent && usable && !uploading).await;
++        self.busy.store(uploading || incoming, Ordering::Relaxed);
++        // Pause BLE scanning during both outgoing and incoming transfers so
++        // AWDL gets full use of the shared Broadcom radio.
++        self.update_scanner(has_agent && usable && !uploading && !incoming).await;
+ 
+-        let (receive, want_beacon, want_awdl) = {
++        let (receive, browsing_or_sending, want_beacon, want_awdl) = {
+             let mut state = self.state.lock().unwrap();
+-            let sender_near = state.scanner.as_ref().is_some_and(BeaconScanner::sender_near);
++            if !has_agent || !usable {
++                state.last_sender_at = None;
++            } else {
++                if state.incoming > 0 {
++                    state.last_sender_at = Some(Instant::now());
++                }
++                if let Some(seen) = state.scanner.as_ref().and_then(BeaconScanner::last_seen) {
++                    state.last_sender_at = Some(state.last_sender_at.map_or(seen, |prev| prev.max(seen)));
++                }
++            }
++            let sender_near = state.last_sender_at.is_some_and(|t| t.elapsed() < SENDER_LOST);
+             if sender_near != state.sender_near {
+                 state.sender_near = sender_near;
+                 info!("AirDrop sender {}", if sender_near { "nearby" } else { "gone" });
+             }
+-            let receive = state.agent.is_some() && (!state.listeners.is_empty() || sender_near);
++            let receive = state.agent.is_some() && (!state.listeners.is_empty() || sender_near || state.incoming > 0);
+             let browsing_or_sending = !state.browsers.is_empty() || state.sending > 0;
+             let want_beacon = browsing_or_sending && state.uploading == 0;
+             let want_awdl = browsing_or_sending || receive || state.incoming > 0;
+-            (receive, want_beacon, want_awdl)
++            (receive, browsing_or_sending, want_beacon, want_awdl)
+         };
+         self.receiving.store(receive, Ordering::Relaxed);
++        self.browsing.store(browsing_or_sending, Ordering::Relaxed);
+ 
+         if want_beacon {
+@@ -285,6 +321,6 @@
+                 self.state.lock().unwrap().report(format!("AirDrop advertisement: {err:#}"));
+             }
+-        } else if let Some(beacon) = self.state.lock().unwrap().beacon.take() {
+-            tokio::spawn(beacon.stop());
++        } else {
++            self.stop_beacon().await;
+         }
+ 
+@@ -342,14 +378,15 @@
+     /// go on fail, the senders see the error.
+     async fn stop_all(&self) {
+-        let (session, beacon, scanner) = {
++        let (session, scanner) = {
+             let mut state = self.state.lock().unwrap();
+             state.receivers.clear();
+-            (state.session.take(), state.beacon.take(), state.scanner.take())
++            state.last_sender_at = None;
++            state.sender_near = false;
++            (state.session.take(), state.scanner.take())
+         };
+         self.receiving.store(false, Ordering::Relaxed);
++        self.browsing.store(false, Ordering::Relaxed);
+         let _ = tokio::task::spawn_blocking(move || drop(session)).await;
+-        if let Some(beacon) = beacon {
+-            beacon.stop().await;
+-        }
++        self.stop_beacon().await;
+         if let Some(scanner) = scanner {
+             scanner.stop().await;
+@@ -361,4 +398,5 @@
+ struct AgentHandler {
+     state: Arc<Mutex<State>>,
++    busy: Arc<AtomicBool>,
+     connection: Option<Connection>,
+     handle: tokio::runtime::Handle,
+@@ -423,4 +461,5 @@
+             state.incoming = state.incoming.saturating_sub(1);
+         }
++        self.busy.store(state.incoming > 0 || state.uploading > 0, Ordering::Relaxed);
+     }
+ }
+@@ -470,4 +509,19 @@
+ }
+ 
++/// Decrements `state.sending` and updates `browsing` even if a D-Bus `send()`
++/// call is cancelled mid-flight.
++struct SendGuard {
++    state: Arc<Mutex<State>>,
++    browsing: Arc<AtomicBool>,
++}
++
++impl Drop for SendGuard {
++    fn drop(&mut self) {
++        let mut state = self.state.lock().unwrap();
++        state.sending = state.sending.saturating_sub(1);
++        self.browsing.store(!state.browsers.is_empty() || state.sending > 0, Ordering::Relaxed);
++    }
++}
++
+ #[interface(name = "org.t2drop.Sender1")]
+ impl Sender {
+@@ -476,4 +530,5 @@
+     async fn browse(&self, #[zbus(header)] header: Header<'_>) -> Result<(), Error> {
+         self.state.lock().unwrap().browsers.insert(sender_of(&header));
++        self.browsing.store(true, Ordering::Relaxed);
+         self.ensure_beacon().await.map_err(failed)?;
+         self.ensure_session().await.map_err(failed)
+@@ -481,5 +536,7 @@
+ 
+     async fn stop_browse(&self, #[zbus(header)] header: Header<'_>) {
+-        self.state.lock().unwrap().browsers.remove(&sender_of(&header));
++        let mut state = self.state.lock().unwrap();
++        state.browsers.remove(&sender_of(&header));
++        self.browsing.store(!state.browsers.is_empty() || state.sending > 0, Ordering::Relaxed);
+     }
+ 
+@@ -514,4 +571,5 @@
+         let progress_id = id.clone();
+         let progress_state = self.state.clone();
++        let progress_busy = self.busy.clone();
+         std::thread::spawn(move || {
+             let mut accepted = false;
+@@ -520,5 +578,7 @@
+                     SendProgress::Accepted => {
+                         if !accepted {
+-                            progress_state.lock().unwrap().uploading += 1;
++                            let mut s = progress_state.lock().unwrap();
++                            s.uploading += 1;
++                            progress_busy.store(true, Ordering::Relaxed);
+                         }
+                         accepted = true;
+@@ -530,15 +590,18 @@
+             }
+             if accepted {
+-                progress_state.lock().unwrap().uploading -= 1;
++                let mut s = progress_state.lock().unwrap();
++                s.uploading -= 1;
++                progress_busy.store(s.incoming > 0 || s.uploading > 0, Ordering::Relaxed);
+             }
+         });
+-        {
++        let _send_guard = {
+             let mut state = self.state.lock().unwrap();
+             let session = state.session.as_ref().ok_or_else(|| Error::Failed("not browsing".into()))?;
+             session.send(SendRequest { id, sender: sender_name, files, reply, progress }).map_err(failed)?;
+             state.sending += 1;
+-        }
++            self.browsing.store(true, Ordering::Relaxed);
++            SendGuard { state: self.state.clone(), browsing: self.browsing.clone() }
++        };
+         let r = tokio::task::spawn_blocking(move || result.recv()).await;
+-        self.state.lock().unwrap().sending -= 1;
+         match r {
+             Ok(Ok(Ok(()))) => Ok(()),
+@@ -746,3 +809,15 @@
+         assert_eq!(awdl_retry_delay(u32::MAX), AWDL_RETRY_MAX);
+     }
++
++    #[test]
++    fn send_guard_clears_sending_and_browsing_on_drop() {
++        let state = Arc::new(Mutex::new(State::default()));
++        let browsing = Arc::new(AtomicBool::new(true));
++        state.lock().unwrap().sending = 1;
++        {
++            let _guard = SendGuard { state: state.clone(), browsing: browsing.clone() };
++        }
++        assert_eq!(state.lock().unwrap().sending, 0);
++        assert!(!browsing.load(Ordering::Relaxed));
++    }
+ }
+--- a/apps/t2-drop/src/session.rs
++++ b/apps/t2-drop/src/session.rs
+@@ -18,5 +18,5 @@
+ 
+ use crate::airdrop::{File, Receiver, SendProgress};
+-use crate::awdl::{Awdl, Service, link_local, mac_str};
++use crate::awdl::{Awdl, MAX_FW_PEERS, Service, link_local, mac_str};
+ use crate::nl80211::Nl80211;
+ use crate::receive::{Handler, Server};
+@@ -24,6 +24,15 @@
+ /// How often the AWDL requests are sent again, as macOS does.
+ const REFRESH: Duration = Duration::from_millis(2500);
+-/// Attempts of /Discover, each with a 3 s connect timeout and a 1 s pause.
+-const DISCOVER_ATTEMPTS: u32 = 20;
++/// Attempts of /Discover, each with a 1.5 s connect timeout and a 0.25 s pause.
++const DISCOVER_ATTEMPTS: u32 = 10;
++/// Pause between /Discover retries.
++const DISCOVER_RETRY_PAUSE: Duration = Duration::from_millis(250);
++/// Wait before retrying /Discover on an unreachable peer whose service instance
++/// has not changed, avoiding continuous TCP SYN storms against neighbors.
++const DISCOVER_FAIL_COOLDOWN: Duration = Duration::from_secs(15);
++/// Clear cached receivers once nobody has been browsing for this long (e.g.
++/// while AWDL stays up for receiving), since iOS closes port 8770 when our
++/// BLE wake beacon is off.
++const IDLE_RECEIVER_CLEAR: Duration = Duration::from_secs(15);
+ /// How long a receiver may stay silent before it is dropped.
+ const RECEIVER_TIMEOUT: Duration = Duration::from_secs(30);
+@@ -65,4 +74,6 @@
+         handler: Arc<dyn Handler>,
+         receiving: Arc<AtomicBool>,
++        browsing: Arc<AtomicBool>,
++        busy: Arc<AtomicBool>,
+         changed: impl Fn(Vec<ReceiverInfo>) + Send + 'static,
+     ) -> Result<Self> {
+@@ -87,6 +98,7 @@
+         });
+         let thread_stop = stop.clone();
++        let flags = SessionFlags { receiving, browsing, listening, busy };
+         let thread = std::thread::spawn(move || {
+-            run(awdl, ev_rx, request_rx, &thread_stop, &receiving, &listening, changed);
++            run(awdl, ev_rx, request_rx, thread_stop, &flags, changed);
+         });
+         Ok(Self { stop, requests, thread: Some(thread) })
+@@ -116,27 +128,42 @@
+ }
+ 
++struct SessionFlags {
++    receiving: Arc<AtomicBool>,
++    browsing: Arc<AtomicBool>,
++    listening: Arc<AtomicBool>,
++    busy: Arc<AtomicBool>,
++}
++
+ fn run(
+     mut awdl: Awdl,
+     events: mpsc::Receiver<crate::nl80211::Event>,
+     requests: mpsc::Receiver<SendRequest>,
+-    stop: &AtomicBool,
+-    receiving: &AtomicBool,
+-    listening: &AtomicBool,
++    stop: Arc<AtomicBool>,
++    flags: &SessionFlags,
+     changed: impl Fn(Vec<ReceiverInfo>),
+ ) {
+     let instance = random_instance();
+     let mut advertised = false;
+-    let (found_tx, found_rx) = mpsc::channel::<([u8; 6], u16, Option<String>)>();
++    let (found_tx, found_rx) = mpsc::channel::<([u8; 6], String, u16, Option<String>)>();
++    let (dead_tx, dead_rx) = mpsc::channel::<[u8; 6]>();
+     let mut last_refresh = Instant::now();
++    let mut browsing_idle_since: Option<Instant> = None;
+     let mut asked: HashSet<[u8; 6]> = HashSet::new();
++    let mut discover_cooldown: HashMap<[u8; 6], (String, Instant)> = HashMap::new();
+     let mut known: HashMap<[u8; 6], Known> = HashMap::new();
+     let mut published: Vec<ReceiverInfo> = Vec::new();
+     while !stop.load(Ordering::Relaxed) {
+-        if let Ok(ev) = events.recv_timeout(Duration::from_millis(100)) {
+-            if let Err(err) = awdl.handle_event(&ev) {
++        let transfer_active = flags.busy.load(Ordering::Relaxed);
++        if let Ok(ev) = events.recv_timeout(Duration::from_millis(50)) {
++            if let Err(err) = awdl.handle_event(&ev, transfer_active) {
+                 warn!("{err:#}");
+             }
++            while let Ok(ev) = events.try_recv() {
++                if let Err(err) = awdl.handle_event(&ev, transfer_active) {
++                    warn!("{err:#}");
++                }
++            }
+         }
+-        awdl.retry_sync();
++        awdl.retry_sync(transfer_active);
+         if last_refresh.elapsed() >= REFRESH {
+             last_refresh = Instant::now();
+@@ -149,5 +176,5 @@
+         // A sender that finds the service before the server listens waits
+         // 5 s before it tries again
+-        let receive = receiving.load(Ordering::Relaxed) && listening.load(Ordering::Relaxed);
++        let receive = flags.receiving.load(Ordering::Relaxed) && flags.listening.load(Ordering::Relaxed);
+         if receive != advertised {
+             let service = receive.then(|| Service { instance: instance.clone(), port: AIRDROP_PORT, flags: AIRDROP_FLAGS });
+@@ -165,9 +192,14 @@
+ 
+         // Senders connect to the own server, their replies need the
+-        // neighbour entry and the firmware peer entry as well
++        // neighbour entry and the firmware peer entry as well. Only consider
++        // the top MAX_FW_PEERS most-recently-seen peers as unpinned so they
++        // never thrash or evict pinned AirDrop receivers.
+         if advertised {
+-            let macs: Vec<_> = awdl.peers.keys().copied().collect();
+-            for mac in macs {
+-                if let Err(err) = awdl.add_peer(mac) {
++            let mut macs: Vec<([u8; 6], Option<Instant>)> =
++                awdl.peers.iter().map(|(mac, p)| (*mac, p.last_seen)).collect();
++            macs.sort_by_key(|a| std::cmp::Reverse(a.1));
++            macs.truncate(MAX_FW_PEERS);
++            for (mac, _) in macs {
++                if let Err(err) = awdl.add_peer(mac, false) {
+                     warn!("peer {}: {err:#}", mac_str(&mac));
+                 }
+@@ -175,42 +207,85 @@
+         }
+ 
+-        // Ask every new AirDrop receiver for its name
+-        let new: Vec<_> = awdl
+-            .peers
+-            .values()
+-            .filter(|p| !asked.contains(&p.mac))
+-            .filter_map(|p| p.airdrop.as_ref().map(|a| (p.mac, a.1)))
+-            .collect();
+-        for (mac, port) in new {
+-            asked.insert(mac);
+-            if let Err(err) = awdl.add_peer(mac) {
+-                warn!("peer {}: {err:#}", mac_str(&mac));
+-                continue;
+-            }
+-            let Ok(receiver) = Receiver::new(&link_local(&mac), awdl.ifindex, port) else { continue };
+-            let tx = found_tx.clone();
+-            std::thread::spawn(move || {
+-                // The link local address of awdl0 is unusable until its
+-                // duplicate address detection ends, so retry for a while.
+-                let mut name = None;
+-                for attempt in 1..=DISCOVER_ATTEMPTS {
+-                    match receiver.discover() {
+-                        Ok(n) => {
+-                            name = n;
++        // Ask every new AirDrop receiver for its name only while a caller is
++        // browsing/sending, and back off unreachable neighbors unless their
++        // AirDrop service instance changes (e.g. switched to Everyone).
++        let is_browsing = flags.browsing.load(Ordering::Relaxed);
++        if is_browsing {
++            browsing_idle_since = None;
++            let now = Instant::now();
++            discover_cooldown.retain(|_, (_, until)| *until > now);
++            let new: Vec<_> = awdl
++                .peers
++                .values()
++                .filter(|p| !asked.contains(&p.mac))
++                .filter_map(|p| p.airdrop.as_ref().map(|a| (p.mac, a.0.clone(), a.1)))
++                .filter(|(mac, inst, _)| {
++                    discover_cooldown
++                        .get(mac)
++                        .is_none_or(|(prev_inst, until)| prev_inst != inst || now >= *until)
++                })
++                .collect();
++            for (mac, inst, port) in new {
++                match awdl.add_peer(mac, true) {
++                    Ok(true) => {}
++                    Ok(false) => continue,
++                    Err(err) => {
++                        warn!("peer {}: {err:#}", mac_str(&mac));
++                        continue;
++                    }
++                }
++                let Ok(receiver) = Receiver::new(&link_local(&mac), awdl.ifindex, port) else { continue };
++                asked.insert(mac);
++                discover_cooldown.remove(&mac);
++                let tx = found_tx.clone();
++                let thread_stop = stop.clone();
++                std::thread::spawn(move || {
++                    // The link local address of awdl0 is unusable until its
++                    // duplicate address detection ends, so retry for a while.
++                    let mut name = None;
++                    for attempt in 1..=DISCOVER_ATTEMPTS {
++                        if thread_stop.load(Ordering::Relaxed) {
+                             break;
+                         }
+-                        Err(err) if attempt == DISCOVER_ATTEMPTS => {
+-                            warn!("discover {}: {err:#}", mac_str(&mac));
+-                        }
+-                        Err(err) => {
+-                            log::debug!("waiting for {} ({err})", mac_str(&mac));
+-                            std::thread::sleep(Duration::from_secs(1));
++                        match receiver.discover() {
++                            Ok(n) => {
++                                name = n;
++                                break;
++                            }
++                            Err(err) if attempt == DISCOVER_ATTEMPTS => {
++                                warn!("discover {}: {err:#}", mac_str(&mac));
++                            }
++                            Err(err) => {
++                                log::debug!("waiting for {} ({err})", mac_str(&mac));
++                                std::thread::sleep(DISCOVER_RETRY_PAUSE);
++                            }
+                         }
+                     }
++                    let _ = tx.send((mac, inst, port, name));
++                });
++            }
++        } else if !known.is_empty() {
++            let since = *browsing_idle_since.get_or_insert_with(Instant::now);
++            if since.elapsed() >= IDLE_RECEIVER_CLEAR {
++                for mac in known.keys().copied().collect::<Vec<_>>() {
++                    awdl.clear_airdrop(&mac);
+                 }
+-                let _ = tx.send((mac, port, name));
+-            });
++                known.clear();
++                asked.clear();
++                discover_cooldown.clear();
++                browsing_idle_since = None;
++            }
++        } else {
++            discover_cooldown.retain(|_, (_, until)| *until > Instant::now());
++        }
++        while let Ok(mac) = dead_rx.try_recv() {
++            if known.remove(&mac).is_some() {
++                info!("dropping unreachable AirDrop receiver ({})", mac_str(&mac));
++            }
++            asked.remove(&mac);
++            discover_cooldown.remove(&mac);
++            awdl.clear_airdrop(&mac);
+         }
+-        while let Ok((mac, port, name)) = found_rx.try_recv() {
++        while let Ok((mac, inst, port, name)) = found_rx.try_recv() {
+             match name {
+                 Some(name) => {
+@@ -218,12 +293,16 @@
+                     known.insert(mac, Known { name, port });
+                 }
+-                // Try again when it shows up the next time
++                // Cool down briefly before retrying an unreachable neighbor
+                 None => {
+                     asked.remove(&mac);
++                    discover_cooldown.insert(mac, (inst, Instant::now() + DISCOVER_FAIL_COOLDOWN));
++                    if !known.contains_key(&mac) {
++                        awdl.unpin_peer(&mac);
++                    }
+                 }
+             }
+         }
+ 
+-        // Drop receivers that went silent
++        // Drop receivers and firmware peers that went silent
+         let now = Instant::now();
+         known.retain(|mac, _| {
+@@ -233,6 +312,7 @@
+                 .is_some_and(|t| now.duration_since(t) < RECEIVER_TIMEOUT)
+         });
++        let keep: HashSet<[u8; 6]> = known.keys().copied().collect();
++        awdl.prune_peers(RECEIVER_TIMEOUT, &keep);
+         asked.retain(|mac| known.contains_key(mac) || awdl.peers.contains_key(mac));
+-        awdl.peers.retain(|_, p| p.last_seen.is_some_and(|t| now.duration_since(t) < RECEIVER_TIMEOUT));
+ 
+         let mut list: Vec<ReceiverInfo> = known
+@@ -248,15 +328,33 @@
+         while let Ok(request) = requests.try_recv() {
+             let target = known.iter().find(|(mac, _)| mac_str(mac) == request.id);
+-            let Some((mac, k)) = target else {
++            let Some((&mac, k)) = target else {
+                 let _ = request.reply.send(Err(anyhow!("receiver {} is gone", request.id)));
+                 continue;
+             };
+-            match Receiver::new(&link_local(mac), awdl.ifindex, k.port) {
++            // Ensure the target receiver is pinned in the firmware peer table
++            if let Err(err) = awdl.add_peer(mac, true) {
++                warn!("peer {}: {err:#}", mac_str(&mac));
++            }
++            match Receiver::new(&link_local(&mac), awdl.ifindex, k.port) {
+                 Ok(receiver) => {
++                    let target_name = k.name.clone();
++                    let target_id = request.id.clone();
++                    let dead_tx = dead_tx.clone();
+                     std::thread::spawn(move || {
+                         let SendRequest { sender, files, reply, progress, .. } = request;
++                        let count = files.len();
++                        info!("AirDrop sending {count} file(s) to {target_name} ({target_id})");
+                         let r = receiver.send(&sender, files, ASK_TIMEOUT, &mut |p| {
+                             let _ = progress.send(p);
+                         });
++                        match &r {
++                            Ok(()) => info!("AirDrop sent to {target_name} ({target_id})"),
++                            Err(err) => {
++                                warn!("AirDrop send to {target_name} ({target_id}) failed: {err:#}");
++                                if is_receiver_gone(err) {
++                                    let _ = dead_tx.send(mac);
++                                }
++                            }
++                        }
+                         let _ = reply.send(r);
+                     });
+@@ -324,4 +422,12 @@
+ }
+ 
++fn is_receiver_gone(err: &anyhow::Error) -> bool {
++    err.chain().any(|cause| {
++        cause.downcast_ref::<std::io::Error>().is_some_and(|e| {
++            matches!(e.kind(), std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::TimedOut)
++        })
++    })
++}
++
+ fn ifindex(name: &str) -> Result<u32> {
+     let c = CString::new(name)?;
+@@ -333,2 +439,19 @@
+     Ok(index)
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn detects_connection_refused_and_timeout_as_receiver_gone() {
++        let refused = anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::ConnectionRefused))
++            .context("connect to [fe80::1%16]:8770");
++        assert!(is_receiver_gone(&refused));
++        let timed_out = anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::TimedOut))
++            .context("connect to [fe80::1%16]:8770");
++        assert!(is_receiver_gone(&timed_out));
++        let declined = anyhow!("declined on the receiver");
++        assert!(!is_receiver_gone(&declined));
++    }
++}
