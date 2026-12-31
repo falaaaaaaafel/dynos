@@ -29,7 +29,7 @@ with Vulkan and with OpenGL, and takes the pictures. The artifact `crafts-NAME` 
 | App | Files | Window (Vulkan, OpenGL) | Open |
 |---|---|---|---|
 | Tensor | 16 of 16 | 28 of 28, 28 of 28 | nothing |
-| Parallax | 6 of 6 | 28 of 28, 28 of 28 | the test makes a file and reads it again; editing an existing one is not in it |
+| Parallax | 6 of 6 | 28 of 28, 28 of 28 | nothing |
 | Theorem | 15 of 15 | 27 of 28 | a row "Join us on Discord" in About |
 | Momentum | 13 of 13 | one text | "Join the ArtCraft Discord" in the list of shortcuts |
 | Chroma | stopped after 3 | 26 of 28 | first names on the page of themes; the test's second picture was indexed |
@@ -40,9 +40,35 @@ Repaired after it, not built yet: all rows of this table except the EPS and Kine
 (`profile/airootfs/usr/share/dynos/keys/taken.json`) are shown with ⌃ or ⌥; the encoder of an export is started by `dynos-render
 --background` where that program is there.
 
+`tests/crafts/work_test.py` is new and has not run yet: it opens a file in the window, changes it, tries to close it unsaved, saves,
+has another program read the file and opens it again. `-f built_by=RUN` tests the packages of an earlier run and builds nothing.
+
+## What other parts of dynOS have to add
+
+`profile/airootfs/usr/share/dynos/keys.conf`, before the four apps of the group are in the image: they nudge and trim with Option
+and an arrow, which the general lines turn into Control and an arrow.
+
+    group studio = org.dynos-crafts.Chroma org.dynos-crafts.Momentum org.dynos-crafts.Vector org.dynos-crafts.Kinetic
+    studio: super+left = ctrl+left                studio: alt+left = alt+left
+    studio: super+right = ctrl+right              studio: alt+right = alt+right
+    studio: super+up = ctrl+up                    studio: alt+up = alt+up
+    studio: super+down = ctrl+down                studio: alt+down = alt+down
+    studio: super+shift+left = ctrl+shift+left    studio: alt+shift+left = alt+shift+left
+    studio: super+shift+right = ctrl+shift+right  studio: alt+shift+right = alt+shift+right
+    studio: super+shift+up = ctrl+shift+up        studio: alt+shift+up = alt+shift+up
+    studio: super+shift+down = ctrl+shift+down    studio: alt+shift+down = alt+shift+down
+    studio: super+backspace = ctrl+backspace      studio: alt+backspace = alt+backspace
+    studio: super+delete = ctrl+delete            studio: alt+delete = alt+delete
+
+(Two columns only here; in the file each stands on a line of its own.)
+
+`.github/workflows/build-iso.yml`: a job `crafts` that uses `build-crafts.yml` with the green apps, `crafts` in the `needs` of `iso`,
+and before "Build the ISO" the artifacts `crafts-NAME`, their `*.pkg.tar.zst` moved into `prebuilt/`.
+
 ## Next three steps
 
-1. Build all seven from the newest commit of `crafts` and read the results: every check has to be `ok`.
+1. Test the packages of the runs 52892373170 (Theorem), 52892393241 (Tensor), 52892415758 (Parallax), 52892436839 (Chroma) and
+   52892456772 (Momentum) with `built_by`, then build from the newest commit, Vector too: every check has to be `ok`.
 2. Look at the pictures of each app (`NAME-file.png` and `NAME-file-light.png`): colours, names, no "Ctrl".
 3. Put the green ones into the image: `dynos-crafts-NAME` in `profile/packages-common.txt`, the artifact in `build-iso.yml`,
    the kinds of files in `mimeapps.list`. An app that is not green stays out, and LibreOffice, GIMP, Kdenlive or Inkscape does
