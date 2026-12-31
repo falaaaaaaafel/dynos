@@ -94,8 +94,9 @@ QtObject {
             next.windows[0].close()
             const leaf = (folder, command) => ({ folder: folder, command: command }), tree = app.harmless({ tabs: [{ tree: { row: true, share: 0.5, a: leaf("/", ["ssh", "lab"]), b: leaf("/usr", ["update"]) }, name: "", profile: "" }], current: 0 }).tabs[0].tree
             is([tree.a, tree.b], [leaf("/", ["ssh", "lab"]), leaf("/usr", [])], "after a restart no command begins again by itself, but the way to a server")
-            room.pane.session.write("cd /usr\r")
+            room.run("tab")
         }],
+        ["a shell that goes elsewhere", () => begun(room.pane), () => room.pane.session.write("printf '\\033]7;file:///usr\\007'\r")], // as the shells of dynOS say after cd
         ["another folder is written down", () => desk.remembered("session", "[]").includes('"folder":"/usr"'), () => {}]
     ]
     property int step: 0

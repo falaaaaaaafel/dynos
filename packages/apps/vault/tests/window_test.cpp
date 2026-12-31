@@ -263,8 +263,8 @@ class WindowTest : public QObject {
         s.ask("space.newTab('" + one + "/in')");
         s.ask("space.page.part('" + one + "')");
         s.ask("space.tab = 1");
-        s.ask("window.newWindow('" + two + "')");
-        const QByteArray holds = QJsonDocument(QJsonArray{QJsonObject{{"tab", 1}, {"tabs", QJsonArray{QJsonArray{one}, QJsonArray{two}, QJsonArray{one + "/in", one}}}}, QJsonObject{{"tab", 0}, {"tabs", QJsonArray{QJsonArray{two}}}}}).toJson(QJsonDocument::Compact);
+        s.ask("newWindow('" + two + "')");
+        const auto holds = QStringLiteral(R"([{"tab":1,"tabs":[["%1"],["%2"],["%1/in","%1"]]},{"tab":0,"tabs":[["%2"]]}])").arg(one, two).toUtf8();
         QTRY_COMPARE_WITH_TIMEOUT(QJsonDocument(again.kept()).toJson(QJsonDocument::Compact), holds, 5000);
         QCOMPARE(QFile::permissions(QFileInfo(again.file()).path()) & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions());
         QVERIFY(again.begins());

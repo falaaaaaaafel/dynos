@@ -25,6 +25,7 @@ QtObject {
     property Timer later: Timer {
         interval: 800
         onTriggered: {
+            if (!app.windows.length) return
             const all = JSON.stringify(app.windows.filter(w => !w.drop).map(w => w.room.describe()))
             if (all === app.saved) return
             app.saved = all

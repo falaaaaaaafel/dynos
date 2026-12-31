@@ -31,7 +31,6 @@ Item {
 
     property list<Tab> tabs
     property int current: 0
-    onCurrentChanged: app.save()
     readonly property Tab tab: tabs[current] ?? null
     readonly property TermPane pane: tab ? tab.active : null
     readonly property string title: tab ? tab.title : "Quantum"
@@ -100,7 +99,7 @@ Item {
         const names = busy()
         ask.put({ title: names.length > 1 ? names.length + " programs still run" : "“" + names[0] + "” still runs", yes: "Close", danger: true, then: () => room.closeWanted(true) })
     }
-    onCurrentChanged: Qt.callLater(() => { focusPane(); find.look_() }) // once it is seen
+    onCurrentChanged: { app.save(); Qt.callLater(() => { focusPane(); find.look_() }) } // once it is seen
 
     // ---- what can be done -------------------------------------------------------------------------------------
     readonly property var menus: Actions.menus({

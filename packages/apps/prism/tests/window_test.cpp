@@ -79,7 +79,7 @@ class WindowTest : public QObject {
         const auto bad = s.put("bad.pdf", "%PDF-1.7 nothing");
         s.start({bad});
         QTRY_VERIFY(s.sheet());
-        QVERIFY(s.word("bad.pdf").x() > 0);
+        QTRY_VERIFY(s.word("bad.pdf").x() > 0);
         s.click("OK");
         QTRY_VERIFY(!s.sheet());
         s.ask("space.open(['" + s.path("nowhere.png") + "'])");
