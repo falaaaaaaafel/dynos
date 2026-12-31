@@ -22,4 +22,8 @@ for need in (1,2,3,16):
     for hot0 in (0,6):
       for vary in (False,True):
         r=sim(30,need=need,lag=lag,hot0=hot0,vary=vary); assert r[0]<=3 and r[1]>=13, (need,lag,hot0,vary,r)
+# On battery "performance" becomes thrifty, on the charger it is full again, and what a person chose otherwise stays.
+assert [m.wish(v,False) for v in ("performance","0","32","balance_power","power")]==["32","32",None,None,None]
+assert [m.wish(v,True) for v in ("performance","32","balance_performance")]==[None,"performance",None]
+c=bytearray(256); assert m.link_control(c) is None; c[6]=0x10; c[0x34]=0x80; c[0x80]=1; c[0x81]=0xc0; c[0xc0]=0x10; assert m.link_control(c)==0xd0
 print("ok")

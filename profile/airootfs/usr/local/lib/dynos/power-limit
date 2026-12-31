@@ -5,6 +5,10 @@ The firmware sets a CPU limit of 100 W and leaves the rest to macOS. When the wh
 or from the battery, the SMC pulls PROCHOT: CPU at 400 MHz and GPU at 100 MHz for seconds, again and again. That protection stays
 on; this lowers the RAPL limit of the CPU package in time, so that it is not needed. How much is too much is not readable, so it is
 learned: every hold lowers the ceiling a step, until the charger is plugged in or pulled out.
+
+It also saves what nobody can feel. On battery, "performance" asks the CPU for 32 instead of 0 (of 255): short work takes as long,
+and the computer takes about 2 W less. And the link to a Thunderbolt controller with nothing connected may sleep (ASPM L1), which the
+firmware leaves to macOS.
 """
 import glob, os, signal, struct, sys, time
 
@@ -12,6 +16,8 @@ CEILINGS = (85.0, 58.0, 43.0, 28.5)  # watts for the whole computer: below charg
 MOST, LEAST, STEP = 28.0, 10.0, 0.5  # watts for the package; seconds
 RAPL = "/sys/class/powercap/intel-rapl:0/"
 LIMITS = [RAPL + f"constraint_{i}_power_limit_uw" for i in (0, 1)]
+WISHES = "/sys/devices/system/cpu/cpu[0-9]*/cpufreq/energy_performance_preference"
+FULL, THRIFTY = ("performance", "0"), "32"
 
 
 def read(path):
@@ -48,6 +54,55 @@ class Budget:
         return min(max(self.ceiling - self.rest, LEAST), MOST)
 
 
+def wish(now, online):
+    """What the CPU should be asked for, or None to leave it. Other profiles than performance are left alone."""
+    if online:
+        return FULL[0] if now == THRIFTY else None
+    return THRIFTY if now in FULL else None
+
+
+def ask_cpu(online):
+    for path in glob.glob(WISHES):
+        try:
+            if value := wish(read(path), online):
+                with open(path, "w") as f:
+                    f.write(value)
+        except OSError:
+            pass  # a core that is off
+
+
+def link_control(config):
+    """Where Link Control is in the configuration space of a PCI device, or None."""
+    at = config[0x34] if config[6] & 0x10 else 0
+    while at and at + 1 < len(config):
+        if config[at] == 0x10:
+            return at + 0x10
+        at = config[at + 1]
+    return None
+
+
+def rest_thunderbolt():
+    """Lets both ends of the link to an empty Thunderbolt controller sleep, and keeps it awake while something is connected."""
+    used = any("-" in d and not d.endswith("-0") for d in map(os.path.basename, glob.glob("/sys/bus/thunderbolt/devices/*")))
+    for device in glob.glob("/sys/bus/pci/drivers/thunderbolt/0000:*"):
+        ends = os.path.realpath(device).split("/")[4:6]
+        if len(ends) < 2:
+            continue
+        paths = [f"/sys/bus/pci/devices/{e}/config" for e in ends]
+        try:
+            for path in reversed(paths) if used else paths:  # the end of the root port goes to sleep first and wakes last
+                with open(path, "r+b", buffering=0) as f:
+                    config = f.read(256)
+                    at = link_control(config)
+                    if at is None or not config[at - 3] & 0x08:  # Link Capabilities: ASPM L1
+                        break
+                    value = config[at] & ~3 | (0 if used else 2)
+                    if value != config[at]:
+                        os.pwrite(f.fileno(), bytes([value]), at)
+        except OSError:
+            pass
+
+
 def sensor(label):
     for name in glob.glob("/sys/class/hwmon/hwmon*/name"):
         if read(name) == "t2smc":
@@ -73,6 +128,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     budget, was_online, last, ceiling = Budget(), None, None, None
     energy, then = int(read(RAPL + "energy_uj")), time.monotonic()
+    turn = 0
     try:
         while True:
             time.sleep(STEP)
@@ -81,6 +137,10 @@ def main():
                 watts = max(int(read(p)) for p in supplies) / 1e6
             except (OSError, ValueError):
                 continue  # the SMC is sometimes busy, and away while the Mac sleeps
+            if turn % 10 == 0 or online != was_online:
+                ask_cpu(online)
+                rest_thunderbolt()
+            turn += 1
             now, joule = time.monotonic(), int(read(RAPL + "energy_uj"))
             package = (joule - energy) % (energy_range + 1) / 1e6 / (now - then)
             energy, then = joule, now
@@ -98,6 +158,7 @@ def main():
                         f.write(str(int(limit * 1e6)))
                 last = limit
     finally:
+        ask_cpu(True)
         for path, value in zip(LIMITS, before):
             with open(path, "w") as f:
                 f.write(value)
