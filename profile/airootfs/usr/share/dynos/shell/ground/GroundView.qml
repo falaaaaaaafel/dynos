@@ -355,7 +355,7 @@ Item {
                 color: words.dark ? Qt.rgba(0, 0, 0, 0.16) : Qt.rgba(1, 1, 1, 0.22)
             }
             FilePicture { id: face; x: (parent.width - width) / 2 + one.pose.x; y: 7; size: Ground.ICON; rotation: one.pose.turn; look: ground.look; file: one.file }
-            Label { id: words; ground: ground; text: Ground.shownAs(one.name); on: one.on; spot: one.cell; opacity: Math.max(0, 2 * one.pose.words - 1); visible: opacity > 0 && !one.named }
+            Label { id: words; ground: ground; text: Ground.shownAs(one.name); on: one.on; spot: one.cell; opacity: Math.max(0, 4 * one.pose.words - 3); visible: opacity > 0 && !one.named }
 
             MouseArea {
                 id: hand
