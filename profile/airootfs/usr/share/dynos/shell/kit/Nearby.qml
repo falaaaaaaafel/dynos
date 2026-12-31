@@ -60,7 +60,7 @@ Item {
             width: parent.width
             spacing: 4
             Words { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: view.wrong || "Looking for devices nearby…" }
-            Words { visible: view.alone && !view.wrong; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: view.look.quiet; text: "On an iPhone, set AirDrop to Everyone for 10 Minutes." }
+            Words { visible: view.alone && !view.wrong; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: view.look.quiet; text: "An iPhone on Contacts Only cannot be found. Set its AirDrop to Everyone for 10 Minutes." }
         }
     }
 
@@ -105,6 +105,7 @@ Item {
         }
     }
     Scroller { anchors.fill: page; view: page; visible: page.visible }
-    Words { visible: view.people.length > 0 && view.wrong !== ""; anchors { left: title.left; right: title.right; top: parent.bottom; topMargin: 6 } text: view.wrong; elide: Text.ElideRight; color: view.look.quiet; font.pixelSize: 12 }
+    // Two lines beside the button of the window
+    Words { visible: view.people.length > 0 && view.wrong !== ""; anchors { left: title.left; right: title.right; rightMargin: 90; top: parent.bottom; topMargin: 2 } text: view.wrong; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; color: view.look.quiet; font.pixelSize: 12 }
 }
 

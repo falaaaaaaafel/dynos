@@ -33,6 +33,9 @@ WHY = {
     "BluetoothOff": "Bluetooth is off.",
     "InvalidArgs": "These files cannot be sent.",
 }
+# What the service says when the other device cannot be reached (any more). One on Contacts Only answers only to devices
+# with a certificate of an Apple ID, which this computer cannot have.
+SILENT = ("connect to ", " is gone", "did not answer", "timed out", "closed the connection", "Connection reset", "Broken pipe")
 
 
 def say(**what):
@@ -50,6 +53,8 @@ def reason(error):
     if name in ("ServiceUnknown", "NameHasNoOwner"):
         return "AirDrop is not installed."
     Gio.DBusError.strip_remote_error(error)
+    if any(word in error.message for word in SILENT):
+        return "No answer. Set AirDrop there to Everyone for 10 Minutes, keep its screen on, and try again."
     return error.message
 
 

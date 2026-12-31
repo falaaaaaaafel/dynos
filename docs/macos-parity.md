@@ -72,7 +72,7 @@ Four words say how far each thing is:
 
 | macOS | dynOS | State |
 |---|---|---|
-| AirDrop | Sends and receives; needs the driver beside the original one | Mac only |
+| AirDrop | Sends and receives; an iPhone has to be on Everyone for 10 Minutes, Contacts Only takes a certificate of an Apple ID; needs the driver beside the original one | Mac only |
 | AirPlay to this Mac | uxplay | Mac only |
 | Continuity Camera | The phone as `Phone Camera`, over the network or a cable | Mac only |
 | Personal Hotspot by cable | Works by itself when the phone allows it | Mac only |
