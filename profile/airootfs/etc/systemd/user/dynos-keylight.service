@@ -1,0 +1,8 @@
+[Unit]
+Description=Fits the light of the keyboard to the light of the room
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/dynos/keylight room
+Nice=10

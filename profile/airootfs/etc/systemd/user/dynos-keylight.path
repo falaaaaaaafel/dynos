@@ -1,0 +1,9 @@
+[Unit]
+Description=Looks when the light of the keyboard changes, for the light of the room
+
+[Path]
+PathModified=/sys/class/leds/:white:kbd_backlight/brightness
+Unit=dynos-keylight.service
+
+[Install]
+WantedBy=dynos-session.target

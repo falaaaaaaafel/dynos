@@ -1,0 +1,3460 @@
+diff --git a/IslandSettings.qml b/IslandSettings.qml
+index 767d74b..155ed8b 100644
+--- a/IslandSettings.qml
++++ b/IslandSettings.qml
+@@ -584,7 +584,7 @@ QtObject {
+     }
+ 
+     // The Settings window has the pictures of dynOS's own windows (Lucide), whatever style the Island has.
+-    readonly property var windowGlyphs: ["accessibility", "app-window", "archive-restore", "battery", "battery-charging", "bell", "bell-off", "bluetooth", "calendar", "camera", "cast", "check", "chevron-down", "chevron-left", "chevron-right", "chevrons-up-down", "circle-x", "clock", "cloud", "contrast", "download", "external-link", "eye", "file-text", "folder", "gauge", "globe", "hand", "hard-drive", "image", "info", "keyboard", "layers", "layout-grid", "lock", "log-out", "mic", "minus", "monitor", "moon", "mouse-pointer", "music", "network", "package", "palette", "panel-bottom", "play", "plug", "plus", "printer", "refresh-cw", "rotate-ccw", "search", "send", "settings", "shield", "sliders-horizontal", "smartphone", "star", "sun", "terminal", "thermometer", "triangle-alert", "type", "usb", "user", "video", "volume-2", "wifi", "x", "zap"]
++    readonly property var windowGlyphs: ["accessibility", "app-window", "archive-restore", "battery", "battery-charging", "bell", "bell-off", "bluetooth", "calendar", "camera", "cast", "check", "chevron-down", "chevron-left", "chevron-right", "chevrons-up-down", "circle-x", "clock", "cloud", "contrast", "download", "external-link", "eye", "file-text", "fingerprint", "folder", "gauge", "globe", "hand", "hard-drive", "image", "info", "keyboard", "layers", "layout-grid", "lock", "log-out", "mic", "minus", "monitor", "moon", "mouse-pointer", "music", "network", "package", "palette", "panel-bottom", "play", "plug", "plus", "printer", "refresh-cw", "rotate-ccw", "search", "send", "settings", "shield", "sliders-horizontal", "smartphone", "star", "sun", "terminal", "thermometer", "touch-bar", "triangle-alert", "type", "usb", "user", "video", "volume-2", "wifi", "x", "zap"]
+ 
+     function glyphSource(name) {
+         return windowGlyphs.indexOf(String(name)) >= 0 ? Qt.resolvedUrl("assets/icons/window/" + name + ".svg") : settingsIconSource(name)
+diff --git a/assets/icons/touchbar/apps.svg b/assets/icons/touchbar/apps.svg
+new file mode 100644
+index 0000000..e491323
+--- /dev/null
++++ b/assets/icons/touchbar/apps.svg
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <rect width="7" height="7" x="3" y="3" rx="1"/>
++  <rect width="7" height="7" x="14" y="3" rx="1"/>
++  <rect width="7" height="7" x="14" y="14" rx="1"/>
++  <rect width="7" height="7" x="3" y="14" rx="1"/>
++</svg>
+diff --git a/assets/icons/touchbar/awake.svg b/assets/icons/touchbar/awake.svg
+new file mode 100644
+index 0000000..844c8b5
+--- /dev/null
++++ b/assets/icons/touchbar/awake.svg
+@@ -0,0 +1,4 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/>
++  <circle cx="12" cy="12" r="3"/>
++</svg>
+diff --git a/assets/icons/touchbar/back.svg b/assets/icons/touchbar/back.svg
+new file mode 100644
+index 0000000..8341864
+--- /dev/null
++++ b/assets/icons/touchbar/back.svg
+@@ -0,0 +1,3 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="m15 18-6-6 6-6"/>
++</svg>
+diff --git a/assets/icons/touchbar/control.svg b/assets/icons/touchbar/control.svg
+new file mode 100644
+index 0000000..b4552e5
+--- /dev/null
++++ b/assets/icons/touchbar/control.svg
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M14 17H5"/>
++  <path d="M19 7h-9"/>
++  <circle cx="17" cy="17" r="3"/>
++  <circle cx="7" cy="7" r="3"/>
++</svg>
+diff --git a/assets/icons/touchbar/dark.svg b/assets/icons/touchbar/dark.svg
+new file mode 100644
+index 0000000..802292a
+--- /dev/null
++++ b/assets/icons/touchbar/dark.svg
+@@ -0,0 +1,3 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>
++</svg>
+diff --git a/assets/icons/touchbar/desktop.svg b/assets/icons/touchbar/desktop.svg
+new file mode 100644
+index 0000000..a514aa4
+--- /dev/null
++++ b/assets/icons/touchbar/desktop.svg
+@@ -0,0 +1,5 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <rect width="20" height="14" x="2" y="3" rx="2"/>
++  <line x1="8" x2="16" y1="21" y2="21"/>
++  <line x1="12" x2="12" y1="17" y2="21"/>
++</svg>
+diff --git a/assets/icons/touchbar/dnd.svg b/assets/icons/touchbar/dnd.svg
+new file mode 100644
+index 0000000..ef43af9
+--- /dev/null
++++ b/assets/icons/touchbar/dnd.svg
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M10.268 21a2 2 0 0 0 3.464 0"/>
++  <path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742"/>
++  <path d="m2 2 20 20"/>
++  <path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05"/>
++</svg>
+diff --git a/assets/icons/touchbar/dynio.svg b/assets/icons/touchbar/dynio.svg
+new file mode 100644
+index 0000000..326374c
+--- /dev/null
++++ b/assets/icons/touchbar/dynio.svg
+@@ -0,0 +1,8 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M2 10v3"/>
++  <path d="M6 6v11"/>
++  <path d="M10 3v18"/>
++  <path d="M14 8v7"/>
++  <path d="M18 5v13"/>
++  <path d="M22 10v3"/>
++</svg>
+diff --git a/assets/icons/touchbar/emoji.svg b/assets/icons/touchbar/emoji.svg
+new file mode 100644
+index 0000000..98517e9
+--- /dev/null
++++ b/assets/icons/touchbar/emoji.svg
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <circle cx="12" cy="12" r="10"/>
++  <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
++  <path d="M9 9h.01"/>
++  <path d="M15 9h.01"/>
++</svg>
+diff --git a/assets/icons/touchbar/forward.svg b/assets/icons/touchbar/forward.svg
+new file mode 100644
+index 0000000..e235f74
+--- /dev/null
++++ b/assets/icons/touchbar/forward.svg
+@@ -0,0 +1,3 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="m9 18 6-6-6-6"/>
++</svg>
+diff --git a/assets/icons/touchbar/keys.svg b/assets/icons/touchbar/keys.svg
+new file mode 100644
+index 0000000..77369d0
+--- /dev/null
++++ b/assets/icons/touchbar/keys.svg
+@@ -0,0 +1,9 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M7 15A5 5 0 0 1 17 15Z"/>
++  <path d="M2 15h1"/>
++  <path d="M21 15h1"/>
++  <path d="m5 8 .7.7"/>
++  <path d="m19 8-.7.7"/>
++  <path d="M12 5v1"/>
++  <path d="M5 20h14"/>
++</svg>
+diff --git a/assets/icons/touchbar/light.svg b/assets/icons/touchbar/light.svg
+new file mode 100644
+index 0000000..3ac3d07
+--- /dev/null
++++ b/assets/icons/touchbar/light.svg
+@@ -0,0 +1,11 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <circle cx="12" cy="12" r="4"/>
++  <path d="M12 2v2"/>
++  <path d="M12 20v2"/>
++  <path d="m4.93 4.93 1.41 1.41"/>
++  <path d="m17.66 17.66 1.41 1.41"/>
++  <path d="M2 12h2"/>
++  <path d="M20 12h2"/>
++  <path d="m6.34 17.66-1.41 1.41"/>
++  <path d="m19.07 4.93-1.41 1.41"/>
++</svg>
+diff --git a/assets/icons/touchbar/lock.svg b/assets/icons/touchbar/lock.svg
+new file mode 100644
+index 0000000..1440b07
+--- /dev/null
++++ b/assets/icons/touchbar/lock.svg
+@@ -0,0 +1,4 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
++  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
++</svg>
+diff --git a/assets/icons/touchbar/mission.svg b/assets/icons/touchbar/mission.svg
+new file mode 100644
+index 0000000..ee1d87f
+--- /dev/null
++++ b/assets/icons/touchbar/mission.svg
+@@ -0,0 +1,5 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <rect x="2" y="4" width="9" height="7" rx="1.5"/>
++  <rect x="14" y="4" width="8" height="7" rx="1.5"/>
++  <rect x="6" y="14" width="12" height="7" rx="1.5"/>
++</svg>
+diff --git a/assets/icons/touchbar/more.svg b/assets/icons/touchbar/more.svg
+new file mode 100644
+index 0000000..1d9d913
+--- /dev/null
++++ b/assets/icons/touchbar/more.svg
+@@ -0,0 +1,11 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M10 5H3"/>
++  <path d="M12 19H3"/>
++  <path d="M14 3v4"/>
++  <path d="M16 17v4"/>
++  <path d="M21 12h-9"/>
++  <path d="M21 19h-5"/>
++  <path d="M21 5h-7"/>
++  <path d="M8 10v4"/>
++  <path d="M8 12H3"/>
++</svg>
+diff --git a/assets/icons/touchbar/mute.svg b/assets/icons/touchbar/mute.svg
+new file mode 100644
+index 0000000..25e34b6
+--- /dev/null
++++ b/assets/icons/touchbar/mute.svg
+@@ -0,0 +1,5 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z"/>
++  <path d="m16.5 14.5 5-5"/>
++  <path d="m16.5 9.5 5 5"/>
++</svg>
+diff --git a/assets/icons/touchbar/new.svg b/assets/icons/touchbar/new.svg
+new file mode 100644
+index 0000000..b801a7e
+--- /dev/null
++++ b/assets/icons/touchbar/new.svg
+@@ -0,0 +1,4 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M5 12h14"/>
++  <path d="M12 5v14"/>
++</svg>
+diff --git a/assets/icons/touchbar/next.svg b/assets/icons/touchbar/next.svg
+new file mode 100644
+index 0000000..eac039c
+--- /dev/null
++++ b/assets/icons/touchbar/next.svg
+@@ -0,0 +1,4 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M21 4v16"/>
++  <path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"/>
++</svg>
+diff --git a/assets/icons/touchbar/notifications.svg b/assets/icons/touchbar/notifications.svg
+new file mode 100644
+index 0000000..805cf63
+--- /dev/null
++++ b/assets/icons/touchbar/notifications.svg
+@@ -0,0 +1,4 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/>
++  <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/>
++</svg>
+diff --git a/assets/icons/touchbar/page.svg b/assets/icons/touchbar/page.svg
+new file mode 100644
+index 0000000..fa44042
+--- /dev/null
++++ b/assets/icons/touchbar/page.svg
+@@ -0,0 +1,5 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <circle cx="12" cy="12" r="10"/>
++  <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/>
++  <path d="M2 12h20"/>
++</svg>
+diff --git a/assets/icons/touchbar/play.svg b/assets/icons/touchbar/play.svg
+new file mode 100644
+index 0000000..22a5b19
+--- /dev/null
++++ b/assets/icons/touchbar/play.svg
+@@ -0,0 +1,3 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>
++</svg>
+diff --git a/assets/icons/touchbar/previous.svg b/assets/icons/touchbar/previous.svg
+new file mode 100644
+index 0000000..9f442e2
+--- /dev/null
++++ b/assets/icons/touchbar/previous.svg
+@@ -0,0 +1,4 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z"/>
++  <path d="M3 20V4"/>
++</svg>
+diff --git a/assets/icons/touchbar/reload.svg b/assets/icons/touchbar/reload.svg
+new file mode 100644
+index 0000000..63f4436
+--- /dev/null
++++ b/assets/icons/touchbar/reload.svg
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
++  <path d="M21 3v5h-5"/>
++  <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
++  <path d="M8 16H3v5"/>
++</svg>
+diff --git a/assets/icons/touchbar/screenshot.svg b/assets/icons/touchbar/screenshot.svg
+new file mode 100644
+index 0000000..db3c040
+--- /dev/null
++++ b/assets/icons/touchbar/screenshot.svg
+@@ -0,0 +1,4 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/>
++  <circle cx="12" cy="13" r="3"/>
++</svg>
+diff --git a/assets/icons/touchbar/search.svg b/assets/icons/touchbar/search.svg
+new file mode 100644
+index 0000000..8fcdc11
+--- /dev/null
++++ b/assets/icons/touchbar/search.svg
+@@ -0,0 +1,4 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="m21 21-4.34-4.34"/>
++  <circle cx="11" cy="11" r="8"/>
++</svg>
+diff --git a/assets/icons/touchbar/sound.svg b/assets/icons/touchbar/sound.svg
+new file mode 100644
+index 0000000..49b9ce3
+--- /dev/null
++++ b/assets/icons/touchbar/sound.svg
+@@ -0,0 +1,5 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/>
++  <path d="M16 9a5 5 0 0 1 0 6"/>
++  <path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>
++</svg>
+diff --git a/assets/icons/window/fingerprint.svg b/assets/icons/window/fingerprint.svg
+new file mode 100644
+index 0000000..c7291e6
+--- /dev/null
++++ b/assets/icons/window/fingerprint.svg
+@@ -0,0 +1,11 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/>
++  <path d="M14 13.12c0 2.38 0 6.38-1 8.88"/>
++  <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/>
++  <path d="M2 12a10 10 0 0 1 18-6"/>
++  <path d="M2 16h.01"/>
++  <path d="M21.8 16c.2-2 .131-5.354 0-6"/>
++  <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/>
++  <path d="M8.65 22c.21-.66.45-1.32.57-2"/>
++  <path d="M9 6.8a6 6 0 0 1 9 5.2v2"/>
++</svg>
+diff --git a/assets/icons/window/touch-bar.svg b/assets/icons/window/touch-bar.svg
+new file mode 100644
+index 0000000..cb6dc48
+--- /dev/null
++++ b/assets/icons/window/touch-bar.svg
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++  <rect width="22" height="9" x="1" y="7.5" rx="2.5"/>
++  <path d="M5.5 12h2"/>
++  <path d="M11 12h2"/>
++  <path d="M16.5 12h2"/>
++</svg>
+diff --git a/components/data/ConfigSchema.js b/components/data/ConfigSchema.js
+index 12b958e..94ef4e1 100644
+--- a/components/data/ConfigSchema.js
++++ b/components/data/ConfigSchema.js
+@@ -40,6 +40,7 @@ var SCHEMA = [
+     { k: "soundQuietTo", t: "string", d: "07:00", pattern: HHMM },
+     { k: "soundQuietFullscreen", t: "bool", d: true },
+     { k: "alarmsJson", t: "string", d: "[]", maxLength: 65536 },
++    { k: "fingerNamesJson", t: "string", d: "{}", maxLength: 1024 },
+     { k: "alarmRiseSeconds", t: "int", d: 30, min: 0, max: 120 },
+     { k: "alarmSnoozeMinutes", t: "int", d: 9, min: 1, max: 60 },
+     { k: "alarmRingMinutes", t: "int", d: 10, min: 1, max: 60 },
+diff --git a/components/data/ConfigStore.js b/components/data/ConfigStore.js
+index 77edca0..7cf9393 100644
+--- a/components/data/ConfigStore.js
++++ b/components/data/ConfigStore.js
+@@ -331,7 +331,7 @@ function profileNames(text) {
+ // saves or applies them (applying an old profile used to bring back its old profile list, wiping the newer ones,
+ // and roll back alarms), and "Reset to defaults" keeps them (R67).
+ // The mode to go back to after the automatic power saver is no choice of a look either (R75).
+-var USER_DATA = ["profilesJson", "alarmsJson", "typingResultsJson", "powerSaverPrevious"]
++var USER_DATA = ["profilesJson", "alarmsJson", "fingerNamesJson", "typingResultsJson", "powerSaverPrevious"]
+ 
+ var PROFILE_EXCLUDED = USER_DATA.concat(["weatherLocationName", "weatherCountryCode", "notificationMutedApps", "osLogoId", "keybindingsJson", "terminalApp", "environmentJson", "startupAppsJson", "adminWindowEnabled", "hyprlandConfigJson", "inputOptionsJson", "titleBarsJson", "liquidGlassJson", "settingsWindowJson", "displaySettingsJson", "wallpaperPerMonitorJson",
+     // Habits and safety, not a look (R75): a profile saved before "Record copied items" was turned off must not turn it on.
+diff --git a/components/data/Fingers.js b/components/data/Fingers.js
+index 05a3127..b3c3ca7 100644
+--- a/components/data/Fingers.js
++++ b/components/data/Fingers.js
+@@ -1,27 +1,167 @@
+ .pragma library
+ 
+-// Touch ID through fprintd: which fingers of this Mac open this account. The sensor keeps the fingers that were added in
+-// macOS; the driver binds them to the account, so there is mostly nothing to add here.
++// Touch ID through fprintd: which fingers of this Mac open this account, how one is added, what they are used for. The
++// sensor keeps the fingers that were added in macOS; the driver ties them to the account, up to ten. It cannot tell which
++// finger one is (its names are only places in a list), so here they are "Finger 1" and so on until the person names them.
++// Pure functions, unit-tested.
+ 
+-function listCommand(user) { return ["env", "LC_ALL=C", "fprintd-list", user] }
++var SLOTS = ["right-index-finger", "right-middle-finger", "right-thumb", "right-ring-finger", "right-little-finger",
++    "left-index-finger", "left-middle-finger", "left-thumb", "left-ring-finger", "left-little-finger"]
++
++// A finger is ready after this many touches: one that finds it, one that makes sure.
++var TOUCHES = 2
+ 
+-// Binds a finger that is on the sensor now to the account that asks.
+-var ADD = ["env", "LC_ALL=C", "fprintd-enroll"]
++// The small program that may change what belongs to the whole Mac. It asks for an administrator by itself.
++var HELPER = "/usr/local/lib/dynos/settings"
+ 
+-// What `fprintd-list` says: { reader, count }. "found 1 devices", then " - #0: right-index-finger" for each finger.
++function listCommand(user) { return ["env", "LC_ALL=C", "fprintd-list", user] }
++function addCommand(slot) { return ["env", "LC_ALL=C", "fprintd-enroll", "-f", slot] }
++function removeCommand(slot) { return ["pkexec", HELPER, "touch-id", "remove", slot] }
++function useCommand(id, on) { return ["pkexec", HELPER, "touch-id", "use", id, on ? "on" : "off"] }
++
++// What `fprintd-list` says: { reader, count, slots }. "found 1 devices", then " - #0: right-index-finger" for each finger.
+ function read(code, text) {
+-    var found = /^found (\d+) device/m.exec(String(text || ""))
+-    return { reader: code === 0 && found !== null && Number(found[1]) > 0,
+-             count: (String(text || "").match(/^\s*- #\d+: \S+/gm) || []).length }
++    var said = String(text || ""), found = /^found (\d+) device/m.exec(said)
++    var there = (said.match(/^\s*- #\d+: \S+/gm) || []).map(function (line) { return line.trim().split(": ")[1] })
++    var slots = SLOTS.filter(function (slot) { return there.indexOf(slot) >= 0 })
++    return { reader: code === 0 && found !== null && Number(found[1]) > 0, count: slots.length, slots: slots }
++}
++
++// Where the next finger goes, "" when all ten are taken.
++function freeSlot(slots) { return SLOTS.filter(function (slot) { return slots.indexOf(slot) < 0 })[0] || "" }
++
++// ---- names ----
++
++function names(json) {
++    var out = {}
++    try {
++        var kept = JSON.parse(json || "{}")
++        SLOTS.forEach(function (slot) { if (typeof kept[slot] === "string" && tidy(kept[slot]) !== "") out[slot] = tidy(kept[slot]) })
++    } catch (error) { }
++    return out
++}
++function tidy(name) { return String(name).replace(/\s+/g, " ").trim().slice(0, 30) }
++function plainName(slot) { return "Finger " + (SLOTS.indexOf(slot) + 1) }
++function nameOf(json, slot) { return names(json)[slot] || plainName(slot) }
++
++// The names with this one in it; an empty one (or the plain one) is forgotten.
++function named(json, slot, name) {
++    var all = names(json)
++    if (SLOTS.indexOf(slot) >= 0 && tidy(name) !== "" && tidy(name) !== plainName(slot)) all[slot] = tidy(name)
++    else delete all[slot]
++    return JSON.stringify(all)
+ }
+ 
+-function added(text) { return /enroll-completed/.test(String(text || "")) }
++// ---- adding one: what fprintd-enroll says, line by line ----
++
++// step: "ready" (it opens the sensor), "touch", "again" (the finger was found), "retry" (this touch was not understood),
++// "done", "failed". `touches`: how many of TOUCHES are done.
++function begin(slot) { return { slot: slot, step: "ready", touches: 0, problem: "" } }
++
++function hear(state, line) {
++    var result = /^Enroll result: (\S+)/.exec(String(line || "").trim())
++    var next = { slot: state.slot, step: state.step, touches: state.touches, problem: "" }
++
++    if (/^Enrolling \S+ finger/.test(String(line || ""))) next.step = "touch"
++    else if (!result) return state
++    else if (result[1] === "enroll-completed") { next.step = "done"; next.touches = TOUCHES }
++    else if (result[1] === "enroll-stage-passed") { next.step = "again"; next.touches = Math.min(TOUCHES - 1, state.touches + 1) }
++    else if (/^enroll-(retry-scan|swipe-too-short|finger-not-centered|remove-and-retry)$/.test(result[1])) next.step = "retry"
++    else { next.step = "failed"; next.problem = problem(1, line) }
++    return next
++}
++
++// The program is gone: what it did not say itself.
++function ended(state, code, errors) {
++    if (state.step === "done" || state.step === "failed") return state
++    return { slot: state.slot, step: "failed", touches: state.touches, problem: problem(code, errors) }
++}
++
++var STEPS = {
++    ready: "One moment…",
++    touch: "Rest the finger on the sensor, at the right end of the Touch Bar",
++    again: "Good. Lift the finger and rest it there once more",
++    retry: "Not recognized. Lift the finger and try again; it has to be one that was added in macOS",
++    done: "This finger opens your account now"
++}
++function words(state) { return STEPS[state.step] || state.problem }
+ 
+ // Why it was not added, in a sentence.
+ function problem(code, text) {
+-    var words = String(text || "")
++    var said = String(text || "")
+     if (code === 124) return "No finger was seen. Try again."
+-    if (/PermissionDenied|Not Authorized|not authorized/.test(words)) return "This account may not add fingers."
+-    if (/enroll-duplicate/.test(words)) return "This finger is added already."
++    if (/PermissionDenied|Not Authorized|not authorized/i.test(said)) return "This account may not add fingers."
++    if (/enroll-duplicate/.test(said)) return "This finger is added already."
++    if (/AlreadyInUse|already in use|claimed/i.test(said)) return "The sensor is busy with another question. Try again in a moment."
++    if (/enroll-disconnected|NoSuchDevice|No devices available/i.test(said)) return "The sensor does not answer. Restart this Mac and try again."
+     return "The finger was not taken. It has to be added in macOS first."
+ }
++
++// ---- does the sensor answer ----
++
++// The driver writes one line for each start of the sensor and one for each time it could not reach it; the last one counts.
++var DRIVER_LOG = ["journalctl", "-u", "kait2en-t2-touchid", "-b", "-n", "80", "-o", "cat", "--no-pager"]
++
++function health(text) {
++    var now = ""
++    String(text || "").split("\n").forEach(function (line) {
++        if (/cannot reach the sensor/.test(line)) now = "silent"
++        else if (/no macOS user on this Mac has a finger enrolled/.test(line)) now = "empty"
++        else if (/session open/.test(line)) now = ""
++    })
++    return now
++}
++
++var TROUBLE = {
++    silent: { heading: "Touch ID does not answer", detail: "The chip that reads the fingers is silent. Shut this Mac down, wait ten seconds and start it again. The password works everywhere until then." },
++    empty: { heading: "No fingers in macOS yet", detail: "The sensor only learns a finger in macOS. Start macOS, add it in System Settings > Touch ID & Password, then come back." }
++}
++
++// ---- what it is used for ----
++
++// `screen` is the person's own file; the other two belong to the whole Mac.
++var USES = [
++    { id: "screen", title: "Unlock this Mac", note: "After a start the first login needs the password" },
++    { id: "dialogs", title: "Permission dialogs", note: "When an app or Constants needs an administrator" },
++    { id: "sudo", title: "sudo in the terminal", note: "Commands that ask for the password" }
++]
++var USE_FILES = { sudo: "/etc/pam.d/sudo", dialogs: "/etc/pam.d/polkit-1" }
++var USES_COMMAND = ["grep", "-sHE", "^[[:space:]]*-?auth[[:space:]].*pam_(fprintd|dynos_touch)\\.so", USE_FILES.sudo, USE_FILES.dialogs]
++
++function uses(text) {
++    var said = String(text || "")
++    return { sudo: said.indexOf(USE_FILES.sudo + ":") >= 0, dialogs: said.indexOf(USE_FILES.dialogs + ":") >= 0 }
++}
++
++// The lock screen's file (~/.config/hypr/hyprlock.conf): auth { fingerprint { enabled = true } }. Where that word stands:
++// { from, to, on }, or null when the file has no such block.
++function screenSwitch(conf) {
++    var text = String(conf || ""), path = [], at = 0
++
++    while (at < text.length) {
++        var end = text.indexOf("\n", at)
++        if (end < 0) end = text.length
++        var line = text.slice(at, end).replace(/#.*$/, ""), open = /^\s*([\w:-]+)\s*\{/.exec(line)
++        var set = /^(\s*(?:[\w:-]+\s*\{\s*)?enabled\s*=\s*)([^\s}]+)/.exec(line)
++
++        if (open) path.push(open[1])
++        if (set && path.join(".") === "auth.fingerprint")
++            return { from: at + set[1].length, to: at + set[1].length + set[2].length, on: /^(true|yes|on|1)$/i.test(set[2]) }
++        if (line.indexOf("}") >= 0) path.pop()
++        at = end + 1
++    }
++    return null
++}
++
++function screenOn(conf) {
++    var there = screenSwitch(conf)
++    return there !== null && there.on
++}
++
++// The file with the switch turned; a file without one gets the block.
++function withScreen(conf, on) {
++    var text = String(conf || ""), there = screenSwitch(text)
++    if (there !== null) return text.slice(0, there.from) + (on ? "true" : "false") + text.slice(there.to)
++    if (!on) return text
++    return text.replace(/\n*$/, "\n") + "auth {\n    fingerprint {\n        enabled = true\n    }\n}\n"
++}
+diff --git a/components/data/HyprlandSetup.js b/components/data/HyprlandSetup.js
+index edf49b9..fff044e 100644
+--- a/components/data/HyprlandSetup.js
++++ b/components/data/HyprlandSetup.js
+@@ -426,6 +426,25 @@ function startingShortcuts(bindingsText) {
+     return { text: Keybindings.serialize(bindings), added: added }
+ }
+ 
++// Actions that came with an update get their keys once too: those that `added` (what was set at the start) does not know
++// and that have none. One that the person takes away afterwards stays away. -> { text, added }, null when there is nothing.
++var LATER = ["keylight-up", "keylight-down"]
++
++function laterShortcuts(bindingsText, added) {
++    var bindings = Keybindings.parseBindings(bindingsText), all = Object.assign({}, added), news = false
++
++    LATER.forEach(function (id) {
++        if (all[id])
++            return
++        all[id] = Keybindings.action(id).suggested
++        news = true
++        if (!bindings[id] && Keybindings.conflictWith(bindings, id, all[id]) === "")
++            bindings[id] = all[id]
++    })
++
++    return news ? { text: Keybindings.serialize(bindings), added: all } : null
++}
++
+ // =================================
+ // WHAT IS REMEMBERED ABOUT THE CHANGE
+ // =================================
+diff --git a/components/data/KeyLight.js b/components/data/KeyLight.js
+new file mode 100644
+index 0000000..362e850
+--- /dev/null
++++ b/components/data/KeyLight.js
+@@ -0,0 +1,78 @@
++.pragma library
++
++// The light of the keyboard. The eye does not see light evenly: half the power looks like three quarters of the light. So
++// the slider moves in sixteen steps of lightness as CIE 1976 L* has it, and the power of the lamps follows from it:
++// Y = ((L + 16) / 116)^3, below L = 8 a straight line, Y = L / 903.3. The program that the keys and the light of the room
++// use (TOOL) has the same formula. Pure functions, unit-tested.
++
++var STEPS = 16
++
++// 0 to 1 as the eye sees it, to 0 to 1 of the power, and back.
++function power(seen) {
++    var l = Math.max(0, Math.min(1, seen)) * 100
++    return l > 8 ? Math.pow((l + 16) / 116, 3) : l / 903.3
++}
++function seen(share) {
++    var y = Math.max(0, Math.min(1, share))
++    return (y > 8 / 903.3 ? 116 * Math.cbrt(y) - 16 : 903.3 * y) / 100
++}
++
++// A step (0 to 16) as a value of the lamps (0 to `most`), never dark for a step above 0, and the step nearest to a value.
++function level(step, most) { return step <= 0 ? 0 : Math.max(1, Math.round(most * power(step / STEPS))) }
++function step(value, most) { return value <= 0 || !(most > 0) ? 0 : Math.max(1, Math.min(STEPS, Math.round(seen(value / most) * STEPS))) }
++
++// ---- off after a time without keys (t2-kbd-backlight), in seconds; 0 is never ----
++
++var OFF_AFTER = [5, 10, 30, 60, 300]
++var OFF_FILE = "/etc/kait2en/kbd-backlight.toml"
++var HELPER = "/usr/local/lib/dynos/settings"
++
++function offCommand(seconds) { return ["pkexec", HELPER, "keyboard-light", "off-after", seconds > 0 ? String(seconds) : "never"] }
++
++function offLabel(seconds) {
++    return seconds === 0 ? "Never" : seconds < 60 ? seconds + " seconds" : seconds === 60 ? "1 minute" : Math.round(seconds / 60) + " minutes"
++}
++
++// The choices, with the one from the file when a person wrote another there.
++function offChoices(now) {
++    var all = OFF_AFTER.indexOf(now) >= 0 || !(now > 0) ? OFF_AFTER : OFF_AFTER.concat([now]).sort(function (a, b) { return a - b })
++    return all.concat([0]).map(function (n) { return { value: String(n), label: offLabel(n) } })
++}
++
++// What the file says. Its own defaults: on, and 30 seconds.
++function offAfter(toml) {
++    var text = String(toml || ""), on = /^\s*enabled\s*=\s*(\w+)/m.exec(text), after = /^\s*idle_timeout_ms\s*=\s*([\d_]+)/m.exec(text)
++    if (on && on[1] === "false") return 0
++    return after ? Math.round(Number(after[1].replace(/_/g, "")) / 1000) : 30
++}
++
++// ---- the lamps, through UPower (every account may) ----
++
++function call(method) {
++    return ["busctl", "--system", "--json=short", "call", "org.freedesktop.UPower", "/org/freedesktop/UPower/KbdBacklight", "org.freedesktop.UPower.KbdBacklight", method]
++}
++var READ = call("GetBrightness")
++var MOST = call("GetMaxBrightness")
++var WATCH = ["gdbus", "monitor", "--system", "--dest", "org.freedesktop.UPower", "--object-path", "/org/freedesktop/UPower/KbdBacklight"]
++
++var TOOL = "/usr/local/lib/dynos/keylight"
++function setCommand(value) { return [TOOL, "set", String(Math.round(value))] }
++
++// {"type":"i","data":[128]}
++function answer(text) {
++    try { return Number(JSON.parse(text).data[0]) } catch (error) { return -1 }
++}
++
++// "/org/…/KbdBacklight: org.freedesktop.UPower.KbdBacklight.BrightnessChanged (128,)", -1 for another line.
++function changed(line) {
++    var found = /\.BrightnessChanged(?:WithSource)? \((?:int32 )?(\d+)/.exec(String(line || ""))
++    return found ? Number(found[1]) : -1
++}
++
++// ---- the light of the room ----
++
++// The sensor beside the camera. What turns it into light on the keys is a unit of the person's session, which starts TOOL
++// for a moment when the keys light up; no program stays for it.
++var SENSOR = ["sh", "-c", "cat /sys/bus/iio/devices/iio:device*/in_illuminance_raw 2>/dev/null | head -n 1"]
++var ROOM_STATE = ["systemctl", "--user", "is-enabled", "dynos-keylight.path"]
++function roomCommand(on) { return [TOOL, "room", on ? "on" : "off"] }
+diff --git a/components/data/Keybindings.js b/components/data/Keybindings.js
+index eb94186..d5079a3 100644
+--- a/components/data/Keybindings.js
++++ b/components/data/Keybindings.js
+@@ -1090,7 +1090,7 @@ var QT_NAMED = {
+     0x01000070: "XF86AudioLowerVolume", 0x01000071: "XF86AudioMute", 0x01000072: "XF86AudioRaiseVolume",
+     0x01000080: "XF86AudioPlay", 0x01000081: "XF86AudioStop", 0x01000082: "XF86AudioPrev", 0x01000083: "XF86AudioNext",
+     0x01000085: "XF86AudioPlay", 0x01000086: "XF86AudioPlay", 0x01000113: "XF86AudioMicMute",
+-    0x010000b2: "XF86MonBrightnessUp", 0x010000b3: "XF86MonBrightnessDown",
++    0x010000b2: "XF86MonBrightnessUp", 0x010000b3: "XF86MonBrightnessDown", 0x010000b5: "XF86KbdBrightnessUp", 0x010000b6: "XF86KbdBrightnessDown",
+     0x010000cb: "XF86Calculator", 0x01000090: "XF86HomePage", 0x01000092: "XF86Search", 0x010000a0: "XF86Mail", 0x010000d5: "XF86Explorer"
+ }
+ 
+@@ -1155,7 +1155,7 @@ var KEY_WORDS = {
+     number: "1 to 0", "mouse-left": "Left button", "mouse-right": "Right button", "mouse-middle": "Middle button",
+     "mouse-back": "Back button", "mouse-forward": "Forward button", "wheel-up": "Wheel up", "wheel-down": "Wheel down",
+     XF86AudioRaiseVolume: "Volume up", XF86AudioLowerVolume: "Volume down", XF86AudioMute: "Mute", XF86AudioMicMute: "Microphone mute",
+-    XF86MonBrightnessUp: "Brightness up", XF86MonBrightnessDown: "Brightness down", XF86AudioPlay: "Play", XF86AudioPause: "Pause", XF86AudioStop: "Stop",
++    XF86MonBrightnessUp: "Brightness up", XF86MonBrightnessDown: "Brightness down", XF86KbdBrightnessUp: "Keyboard light up", XF86KbdBrightnessDown: "Keyboard light down", XF86AudioPlay: "Play", XF86AudioPause: "Pause", XF86AudioStop: "Stop",
+     XF86AudioNext: "Next track", XF86AudioPrev: "Previous track", XF86Calculator: "Calculator", XF86HomePage: "Home page", XF86Search: "Search",
+     XF86Mail: "Mail", XF86Explorer: "File manager"
+ }
+diff --git a/components/data/SystemShortcuts.js b/components/data/SystemShortcuts.js
+index fb79700..e1fc476 100644
+--- a/components/data/SystemShortcuts.js
++++ b/components/data/SystemShortcuts.js
+@@ -35,7 +35,11 @@ var ACTIONS = [
+     { id: "media-next", label: "Next track", group: "keys", suggested: "XF86AudioNext", locked: true, needs: ["playerctl"],
+       exec: "playerctl next" },
+     { id: "media-previous", label: "Previous track", group: "keys", suggested: "XF86AudioPrev", locked: true, needs: ["playerctl"],
+-      exec: "playerctl previous" }
++      exec: "playerctl previous" },
++    { id: "keylight-up", label: "Keyboard light up", group: "keys", suggested: "XF86KbdBrightnessUp", repeating: true, locked: true,
++      exec: "/usr/local/lib/dynos/keylight up" },
++    { id: "keylight-down", label: "Keyboard light down", group: "keys", suggested: "XF86KbdBrightnessDown", repeating: true, locked: true,
++      exec: "/usr/local/lib/dynos/keylight down" }
+ ]
+ 
+ ACTIONS.forEach(function (a) { a.system = true })
+diff --git a/components/data/TouchBar.js b/components/data/TouchBar.js
+new file mode 100644
+index 0000000..c416526
+--- /dev/null
++++ b/components/data/TouchBar.js
+@@ -0,0 +1,186 @@
++.pragma library
++
++// The Touch Bar (packages/touchbar in dynOS): where things stand on it, the person's own buttons at its right, and its file,
++// ~/.config/dynos/touchbar.json. The program watches the file: a change is on the bar at once. Pure functions, unit-tested.
++// Sizes are those of the bar itself, 2008 by 60 points, by the same laws as there (lay.rs).
++
++var WIDTH = 2008
++var HEIGHT = 60
++var TALL = 52         // what can be touched
++var SIGN = 32
++var SIDE = 20         // beside a sign or a word
++var NEAR = 12         // from a sign to its word
++var GAP = 8           // between two buttons
++var APART = 52        // between two groups
++var EDGE = 4          // from the edge of the bar
++var ESC = 104
++var WORDS = 28        // of the letters
++var KEY = SIGN + 2 * SIDE
++
++var MOST = 5          // so many buttons of the person's
++var LABEL_MOST = 12   // letters
++
++// The last place is always the way to everything else.
++var OWN_END = WIDTH - EDGE - KEY - GAP
++
++// ---- the picture ----
++
++var WAYS = [
++    { id: "app", label: "Buttons for the app in front" },
++    { id: "keys", label: "F1 to F12" }
++]
++
++// The bar measures its letters; here a letter counts as wide as those of Inter are on average.
++function wordsWide(text) { return Math.round(Array.from(String(text)).length * WORDS * 0.56) }
++function wide(face) {
++    return 2 * SIDE + (face.glyph ? SIGN : 0) + (face.glyph && face.text ? NEAR : 0) + (face.text ? wordsWide(face.text) : 0)
++}
++
++// Beside one another with their right end at `end`: [{ left, right }].
++function spots(widths, end) {
++    var right = end, out = []
++    for (var i = widths.length - 1; i >= 0; --i) {
++        out.unshift({ left: right - widths[i], right: right })
++        right -= widths[i] + GAP
++    }
++    return out
++}
++
++function place(all, faces, places) { faces.forEach(function (f, i) { all.push({ left: places[i].left, right: places[i].right, glyph: f.glyph || "", text: f.text || "", main: f.main === true }) }) }
++
++// What stands on the bar: [{ left, right, glyph, text, main }]. Of the app in front it shows a browser. `own` are faces.
++function layout(way, own) {
++    var esc = { left: EDGE, right: EDGE + ESC, glyph: "", text: "esc", main: false }, all = [esc], start = EDGE + ESC + APART
++
++    if (way === "keys") {
++        var cell = (WIDTH - EDGE - start - 11 * GAP) / 12
++        for (var i = 0; i < 12; ++i)
++            all.push({ left: start + i * (cell + GAP), right: start + i * (cell + GAP) + cell, glyph: "", text: "F" + (i + 1), main: false })
++        return all
++    }
++    var left = [{ glyph: "back" }, { glyph: "forward" }, { glyph: "reload" }], right = [{ glyph: "search" }, { glyph: "new" }]
++    place(all, left, left.map(function (f, n) { return { left: start + n * (KEY + GAP), right: start + n * (KEY + GAP) + KEY } }))
++    var strip = spots((own || []).map(wide), OWN_END), end = strip.length ? strip[0].left - APART : OWN_END + GAP - APART
++    var rights = spots(right.map(wide), end), from = start + 3 * (KEY + GAP) - GAP + APART
++    place(all, [{ glyph: "page", text: "What the page is called", main: true }], [{ left: from, right: rights[0].left - APART }])
++    place(all, right, rights)
++    place(all, own || [], strip)
++    place(all, [{ glyph: "more" }], [{ left: OWN_END + GAP, right: WIDTH - EDGE }])
++    return all
++}
++
++// ---- the buttons ----
++
++// In the order of the tray. `id` is the word in the file and the name of the picture (assets/icons/touchbar); the bar has the
++// same words (wish.rs, and dynio).
++var ACTIONS = [
++    { id: "light", title: "Display Brightness" },
++    { id: "sound", title: "Volume" },
++    { id: "keys", title: "Keyboard Light" },
++    { id: "dynio", title: "Dynio" },
++    { id: "search", title: "Search" },
++
++    { id: "mission", title: "Mission Control" },
++    { id: "desktop", title: "Show Desktop" },
++    { id: "apps", title: "All Apps" },
++    { id: "control", title: "Control Center" },
++    { id: "notifications", title: "Notifications" },
++
++    { id: "previous", title: "Previous" },
++    { id: "play", title: "Play or Pause" },
++    { id: "next", title: "Next" },
++    { id: "mute", title: "Mute" },
++    { id: "emoji", title: "Emoji" },
++
++    { id: "screenshot", title: "Screenshot" },
++    { id: "dnd", title: "Do Not Disturb" },
++    { id: "dark", title: "Dark Mode" },
++    { id: "awake", title: "Keep Awake" },
++    { id: "lock", title: "Lock Screen" }
++]
++var DEFAULT = ["light", "sound", "dynio"]
++
++function action(id) { return ACTIONS.filter(function (a) { return a.id === id })[0] || null }
++
++// A button is the word of an action, or { label, run } for an app: its name on the bar, as much of it as fits.
++function appKey(name, command, terminal) { return { label: short(name), run: (terminal ? "xdg-terminal-exec " : "") + command } }
++
++// "LibreOffice Writer" -> "LibreOffice": whole words while they fit, else cut.
++function short(name) {
++    var letters = Array.from(String(name || "").replace(/\s+/g, " ").trim())
++    if (letters.length <= LABEL_MOST) return letters.join("") || "App"
++    var whole = letters.slice(0, LABEL_MOST + 1).join("").replace(/ [^ ]*$/, "")
++    return Array.from(whole).length <= LABEL_MOST ? whole : letters.slice(0, LABEL_MOST - 1).join("") + "…"
++}
++
++// How a button looks and what it is called: { title, glyph, text }.
++function face(key) {
++    var known = typeof key === "string" ? action(key) : null
++    return known ? { title: known.title, glyph: known.id, text: "" } : { title: key.label, glyph: "", text: key.label }
++}
++
++// ---- moving them ----
++
++function without(keys, i) { return keys.filter(function (k, n) { return n !== i }) }
++// `key` before the button `i`. A full bar gives up the button that is there.
++function put(keys, key, i) {
++    if (keys.length >= MOST) return keys.map(function (k, n) { return n === i ? key : k })
++    return keys.slice(0, i).concat([key], keys.slice(i))
++}
++// The button `from` goes to where `to` is, the others move up.
++function move(keys, from, to) { return put(without(keys, from), keys[from], Math.max(0, Math.min(keys.length - 1, to))) }
++
++// Before which button something comes that is dropped at `x`; -1: beside the bar's own part. `faces` are those that stay.
++function before(faces, x) {
++    var all = spots(faces.map(wide), OWN_END)
++    if (x > WIDTH || x < (all.length ? all[0].left : OWN_END) - 2 * KEY) return -1
++    return all.filter(function (p) { return (p.left + p.right) / 2 < x }).length
++}
++// Which of them is nearest to `x`.
++function nearest(faces, x) {
++    var far = spots(faces.map(wide), OWN_END).map(function (p) { return Math.abs((p.left + p.right) / 2 - x) })
++    return far.indexOf(Math.min.apply(null, far))
++}
++
++// ---- the file ----
++
++var LAMPS = [{ id: "dim", label: "Dim" }, { id: "bright", label: "Bright" }, { id: "keys", label: "Like the keys" }]
++var LIT = [10, 30, 60, 300]
++
++function own(key) {
++    return typeof key === "string" ? action(key) !== null
++        : key !== null && typeof key === "object" && typeof key.label === "string" && key.label.trim() !== "" && typeof key.run === "string" && key.run.trim() !== ""
++}
++
++// What it says, with the usual for what it does not say or says wrong. What is not known here stays in it.
++function read(text) {
++    var all
++    try { all = JSON.parse(text) } catch (error) { all = null }
++    if (all === null || typeof all !== "object" || Array.isArray(all)) all = {}
++    var known = {
++        strip: Array.isArray(all.strip) ? all.strip.filter(own).slice(0, MOST) : DEFAULT.slice(),
++        first: all.first === "keys" ? "keys" : "app",
++        lit: typeof all.lit === "number" && (all.lit === 0 || all.lit >= 5 && all.lit <= 3600) ? all.lit : 60,
++        lamp: LAMPS.some(function (l) { return l.id === all.lamp }) ? all.lamp : "keys",
++        click: all.click !== false
++    }
++    for (var key in all)
++        if (!(key in known)) known[key] = all[key]
++    return known
++}
++function withValues(choice, values) {
++    var out = {}
++    for (var a in choice) out[a] = choice[a]
++    for (var b in values) out[b] = values[b]
++    return out
++}
++function write(choice) { return JSON.stringify(choice, null, 2) + "\n" }
++
++// How long it stays lit, in seconds; 0: always.
++function litLabel(seconds) {
++    return seconds === 0 ? "Never" : seconds < 60 ? seconds + " seconds" : seconds === 60 ? "1 minute" : seconds % 60 ? Math.floor(seconds / 60) + " min " + seconds % 60 + " s" : seconds / 60 + " minutes"
++}
++function litChoices(now) {
++    var all = LIT.indexOf(now) >= 0 || !(now > 0) ? LIT : LIT.concat([now]).sort(function (a, b) { return a - b })
++    return all.concat([0]).map(function (n) { return { value: String(n), label: litLabel(n) } })
++}
+diff --git a/components/data/TouchBarWords.js b/components/data/TouchBarWords.js
+new file mode 100644
+index 0000000..6c8bd66
+--- /dev/null
++++ b/components/data/TouchBarWords.js
+@@ -0,0 +1,52 @@
++.pragma library
++
++// What DynoShell tells the Touch Bar (packages/touchbar in dynOS), and what the
++// bar may ask for. One JSON object a line, both ways.
++
++// The parts of `now` that differ from `before`, or null.
++function changes(before, now) {
++    var out = {}
++    var any = false
++    for (var key in now) {
++        if (!before || JSON.stringify(before[key]) !== JSON.stringify(now[key])) {
++            out[key] = now[key]
++            any = true
++        }
++    }
++    return any ? out : null
++}
++
++// The timer of Alarms.js in few words; null without one. A timer that rings has run out.
++function timerWords(timer, rings) {
++    if (!timer)
++        return null
++    return { whole: timer.durationMs, ends: timer.running ? timer.endsAt : 0, left: timer.remainingMs, runs: timer.running && !rings, rings: rings === true }
++}
++
++var WAYS = ["photo-area", "photo-window", "photo-screen", "video-area", "video-window", "video-screen"]
++var TIMER = ["pause", "resume", "add", "clear", "snooze", "dismiss"]
++var DO = ["island toggle spotlight", "island toggle control-centre", "island toggle notifications", "toggles dnd", "toggles darkmode",
++    "toggles caffeine", "lock lock", "capture bar", "capture take", "capture stop"]
++
++// One line of the bar: { what: "do" | "timer" | "capture" | "idle", value }, or null for anything else. While the
++// screen is locked nothing but the seconds until it goes dark is taken.
++function asked(line, locked) {
++    var said
++    try {
++        said = JSON.parse(line)
++    } catch (e) {
++        return null
++    }
++    if (said === null || typeof said !== "object")
++        return null
++    if (typeof said.idle === "number" && said.idle >= 0 && said.idle <= 3600)
++        return { what: "idle", value: said.idle }
++    if (locked)
++        return null
++    var lists = { do: DO, timer: TIMER, capture: WAYS }
++    for (var what in lists) {
++        if (lists[what].indexOf(said[what]) >= 0)
++            return { what: what, value: said[what] }
++    }
++    return null
++}
+diff --git a/components/services/CapabilityManager.qml b/components/services/CapabilityManager.qml
+index 30dac34..724cf37 100644
+--- a/components/services/CapabilityManager.qml
++++ b/components/services/CapabilityManager.qml
+@@ -38,6 +38,8 @@ QtObject {
+         { name: "dnsmasq", feature: "Personal Hotspot" },
+         { name: "openvpn", feature: "OpenVPN" },
+         { name: "fprintd-list", feature: "Touch ID" },
++        { name: "kait2en-touchbar", feature: "Touch Bar" },
++        { name: "t2-kbd-backlight", feature: "Keyboard light" },
+         { name: "lpstat", feature: "Printers" },
+         { name: "dynos-printers", feature: "Setting printers up" },
+         { name: "system-config-printer", feature: "Adding a printer" },
+diff --git a/components/services/FingerManager.qml b/components/services/FingerManager.qml
+index e46b413..f842990 100644
+--- a/components/services/FingerManager.qml
++++ b/components/services/FingerManager.qml
+@@ -1,36 +1,149 @@
+ import QtQuick
+ import Quickshell
++import Quickshell.Io
+ import "../data/Fingers.js" as Fingers
+ 
+-// Touch ID (fprintd). It lives only while the page that shows it is open.
++// Touch ID (fprintd): the fingers, adding one, and what they are used for. It lives only while the page that shows it is open.
+ QtObject {
+     id: root
+ 
++    property bool known: false
+     property bool reader: false
+-    property int count: 0
+-    property bool waiting: false
++    property var slots: []
++    // "silent", "empty" or "" (Fingers.health).
++    property string trouble: ""
++    // What went wrong last, in a sentence, and for which finger ("" for none).
+     property string problem: ""
++    property string problemAt: ""
++
++    // Adding a finger: { slot, step, touches, problem } of Fingers.js, null when nobody adds one.
++    property var adding: null
++    readonly property bool listening: root.adding !== null && root.adding.step !== "failed" && root.adding.step !== "done"
++
++    // The finger that is being taken away, and the use that is being switched.
++    property string removing: ""
++    property string switching: ""
++    property bool sudo: false
++    property bool dialogs: false
++
++    // The lock screen's own file.
++    readonly property bool screenKnown: lock.loadedOnce
++    readonly property bool screen: Fingers.screenOn(lock.now)
+ 
+     function look() {
+         queue.run(Fingers.listCommand(Quickshell.env("USER") || ""), 8000, (code, out, err) => {
+             const now = Fingers.read(code, out + "\n" + err)
+             root.reader = now.reader
+-            root.count = now.count
++            root.slots = now.slots
++            root.known = true
+         })
+     }
+ 
+-    // The finger has to be on the sensor for it.
++    function lookAtUses() {
++        queue.run(Fingers.USES_COMMAND, 4000, (code, out) => {
++            const now = Fingers.uses(out)
++            root.sudo = now.sudo
++            root.dialogs = now.dialogs
++        })
++    }
++
++    // ---- adding ----
++
+     function add() {
+-        root.waiting = true
+-        root.problem = ""
+-        queue.run(Fingers.ADD, 30000, (code, out, err) => {
+-            root.waiting = false
+-            root.problem = Fingers.added(out) ? "" : Fingers.problem(code, out + "\n" + err)
++        const slot = Fingers.freeSlot(root.slots)
++        if (root.listening || slot === "")
++            return
++        root.problem = root.problemAt = ""
++        root.adding = Fingers.begin(slot)
++        enroll.command = Fingers.addCommand(slot)
++        enroll.running = true
++        patience.restart()
++    }
++    function stopAdding() {
++        patience.stop()
++        root.adding = null
++        enroll.running = false
++    }
++    function hear(line) {
++        if (root.adding === null)
++            return
++        const was = root.adding.touches
++        root.adding = Fingers.hear(root.adding, line)
++        patience.restart()
++        if (root.adding.touches !== was || root.adding.step === "done")
++            root.look()
++    }
++
++    readonly property Process enroll: Process {
++        id: enroll
++
++        stdout: SplitParser { onRead: line => root.hear(line) }
++        stderr: StdioCollector { id: complaint }
++        onExited: code => {
++            patience.stop()
++            if (root.adding !== null)
++                root.adding = Fingers.ended(root.adding, code, complaint.text)
++            root.look()
++        }
++    }
++    // Nobody touches it: the sensor is free again for the lock screen and the rest.
++    readonly property Timer patience: Timer {
++        id: patience
++
++        interval: 45000
++        onTriggered: {
++            enroll.running = false
++            if (root.adding !== null)
++                root.adding = Fingers.ended(root.adding, 124, "")
++        }
++    }
++
++    // ---- taking one away, and what they are used for (an administrator says yes to both) ----
++
++    function remove(slot) {
++        root.removing = slot
++        root.problem = root.problemAt = ""
++        queue.run(Fingers.removeCommand(slot), 120000, code => {
++            root.removing = ""
++            if (code !== 0 && code !== 126) { root.problem = "This finger could not be removed."; root.problemAt = slot }
+             root.look()
+         })
+     }
+ 
++    function use(id, on) {
++        if (id === "screen") {
++            lock.setText(Fingers.withScreen(lock.now, on))
++            lock.now = Fingers.withScreen(lock.now, on)
++            return
++        }
++        root.switching = id
++        root.problem = root.problemAt = ""
++        queue.run(Fingers.useCommand(id, on), 120000, code => {
++            root.switching = ""
++            if (code !== 0 && code !== 126) { root.problem = "That could not be changed."; root.problemAt = id }
++            root.lookAtUses()
++        })
++    }
++
++    readonly property FileView lock: FileView {
++        id: lock
++
++        property bool loadedOnce: false
++        property string now: ""
++
++        path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") || "") + "/.config") + "/hypr/hyprlock.conf"
++        printErrors: false
++        atomicWrites: true
++        watchChanges: true
++        onFileChanged: reload()
++        onLoaded: { lock.now = text(); lock.loadedOnce = true }
++    }
++
+     readonly property CommandQueue queue: CommandQueue { id: queue; name: "Touch ID" }
+ 
+-    Component.onCompleted: root.look()
++    Component.onCompleted: {
++        root.look()
++        root.lookAtUses()
++        queue.run(Fingers.DRIVER_LOG, 6000, (code, out) => root.trouble = Fingers.health(out))
++    }
+ }
+diff --git a/components/services/HyprlandConfigManager.qml b/components/services/HyprlandConfigManager.qml
+index 72b2eea..63f387a 100644
+--- a/components/services/HyprlandConfigManager.qml
++++ b/components/services/HyprlandConfigManager.qml
+@@ -193,6 +193,17 @@ QtObject {
+         p.hyprlandConfigJson = JSON.stringify(Object.assign({ started: true, added: shortcuts.added }, also))
+     }
+ 
++    // The keys of what came with an update.
++    function catchUp() {
++        const p = root.preferences
++        const later = Setup.laterShortcuts(p.keybindingsJson, root.record.added)
++
++        if (later === null)
++            return
++        p.keybindingsJson = later.text
++        p.hyprlandConfigJson = JSON.stringify(Object.assign({}, root.record, { added: later.added }))
++    }
++
+     function takeOver() {
+         if (root.busy || !root.ready)
+             return
+@@ -362,6 +373,8 @@ QtObject {
+         // Also after "Reset to defaults": those are the defaults here.
+         if (root.ours && !root.record.started)
+             root.start({})
++        else if (root.ours)
++            root.catchUp()
+         else if (!root.ours && root.situation !== "replaced" && root.record.started)
+             root.forgetLate()
+     }
+diff --git a/components/services/KeyLightManager.qml b/components/services/KeyLightManager.qml
+new file mode 100644
+index 0000000..0d708cb
+--- /dev/null
++++ b/components/services/KeyLightManager.qml
+@@ -0,0 +1,95 @@
++import QtQuick
++import Quickshell.Io
++import "../data/KeyLight.js" as KeyLight
++
++// The light of the keyboard, when it goes out and the light of the room. It lives only while the page that shows it is open.
++QtObject {
++    id: root
++
++    // What the lamps can do; 0 until it is known, -1 when there are none to set.
++    property int most: 0
++    property int value: 0
++    readonly property int step: KeyLight.step(root.value, root.most)
++
++    // Seconds without keys until it goes out, 0 for never.
++    property int offAfter: 0
++    property bool offKnown: false
++    property bool changing: false
++
++    property bool sensor: false
++    property bool room: false
++    // What went wrong last, in a sentence, and with what: "light", "room" or "off".
++    property string problem: ""
++    property string problemAt: ""
++    function fail(at, words) { root.problemAt = at; root.problem = words }
++
++    // While the slider is dragged only the newest place counts.
++    property int wanted: -1
++    function setStep(step) {
++        root.value = KeyLight.level(step, root.most)
++        root.wanted = root.value
++        root.send()
++    }
++    function send() {
++        if (lamps.busy || root.wanted < 0)
++            return
++        const value = root.wanted
++        root.wanted = -1
++        lamps.run(KeyLight.setCommand(value), 5000, code => {
++            root.fail("light", code === 0 ? "" : "The light did not change.")
++            root.send()
++        })
++    }
++
++    function setOffAfter(seconds) {
++        root.changing = true
++        root.problem = ""
++        queue.run(KeyLight.offCommand(seconds), 120000, code => {
++            root.changing = false
++            root.fail("off", code === 0 || code === 126 ? "" : "That could not be changed.")
++            file.reload()
++        })
++    }
++
++    function setRoom(on) {
++        root.changing = true
++        root.problem = ""
++        queue.run(KeyLight.roomCommand(on), 8000, code => {
++            root.fail("room", code === 0 ? "" : "That could not be changed.")
++            queue.run(KeyLight.ROOM_STATE, 5000, (code, out) => { root.room = out.trim() === "enabled"; root.changing = false })
++        })
++    }
++
++    readonly property CommandQueue lamps: CommandQueue { id: lamps; name: "Keyboard Light" }
++    readonly property CommandQueue queue: CommandQueue { id: queue; name: "Keyboard Light" }
++
++    readonly property FileView file: FileView {
++        id: file
++
++        path: KeyLight.OFF_FILE
++        printErrors: false
++        watchChanges: true
++        onFileChanged: reload()
++        onLoaded: { root.offAfter = KeyLight.offAfter(text()); root.offKnown = true }
++        onLoadFailed: root.offKnown = false
++    }
++
++    // The keys, the Touch Bar and the pause without keys change it too.
++    readonly property Process watch: Process {
++        command: KeyLight.WATCH
++        running: root.most > 0
++        stdout: SplitParser {
++            onRead: line => {
++                const now = KeyLight.changed(line)
++                if (now >= 0 && root.wanted < 0 && !lamps.busy) root.value = now
++            }
++        }
++    }
++
++    Component.onCompleted: {
++        queue.run(KeyLight.MOST, 5000, (code, out) => { root.most = Math.max(-1, KeyLight.answer(out)) || -1 })
++        queue.run(KeyLight.READ, 5000, (code, out) => { if (code === 0) root.value = Math.max(0, KeyLight.answer(out)) })
++        queue.run(KeyLight.SENSOR, 5000, (code, out) => root.sensor = /^\d+/.test(out))
++        queue.run(KeyLight.ROOM_STATE, 5000, (code, out) => root.room = out.trim() === "enabled")
++    }
++}
+diff --git a/components/services/TouchBarLink.qml b/components/services/TouchBarLink.qml
+new file mode 100644
+index 0000000..c905a75
+--- /dev/null
++++ b/components/services/TouchBarLink.qml
+@@ -0,0 +1,108 @@
++import QtQuick
++import Quickshell
++import Quickshell.Io
++import Quickshell.Wayland
++import "../data/TouchBarWords.js" as Words
++
++// What the Touch Bar cannot know by itself, told when it changes and only
++// while a bar listens: the levels, the timer, whether somebody is there. And
++// what its buttons ask of the Island. Only this account reaches the socket.
++Item {
++    id: root
++
++    property var levels: null
++    property var alarms: null
++    property var capture: null
++    property bool quiet: false
++    property bool dark: false
++    property bool locked: false
++    property string dynio: "idle"
++    property string accent: ""
++
++    // "do", "timer" or "capture" with one of the words of TouchBarWords.js.
++    signal asked(string what, string value)
++
++    readonly property bool heard: root.bar !== null
++    property var bar: null
++    property var told: null
++
++    // Seconds without a key, a touch or a movement until the bar goes dark; 0: never.
++    property int patience: 0
++
++    readonly property var now: !root.heard ? null : ({
++        light: root.levels ? root.levels.internalBrightness / 100 : 0,
++        sound: root.levels ? root.levels.volume / 100 : 0,
++        muted: root.levels ? root.levels.muted : false,
++        timer: root.alarms ? Words.timerWords(root.alarms.timer, root.alarms.ringing !== null && root.alarms.ringing.kind === "timer") : null,
++        capture: root.capture && root.capture.choosing ? root.capture.modeId : "",
++        records: root.capture ? root.capture.recording : false,
++        quiet: root.quiet,
++        dark: root.dark,
++        locked: root.locked,
++        dynio: root.dynio,
++        accent: root.accent,
++        away: watch.item !== null && watch.item.isIdle
++    })
++
++    onNowChanged: Qt.callLater(root.tell)
++
++    function tell() {
++        if (!root.heard || root.now === null)
++            return
++        const news = Words.changes(root.told, root.now)
++        if (news === null)
++            return
++        root.told = root.now
++        root.bar.write(JSON.stringify(news) + "\n")
++        root.bar.flush()
++    }
++
++    function meet(line) {
++        root.told = null
++        root.bar = line
++    }
++
++    function hear(line) {
++        const what = Words.asked(line, root.locked)
++        if (what === null)
++            return
++        if (what.what === "idle")
++            root.patience = what.value
++        else
++            root.asked(what.what, String(what.value))
++    }
++
++    // The compositor counts; it says so once, and once more at the next key.
++    Loader {
++        id: watch
++
++        active: root.heard && root.patience > 0
++
++        sourceComponent: IdleMonitor {
++            timeout: root.patience
++            respectInhibitors: false
++        }
++    }
++
++    SocketServer {
++        path: Quickshell.env("XDG_RUNTIME_DIR") + "/dynos-bar.sock"
++        active: (Quickshell.env("XDG_RUNTIME_DIR") || "") !== ""
++
++        handler: Component {
++            Socket {
++                id: line
++
++                // Quickshell connects it before it hands it over.
++                Component.onCompleted: if (line.connected) root.meet(line)
++                onConnectedChanged: {
++                    if (line.connected)
++                        root.meet(line)
++                    else if (root.bar === line)
++                        root.bar = null
++                }
++
++                parser: SplitParser { onRead: text => root.hear(text) }
++            }
++        }
++    }
++}
+diff --git a/components/services/TouchBarManager.qml b/components/services/TouchBarManager.qml
+new file mode 100644
+index 0000000..5837fe2
+--- /dev/null
++++ b/components/services/TouchBarManager.qml
+@@ -0,0 +1,46 @@
++import QtQuick
++import Quickshell
++import Quickshell.Io
++import "../data/TouchBar.js" as TouchBar
++
++// The Touch Bar (packages/touchbar in dynOS): the person's file, which the program watches. It lives only while a page that
++// shows it is open.
++QtObject {
++    id: root
++
++    // The file was read, or there is none yet.
++    property bool known: false
++    readonly property var choice: TouchBar.read(root.text)
++    property string text: ""
++
++    // The program does not run.
++    property bool dark: false
++
++    function set(values) {
++        root.text = TouchBar.write(TouchBar.withValues(root.choice, values))
++        file.setText(root.text)
++    }
++
++    readonly property FileView file: FileView {
++        id: file
++
++        path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") || "") + "/.config") + "/dynos/touchbar.json"
++        printErrors: false
++        atomicWrites: true
++        blockWrites: true
++        watchChanges: true
++        onFileChanged: reload()
++        onLoaded: { root.text = text(); root.known = true }
++        onLoadFailed: root.known = true
++    }
++
++    readonly property CommandQueue queue: CommandQueue { id: queue; name: "Touch Bar" }
++    function look() {
++        queue.run(["systemctl", "--user", "is-active", "kait2en-touchbar"], 5000, (code, out) => root.dark = out.trim() !== "active")
++    }
++    function start() {
++        queue.run(["sh", "-c", "systemctl --user reset-failed kait2en-touchbar; systemctl --user restart kait2en-touchbar; sleep 1; systemctl --user is-active kait2en-touchbar"],
++            15000, (code, out) => root.dark = out.trim() !== "active")
++    }
++    Component.onCompleted: root.look()
++}
+diff --git a/components/settings/FingerPicture.qml b/components/settings/FingerPicture.qml
+new file mode 100644
+index 0000000..c496313
+--- /dev/null
++++ b/components/settings/FingerPicture.qml
+@@ -0,0 +1,40 @@
++import QtQuick
++import "../layout"
++
++// How far a finger is: its lines fill with color from below, by one part with every touch.
++Item {
++    id: root
++
++    required property var settings
++    // 0 to 1
++    property real progress: 0
++
++    width: 44
++    height: 44
++
++    Accessible.role: Accessible.ProgressBar
++    Accessible.name: Math.round(root.progress * 100) + "% done"
++
++    component Lines: AdaptiveIcon {
++        width: root.width
++        height: root.height
++        settings: root.settings
++        source: root.settings.glyphSource("fingerprint")
++    }
++
++    Lines { tintColor: root.settings.windowColors.outlineVariant }
++
++    Item {
++        anchors.bottom: parent.bottom
++        width: parent.width
++        height: parent.height * root.progress
++        clip: true
++
++        Lines { anchors.bottom: parent.bottom; tintColor: root.settings.windowColors.accent }
++
++        Behavior on height {
++            enabled: root.settings.motion.global.motionEnabled
++            NumberAnimation { duration: 420; easing.type: Easing.OutCubic }
++        }
++    }
++}
+diff --git a/components/settings/PlaceEntries.js b/components/settings/PlaceEntries.js
+index b6da277..e9bcbfe 100644
+--- a/components/settings/PlaceEntries.js
++++ b/components/settings/PlaceEntries.js
+@@ -2,7 +2,7 @@
+ 
+ .import "../data/DesktopShortcuts.js" as Desktop
+ 
+-// What search finds in the thirteen places and the new pages behind them. `title` is the name of the row; the words are
++// What search finds in the places and the new pages behind them. `title` is the name of the row; the words are
+ // what people call it elsewhere, macOS first.
+ var WORDS = {
+     "desktop-search": "spotlight find", "desktop-app-next": "command tab switcher", "desktop-app-previous": "command shift tab switcher", "desktop-apps": "launchpad",
+@@ -88,7 +88,7 @@ var ENTRIES = [
+     { page: "sound", title: "Alert volume", keywords: "sounds of dynos notification sound level ringtone" },
+ 
+     // ---- Displays ----
+-    { page: "displays", title: "Brightness", keywords: "screen brighter darker dim backlight" },
++    { page: "displays", title: "Brightness", keywords: "screen brighter darker dim" },
+     { page: "displays", title: "Size of everything", keywords: "scale resolution larger text more space retina hidpi zoom" },
+     { page: "displays", title: "Night Shift", keywords: "night light warm blue light evening eyes" },
+     { page: "displays", title: "When", keywords: "night shift light schedule sunset sunrise hours" },
+@@ -113,6 +113,9 @@ var ENTRIES = [
+     { page: "input", title: "Languages you type in", keywords: "keyboard layout input source language qwerty azerty add" },
+     { page: "input", title: "Key repeat rate", keywords: "speed typing hold held" },
+     { page: "input", title: "Delay until repeat", keywords: "key wait hold held typing" },
++    { page: "keylight", title: "Brightness", keywords: "keyboard light backlight backlit keys illumination glow lamp" },
++    { page: "keylight", title: "Adjust to the light in the room", keywords: "keyboard light backlight ambient light sensor automatic low light dark" },
++    { page: "keylight", title: "Turn off after", keywords: "keyboard light backlight inactivity idle seconds never" },
+     { page: "input", title: "Keyboard Shortcuts", keywords: "hotkeys keys bindings change command" },
+     { page: "input", title: "Trackpad speed", keywords: "tracking speed pointer touchpad fast slow cursor" },
+     { page: "input", title: "Tap to click", keywords: "touchpad trackpad tap press" },
+@@ -126,13 +129,27 @@ var ENTRIES = [
+     // ---- Privacy & Lock ----
+     { page: "privacy", title: "Lock after", keywords: "password require immediately screen saver idle timeout" },
+     { page: "privacy", title: "After sleep", keywords: "require password wake lid locked" },
+-    { page: "privacy", title: "Touch ID", keywords: "fingerprint finger sensor unlock" },
+     { page: "privacy", title: "Lock the screen", keywords: "lock now away" },
+     { page: "privacy", title: "App Permissions", keywords: "camera location screen recording background allow deny privacy" },
+     { page: "privacy", title: "Microphone", keywords: "which app listens mic recording spy" },
+     { page: "privacy", title: "Dot in the Island", keywords: "microphone camera recording indicator orange green light" },
+     { page: "privacy", title: "Remember what you copy", keywords: "clipboard history paste copied" },
+ 
++    // ---- Touch ID ----
++    { page: "touchid", title: "Add a finger", keywords: "touch id fingerprint enroll new register scan sensor" },
++    { page: "touchid", title: "Unlock this Mac", keywords: "touch id fingerprint lock screen login password" },
++    { page: "touchid", title: "Permission dialogs", keywords: "touch id fingerprint administrator password allow ask" },
++    { page: "touchid", title: "sudo in the terminal", keywords: "touch id fingerprint administrator password root command" },
++
++    // ---- Touch Bar ----
++    { page: "touchbar", title: "The Touch Bar shows", keywords: "function keys f1 f12 fn hold controls expanded control strip app controls row" },
++    { page: "touchbar", title: "Customize Touch Bar", keywords: "control strip buttons add remove drag own edit customise" },
++    { page: "touchbar", title: "Brightness", keywords: "touch bar light dim bright keyboard follow" },
++    { page: "touchbar", title: "Turn off after", keywords: "touch bar dim timeout sleep idle seconds" },
++    { page: "touchbar", title: "Click when touched", keywords: "touch bar haptic feedback vibration tap" },
++    { page: "touchbarbuttons", title: "Your buttons", keywords: "touch bar customize control strip screenshot lock mission control dynio mute add drag" },
++    { page: "touchbarbuttons", title: "A button for an app", keywords: "touch bar open launch app" },
++
+     // ---- Dynio & Search ----
+     { page: "dynio", title: "Dynio", keywords: "assistant siri voice speak talk turn on off microphone fn" },
+     { page: "dynio", title: "Voice", keywords: "dynio siri voice british female male speak" },
+diff --git a/components/settings/Places.js b/components/settings/Places.js
+index 71136ad..9910915 100644
+--- a/components/settings/Places.js
++++ b/components/settings/Places.js
+@@ -1,6 +1,6 @@
+ .pragma library
+ 
+-// The thirteen places of the Settings window and the pages one step behind them.
++// The places of the Settings window and the pages one step behind them.
+ //
+ // A place holds about ten rows, the most used first. What is rare lives on pages with `behind: "advanced"`: the last row
+ // of the place leads to them. `glyph` is a picture of assets/icons/window.
+@@ -31,6 +31,10 @@ var PLACES = [
+       words: "typing keys shortcuts mouse gestures scrolling touchpad pointer" },
+     { id: "privacy", set: 4, label: "Privacy & Lock", glyph: "lock", component: "PrivacyPlace",
+       words: "security password lock screen permissions account" },
++    { id: "touchid", set: 4, label: "Touch ID", glyph: "fingerprint", component: "TouchIdPlace",
++      words: "fingerprint finger sensor password unlock biometric" },
++    { id: "touchbar", set: 4, label: "Touch Bar", glyph: "touch-bar", component: "TouchBarPlace",
++      words: "control strip function keys fn f1 f2 esc buttons" },
+     { id: "dynio", set: 4, label: "Dynio & Search", glyph: "mic", component: "DynioPlace",
+       words: "assistant voice siri spotlight ask" },
+ 
+@@ -97,12 +101,15 @@ var STEPS = [
+     { id: "notifymore", of: "notifications", behind: "advanced", label: "Notifications in detail", component: "NotificationsPage",
+       note: "Which banners appear" },
+ 
++    { id: "keylight", of: "input", label: "Keyboard Light", component: "KeyLightStep" },
+     { id: "shortcuts", of: "input", label: "Keyboard Shortcuts", component: "ShortcutsStep" },
+     { id: "keyboard", of: "input", behind: "advanced", label: "Keyboard in detail", component: "KeyboardPage",
+       note: "Every layout, special keys, input methods" },
+     { id: "pointer", of: "input", behind: "advanced", label: "Trackpad and mouse in detail", component: "PointerPage",
+       note: "Every gesture, pointer, scrolling, test area" },
+ 
++    { id: "touchbarbuttons", of: "touchbar", label: "Customize Touch Bar", component: "TouchBarStep" },
++
+     { id: "permissions", of: "privacy", label: "App Permissions", component: "PermissionsStep" },
+ 
+     { id: "apple", of: "general", label: "Apple Account", component: "AppleStep" },
+diff --git a/components/settings/SettingsCatalog.js b/components/settings/SettingsCatalog.js
+index 82be519..ad8e74e 100644
+--- a/components/settings/SettingsCatalog.js
++++ b/components/settings/SettingsCatalog.js
+@@ -451,8 +451,9 @@ var ENTRIES = [
+ // ---------------------------------------------------------------------------
+ 
+ // The places in the order the sidebar shows them, in sets with some room between.
+-function places() {
+-    return PAGES.filter(function (p) { return p.depth === 0 })
++// The places, without those for a part that this computer does not have (`can(need)`, as in search).
++function places(can) {
++    return PAGES.filter(function (p) { return p.depth === 0 && !(can && NEEDS[p.id] && !can(NEEDS[p.id])) })
+ }
+ 
+ function pages() {
+@@ -472,8 +473,8 @@ function page(id) {
+ }
+ 
+ // The place `delta` steps away from the one that `id` is in, wrapping around.
+-function neighbourPage(id, delta) {
+-    var order = places().map(function (p) { return p.id })
++function neighbourPage(id, delta, can) {
++    var order = places(can).map(function (p) { return p.id })
+     var here = page(canonicalPage(id))
+     var at = Math.max(0, order.indexOf(here ? here.place : ""))
+     var step = Math.round(Number(delta) || 0)
+@@ -539,6 +540,7 @@ var NEEDS = {
+     "apple/Mail, contacts and calendars": "thunderbird", "apple/FaceTime links": "chromium",
+     "otherapps/Windows apps": "winecfg", "otherapps/Android apps": "dynos-app", "otherapps/Games": "steam",
+     "privacy/App Permissions": "flatpak", "permissions": "flatpak",
++    "touchid": "fprintd-list", "touchbar": "kait2en-touchbar", "touchbarbuttons": "kait2en-touchbar", "keylight": "t2-kbd-backlight",
+     "vpn/VPN type": "openvpn", "vpn/OpenVPN": "openvpn",
+     "display/Display": "two displays", "display/Use this display": "two displays",
+     "display/Variable refresh rate": "changing rate"
+diff --git a/components/settings/SettingsWindow.qml b/components/settings/SettingsWindow.qml
+index 6ddc095..a87f11c 100644
+--- a/components/settings/SettingsWindow.qml
++++ b/components/settings/SettingsWindow.qml
+@@ -563,13 +563,13 @@ Item {
+     Shortcut {
+         sequences: ["Ctrl+PgDown", "Ctrl+Tab"]
+         enabled: root.open && root.visible
+-        onActivated: root.openPage(Catalog.neighbourPage(root.currentPage, 1))
++        onActivated: root.openPage(Catalog.neighbourPage(root.currentPage, 1, root.can))
+     }
+ 
+     Shortcut {
+         sequences: ["Ctrl+PgUp", "Ctrl+Shift+Tab", "Ctrl+Backtab"]
+         enabled: root.open && root.visible
+-        onActivated: root.openPage(Catalog.neighbourPage(root.currentPage, -1))
++        onActivated: root.openPage(Catalog.neighbourPage(root.currentPage, -1, root.can))
+     }
+ 
+     // The next or previous tab of the page, round and round.
+@@ -783,14 +783,14 @@ Item {
+             width: root.sideWidth - 17
+             height: card.height - y
+             settings: root.settings
+-            places: Catalog.places()
++            places: Catalog.places(root.can)
+             place: root.currentPageInfo ? root.currentPageInfo.place : ""
+             counts: ({ general: root.updateManager && root.updateManager.attention ? "1" : "" })
+             results: root.results
+             resultIndex: root.resultIndex
+ 
+             onPicked: id => root.openPage(id)
+-            onStepped: by => root.openPage(Catalog.neighbourPage(root.currentPage, by))
++            onStepped: by => root.openPage(Catalog.neighbourPage(root.currentPage, by, root.can))
+             onResultPicked: index => root.openResult(root.results[index])
+             onResultMoved: by => {
+                 if (root.results.length > 0)
+@@ -960,11 +960,15 @@ Item {
+         notifications: notificationsPlace,
+         input: inputPlace,
+         privacy: privacyPlace,
++        touchid: touchIdPlace,
++        touchbar: touchBarPlace,
+         dynio: dynioPlace,
+         general: generalPlace,
+         island: islandStep,
+         defaultapps: defaultappsStep,
+         printers: printersStep,
++        keylight: keyLightStep,
++        touchbarbuttons: touchBarStep,
+         shortcuts: shortcutsStep,
+         permissions: permissionsStep,
+         storage: storageStep,
+@@ -1017,6 +1021,10 @@ Item {
+     Component { id: notificationsPlace; NotificationsPlace { settings: root.settings; win: root } }
+     Component { id: inputPlace; InputPlace { settings: root.settings; win: root } }
+     Component { id: privacyPlace; PrivacyPlace { settings: root.settings; win: root } }
++    Component { id: touchIdPlace; TouchIdPlace { settings: root.settings; win: root } }
++    Component { id: touchBarPlace; TouchBarPlace { settings: root.settings; win: root } }
++    Component { id: touchBarStep; TouchBarStep { settings: root.settings; win: root } }
++    Component { id: keyLightStep; KeyLightStep { settings: root.settings; win: root } }
+     Component { id: dynioPlace; DynioPlace { settings: root.settings; win: root } }
+     Component { id: generalPlace; GeneralPlace { settings: root.settings; win: root } }
+     Component { id: islandStep; IslandStep { settings: root.settings; win: root } }
+diff --git a/components/settings/TouchBarDesk.qml b/components/settings/TouchBarDesk.qml
+new file mode 100644
+index 0000000..4564ad5
+--- /dev/null
++++ b/components/settings/TouchBarDesk.qml
+@@ -0,0 +1,293 @@
++import QtQuick
++import "../data/TouchBar.js" as TouchBar
++
++// The right end of the Touch Bar, where the person's own buttons stand, and a tray with everything they can do. Drag one onto
++// the bar, along it, or off it; a click on one in the tray puts it at the end. By the keyboard: Return puts a button there
++// and takes it away, the arrows move it.
++Rectangle {
++    id: root
++
++    required property var settings
++    property string title: "Your buttons"
++    // The buttons on the bar (TouchBar.read).
++    property var keys: []
++
++    signal edited(var keys)
++
++    readonly property bool boxedByItself: true
++    readonly property var colors: root.settings.windowColors
++    readonly property bool full: root.keys.length >= TouchBar.MOST
++
++    readonly property real ratio: strip.ratio
++    function wide(key) { return TouchBar.wide(TouchBar.face(key)) }
++
++    // What is dragged: { key, from } (`from` is its place in `keys`, -1 out of the tray), and where the pointer is.
++    property var held: null
++    property point at: Qt.point(0, 0)
++    readonly property real along: strip.from + (root.at.x - strip.x) / root.ratio
++    // Those that stay where they are, and before which of them it would come; -1: not on the bar.
++    readonly property var rest: root.held === null || root.held.from < 0 ? root.keys : TouchBar.without(root.keys, root.held.from)
++    readonly property int over: root.held === null || Math.abs(root.at.y - strip.y - strip.height / 2) > strip.height * 1.5 ? -1
++        : TouchBar.before(root.rest.map(TouchBar.face), root.along)
++    // A full bar: a new one takes the place of this one.
++    readonly property int leaving: root.held !== null && root.held.from < 0 && root.full && root.over >= 0 ? TouchBar.nearest(root.keys.map(TouchBar.face), root.along) : -1
++
++    // Where all of them stand, with room for the one that is dragged: `gap` is that room, `free` how many more fit.
++    readonly property var places: {
++        const room = root.over >= 0 && root.leaving < 0
++        const widths = root.rest.map(root.wide)
++        if (room)
++            widths.splice(root.over, 0, root.wide(root.held.key))
++        const spare = Array(Math.max(0, TouchBar.MOST - widths.length)).fill(TouchBar.KEY)
++        const all = TouchBar.spots(spare.concat(widths), TouchBar.OWN_END)
++        return { free: all.slice(0, spare.length), buttons: all.slice(spare.length).filter((p, i) => !room || i !== root.over), gap: room ? all[spare.length + root.over] : null }
++    }
++    function placeOf(i) { return root.places.buttons[root.held !== null && root.held.from >= 0 && i > root.held.from ? i - 1 : i] || { left: 0, right: 0 } }
++
++    // Said for a moment, when a click on the tray finds no room.
++    property bool noRoom: false
++    onKeysChanged: root.noRoom = false
++
++    function drop() {
++        const held = root.held, over = root.over, leaving = root.leaving
++        root.held = null
++        if (held === null)
++            return
++        if (held.from < 0) {
++            if (over >= 0) root.edited(TouchBar.put(root.keys, held.key, leaving >= 0 ? leaving : over))
++        } else if (over < 0)
++            root.edited(TouchBar.without(root.keys, held.from))
++        else if (over !== held.from)
++            root.edited(TouchBar.move(root.keys, held.from, over))
++    }
++
++    // A button out of the tray (or of an app) at the end of the others.
++    function add(key) {
++        if (root.full)
++            root.noRoom = true
++        else
++            root.edited(TouchBar.put(root.keys, key, root.keys.length))
++    }
++    // The list is made anew after a change: the ring goes to where the button went.
++    function step(i, by) {
++        const to = i + by
++        if (to < 0 || to >= root.keys.length)
++            return
++        root.edited(TouchBar.move(root.keys, i, to))
++        Qt.callLater(() => { if (own.itemAt(to)) own.itemAt(to).ring.forceActiveFocus() })
++    }
++
++    width: parent ? parent.width : 400
++    height: tray.y + tray.height + 16
++    radius: 14
++    color: root.colors.surfaceContainer
++
++    TouchBarStrip {
++        id: strip
++
++        x: 14
++        y: 16
++        width: parent.width - 28
++        settings: root.settings
++        // As far as five signs and a group beside them reach, or as five long names do.
++        from: Math.max(0, Math.min(TouchBar.OWN_END - 7 * (TouchBar.KEY + TouchBar.GAP), TouchBar.OWN_END - (TouchBar.MOST - root.keys.length) * (TouchBar.KEY + TouchBar.GAP)
++            - root.keys.reduce((sum, key) => sum + root.wide(key) + TouchBar.GAP, 0) - TouchBar.APART))
++        buttons: TouchBar.layout("app", []).slice(-1)
++        // It goes on to the left.
++        topLeftRadius: 0
++        bottomLeftRadius: 0
++    }
++
++    // The places that are free, and the one that waits for what is dragged.
++    Repeater {
++        model: root.places.free.concat(root.places.gap ? [root.places.gap] : [])
++
++        Rectangle {
++            required property var modelData
++            required property int index
++
++            x: strip.x + (modelData.left - strip.from) * root.ratio
++            y: strip.y + TouchBar.EDGE * root.ratio
++            width: (modelData.right - modelData.left) * root.ratio
++            height: TouchBar.TALL * root.ratio
++            radius: height / 2
++            color: index === root.places.free.length ? "#38383c" : "#17171a"
++        }
++    }
++
++    Repeater {
++        id: own
++
++        model: root.keys
++
++        TouchBarKey {
++            id: button
++
++            required property var modelData
++            required property int index
++            readonly property var face: TouchBar.face(modelData)
++            readonly property bool lifted: root.held !== null && root.held.from === index
++            readonly property var place: root.placeOf(index)
++            property alias ring: focus
++
++            objectName: "own-" + index
++            settings: root.settings
++            ratio: root.ratio
++            glyph: face.glyph
++            text: face.text
++            width: root.wide(modelData) * root.ratio
++            x: strip.x + (place.left - strip.from) * root.ratio
++            y: strip.y + TouchBar.EDGE * root.ratio
++            opacity: button.lifted ? 0 : root.leaving === index ? 0.3 : 1
++
++            Behavior on x {
++                enabled: root.held !== null && root.settings.motion.global.motionEnabled
++                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
++            }
++
++            KeyFocus {
++                id: focus
++
++                settings: root.settings
++                corner: button.radius
++                words: button.face.title + ", button " + (button.index + 1) + " of " + root.keys.length + ". Return takes it away, the arrows move it."
++                border.color: "#ffffff"
++                gap: 1
++                onActivated: root.edited(TouchBar.without(root.keys, button.index))
++                onStepped: by => root.step(button.index, by)
++            }
++
++            TouchBarGrip { desk: root; held: ({ key: button.modelData, from: button.index }); words: button.face.title }
++
++            // Off with it, without a drag.
++            Rectangle {
++                id: cross
++
++                visible: (touch.hovered || overCross.containsMouse) && root.held === null
++                anchors { horizontalCenter: parent.right; verticalCenter: parent.top }
++                width: 16
++                height: 16
++                radius: 8
++                color: "#48484a"
++
++                Repeater {
++                    model: [45, -45]
++                    Rectangle { required property int modelData; anchors.centerIn: parent; width: 8; height: 1.5; radius: 0.75; rotation: modelData; color: "#ffffff" }
++                }
++
++                MouseArea {
++                    id: overCross
++
++                    objectName: "take-away"
++                    anchors.fill: parent
++                    anchors.margins: -3
++                    hoverEnabled: true
++                    cursorShape: Qt.PointingHandCursor
++                    onClicked: root.edited(TouchBar.without(root.keys, button.index))
++                }
++            }
++
++            HoverHandler { id: touch }
++        }
++    }
++
++    SettingsHint {
++        id: hint
++
++        x: 14
++        y: strip.y + strip.height + 10
++        width: parent.width - 28
++        settings: root.settings
++        text: root.noRoom ? "There is room for five. Drag it onto one of them to take its place."
++            : root.keys.length === 0 ? "Drag buttons onto the bar, or click them."
++            : "Drag to move a button; off the bar it is gone."
++        color: root.noRoom ? root.colors.text : root.colors.secondaryText
++    }
++
++    Grid {
++        id: tray
++
++        readonly property int across: Math.max(2, Math.min(5, Math.floor((root.width - 28) / 86)))
++
++        x: 14
++        y: hint.y + hint.height + 14
++        width: parent.width - 28
++        columns: tray.across
++        rowSpacing: 12
++
++        Repeater {
++            model: TouchBar.ACTIONS
++
++            Item {
++                id: tile
++
++                required property var modelData
++                // It is on the bar already.
++                readonly property bool there: root.keys.indexOf(tile.modelData.id) >= 0
++
++                objectName: "tray-" + tile.modelData.id
++                width: tray.width / tray.across
++                height: picture.height + 4 + label.height
++                enabled: !tile.there
++                opacity: tile.there ? 0.35 : 1
++
++                TouchBarKey {
++                    id: picture
++
++                    anchors.horizontalCenter: parent.horizontalCenter
++                    settings: root.settings
++                    ratio: root.ratio
++                    width: TouchBar.KEY * root.ratio
++                    glyph: tile.modelData.id
++
++                    KeyFocus {
++                        settings: root.settings
++                        corner: picture.radius
++                        words: tile.modelData.title
++                        onActivated: root.add(tile.modelData.id)
++                    }
++
++                    TouchBarGrip {
++                        desk: root
++                        held: ({ key: tile.modelData.id, from: -1 })
++                        words: tile.modelData.title
++                        onTapped: root.add(tile.modelData.id)
++                    }
++                }
++
++                Text {
++                    id: label
++
++                    y: picture.height + 4
++                    width: parent.width
++                    horizontalAlignment: Text.AlignHCenter
++                    textFormat: Text.PlainText
++                    text: tile.modelData.title
++                    elide: Text.ElideRight
++                    color: root.colors.secondaryText
++                    font.family: root.settings.windowFont
++                    font.pixelSize: root.settings.textSize(11)
++                    font.weight: root.settings.normalFontWeight
++                }
++            }
++        }
++    }
++
++    // The one below the pointer.
++    TouchBarKey {
++        readonly property var face: root.held !== null ? TouchBar.face(root.held.key) : null
++
++        visible: root.held !== null
++        z: 10
++        settings: root.settings
++        ratio: root.ratio
++        width: root.held !== null ? root.wide(root.held.key) * root.ratio : 0
++        x: root.at.x - width / 2
++        y: root.at.y - height / 2
++        scale: 1.06
++        glyph: face ? face.glyph : ""
++        text: face ? face.text : ""
++        // Away from the bar one of its own says what will happen.
++        opacity: root.held !== null && root.held.from >= 0 && root.over < 0 ? 0.5 : 1
++    }
++}
+diff --git a/components/settings/TouchBarGrip.qml b/components/settings/TouchBarGrip.qml
+new file mode 100644
+index 0000000..6510466
+--- /dev/null
++++ b/components/settings/TouchBarGrip.qml
+@@ -0,0 +1,41 @@
++import QtQuick
++
++// Where a button of TouchBarDesk is taken hold of: a press that moves is a drag, one that does not is a click.
++MouseArea {
++    id: root
++
++    required property var desk
++    // What is dragged: { key, from }.
++    required property var held
++    required property string words
++
++    property point start: Qt.point(0, 0)
++    property bool dragged: false
++
++    signal tapped()
++
++    anchors.fill: parent
++    cursorShape: root.desk.held !== null ? Qt.ClosedHandCursor : Qt.OpenHandCursor
++    // The page does not scroll away below it.
++    preventStealing: true
++
++    function follow(mouse) { root.desk.at = root.mapToItem(root.desk, mouse.x, mouse.y) }
++
++    onPressed: mouse => {
++        root.start = Qt.point(mouse.x, mouse.y)
++        root.dragged = false
++    }
++    onClicked: if (!root.dragged) root.tapped()
++    onPositionChanged: mouse => {
++        if (!root.pressed)
++            return
++        if (root.desk.held === null && Math.hypot(mouse.x - root.start.x, mouse.y - root.start.y) > 4) {
++            root.desk.held = root.held
++            root.dragged = true
++        }
++        if (root.desk.held !== null)
++            root.follow(mouse)
++    }
++    onReleased: if (root.desk.held !== null) root.desk.drop()
++    onCanceled: root.desk.held = null
++}
+diff --git a/components/settings/TouchBarKey.qml b/components/settings/TouchBarKey.qml
+new file mode 100644
+index 0000000..2da6e3b
+--- /dev/null
++++ b/components/settings/TouchBarKey.qml
+@@ -0,0 +1,46 @@
++import QtQuick
++import "../data/TouchBar.js" as TouchBar
++
++// One button of the Touch Bar as the bar draws it, `ratio` times its size: a sign, a word, or both. Only what is meant has a
++// field of its own.
++Rectangle {
++    id: root
++
++    required property var settings
++    property string glyph: ""
++    property string text: ""
++    property bool main: false
++    property real ratio: 1
++
++    height: TouchBar.TALL * root.ratio
++    radius: root.height / 2
++    color: root.main ? "#1f1f22" : "#000000"
++
++    Row {
++        anchors.centerIn: parent
++        spacing: TouchBar.NEAR * root.ratio
++
++        Image {
++            visible: root.glyph !== ""
++            anchors.verticalCenter: parent.verticalCenter
++            width: TouchBar.SIGN * root.ratio
++            height: width
++            source: root.glyph !== "" ? Qt.resolvedUrl("../../assets/icons/touchbar/" + root.glyph + ".svg") : ""
++            sourceSize: Qt.size(Math.ceil(width * 2), Math.ceil(height * 2))
++            opacity: 0.94
++        }
++
++        Text {
++            visible: root.text !== ""
++            anchors.verticalCenter: parent.verticalCenter
++            width: Math.min(implicitWidth, root.width - TouchBar.SIDE * root.ratio)
++            textFormat: Text.PlainText
++            text: root.text
++            elide: Text.ElideRight
++            color: Qt.rgba(1, 1, 1, 0.94)
++            font.family: root.settings.windowFont
++            font.pixelSize: Math.max(1, TouchBar.WORDS * root.ratio)
++            font.weight: Font.Medium
++        }
++    }
++}
+diff --git a/components/settings/TouchBarRows.qml b/components/settings/TouchBarRows.qml
+new file mode 100644
+index 0000000..cc8522a
+--- /dev/null
++++ b/components/settings/TouchBarRows.qml
+@@ -0,0 +1,89 @@
++import QtQuick
++import "../data/TouchBar.js" as TouchBar
++
++// What the Touch Bar shows first: its two ways as they look, and the one that is chosen.
++Column {
++    id: root
++
++    required property var settings
++    property string title: "The Touch Bar shows"
++    property string value: ""
++    // The person's buttons, as TouchBar.face has them.
++    property var own: []
++
++    readonly property bool boxedByItself: true
++    readonly property bool wideAsCards: true
++    readonly property var colors: root.settings.windowColors
++
++    signal valueEdited(string next)
++
++    width: parent ? parent.width : 400
++    spacing: 9
++
++    Accessible.role: Accessible.Grouping
++    Accessible.name: root.title
++
++    Repeater {
++        model: TouchBar.WAYS
++
++        Item {
++            id: choice
++
++            required property var modelData
++            readonly property bool chosen: root.value === choice.modelData.id
++            readonly property string label: choice.modelData.label
++
++            objectName: "touchbar-" + choice.modelData.id
++            width: root.width
++            height: name.height + 4 + frame.height
++
++            Text {
++                id: name
++
++                x: 14
++                textFormat: Text.PlainText
++                text: choice.label
++                color: root.colors.text
++                font.family: root.settings.windowFont
++                font.pixelSize: root.settings.textSize(12)
++                font.weight: choice.chosen ? Font.DemiBold : root.settings.normalFontWeight
++            }
++
++            // The frame of the light and dark pictures in Appearance, around a bar.
++            Rectangle {
++                id: frame
++
++                y: name.height + 4
++                width: parent.width
++                height: strip.height + 10
++                radius: strip.radius + 5
++                color: "transparent"
++                border.width: choice.chosen ? 3 : 0
++                border.color: root.colors.accent
++
++                TouchBarStrip {
++                    id: strip
++
++                    x: 5
++                    y: 5
++                    width: parent.width - 10
++                    settings: root.settings
++                    buttons: TouchBar.layout(choice.modelData.id, root.own)
++                }
++
++                KeyFocus {
++                    settings: root.settings
++                    role: Accessible.RadioButton
++                    corner: frame.radius
++                    gap: 0
++                    words: root.title + ": " + choice.label
++                    Accessible.checked: choice.chosen
++                    onActivated: root.valueEdited(choice.modelData.id)
++                }
++            }
++
++            HoverHandler { cursorShape: Qt.PointingHandCursor }
++            TapHandler { onTapped: root.valueEdited(choice.modelData.id) }
++        }
++    }
++}
+diff --git a/components/settings/TouchBarStrip.qml b/components/settings/TouchBarStrip.qml
+new file mode 100644
+index 0000000..a2a3364
+--- /dev/null
++++ b/components/settings/TouchBarStrip.qml
+@@ -0,0 +1,35 @@
++import QtQuick
++import "../data/TouchBar.js" as TouchBar
++
++// The Touch Bar in its own proportions, with every button where it stands. `from` is where the picture begins, for the right
++// part of it alone.
++Rectangle {
++    id: root
++
++    required property var settings
++    property var buttons: []
++    property real from: 0
++
++    readonly property real ratio: root.width / (TouchBar.WIDTH - root.from)
++
++    height: Math.round(TouchBar.HEIGHT * root.ratio)
++    radius: root.height / 2
++    color: "#000000"
++
++    Repeater {
++        model: root.buttons
++
++        TouchBarKey {
++            required property var modelData
++
++            settings: root.settings
++            ratio: root.ratio
++            x: (modelData.left - root.from) * root.ratio
++            width: (modelData.right - modelData.left) * root.ratio
++            anchors.verticalCenter: parent.verticalCenter
++            glyph: modelData.glyph
++            text: modelData.text
++            main: modelData.main
++        }
++    }
++}
+diff --git a/components/settings/places/InputPlace.qml b/components/settings/places/InputPlace.qml
+index 6332173..3fbe60a 100644
+--- a/components/settings/places/InputPlace.qml
++++ b/components/settings/places/InputPlace.qml
+@@ -50,13 +50,15 @@ PageColumn {
+         onValueEdited: next => root.input.setOption("repeatDelay", Math.round(next * 1000))
+     }
+ 
+-    StepRow { win: root.win; page: "shortcuts"; description: "All of them, and other keys for them" }
++    StepRow { win: root.win; page: "keylight"; visible: root.win.has("t2-kbd-backlight") }
++
++    StepRow { win: root.win; page: "shortcuts" }
+ 
+     SettingsSection { settings: root.settings; heading: "Trackpad" }
+ 
+     TrackpadSpeedRow { win: root.win; low: "Slow"; high: "Fast" }
+     OptionToggle { win: root.win; key: "touchpadTapToClick"; title: "Tap to click" }
+-    OptionToggle { win: root.win; key: "touchpadNaturalScroll"; title: "Natural scrolling"; description: "What you see follows your fingers" }
++    OptionToggle { win: root.win; key: "touchpadNaturalScroll"; title: "Natural scrolling" }
+     OptionToggle { win: root.win; key: "touchpadThreeFingerDrag"; yes: 1; no: 0; title: "Drag with three fingers"; description: "Moves windows and selects text; four fingers swipe then" }
+     StepRow { win: root.win; page: "pointer"; tab: "gestures"; title: "Swipes and pinches"; detail: root.now.touchpadThreeFingerDrag === 0 ? "Three fingers" : "Four fingers" }
+ 
+diff --git a/components/settings/places/KeyLightStep.qml b/components/settings/places/KeyLightStep.qml
+new file mode 100644
+index 0000000..5e77a1f
+--- /dev/null
++++ b/components/settings/places/KeyLightStep.qml
+@@ -0,0 +1,62 @@
++import QtQuick
++import ".."
++import "../../data/KeyLight.js" as KeyLight
++import "../../services"
++
++// The light of the keyboard.
++PageColumn {
++    id: root
++
++    required property var settings
++    required property var win
++
++    KeyLightManager { id: light }
++
++    // A row says what went wrong with it, else what it is for.
++    function words(at, usual) { return light.problem !== "" && light.problemAt === at ? light.problem : usual }
++
++    SettingsLine { settings: root.settings; visible: light.most < 0; title: "This keyboard has no light that can be set" }
++
++    SettingsSlider {
++        settings: root.settings
++        visible: light.most >= 0
++        enabled: light.most > 0
++        title: "Brightness"
++        description: root.words("light", "")
++        low: "Off"
++        high: "Bright"
++        minimum: 0
++        maximum: KeyLight.STEPS
++        words: value === 0 ? "Off" : value + " of " + maximum
++        value: light.step
++        onValueEdited: next => light.setStep(next)
++    }
++
++    SettingsToggle {
++        settings: root.settings
++        visible: light.most >= 0 && light.sensor
++        // It looks at the room when the keys light up again, so they have to go out in between.
++        enabled: !light.changing && (light.offAfter > 0 || light.room)
++        title: "Adjust to the light in the room"
++        description: root.words("room", light.offKnown && light.offAfter === 0 ? "It looks when the keys light up again, so they have to go out in between"
++            : "All of the brightness in the dark, hardly any in daylight")
++        value: light.room
++        onValueEdited: on => light.setRoom(on)
++    }
++
++    SettingsDropdown {
++        settings: root.settings
++        visible: light.offKnown
++        enabled: !light.changing
++        title: "Turn off after"
++        description: root.words("off", "Without typing, the trackpad or the Touch Bar. The next touch brings it back.")
++        options: KeyLight.offChoices(light.offAfter)
++        value: String(light.offAfter)
++        onValueEdited: next => light.setOffAfter(Number(next))
++    }
++
++    SettingsGap {}
++
++    SettingsMovedLink { settings: root.settings; visible: root.win.has("kait2en-touchbar"); name: "Buttons on the Touch Bar"; page: "touchbar" }
++    SettingsMovedLink { settings: root.settings; name: "Shortcuts for it"; page: "shortcuts"; target: "Keyboard light up" }
++}
+diff --git a/components/settings/places/PrivacyPlace.qml b/components/settings/places/PrivacyPlace.qml
+index b09a866..79a8c9e 100644
+--- a/components/settings/places/PrivacyPlace.qml
++++ b/components/settings/places/PrivacyPlace.qml
+@@ -13,7 +13,6 @@ PageColumn {
+     // The keys that lock the screen now, as the person has them.
+     readonly property string lockKeys: root.keys ? Keybindings.keysOf(root.keys.bindings, "desktop-lock") : ""
+ 
+-    FingerManager { id: fingers }
+     ListenerWatch { id: listeners }
+ 
+     SettingsSection { settings: root.settings; heading: "Lock screen" }
+@@ -22,17 +21,7 @@ PageColumn {
+ 
+     SettingsLine { settings: root.settings; title: "After sleep"; detail: "Always locked" }
+ 
+-    SettingsLine {
+-        settings: root.settings
+-        visible: fingers.reader
+-        title: "Touch ID"
+-        description: fingers.problem !== "" ? fingers.problem : fingers.waiting ? "Touch the sensor now"
+-            : fingers.count > 0 ? "Unlocks the screen and confirms for administrators. Fingers are added in macOS; the first time after a start needs the password."
+-            : "Unlocks the screen with a finger that was added in macOS"
+-        detail: fingers.count === 0 ? "" : fingers.count === 1 ? "1 finger" : fingers.count + " fingers"
+-
+-        SettingsButton { settings: root.settings; visible: fingers.count === 0; enabled: !fingers.waiting; label: "Use a finger"; onClicked: fingers.add() }
+-    }
++    StepRow { win: root.win; page: "touchid"; visible: root.win.has("fprintd-list"); description: "Your fingers, and what they open" }
+ 
+     SettingsLine {
+         settings: root.settings
+diff --git a/components/settings/places/TouchBarPlace.qml b/components/settings/places/TouchBarPlace.qml
+new file mode 100644
+index 0000000..d175a33
+--- /dev/null
++++ b/components/settings/places/TouchBarPlace.qml
+@@ -0,0 +1,68 @@
++import QtQuick
++import ".."
++import "../rows"
++import "../../data/TouchBar.js" as TouchBar
++import "../../services"
++
++PageColumn {
++    id: root
++
++    required property var settings
++    required property var win
++
++    TouchBarManager { id: bar }
++
++    SettingsBanner {
++        settings: root.settings
++        visible: bar.dark
++        heading: "The Touch Bar is off"
++        detail: "Its program does not run. If it stays dark after a new start, restart this Mac."
++        actionLabel: "Start"
++        busy: bar.queue.busy === true
++        onActionClicked: bar.start()
++    }
++
++    SettingsSection { settings: root.settings; heading: "The Touch Bar shows"; description: "While fn is held it shows the other one. Two fingers anywhere on it change the volume, three the brightness." }
++
++    TouchBarRows {
++        settings: root.settings
++        own: bar.choice.strip.map(TouchBar.face)
++        value: bar.known ? bar.choice.first : ""
++        onValueEdited: next => bar.set({ first: next })
++    }
++
++    SettingsGap {}
++
++    StepRow {
++        win: root.win
++        page: "touchbarbuttons"
++        description: "The buttons at its right, whatever app is in front"
++        detail: bar.choice.strip.length === 1 ? "1 button" : bar.choice.strip.length + " buttons"
++    }
++
++    SettingsGap {}
++
++    SettingsChoice {
++        settings: root.settings
++        title: "Brightness"
++        options: TouchBar.LAMPS.map(l => ({ value: l.id, label: l.label }))
++        value: bar.choice.lamp
++        onValueEdited: next => bar.set({ lamp: next })
++    }
++
++    SettingsDropdown {
++        settings: root.settings
++        title: "Turn off after"
++        description: "When nobody types, touches or moves anything. The first touch only lights it up again."
++        options: TouchBar.litChoices(bar.choice.lit)
++        value: String(bar.choice.lit)
++        onValueEdited: next => bar.set({ lit: Number(next) })
++    }
++
++    SettingsToggle {
++        settings: root.settings
++        title: "Click when touched"
++        value: bar.choice.click
++        onValueEdited: on => bar.set({ click: on })
++    }
++}
+diff --git a/components/settings/places/TouchBarStep.qml b/components/settings/places/TouchBarStep.qml
+new file mode 100644
+index 0000000..8c826e7
+--- /dev/null
++++ b/components/settings/places/TouchBarStep.qml
+@@ -0,0 +1,52 @@
++import QtQuick
++import ".."
++import "../../data/TouchBar.js" as TouchBar
++import "../../services"
++
++// The person's own buttons on the Touch Bar.
++PageColumn {
++    id: root
++
++    required property var settings
++    required property var win
++
++    TouchBarManager { id: bar }
++
++    TouchBarDesk {
++        id: desk
++
++        settings: root.settings
++        keys: bar.choice.strip
++        onEdited: keys => bar.set({ strip: keys })
++    }
++
++    SettingsGap {}
++
++    SettingsLine {
++        settings: root.settings
++        visible: !picker.visible
++        title: "A button for an app"
++
++        SettingsButton { settings: root.settings; label: "Choose…"; onClicked: desk.full ? desk.noRoom = true : picker.visible = true }
++    }
++
++    AppPicker {
++        id: picker
++
++        visible: false
++        settings: root.settings
++        onCancelled: picker.visible = false
++        onPicked: app => {
++            picker.visible = false
++            desk.add(TouchBar.appKey(app.name, app.command, app.terminal))
++        }
++    }
++
++    SettingsLine {
++        settings: root.settings
++        title: "Default buttons"
++        description: TouchBar.DEFAULT.map(id => TouchBar.action(id).title).join(", ")
++
++        SettingsButton { settings: root.settings; label: "Restore Default"; onClicked: bar.set({ strip: TouchBar.DEFAULT }) }
++    }
++}
+diff --git a/components/settings/places/TouchIdPlace.qml b/components/settings/places/TouchIdPlace.qml
+new file mode 100644
+index 0000000..aba25d4
+--- /dev/null
++++ b/components/settings/places/TouchIdPlace.qml
+@@ -0,0 +1,110 @@
++import QtQuick
++import ".."
++import "../../layout"
++import "../rows"
++import "../../data/Fingers.js" as Fingers
++import "../../services"
++
++PageColumn {
++    id: root
++
++    required property var settings
++    required property var win
++    readonly property var kept: root.win.preferences
++    // What keeps the sensor from answering: "silent", "empty" or "".
++    readonly property string trouble: !touch.known ? "" : !touch.reader ? "silent" : touch.trouble === "empty" && touch.slots.length > 0 ? "" : touch.trouble
++    // The finger that was just added gets its name at once.
++    property string fresh: ""
++
++    FingerManager {
++        id: touch
++        onAddingChanged: if (touch.adding !== null && touch.adding.step === "done") root.fresh = touch.adding.slot
++    }
++
++    SettingsBanner {
++        settings: root.settings
++        visible: root.trouble !== ""
++        heading: visible ? Fingers.TROUBLE[root.trouble].heading : ""
++        detail: visible ? Fingers.TROUBLE[root.trouble].detail : ""
++    }
++
++    SettingsSection { settings: root.settings; heading: "Fingers"; description: "The sensor learns a finger in macOS. Here it is given to your account." }
++
++    Repeater {
++        model: KeyedRows { keys: touch.slots }
++
++        FingerRow {
++            required property string key
++
++            win: root.win
++            fingers: touch
++            slot: key
++            naming: root.fresh === key
++        }
++    }
++
++    SettingsLine {
++        id: adding
++
++        readonly property var state: touch.adding
++
++        settings: root.settings
++        title: "Add a finger"
++        description: adding.state !== null ? "" : Fingers.freeSlot(touch.slots) === "" ? "All ten places are taken"
++            : touch.known && touch.slots.length === 0 ? "None opens your account yet" : ""
++        enabled: touch.reader && (touch.listening || Fingers.freeSlot(touch.slots) !== "")
++
++        SettingsButton {
++            settings: root.settings
++            label: touch.listening ? "Stop" : adding.state !== null && adding.state.step === "failed" ? "Try again" : "Add…"
++            onClicked: touch.listening ? touch.stopAdding() : touch.add()
++        }
++
++        below: Row {
++            visible: adding.state !== null
++            height: visible ? 50 : 0
++            spacing: 14
++
++            FingerPicture { settings: root.settings; progress: adding.state !== null ? adding.state.touches / Fingers.TOUCHES : 0 }
++
++            SettingsHint {
++                anchors.verticalCenter: parent.verticalCenter
++                width: adding.width - 58
++                settings: root.settings
++                size: 12
++                text: adding.state !== null ? Fingers.words(adding.state) : ""
++                color: adding.state !== null && adding.state.step === "failed" ? root.settings.windowColors.error : root.settings.windowColors.text
++                Accessible.role: Accessible.AlertMessage
++                Accessible.name: text
++            }
++        }
++    }
++
++    SettingsSection { settings: root.settings; heading: "Use Touch ID for" }
++
++    Repeater {
++        model: Fingers.USES
++
++        SettingsToggle {
++            id: use
++
++            required property var modelData
++            readonly property bool screen: use.modelData.id === "screen"
++
++            settings: root.settings
++            title: use.modelData.title
++            description: touch.problemAt === use.modelData.id ? touch.problem : use.modelData.note
++            enabled: touch.slots.length > 0 && touch.switching === "" && (!use.screen || touch.screenKnown)
++            // The shell's own lock screen does not know the sensor.
++            value: use.screen ? touch.screen && !root.kept.lockScreenEnabled : touch[use.modelData.id]
++            onValueEdited: on => {
++                touch.use(use.modelData.id, on)
++                if (use.screen && on) root.kept.lockScreenEnabled = false
++            }
++        }
++    }
++
++    SettingsGap {}
++
++    SettingsMovedLink { settings: root.settings; name: "When this Mac locks"; page: "privacy"; target: "Lock after" }
++}
+diff --git a/components/settings/rows/FingerRow.qml b/components/settings/rows/FingerRow.qml
+new file mode 100644
+index 0000000..b67fe0f
+--- /dev/null
++++ b/components/settings/rows/FingerRow.qml
+@@ -0,0 +1,58 @@
++import QtQuick
++import ".."
++import "../../data/Fingers.js" as Fingers
++
++// One finger: its name, which can be changed, and the way out.
++SettingsLine {
++    id: root
++
++    required property var win
++    required property var fingers
++    required property string slot
++    // Its name is being written.
++    property bool naming: false
++
++    readonly property var kept: root.win.preferences
++    readonly property string name: Fingers.nameOf(root.kept.fingerNamesJson, root.slot)
++
++    signal named()
++
++    settings: root.win.settings
++    icon: "fingerprint"
++    title: root.name
++    description: root.fingers.problemAt === root.slot ? root.fingers.problem : ""
++    enabled: root.fingers.removing !== root.slot
++
++    SettingsButton {
++        visible: !root.naming
++        settings: root.settings
++        label: "Rename"
++        onClicked: root.naming = true
++    }
++
++    SettingsConfirmButton {
++        visible: !root.naming
++        settings: root.settings
++        label: "Remove"
++        sure: "Remove " + root.name
++        onConfirmed: root.fingers.remove(root.slot)
++    }
++
++    below: SettingsTextField {
++        id: field
++
++        visible: root.naming
++        settings: root.settings
++        title: "Name"
++        maximumLength: 30
++        placeholder: Fingers.plainName(root.slot)
++        // Empty while it has none, so that one can type at once.
++        value: Fingers.names(root.kept.fingerNamesJson)[root.slot] || ""
++        onValueEdited: next => root.kept.fingerNamesJson = Fingers.named(root.kept.fingerNamesJson, root.slot, next)
++        onAccepted: root.naming = false
++        onVisibleChanged: if (visible) focusField()
++        Component.onCompleted: if (visible) focusField()
++
++        SettingsButton { settings: root.settings; label: "Done"; onClicked: root.naming = false }
++    }
++}
+diff --git a/components/settings/way/WaySidebar.qml b/components/settings/way/WaySidebar.qml
+index ac48647..95630b2 100644
+--- a/components/settings/way/WaySidebar.qml
++++ b/components/settings/way/WaySidebar.qml
+@@ -3,7 +3,7 @@ import ".."
+ import "../../layout"
+ import "../../popup"
+ 
+-// The way around the window: a search field and the thirteen places, or what the search found. It knows nothing of the
++// The way around the window: a search field and the places, or what the search found. It knows nothing of the
+ // pages: the window tells it the places and hears what was picked, so another way around can take its place.
+ Item {
+     id: root
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 3b87bea..bc36b70 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -112,12 +112,15 @@ program that cannot be started, so "busy" would never end. `Command` ends such a
+ | `DefaultAppsManager` | Default apps: which app opens what (`DefaultApps.js`, `xdg-mime`). It lives only while its page is open |
+ | `DeskManager` | The desktop's own settings in `~/.config/dynos/desktop.json` (`DeskSettings.js`): the Dock, Downloads, corners, colour, glass, movement. Colour, movement, glass and sounds stand in `settings.json` too; it keeps both the same, whoever changes one |
+ | `DynioChoices` | Dynio & Search: talks to the voice assistant's socket, one JSON object a line. It lives only while its page is open |
+-| `FingerManager` | Touch ID (`Fingers.js`, `fprintd-*`). It lives only while its page is open |
++| `FingerManager` | Touch ID (`Fingers.js`): the fingers and adding one from `fprintd-*`, what they are used for from `/etc/pam.d` and hyprlock's file, whether the sensor answers from the log of its driver. What belongs to the whole Mac is changed by `/usr/local/lib/dynos/settings` through `pkexec`. It lives only while its page is open |
++| `KeyLightManager` | The light of the keyboard (`KeyLight.js`): UPower says how bright it is and when that changes, `/usr/local/lib/dynos/keylight` sets it, in the sixteen steps of the slider and of the keys. It lives only while its page is open |
+ | `ListenerWatch` | Which apps use the microphone now (`Listeners.js`, `pactl subscribe`). It lives only while its page is open |
+ | `MacNameManager` | The name of the computer (`hostnamectl`). It lives only while its page is open |
+ | `PhoneManager` | The paired phones and what opens them (`Phones.js`: `tether`, `kdeconnect-cli`, `dynos-app`). It lives only while its page is open |
+ | `PrinterManager` | The printers (`Printers.js`): from `dynos-printers`, which also adds, removes and gets what a maker gives away; without it from `lpstat`. It lives only while its page is open |
+ | `StorageManager` | How full the disk is and what takes the room (`Storage.js`, `df`, `du`). It lives only while its page is open |
++| `TouchBarManager` | The Touch Bar (`TouchBar.js`): the person's file `~/.config/dynos/touchbar.json`, which the program of the bar watches, and whether that program runs. It lives only while its page is open |
++| `TouchBarLink` | What the Touch Bar cannot know by itself (the levels, the timer, the screenshot bar, Do Not Disturb, the lock screen, whether somebody is there), told over a socket when it changes and only while a bar listens, and what its buttons ask for (`TouchBarWords.js`) |
+ | `NetworkDetailsManager` | `nmcli` (`NetworkSettings.js` builds every command from checked values): IP address, router, DNS, hardware address, saved Wi-Fi password, private Wi-Fi address, low data mode, hidden networks, hotspot, VPN import and connect. One command at a time with a time limit; saved connections found by UUID; a password goes on standard input only; after a change to the connection in use it checks the internet and puts the old settings back if it broke; a change asked for while another runs waits for it (combined with others that wait); nmcli's own wait for a connection (40 s) is shorter than the manager's limit (50 s); reads nothing until Settings is open (`ready`) and never polls |
+ | `NotificationManager` | `makoctl` and a bounded-retry `dbus-monitor` |
+ | `MediaManager`, `PowerManager`, `SystemInfoManager` | MPRIS, UPower, a one-shot system snapshot |
+@@ -238,7 +241,7 @@ A page that checks typed text sets the field's `problem` and stores only what th
+   it again.
+ * One home per option (R53): an option lives on one page. Where it used to be, a `SettingsMovedLink` names the new
+   page and tab and opens it; the search entry points at the new place (`tab`).
+-* The way around (`components/settings/way/`): `Places.js` names the thirteen places of the sidebar, `WayBack.js` keeps
++* The way around (`components/settings/way/`): `Places.js` names the fifteen places of the sidebar (Touch ID and Touch Bar only on a Mac that has them, `NEEDS` in `SettingsCatalog.js`), `WayBack.js` keeps
+   where back and forward lead. A place is one page of cards (`places/`), a row with an arrow steps into a page, and what
+   few people need stands behind "Advanced" (the pages in `pages/`). Everyday repeats a few settings on purpose;
+   `scripts/settings-keys.py` checks that every other setting is set in one page only.
+diff --git a/docs/COMPATIBILITY.md b/docs/COMPATIBILITY.md
+index 84b43a0..3ff6add 100644
+--- a/docs/COMPATIBILITY.md
++++ b/docs/COMPATIBILITY.md
+@@ -56,6 +56,8 @@ just the feature listed.
+ | `dnsmasq` | Personal Hotspot |
+ | `openvpn` | Importing an OpenVPN file (with NetworkManager's plug-in for it) |
+ | `fprintd-list` (fprintd) | Touch ID |
++| `kait2en-touchbar` (t2-touchbar) with `dynos-touchbar` | Touch Bar. The first brings the devices and the service, the second draws the bar and reads `~/.config/dynos/touchbar.json` |
++| `t2-kbd-backlight`, UPower | Keyboard Light |
+ | `flatpak` | Permissions of apps from the app store |
+ | `lpstat`, `dynos-printers` (or `system-config-printer`), `simple-scan` | Printers, adding one, scanning |
+ | `blueman-manager` | More about Bluetooth devices |
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 4c7bcd8..15f632f 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -1590,7 +1590,7 @@ change takes effect at once. There is nothing to save.
+ 
+ ### Finding a setting
+ 
+-The sidebar has thirteen places, the most used first. A place shows what most people change. What is rare is one step
++The sidebar has fifteen places, the most used first (**Touch ID** and **Touch Bar** only on a Mac that has them). A place shows what most people change. What is rare is one step
+ further, behind the row **Advanced** at its end. Every setting has one home; only **Everyday** repeats the few that are
+ changed most often.
+ 
+@@ -1674,11 +1674,18 @@ day. Each of them is the same switch as in its own place.
+ 
+ ### Keyboard & Trackpad
+ 
+-- **Keyboard**: the languages you type in, how fast a key repeats, and **Keyboard Shortcuts**.
++- **Keyboard**: the languages you type in, how fast a key repeats, **Keyboard Light** and **Keyboard Shortcuts**.
+ - **Trackpad**: speed, tap to click, natural scrolling, drag with three fingers, what swipes and pinches do.
+ - **Mouse**: speed and natural scrolling.
+ - **Advanced**: every layout, special keys, input methods, every gesture, pointers, and places to try them.
+ 
++#### Keyboard Light
++
++- **Brightness**: sixteen steps, each as large to the eye as the next. Two buttons of the Touch Bar do the same.
++- **Adjust to the light in the room**: all of the brightness in the dark, hardly any in daylight, where the letters can
++  be read without it. The sensor beside the camera is read when the keys light up.
++- **Turn off after**: how long the keys stay lit without a touch, from 5 seconds to never.
++
+ #### The shortcut editor
+ 
+ **Keyboard Shortcuts** lists what every shortcut does. To change one, click its keys and press the new ones. When
+@@ -1688,11 +1695,31 @@ something else has them already, the page names it, and **Give it** moves them.
+ ### Privacy & Lock
+ 
+ - **Lock screen**: when it locks, whether after sleep too, and **Lock now**.
+-- **Touch ID**: use a finger to unlock.
++- **Touch ID** leads to the place for it.
+ - **App Permissions**: what apps from the app store may reach.
+ - **Microphone**: which app listens now. **Dot in the Island** shows it at all times.
+ - **Remember what you copy**: the history of the clipboard.
+ 
++### Touch ID
++
++- **Fingers**: give one a name, take one away, or add one. The sensor learns a finger only in macOS (System Settings >
++  Touch ID & Password). After that, **Add a finger** gives it to your account here: rest it on the sensor twice.
++- **Use Touch ID for**: unlocking, permission dialogs, and `sudo` in the terminal. The password always works too, and
++  the first login after a start needs it.
++- When the sensor does not answer, the page says so and what helps.
++
++### Touch Bar
++
++- **The Touch Bar shows**: the controls, F1 to F12, or your own buttons. Click the picture of the one you want.
++- **Customize Touch Bar**: drag up to four buttons from the tray to the bar, along it to move them, off it to take them
++  away. A click or **Return** does it too. An app can have a button as well. **Restore Default** puts back Mission
++  Control, Search, Dynio and Screenshot.
++- **Holding fn shows**: what appears after a long press of fn.
++- **Brightness**, **Turn off after**, **Keep esc while you type**, **Show the song that begins** and **Click when
++  touched**.
++
++The bar is dark for about a second when something changes: its program starts anew then.
++
+ ### Dynio & Search
+ 
+ The voice assistant: whether it listens, its voice, what it thinks with, and whether it keeps your conversations. Below
+diff --git a/scripts/check-dependencies.sh b/scripts/check-dependencies.sh
+index 371a1b9..2b2e89e 100755
+--- a/scripts/check-dependencies.sh
++++ b/scripts/check-dependencies.sh
+@@ -69,7 +69,7 @@ check_command git        optional "updates from the main branch"
+ printf '\nOptional integrations\n'
+ check_command dnsmasq    optional "Settings > Wi-Fi & Internet > Personal hotspot"
+ check_command openvpn    optional "OpenVPN files in Settings > Wi-Fi & Internet > VPN"
+-check_command fprintd-list optional "Touch ID in Settings > Privacy & Lock"
++check_command fprintd-list optional "Touch ID in Settings"
+ check_command lpstat     optional "Settings > Bluetooth & Devices > Printers"
+ check_command dynos-printers optional "setting printers up"
+ check_command system-config-printer optional "adding a printer, where dynos-printers is not"
+diff --git a/shell.qml b/shell.qml
+index 431cba7..aff4b1c 100644
+--- a/shell.qml
++++ b/shell.qml
+@@ -517,6 +517,7 @@ PanelWindow {
+             property string soundQuietTo: "07:00"
+             property bool soundQuietFullscreen: true
+             property string alarmsJson: "[]"
++            property string fingerNamesJson: "{}"
+             property int alarmRiseSeconds: 30
+             property int alarmSnoozeMinutes: 9
+             property int alarmRingMinutes: 10
+@@ -1763,6 +1764,53 @@ PanelWindow {
+         }
+     }
+ 
++    // =================================
++    // TOUCH BAR
++    // =================================
++
++    // What the bar cannot know by itself, and what its buttons ask for.
++    TouchBarLink {
++        levels: levelsBackend
++        alarms: alarmBackend
++        capture: captureBackend
++        quiet: controlCentreManager.quickToggleDndEnabled
++        dark: userPreferences.appearanceMode !== "light"
++        locked: lockScreenManager.active
++        dynio: dynioBackend.state
++        accent: "#" + String(appSettings.popupColors.common.accent).slice(-6)
++
++        onAsked: (what, value) => {
++            if (what === "capture")
++                return captureBackend.choosing ? captureBackend.choose(value) : undefined
++
++            if (what === "timer") {
++                switch (value) {
++                case "pause": return alarmBackend.pauseTimer()
++                case "resume": return alarmBackend.resumeTimer()
++                case "add": return alarmBackend.addToTimer(60000)
++                case "clear": return alarmBackend.cancelTimer()
++                case "snooze": return alarmBackend.snooze()
++                case "dismiss": return alarmBackend.dismiss()
++                }
++            }
++
++            switch (value) {
++            case "toggles dnd": return controlCentreManager.toggleQuickDnd()
++            case "toggles caffeine": return controlCentreManager.toggleQuickCaffeine()
++            case "toggles darkmode":
++                userPreferences.appearanceMode = userPreferences.appearanceMode === "light" ? "dark" : "light"
++                return
++            case "lock lock": return lockScreenManager.lock()
++            case "capture bar": return captureBackend.open("", false, false)
++            case "capture take": return captureBackend.take()
++            case "capture stop": return captureBackend.stop()
++            }
++
++            // "island toggle NAME"
++            panel.togglePopup(IpcRoutes.resolvePopup(value.split(" ")[2]))
++        }
++    }
++
+     // =================================
+     // SOUND DEVICES (SETTINGS)
+     // =================================
+diff --git a/tests/harness/SettingsPlaces.tail.qml b/tests/harness/SettingsPlaces.tail.qml
+index c67c76b..1e8cd9b 100644
+--- a/tests/harness/SettingsPlaces.tail.qml
++++ b/tests/harness/SettingsPlaces.tail.qml
+@@ -43,6 +43,19 @@
+         stage.tap(track, (4 + part * (track.width - 8)) / track.width)
+     }
+     function write(title, text) { stage.collect(stage.row(title), o => o.selectAll !== undefined)[0].text = text }
++    // Rows that say this now, and what the button of a new finger is called.
++    function sayings(what) { return stage.collect(win.pageItem, o => typeof o.text === "string" && o.visible && o.children.length === 0 && what.test(o.text)).length }
++    function addLabel() { return stage.collect(stage.row("Add a finger"), o => o.clicked !== undefined && o.label !== undefined)[0].label }
++    // The Touch Bar: a button of the tray, one on the bar, a point so far right of the first of them (in points of the bar), and one off it.
++    function desk() { return stage.collect(win.pageItem, o => o.placeOf !== undefined)[0] }
++    function tray(id) { return stage.collect(win.pageItem, o => o.objectName === "tray-" + id)[0].children[0] }
++    function ownKey(i) { return stage.collect(win.pageItem, o => o.objectName === "own-" + i)[0] }
++    function spot(by) { const d = stage.desk(), at = stage.ownKey(0); return at.mapToItem(null, by * d.ratio, at.height / 2) }
++    function below() { const d = stage.desk(); return d.mapToItem(null, d.width / 2, d.height - 40) }
++    function drag(item, to) {
++        const from = item.mapToItem(null, item.width / 2, item.height / 2)
++        stage.dragRequested(from.x, from.y, to.x, to.y)
++    }
+     function look(words) { stage.collect(win.way, o => o.moveRequested !== undefined && o.text !== undefined)[0].text = words }
+     function press(title, label) { stage.tap(stage.part(title, o => o.clicked !== undefined && o.label === label)) }
+     property var walked: []
+diff --git a/tests/harness/SettingsPrograms.part.qml b/tests/harness/SettingsPrograms.part.qml
+index 4626990..7ff9962 100644
+--- a/tests/harness/SettingsPrograms.part.qml
++++ b/tests/harness/SettingsPrograms.part.qml
+@@ -3,7 +3,7 @@
+         defaults: { "x-scheme-handler/https": "firefox.desktop", "x-scheme-handler/mailto": "org.mozilla.Thunderbird.desktop", "inode/directory": "org.dynos.Vault.desktop", "text/plain": "org.gnome.TextEditor.desktop", "image/jpeg": "org.dynos.Prism.desktop" },
+         printer: "Office_Laser", own: true, printers: [{ name: "Office_Laser", title: "Office_Laser", state: "ready", jobs: 0, problems: [] }, { name: "HP_DeskJet_2700", title: "HP DeskJet 2700", state: "printing", jobs: 3, problems: ["media-empty-error"] }],
+         waiting: [{ title: "HP LaserJet 1020", needs: "hp", address: "usb://HP/LaserJet%201020" }], canLimit: true, limited: false,
+-        fingers: 0, listens: false, trash: 1.3e9, name: "MacBook", dynio: true, said: [],
++        fingers: [], uses: { sudo: true, dialogs: true }, sensorLog: "BiometricKit session open\n", keys: 128, most: 512, room: false, barRuns: false, listens: false, trash: 1.3e9, name: "MacBook", dynio: true, said: [],
+         permissions: [["devices", "camera", "org.signal.Signal", "yes"], ["devices", "microphone", "org.signal.Signal", "yes"], ["location", "location", "org.gnome.Maps", "EXACT,0"], ["notifications", "notification", "org.signal.Signal", "yes"], ["background", "background", "org.gnome.Maps", "no"]]
+     })
+     readonly property string typesText: "[MIME Cache]\nx-scheme-handler/https=firefox.desktop;chromium.desktop;\nx-scheme-handler/http=firefox.desktop;chromium.desktop;\ntext/html=firefox.desktop;chromium.desktop;org.gnome.TextEditor.desktop;\nx-scheme-handler/mailto=org.mozilla.Thunderbird.desktop;\ninode/directory=org.dynos.Vault.desktop;\ntext/plain=org.gnome.TextEditor.desktop;libreoffice-writer.desktop;\nimage/jpeg=org.dynos.Prism.desktop;firefox.desktop;\nimage/png=org.dynos.Prism.desktop;\n"
+@@ -42,8 +42,33 @@
+         // ---- Touch ID, permissions, storage, the name of the Mac, Dynio, the iPhone ----
+         if (cmd[2] === "fprintd-list")
+             return ok("found 1 devices\nDevice at /net/reactivated/Fprint/Device/0\nUsing device /net/reactivated/Fprint/Device/0\n"
+-                + (m.fingers > 0 ? "Fingerprints for user me on Apple T2 (press):\n - #0: right-index-finger\n" : "User me has no fingers enrolled for Apple T2.\n"))
+-        if (cmd[2] === "fprintd-enroll") { m.fingers = 1; return ok("Using device /net/reactivated/Fprint/Device/0\nEnrolling right-index-finger finger.\nEnroll result: enroll-completed\n") }
++                + (m.fingers.length > 0 ? "Fingerprints for user me on Apple T2 (press):\n" + m.fingers.map((f, i) => " - #" + i + ": " + f + "\n").join("") : "User me has no fingers enrolled for Apple T2.\n"))
++        // It goes on until a finger was there: stage.sensor says what comes.
++        if (cmd[2] === "fprintd-enroll") { m.adds = cmd[4]; return { hold: true } }
++        if (cmd[0] === "journalctl") return ok(m.sensorLog)
++        if (cmd[0] === "grep" && String(cmd[cmd.length - 1]).endsWith("polkit-1"))
++            return ok((m.uses.sudo ? "/etc/pam.d/sudo:auth sufficient pam_fprintd.so\n" : "") + (m.uses.dialogs ? "/etc/pam.d/polkit-1:auth sufficient pam_fprintd.so\n" : ""))
++        if (cmd[0] === "pkexec" && cmd[1] === "/usr/local/lib/dynos/settings") {
++            m.asked = cmd.slice(2).join(" ")
++            if (m.refuses) return { code: 1, err: "no" }
++            if (cmd[3] === "use") m.uses[cmd[4]] = cmd[5] === "on"
++            if (cmd[3] === "remove") m.fingers = m.fingers.filter(f => f !== cmd[4])
++            if (cmd[3] === "off-after") FakeSystem.files = Object.assign({}, FakeSystem.files, { "/etc/kait2en/kbd-backlight.toml": "enabled = " + (cmd[4] !== "never") + "\nidle_timeout_ms = " + (Number(cmd[4]) || 30) * 1000 + "\n" })
++            return ok()
++        }
++        // ---- the light of the keyboard, the Touch Bar ----
++        if (cmd[0] === "busctl" && cmd.indexOf("org.freedesktop.UPower.KbdBacklight") > 0)
++            return ok('{"type":"i","data":[' + (cmd[cmd.length - 1] === "GetMaxBrightness" ? m.most : m.keys) + ']}\n')
++        if (cmd[0] === "gdbus") return { hold: true }
++        if (cmd[0] === "/usr/local/lib/dynos/keylight") {
++            if (cmd[1] === "set") m.keys = Number(cmd[2])
++            if (cmd[1] === "room") m.room = cmd[2] === "on"
++            return ok()
++        }
++        if (cmd[0] === "sh" && String(cmd[2]).indexOf("in_illuminance_raw") >= 0) return ok("120\n")
++        if (cmd[0] === "systemctl" && cmd[cmd.length - 1] === "dynos-keylight.path") return ok(m.room ? "enabled\n" : "disabled\n")
++        if (cmd[0] === "systemctl" && cmd[3] === "kait2en-touchbar") return ok(m.barRuns ? "active\n" : "inactive\n")
++        if (cmd[0] === "sh" && /restart kait2en-touchbar/.test(cmd[2])) { m.barRuns = true; return ok("active\n") }
+         if (cmd[2] === "flatpak" && cmd[3] === "permissions")
+             return ok(m.permissions.map(p => p.concat(["0x00"]).join("\t")).join("\n") + "\n")
+         if (cmd[0] === "flatpak" && cmd[1] === "permission-set") {
+@@ -68,6 +93,20 @@
+         if (cmd[0] === "tether") return ok('{"1a2b": "iPhone"}\n')
+         return null
+     }
++    // What the sensor sees, a line of fprintd-enroll each; "enroll-completed" ends it.
++    function sensor(...lines) {
++        const program = FakeSystem.holding.filter(p => p.command[2] === "fprintd-enroll").pop()
++        for (const line of lines) program.stdout.read(line)
++        if (!lines.some(l => /enroll-(completed|duplicate|unknown-error)/.test(l))) return
++        if (lines.some(l => /completed/.test(l))) stage.machine.fingers = stage.machine.fingers.concat([stage.machine.adds])
++        FakeSystem.holding = FakeSystem.holding.filter(p => p !== program)
++        FakeSystem.finish(program, lines.some(l => /completed/.test(l)) ? 0 : 1)
++    }
++    readonly property string barFile: "/home/me/.config/dynos/touchbar.json"
++    function barText() { return FakeSystem.files[stage.barFile] || "" }
++    function bar() { return JSON.parse(stage.barText()) }
++    property bool off: false
++    function barKeys() { return stage.bar().strip.map(k => k.label || k).join() }
+     // Dynio's service: a line in, lines out.
+     property var dynioState: ({ voice: "Bohrin", model: "auto", history: false, place: "" })
+     function dynio(line) {
+@@ -105,6 +144,11 @@
+         power.batteryHealthText = "91%"
+         FakeSystem.environment = { USER: "me", HOME: "/home/me", DYNOS_DYNIO: "/run/dynio" }
+         FakeSystem.sockets = { "/run/dynio": stage.dynio }
++        FakeSystem.files = Object.assign({}, FakeSystem.files, {
++            "/etc/kait2en/kbd-backlight.toml": "# Notes\nenabled = true\nidle_timeout_ms = 30000\n",
++            [stage.barFile]: '{"strip":[],"later":1}',
++            "/home/me/.config/hypr/hyprlock.conf": "auth {\n    fingerprint {\n        enabled = true\n    }\n}\n"
++        })
+         FakeSystem.configStatus = "main=/cfg/hyprland.lua\nown=yes\nwanted=yes\nprovider=lua\nexplicit=\nnow=lua\ncustom=/cfg/custom.lua\n"
+         hyprConfig.refresh()
+         // This Mac has one display.
+diff --git a/tests/harness/keybindings_service_test.py b/tests/harness/keybindings_service_test.py
+index 9059349..a85ae4f 100755
+--- a/tests/harness/keybindings_service_test.py
++++ b/tests/harness/keybindings_service_test.py
+@@ -161,7 +161,7 @@ def main() -> int:
+ 
+     # The media keys; Play also takes Pause. The desktop of dynOS has the other shortcuts.
+     system = {**{f"XF86{k}": 1 for k in (
+-        "AudioRaiseVolume", "AudioLowerVolume", "AudioMute", "AudioMicMute", "MonBrightnessUp", "MonBrightnessDown",
++        "AudioRaiseVolume", "AudioLowerVolume", "AudioMute", "AudioMicMute", "MonBrightnessUp", "MonBrightnessDown", "KbdBrightnessUp", "KbdBrightnessDown",
+         "AudioPlay", "AudioPause", "AudioNext", "AudioPrev")}}
+     r = binds("suggested-keeps-custom-shortcuts",
+               {"SUPER + K": 1, **system})
+diff --git a/tests/harness/settings_pictures.py b/tests/harness/settings_pictures.py
+index 19dce7c..76cdcff 100644
+--- a/tests/harness/settings_pictures.py
++++ b/tests/harness/settings_pictures.py
+@@ -175,6 +175,7 @@ def main() -> int:
+     parser.add_argument("--font", default="")
+     parser.add_argument("--wallpaper", default="", help="a picture whose name ends in -light or -dark; the other one stands beside it")
+     parser.add_argument("--scale", type=float, default=2)
++    parser.add_argument("--prepare", default="", help="JavaScript that runs first, for what the computer in the pictures has: stage.machine.fingers = [\"right-thumb\"]")
+     parser.add_argument("--draw", help=argparse.SUPPRESS)
+     parser.add_argument("shots", nargs="*")
+     args = parser.parse_args()
+@@ -187,7 +188,7 @@ def main() -> int:
+         pictures.append(pictures[0].with_name(pictures[0].name.replace("-light.", "-dark.")))
+     prefs = {"wallpaperEnabled": bool(pictures), "accentThemeId": "blue"}
+     tail = TAIL.replace("SHOTS_JSON", json.dumps([parse(s) for s in args.shots])).replace("PREFS_JSON", json.dumps(prefs))
+-    tail = tail.replace("EXTRA", f'prefs.wallpaperPath = stage.picturesDir + "/{pictures[0].name}"' if pictures else "")
++    tail = tail.replace("EXTRA", args.prepare + "\n" + (f'prefs.wallpaperPath = stage.picturesDir + "/{pictures[0].name}"' if pictures else ""))
+     work, _ = build(args.python, tail, pictures)
+     try:
+         Path(args.out).mkdir(parents=True, exist_ok=True)
+diff --git a/tests/harness/settings_places_checks.js b/tests/harness/settings_places_checks.js
+index 000940d..b584a8c 100644
+--- a/tests/harness/settings_places_checks.js
++++ b/tests/harness/settings_places_checks.js
+@@ -1,5 +1,5 @@
+         // ---- the way around ----
+-        ["the sidebar has the thirteen places", "everyday", () => {}, () => { const n = stage.collect(win.way, o => /^nav-/.test(o.objectName)).length; return n === 13 || n + " places" }],
++        ["the sidebar has the fifteen places", "everyday", () => {}, () => { const n = stage.collect(win.way, o => /^nav-/.test(o.objectName)).length; return n === 15 || n + " places" }],
+ 
+         // ---- by the keyboard alone (Qt's Control is the Command key) ----
+         ["Both columns end at one height", "everyday", () => {}, () => { const ends = Array.from(win.pageItem.children).filter(o => o.lastKind !== undefined).map(o => o.y + o.height); return ends.length === 2 && ends[0] === ends[1] || ends.join() }],
+@@ -181,7 +181,7 @@
+ 
+         // ---- Privacy & Lock ----
+         ["Lock after", "privacy", () => stage.choose("Lock after", "1 minute"), () => prefs.idleLockMinutes === 1 || prefs.idleLockMinutes],
+-        ["Touch ID: take a finger", "privacy", () => stage.press("Touch ID", "Use a finger"), () => stage.row("Touch ID").detail === "1 finger" || stage.row("Touch ID").detail + stage.row("Touch ID").description],
++        ["Touch ID has a place of its own", "privacy", () => stage.tap(stage.row("Touch ID")), () => win.currentPage === "touchid" || win.currentPage],
+         ["Lock now", "privacy", () => { stage.press("Lock the screen", "Lock now") }, () => lockScreen.locks === 1 || lockScreen.locks],
+         ["Nobody listens", "privacy", () => {}, () => stage.row("Microphone").detail === "Nobody listens" || stage.row("Microphone").detail],
+         ["Remember what you copy", "privacy", () => stage.flip("Remember what you copy"), () => prefs.clipboardRecordingEnabled === false || "on"],
+@@ -190,6 +190,64 @@
+         ["... and given back", "", () => stage.flip("Signal"), () => stage.machine.permissions[0][3] === "yes" && stage.row("Signal").value === true || JSON.stringify(stage.machine.permissions)],
+         ["The location of an app", "permissions", () => stage.flip("Maps"), () => stage.machine.permissions[2][3] === "NONE,0" || JSON.stringify(stage.machine.permissions)],
+ 
++        // ---- Touch ID ----
++        ["Nothing to switch without a finger", "touchid", () => {}, () => ["Unlock this Mac", "Permission dialogs", "sudo in the terminal"].every(t => !stage.row(t).enabled) && stage.row("Add a finger").enabled || "can be switched"],
++        ["Add a finger: the sensor waits", "", () => { stage.press("Add a finger", "Add\u2026"); stage.sensor("Using device /net/reactivated/Fprint/Device/0", "Enrolling right-index-finger finger.") }, () => stage.sayings(/Rest the finger on the sensor/) === 1 && stage.machine.adds === "right-index-finger" || stage.machine.adds],
++        ["... one that it does not know", "", () => stage.sensor("Enroll result: enroll-retry-scan"), () => stage.sayings(/Not recognized/) === 1 || "says nothing"],
++        ["... half way", "", () => stage.sensor("Enroll result: enroll-stage-passed"), () => stage.sayings(/once more/) === 1 && stage.collect(win.pageItem, o => o.progress === 0.5 && o.minimum === undefined).length === 1 || "no progress"],
++        ["... done, and it asks for a name", "", () => stage.sensor("Enroll result: enroll-completed"), () => stage.row("Finger 1") !== null && stage.collect(stage.row("Finger 1"), o => o.selectAll !== undefined && o.visible).length === 1 || "no name"],
++        ["... which is kept", "", () => { stage.typeRequested("Right index"); stage.key(Qt.Key_Return) }, () => prefs.fingerNamesJson === '{"right-index-finger":"Right index"}' && stage.row("Right index") !== null || prefs.fingerNamesJson],
++        ["The same finger twice", "touchid", () => { stage.press("Add a finger", stage.addLabel()); stage.sensor("Enrolling right-middle-finger finger.", "Enroll result: enroll-duplicate") }, () => stage.sayings(/added already/) === 1 && stage.machine.fingers.length === 1 || stage.machine.fingers.join()],
++        ["Stop leaves the sensor alone", "touchid", () => { stage.press("Add a finger", stage.addLabel()); stage.press("Add a finger", "Stop") }, () => FakeSystem.holding.every(p => p.command[2] !== "fprintd-enroll") && stage.sayings(/Rest the finger|One moment/) === 0 || "still listens"],
++        ["sudo without a finger", "touchid", () => stage.flip("sudo in the terminal"), () => stage.machine.asked === "touch-id use sudo off" && stage.row("sudo in the terminal").value === false || stage.machine.asked],
++        ["Dialogs without a finger", "touchid", () => stage.flip("Permission dialogs"), () => stage.machine.asked === "touch-id use dialogs off" && stage.row("Permission dialogs").value === false || stage.machine.asked],
++        ["The lock screen without a finger: the person's own file", "touchid", () => { prefs.lockScreenEnabled = false; stage.flip("Unlock this Mac") }, () => /enabled = false/.test(FakeSystem.files["/home/me/.config/hypr/hyprlock.conf"]) && stage.row("Unlock this Mac").value === false || FakeSystem.files["/home/me/.config/hypr/hyprlock.conf"]],
++        ["... and with it: the lock screen that knows the sensor", "", () => { prefs.lockScreenEnabled = true; stage.flip("Unlock this Mac") }, () => /enabled = true/.test(FakeSystem.files["/home/me/.config/hypr/hyprlock.conf"]) && prefs.lockScreenEnabled === false && stage.row("Unlock this Mac").value === true || prefs.lockScreenEnabled],
++        ["An administrator who says no", "touchid", () => { stage.machine.refuses = true; stage.flip("sudo in the terminal") }, () => stage.row("sudo in the terminal").description === "That could not be changed." && stage.row("sudo in the terminal").value === false || stage.row("sudo in the terminal").description],
++        ["Remove asks first", "touchid", () => { stage.machine.refuses = false; stage.press("Right index", "Remove") }, () => stage.machine.fingers.length === 1 && stage.collect(stage.row("Right index"), o => o.label === "Remove Right index" && o.visible).length === 1 || stage.machine.asked],
++        ["... then the finger is gone", "", () => stage.press("Right index", "Remove Right index"), () => stage.machine.asked === "touch-id remove right-index-finger" && stage.row("Right index") === null || stage.machine.asked],
++        ["The sensor is silent: it says so", "", () => { stage.machine.sensorLog = "BiometricKit session open\ncannot reach the sensor: timeout\n"; win.openPage("everyday"); win.openPage("touchid") }, () => stage.collect(win.pageItem, o => o.heading === "Touch ID does not answer" && o.visible).length === 1 || "says nothing"],
++        ["... and nothing else once it answers", "", () => { stage.machine.sensorLog = "cannot reach the sensor: timeout\nBiometricKit session open\n"; win.openPage("everyday"); win.openPage("touchid") }, () => stage.collect(win.pageItem, o => o.heading === "Touch ID does not answer" && o.visible).length === 0 || "still says it"],
++
++        // ---- Keyboard Light ----
++        ["One step in from Keyboard", "input", () => stage.tap(stage.row("Keyboard Light")), () => win.currentPage === "keylight" || win.currentPage],
++        ["The slider stands where the eye sees it", "keylight", () => {}, () => stage.row("Brightness").value === 9 || stage.row("Brightness").value],
++        ["... half of it is a fifth of the power", "keylight", () => stage.slide("Brightness", 0.5), () => stage.machine.keys === 94 && stage.row("Brightness").value === 8 || stage.machine.keys],
++        ["... all of it", "", () => stage.slide("Brightness", 1), () => stage.machine.keys === 512 || stage.machine.keys],
++        ["A key that changes it moves the slider", "keylight", () => FakeSystem.holding.filter(p => p.command[0] === "gdbus").pop().stdout.read("/org/freedesktop/UPower/KbdBacklight: org.freedesktop.UPower.KbdBacklight.BrightnessChanged (35,)"), () => stage.row("Brightness").value === 5 || stage.row("Brightness").value],
++        ["The light of the room", "keylight", () => stage.flip("Adjust to the light in the room"), () => stage.machine.room && stage.row("Adjust to the light in the room").value === true || "off"],
++        ["... and off", "", () => stage.flip("Adjust to the light in the room"), () => !stage.machine.room && stage.row("Adjust to the light in the room").value === false || "on"],
++        ["Turn off after a minute", "keylight", () => stage.choose("Turn off after", "1 minute"), () => stage.machine.asked === "keyboard-light off-after 60" && stage.row("Turn off after").value === "60" || stage.machine.asked],
++        ["... never: then it cannot look at the room", "", () => stage.choose("Turn off after", "Never"), () => stage.machine.asked === "keyboard-light off-after never" && stage.row("Turn off after").value === "0" && !stage.row("Adjust to the light in the room").enabled || stage.machine.asked],
++        ["... an administrator who says no: that row says so", "keylight", () => { stage.machine.refuses = true; stage.choose("Turn off after", "5 seconds") }, () => stage.row("Turn off after").description === "That could not be changed." && stage.row("Turn off after").value === "0" && stage.row("Brightness").description === "" || stage.row("Turn off after").description],
++        ["... and then yes", "", () => { stage.machine.refuses = false; stage.choose("Turn off after", "30 seconds") }, () => /^Without typing/.test(stage.row("Turn off after").description) && stage.row("Turn off after").value === "30" || stage.row("Turn off after").description],
++
++        // ---- Touch Bar ----
++        ["The function keys: a click on their picture", "touchbar", () => stage.tap(stage.collect(win.pageItem, o => o.objectName === "touchbar-keys")[0]), () => stage.bar().first === "keys" || stage.barText()],
++        ["... and what is not known here stays in the file", "", () => {}, () => stage.bar().later === 1 || stage.barText()],
++        ["The app in front", "touchbar", () => stage.tap(stage.collect(win.pageItem, o => o.objectName === "touchbar-app")[0]), () => stage.bar().first === "app" || stage.barText()],
++        ["Dim, bright and like the keys", "touchbar", () => stage.choose("Brightness", "Dim"), () => stage.bar().lamp === "dim" || stage.barText()],
++        ["... with them", "", () => stage.choose("Brightness", "Like the keys"), () => stage.bar().lamp === "keys" || stage.barText()],
++        ["Off after ten seconds", "touchbar", () => stage.choose("Turn off after", "10 seconds"), () => stage.bar().lit === 10 || stage.barText()],
++        ["... never", "", () => stage.choose("Turn off after", "Never"), () => stage.bar().lit === 0 || stage.barText()],
++        ["No click", "touchbar", () => stage.flip("Click when touched"), () => stage.bar().click === false || stage.barText()],
++        ["Customize leads one step in", "touchbar", () => stage.tap(stage.row("Customize Touch Bar")), () => win.currentPage === "touchbarbuttons" || win.currentPage],
++        ["A click puts a button on the bar", "touchbarbuttons", () => stage.tap(stage.tray("lock")), () => stage.barKeys() === "lock" || stage.barText()],
++        ["... and it cannot be put there twice", "", () => {}, () => !stage.tray("lock").parent.enabled || "it can"],
++        ["A drag puts one before it", "", () => stage.drag(stage.tray("dynio"), stage.spot(-60)), () => stage.barKeys() === "dynio,lock" || stage.barKeys()],
++        ["... and one behind it", "", () => stage.drag(stage.tray("dnd"), stage.spot(200)), () => stage.barKeys() === "dynio,lock,dnd" || stage.barKeys()],
++        ["Along the bar they change places", "", () => stage.drag(stage.ownKey(0), stage.spot(200)), () => stage.barKeys() === "lock,dnd,dynio" || stage.barKeys()],
++        ["Off the bar it is gone", "", () => stage.drag(stage.ownKey(1), stage.below()), () => stage.barKeys() === "lock,dynio" || stage.barKeys()],
++        ["Next to the bar nothing comes of it", "", () => stage.drag(stage.tray("emoji"), stage.below()), () => stage.barKeys() === "lock,dynio" || stage.barKeys()],
++        ["The arrows move a button", "", () => { stage.collect(stage.ownKey(1), o => o.isKeyFocus === true)[0].forceActiveFocus(); stage.key(Qt.Key_Left) }, () => stage.barKeys() === "dynio,lock" && /^Dynio, button 1 of 2/.test(stage.focused().words) || stage.barKeys() + stage.focused().words],
++        ["... Return takes it away", "", () => stage.key(Qt.Key_Return), () => stage.barKeys() === "lock" || stage.barKeys()],
++        ["Return in the tray puts one there", "", () => { stage.collect(stage.tray("mute"), o => o.isKeyFocus === true)[0].forceActiveFocus(); stage.key(Qt.Key_Return) }, () => stage.barKeys() === "lock,mute" || stage.barKeys()],
++        ["A button for an app", "", () => { stage.press("A button for an app", "Choose\u2026"); const p = stage.collect(win.pageItem, o => o.picked !== undefined && o.apps !== undefined)[0]; p.pick(p.apps.find(a => a.name === "LibreOffice Writer")) }, () => stage.barKeys() === "lock,mute,LibreOffice" && stage.bar().strip[2].run === "libreoffice-writer" || stage.barText()],
++        ["A full bar says so", "", () => { stage.tap(stage.tray("play")); stage.tap(stage.tray("next")); stage.tap(stage.tray("light")) }, () => stage.barKeys() === "lock,mute,LibreOffice,play,next" && stage.sayings(/room for five/) === 1 || stage.barKeys()],
++        ["... and a drag takes the place of one", "", () => stage.drag(stage.tray("light"), stage.ownKey(0).mapToItem(null, 10, 10)), () => stage.barKeys() === "light,mute,LibreOffice,play,next" || stage.barKeys()],
++        ["Restore Default", "", () => stage.press("Default buttons", "Restore Default"), () => stage.barKeys() === "light,sound,dynio" || stage.barKeys()],
++        ["A bar that does not run is started", "touchbar", () => { const b = stage.collect(win.pageItem, o => o.heading === "The Touch Bar is off" && o.actionClicked !== undefined)[0]; stage.off = b.visible; b.actionClicked() }, () => stage.off === true && stage.machine.barRuns && !stage.collect(win.pageItem, o => o.heading === "The Touch Bar is off")[0].visible || "still off"],
++
+         // ---- Dynio & Search ----
+         ["Another voice, which says hello", "dynio", () => stage.choose("Voice", "Faradine, bright and quick"), () => stage.dynioState.voice === "Faradine" && stage.machine.said.some(l => /"do":"preview","voice":"Faradine"/.test(l)) || stage.machine.said.join()],
+         ["Thinks with", "dynio", () => stage.choose("Thinks with", "The small one, faster"), () => stage.dynioState.model === "small" || stage.machine.said.join()],
+diff --git a/tests/harness/stubs/Quickshell/Io/SocketServer.qml b/tests/harness/stubs/Quickshell/Io/SocketServer.qml
+new file mode 100644
+index 0000000..a05ec47
+--- /dev/null
++++ b/tests/harness/stubs/Quickshell/Io/SocketServer.qml
+@@ -0,0 +1,8 @@
++import QtQuick
++
++// Stub of Quickshell.Io SocketServer: nobody ever connects, unless a test makes a line with `handler`.
++QtObject {
++    property bool active: false
++    property string path: ""
++    property Component handler: null
++}
+diff --git a/tests/harness/stubs/Quickshell/Io/qmldir b/tests/harness/stubs/Quickshell/Io/qmldir
+index b6386f8..b2b0925 100644
+--- a/tests/harness/stubs/Quickshell/Io/qmldir
++++ b/tests/harness/stubs/Quickshell/Io/qmldir
+@@ -8,3 +8,4 @@ IpcHandler IpcHandler.qml
+ JsonAdapter JsonAdapter.qml
+ singleton FileViewError FileViewError.qml
+ Socket Socket.qml
++SocketServer SocketServer.qml
+diff --git a/tests/unit/config-store.test.cjs b/tests/unit/config-store.test.cjs
+index 2dc7323..df94bcd 100644
+--- a/tests/unit/config-store.test.cjs
++++ b/tests/unit/config-store.test.cjs
+@@ -225,7 +225,7 @@ check(() => {
+     now.profilesJson = text;
+     text = store.saveProfile(text, 'Home', now, SCHEMA).text;
+     const saved = JSON.parse(text).Work.values;
+-    for (const key of ['profilesJson', 'alarmsJson', 'typingResultsJson', 'powerSaverPrevious'])
++    for (const key of ['profilesJson', 'alarmsJson', 'fingerNamesJson', 'typingResultsJson', 'powerSaverPrevious'])
+         check(() => assert.equal(saved[key], undefined, `a profile does not save ${key}`));
+     const old = JSON.stringify({ Work: { schemaVersion: store.SCHEMA_VERSION, values: { topOffset: 9, profilesJson: '{}', alarmsJson: '[]' } } });
+     const applied = store.profileForApply(old, 'Work', SCHEMA);
+@@ -233,7 +233,7 @@ check(() => {
+     check(() => assert.equal(applied.values.profilesJson, undefined, 'an old profile does not wipe the profile list'));
+     check(() => assert.equal(applied.values.alarmsJson, undefined, 'an old profile does not roll back alarms'));
+     check(() => assert.equal(applied.values.topOffset, 9, 'its look still applies'));
+-    check(() => assert.deepEqual(plain(store.USER_DATA), ['profilesJson', 'alarmsJson', 'typingResultsJson', 'powerSaverPrevious']));
++    check(() => assert.deepEqual(plain(store.USER_DATA), ['profilesJson', 'alarmsJson', 'fingerNamesJson', 'typingResultsJson', 'powerSaverPrevious']));
+ })();
+ 
+ // A damaged settings file must never be taken for an empty one (R75).
+diff --git a/tests/unit/icons.test.cjs b/tests/unit/icons.test.cjs
+index 04e999d..a79d7b7 100644
+--- a/tests/unit/icons.test.cjs
++++ b/tests/unit/icons.test.cjs
+@@ -50,6 +50,13 @@ for (const name of files) {
+     if (EXEMPT.has(name)) continue;
+     const text = fs.readFileSync(path.join(iconRoot, name), 'utf8');
+     const head = (text.match(/<svg\b[^>]*>/) || [''])[0];
++    // The signs of the Touch Bar are those of dynOS, as packages/touchbar draws them.
++    if (name.startsWith('touchbar/')) {
++        assert.match(head, /viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/, `${name}: not as the bar has them`);
++        assert.ok(!/<image|<script|href|url\(/.test(text), `${name}: shapes only`);
++        checked += 1;
++        continue;
++    }
+     assert.match(head, /viewBox="0 0 24 24"/, `${name}: not on the 24 grid`);
+     // The Settings window has the icons of dynOS's own apps, drawn with a line of 2.
+     if (name.startsWith('window/')) assert.match(head, /stroke-width="2"/, `${name}: line width is not 2`);
+diff --git a/tests/unit/key-light.test.cjs b/tests/unit/key-light.test.cjs
+new file mode 100644
+index 0000000..56ad221
+--- /dev/null
++++ b/tests/unit/key-light.test.cjs
+@@ -0,0 +1,67 @@
++#!/usr/bin/env node
++'use strict';
++
++// The light of the keyboard: steps that are even to the eye, the time until it goes out, and the keys for it.
++
++const assert = require('node:assert/strict');
++const load = require('./_load.cjs');
++
++const m = load('components/data/KeyLight.js');
++const setup = load('components/data/HyprlandSetup.js');
++const plain = (v) => JSON.parse(JSON.stringify(v));
++let cases = 0;
++const check = (fn) => { fn(); cases++; };
++const same = (a, b, why) => check(() => assert.deepEqual(plain(a), b, why));
++
++// ---- CIE 1976 L*: Y = ((L + 16) / 116)^3 ----
++
++check(() => assert.equal(m.power(0), 0));
++check(() => assert.ok(Math.abs(m.power(1) - 1) < 1e-12));
++check(() => assert.ok(Math.abs(m.power(0.5) - 0.18419) < 1e-4, 'half of the light is 18 % of the power'));
++check(() => assert.ok(Math.abs(m.power(0.08) - 8 / 903.3) < 1e-5, 'the straight part meets the curve'));
++for (let i = 0; i <= 100; i++)
++    check(() => assert.ok(Math.abs(m.seen(m.power(i / 100)) - i / 100) < 1e-4, `there and back: ${i}`));
++
++const LEVELS = [0, 4, 8, 14, 23, 35, 50, 70, 94, 124, 159, 200, 247, 302, 364, 434, 512];
++same(Array.from({ length: 17 }, (x, i) => m.level(i, 512)), LEVELS, 'the same sixteen steps as /usr/local/lib/dynos/keylight');
++for (const [i, value] of LEVELS.entries())
++    check(() => assert.equal(m.step(value, 512), i, `the slider stands at ${i}`));
++for (const most of [1, 3, 255, 65535])
++    check(() => assert.ok(m.level(1, most) >= 1 && m.level(16, most) === most, `a lamp with ${most} steps`));
++check(() => assert.equal(m.step(1, 512), 1, 'what is lit is not at 0'));
++check(() => assert.equal(m.step(9999, 512), 16));
++check(() => assert.equal(m.step(5, 0), 0, 'no lamp'));
++
++// ---- the time until it goes out ----
++
++check(() => assert.equal(m.offAfter('enabled = true\nidle_timeout_ms = 60_000\n'), 60));
++check(() => assert.equal(m.offAfter('# idle_timeout_ms = 5000\nenabled = false\nidle_timeout_ms = 5000\n'), 0, 'off: never'));
++check(() => assert.equal(m.offAfter(''), 30, 'its own default'));
++same(m.offChoices(30).map((c) => c.label), ['5 seconds', '10 seconds', '30 seconds', '1 minute', '5 minutes', 'Never']);
++same(m.offChoices(45).map((c) => c.value), ['5', '10', '30', '45', '60', '300', '0'], 'a time of the person\'s own stays there');
++same(m.offCommand(0), ['pkexec', '/usr/local/lib/dynos/settings', 'keyboard-light', 'off-after', 'never']);
++same(m.offCommand(300).slice(-1), ['300']);
++
++// ---- what UPower says ----
++
++check(() => assert.equal(m.answer('{"type":"i","data":[128]}\n'), 128));
++for (const odd of ['', 'null', '{}', 'Call failed'])
++    check(() => assert.ok(!(m.answer(odd) >= 0), odd));
++const said = '/org/freedesktop/UPower/KbdBacklight: org.freedesktop.UPower.KbdBacklight.';
++check(() => assert.equal(m.changed(said + 'BrightnessChanged (128,)'), 128));
++check(() => assert.equal(m.changed(said + "BrightnessChangedWithSource (35, 'external')"), 35));
++check(() => assert.equal(m.changed('The name org.freedesktop.UPower is owned by :1.7'), -1));
++same(m.setCommand(93.6), ['/usr/local/lib/dynos/keylight', 'set', '94']);
++
++// ---- its keys on a Mac that was set up before: once, and never over a shortcut of the person ----
++
++const UP = 'XF86KbdBrightnessUp', DOWN = 'XF86KbdBrightnessDown';
++let later = setup.laterShortcuts('{"dnd":"SUPER+N"}', { lock: 'SUPER+L' });
++same(JSON.parse(later.text), { dnd: 'SUPER+N', 'keylight-up': UP, 'keylight-down': DOWN });
++same(later.added, { lock: 'SUPER+L', 'keylight-up': UP, 'keylight-down': DOWN });
++check(() => assert.equal(setup.laterShortcuts('{"dnd":"SUPER+N"}', later.added), null, 'one that was taken away stays away'));
++later = setup.laterShortcuts(JSON.stringify({ dnd: UP, 'keylight-down': 'SUPER+F5' }), {});
++same(JSON.parse(later.text), { dnd: UP, 'keylight-down': 'SUPER+F5' });
++check(() => assert.equal(setup.laterShortcuts(later.text, later.added), null));
++
++console.log(`ok   key-light: ${cases} cases`);
+diff --git a/tests/unit/keybindings.test.cjs b/tests/unit/keybindings.test.cjs
+index 41a93e4..4e818b0 100644
+--- a/tests/unit/keybindings.test.cjs
++++ b/tests/unit/keybindings.test.cjs
+@@ -15,7 +15,7 @@ const check = (fn) => { fn(); cases++; };
+ // What SystemShortcuts.js suggests (1.4.0).
+ const SYSTEM = {
+     'volume-up': 'XF86AudioRaiseVolume', 'volume-down': 'XF86AudioLowerVolume', 'volume-mute': 'XF86AudioMute', 'microphone-mute': 'XF86AudioMicMute',
+-    'brightness-up': 'XF86MonBrightnessUp', 'brightness-down': 'XF86MonBrightnessDown',
++    'brightness-up': 'XF86MonBrightnessUp', 'brightness-down': 'XF86MonBrightnessDown', 'keylight-up': 'XF86KbdBrightnessUp', 'keylight-down': 'XF86KbdBrightnessDown',
+     'media-play': 'XF86AudioPlay', 'media-next': 'XF86AudioNext', 'media-previous': 'XF86AudioPrev',
+ };
+ 
+diff --git a/tests/unit/settings-catalog.test.cjs b/tests/unit/settings-catalog.test.cjs
+index 36a8207..87fea04 100644
+--- a/tests/unit/settings-catalog.test.cjs
++++ b/tests/unit/settings-catalog.test.cjs
+@@ -22,7 +22,7 @@ const fileOf = (p) => ['places', 'pages'].map((d) => path.join(settings, d, p.co
+ // ---- structure ------------------------------------------------------------
+ 
+ check(() => assert.deepEqual(plain(m.places().map((p) => p.label)), ['Everyday', 'Wi-Fi & Internet', 'Bluetooth & Devices', 'Battery', 'Appearance',
+-    'Desktop & Dock', 'Displays', 'Sound', 'Notifications & Focus', 'Keyboard & Trackpad', 'Privacy & Lock', 'Dynio & Search', 'General']));
++    'Desktop & Dock', 'Displays', 'Sound', 'Notifications & Focus', 'Keyboard & Trackpad', 'Privacy & Lock', 'Touch ID', 'Touch Bar', 'Dynio & Search', 'General']));
+ check(() => assert.equal(m.pageIds().length, new Set(m.pageIds()).size, 'page ids are unique'));
+ check(() => assert.equal(m.page('nope'), null));
+ 
+@@ -82,7 +82,9 @@ for (const [q, found] of [
+     ['accent', 'appearance/Color'], ['dock', 'desktop/Dock size'], ['resolution', 'display/Resolution'], ['night shift', 'displays/Night Shift'],
+     ['brightness', 'displays/Brightness'], ['volume', 'sound/Volume'], ['microphone', 'privacy/Microphone'], ['do not disturb', 'notifications/Do Not Disturb'],
+     ['focus', 'notifications/Notifications & Focus'], ['tap to click', 'input/Tap to click'], ['natural scrolling', 'input/Natural scrolling'],
+-    ['keyboard shortcut', 'input/Keyboard Shortcuts'], ['touch id', 'privacy/Touch ID'], ['fingerprint', 'privacy/Touch ID'], ['siri', 'dynio/Dynio & Search'],
++    ['keyboard shortcut', 'input/Keyboard Shortcuts'], ['touch id', 'touchid/Touch ID'], ['fingerprint', 'touchid/Touch ID'],
++    ['backlight', 'keylight/Brightness'], ['keyboard light', 'keylight/Keyboard Light'], ['keyboard backlight', 'keylight/Brightness'],
++    ['touch bar', 'touchbar/Touch Bar'], ['function keys', 'touchbar/Touch Bar'], ['control strip', 'touchbar/Touch Bar'], ['siri', 'dynio/Dynio & Search'],
+     ['spotlight', 'dynio/Dynio & Search'], ['about', 'general/About'], ['software update', 'general/Software Update'], ['storage', 'general/Storage'],
+     ['time zone', 'datetime/Time zone'], ['language', 'language/Language'], ['login items', 'general/Login Items'],
+     ['accessibility', 'general/Accessibility'], ['reset', 'general/Backup & Reset'], ['screen zoom', 'accessibility/Screen zoom'],
+@@ -123,4 +125,14 @@ check(() => assert.equal(m.neighbourPage('general', 1), 'everyday'));
+ check(() => assert.equal(m.neighbourPage('storage', -1), 'dynio', 'from a page behind a place'));
+ check(() => assert.equal(m.neighbourPage('no-such-page', 1), 'internet'));
+ 
++// ---- a Mac without Touch ID or a Touch Bar has no place for them -----------------
++
++const bare = (need) => !['fprintd-list', 'kait2en-touchbar', 't2-kbd-backlight'].includes(need);
++check(() => assert.ok(!m.places(bare).some((p) => ['touchid', 'touchbar'].includes(p.id))));
++check(() => assert.equal(m.places(bare).length, m.places().length - 2));
++check(() => assert.equal(m.neighbourPage('privacy', 1, bare), 'dynio'));
++check(() => assert.equal(m.neighbourPage('privacy', 1), 'touchid'));
++for (const q of ['touch id', 'touch bar', 'keyboard light', 'fingerprint'])
++    check(() => assert.ok(!m.search(q, 50, bare).some((r) => ['touchid', 'touchbar', 'touchbarbuttons', 'keylight'].includes(r.page)), q));
++
+ console.log(`ok   settings-catalog: ${cases} cases`);
+diff --git a/tests/unit/touch-bar.test.cjs b/tests/unit/touch-bar.test.cjs
+new file mode 100644
+index 0000000..2ad0478
+--- /dev/null
++++ b/tests/unit/touch-bar.test.cjs
+@@ -0,0 +1,97 @@
++#!/usr/bin/env node
++'use strict';
++
++// The Touch Bar in Constants: where its buttons stand, moving them, its file, and what the Island and the bar tell each other.
++
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const load = require('./_load.cjs');
++
++const m = load('components/data/TouchBar.js');
++const icons = path.join(__dirname, '../../assets/icons/touchbar');
++const plain = (v) => JSON.parse(JSON.stringify(v));
++let cases = 0;
++const check = (fn) => { fn(); cases++; };
++const same = (a, b, why) => check(() => assert.deepEqual(plain(a), b, why));
++
++// ---- the picture is the bar: 2008 points wide ----
++
++const golden = (power) => 2 * Math.round(32 * ((1 + Math.sqrt(5)) / 2) ** power / 2);
++same([m.TALL, m.SIGN, m.SIDE, m.NEAR, m.GAP], [1, 0, -1, -2, -3].map(golden), 'the measures of the title bars');
++const five = ['light', 'sound', 'dynio', 'lock', { label: 'Letters', run: 'x' }].map((k) => m.face(k));
++for (const way of ['app', 'keys']) {
++    const all = m.layout(way, five).sort((a, b) => a.left - b.left);
++    check(() => assert.deepEqual([all[0].text, all[0].left], ['esc', m.EDGE], `${way}: esc is always there`));
++    check(() => assert.ok(Math.abs(all[all.length - 1].right - (m.WIDTH - m.EDGE)) < 0.01, `${way}: it ends at the edge`));
++    all.slice(1).forEach((b, i) => check(() => assert.ok(b.left - all[i].right >= m.GAP - 0.01 && b.right > b.left, `${way}: button ${i + 1} touches none`)));
++    all.forEach((b) => check(() => assert.ok(b.glyph === '' || fs.existsSync(path.join(icons, b.glyph + '.svg')), `${way}: ${b.glyph} has a picture`)));
++}
++check(() => assert.equal(m.layout('keys', []).length, 13));
++same(m.spots([10, 20], 100), [{ left: 62, right: 72 }, { left: 80, right: 100 }]);
++
++// ---- moving ----
++
++const [a, b, c, d, e, f] = ['light', 'sound', 'keys', 'dynio', 'search', 'lock'];
++same(m.put([], a, 0), [a]);
++same(m.put([a, b], c, 0), [c, a, b]);
++same(m.put([a, b], c, 2), [a, b, c]);
++same(m.put([a, b, c, d, e], f, 1), [a, f, c, d, e], 'a full bar gives one up');
++same(m.move([a, b, c], 0, 2), [b, c, a]);
++same(m.move([a, b, c, d, e], 4, 0), [e, a, b, c, d]);
++same(m.move([a, b, c], 1, 99), [a, c, b]);
++same(m.without([a, b, c], 1), [a, c]);
++const faces = [a, b, c].map((k) => m.face(k)), places = m.spots(faces.map((x) => m.wide(x)), m.OWN_END);
++places.forEach((p, i) => {
++    check(() => assert.equal(m.before(faces, p.left + 1), i, 'before the one it is dropped on'));
++    check(() => assert.equal(m.before(faces, p.right - 1), i + 1, 'or behind it'));
++    check(() => assert.equal(m.nearest(faces, (p.left + p.right) / 2), i));
++});
++check(() => assert.equal(m.before(faces, 900), -1, 'the part of the app takes none'));
++check(() => assert.equal(m.before([], m.OWN_END - 10), 0));
++
++// ---- the tray ----
++
++check(() => assert.equal(new Set(m.ACTIONS.map((x) => x.id)).size, m.ACTIONS.length));
++for (const x of m.ACTIONS) {
++    check(() => assert.ok(fs.existsSync(path.join(icons, x.id + '.svg')), `${x.id}: a picture`));
++    same(m.face(x.id), { title: x.title, glyph: x.id, text: '' });
++}
++for (const id of m.DEFAULT) check(() => assert.ok(m.action(id), id));
++for (const [name, label] of [['Firefox', 'Firefox'], ['LibreOffice Writer', 'LibreOffice'], ['Visual Studio Code', 'Visual'], ['Supercalifragilistic', 'Supercalifr…'],
++        ['  Two   words ', 'Two words'], ['', 'App'], ['Twelve chars', 'Twelve chars']])
++    check(() => assert.equal(m.short(name), label));
++check(() => assert.equal(Array.from(m.short('😀'.repeat(20))).length, 12, 'no letter is cut in two'));
++same(m.appKey('Top', 'htop', true), { label: 'Top', run: 'xdg-terminal-exec htop' });
++
++// ---- the file ----
++
++const usual = { strip: ['light', 'sound', 'dynio'], first: 'app', lit: 60, lamp: 'keys', click: true };
++for (const text of ['', '{', '[]', '7', 'null', '{}']) same(m.read(text), usual, `the usual for ${text || 'nothing'}`);
++same(m.read('{"strip":["lock","nope",7,{"label":"A","run":"b"},{"label":"","run":"b"},null],"first":"keys","lit":0,"lamp":"dim","click":false,"later":1}'),
++    { strip: ['lock', { label: 'A', run: 'b' }], first: 'keys', lit: 0, lamp: 'dim', click: false, later: 1 });
++same(m.read('{"strip":[],"lit":2,"lamp":"red"}'), { ...usual, strip: [] }, 'no buttons is a choice too');
++same(m.read(m.write(m.withValues(m.read('{"later":1}'), { lit: 10 }))), { ...usual, lit: 10, later: 1 }, 'written and read again');
++same(m.litChoices(60).map((x) => x.label), ['10 seconds', '30 seconds', '1 minute', '5 minutes', 'Never']);
++same(m.litChoices(45).map((x) => x.value), ['10', '30', '45', '60', '300', '0']);
++same(m.litChoices(0).map((x) => x.value), ['10', '30', '60', '300', '0']);
++
++// ---- the words between the Island and the bar ----
++
++const w = load('components/data/TouchBarWords.js');
++same(w.changes(null, { a: 1, b: null }), { a: 1, b: null }, 'the first time everything');
++same(w.changes({ a: 1, t: { x: 1 } }, { a: 1, t: { x: 2 } }), { t: { x: 2 } });
++check(() => assert.equal(w.changes({ a: 1, t: { x: 1 } }, { a: 1, t: { x: 1 } }), null));
++check(() => assert.equal(w.timerWords(null, false), null));
++same(w.timerWords({ durationMs: 60000, endsAt: 99, remainingMs: 60000, running: true }, false), { whole: 60000, ends: 99, left: 60000, runs: true, rings: false });
++same(w.timerWords({ durationMs: 60000, endsAt: 99, remainingMs: 0, running: true }, true), { whole: 60000, ends: 99, left: 0, runs: false, rings: true });
++same(w.asked('{"do":"toggles dnd"}', false), { what: 'do', value: 'toggles dnd' });
++same(w.asked('{"timer":"add"}', false), { what: 'timer', value: 'add' });
++same(w.asked('{"capture":"video-screen"}', false), { what: 'capture', value: 'video-screen' });
++same(w.asked('{"idle":60}', true), { what: 'idle', value: 60 });
++for (const line of ['', 'x', 'null', '7', '{"do":"lock unlock"}', '{"do":["lock lock"]}', '{"timer":"nope"}', '{"idle":-1}', '{"idle":1e9}'])
++    check(() => assert.equal(w.asked(line, false), null, `not one of ours: ${line}`));
++for (const line of ['{"do":"toggles dnd"}', '{"timer":"add"}', '{"capture":"photo-area"}'])
++    check(() => assert.equal(w.asked(line, true), null, `locked, so not: ${line}`));
++
++console.log(`ok   touch-bar: ${cases} cases`);
+diff --git a/tests/unit/touch-id.test.cjs b/tests/unit/touch-id.test.cjs
+new file mode 100644
+index 0000000..26f77d4
+--- /dev/null
++++ b/tests/unit/touch-id.test.cjs
+@@ -0,0 +1,100 @@
++#!/usr/bin/env node
++'use strict';
++
++// Touch ID in Constants: what fprintd says about the fingers, their names, how one is added, and what they are used for.
++
++const assert = require('node:assert/strict');
++const load = require('./_load.cjs');
++
++const m = load('components/data/Fingers.js');
++const plain = (v) => JSON.parse(JSON.stringify(v));
++let cases = 0;
++const check = (fn) => { fn(); cases++; };
++const same = (a, b, why) => check(() => assert.deepEqual(plain(a), b, why));
++
++// ---- the list ----
++
++const LIST = 'found 1 devices\nDevice at /net/reactivated/Fprint/Device/0\nUsing device /net/reactivated/Fprint/Device/0\n'
++    + 'Fingerprints for user me on Apple T2 Touch ID (press):\n - #0: right-index-finger\n - #1: left-thumb\n';
++same(m.read(0, LIST), { reader: true, count: 2, slots: ['right-index-finger', 'left-thumb'] });
++same(m.read(0, 'found 1 devices\nUser me has no fingers enrolled for Apple T2 Touch ID.\n'), { reader: true, count: 0, slots: [] });
++same(m.read(1, 'No devices available\n'), { reader: false, count: 0, slots: [] });
++same(m.read(0, 'found 0 devices\n'), { reader: false, count: 0, slots: [] });
++same(m.read(0, LIST + ' - #2: right-index-finger; reboot\n - #3: nose\n').slots, ['right-index-finger', 'left-thumb'], 'only the ten names');
++for (const odd of ['', null, undefined])
++    same(m.read(0, odd), { reader: false, count: 0, slots: [] });
++
++check(() => assert.equal(m.SLOTS.length, 10));
++check(() => assert.equal(m.freeSlot([]), 'right-index-finger'));
++check(() => assert.equal(m.freeSlot(['right-index-finger', 'right-thumb']), 'right-middle-finger'));
++check(() => assert.equal(m.freeSlot(m.SLOTS), '', 'ten are all there can be'));
++
++// ---- names ----
++
++check(() => assert.equal(m.nameOf('{}', 'right-thumb'), 'Finger 3'));
++let names = m.named('{}', 'right-thumb', '  Left   index ');
++check(() => assert.equal(m.nameOf(names, 'right-thumb'), 'Left index'));
++names = m.named(names, 'right-index-finger', 'x'.repeat(80));
++check(() => assert.equal(m.nameOf(names, 'right-index-finger').length, 30));
++check(() => assert.equal(m.named(m.named('{}', 'right-thumb', 'A'), 'right-thumb', ''), '{}', 'no name: the plain one again'));
++check(() => assert.equal(m.named('{}', 'right-thumb', 'Finger 3'), '{}', 'the plain name is not kept'));
++check(() => assert.equal(m.named('{}', 'nose', 'A'), '{}'));
++for (const damaged of ['', 'null', '[', '7', '{"right-thumb":7}', '{"nose":"A"}'])
++    check(() => assert.equal(m.nameOf(damaged, 'right-thumb'), 'Finger 3', damaged));
++
++// ---- adding ----
++
++const say = (state, ...lines) => lines.reduce(m.hear, state);
++let s = m.begin('right-middle-finger');
++same(s, { slot: 'right-middle-finger', step: 'ready', touches: 0, problem: '' });
++s = say(s, 'Using device /net/reactivated/Fprint/Device/0', 'Enrolling right-middle-finger finger.');
++check(() => assert.equal(s.step, 'touch'));
++s = say(s, 'Enroll result: enroll-retry-scan');
++check(() => assert.deepEqual([s.step, s.touches], ['retry', 0]));
++s = say(s, 'Enroll result: enroll-stage-passed');
++check(() => assert.deepEqual([s.step, s.touches], ['again', 1]));
++check(() => assert.equal(say(s, 'Enroll result: enroll-stage-passed').touches, 1, 'full only when it is taken'));
++s = say(s, 'Enroll result: enroll-completed');
++check(() => assert.deepEqual([s.step, s.touches], ['done', m.TOUCHES]));
++same(m.ended(s, 0, ''), plain(s), 'the end of the program changes nothing then');
++for (const [line, words] of [['enroll-duplicate', /added already/], ['enroll-failed', /added in macOS/], ['enroll-disconnected', /does not answer/]])
++    check(() => { const f = say(m.begin('a'), 'Enroll result: ' + line); assert.equal(f.step, 'failed'); assert.match(m.words(f), words); });
++for (const [code, text, words] of [[124, '', /No finger was seen/], [1, 'EnrollStart failed: GDBus.Error:net.reactivated.Fprint.Error.PermissionDenied: Not Authorized', /may not add/],
++        [1, 'failed to claim device: Device was already claimed', /busy/], [1, 'No devices available', /does not answer/], [1, '', /macOS/]])
++    check(() => { const f = m.ended(m.begin('a'), code, text); assert.equal(f.step, 'failed'); assert.match(m.words(f), words); });
++for (const step of ['ready', 'touch', 'again', 'retry', 'done'])
++    check(() => assert.ok(m.words({ step, problem: '' }).length > 5, step));
++
++// ---- the commands: fixed words, never a text that somebody typed ----
++
++same(m.addCommand('right-thumb'), ['env', 'LC_ALL=C', 'fprintd-enroll', '-f', 'right-thumb']);
++same(m.removeCommand('right-thumb'), ['pkexec', '/usr/local/lib/dynos/settings', 'touch-id', 'remove', 'right-thumb']);
++same(m.useCommand('sudo', false), ['pkexec', '/usr/local/lib/dynos/settings', 'touch-id', 'use', 'sudo', 'off']);
++
++// ---- does the sensor answer: the last word counts ----
++
++check(() => assert.equal(m.health(''), ''));
++check(() => assert.equal(m.health('BiometricKit session open\ncannot reach the sensor: timeout\n'), 'silent'));
++check(() => assert.equal(m.health('cannot reach the sensor: timeout\nBiometricKit session open\n'), ''));
++check(() => assert.equal(m.health('no macOS user on this Mac has a finger enrolled\n'), 'empty'));
++for (const id of ['silent', 'empty'])
++    check(() => assert.ok(m.TROUBLE[id].heading && m.TROUBLE[id].detail));
++
++// ---- what it is used for ----
++
++same(m.uses('/etc/pam.d/sudo:auth sufficient pam_fprintd.so\n'), { sudo: true, dialogs: false });
++same(m.uses('/etc/pam.d/polkit-1:auth sufficient pam_fprintd.so\n'), { sudo: false, dialogs: true });
++same(m.uses(''), { sudo: false, dialogs: false });
++
++const LOCK = 'general {\n    hide_cursor = true\n}\n\nauth {\n    pam {\n        enabled = true\n    }\n    fingerprint {\n        enabled = true   # the sensor\n        ready_message = Touch\n    }\n}\n';
++check(() => assert.equal(m.screenOn(LOCK), true));
++const off = m.withScreen(LOCK, false);
++check(() => assert.equal(off, LOCK.replace('enabled = true   #', 'enabled = false   #'), 'only that word, and the password stays'));
++check(() => assert.equal(m.withScreen(off, true), LOCK));
++check(() => assert.equal(m.screenOn('auth { fingerprint { enabled = true } }\n'), false, 'a block in one line is not read, so it is not changed either'));
++check(() => assert.equal(m.screenOn('# auth {\n# fingerprint {\n# enabled = true\n'), false));
++const added = m.withScreen('general {\n}\n', true);
++check(() => assert.ok(m.screenOn(added) && added.startsWith('general {\n}\n')));
++check(() => assert.equal(m.withScreen('general {\n}\n', false), 'general {\n}\n'));
++
++console.log(`ok   touch-id: ${cases} cases`);

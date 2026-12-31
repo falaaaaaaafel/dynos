@@ -1,0 +1,19 @@
+# The Touch Bar of dynOS. t2-touchbar has the service, the panel and the rules; this is the program that draws and listens.
+pkgname=dynos-touchbar
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='The Touch Bar of dynOS: follows the app in front, sliders under the finger'
+arch=(x86_64)
+url='https://github.com/falaaaaaaafel/dynos'
+license=(GPL-3.0-or-later)
+depends=(t2-touchbar dbus fontconfig inter-font wireplumber)
+makedepends=(cargo pkgconf)
+options=(!debug !lto)   # Cargo.toml has its own
+
+_cargo() { ( cd "$startdir" && DYNOS_GLYPHS="$startdir/glyphs.js" CARGO_TARGET_DIR="$srcdir/target" cargo "$@" --locked ); }
+build() { _cargo build --release; }
+check() { _cargo test; }
+package() {
+    install -Dm755 "$srcdir/target/release/dynos-touchbar" -t "$pkgdir/usr/bin"
+    install -Dm644 "$startdir/dynos.conf" -t "$pkgdir/usr/lib/systemd/user/kait2en-touchbar.service.d"
+}
