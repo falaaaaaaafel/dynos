@@ -169,6 +169,7 @@ Item {
     property string order: ""
     function look() {
         if (!begun || leaving) return
+        was = boxes(compositor.windows)   // at once: who fills the screen right after it was moved goes back there
         const shape = Reopen.shape(compositor.windows, compositor.desktop ? compositor.desktop.id : 1), order = Reopen.order(compositor.windows)
         // When the computer shuts down, the windows go one by one: that must not be written down, and in two seconds we are gone too.
         if (shape !== reopen.shape) { soon.interval = 2500; soon.restart() } else if (order !== reopen.order && !soon.running) { soon.interval = 10000; soon.restart() }
@@ -183,16 +184,20 @@ Item {
             if (then) then()
         })
     }
-    function find(clients) {
-        const screens = [...Hyprland.monitors.values].map(m => ({ id: m.id, name: m.name, x: m.x, y: m.y }))
-        const boxes = {}, files = {}
-        for (const w of clients) {
+    readonly property var screens: [...Hyprland.monitors.values].map(m => ({ id: m.id, name: m.name, x: m.x, y: m.y }))
+    function boxes(windows) {
+        const all = {}
+        for (const w of windows) {
             const at = screens.find(s => s.id === w.monitor) || { x: 0, y: 0 }
-            if (!(w.fullscreen > 0)) boxes[w.address] = [w.at[0] - at.x, w.at[1] - at.y, w.size[0], w.size[1]]
-            else if (was[w.address]) boxes[w.address] = was[w.address]
-            if (opened[w.pid]) files[w.pid] = opened[w.pid]
+            if (!(w.fullscreen > 0)) all[w.address] = [w.at[0] - at.x, w.at[1] - at.y, w.size[0], w.size[1]]
+            else if (was[w.address]) all[w.address] = was[w.address]
         }
-        was = boxes
+        return all
+    }
+    function find(clients) {
+        const files = {}
+        for (const w of clients) if (opened[w.pid]) files[w.pid] = opened[w.pid]
+        was = boxes(clients)
         opened = files
         open = Reopen.apps(clients, { screens: screens, was: was, filesOf: filesOf, stateOf: stateOf, idOf: w => { const entry = catalogue.entryOf(w.class); return entry && !entry.noDisplay ? entry.id : "" } })
         const here = open.map(app => app.id)

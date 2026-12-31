@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The panels of the desktop with a stand-in for Quickshell: a closed Mission Control keeps no pictures, Force Quit ends the app that
-was chosen and no other, Return closes a sheet that only tells something, menus leave nothing behind, a window that says no
+was chosen and no other, the question before a restart keeps its tick, Return closes a sheet that only tells something, menus leave nothing behind, a window that says no
 name can be taken out of the Dock again, and a file's menu lists the apps for that file, also when another was asked about just before. Needs PySide6: python3 tests/desktop/panels_test.py"""
 import json, os, pathlib, re, shutil, sys, tempfile
 os.environ["QT_QPA_PLATFORM"] = "offscreen"; os.environ["QT_QUICK_BACKEND"] = "software"
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QPoint, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickView
 from PySide6.QtTest import QTest
@@ -57,6 +57,7 @@ Item {
     function heard() { const l = log; log = []; return JSON.stringify(l) }
     property alias look: theme; property alias plain: theme; property alias compositor: wm; property alias apps: apps; property alias menus: menus
     property var act: ({ sound: () => {} })
+    property var reopen: ({ leave: (again, done) => desk.log = desk.log.concat(["leave " + again]) })
     property rect dockAt: Qt.rect(300, 740, 600, 50); property var lying: ({ ready: true, places: ({}) }); property var ground: ({ area: Qt.rect(0, 0, 1200, 800), files: [], ordered: false })
     property var settings: ({ wallpaper: Qt.resolvedUrl("light.jpg"), home: String(Qt.resolvedUrl("home")).slice(7), kept: order })
     Look { id: theme }
@@ -89,6 +90,8 @@ Item {
 
     Questions { id: questions; desk: desk }
     function ask(what) { questions[what]() }
+    function question(about) { questions.ask(about) }
+    function tick() { let hit = null; const look = o => { if (o.toggled && o.on !== undefined && o.visible) hit = o; for (const c of o.children || []) look(c) }; look(questions); const at = hit ? hit.mapToItem(desk, 8, hit.height / 2) : Qt.point(-1, -1); return JSON.stringify(hit ? [hit.on, Math.round(at.x), Math.round(at.y)] : null) }
     function button(word) { let hit = null; const look = o => { if (o.text === word && o.clicked && o.visible) hit = o; for (const c of o.children || []) look(c) }; look(questions); if (hit) hit.clicked(0); return !!hit }
     function choose(name) { let hit = null; const look = o => { if (o.modelData === name && o.chosen !== undefined && o.visible) hit = o; for (const c of o.children || []) look(c) }; look(questions); if (hit) hit.clicked(1); return !!hit }
 
@@ -106,7 +109,7 @@ Item {
     function stands() { const p = menu.pane, b = p.box(); return JSON.stringify([p.width, p.height, p.x, p.y, menu.morph.ink, Math.max(Math.abs(glass.box.x - b.x), Math.abs(glass.box.y - b.y), Math.abs(glass.box.width - b.width), Math.abs(glass.box.height - b.height))]) }
     function goes() { menu.current = 0; menu.open = false; return stands() }
     function marked() { return menu.current }
-    QtObject { id: order; property string desktopSort: ""; property string downloadsSort: "name"; property string downloadsView: "grid"; property string dockEdge: "bottom" }
+    QtObject { id: order; property string desktopSort: ""; property string downloadsSort: "name"; property string downloadsView: "grid"; property string dockEdge: "bottom"; property bool reopenWindows: true }
     Stack { id: loads; desk: desk }
     readonly property Item pile: { let hit = null; const find = o => { if (o.wanted !== undefined && o.carrying !== undefined) hit = o; for (const c of o.children || []) if (!hit) find(c) }; find(loads); return hit }
     function stack(view) { order.downloadsView = view; loads.toggle(Qt.rect(700, 700, 60, 60)) }
@@ -165,6 +168,13 @@ scene.mission("update", 0.0); scene.mission("end", 0); until(lambda: not kept()[
 
 scene.ask("forceQuit"); QTest.qWait(200); say("an app is chosen to be ended", scene.choose("b"))
 opened("new", "a", "b", "c"); say("while it is chosen another app opens a window", scene.button("Force Quit")); seen = json.loads(scene.heard()); say("the chosen one ends and no other", seen == ["kill 0xb1"], seen)
+tick = lambda: json.loads(scene.tick())
+scene.question("restart"); QTest.qWait(600); at = tick(); say("the question before a restart has a tick for the windows, and it is on", at and at[0] is True, at)
+QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(*at[1:])); QTest.qWait(60); say("a click takes it away", tick()[0] is False, tick())
+QTest.keyClick(view, Qt.Key_Escape); QTest.qWait(60); scene.question("shut down"); QTest.qWait(600); say("who cancels has changed nothing", tick() and tick()[0] is True and scene.heard() == "[]", tick())
+QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(*tick()[1:])); QTest.keyClick(view, Qt.Key_Return); QTest.qWait(60); seen = json.loads(scene.heard()); say("without it the windows do not come back", seen == ["leave false"], seen)
+scene.question("log out"); QTest.qWait(600); say("and it stays as it was chosen last", tick() and tick()[0] is False, tick()); scene.button("Cancel")
+scene.question("empty the Trash"); QTest.qWait(200); say("emptying the Trash has nothing to do with it", tick() is None, tick()); scene.button("Cancel")
 scene.ask("shortcuts"); QTest.qWait(200); QTest.keyClick(view, Qt.Key_Return); QTest.qWait(100); say("Return closes a sheet that only tells something", not told, told); told.clear()
 
 seen = [json.loads(scene.grows())]
