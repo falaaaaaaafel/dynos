@@ -61,5 +61,5 @@ Item {
         }
     }
     HoverHandler { id: over }
-    TapHandler { id: touch; onTapped: button.clicked(touch.point.modifiers) }
+    TapHandler { id: touch; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: button.clicked(touch.point.modifiers) } // the press is its own: nothing below the button hears of it
 }

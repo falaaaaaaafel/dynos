@@ -325,7 +325,7 @@ class UiTest : public QObject {
         s.key(Qt::Key_A, cmd);
         s.key(Qt::Key_Return);
         QTest::qWait(300);
-        QTest::mouseClick(s.window(), Qt::LeftButton, {}, s.spot("Add Text"));
+        QTest::mouseClick(s.window(), Qt::LeftButton, {}, s.word("Add Text"));
         s.key(Qt::Key_Escape);
         QTest::qWait(500);
         s.key(Qt::Key_Return);                                 // the next time it opens as it was left, and what is typed arrives

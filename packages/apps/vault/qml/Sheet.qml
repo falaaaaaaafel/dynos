@@ -28,7 +28,7 @@ FocusScope {
     Keys.onEnterPressed: submit()
 
     Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.22 * card.morph.value }
-    MouseArea { anchors.fill: parent; enabled: sheet.open; acceptedButtons: Qt.AllButtons; onWheel: w => w.accepted = true } // nothing below is touched
+    Shield { anchors.fill: parent; enabled: sheet.open }
     MorphPane {
         id: card
         look: sheet.look

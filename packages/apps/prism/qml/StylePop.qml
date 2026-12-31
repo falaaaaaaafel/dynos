@@ -24,7 +24,7 @@ MorphPane {
     x: Math.max(8, Math.min(parent.width - width - 8, atX - 10))
     y: Math.max(8, Math.min(parent.height - height - 8, atY))
     Keys.onEscapePressed: { open = false; space.rest() }
-    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: w => w.accepted = true }
+    Shield { anchors.fill: parent }
 
     component Words: Text { color: pop.look.quiet; font { family: pop.look.font; pixelSize: 11; weight: Font.DemiBold } }
     component Spot: Item {

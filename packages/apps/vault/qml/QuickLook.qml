@@ -26,6 +26,7 @@ Item {
     Connections { target: quick.open ? quick.list : null; function onPicksChanged() { soon.restart() } }
     Timer { id: soon; interval: 60; onTriggered: if (quick.open) quick.load() }
 
+    Shield { anchors.fill: parent; enabled: quick.open }
     MouseArea { anchors.fill: parent; enabled: quick.open; onClicked: quick.hide(); onWheel: w => w.accepted = true }
     Rectangle { anchors.fill: parent; color: "#000000"; opacity: 0.12 * card.morph.value }
     MorphPane {

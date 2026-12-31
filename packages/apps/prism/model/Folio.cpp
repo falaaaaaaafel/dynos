@@ -653,7 +653,7 @@ void Folio::apply(const QVariantList& leaves, const QString& what, const QVarian
         for (qsizetype k = 0; k < leaves_.size(); ++k) {
             auto l = leaves_[k];
             l.recipe.add(step);
-            const auto i = Press::the().picture(l, w.stop());
+            const auto i = Press::the().after(l, l.recipe.steps.size(), 0, false, w.stop()); // as large as it comes out: picture() would fill the size from before with it
             if (i.isNull()) throw Trouble("Nothing is selected.");
             sizes[QString::number(l.id)] = QSizeF(i.size());
         }

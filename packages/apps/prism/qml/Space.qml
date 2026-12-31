@@ -398,7 +398,7 @@ Item {
             Progress { anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 16 + space.below + (word.visible ? word.height + 10 : 0) } look: over.sheetLook; works: space.folio ? [space.folio.work, space.folio.reader] : []; more: space.prism.opening }
             Notice { id: word; anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 16 + space.below } look: over.sheetLook; inner: space.plain }
         }
-        MouseArea { z: 4; anchors.fill: parent; visible: menu.open || pop.open; acceptedButtons: Qt.AllButtons; onPressed: { if (menu.open) menu.end(); pop.open = false } onWheel: w => w.accepted = true }
+        Shield { z: 4; anchors.fill: parent; visible: menu.open || pop.open; onTouched: { if (menu.open) menu.end(); pop.open = false } }
         StylePop { id: pop; z: 5; look: over.sheetLook; space: space }
         MenuSheet {
             id: menu

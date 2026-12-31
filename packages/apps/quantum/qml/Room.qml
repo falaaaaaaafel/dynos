@@ -237,7 +237,7 @@ Item {
 
     FindBar { id: find; room: room; look: room.sheetLook; anchors { right: parent.right; rightMargin: 14; top: parent.top; topMargin: room.barHeight + 2 } }
 
-    MouseArea { anchors.fill: parent; visible: menu.open; acceptedButtons: Qt.AllButtons; onPressed: menu.shut() }
+    Shield { anchors.fill: parent; visible: menu.open; onTouched: menu.shut() }
     MenuSheet {
         id: menu
         look: room.sheetLook

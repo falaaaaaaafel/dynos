@@ -26,7 +26,7 @@ Item {
     onOpenChanged: if (open) hand.bear(plate)
     Press { id: hand; parent: sheet.parent }
     Rectangle { anchors.fill: parent; color: "#000000"; opacity: sheet.dim * plate.morph.value }
-    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onPressed: sheet.cancelled(); onWheel: e => e.accepted = true }
+    Shield { anchors.fill: parent; hoverEnabled: true; onTouched: sheet.cancelled() }
     MorphPane {
         id: plate
         look: sheet.look
@@ -36,7 +36,7 @@ Item {
         height: Math.min(sheet.tall, sheet.room.height - 24)
         x: Math.round((parent.width - width) / 2)
         y: Math.round(Math.max(12, sheet.away))
-        MouseArea { anchors.fill: parent }
+        Shield { anchors.fill: parent }
         Item { id: plane; anchors.fill: parent; anchors.margins: sheet.edge }
     }
 }

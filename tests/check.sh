@@ -25,6 +25,8 @@ for f in ours theirs; do printf '#%%PAM-1.0\nauth sufficient pam_fprintd.so max-
 turn() { sh profile/airootfs/usr/local/lib/dynos/touch-permission "$1" "$2"; }
 turn "$t/ours" /nowhere && cmp -s "$t/ours" "$t/ours.old" && turn "$t/ours" /bin/sh && cp "$t/ours" "$t/once" && turn "$t/ours" /bin/sh && cmp -s "$t/ours" "$t/once" && turn "$t/theirs" /bin/sh && cmp -s "$t/theirs" "$t/theirs.old" \
     && [[ $(grep -v '^#' "$t/ours" | head -1) == -auth*sufficient*pam_dynos_touch.so && $(tail -1 "$t/ours") == 'auth include system-auth' ]] && grep -q '^#.*pam_fprintd\.so' "$t/ours" && ok "Touch ID for permissions" || fail "Touch ID for permissions"
+r=$(command -v qmltestrunner6 qmltestrunner /usr/lib/qt6/bin/qmltestrunner | head -1)
+QT_QPA_PLATFORM=offscreen "$r" -input tests/apps/kit >"$t/kit" 2>&1 && ok "what the apps share: a sheet keeps every click" || { fail "what the apps share"; cat "$t/kit"; }
 python3 -B tests/power_limit_test.py >"$t/power" 2>&1 && ok "power limit" || { fail "power limit"; cat "$t/power"; }
 python3 -B tests/settings_helper_test.py >"$t/helper" 2>&1 && ok "Touch ID and keyboard light, the parts outside the shell: $(grep -c ^OK "$t/helper") tests passed" || { fail "Touch ID and keyboard light"; grep -v "^OK" "$t/helper"; }
 python3 -B tests/elsewhere_test.py >"$t/elsewhere" 2>&1 && ok "apps from elsewhere: $(grep -c ^OK "$t/elsewhere") tests passed" || { fail "apps from elsewhere"; grep -v "^OK" "$t/elsewhere"; }
