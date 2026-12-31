@@ -6,32 +6,61 @@ import "Reach.js" as Reach
 
 // The one place where menus of the desktop open: the Dock's, the desktop's. Those of apps are in the island (desktop/MenuServer.qml).
 // A click beside one closes it, and nothing below gets that click.
+//
+// Every menu and every submenu lies on a panel of its own, so the compositor draws the same glass for all of them. A menu that opens
+// while another is still on its way out takes the next panel: the old one closes as always, and nothing is ever gone at once.
 Scope {
     id: menus
     required property var look
     property var screen
     property string owner: ""             // who opened it
-    property var place: null              // { x, y, up, centred }: where it hangs, on the screen; hand: { x, y } of the pointer, if that is elsewhere
-    property var items: []
+    property MenuSheet sheet: null        // the menu itself; its submenus are its `sub`
     readonly property bool open: owner !== ""
+    readonly property var items: open ? sheet.items : [] // for `ipc call desktop state`
     readonly property var whole: screen ? { width: screen.width, height: screen.height } : { width: 1440, height: 900 }
-    property var area: ({ x: 0, y: 0, width: 1, height: 1 }) // of the screen, for the menu and all that open from it
+    property var area: ({ x: 0, y: 0, width: 1, height: 1 }) // of the screen, for the menu
     signal gone(string owner)
 
-    // All of it is laid out before there is a panel, so the panel has its size and its place from the first picture on.
+    // at: { x, y, up, centred }: where it hangs, on the screen; hand: { x, y } of the pointer, if that is elsewhere. All of it is laid out
+    // before the panel is shown, so the panel has its size and its place from the first picture on.
     function show(who, what, at) {
         close()
-        sheet.drop()                      // one that is still on its way out would be seen at the new place
-        place = at
-        items = what
+        const leaf = free()
+        sheet = first.createObject(leaf.ground, { look: look, items: what, place: at })
         sheet.layOut()
-        const r = Reach.menu(what, sheet.x, sheet.y, sheet.width, sheet.height, whole, text => letters.advanceWidth(text)), half = sheet.seed / 2, hand = at.hand || at
-        area = Reach.panel({ left: Math.min(r.left, hand.x - half), top: Math.min(r.top, hand.y - half), right: Math.max(r.right, hand.x + half), bottom: Math.max(r.bottom, hand.y + half) }, whole)
+        leaf.hold(sheet)
+        area = leaf.area
         owner = who
         sheet.open = true
     }
     function close() { if (!open) return; const was = owner; owner = ""; sheet.open = false; gone(was) }
-    FontMetrics { id: letters; font { family: menus.look.font; pixelSize: 13 } }
+
+    // A panel with nothing on it, or the one whose menu has gone furthest on its way out.
+    readonly property var leaves: [one, two, three]
+    function free() {
+        const leaf = leaves.find(l => !l.held) || leaves.filter(l => !l.held.open).sort((a, b) => a.held.morph.value - b.held.morph.value)[0] || leaves[2]
+        leaf.clear()
+        return leaf
+    }
+
+    Component {
+        id: first
+        MenuSheet {
+            id: menu
+            property var place
+            readonly property var hand: place.hand || place
+            room: () => menus.free()
+            most: menus.whole.height - 60
+            width: implicitWidth
+            height: implicitHeight
+            upwards: place.up === true
+            from: Qt.point(hand.x - x, hand.y - y) // out of the pointer
+            x: Math.round(Math.max(6, Math.min(menus.whole.width - width - 6, place.x - (place.centred ? width / 2 : 0))))
+            y: Math.round(Math.max(6, Math.min(menus.whole.height - height - 6, place.y - (upwards ? height : 0))))
+            onChosen: item => { if (menus.sheet === menu) menus.close(); if (item.run) item.run() }
+            onClosed: if (menus.sheet === menu) menus.close()
+        }
+    }
 
     Beside {
         screen: menus.screen
@@ -40,35 +69,39 @@ Scope {
         WlrLayershell.namespace: "dynos-menu-beside"
         onClicked: menus.close()
     }
-    Stage {
+
+    component Leaf: Stage {
+        id: leaf
+        property MenuSheet held: null
+        property alias ground: ground
+        // As large as the menu, the circle that it comes out of, and their shadow.
+        function hold(sheet) {
+            const half = sheet.seed / 2, x = sheet.x + sheet.from.x, y = sheet.y + sheet.from.y
+            area = Reach.panel({ left: Math.min(sheet.x, x - half), top: Math.min(sheet.y, y - half), right: Math.max(sheet.x + sheet.width, x + half), bottom: Math.max(sheet.y + sheet.height, y + half) }, menus.whole)
+            held = sheet
+        }
         screen: menus.screen
-        area: menus.area
-        open: menus.open
-        there: sheet.there                // until it is a circle again, and gone
+        area: ({ x: 0, y: 0, width: 1, height: 1 })
+        open: held !== null && held.open
+        there: held !== null && held.there // until it is a circle again, and gone
+        keys: open && held.above === null
+        // The rows beside a submenu belong to the menu below.
+        takes: held && held.above ? Qt.rect(held.x - area.x, held.y - area.y, held.width, held.height) : Qt.rect(0, 0, width, height)
+        function clear() { const old = held; held = null; if (old) old.destroy() }
+        Connections { target: leaf.held; function onThereChanged() { if (!leaf.held.there && !leaf.held.open) Qt.callLater(leaf.clear) } }
         WlrLayershell.namespace: "dynos-menu"
-        BackgroundEffect.blurRegion: GlassArea { pane: sheet.pane }
+        BackgroundEffect.blurRegion: GlassArea { pane: leaf.held ? leaf.held.pane : null }
 
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: menus.close() }
         Item {                            // the whole screen, of which the panel shows a part
-            x: -menus.area.x
-            y: -menus.area.y
+            id: ground
+            x: -leaf.area.x
+            y: -leaf.area.y
             width: menus.whole.width
             height: menus.whole.height
-            MenuSheet {
-                id: sheet
-                look: menus.look
-                items: menus.items
-                most: menus.whole.height - 60
-                width: implicitWidth
-                height: implicitHeight
-                upwards: menus.place ? menus.place.up === true : false
-                readonly property var hand: menus.place ? menus.place.hand || menus.place : { x: 0, y: 0 }
-                from: Qt.point(hand.x - x, hand.y - y) // out of the pointer
-                x: menus.place ? Math.round(Math.max(6, Math.min(menus.whole.width - width - 6, menus.place.x - (menus.place.centred ? width / 2 : 0)))) : 0
-                y: menus.place ? Math.round(Math.max(6, Math.min(menus.whole.height - height - 6, menus.place.y - (upwards ? height : 0)))) : 0
-                onChosen: item => { menus.close(); if (item.run) item.run() }
-                onClosed: menus.close()
-            }
         }
     }
+    Leaf { id: one }
+    Leaf { id: two }
+    Leaf { id: three }
 }

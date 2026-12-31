@@ -28,6 +28,7 @@ function next(last, seconds) {
     return ++picture
 }
 function now() { return picture }         // for what sets off
+function shows() { return shown }         // how many pictures were drawn so far
 function seconds() { return step }        // how much time this tick is after the last
 
 // A window draws, at this time in milliseconds, with the number that it got the last time. Several draw for the same picture: the

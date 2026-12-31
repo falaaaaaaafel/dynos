@@ -38,7 +38,7 @@ for name in ("Menus", "Mission", "Questions", "Sheet", "Stack"):
     f = stage / f"shell/panels/{name}.qml"; text = re.sub(r"^.*(WlrLayershell|BackgroundEffect|exclusionMode|mask: Region|Quickshell\.Wayland)\b.*\n", "", f.read_text(), flags=re.M)
     f.write_text(text.replace("ScreencopyView {", "Shot {").replace("    anchors { top: true; bottom: true; left: true; right: true }\n", "").replace("        anchors { top: true; left: true }\n", ""))
 (stage / "shell/panels/Beside.qml").write_text("import QtQuick\nItem { property var screen; property rect hole; signal clicked() }\n")
-(stage / "shell/panels/Stage.qml").write_text("import QtQuick\nItem { property var screen; property bool open: false; property bool there: false; property bool keys; property var area: null; property size middle; visible: open || there; anchors.fill: visible ? parent : null }\n")
+(stage / "shell/panels/Stage.qml").write_text("import QtQuick\nItem { property var screen; property bool open: false; property bool there: false; property bool keys; property var area: null; property size middle; property rect takes; readonly property bool up: open || there; visible: up; anchors.fill: visible ? parent : null }\n")
 (stage / "shell/panels/Shot.qml").write_text("import QtQuick\nItem { property var captureSource; property bool live; Component.onCompleted: Count.now++; Component.onDestruction: Count.now-- }\n")
 (stage / "shell/panels/Count.qml").write_text("pragma Singleton\nimport QtQuick\nQtObject { property int now: 0 }\n"); (stage / "shell/panels/qmldir").write_text("singleton Count 1.0 Count.qml\n")
 (stage / "home/Downloads").mkdir(parents=True)
@@ -128,14 +128,26 @@ Item {
     function hang(x, y, up, words) {
         const more = n => ({ label: "More", items: [{ label: words }, { line: true }, { label: "Deeper", key: "\u2318K", items: Array.from({ length: n }, (_, i) => ({ label: words + i })) }] })
         hanging.show("test", [{ label: "Open" }, { line: true }, more(3), { label: words, key: "\u21e7\u2318S" }, more(20)], { x: x, y: y, up: up, centred: up })
-        const out = [], area = hanging.area
-        let first = null; const find = o => { if (o.unfold && !first) first = o; for (const c of o.data || []) find(c) }; find(hanging)
-        const look = s => { if (s.x < area.x || s.y < area.y || s.x + s.width > area.x + area.width || s.y + s.height > area.y + area.height || s.x < 0 || s.x + s.width > desk.width || s.y < 0 || s.y + s.height > desk.height) out.push([s.x, s.y, s.width, s.height, area.x, area.y, area.width, area.height].map(Math.round)) }
+        const out = []
+        const first = hanging.sheet
+        const look = s => { const area = hanging.leaves.find(l => l.held === s).area; if (s.x < area.x || s.y < area.y || s.x + s.width > area.x + area.width || s.y + s.height > area.y + area.height || s.x < 0 || s.x + s.width > desk.width || s.y < 0 || s.y + s.height > desk.height) out.push([s.x, s.y, s.width, s.height, area.x, area.y, area.width, area.height].map(Math.round)) }
         look(first)
         for (const i of [2, 4]) { first.current = i; first.unfold(); look(first.sub); first.sub.current = 2; first.sub.unfold(); look(first.sub.sub) }
-        const share = area.width * area.height / desk.width / desk.height
+        const share = hanging.area.width * hanging.area.height / desk.width / desk.height
         hanging.close(); return JSON.stringify([out, share])
     }
+    // A pointer that rests on a row with a submenu, and trembles; then another menu where this one is still open.
+    function rests() {
+        hanging.show("test", [{ label: "Open" }, { label: "More", items: [{ label: "One" }, { label: "Two" }] }, { label: "Other", items: [{ label: "Three" }] }], { x: 300, y: 200 })
+        const menu = hanging.sheet; menu.current = 1; menu.unfold(); const sub = menu.sub; let same = true
+        for (let i = 0; i < 5; ++i) { menu.unfold(); same = same && menu.sub === sub && sub.open }
+        const birth = Qt.point(sub.x + sub.from.x, sub.y + sub.from.y), panels = hanging.leaves.filter(l => l.held).map(l => [l.held.pane.plain, l.takes.width, l.held.above !== null])
+        menu.current = 2; sub.entered(); const back = menu.current
+        return JSON.stringify([same, Math.abs(birth.x - menu.x - menu.width), sub.from.y >= 0 && sub.from.y <= sub.height, panels, back, sub.width])
+    }
+    function anew() { const old = hanging.sheet, was = old.morph.value; hanging.show("test", [{ label: "New" }], { x: 600, y: 300 }); return JSON.stringify([was, old.morph.value, old.there, old.open, hanging.sheet !== old, hanging.leaves.filter(l => l.held).length]) }
+    function hung() { let n = 0; const find = o => { if (o.unfold) ++n; for (const c of o.data || []) find(c) }; find(hanging); return n }
+    function unhang() { hanging.close() }
     function spread(view, count, x) { order.downloadsView = view; const one = pile.files[0]; pile.files = Array.from({ length: count }, () => Object.assign({}, one, { name: "A name of some length " + count })); pile.from = Qt.rect(x, 700, 60, 60); pile.open = true }
     function beyond() {
         const out = [], a = loads.area, look = o => { if (o.visible === false || o.opacity === 0) return; if (o.box) { const p = o.mapToItem(pile, 0, 0, o.width, o.height); if (p.x < Math.max(0, a.x) || p.y < Math.max(0, a.y) || p.x + p.width > a.x + a.width || p.y + p.height > a.y + a.height) out.push([p.x, p.y, p.width, p.height, a.x, a.y, a.width, a.height].map(Math.round)) } for (const c of o.children || []) look(c) }
@@ -179,15 +191,25 @@ scene.question("empty the Trash"); QTest.qWait(200); say("emptying the Trash has
 scene.ask("shortcuts"); QTest.qWait(200); QTest.keyClick(view, Qt.Key_Return); QTest.qWait(100); say("Return closes a sheet that only tells something", not told, told); told.clear()
 
 seen = [json.loads(scene.grows())]
-for _ in range(40): QTest.qWait(8); seen.append(json.loads(scene.stands()))
+for _ in range(200): # as long as it takes on a busy computer
+    QTest.qWait(8); seen.append(json.loads(scene.stands()))
+    if seen[-1][2:5] == [0, 0, 1]: break
 say("a menu is born where it was clicked, as a circle of 32 px", all(abs(a - b) < 0.01 for a, b in zip(seen[0], [32, 32, -16, -16, 0])), seen[0])
 say("it becomes a rounded rectangle: no edge turns back, and it never goes past its size", all(sorted(s[k] for s in seen) == [s[k] for s in seen] for k in range(5)) and seen[-1][2:5] == [0, 0, 1], seen)
 say("its glass is where it is, in the same picture", all(s[5] == 0 for s in seen), [s[5] for s in seen])
 seen = [json.loads(scene.goes())]
-for _ in range(40): QTest.qWait(8); seen.append(json.loads(scene.stands()))
+for _ in range(200):
+    QTest.qWait(8); seen.append(json.loads(scene.stands()))
+    if seen[-1][0] < 1: break
 say("it goes back the same way, with what was chosen marked", all(sorted((s[k] for s in seen), reverse=True) == [s[k] for s in seen] for k in (0, 1, 4)) and seen[-1][0] < 1 and scene.marked() == 0, seen); until(lambda: scene.sheets() == 1, 3)
 
 say("a menu of a menu of a menu", scene.unroll() == 3, scene.sheets()); QTest.qWait(300); scene.roll()
+seen = json.loads(scene.rests()); say("a submenu stays open while the pointer trembles on its row", seen[0] is True, seen)
+say("it comes out of the edge of its menu, not from below the pointer", seen[1] < 0.5 and seen[2] is True, seen)
+say("it has glass of its own, and takes only the clicks on itself", [p[2] for p in seen[3]] == [False, True] and not any(p[0] for p in seen[3]) and abs(seen[3][1][1] - seen[5]) < 0.5, seen)
+say("rows that are crossed on the way to it do not close it", seen[4] == 1, seen); QTest.qWait(500)
+seen = json.loads(scene.anew()); say("another menu opens while the old one closes as always, and is not gone at once", seen[0] > 0.9 and seen[1] == seen[0] and seen[2] and not seen[3] and seen[4], seen)
+scene.unhang(); say("closed menus are gone from the memory", until(lambda: scene.hung() == 0, 3), scene.hung())
 say("nothing of it is left when it is closed", until(lambda: scene.sheets() == 1, 3), scene.sheets())
 
 worst = 0

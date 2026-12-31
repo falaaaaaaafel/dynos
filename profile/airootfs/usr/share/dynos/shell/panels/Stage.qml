@@ -13,6 +13,7 @@ PanelWindow {
     property bool keys: open              // takes the keys
     property var area: null               // { x, y, width, height }: where it is on the screen
     property size middle                  // or how large it is, in the middle of the screen
+    property rect takes: Qt.rect(0, 0, width, height) // the part of it that takes clicks
     readonly property bool up: open || there
 
     anchors { top: stage.area !== null; left: stage.area !== null }
@@ -22,7 +23,7 @@ PanelWindow {
     color: "transparent"
     Pulse {}
     exclusionMode: ExclusionMode.Ignore
-    mask: Region { width: stage.open ? stage.width : 0; height: stage.open ? stage.height : 0 }
+    mask: Region { x: stage.takes.x; y: stage.takes.y; width: stage.open ? stage.takes.width : 0; height: stage.open ? stage.takes.height : 0 }
     WlrLayershell.layer: up ? WlrLayer.Overlay : WlrLayer.Background
     WlrLayershell.keyboardFocus: keys ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 }

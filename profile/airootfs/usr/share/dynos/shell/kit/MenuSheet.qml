@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../look"
 import "../physics"
-import "../physics/Newton.js" as Newton
+import "../physics/Morph.js" as Law
 import "../look/Corner.js" as Corner
 
 // A menu, for the desktop, the Dock and all apps. It is born as a circle at the place that was clicked, becomes a rounded
@@ -17,6 +17,10 @@ Item {
     property bool leftwards: false        // it opened to the left, and so do its submenus
     property int current: -1
     property MenuSheet sub: null
+    property int unrolled: -1             // the row that it belongs to
+    property MenuSheet above: null        // the menu that this one is a submenu of
+    property var room: null               // () => a panel of its own for a submenu (panels/Menus.qml): { ground, hold(sheet) }. Without one it lies beside this menu
+    property bool once: false             // made for one use, and nobody else ends it: it does so itself when it is closed
     property real most: 900               // height it may have
     property bool extra: false            // a submenu, see Pane
     property alias from: morph.from       // out of which it comes, seen from its upper left corner
@@ -24,6 +28,7 @@ Item {
     property alias morph: morph
     signal chosen(var item)
     signal closed()
+    signal entered()                      // the pointer has come onto it
 
     readonly property bool marks: items.some(i => i.checked !== undefined)
     readonly property bool glyphs: items.some(i => i.glyph)
@@ -46,9 +51,11 @@ Item {
     }
     onOpenChanged: {
         if (open) current = -1            // what was chosen stays marked until it is gone
-        if (sub) { sub.open = false; sub.destroy(400); sub = null }
-        if (open) keys.forceActiveFocus()
+        fold()
+        if (open && !above) keys.forceActiveFocus() // the first menu hears the keys, and hands them on
     }
+    onThereChanged: if (!there && !open && once) destroy()
+    HoverHandler { onHoveredChanged: if (hovered) sheet.entered() }
 
     // Its size is right at once, and not only when the next picture is drawn.
     function layOut() { column.fit(); column.forceLayout() }
@@ -69,11 +76,9 @@ Item {
             width: parent.width - 10
             height: 24
             radius: Corner.inside(morph.corner, 5)
-            y: 5 - flick.contentY + slide.value
+            y: 5 - flick.contentY + (row ? row.y : 0) // at once where the pointer is: a light that comes after it lies between two rows
             visible: row !== null
             color: row && sheet.items[sheet.current] && sheet.items[sheet.current].danger ? sheet.look.red : sheet.look.accent
-            Body { id: slide; size: 30; material: Newton.GLASS; goal: light.row ? light.row.y : value }
-            onVisibleChanged: if (visible && row) { slide.jump(row.y); slide.goal = Qt.binding(() => light.row ? light.row.y : slide.value) }
         }
 
         Scroller { anchors.fill: flick; view: flick }
@@ -134,8 +139,9 @@ Item {
 
     Timer { id: wait; interval: 130; onTriggered: if (sheet.open) sheet.unfold() }
     function unfold() {
+        if (sub && sub.open && unrolled === current) return // it is open already: a pointer that trembles does not begin it anew
         const it = items[current]
-        if (sub) { sub.open = false; sub.destroy(400); sub = null }
+        fold()
         if (!it || it.off) return
         if (it.load) {                    // what it holds is known only when it opens
             const at = current
@@ -143,10 +149,12 @@ Item {
         }
         if (it.items) unroll(current, it.items)
     }
+    function fold() { wait.stop(); unrolled = -1; if (sub) { sub.open = false; sub = null } }
     function unroll(at, list) {
-        if (sub) { sub.open = false; sub.destroy(400) }
-        const row = rows.itemAt(at)
-        sub = Qt.createComponent("MenuSheet.qml").createObject(sheet.parent, { look: look, items: list, most: most, extra: true })
+        fold()
+        const row = rows.itemAt(at), own = room ? room() : null
+        sub = Qt.createComponent("MenuSheet.qml").createObject(own ? own.ground : sheet.parent, { look: look, items: list, most: most, extra: !own, room: room, above: sheet, once: !own })
+        unrolled = at
         const child = sub, top = sheet.y + row.y - flick.contentY, middle = top + row.height / 2 // its size is known only once it is laid out
         const hand = row.over.hovered ? row.mapToItem(sheet.parent, row.over.point.position.x, row.over.point.position.y) : null
         sub.width = Qt.binding(() => child.implicitWidth)
@@ -154,10 +162,13 @@ Item {
         sub.leftwards = Qt.binding(() => sheet.leftwards || sheet.x + sheet.width - 6 + child.width > sheet.parent.width - 4) // to the left where there is no room at the right
         sub.x = Qt.binding(() => child.leftwards ? sheet.x - child.width + 6 : sheet.x + sheet.width - 6)
         sub.y = Qt.binding(() => Math.max(4, Math.min(sheet.parent.height - child.height - 4, top)))
-        sub.from = Qt.binding(() => hand ? Qt.point(hand.x - child.x, hand.y - child.y) : Qt.point(child.leftwards ? child.width : 0, middle - child.y)) // out of the pointer, or of its row if that was chosen by a key
+        sub.from = Qt.binding(() => { const p = Law.beside(child, (hand ? hand.y : middle) - child.y, child.leftwards, 6); return Qt.point(p.x, p.y) }) // out of the edge of this menu, where the pointer is or its row
         sub.seed = row.height
         sub.chosen.connect(i => sheet.chosen(i))
-        sub.closed.connect(() => { if (sheet.sub) { sheet.sub.open = false; keys.forceActiveFocus() } })
+        sub.closed.connect(() => sheet.fold())
+        sub.entered.connect(() => { if (sheet.sub !== child) return; wait.stop(); sheet.current = sheet.unrolled }) // whatever row was crossed on the way to it
+        sub.layOut()
+        if (own) own.hold(sub)
         sub.open = true
     }
     function choose(i) {
@@ -174,11 +185,13 @@ Item {
             if (!items[i].line && !items[i].off && !items[i].heading) { current = i; break }
         }
     }
+    function press(e) { if (sub && sub.open) sub.press(e); else keys.hear(e) } // the menu that opened last has the keys
     Item {
         id: keys
         property string typed: ""
         Timer { id: forget; interval: 800; onTriggered: keys.typed = "" }
-        Keys.onPressed: e => {
+        Keys.onPressed: e => sheet.press(e)
+        function hear(e) {
             e.accepted = true
             if (e.key === Qt.Key_Down) sheet.walk(1)
             else if (e.key === Qt.Key_Up) sheet.walk(-1)

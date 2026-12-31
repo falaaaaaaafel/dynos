@@ -9,6 +9,7 @@ Region {
     property bool there: true
     property var follow: 0                // what else moves it: a transform. Its place and that of all around it are followed anyway
     readonly property var box: {
+        if (!pane) return { x: 0, y: 0, width: 0, height: 0, radius: 0 }
         void [pane.width, pane.height, pane.radius, follow]
         for (let item = pane; item; item = item.parent) void [item.x, item.y, item.scale]
         const b = there && pane.visible ? pane.box() : null

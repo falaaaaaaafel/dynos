@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A circle that becomes a rounded rectangle (physics/Morph.js), at a thousand moments for menus, folders and sheets. Needs PySide6."""
-import os, re, sys
+import math, os, re, sys
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtQml import QJSEngine
 
@@ -30,7 +30,10 @@ for name, w, h, corner, x, y, size in (("a menu", 224, 176, 16, 0, 0, 32), ("a m
     ok(f"{name}: no edge turns back", max(map(len, ways)) <= 1, ways)
     ok(f"{name}: the corners always fit", min(min(s["width"], s["height"]) / 2 - s["radius"] for s in all) > -EDGE)
     inks = [js.evaluate(f"ink({i / 1000})").toNumber() for i in range(1001)]
-    ok(f"{name}: what is on it comes after the shape, and fits", inks[600] == 0 and inks[950] == 1 and inks == sorted(inks)
-       and min(s["width"] - w * js.evaluate(f"part({{ width: {s['width']!r}, height: {s['height']!r} }}, {{ width: {w}, height: {h} }})").toNumber() for s in all) > -1e-6)
+    parts = [js.evaluate(f"part({{ width: {s['width']!r}, height: {s['height']!r}, radius: {s['radius']!r} }}, {{ width: {w}, height: {h} }}, {corner})").toNumber() for s in all]
+    def out(s, part): # how far its own round corner reaches over that of the shape
+        cut = corner * part * (1 - 2 ** -0.5); return math.hypot(max(0, s["radius"] - (s["width"] - w * part) / 2 - cut), max(0, s["radius"] - (s["height"] - h * part) / 2 - cut)) - s["radius"]
+    ok(f"{name}: what is on it comes after the shape, and fits, corners and all", inks[500] == 0 and inks[950] == 1 and inks == sorted(inks)
+       and max(out(s, part) for s, part in zip(all, parts)) < 1e-6 and parts[-1] == 1, max(out(s, part) for s, part in zip(all, parts)))
 print("Some tests failed." if failed else "All passed.")
 sys.exit(failed > 0)

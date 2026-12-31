@@ -1,4 +1,5 @@
 import QtQuick
+import "Beat.js" as Beats
 import "Morph.js" as Law
 import "Newton.js" as Newton
 
@@ -21,7 +22,8 @@ QtObject {
     readonly property real ink: there ? Math.max(0.002, Law.ink(way.value)) : 0
 
     // The first picture is the circle, and not nothing. In that picture everything that lies on the thing is drawn too, too faint to be
-    // seen (`ink`): the letters and icons are ready then, and the way is not held up in its middle. It sets off when that picture is out.
+    // seen (`ink`): the letters and icons are ready then, and the way is not held up in its middle. It sets off as soon as that picture is
+    // out: the next one is being drawn (Beat.js), or three ticks went by where no window says so. A circle that lies there longer looks stuck.
     onOpenChanged: {
         birth.stop()
         if (!open) way.goal = 0
@@ -31,15 +33,17 @@ QtObject {
     function drop() { birth.stop(); way.jump(0) } // gone at once
     property FrameAnimation birth: FrameAnimation {
         property int seen: 0
-        onRunningChanged: seen = 0
-        onTriggered: if (++seen > 2) { stop(); way.goal = 1 }
+        property int since: 0
+        onRunningChanged: { seen = 0; since = Beats.shows() }
+        onTriggered: if (++seen > 2 || Beats.shows() - since > 1) { stop(); way.goal = 1 }
     }
 
-    // It opens so that the eye can follow, and is out of the way sooner. A large thing takes longer, but nobody waits for it.
-    property Body way: Body { id: way; size: Math.max(160, Math.min(420, Math.max(morph.width, morph.height))); material: morph.open ? Newton.GEL : Newton.STEEL; fine: 0.0004 }
+    // It closes as it opened, by the same spring: one that is faster takes a large thing away in two pictures, and that is a leap and no way
+    // back. A large thing takes longer, but nobody waits for it.
+    property Body way: Body { id: way; size: Math.max(160, Math.min(420, Math.max(morph.width, morph.height))); material: Newton.GEL; fine: 0.0004 }
 
     readonly property Matrix4x4 lay: Matrix4x4 {
-        readonly property real part: Law.part(morph.shape, morph)
+        readonly property real part: Law.part(morph.shape, morph, morph.corner)
         matrix: Qt.matrix4x4(part, 0, 0, morph.shape.x + (morph.shape.width - part * morph.width) / 2, 0, part, 0, morph.shape.y + (morph.shape.height - part * morph.height) / 2, 0, 0, 1, 0, 0, 0, 0, 1)
     }
 }
