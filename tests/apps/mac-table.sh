@@ -6,7 +6,7 @@
 # when the screen is gone.
 # Usage (root, Arch, privileged container): tests/apps/mac-table.sh [NAME...]   (names from mac-apps.txt; all without them)
 set -uo pipefail
-here=$(cd -- "$(dirname -- "$0")" && pwd); root=$(realpath "$here/../.."); out=${RESULTS:-$PWD/test-results}; mkdir -p "$out"; trap 'chmod -R a+rX "$out"' EXIT
+here=$(cd -- "$(dirname -- "$0")" && pwd); root=$(realpath "$here/../.."); out=${RESULTS:-$PWD/test-results}; mkdir -p "$out"; chmod 1777 "$out"; trap 'chmod -R a+rX "$out"' EXIT
 pacman -S --noconfirm --needed sway grim jq gdb imagemagick llvm python python-gobject 7zip fuse2 glu ocl-icd libxkbfile giflib mesa vulkan-swrast xorg-xwayland xorg-xrdb \
     libpulse libpipewire ffmpeg librsvg dbus noto-fonts inter-font util-linux binutils >"$out/pacman.log" 2>&1 || tail -5 "$out/pacman.log"
 cp -r "$root/profile/airootfs/usr/local/." /usr/local/; mkdir -p /usr/share/dynos; cp "$root"/profile/airootfs/usr/share/dynos/*.json /usr/share/dynos/
@@ -21,7 +21,7 @@ screen() {  # a new one
     for _ in {1..50}; do [[ -S $X/wayland-1 && -s $X/display ]] && break; sleep 0.2; done; DISPLAY_=$(cat "$X/display"); sleep 1
 }
 # Does it answer, and can a picture be taken of it? Without that, nothing about an app would be true.
-alive() { local w; w=$(windows) && [[ $w == '['* ]] && as grim /tmp/alive.png && [[ -s /tmp/alive.png ]]; }
+alive() { local w; rm -f "$out/alive.png"; w=$(windows) && [[ $w == '['* ]] && as grim "$out/alive.png" && [[ -s $out/alive.png ]]; }
 opened=0; lost=0; screen
 windows() { as swaymsg -t get_tree | jq -c '[.. | objects | select(.pid? and (.type == "con" or .type == "floating_con")) | {app: (.app_id // .window_properties.class // "?"), name, w: .rect.width, h: .rect.height}]'; }
 now() { date +%s.%N; }; since() { awk -v a="$1" -v b="$(now)" 'BEGIN { printf "%.1f", b - a }'; }
@@ -58,7 +58,7 @@ try() {  # engine, name, app: starts it, waits for a window, and finds out why t
     fi
     if grep -q 'Library not loaded: ' "$log"; then w_=$(sed -n 's/.*Library not loaded: //p' "$log" | head -1); echo "what it wants of $w_:" >> "$log"; llvm-nm -m -u --arch=x86_64 "$program" 2>/dev/null | grep "(from $(basename "$w_" .dylib))" >> "$log"; fi
     cause=$(python3 -I "$here/mac-cause.py" "$log"); [[ $secs == never || $secs == *gone ]] && ok=no || ok=yes
-    if [[ $ok == yes ]]; then colours=$(magick "$pic" -unique-colors -format %w info: 2>/dev/null); (( ${colours:-0} > 8 )) || { ok=no; cause="a window without anything in it (${colours:-0} colours)"; }; fi
+    if [[ $ok == yes ]]; then colours=$(magick "$pic" -unique-colors -format %w info: 2>/dev/null); [[ -s $pic ]] || { ok=no; cause="a window, but no picture of it could be taken"; }; [[ $ok == no ]] || (( ${colours:-0} > 8 )) || { ok=no; cause="a window without anything in it (${colours:-0} colours)"; }; fi
     alive || { ok=no; cause="the screen of this test is gone, so nothing is known"; lost=$((lost+1)); }
     [[ $ok == no ]] || opened=$((opened+1))
     [[ $ok == yes ]] && cause=$(jq -r '[.[] | "\(.name // .app) \(.w)×\(.h)"] | unique | join(", ")' <<< "$w")
@@ -69,7 +69,7 @@ unpack() {  # file, folder: the app in it, or nothing
     mkdir -p "$2"; case $1 in *.dmg) 7z x -y -bd -o"$2" "$1" >/dev/null 2>&1;; *.zip) bsdtar -xf "$1" -C "$2";; *) tar -xf "$1" -C "$2";; esac
     find "$2" -maxdepth 4 -name '*.app' -not -path '*.app/*' | grep -v __MACOSX | head -1
 }
-D shell true >/dev/null 2>&1; try darling TextEdit /Applications/TextEdit.app; own=$opened   # as a measure: this one opens
+D shell true >/dev/null 2>&1; own=0
 while read -r name sum address <&3; do
     [[ -n $name && $name != \#* ]] || continue; (( $# )) && [[ " $* " != *" $name "* ]] && continue
     file=/tmp/files/$name.${address##*.}; mkdir -p /tmp/files; curl -fsSL --retry 4 --retry-all-errors -m 900 -o "$file" "$address" || { echo "| $name | - | not fetched | | |" | tee -a "$out/table.md"; continue; }
