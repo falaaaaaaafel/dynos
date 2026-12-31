@@ -43,15 +43,7 @@ hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.6, bezier = "light
 hl.animation({ leaf = "fade", enabled = true, speed = 1.6, bezier = "light" })
 hl.animation({ leaf = "workspaces", enabled = true, speed = 4, spring = "spaces", style = "slide" })
 hl.animation({ leaf = "layers", enabled = false }) -- the desktop moves its panels itself
-
-hl.layer_rule({ name = "dynos-panels", match = { namespace = "dynos-.*" }, no_anim = true }) -- nor fade: it would show them twice
-
--- What opens over everything appears and vanishes as one thing, its glass too, and only the compositor has both. ω = 45/s, 35/s.
-hl.curve("appear", { type = "spring", mass = 1, stiffness = 2025, damping = 90 })
-hl.curve("vanish", { type = "spring", mass = 1, stiffness = 1225, damping = 70 })
-hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = 1.5, spring = "appear" })
-hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.5, spring = "vanish" })
-hl.layer_rule({ name = "dynos-fading", match = { namespace = "dynos-(apps|switcher|sheet|stack|airdrop)" }, no_anim = false })
+hl.layer_rule({ name = "dynos-panels", match = { namespace = "dynos-.*" }, no_anim = true }) -- nor fade: a menu, a sheet, the apps become what they are out of a circle (shell/physics/Morph.js)
 
 -- Mission Control ------------------------------------------------------------------------------------------------
 -- It moves pictures of the windows (shell/panels/Mission.qml). The windows themselves are out of sight for as long as

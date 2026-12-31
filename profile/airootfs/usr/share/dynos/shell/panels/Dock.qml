@@ -106,7 +106,7 @@ Scope {
     function menu(id, place, hand) {
         const at = panel.screen, above = at.height - panel.height, x = beside + place.x + place.width / 2, y = above + place.y - 8
         desk.menus.screen = at
-        desk.menus.show("dock", items(id), { x: x, y: y, up: true, centred: true, hand: { x: beside + hand.x, y: above + hand.y } })
+        desk.menus.show("dock", items(id), { x: x, y: y, up: true, centred: true, hand: hand ? { x: beside + hand.x, y: above + hand.y } : { x: x, y: above + place.y + place.height / 2 } }) // by a key: out of the icon
     }
     function items(id) {
         const line = { line: true }
