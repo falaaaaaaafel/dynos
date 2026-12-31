@@ -1,0 +1,7 @@
+# The island takes the notices (DynoShell, NotificationManager.qml). One that an app sends while the island is still starting, or
+# starting again, waits for it: the message bus keeps what it cannot deliver as long as a service is expected to come. So this
+# starts nothing. This folder is read before /usr/share, so no other program for notices that somebody installs starts by itself.
+[D-BUS Service]
+Name=org.freedesktop.Notifications
+Exec=/usr/bin/true
+SystemdService=dynos-notifications.service

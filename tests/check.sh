@@ -64,7 +64,7 @@ for s in pacman-init dynos-live dynos-firmware; do [[ -f $A/etc/systemd/system/$
 grep -rhoE '/usr/local/(lib/dynos|bin)/[a-z0-9.-]+' "$A" | sort -u | while read -r p; do [[ -e $A$p ]] || echo "$p"; done > "$t/refs"
 [[ -s $t/refs ]] && fail "referred to but missing: $(tr '\n' ' ' < "$t/refs")" || ok "all files referred to exist"
 grep -q 'vmlinuz-linux-t2' "$t/grub" || fail "upstream grub.cfg changed"
-for o in --yes --hyprland-config --no-autostart --mako; do grep -q -- "$o)" "$t/ds" || fail "DynoShell does not know $o"; done
+for o in --yes --hyprland-config --no-autostart; do grep -q -- "$o)" "$t/ds" || fail "DynoShell does not know $o"; done
 for k in $(grep -oE '"(lock|idle|power)[A-Za-z]+": ' "$A/usr/local/bin/dynos-session" | tr -d '": '); do grep -q "k: \"$k\"" "$t/schema" || fail "unknown DynoShell setting: $k"; done
 ok "external sources and DynoShell settings match"
 echo; [[ $failed == 0 ]] && echo "All passed." || echo "$failed problems."; exit $((failed>0))

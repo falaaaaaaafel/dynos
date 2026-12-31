@@ -350,7 +350,7 @@ class Tools:
                 "wifi": ["nmcli", "radio", "wifi", value],
                 "bluetooth": ["bluetoothctl", "power", value],
                 "dark mode": ["qs", "-c", "dynoshell", "ipc", "call", "toggles", "darkmode"],
-                "do not disturb": ["makoctl", "mode", "-a" if on else "-r", "do-not-disturb"],
+                "do not disturb": ["qs", "-c", "dynoshell", "ipc", "call", "toggles", "quiet", value],
             }[name])
         return f"{label} is {value}." if name != "mute" else ("The sound is off." if on else "The sound is on.")
 
@@ -363,7 +363,7 @@ class Tools:
         if name == "dark mode":
             return self.shell_setting("appearanceMode") != "light"
         command, sign = {"mute": (["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], "MUTED"), "wifi": (["nmcli", "radio", "wifi"], "enabled"),
-                         "bluetooth": (["bluetoothctl", "show"], "Powered: yes"), "do not disturb": (["makoctl", "mode"], "do-not-disturb")}[name]
+                         "bluetooth": (["bluetoothctl", "show"], "Powered: yes"), "do not disturb": (["qs", "-c", "dynoshell", "ipc", "call", "toggles", "isQuiet"], "true")}[name]
         return sign in await self.run(*command)
 
     @staticmethod

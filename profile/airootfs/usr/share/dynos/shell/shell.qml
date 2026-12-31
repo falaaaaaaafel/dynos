@@ -1,5 +1,6 @@
 //@ pragma UseQApplication
 //@ pragma IconTheme Papirus
+//@ pragma Env QS_NO_RELOAD_POPUP=1
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -54,7 +55,7 @@ ShellRoot {
     // The compositor draws the glass and moves the windows: it gets the same look and the same physics.
     readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.clearness, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.minimizeEffect, prefs.kept.edgeTiling])
     onWorldlyChanged: inform()
-    Component.onCompleted: inform()
+    Component.onCompleted: { Quickshell.watchFiles = false; inform() }     // an update changes these files: it is for the next login
     function inform() {
         const k = prefs.kept, shade = theme.dark ? "dark" : "light", clear = Math.max(0, Math.min(1, k.clearness))
         Object.assign(Newton.world, { gravity: k.gravity, friction: k.friction, amount: k.amount })
@@ -73,7 +74,7 @@ ShellRoot {
         start: (...command) => catalogue.run(command),
         ask: what => questions.ask(what),
         about: () => questions.about(),
-        aboutApp: id => { const e = catalogue.entryOf(id); os.dynoshell("island", "close"); Quickshell.execDetached(["notify-send", "-a", catalogue.nameOf(id), catalogue.nameOf(id), e && e.comment || ""]) },
+        aboutApp: id => { const e = catalogue.entryOf(id); os.dynoshell("island", "close"); Quickshell.execDetached(["notify-send", "-a", catalogue.nameOf(id), "-h", "string:desktop-entry:" + id, catalogue.nameOf(id), e && e.comment || ""]) },
         settings: page => page ? os.dynoshell("island", "settingsPage", page) : os.dynoshell("island", "settings"),
         update: () => os.dynoshell("island", "settingsPage", "updates"),
         airdrop: paths => airdrop.send(paths),

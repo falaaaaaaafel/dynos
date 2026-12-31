@@ -10,14 +10,17 @@ import pathlib
 import re
 import sys
 
+# A notice of the shell itself has a sound of its own already (SoundManager.qml), which it plays: not the one of notices on top.
+OWN = '"--hint=boolean:suppress-sound:true", '
+
 WORDS = {
-    "components/data/PowerRules.js": [("--app-name=DynoShell", "--app-name=Battery")],
-    "components/data/ReminderModel.js": [("--app-name=DynoShell", "--app-name=Reminders")],
+    "components/data/PowerRules.js": [('"--app-name=DynoShell"', OWN + '"--app-name=Battery"')],
+    "components/data/ReminderModel.js": [('"--app-name=DynoShell"', OWN + '"--app-name=Reminders"')],
     "components/data/Recording.js": [
-        ("--app-name=DynoShell", "--app-name=Screen Recording"),
+        ('"--app-name=DynoShell"', OWN + '"--app-name=Screen Recording"'),
         ("The recorder ended by itself. The log of DynoShell says why.", "The recorder ended by itself."),
     ],
-    "components/services/CaptureManager.qml": [("--app-name=DynoShell", "--app-name=Screenshot")],
+    "components/services/CaptureManager.qml": [('"--app-name=DynoShell"', OWN + '"--app-name=Screenshot"')],
     "components/services/QuickToggleManager.qml": [("--who=DynoShell", "--who=Caffeine")],
     "components/data/NetworkSettings.js": [("DynoShell Hotspot", "dynOS Hotspot")],
     "components/data/WindowStyles.js": [('label: "DynoShell"', 'label: "Theme"')],
@@ -51,7 +54,6 @@ WORDS = {
         ("Hyprland did not take DynoShell's plugin: ", "The title bars did not start: "),
         ("DynoShell builds a small Hyprland plugin on this computer first. That takes a minute or two, once, and again after an update of Hyprland. No password is needed.", "Title bars with the three buttons on every window."),
     ],
-    "components/data/MakoConfig.js": [("# Added by DynoShell", "# Added by dynOS")],
     "components/data/AudioDevices.js": [("Install pipewire-pulse (or pulseaudio) so DynoShell can read the sound devices.", "The sound devices cannot be read: pipewire-pulse is missing.")],
     "components/data/ConfigStore.js": [
         ("This is not a DynoShell settings file.", "This is not a file with settings."),

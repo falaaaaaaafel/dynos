@@ -45,7 +45,6 @@ hyprland
 quickshell
 sddm
 weston
-mako
 hyprlock
 hyprshutdown
 hyprpolkitagent
