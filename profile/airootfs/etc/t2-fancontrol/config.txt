@@ -1,0 +1,9 @@
+config_version=2
+automatic_control_enabled=true
+autostart_enabled=true
+system_temp_target_c=60
+system_cooling_time_s=5
+any_sensor_enabled=false
+any_sensor_temp_c=100
+curve_sensor_key=
+custom_curve=0:10,70:25,95:65
