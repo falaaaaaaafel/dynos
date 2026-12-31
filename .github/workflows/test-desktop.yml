@@ -10,7 +10,7 @@ on:
         description: Variant of that ISO
         default: full
       parts:
-        description: Which parts, each in a machine of its own
+        description: Which parts, each in a machine of its own. Apps from elsewhere are parts too, windows, android and mac
         default: '["desktop", "apps", "fingers", "essentials"]'
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(inputs.parts) }}
-    timeout-minutes: 60
+    timeout-minutes: ${{ contains(fromJSON('["windows", "android", "mac"]'), matrix.part) && 120 || 60 }}
     steps:
       - uses: actions/checkout@v4
       - run: bash build/arch-image.sh

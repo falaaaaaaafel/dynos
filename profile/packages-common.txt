@@ -73,6 +73,8 @@ papirus-icon-theme
 noto-fonts
 noto-fonts-emoji
 ttf-liberation
+ttf-carlito
+ttf-caladea
 inter-font
 # Sound, microphone, webcam
 pipewire
@@ -170,7 +172,10 @@ kdeconnect
 scrcpy
 android-tools
 waydroid
-# Windows apps and games
+# Apps from elsewhere (dynos-app): a room without the secrets of the person, and types of files by their names too
+bubblewrap
+# Windows apps and games (packages/windows)
+dynos-windows
 wine
 wine-mono
 wine-gecko

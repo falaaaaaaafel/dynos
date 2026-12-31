@@ -31,9 +31,10 @@ function control(low) {
     const held = (low.includes("alt") ? "A" : "") + (low.includes("shift") ? "S" : ""), key = low.find(w => !MODIFIERS[w])
     return Object.keys(TAKEN[held] || {}).find(sign => TAKEN[held][sign].split(" ").includes(key)) || "⌘"
 }
-function keys(words) {
+// A Mac app hears Command itself, which it calls Super here, and Control is its own.
+function keys(words, mac) {
     const mods = [], rest = [], all = words.map(w => String(w).toLowerCase())
-    for (const word of words) { const low = String(word).toLowerCase(), sign = MODIFIERS[low]; if (sign) mods.push(sign === "⌘" ? control(all) : sign); else rest.push(SIGNS[low] || (word.length === 1 ? word.toUpperCase() : word)) }
+    for (const word of words) { const low = String(word).toLowerCase(), sign = MODIFIERS[low]; if (sign) mods.push(mac && low === "super" ? "⌘" : mac && low === "control" ? "⌃" : sign === "⌘" ? control(all) : sign); else rest.push(SIGNS[low] || (word.length === 1 ? word.toUpperCase() : word)) }
     return ["⌃", "⌥", "⇧", "⌘"].filter(m => mods.includes(m)).join("") + rest.join("")
 }
 function accel(text) {                    // "<Primary><Shift>s"
@@ -54,14 +55,14 @@ function own(text) {
 }
 
 // ---- com.canonical.dbusmenu: GetLayout gives [revision, [id, properties, children]] ----
-function dbus(node) {
+function dbus(node, mac) {
     const items = []
     for (const [id, p, children] of node ? node[2] : []) {
         if (p.visible === false) continue
         if (p.type === "separator") { items.push({ line: true }); continue }
-        const item = { label: label(p.label), key: (p.shortcut || []).map(keys)[0] || undefined, off: p.enabled === false || undefined, id: id }
+        const item = { label: label(p.label), key: (p.shortcut || []).map(k => keys(k, mac))[0] || undefined, off: p.enabled === false || undefined, id: id }
         if (p["toggle-type"]) item.checked = p["toggle-state"] === 1
-        if (p["children-display"] === "submenu" || children.length) { item.menu = id; if (children.length) item.items = dbus([id, p, children]) }
+        if (p["children-display"] === "submenu" || children.length) { item.menu = id; if (children.length) item.items = dbus([id, p, children], mac) }
         else item.act = { id: id }
         if (item.label) items.push(item)
     }

@@ -37,10 +37,23 @@ After the installation the Option menu has two dynOS entries: the system and its
 - Touch Bar buttons (full variant): `~/.config/kait2en-touchbar/keys.toml`
 - Trackpad gestures: Settings > Mouse & Touchpad
 
+## Apps for Windows, Android and macOS
+Double-click the file. The first app of a kind says what that kind needs and how large it is; from then on the app has its place in Apps and in the Dock, a window like every other, and leaves with **Remove from dynOS…** in its menu in the Dock.
+
+| | Files | What runs them | Fetched once |
+|---|---|---|---|
+| Windows | `.exe` `.msi` | Wine, with DXVK for Direct3D 8 to 11. Games from Steam run in Proton. | nothing |
+| Android | `.apk` `.apks` `.xapk` | APKLayer: Android's own libraries on this kernel. Apps that are only for ARM are translated. | 0.8 GB |
+| macOS | `.dmg` `.pkg` `.app` | Darling: Apple's open system libraries, and free ones for the rest. For Intel and Universal apps. | 0.4 GB |
+
+All three run natively: no virtual machine, and nothing of them stays in the memory when the last of these apps is closed. `dynos-app` does the same in a terminal.
+
+Darling does not run every Mac app. When one does not open, dynOS offers the macOS on this disk: the app is handed over, the Mac restarts once and opens it there. Double-click `mac/open-from-dynos.command` in macOS once for that. Without it the app lies on the exFAT partition, in `dynOS/Open in macOS`.
+
 ## Limits that cannot be solved
 - iOS apps keep running on the iPhone and show up in a dynOS window. While that window is open, the laptop's Bluetooth mice and keyboards stop working.
 - iCloud works in the browser; calendars, contacts, and mail through Thunderbird. iCloud Keychain and Handoff are not available. Passwords use Bitwarden.
-- Mac apps with a graphical interface cannot run yet.
+- Mac apps that Darling cannot run need the macOS on this disk. Apps that are only for Apple silicon run nowhere on an Intel Mac.
 - Copyrighted video may show up black on the iPhone screen.
 
 ## Risks

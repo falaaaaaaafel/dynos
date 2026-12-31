@@ -37,12 +37,26 @@ namespace {
             all << folder + "/applications/mimeapps.list";
         return all;
     }
+    QStringList with(const QString& mime) {                    // the type and what it is a kind of
+        QStringList types{mime};
+        types += QMimeDatabase().mimeTypeForName(mime).allAncestors();
+        types.removeAll("application/octet-stream");           // else every app that opens "anything" opens this
+        return types;
+    }
+}
+
+QString Apps::standard(const QString& mime) {
+    for (const auto& type : with(mime))
+        for (const auto& list : lists())
+            for (const auto& id : section(list, "Default Applications").value(type).split(';', Qt::SkipEmptyParts))
+                if (!fileOf(id).isEmpty())
+                    return id;
+    const auto all = forType(mime);
+    return all.isEmpty() ? QString() : all.first().toMap()["id"].toString();
 }
 
 QVariantList Apps::forType(const QString& mime) {
-    QStringList types{mime};
-    types += QMimeDatabase().mimeTypeForName(mime).allAncestors();
-    types.removeAll("application/octet-stream");               // else every app that opens "anything" opens this
+    const auto  types = with(mime);
     QStringList order, never;
     for (const auto& type : types)
         for (const auto& list : lists()) {

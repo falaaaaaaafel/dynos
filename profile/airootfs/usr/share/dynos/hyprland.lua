@@ -22,6 +22,7 @@ hl.config({
         touchpad = { natural_scroll = true, tap_to_click = true, clickfinger_behavior = true, disable_while_typing = true, drag_3fg = 1 },
     },
     gestures = { workspace_swipe_distance = 500, workspace_swipe_cancel_ratio = 0.3, workspace_swipe_min_speed_to_force = 20 },
+    xwayland = { force_zero_scaling = true }, -- X11 apps, Windows apps among them, draw every dot of the screen (dynos.patch says how many)
     misc = { animate_manual_resizes = false, animate_mouse_windowdragging = false, focus_on_activate = true },
     binds = { workspace_back_and_forth = false, drag_threshold = 4 }, -- less is a ⌘-click, and goes to the app (dynos/Hand.cpp)
 })

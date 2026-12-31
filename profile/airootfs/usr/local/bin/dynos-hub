@@ -29,8 +29,10 @@ MENU = [
         ("Phone camera as a webcam", "Choose \"Phone Camera\" in the meeting app", app_("phone-camera")),
     ]),
     ("Apps", [
-        ("Android apps", "The first start downloads about 1 GB", app_("android")),
-        ("Windows apps", "Double-click an .exe file. This opens the settings", ["winecfg"]),
+        ("Windows apps", "Double-click an .exe or .msi file, and the app is in Apps", ["dynos-app", "show", "windows"]),
+        ("Android apps", "Double-click an .apk file, and the app is in Apps", ["dynos-app", "show", "android"]),
+        ("Mac apps", "Double-click a .dmg or .pkg file, and the app is in Apps", ["dynos-app", "show", "mac"]),
+        ("macOS in a virtual machine", "Only for Mac apps that dynOS cannot run itself. Slower, and it takes half of the memory", ["dynos-app", "in-vm"]),
         ("Games", "Steam with Proton", ["steam"]),
     ]),
     ("Devices", [

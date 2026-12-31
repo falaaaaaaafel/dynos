@@ -1,0 +1,38 @@
+name: Test the Mac apps
+# Which free Mac apps open in Darling, and what stops the others: a table, a picture and a log for each (tests/apps/mac-table.sh).
+on:
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: Names from tests/apps/mac-apps.txt; all without them
+        default: ''
+      scion:
+        description: Try Scion with them too
+        type: boolean
+        default: false
+  push:
+    branches: [other-apps]
+    paths: [tests/apps/mac-table.sh, tests/apps/mac-apps.txt, tests/apps/mac-stack.py, tests/apps/mac-cause.py, .github/workflows/test-mac-apps.yml]
+permissions:
+  contents: read
+jobs:
+  table:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open them
+        env:
+          APPS: ${{ inputs.apps }}
+          SCION: ${{ (github.event_name == 'push' || inputs.scion) && 'yes' || '' }}
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          docker run --rm --privileged -v /dev:/dev -v "$PWD:/dynos" -v /mnt/home:/home -e RESULTS=/dynos/test-results -e SCION -e APPS archlinux:latest \
+            bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm >/dev/null && bash /dynos/tests/apps/mac-table.sh $APPS'
+          cat test-results/table.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-table
+          path: test-results/
+          retention-days: 14

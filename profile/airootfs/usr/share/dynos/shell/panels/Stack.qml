@@ -72,7 +72,7 @@ PanelWindow {
         wanted: panel.kept.downloadsView
         edge: panel.kept.dockEdge
         opacity: carrying ? 0 : 1
-        onChosen: file => { if (file.folder) panel.start("dynos-vault", file.path); else panel.start("xdg-open", file.path) }
+        onChosen: file => { if (file.folder && !file.path.endsWith(".app")) panel.start("dynos-vault", file.path); else panel.start("xdg-open", file.path) }
         onFolderChosen: panel.openFolder()
         onCancelled: panel.close()
         onMenuWanted: (file, x, y) => { panel.desk.menus.screen = panel.screen; panel.desk.menus.show("stack", panel.menuOf(file), { x: x, y: y }) }

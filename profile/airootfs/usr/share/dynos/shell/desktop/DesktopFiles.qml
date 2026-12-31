@@ -66,7 +66,7 @@ Item {
     function order(verb, what, into, names) { Quickshell.execDetached(["gdbus", "call", "--session", "--dest", "org.dynos.Vault", "--object-path", "/org/dynos/Vault", "--method", "org.dynos.Vault.Do", verb, JSON.stringify(what), into, JSON.stringify(names || [])]) }
 
     function open(some) {
-        for (const f of some.slice(0, 20)) if (f.folder) Quickshell.execDetached(["dynos-vault", f.path]); else Quickshell.execDetached(["xdg-open", f.path])
+        for (const f of some.slice(0, 20)) if (f.folder && !f.path.endsWith(".app")) Quickshell.execDetached(["dynos-vault", f.path]); else Quickshell.execDetached(["xdg-open", f.path])
     }
     function rename(file, name) {
         if (places[file.name]) place(Object.assign({}, places, { [name]: places[file.name] }))

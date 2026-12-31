@@ -42,9 +42,11 @@ namespace {
         e.modified = Disk::modified(s).tv_sec;
         if (e.link && ::fstatat(dir, name, &s, 0))
             e.broken = true;
-        e.folder   = S_ISDIR(s.st_mode);
-        e.size     = e.folder || e.broken ? 0 : s.st_size;
-        e.mime     = e.folder ? "inode/directory" : e.broken ? "inode/symlink" : typeOf(e.name, e.path, S_ISREG(s.st_mode), s.st_size);
+        // An app of macOS is a folder that is to be seen as one thing (dynos-app opens it).
+        const bool bundle = S_ISDIR(s.st_mode) && e.name.endsWith(".app", Qt::CaseInsensitive) && ::faccessat(dir, Files::Bytes(name + "/Contents/Info.plist").constData(), F_OK, 0) == 0;
+        e.folder   = S_ISDIR(s.st_mode) && !bundle;
+        e.size     = e.folder || bundle || e.broken ? 0 : s.st_size;
+        e.mime     = bundle ? "application/x-apple-app" : e.folder ? "inode/directory" : e.broken ? "inode/symlink" : typeOf(e.name, e.path, S_ISREG(s.st_mode), s.st_size);
         e.group    = Entries::groupOf(e.mime);
         e.key      = Names::sortKey(e.name);
         e.tags     = Tags::of(e.path);
@@ -55,7 +57,7 @@ namespace {
 
 QString Entries::groupOf(const QString& mime) {
     static const QStringList tables{"csv", "spreadsheet", "excel", "calc"}, slides{"presentation", "powerpoint", "impress"}, documents{"wordprocessing", "opendocument.text", "msword", "epub", "rtf"},
-        archives{"zip", "compressed", "x-tar", "rar", "7z", "java-archive", "zstd", "x-xz", "x-cpio", "debian", "x-rpm", "x-deb"}, disks{"cd-image", "iso9660", "raw-disk", "diskimage", "efi.iso"}, apps{"x-desktop", "x-executable", "x-sharedlib", "vnd.appimage", "x-pie-executable"},
+        archives{"zip", "compressed", "x-tar", "rar", "7z", "java-archive", "zstd", "x-xz", "x-cpio", "debian", "x-rpm", "x-deb"}, disks{"cd-image", "iso9660", "raw-disk", "diskimage", "efi.iso"}, apps{"x-desktop", "x-executable", "x-sharedlib", "vnd.appimage", "x-pie-executable", "portable-executable", "x-msi", "x-ms-shortcut", "android", "x-apple-"},
         codes{"javascript", "json", "xml", "x-sh", "python", "x-perl", "x-ruby", "x-php", "sql", "toml", "yaml"}, plain{"text/plain", "text/markdown", "text/x-web-markdown", "text/x-log", "text/x-readme"};
     const auto any = [&](const QStringList& parts) { return std::any_of(parts.begin(), parts.end(), [&](const QString& p) { return mime.contains(p); }); };
     if (mime == "inode/directory") return "folder";
@@ -146,7 +148,7 @@ QString Say::kind(const Entry& e) {
     static QThreadStorage<QHash<QString, QString>> known;
     auto& text = known.localData()[e.mime];
     if (text.isEmpty()) {
-        text = e.folder ? QStringLiteral("Folder") : QMimeDatabase().mimeTypeForName(e.mime).comment();
+        text = e.folder ? QStringLiteral("Folder") : e.mime == "application/x-apple-app" ? QStringLiteral("Mac app") : QMimeDatabase().mimeTypeForName(e.mime).comment();
         if (text.isEmpty() || text == e.mime)                  // the database has no words for it
             text = e.group == "other" ? QStringLiteral("File") : Entries::groupName(e.group).chopped(Entries::groupName(e.group).endsWith('s') ? 1 : 0);
         text[0] = text[0].toUpper();

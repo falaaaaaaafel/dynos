@@ -1,5 +1,18 @@
 [Default Applications]
 inode/directory=org.dynos.Vault.desktop
+# Apps from elsewhere
+application/vnd.microsoft.portable-executable=dynos-windows.desktop
+application/x-msdownload=dynos-windows.desktop
+application/x-ms-dos-executable=dynos-windows.desktop
+application/x-msdos-program=dynos-windows.desktop
+application/x-msi=dynos-windows.desktop
+application/vnd.ms-msi=dynos-windows.desktop
+application/x-ms-shortcut=dynos-windows.desktop
+application/vnd.android.package-archive=dynos-android.desktop
+application/x-android-app-bundle=dynos-android.desktop
+application/x-apple-diskimage=dynos-mac.desktop
+application/x-apple-package=dynos-mac.desktop
+application/x-apple-app=dynos-mac.desktop
 # A picture, a song: the app that shows or plays one file. The libraries (Spectra, Resonance) claim them too.
 application/pdf=org.dynos.Prism.desktop
 image/jpeg=org.dynos.Prism.desktop

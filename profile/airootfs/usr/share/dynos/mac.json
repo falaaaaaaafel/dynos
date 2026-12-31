@@ -1,0 +1,24 @@
+{
+  "version": "29 December 2026",
+  "room": 2150000000,
+  "nightly": "https://objectstorage.eu-frankfurt-1.oraclecloud.com/n/frkl6trjljgg/b/darlinghq/o",
+  "darling": [
+    {
+      "url": "https://objectstorage.eu-frankfurt-1.oraclecloud.com/n/frkl6trjljgg/b/darlinghq/o/nightly%2F20261229%2Fdarling-20261229-cca9d807b4-macho.tar.xz",
+      "sha256": "4ef13a7d0c610100b8236fbc8121c32bbc692256d097f4dc7d6b335d5dce37b5",
+      "size": 349180696,
+      "strip": 3
+    },
+    {
+      "url": "https://objectstorage.eu-frankfurt-1.oraclecloud.com/n/frkl6trjljgg/b/darlinghq/o/nightly%2F20261229%2Fdarling-20261229-cca9d807b4-host-x86_64.tar.xz",
+      "sha256": "51a9d7b02e93b99e531a00f3d54b5190f16e45c66cb2c3e94c7849bd9f77485e",
+      "size": 6761616,
+      "strip": 3
+    }
+  ],
+  "vm": {
+    "url": "https://github.com/steelbrain/reims-vgpu/releases/download/2026-12-28.5b25cbd/reims-vgpu-2026-12-28.5b25cbd-linux-x86_64.tar.gz",
+    "sha256": "c917bf02ce8db43d7d21810cb10cce05b852cc08ed064948f3cf41ca499f0e22",
+    "size": 294586051
+  }
+}

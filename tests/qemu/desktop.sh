@@ -54,11 +54,13 @@ pacman -Sy --noconfirm --needed $missing libdbusmenu-glib libdbusmenu-gtk3 kitty
 . /run/test/essentials.sh; ! does essentials || essentials_come
 /usr/local/lib/dynos/sign-keys --all > "$r/fonts.log" 2>&1; /usr/local/lib/dynos/label-keys >> "$r/fonts.log" 2>&1; fc-cache -rsf; say "the fonts draw the keys of a Mac" grep -aq dyOS "$(fc-match -f '%{file}' Inter)"
 rm -rf "$H/.config/quickshell" "$H/.config/dynoshell" "$H/.config/hypr"
+[[ ! -d /run/test/apps ]] || . /run/test/apps/home.sh
 systemctl daemon-reload; began=$(date '+%F %T'); systemctl start sddm
 wait_for "pgrep -u $U Hyprland" 60; wait_for "pgrep -u $U -f dynos-installer" 90; sleep 8; pkill -u $U -f dynos-installer; sleep 6
 
 say "apps find the letters of dynOS" bash -c '[[ $(fc-match -f %{family} Inter) == Inter* && $(fc-match -f %{family} "JetBrains Mono") == JetBrains* ]]'
 say "the desktop runs" as systemctl --user is-active dynos-desktop.service
+[[ ! -d /run/test/apps ]] || { . "/run/test/apps/$PARTS.sh"; save_logs desktop; (( failed == 0 )) && touch "$r/desktop.passed"; exit; }
 # An export of video stands behind the desktop, and what it hands over was measured. How fast it is, tests/render says.
 as ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -t 20 -c:v libx264 -preset ultrafast -qp 4 /tmp/film.mp4
 as sh -c 'dynos-render --encode --report /tmp/render.json /tmp/film.mp4 /tmp/export.mp4 > /tmp/render.txt 2>&1 & sleep 0.1'; where=""

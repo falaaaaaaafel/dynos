@@ -1,0 +1,22 @@
+# APKLayer runs Android apps with Android's own libraries on this kernel (AGPL-3.0). This is its own package for Arch without what
+# dynOS does itself or does not want: its window for managing apps, its menu, and a service that every login would start.
+# The Android part, about 660 MB, is fetched when the first Android app is opened (/usr/share/dynos/android.json says which), and
+# so is Java, which their package has as a dependency of 577 MB: APKLayer makes its own of it once and then does not need it.
+pkgname=apklayer
+pkgver=0.5.32
+pkgrel=1
+pkgdesc="Run Android apps on Linux in Wayland windows"
+arch=('x86_64')
+url="https://github.com/erfanoabdi/apklayer"
+options=('!strip' '!debug')
+license=('AGPL-3.0-or-later')
+depends=('python' 'python-gobject' 'zip' 'unzip' 'wget' 'zstd' 'shadow' 'wayland' 'libxkbcommon' 'cairo' 'libpng' 'libdrm' 'mesa' 'libglvnd' 'libpipewire' 'libpulse' 'glib2'
+    'gstreamer' 'gst-plugins-base-libs' 'gst-plugins-good' 'gst-plugins-bad' 'gst-libav' 'libelf' 'libunwind' 'libbsd' 'libinput' 'systemd-libs')
+source=("theirs-$pkgver.pkg::$url/releases/download/v$pkgver/apklayer-$pkgver-1-x86_64.pkg.tar.zst")
+noextract=("theirs-$pkgver.pkg")   # its own name is the one that this gets
+sha256sums=('5f5d21952534ccf3fcbcd3dc701779466d186e5ce3ad105653f0448f7e23d906')
+package() {
+    bsdtar -xf "theirs-$pkgver.pkg" -C "$pkgdir" usr etc
+    rm -rf "$pkgdir"/usr/lib/systemd/user/apklayerd.service "$pkgdir"/usr/bin/apklayer-manager "$pkgdir"/usr/lib/apklayer/apklayer-manager "$pkgdir"/usr/lib/apklayer/libslint* \
+        "$pkgdir"/usr/share/applications/apklayer*.desktop "$pkgdir"/etc/xdg/menus "$pkgdir"/usr/share/apklayer/apparmor
+}

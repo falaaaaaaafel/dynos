@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Android Apps
+Comment=Opens apps made for Android
+Exec=dynos-app open %F
+Icon=dynos-android
+StartupWMClass=dynos-android
+MimeType=application/vnd.android.package-archive;application/x-android-app-bundle;
+NoDisplay=true
