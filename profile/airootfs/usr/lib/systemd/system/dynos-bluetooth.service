@@ -1,0 +1,10 @@
+[Unit]
+Description=Asks Bluetooth again when it did not answer at the start
+ConditionVirtualization=no
+After=systemd-modules-load.service systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/dynos/bluetooth-start
+TimeoutStartSec=60

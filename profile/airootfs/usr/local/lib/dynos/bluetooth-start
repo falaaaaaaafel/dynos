@@ -1,0 +1,19 @@
+#!/bin/bash
+# Bluetooth of a Mac with a BCM4377 or one of its kin: the half of the chip that is Bluetooth takes its firmware while the half that is
+# Wi-Fi takes its own, and now and then it does not answer within the five seconds of the driver ("probe failed with error -110").
+# Nothing asks a second time, so that computer had no Bluetooth until the next start. This asks again; Wi-Fi does not notice.
+set -u
+pci=${DYNOS_PCI:-/sys/bus/pci}; bad=0
+[ -n "${DYNOS_PCI:-}" ] || modprobe hci_bcm4377 || exit 1
+for half in "$pci"/devices/*; do
+    [ "$(cat "$half/vendor" 2> /dev/null)" = 0x14e4 ] || continue
+    case $(cat "$half/device") in 0x5fa0 | 0x5f69 | 0x5f71 | 0x5f72) ;; *) continue ;; esac
+    for try in 1 2 3 4; do
+        # Waits for a start that is still under way, and leaves alone what has its driver already.
+        echo "${half##*/}" 2> /dev/null > "$pci/drivers/hci_bcm4377/bind"
+        [ -e "$half/driver" ] && break
+        sleep "${DYNOS_PAUSE:-1}"
+    done 2> /dev/null
+    if [ ! -e "$half/driver" ]; then echo "the Bluetooth of ${half##*/} does not answer" >&2; bad=1; elif [ "$try" -gt 1 ]; then echo "Bluetooth answers after $try tries"; fi
+done
+exit $bad
