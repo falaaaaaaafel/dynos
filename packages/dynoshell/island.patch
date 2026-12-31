@@ -3005,10 +3005,10 @@ index 967aec1..36c218f 100644
 \ No newline at end of file
 diff --git a/components/services/DynioService.qml b/components/services/DynioService.qml
 new file mode 100644
-index 0000000..0e3059e
+index 0000000..666d904
 --- /dev/null
 +++ b/components/services/DynioService.qml
-@@ -0,0 +1,199 @@
+@@ -0,0 +1,215 @@
 +import QtQuick
 +import Quickshell
 +import Quickshell.Hyprland
@@ -3040,12 +3040,16 @@ index 0000000..0e3059e
 +    // The language model on its way: 0..1, or -1.
 +    property real fetched: -1
 +
++    // How often it was called in vain since there was a reason to.
++    property int tries: 0
++
 +    signal showRequested()
 +    signal restarted()
 +
 +    function key(phase) {
 +        if (!root.there) {
 +            if (phase === "down") {
++                root.tries = 0
 +                root.clear()
 +                root.fault = "Dynio is not running."
 +                root.showRequested()
@@ -3186,6 +3190,8 @@ index 0000000..0e3059e
 +        }
 +
 +        onConnectedChanged: {
++            root.tries = 0
++
 +            if (connected)
 +                return root.say({ do: "state" })
 +
@@ -3196,13 +3202,23 @@ index 0000000..0e3059e
 +        }
 +    }
 +
-+    // It starts after DynoShell, and may start again.
++    // It starts after DynoShell, and may start again: then its socket is new.
++    // Whoever has turned it off should not pay for the question all day.
++    FileView {
++        path: root.path
++        preload: false
++        printErrors: false
++        watchChanges: true
++        onFileChanged: root.tries = 0
++    }
++
 +    Timer {
 +        interval: 3000
 +        repeat: true
-+        running: root.path !== "" && !socket.connected
++        running: root.path !== "" && !socket.connected && root.tries < 20
 +
 +        onTriggered: {
++            root.tries += 1
 +            socket.connected = false
 +            socket.connected = true
 +        }
