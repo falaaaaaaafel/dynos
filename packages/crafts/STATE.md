@@ -36,7 +36,7 @@ with Vulkan and with OpenGL, and takes the pictures. The artifact `crafts-NAME` 
 | Vector | 8 of 9 | 24 of 28 | 12 to 20 % of a core at rest, 18 ms a frame, EPS colours are written as CMYK |
 | Kinetic | 6 of 6 | 28 of 28 | upstream issue 4795: runs out of memory on Intel graphics with 8 GB. Stays out of the image |
 
-Repaired after it, not built yet: all rows of this table except the EPS and Kinetic; shortcuts that the desktop keeps for itself
+Repaired after it: all rows of this table except Kinetic; shortcuts that the desktop keeps for itself
 (`profile/airootfs/usr/share/dynos/keys/taken.json`) are shown with ⌃ or ⌥; the encoder of an export is started by `dynos-render
 --background` where that program is there.
 
@@ -63,8 +63,16 @@ and an arrow, which the general lines turn into Control and an arrow.
 
 (Two columns only here; in the file each stands on a line of its own.)
 
-`.github/workflows/build-iso.yml`: a job `crafts` that uses `build-crafts.yml` with the green apps, `crafts` in the `needs` of `iso`,
-and before "Build the ISO" the artifacts `crafts-NAME`, their `*.pkg.tar.zst` moved into `prebuilt/`.
+`.github/workflows/build-iso.yml` and `publish-updates.yml`: a job `crafts` that uses `build-crafts.yml` with the green apps
+(`permissions` of the caller need `actions: read`; `publish-updates.yml` has only `contents: write` now), `crafts` in the `needs` of
+the job that follows, and there, before the packages are used:
+
+      - uses: actions/download-artifact@v4
+        with: {pattern: "crafts-[!r]*", path: prebuilt-crafts}      # not the results
+      - run: mv prebuilt-crafts/*/dynos-crafts-*.pkg.tar.zst prebuilt/
+
+`build/build-packages.sh`: `crafts` in the list of its third line; it then takes all `dynos-crafts-*` out of `prebuilt`. Only with
+PREBUILT: the seven are built by `packages/crafts/build.sh`, not there.
 
 `profile/packages-common.txt`: `dynos-crafts-theorem` and so on, one line for each green app. LibreOffice stays for what the tests do not
 prove: .doc, .xls, .ppt, .odp, and .odt and .ods, which are read but whose way back is not tested.

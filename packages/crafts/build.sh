@@ -16,11 +16,14 @@ if [[ -n ${SCCACHE_DIR:-} ]]; then
     mkdir -p "$SCCACHE_DIR"; chown -R builder: "$SCCACHE_DIR"
     keep+=("SCCACHE_DIR=$SCCACHE_DIR" "SCCACHE_CACHE_SIZE=${SCCACHE_CACHE_SIZE:-700M}" RUSTC_WRAPPER=sccache)
 fi
+stamp=$(date -u +%Y%m%d%H%M)
 for app in "$@"; do
     # Always the same folder: paths are part of what sccache compares.
     b=/home/builder/crafts/$app; rm -rf "$b"; mkdir -p "$b"
     # The icons are finished files; make.py needs the plate of packages/apps and is not run here.
     cp -r "$here/." "$b/"
+    # As in build/build-packages.sh: what is built again gets a higher number, or no update would bring it.
+    sed -i -E "s/^pkgrel=([0-9]+).*/pkgrel=\\1.$stamp/" "$b/PKGBUILD"; grep -q "^pkgrel=[0-9]*\.$stamp$" "$b/PKGBUILD"
     chown -R builder: /home/builder/crafts
     ( cd "$b" && sudo -u builder env CRAFT="$app" "${keep[@]}" makepkg -s --noconfirm )
     cp "$b"/*.pkg.tar.zst "$to/"
