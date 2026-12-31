@@ -90,6 +90,12 @@ void Desk::tell(double fraction, int count) {
     QDBusConnection::sessionBus().send(said);
 }
 
+void Desk::picked(const QString& what) {
+    auto said = QDBusMessage::createSignal("/org/dynos/Menus", "org.dynos.Menus", "Chosen");
+    said << what;
+    QDBusConnection::sessionBus().send(said);
+}
+
 void Desk::sound(const QString& name) {
     QProcess::startDetached("qs", {"-p", "/usr/share/dynos/shell", "ipc", "call", "desktop", "sound", name});
 }

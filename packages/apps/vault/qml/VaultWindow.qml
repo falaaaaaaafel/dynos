@@ -36,5 +36,14 @@ AppWindow {
         onZoomed: window.frame.zoom(false)
         onSidebarChanged: desk.remember("sidebar", String(sidebar))
     }
+    // The Touch Bar names what is chosen, and shows what can be done with it.
+    readonly property string picked: {
+        space.turn
+        const l = space.pane ? space.pane.list : null, one = l && l.picks === 1 && l.current >= 0 ? l.get(l.current) : null
+        return JSON.stringify({ count: l ? l.picks : 0, name: one && one.name || "" })
+    }
+    onPickedChanged: if (active) desk.picked(picked)
+    onActiveChanged: if (active) desk.picked(picked)
+    Component.onDestruction: desk.picked('{"count":0}')
     Component.onCompleted: desk.offer(window, () => JSON.stringify(space.menus), id => space.ordered(id))
 }
