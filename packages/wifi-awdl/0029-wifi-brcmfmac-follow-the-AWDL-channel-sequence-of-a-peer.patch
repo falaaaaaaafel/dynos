@@ -1,0 +1,193 @@
+Subject: [PATCH] wifi: brcmfmac: follow the AWDL channel sequence of a peer
+
+Seen with the BCM4377 (firmware 16.20.380.0.3.6.130) of a MacBookPro15,4
+and an iPhone:
+
+- The firmware refuses the second slot_bss, sent once AWDL runs, with a
+  BCME error (-EBADE). AWDL runs on all the same, with the slots of the
+  first one. The start failed and removed the interface. The error is only
+  logged now.
+- Data passes between two devices only in the availability windows in which
+  both are on the same channel. The firmware does not take over the channels
+  of a peer by itself, they are awdl_chan_seq. Its layout is the value of the
+  channel sequence TLV (0x12) that every device announces: 6 bytes of header
+  and 16 pairs of channel and operating class. Add the vendor attribute
+  BRCMF_AWDL_ATTR_CHAN_SEQ, exactly 38 bytes, to AWDL_SET_SYNC, so that user
+  space can hand over what the peer announces. It decides which one to follow.
+- awdl_config 0x73 and awdl_psf_dwell 0, set 5 s after the start as macOS
+  does, were in force in none of the transfers that worked. Leave them at the
+  values of the start.
+
+A driver without the attribute answers it with -EINVAL.
+---
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/awdl.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/awdl.c
+index eb085cc..cc3c1c8 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/awdl.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/awdl.c
+@@ -66,13 +66,13 @@ static const u8 brcmf_awdl_bssid[ETH_ALEN] = {
+  * 9.30.514.0.32.5.94 of the BCM4364 and 16.20.380.0.3.6.130 of the BCM4377.
+  */
+ #define BRCMF_AWDL_CONFIG_START		0x83
+-#define BRCMF_AWDL_CONFIG_SETTLED	0x73
+ #define BRCMF_AWDL_PRESENCEMODE		4
+ #define BRCMF_AWDL_OSOC_CHAN		44
+ #define BRCMF_AWDL_OSOC_CHAN_149	149
+ #define BRCMF_AWDL_AFTX_DELAY		msecs_to_jiffies(500)
+-#define BRCMF_AWDL_SETTLE_DELAY		msecs_to_jiffies(5000)
+ #define BRCMF_AWDL_TLV_MAX		2048
++/* awdl_chan_seq: 6 bytes of header and 2 for each of 16 windows */
++#define BRCMF_AWDL_CHAN_SEQ_LEN		38
+ 
+ static const u8 brcmf_awdl_sync_params[] = {
+ 	0x00, 0x24, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00,
+@@ -168,8 +168,6 @@ static const u8 brcmf_awdl_slot_bss[] = {
+ static void brcmf_awdl_ctrl_work(struct work_struct *work);
+ static void brcmf_awdl_remove_work(struct work_struct *work);
+ static void brcmf_awdl_aftx_work(struct wiphy *wiphy, struct wiphy_work *work);
+-static void brcmf_awdl_settle_work(struct wiphy *wiphy,
+-				   struct wiphy_work *work);
+ 
+ void brcmf_awdl_attach(struct brcmf_pub *drvr)
+ {
+@@ -180,7 +178,6 @@ void brcmf_awdl_attach(struct brcmf_pub *drvr)
+ 	INIT_WORK(&awdl->ctrl_work, brcmf_awdl_ctrl_work);
+ 	INIT_WORK(&awdl->remove_work, brcmf_awdl_remove_work);
+ 	wiphy_delayed_work_init(&awdl->aftx_work, brcmf_awdl_aftx_work);
+-	wiphy_delayed_work_init(&awdl->settle_work, brcmf_awdl_settle_work);
+ }
+ 
+ /*
+@@ -427,7 +424,6 @@ int brcmf_awdl_del(struct brcmf_pub *drvr)
+ 		return -ENOENT;
+ 
+ 	wiphy_delayed_work_cancel(drvr->wiphy, &awdl->aftx_work);
+-	wiphy_delayed_work_cancel(drvr->wiphy, &awdl->settle_work);
+ 	netif_tx_disable(ifp->ndev);
+ 	/* Deletes the flowrings of all peers */
+ 	brcmf_proto_configure_addr_mode(drvr, ifp->ifidx, ADDR_INDIRECT);
+@@ -696,7 +692,11 @@ static int brcmf_awdl_refresh_sync(struct brcmf_awdl *awdl)
+  * Starts AWDL on the AWDL interface, the firmware expects this order. AWDL
+  * does not run without awdl_config, slot_bss and awdl, a failure of one of
+  * them fails the start. The other parameters are retried by the next
+- * refresh.
++ * refresh. macOS sends slot_bss again once AWDL runs. The firmware of the
++ * BCM4377 can refuse that, AWDL goes on with the slots from before.
++ *
++ * macOS changes awdl_config and awdl_psf_dwell after 5 s. That is left out:
++ * data was only seen to pass with the parameters of the start.
+  */
+ static int brcmf_awdl_enable(struct brcmf_pub *drvr)
+ {
+@@ -723,15 +723,11 @@ static int brcmf_awdl_enable(struct brcmf_pub *drvr)
+ 	if (err)
+ 		return err;
+ 	brcmf_awdl_set_u32(ifp, "awdl_presencemode", BRCMF_AWDL_PRESENCEMODE);
+-	err = brcmf_awdl_set_slots(drvr);
+-	if (err)
+-		return err;
++	brcmf_awdl_set_slots(drvr);
+ 	brcmf_awdl_refresh_frames(awdl);
+ 	brcmf_awdl_refresh_sync(awdl);
+ 	wiphy_delayed_work_queue(drvr->wiphy, &awdl->aftx_work,
+ 				 BRCMF_AWDL_AFTX_DELAY);
+-	wiphy_delayed_work_queue(drvr->wiphy, &awdl->settle_work,
+-				 BRCMF_AWDL_SETTLE_DELAY);
+ 	return 0;
+ }
+ 
+@@ -747,20 +743,6 @@ static void brcmf_awdl_aftx_work(struct wiphy *wiphy, struct wiphy_work *work)
+ 			   awdl->osoc_chan ?: BRCMF_AWDL_OSOC_CHAN);
+ }
+ 
+-static void brcmf_awdl_settle_work(struct wiphy *wiphy,
+-				   struct wiphy_work *work)
+-{
+-	struct brcmf_awdl *awdl = container_of(work, struct brcmf_awdl,
+-					       settle_work.work);
+-	static const u8 dwell_off[sizeof(brcmf_awdl_psf_dwell)];
+-
+-	if (!awdl->ifp)
+-		return;
+-	brcmf_awdl_set_u32(awdl->ifp, "awdl_config", BRCMF_AWDL_CONFIG_SETTLED);
+-	brcmf_awdl_set(awdl->ifp, "awdl_psf_dwell", dwell_off,
+-		       sizeof(dwell_off));
+-}
+-
+ /*
+  * ACTION_FRAME_RX and AWDL_EVENT put a header in front of a received frame.
+  * Its first 16 bits, high byte first, are the version: 1 is struct
+@@ -991,6 +973,8 @@ const struct nla_policy brcmf_awdl_vndr_policy[BRCMF_AWDL_ATTR_MAX + 1] = {
+ 	[BRCMF_AWDL_ATTR_FRAME] = { .type = NLA_REJECT },
+ 	[BRCMF_AWDL_ATTR_ROLE] = { .type = NLA_REJECT },
+ 	[BRCMF_AWDL_ATTR_CHAN] = { .type = NLA_U8 },
++	[BRCMF_AWDL_ATTR_CHAN_SEQ] =
++		NLA_POLICY_EXACT_LEN(BRCMF_AWDL_CHAN_SEQ_LEN),
+ };
+ 
+ /* The device of a vendor command and its parsed attributes */
+@@ -1118,6 +1102,14 @@ int brcmf_awdl_vndr_set_sync(struct wiphy *wiphy, struct wireless_dev *wdev,
+ 	if (!awdl->ifp)
+ 		return -ENOENT;
+ 
++	if (tb[BRCMF_AWDL_ATTR_CHAN_SEQ]) {
++		if (tb[BRCMF_AWDL_ATTR_MASTER])
++			return -EINVAL;
++		return brcmf_awdl_set(awdl->ifp, "awdl_chan_seq",
++				      nla_data(tb[BRCMF_AWDL_ATTR_CHAN_SEQ]),
++				      BRCMF_AWDL_CHAN_SEQ_LEN);
++	}
++
+ 	if (tb[BRCMF_AWDL_ATTR_MASTER]) {
+ 		if (!tb[BRCMF_AWDL_ATTR_MASTER_METRIC] ||
+ 		    !tb[BRCMF_AWDL_ATTR_MASTER_DISTANCE])
+@@ -1189,7 +1181,6 @@ void brcmf_awdl_detach(struct brcmf_pub *drvr)
+ 	rtnl_lock();
+ 	wiphy_lock(drvr->wiphy);
+ 	wiphy_delayed_work_cancel(drvr->wiphy, &awdl->aftx_work);
+-	wiphy_delayed_work_cancel(drvr->wiphy, &awdl->settle_work);
+ 	spin_lock(&awdl->lock);
+ 	awdl->detached = true;
+ 	awdl->op = BRCMF_AWDL_OP_NONE;
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/awdl.h b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/awdl.h
+index 09e3eca..bd93b91 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/awdl.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/awdl.h
+@@ -60,7 +60,6 @@ enum brcmf_awdl_op {
+  * @master_metric: metric of the master.
+  * @master_distance: hops to the master.
+  * @aftx_work: changes the firmware parameters 500 ms after the start.
+- * @settle_work: changes the firmware parameters 5 s after the start.
+  *
+  * The members from @start_mac on are protected by the wiphy mutex.
+  */
+@@ -90,7 +89,6 @@ struct brcmf_awdl {
+ 	u32 master_metric;
+ 	u8 master_distance;
+ 	struct wiphy_delayed_work aftx_work;
+-	struct wiphy_delayed_work settle_work;
+ };
+ 
+ /* Length of the LLC/SNAP and AWDL data header of AWDL data frames */
+diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/vendor.h b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/vendor.h
+index fb8f37b..007bffb 100644
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/vendor.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/vendor.h
+@@ -101,6 +101,10 @@ enum brcmf_vndr_evts {
+  * @BRCMF_AWDL_ATTR_ROLE: AWDL role of the firmware (u32), 0 slave, 1 master
+  *	not taking part in the election, 2 master.
+  * @BRCMF_AWDL_ATTR_CHAN: 5 GHz AWDL channel (u8), 44 (default) or 149.
++ * @BRCMF_AWDL_ATTR_CHAN_SEQ: channel of this device in each of the 16
++ *	availability windows (u8[38]), as a peer announces it in its channel
++ *	sequence TLV. %BRCMF_VNDR_CMDS_AWDL_SET_SYNC with it changes nothing
++ *	else, it cannot be combined with %BRCMF_AWDL_ATTR_MASTER.
+  * @__BRCMF_AWDL_ATTR_AFTER_LAST: internal use.
+  * @BRCMF_AWDL_ATTR_MAX: highest attribute.
+  */
+@@ -119,6 +123,7 @@ enum brcmf_awdl_attrs {
+ 	BRCMF_AWDL_ATTR_FRAME,
+ 	BRCMF_AWDL_ATTR_ROLE,
+ 	BRCMF_AWDL_ATTR_CHAN,
++	BRCMF_AWDL_ATTR_CHAN_SEQ,
+ 
+ 	__BRCMF_AWDL_ATTR_AFTER_LAST,
+ 	BRCMF_AWDL_ATTR_MAX = __BRCMF_AWDL_ATTR_AFTER_LAST - 1
