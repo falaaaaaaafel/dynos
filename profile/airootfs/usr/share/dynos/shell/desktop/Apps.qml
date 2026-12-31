@@ -36,10 +36,10 @@ Item {
     // Every picture has the shape of dynOS: it was drawn for the app, or shape-icon made it of the app's own. One that has none (yet) gets a plate.
     function shaped(id) {
         void made
-        const entry = entryOf(id), own = entry && entry.icon || id, there = name => Quickshell.iconPath(name, true) !== ""
+        const entry = entryOf(id), own = entry && entry.icon || id, there = name => name[0] === "/" || Quickshell.iconPath(name, true) !== ""
         if (drawnHere.test(own)) return own
-        const name = "dynos-app-" + (entry ? entry.id.replace(/[^A-Za-z0-9._+-]/g, "_") : "application-x-executable")
-        return there(name) && (entry || !there(own)) ? name : ""
+        const name = entry ? "dynos-app-" + entry.id.replace(/[^A-Za-z0-9._+-]/g, "_") : "", none = "dynos-app-application-x-executable"
+        return name && there(name) ? name : !there(own) && there(none) ? none : ""     // `none`: it names a picture that nobody has
     }
     function iconOf(id) {
         const entry = entryOf(id)

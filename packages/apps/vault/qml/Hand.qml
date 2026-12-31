@@ -153,7 +153,7 @@ Item {
         transform: [ Scale { origin.x: stack.width / 2; origin.y: stack.height / 2; xScale: fly.on ? shrink.value : 1; yScale: xScale }, Rotation { origin.x: stack.width / 2; origin.y: 6; angle: -hand.pose.angle * 180 / Math.PI } ]
         Repeater {
             model: hand.entries.length
-            FileIcon { required property int index; readonly property int n: hand.entries.length - 1 - index; x: 10 + n * 4; y: 6 + n * 3; size: hand.size; entry: hand.entries[n]; dark: hand.look.dark; home: hand.vault.home }
+            FileIcon { required property int index; readonly property int n: hand.entries.length - 1 - index; x: 10 + n * 4; y: 6 + n * 3; size: hand.size; entry: hand.entries[n]; look: hand.look; home: hand.vault.home }
         }
         Rectangle {
             visible: hand.paths.length > 1
