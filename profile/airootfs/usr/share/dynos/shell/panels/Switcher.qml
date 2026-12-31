@@ -30,7 +30,7 @@ PanelWindow {
     WlrLayershell.namespace: "dynos-switcher"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    BackgroundEffect.blurRegion: GlassArea { pane: view.pane; there: panel.open }
+    BackgroundEffect.blurRegion: GlassArea { pane: view.pane }
 
     SwitcherView {
         id: view

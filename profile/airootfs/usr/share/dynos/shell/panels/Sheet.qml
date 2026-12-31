@@ -29,7 +29,7 @@ PanelWindow {
     WlrLayershell.namespace: sheet.name
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    BackgroundEffect.blurRegion: GlassArea { pane: pane; there: sheet.open; follow: fall.value }
+    BackgroundEffect.blurRegion: GlassArea { pane: pane }
 
     Body { id: fall; size: 260; material: Newton.GEL }
     Item {

@@ -46,6 +46,13 @@ hl.animation({ leaf = "layers", enabled = false }) -- the desktop moves its pane
 
 hl.layer_rule({ name = "dynos-panels", match = { namespace = "dynos-.*" }, no_anim = true }) -- nor fade: it would show them twice
 
+-- What opens over everything appears and vanishes as one thing, its glass too, and only the compositor has both. ω = 45/s, 35/s.
+hl.curve("appear", { type = "spring", mass = 1, stiffness = 2025, damping = 90 })
+hl.curve("vanish", { type = "spring", mass = 1, stiffness = 1225, damping = 70 })
+hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = 1.5, spring = "appear" })
+hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.5, spring = "vanish" })
+hl.layer_rule({ name = "dynos-fading", match = { namespace = "dynos-(menu|apps|switcher|sheet|stack|airdrop)" }, no_anim = false })
+
 -- Mission Control ------------------------------------------------------------------------------------------------
 -- It moves pictures of the windows (shell/panels/Mission.qml). The windows themselves are out of sight for as long as
 -- it is there, from the frame on in which its panel comes; when that goes, however it goes, they are back. A window that comes back does so at once, so the rule that

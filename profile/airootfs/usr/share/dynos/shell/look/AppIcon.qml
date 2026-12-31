@@ -36,5 +36,6 @@ Item {
         fillMode: Image.PreserveAspectFit
         mipmap: true
         asynchronous: true
+        retainWhileLoading: true          // another size of it comes in its place, never nothing
     }
 }
