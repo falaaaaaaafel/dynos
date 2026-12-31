@@ -1,0 +1,90 @@
+diff --git a/components/data/Displays.js b/components/data/Displays.js
+--- a/components/data/Displays.js
++++ b/components/data/Displays.js
+@@ -266,12 +266,36 @@
+     return best
+ }
+ 
+-var DEFAULT_SCALES = [1, 1.25, 1.5, 1.6, 1.75, 2, 2.5, 3]
++var DEFAULT_SCALES = [1, 1.25, 1.3333, 1.5, 1.6, 1.75, 2, 2.5, 3]
+ 
+-// Scales Hyprland accepts for this display (it reports them), else common ones;
+-// the current scale is always offered.
++// The scale that Hyprland makes of `scale` on a display of this size: the
++// nearest 120th that leaves whole points both ways, the larger of two as near;
++// null when none is near. Asked for another it warns, and then the display never
++// is what was asked.
++function fitScale(width, height, scale) {
++    var whole = function (points) { return Math.abs(points - Math.round(points)) < 1e-9 }
++    var fits = function (n) { return n > 0 && whole(width * 120 / n) && whole(height * 120 / n) }
++    var from = Math.round(scale * 120)
++
++    if (!(width > 0 && height > 0) || !isFinite(from) || whole(width / scale) && whole(height / scale))
++        return scale
++
++    for (var i = 0; i < 90; ++i) {
++        if (fits(from + i))
++            return Math.round((from + i) / 120 * 10000) / 10000
++        if (fits(from - i))
++            return Math.round((from - i) / 120 * 10000) / 10000
++    }
++
++    return null
++}
++
++// Scales Hyprland accepts for this display (it reports them), else common ones
++// made to fit it; the current scale is always offered.
+ function scaleOptions(monitor) {
+-    var list = monitor && monitor.scales && monitor.scales.length > 0 ? monitor.scales.slice() : DEFAULT_SCALES.slice()
++    var list = monitor && monitor.scales && monitor.scales.length > 0 ? monitor.scales.slice()
++        : DEFAULT_SCALES.map(function (s) { return monitor ? fitScale(monitor.width, monitor.height, s) : s })
++            .filter(function (s, i, all) { return s !== null && all.indexOf(s) === i })
+     var current = monitor ? num(monitor.scale, 1) : 1
+ 
+     if (!list.some(function (s) { return Math.abs(s - current) < 0.001 }))
+@@ -396,6 +420,13 @@
+     return next
+ }
+ 
++// A rule's scale as the display can have it, in the mode that the rule gives.
++function fittedScale(monitor, rule) {
++    var size = /^(\d+)x(\d+)/.exec(rule.mode || "") || [0, monitor.width, monitor.height]
++
++    return fitScale(Number(size[1]), Number(size[2]), rule.scale) || rule.scale
++}
++
+ // What Hyprland needs to apply one display's rule: the full current state,
+ // with the person's changes on top (hl.monitor merges with an existing rule,
+ // but a display with no rule yet needs mode, position and scale).
+@@ -412,7 +443,7 @@
+         output: monitor.name,
+         mode: r.mode || (off ? "preferred" : monitor.width + "x" + monitor.height + "@" + monitor.refresh.toFixed(2)),
+         position: r.position || (off ? "auto" : monitor.x + "x" + monitor.y),
+-        scale: r.scale !== undefined ? r.scale : (off ? "auto" : monitor.scale),
++        scale: r.scale !== undefined ? fittedScale(monitor, r) : (off ? "auto" : monitor.scale),
+         transform: r.transform !== undefined ? r.transform : monitor.transform
+     }
+ 
+@@ -471,7 +502,7 @@
+         return false
+ 
+     return (r.mode === undefined || hasMode(monitor, r.mode))
+-        && (r.scale === undefined || Math.abs(r.scale - monitor.scale) < 0.011)
++        && (r.scale === undefined || Math.abs(fittedScale(monitor, r) - monitor.scale) < 0.011)
+         && (r.transform === undefined || r.transform === monitor.transform)
+         // (A copy has no place of its own.)
+         && (r.position === undefined || r.position === "auto" || !!r.mirror || r.position === monitor.x + "x" + monitor.y)
+diff --git a/tests/unit/displays.test.cjs b/tests/unit/displays.test.cjs
+--- a/tests/unit/displays.test.cjs
++++ b/tests/unit/displays.test.cjs
+@@ -88,7 +88,9 @@
+ check(() => assert.equal(m.scaleOptions(mons[1])[1].label, '125%'));
+ // the current scale is offered even when not in the list
+ check(() => assert.ok(plain(m.scaleOptions({ scale: 1.1, scales: [] })).some(s => s.value === '1.1')));
+-check(() => assert.equal(m.scaleOptions(mons[0]).length, m.DEFAULT_SCALES.length));
++// without a list of its own a display is offered only what leaves whole points
++check(() => assert.ok(plain(m.scaleOptions({ width: 2560, height: 1600, scale: 1, scales: [] })).every(s => m.fitScale(2560, 1600, Number(s.value)) === Number(s.value))));
++check(() => assert.equal(m.fitScale(2560, 1600, 1.75), 1.6667));
+ check(() => assert.equal(m.ROTATIONS.length, 8));
+ 
+ // stored rules
