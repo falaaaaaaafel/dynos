@@ -21,17 +21,22 @@ FocusScope {
     property int cursor: 0
     property real answer: 0
     property bool done: false             // the line is a result: a digit starts anew, a sign goes on with it
+    property string kept: ""              // that result as it is written, with twelve digits …
+    property real exact: 0                // … and with all of them: 1÷3, and then ×3, is 1
     readonly property var now: look_up()
     signal copied(string text)
     signal pasteWanted()
     signal chosen(string id)              // one of the menus, by its key
 
     function look_up() {
-        try { const r = Sum.work(line, degrees, answer); return { value: r.value, unit: r.unit, wrong: "", empty: !!r.empty } }
+        const from = line.startsWith("−") ? 1 : 0, after = line.slice(from + kept.length) // ± puts one in front of it
+        const text = kept && line.startsWith(kept, from) && !/^[\d.,eE]/.test(after) ? line.slice(0, from) + "(" + exact + ")" + after : line
+        try { const r = Sum.work(text, degrees, answer); return { value: r.value, unit: r.unit, wrong: "", empty: !!r.empty } }
         catch (e) { return { value: 0, unit: "", wrong: e.message, empty: true, open: e.message === "" } }
     }
     function type(what) {
-        if (done && /^[\d.(πA-Za-z√]/.test(what)) { line = ""; cursor = 0 }
+        if (done && /^[\d.(πA-Za-z√]/.test(what)) { line = kept = ""; cursor = 0 }
+        else if (done && line.startsWith("-") && /^[\^²³!]/.test(what)) { line = kept = "(" + line + ")"; cursor = line.length } // −5 squared is 25
         done = false
         line = line.slice(0, cursor) + what + line.slice(cursor)
         cursor += what.length
@@ -43,13 +48,14 @@ FocusScope {
         line = line.slice(0, cursor - n) + line.slice(cursor)
         cursor -= n
     }
-    function clear() { line = ""; cursor = 0; done = false; land.jump(0) }
-    function recall(sum) { line = sum; cursor = sum.length; done = false }
+    function clear() { line = kept = ""; cursor = 0; done = false; land.jump(0) }
+    function recall(sum) { kept = ""; line = sum; cursor = sum.length; done = false }
     function equals() {
         if (now.empty || done) { if (now.wrong) shake.kick(900); return }
         const shown = Sum.show(now.value) + (now.unit ? " " + now.unit : ""), plain = Sum.show(now.value, false), value = now.value
         history = [{ sum: line, shown: shown, plain: plain }].concat(history).slice(0, 200)
-        answer = value
+        answer = exact = value
+        kept = plain
         land.jump(-46)                    // the result falls into the line, and bounces
         land.goal = 0
         line = plain
@@ -57,6 +63,7 @@ FocusScope {
         done = true
     }
     function negate() {
+        if (done && line.startsWith("-")) { line = kept = line.slice(1); exact = -exact; cursor = line.length; done = false; return }
         const m = /(^|[+\-−×÷*\/(^])(−?)([\d.,]+)$/.exec(line.slice(0, cursor))
         if (done || !m) { line = line.startsWith("−(") && line.endsWith(")") ? line.slice(2, -1) : line.startsWith("−") && done ? line.slice(1) : done ? "−" + line : "−(" + line + ")"; cursor = line.length; done = false; return }
         const from = cursor - m[3].length - m[2].length, put = m[2] ? m[3] : "−" + m[3]
