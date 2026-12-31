@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The work behind dynOS Hub.
+# Phones and Android apps, as Constants opens them.
 set -uo pipefail
 pause() { echo; read -rsp "Press Return to close. " _; }
 fail() { echo; echo "Failed: $*" >&2; pause; exit 1; }

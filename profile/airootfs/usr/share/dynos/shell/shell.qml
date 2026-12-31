@@ -10,7 +10,7 @@ import "panels"
 import "physics/Newton.js" as Newton
 
 // The desktop of dynOS: Dock, Mission Control, ⌘Tab, the menus of apps and its questions. DynoShell runs beside it and brings
-// the island, which shows those menus too, Spotlight, Control Centre, notifications, the wallpaper and the settings.
+// the island, which shows those menus too, Spotlight, Control Center, notifications, the wallpaper and the settings.
 ShellRoot {
     id: os
     readonly property alias compositor: wm
@@ -103,8 +103,7 @@ ShellRoot {
         mission: () => overview.toggle("all"),
         expose: () => overview.toggle("app"),
         desktop: () => overview.toggle("desktop"),
-        shortcuts: () => questions.shortcuts(),
-        help: () => Quickshell.execDetached(["dynos-hub"])
+        shortcuts: () => questions.shortcuts()
     })
 
     // A hand that is still moving would wake the screen again at once.

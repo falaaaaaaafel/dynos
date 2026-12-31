@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """AirDrop for the person at the screen. The radio belongs to t2-drop (org.t2drop on the system bus, a service of KaiT2en);
 this asks before anything comes in, puts it into Downloads, and sends.
-usage: dynos-airdrop on | off | toggle | status      the switch in Control Centre; status is JSON
+usage: dynos-airdrop on | off | toggle | status      the switch in Control Center; status is JSON
        dynos-airdrop share FILE...                   the panel of the desktop with everybody nearby
        dynos-airdrop browse                          who is nearby, a line of JSON whenever that changes, until its input ends
        dynos-airdrop send ID FILE...                 a line of JSON for every step

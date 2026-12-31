@@ -1,10 +1,10 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Quickshell.Services.UPower
 
-// The sounds of dynOS, only for moments that matter: the desktop is there, power comes, the battery is nearly empty, something
-// is done or cannot be done. build/make-sounds.py makes them. One that comes while another plays does not wait for it.
+// The sounds of dynOS, only for moments that matter: the desktop is there, something is done or cannot be done. The island
+// plays those of the charger and the battery. build/make-sounds.py makes them. One that comes while another plays does not
+// wait for it.
 Item {
     id: sounds
     required property var settings
@@ -22,12 +22,4 @@ Item {
         onExited: code => { if (code === 0) greet.restart() }
     }
     Timer { id: greet; interval: 600; onTriggered: sounds.play("desktop-login") }
-
-    readonly property bool plugged: !UPower.onBattery
-    readonly property var battery: UPower.displayDevice
-    readonly property bool low: !plugged && battery && battery.ready && battery.isLaptopBattery && battery.percentage <= 0.1
-    property bool awake: false            // what is so at the start is no news
-    Timer { interval: 5000; running: true; onTriggered: sounds.awake = true }
-    onPluggedChanged: if (awake && plugged) play("power-plug")
-    onLowChanged: if (awake && low) play("battery-low")
 }

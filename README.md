@@ -32,10 +32,10 @@ Once dynOS runs well, you may delete `dynos.iso` from the exFAT partition. As lo
 After the installation the Option menu has two dynOS entries: the system and its installer. If both are called **EFI Boot**, pick one; if the installer opens, restart and pick the other. The Mac still starts macOS when Option is not held.
 
 ## After installing
-**dynOS Hub** opens by itself at the first login: iPhone, Apple account, Android phone, apps, printers. Some steps still have to be done on the phone, such as accepting the Bluetooth pairing.
+Open **Constants**, the settings app in the Dock. Phones and printers are under Bluetooth & Devices, the Apple Account and apps for Windows and Android under General. Some steps still have to be done on the phone, such as accepting the Bluetooth pairing.
 
 - Touch Bar buttons (full variant): `~/.config/kait2en-touchbar/keys.toml`
-- Trackpad gestures: Settings > Mouse & Touchpad
+- Trackpad gestures: Constants > Keyboard & Trackpad
 
 ## Limits that cannot be solved
 - iOS apps keep running on the iPhone and show up in a dynOS window. While that window is open, the laptop's Bluetooth mice and keyboards stop working.

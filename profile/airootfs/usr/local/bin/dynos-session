@@ -38,7 +38,6 @@ fi
     systemctl --user start dynos-session.target
     [[ -d /run/archiso ]] && { dynos-installer & exit 0; }
     hypridle & kdeconnectd & kdeconnect-indicator &
-    dynos-hub --first-run &
 ) >>"$log/background.log" 2>&1 &
 touch "$log/started"
 systemctl --user stop dynos-session.target 2>/dev/null   # left over from the previous session

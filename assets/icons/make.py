@@ -49,8 +49,6 @@ ICONS = {
     "lattice": ("#5d6f9a", "#2a3553", line("M322 706L512 306 702 706", 60) + line("M396 572H628", 60, MARK)),
     # each setting has its place on a line
     "settings": ("#7d828a", "#3b3f46", line("M306 392H718M306 632H718", 56) + dot(604, 392, 76, "#fff") + dot(420, 632, 76)),
-    # a telephone and a computer that pull on each other
-    "hub": ("#2f9e6e", "#0f5238", line("M330 330H414A34 34 0 0 1 448 364V660A34 34 0 0 1 414 694H330A34 34 0 0 1 296 660V364A34 34 0 0 1 330 330Z", 52) + line("M598 400H704A34 34 0 0 1 738 434V590A34 34 0 0 1 704 624H598", 52) + dot(546, 512, 46)),
     # a drop, and the waves that carry it
     "airdrop": ("#2f8cf0", "#0c47a6", line("M330 392A258 258 0 0 1 694 392M410 486A144 144 0 0 1 614 486", 56) + f'<path d="M512 536C566 600 594 642 594 684A82 82 0 0 1 430 684C430 642 458 600 512 536Z" fill="{MARK}"/>'),
     # it falls into its place and stays there

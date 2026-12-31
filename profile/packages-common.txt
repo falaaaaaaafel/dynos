@@ -133,7 +133,7 @@ libavif
 libjxl
 poppler-data
 
-# Installer and dynOS Hub
+# Installer
 python-gobject
 gtk4
 libadwaita
