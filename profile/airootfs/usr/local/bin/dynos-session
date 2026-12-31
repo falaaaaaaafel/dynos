@@ -41,7 +41,10 @@ touch "$log/started"                                     # before anybody asks w
     dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE HYPRLAND_INSTANCE_SIGNATURE
     systemctl --user start dynos-session.target
     [[ -d /run/archiso ]] && { dynos-installer & exit 0; }
-    hypridle & kdeconnectd & kdeconnect-indicator &
+    hypridle &
+    # What a phone needs runs only for who has one: Constants > Devices starts it to find the first.
+    if grep -qs : "$conf/tether/known_hosts.json"; then systemctl --user start --no-block tetherd.service; fi
+    if grep -qs '^\[' "$conf/kdeconnect/trusted_devices"; then kdeconnectd & fi
 ) >>"$log/background.log" 2>&1 &
 systemctl --user stop dynos-session.target 2>/dev/null   # left over from the previous session
 if command -v start-hyprland >/dev/null; then start-hyprland; else Hyprland; fi; code=$?

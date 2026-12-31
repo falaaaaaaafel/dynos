@@ -1,0 +1,1365 @@
+--- a/components/services/AudioDevicesManager.qml
++++ b/components/services/AudioDevicesManager.qml
+@@ -276,7 +276,11 @@ QtObject {
+     // PROCESSES
+     // =================================
+ 
++    // The one that runs for the whole shell (PactlEvents), or null: its own.
++    property var soundServer: null
++
+     readonly property var events: PactlEvents {
++        shared: root.soundServer
+         wanted: root.monitoring
+         backoffScale: root.backoffScale
+ 
+--- a/components/services/FullscreenWatcher.qml
++++ b/components/services/FullscreenWatcher.qml
+@@ -1,16 +1,18 @@
+ import QtQuick
+ import Quickshell.Hyprland
+-import Quickshell.Io
+ 
+ // Whether the window in front is full screen: sounds stay quiet and an update
+ // waits while it is.
+ //
+ // Hyprland's `fullscreen` event only tells of a change to a window's own
+ // state. Focus moving to another window, workspace or monitor and the
+-// full-screen window closing are asked about, once for a burst of events.
++// full-screen window closing are asked about.
+ QtObject {
+     id: root
+ 
++    // HyprlandWatch: it asks once for a burst of events.
++    required property var watch
++
+     property bool fullscreen: false
+ 
+     // Workspace -> 1 for a maximised window, 2 for one that fills the screen
+@@ -25,21 +27,11 @@ QtObject {
+         next[workspace] = mode
+         root.modes = next
+     }
+-    // Tests settle faster.
+-    property int settleMs: 80
+ 
+     readonly property var changes: ["workspace", "workspacev2", "activewindowv2", "focusedmon", "focusedmonv2", "closewindow",
+                                     "activespecial", "activespecialv2"]
+-    property bool askAgain: false
+-
+-    function look() {
+-        if (root.query.running)
+-            root.askAgain = true
+-        else
+-            root.query.running = true
+-    }
+ 
+-    Component.onCompleted: root.look()
++    Component.onCompleted: root.watch.ask(["activewindow"])
+ 
+     readonly property var events: Connections {
+         target: Hyprland
+@@ -53,30 +45,21 @@ QtObject {
+                     root.remember(Hyprland.focusedWorkspace.id, 0)
+             }
+             if (event.name === "fullscreen" || root.changes.indexOf(event.name) >= 0)
+-                root.settle.restart()
++                root.watch.look(["activewindow"])
+         }
+     }
+ 
+-    readonly property var settle: Timer {
+-        interval: root.settleMs
+-        onTriggered: root.look()
+-    }
+-
+-    readonly property var query: Command {
+-        command: ["hyprctl", "-j", "activewindow"]
+-        stdout: StdioCollector { id: windowOutput }
++    readonly property var answer: Connections {
++        target: root.watch
+ 
+-        onExited: exitCode => {
+-            if (root.askAgain) {
+-                root.askAgain = false
+-                Qt.callLater(root.look)
++        function onAnswered(said) {
++            if (said.activewindow === undefined)
+                 return
+-            }
+ 
+             let full = false
+ 
+             try {
+-                const active = exitCode === 0 ? JSON.parse(windowOutput.text || "{}") : {}
++                const active = JSON.parse(said.activewindow || "{}")
+                 const mode = Number(active.fullscreen || 0)
+ 
+                 full = mode > 0
+--- /dev/null
++++ b/components/services/HyprlandWatch.qml
+@@ -0,0 +1,157 @@
++import QtQuick
++import Quickshell.Hyprland
++import Quickshell.Io
++
++// Asks Hyprland what is open, once for everything here that watches it, and
++// over its socket: a `hyprctl` for each question would be several programs at
++// every change of focus. Whoever wants to know says so with look(), and all of
++// them get the same answer.
++Item {
++    id: root
++
++    width: 0
++    height: 0
++    visible: false
++
++    // What Hyprland said, as text: { clients: "[…]", workspaces: "[…]" }. Only
++    // what was asked for, and "" when it gave no answer again and again.
++    signal answered(var said)
++
++    // For the next question: "clients", "workspaces", "monitors", "activewindow".
++    property var parts: []
++    property var line: null
++    property int misses: 0
++
++    // Events come in bursts. (Tests settle faster.)
++    property int settleMs: 60
++
++    function add(parts) {
++        root.parts = root.parts.concat(parts.filter(part => root.parts.indexOf(part) < 0))
++    }
++
++    // Something changed: asks when the burst of events is over.
++    function look(parts) {
++        root.add(parts)
++        settle.restart()
++    }
++
++    // Asks at once.
++    function ask(parts) {
++        root.add(parts)
++
++        if (root.parts.length === 0)
++            return
++        if (root.line !== null) {
++            settle.restart()
++            return
++        }
++
++        const asked = root.parts
++        root.parts = []
++        root.line = socket.createObject(root, { asked: asked })
++    }
++
++    function hear(asked, text) {
++        root.line = null
++
++        // Between two answers of a batch are two empty lines, as in no JSON of Hyprland's.
++        const texts = text.split("\n\n\n")
++
++        // A busy Hyprland gives no answer: what was known stays, and it is asked again.
++        if (texts.length !== asked.length || !/^\s*[[{]/.test(text)) {
++            if (root.misses < 5) {
++                root.misses++
++                root.add(asked)
++                later.restart()
++                return
++            }
++            texts.length = 0
++        }
++
++        root.misses = 0
++
++        // Something changed since: all of it comes again in a moment.
++        if (asked.some(part => root.parts.indexOf(part) >= 0)) {
++            root.add(asked)
++            return
++        }
++
++        const said = {}
++        asked.forEach((part, i) => said[part] = texts[i] || "")
++        root.answered(said)
++    }
++
++    Timer {
++        id: settle
++
++        interval: root.settleMs
++        onTriggered: root.ask([])
++    }
++
++    Timer {
++        id: later
++
++        interval: 1000
++        onTriggered: root.ask([])
++    }
++
++    Component {
++        id: socket
++
++        Socket {
++            id: line
++
++            required property var asked
++            property string text: ""
++            property bool sent: false
++            property bool over: false
++
++            path: Hyprland.requestSocketPath
++            connected: true
++
++            parser: SplitParser {
++                splitMarker: ""
++                onRead: data => {
++                    line.text += data
++                    if (line.whole())
++                        line.connected = false
++                }
++            }
++
++            function send() {
++                if (line.sent || line.over)
++                    return
++                line.sent = true
++                line.write("[[BATCH]]" + line.asked.map(part => "j/" + part).join(";"))
++                line.flush()
++            }
++
++            // The last answer has its closing bracket, at the start of a line. Hyprland
++            // hangs up after it; who waits for that gets an error in the log.
++            function whole() {
++                const texts = line.text.split("\n\n\n")
++                return texts.length === line.asked.length && /^\[\s*\]\s*$|^\[[^]*\n}\]\s*$|^{[^]*\n}\s*$/.test(texts[texts.length - 1])
++            }
++
++            function end() {
++                if (line.over)
++                    return
++                line.over = true
++                root.hear(line.asked, line.text)
++                line.destroy()
++            }
++
++            Component.onCompleted: if (line.connected) line.send()
++            onConnectedChanged: line.connected ? line.send() : line.sent && line.end()
++
++            // (Hanging up first counts as an error too.)
++            onError: Qt.callLater(line.end)
++
++            readonly property Timer limit: Timer {
++                interval: 5000
++                running: true
++                onTriggered: line.end()
++            }
++        }
++    }
++}
+--- a/components/services/ListenerWatch.qml
++++ b/components/services/ListenerWatch.qml
+@@ -6,6 +6,9 @@ import "../data/PrivacyIndicators.js" as PrivacyIndicators
+ QtObject {
+     id: root
+ 
++    // PactlEvents of the whole shell, or null: its own.
++    property var soundServer: null
++
+     property var names: []
+ 
+     function look() {
+@@ -14,6 +17,7 @@ QtObject {
+     }
+ 
+     readonly property PactlEvents events: PactlEvents {
++        shared: root.soundServer
+         wanted: true
+         onStarted: root.look()
+         onLine: text => { if (PrivacyIndicators.isRecorderEvent(text)) soon.restart() }
+--- a/components/services/PactlEvents.qml
++++ b/components/services/PactlEvents.qml
+@@ -8,18 +8,63 @@ import "../data/SystemLevels.js" as SystemLevels
+ // A pactl that stops is started again after 1, 2 and 4 seconds. After
+ // `maxFailures` quick ends in a row it is left alone (`abandoned`), so a
+ // missing or broken pactl cannot spin; `retry()` gives it a fresh chance.
++//
++// One of them serves the whole shell: the others name it as `shared`, run
++// nothing of their own and hear what it hears, while they want to.
+ QtObject {
+     id: root
+ 
+     property bool wanted: false
+ 
++    property var shared: null
++
++    // Those who want to hear this one, and whether it has to run for anybody.
++    property var ears: []
++    readonly property bool needed: root.shared === null && (root.wanted || root.ears.length > 0)
++
++    function hear(ear, on) {
++        const others = root.ears.filter(e => e !== ear)
++        root.ears = on ? others.concat([ear]) : others
++    }
++
++    property bool hearing: false
++
++    function tellShared() {
++        if (root.shared === null || root.hearing === root.wanted)
++            return
++        root.hearing = root.wanted
++
++        const already = root.shared.live
++        root.shared.hear(root, root.hearing)
++        if (!root.hearing)
++            return
++        root.shared.retry()
++        // It runs for others already: there may be something to hear about.
++        if (already)
++            root.started()
++    }
++
++    Component.onCompleted: root.tellShared()
++    Component.onDestruction: if (root.shared !== null) root.shared.hear(root, false)
++
++    readonly property var sharedEvents: Connections {
++        target: root.shared
++        // (Not `wanted`: the start would come before this knows of it.)
++        enabled: root.hearing
++
++        function onLine(text) { root.line(text) }
++        function onStarted() { root.started() }
++        function onGaveUp() { root.gaveUp() }
++    }
++
+     // Tests shorten the restart delay.
+     property real backoffScale: 1.0
+ 
+-    property bool live: false
++    property bool running: false
++    readonly property bool live: root.shared !== null ? root.wanted && root.shared.live : root.running
+     property int failures: 0
+     readonly property int maxFailures: 4
+-    readonly property bool abandoned: failures >= maxFailures
++    readonly property bool abandoned: root.shared !== null ? root.shared.abandoned : root.failures >= root.maxFailures
+     property double startedAt: 0
+ 
+     signal line(string text)
+@@ -28,16 +73,18 @@ QtObject {
+ 
+     function retry() {
+         root.failures = 0
++        if (root.shared !== null)
++            root.shared.retry()
+     }
+ 
+     // `exited` and `running` can both report the end; the first one counts.
+     function stopped() {
+-        if (!root.live)
++        if (!root.running)
+             return
+ 
+-        root.live = false
++        root.running = false
+ 
+-        if (!root.wanted)
++        if (!root.needed)
+             return
+ 
+         if (Date.now() - root.startedAt > 60000)
+@@ -54,8 +101,10 @@ QtObject {
+         root.pause.start()
+     }
+ 
+-    onWantedChanged: {
+-        if (!root.wanted)
++    onWantedChanged: root.tellShared()
++
++    onNeededChanged: {
++        if (!root.needed)
+             root.pause.stop()
+         else
+             root.retry()
+@@ -70,7 +119,7 @@ QtObject {
+         environment: ({ LC_ALL: "C" })
+ 
+         command: SystemLevels.PACTL_SUBSCRIBE_COMMAND
+-        running: root.wanted && !root.abandoned && !root.pause.running
++        running: root.needed && !root.abandoned && !root.pause.running
+ 
+         stdout: SplitParser {
+             onRead: data => root.line(data)
+@@ -78,7 +127,7 @@ QtObject {
+ 
+         onRunningChanged: {
+             if (running) {
+-                root.live = true
++                root.running = true
+                 root.startedAt = Date.now()
+                 root.started()
+             } else {
+--- a/components/services/PrivacyManager.qml
++++ b/components/services/PrivacyManager.qml
+@@ -39,7 +39,11 @@ QtObject {
+         sourcesQuery.running = true
+     }
+ 
++    // The one that runs for the whole shell (PactlEvents), or null: its own.
++    property var soundServer: null
++
+     readonly property var events: PactlEvents {
++        shared: root.soundServer
+         wanted: root.watching
+         backoffScale: root.backoffScale
+ 
+--- a/components/services/SystemLevelsManager.qml
++++ b/components/services/SystemLevelsManager.qml
+@@ -564,7 +564,11 @@ QtObject {
+ 
+     // One read follows a burst of events (a slider drag in another app emits
+     // dozens).
++    // The one that runs for the whole shell (PactlEvents), or null: its own.
++    property var soundServer: null
++
+     readonly property var volumeEvents: PactlEvents {
++        shared: root.soundServer
+         wanted: root.monitoring && root.volumeAvailable
+         backoffScale: root.backoffScale
+ 
+--- a/components/services/WindowManager.qml
++++ b/components/services/WindowManager.qml
+@@ -1,6 +1,5 @@
+ import QtQuick
+ import Quickshell.Hyprland
+-import Quickshell.Io
+ import "../data/FullscreenAway.js" as FullscreenAway
+ import "../data/HyprEval.js" as HyprEval
+ import "../data/WindowActions.js" as WindowActions
+@@ -10,8 +9,8 @@ import "../data/WindowShortcuts.js" as WindowShortcuts
+ // for the window pill, the menu of the green title bar button and the Settings
+ // window. The rules and the Lua are in WindowActions.js.
+ //
+-// The list is read with `hyprctl` when Hyprland says that something changed,
+-// and only while someone needs it (`wanted`): nothing is polled.
++// The list is read (HyprlandWatch.qml) when Hyprland says that something
++// changed, and only while someone needs it (`wanted`): nothing is polled.
+ Item {
+     id: root
+ 
+@@ -19,6 +18,9 @@ Item {
+     height: 0
+     visible: false
+ 
++    // HyprlandWatch.
++    required property var watch
++
+     // Someone shows the windows (the pill, the menu, the Settings window).
+     property bool wanted: false
+ 
+@@ -95,17 +97,20 @@ Item {
+         root.commands.run(HyprEval.command(lua), 5000, code => {
+             if (code !== 0)
+                 console.warn("[WindowManager] hyprctl eval failed")
+-            again.restart()
++            root.look()
+         })
+     }
+ 
++    readonly property var parts: ["clients", "workspaces"]
++
+     function refresh() {
+-        if (!root.wanted)
+-            return
+-        if (reader.running)
+-            again.restart()
+-        else
+-            reader.running = true
++        if (root.wanted)
++            root.watch.ask(root.parts)
++    }
++
++    function look() {
++        if (root.wanted)
++            root.watch.look(root.parts)
+     }
+ 
+     onWantedChanged: root.refresh()
+@@ -116,54 +121,19 @@ Item {
+         root.refresh()
+     }
+ 
+-    // Events come in bursts.
+-    Timer {
+-        id: again
+-
+-        interval: 60
+-        onTriggered: root.refresh()
+-    }
+-
+-    Command {
+-        id: reader
+-
+-        readonly property string mark: "@@dynoshell@@"
+-        property int misses: 0
+-
+-        command: ["sh", "-c", "hyprctl -j clients; echo \"$1\"; hyprctl -j workspaces", "dynoshell-windows", reader.mark]
+-
+-        stdout: StdioCollector {
+-            id: output
+-        }
++    Connections {
++        target: root.watch
+ 
+-        onExited: (exitCode, exitStatus) => {
+-            const parts = output.text.split(reader.mark)
+-
+-            // A busy Hyprland gives hyprctl no answer: what was known stays,
+-            // and it is asked again.
+-            if (exitCode !== 0 || parts.length < 2 || parts[0].trim()[0] !== "[") {
+-                if (reader.misses < 5) {
+-                    reader.misses++
+-                    later.restart()
+-                    return
+-                }
+-                parts.length = 0
+-            }
++        function onAnswered(said) {
++            if (!root.wanted || said.clients === undefined || said.workspaces === undefined)
++                return
+ 
+-            reader.misses = 0
+-            root.workspacesText = parts[1] || ""
+-            root.windows = WindowActions.windows(parts[0] || "")
++            root.workspacesText = said.workspaces
++            root.windows = WindowActions.windows(said.clients)
+             root.refreshed()
+         }
+     }
+ 
+-    Timer {
+-        id: later
+-
+-        interval: 1000
+-        onTriggered: root.refresh()
+-    }
+-
+     readonly property var events: ["activewindowv2", "openwindow", "closewindow", "movewindowv2", "changefloatingmode", "fullscreen", "pin",
+         "workspacev2", "focusedmonv2", "activespecialv2", "moveworkspacev2", "createworkspacev2", "configreloaded"]
+ 
+@@ -178,8 +148,7 @@ Item {
+             }
+ 
+             if (root.events.indexOf(event.name) >= 0) {
+-                if (root.wanted)
+-                    again.restart()
++                root.look()
+                 return
+             }
+ 
+--- a/components/services/WindowModeManager.qml
++++ b/components/services/WindowModeManager.qml
+@@ -1,7 +1,5 @@
+ import QtQuick
+ import Quickshell.Hyprland
+-import Quickshell.Io
+-import "../data/InputSettings.js" as InputSettings
+ import "../data/WindowModes.js" as WindowModes
+ 
+ // Knows when Gaming or Power saver counts for the windows (Settings >
+@@ -13,6 +11,9 @@ Item {
+ 
+     visible: false
+ 
++    // HyprlandWatch.
++    required property var watch
++
+     // The "modes" block of the stored settings (WindowModes.cleanModes).
+     property var modes: ({})
+     property bool ready: true
+@@ -54,16 +55,13 @@ Item {
+     onWatchingChanged: root.look()
+     Component.onCompleted: root.look()
+ 
+-    function look() {
+-        if (!root.watching) {
+-            root.fullscreen = []
+-            return
+-        }
++    readonly property var parts: ["clients", "monitors"]
+ 
+-        if (query.running)
+-            again.restart()
++    function look() {
++        if (root.watching)
++            root.watch.ask(root.parts)
+         else
+-            query.running = true
++            root.fullscreen = []
+     }
+ 
+     readonly property var events: ["fullscreen", "closewindow", "workspacev2", "focusedmonv2", "moveworkspacev2", "movewindowv2", "activespecialv2", "monitorremovedv2", "configreloaded"]
+@@ -73,34 +71,19 @@ Item {
+ 
+         function onRawEvent(event) {
+             if (root.watching && root.events.indexOf(event.name) >= 0)
+-                again.restart()
++                root.watch.look(root.parts)
+         }
+     }
+ 
+-    // Events come in bursts; the last one counts.
+-    Timer {
+-        id: again
+-
+-        interval: 150
+-        onTriggered: root.look()
+-    }
+-
+-    Command {
+-        id: query
+-
+-        command: ["sh", "-c", "hyprctl -j clients; echo \"$1\"; hyprctl -j monitors", "dynoshell-modes", InputSettings.PART_MARK]
+-
+-        stdout: StdioCollector {
+-            id: answer
+-        }
++    Connections {
++        target: root.watch
+ 
+-        onExited: (exitCode, exitStatus) => {
++        function onAnswered(said) {
+             // Without an answer nothing is known, and nothing changes.
+-            if (exitCode !== 0 || !root.watching)
++            if (!root.watching || !said.clients || !said.monitors)
+                 return
+ 
+-            const parts = answer.text.split(InputSettings.PART_MARK)
+-            const next = WindowModes.fullscreenApps(parts[0] || "", parts[1] || "")
++            const next = WindowModes.fullscreenApps(said.clients, said.monitors)
+ 
+             if (JSON.stringify(next) !== JSON.stringify(root.fullscreen))
+                 root.fullscreen = next
+--- a/components/settings/SettingsWindow.qml
++++ b/components/settings/SettingsWindow.qml
+@@ -114,7 +114,15 @@ Item {
+ 
+     signal importRequested()
+ 
+-    property string currentPage: Catalog.pageIds()[0]
++    // What remember() gave when the window was built the last time: it goes on
++    // where it was left.
++    property var memory: null
++
++    function remember() {
++        return { page: root.currentPage, tabs: root.tabMemory, history: root.history }
++    }
++
++    property string currentPage: root.memory ? root.memory.page : Catalog.pageIds()[0]
+ 
+     // What the open page shows live. The shell watches it only then.
+     readonly property var watched: ({
+@@ -219,7 +227,7 @@ Item {
+     // BACK AND FORWARD
+     // =================================
+ 
+-    property var history: History.start()
++    property var history: root.memory ? root.memory.history : History.start()
+     // True while Back or Forward changes the page: that is no new stop.
+     property bool travelling: false
+     property string lastPage: root.currentPage
+@@ -364,7 +372,7 @@ Item {
+     readonly property string pageTab: pageLoader.item && pageLoader.item.currentTab !== undefined ? pageLoader.item.currentTab : ""
+ 
+     // The tab last open on each page, while the window is open.
+-    property var tabMemory: ({})
++    property var tabMemory: root.memory ? root.memory.tabs : ({})
+ 
+     function tabPanes() {
+         const page = pageLoader.item
+@@ -502,7 +510,7 @@ Item {
+             return
+         }
+ 
+-        if (!root.travelling && root.lastPage !== root.currentPage)
++        if (!root.travelling && root.lastPage !== "" && root.lastPage !== root.currentPage)
+             root.history = History.go(root.history, root.here(root.lastPage))
+         root.lastPage = root.currentPage
+ 
+@@ -517,7 +525,7 @@ Item {
+     // The page exists only while the window is open, so nothing it started
+     // (a Wi-Fi or Bluetooth scan, an open connection's details) keeps going
+     // in a closed window. Reopening shows the same page, freshly loaded.
+-    property bool pageLive: true
++    property bool pageLive: root.open
+ 
+     onOpenChanged: root.open ? root.windowOpened() : root.windowClosed()
+     onVisibleChanged: root.visible ? root.windowOpened() : root.windowClosed()
+--- a/components/settings/places/PrivacyPlace.qml
++++ b/components/settings/places/PrivacyPlace.qml
+@@ -14,7 +14,7 @@ PageColumn {
+     readonly property string lockKeys: root.keys ? Keybindings.keysOf(root.keys.bindings, "desktop-lock") : ""
+ 
+     FingerManager { id: fingers }
+-    ListenerWatch { id: listeners }
++    ListenerWatch { id: listeners; soundServer: root.win.audioService && root.win.audioService.soundServer || null }
+ 
+     SettingsSection { settings: root.settings; heading: "Lock screen" }
+ 
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -137,9 +137,10 @@ program that cannot be started, so "busy" would never end. `Command` ends such a
+ | `UpdateManager` | Settings > Updates and the quiet dot on the System Dashboard's Settings button (R54). All the work is done by `scripts/dynoshell-update` (Python, also installed as `~/.local/bin/dynoshell-update`); the service only runs it with argument lists from `UpdateModel.js`: `--status` a few seconds after the shell starts (no network), then `--confirm` when an update was just installed (the shell's "started fine"), the daily `--auto` check when a day has passed (the script skips a metered connection, from NetworkManager's `Metered` property), and one timer to the next due time. **Update now** and **Go back** run detached (they restart the shell) and only when the screen is not locked and no window is full screen (`FullscreenWatcher`); **At next login** installs at the next shell start, and **Not at next login** takes that back. The script: stable releases from the GitHub API (pre-releases count; a release needs `dynoshell-<version>.tar.xz` and its `.sha256`, and the archive must match it), or the main branch from a private bare clone in `~/.local/share/dynoshell/source.git` (fast-forward only: a rewritten history is refused); downloads only from GitHub hosts over HTTPS; the new tree must pass `validate-static.py` and, with Node.js, every unit test before it is offered; settings are copied to `~/.local/state/dynoshell/backups/` first; the new version's own `install.sh` installs it (files only); after a restart the shell has 30 s to confirm or the previous version is put back with one notice, and that version is not offered again. State: `~/.local/state/dynoshell/update/` (`state.json`, `history.json` with the last 3 versions, `pending.json`). Never polls |
+ | `ReminderManager` | The Calendar popup's reminders (R55). Kept in `<config>/reminders.json`, apart from `settings.json`, so profiles, imports and Reset never touch them; written at once (atomically) on every change, and never when the file cannot be read (then reminders pause and the problem is shown). All rules live in `ReminderModel.js`: dates in local time (09:00 stays 09:00 across daylight saving), repeats (daily, weekly, monthly with month-end clamping, yearly), early alerts, snooze, done. One timer waits for the next alert only (at most a minute at a time, because a timer stands still during sleep; none without one); nothing runs while the screen is locked and unlocking checks at once (the usual way back from sleep). An alert is `notify-send --wait` with **Snooze 10 min** and **Done** buttons (the button pressed comes back on standard output); reminders that fell due more than two minutes ago (computer off or asleep) are shown once, together, in one "missed" notification. A missing or failing `notify-send` is shown on the popup. The popup side lives in `components/popup/calendar/`: `ReminderEditor` (the form, over the calendar; the shell takes the keyboard exclusively while it is open and Escape closes it first) and `AnalogClock` (a world clock drawn from plain items, so a tick only rotates three hands; one 1 s timer in `CalendarPopup`, aligned to the second, runs only while the popup is open, shows world clocks and no form covers them) |
+ | `SoundManager` | Ringtones (R63): plays the built-in tones in `assets/sounds/<pack>/<sound>.ogg` (30 packs of 17: the classic six made by `scripts/make-tones.py`, 24 more by `scripts/make-sounds.py`), the 24 long ringtones in `assets/sounds/ringtones/` and the 60 single sounds in `assets/sounds/alerts/` (R66, `scripts/make-sounds.py`: stereo 44.1 kHz with room reverb, all synthesised from maths and original), or a file of your own with `pw-play` (or `paplay` without PipeWire), from a pool of four processes; nothing runs between sounds. Previews in Settings have three players of their own and play one at a time (`preview`, `stopPreview`, `previewTone`). A long ringtone may only ring for alarms, the timer and reminders; alarms and the timer ring First Light unless you choose something else. `Ringtones.js` decides everything: which events are on, the pack, per-event and per-app tones, the volume, and the quiet rules (Do Not Disturb, quiet hours across midnight, an app in full screen). Alarms, timers and reminders ring through all of them. `ring()` repeats one tone until its owner stops it (an alarm starts at a fifth of the volume and grows), and stops by itself after the set minutes. Full screen comes from `FullscreenWatcher`; USB plugs come from `udevadm monitor` only while those sounds are on. The shell connects the events: `NotificationManager.arrived` (new, not muted), `ReminderManager.alerted`, `PowerAutomation.batteryLow`, the charger (`runningOnBattery`), `QuickToggleManager.screenshotTaken`, the lock screen's phase and failures, the volume and an update ready. Start-up reads make no sound (four seconds' grace). A missing or failing player is shown on the Ringtones page |
+-| `PactlEvents` | The sound server's events (`pactl subscribe`) for `SystemLevelsManager`, `AudioDevicesManager` and `PrivacyManager`: each has its own and decides which lines matter (R75: each had a copy of this). A pactl that stops is started again after 1, 2 and 4 seconds and left alone after four quick ends; a new look at the page, or a sound server that answers again, gives it a fresh chance |
++| `PactlEvents` | The sound server's events (`pactl subscribe`) for `SystemLevelsManager`, `AudioDevicesManager`, `PrivacyManager` and `ListenerWatch`: each decides which lines matter (R75: each had a copy of this). One of them runs `pactl` for the whole shell, and only while somebody listens; the others name it as `shared` and hear what it hears. A pactl that stops is started again after 1, 2 and 4 seconds and left alone after four quick ends; a new look at the page, or a sound server that answers again, gives it a fresh chance |
+ | `CommandQueue` | Programs that run one after the other, each with a time limit, for the services that share it: `HyprlandConfigManager`, `LanguageManager`, `TimeDateManager` and `WindowManager` (R75). The answer comes once, whatever happens: 127 for a program that is not installed, 124 for one that was stopped because it took too long |
+-| `FullscreenWatcher` | Whether the window in front is full screen, for the sounds and a waiting update (R75: each had its own copy, and only one noticed that a full-screen window closed). Hyprland's `fullscreen` event gives the answer at once; that event and every change of focus also ask `hyprctl -j activewindow`, once for a burst of events. Never polls |
++| `FullscreenWatcher` | Whether the window in front is full screen, for the sounds and a waiting update (R75: each had its own copy, and only one noticed that a full-screen window closed). Hyprland's `fullscreen` event gives the answer at once; that event and every change of focus also ask Hyprland for the active window (`HyprlandWatch`). Never polls |
++| `HyprlandWatch` | Asks Hyprland what is open for `WindowManager`, `FullscreenWatcher` and `WindowModeManager`: one question over its socket for a burst of events, no program |
+ | `SoundEvents` | Which event makes which sound: connects the services above and below with `SoundManager.play()`. The first reads after the start make none (`armed`), nor does the volume of a new output device |
+ | `AlarmManager` | Alarms, the timer and the stopwatch (R63). Alarms live in `alarmsJson` (time, days, label, tone, on); all rules are in `Alarms.js`. One timer waits for the next alarm only (at most a minute at a time, because a timer stands still during sleep; none without an alarm); a check after unlocking catches up on an alarm missed in sleep (more than ten minutes late: skipped, and a one-off turns itself off). What comes due while another rings waits its turn (`waiting`), and every snooze is kept (`snoozes`). A one-off alarm turns itself off once it rang. Alarms ring on the lock screen too, through `SoundManager.ring` (softly at first, louder over `alarmRiseSeconds`, stopping by itself after `alarmRingMinutes`). `ringing` is what the Island shows with Snooze (`alarmSnoozeMinutes`; on a timer: one more minute) and Stop. The timer has one timer to its end; the stopwatch is only numbers. Faces that tick run their own timer only while shown |
+ | `IconStyleManager` | Icon styles (R61). Every UI icon goes through `settings.iconUrl(key)` (the key is its path under `assets/icons` without `.svg`): a single-icon swap if there is one, else the chosen style's drawing, else the built-in Lucide file. The other styles are packed files, `assets/icon-styles/<id>.json` (one per style, all icons, drawn in white, made by `scripts/pack-icon-styles.py` from the open-source sets), read once each when first needed (the chosen style, styles used by swaps, and styles a Settings preview shows) and turned into SVG data URLs. A swap can also be a picture of your own (SVG or PNG), which keeps its colours unless tinted. The battery and the OS logo are not included. All rules are in `components/theme/IconStyles.js`. App icons (Spotlight, tray, notifications) come from the icon theme chosen in Settings, else the system's |
+--- a/shell.qml
++++ b/shell.qml
+@@ -35,8 +35,20 @@ PanelWindow {
+     Component.onCompleted: panel.followScreen()
+ 
+     property bool settingsWindowOpen: false
+-    // Something can have been installed since the last time.
+-    onSettingsWindowOpenChanged: if (panel.settingsWindowOpen) capabilityBackend.refresh()
++    onSettingsWindowOpenChanged: {
++        if (!panel.settingsWindowOpen)
++            return
++        panel.settingsKept = true
++        // Something can have been installed since the last time.
++        capabilityBackend.refresh()
++    }
++
++    // The Settings window is built (settingsLoader), how long it stays after it
++    // was closed (tests wait less), and what it left behind when it went.
++    property bool settingsKept: false
++    property int settingsRest: 20000
++    property var settingsMemory: null
++    readonly property var settingsWindow: settingsLoader.item ? settingsLoader.item.content : null
+ 
+     // The preferences are read, and are the person's. Before that they are the
+     // defaults: a manager that starts with those writes files for Hyprland, and
+@@ -48,7 +60,11 @@ PanelWindow {
+     property bool lookIsNew: false
+ 
+     // Open already: it comes to this workspace and to the front.
+-    function openSettings() {
++    function openSettings(page) {
++        if (page) {
++            panel.settingsKept = true
++            settingsWindow.openPage(page)
++        }
+         if (panel.settingsWindowOpen)
+             settingsPlace.show()
+         else
+@@ -294,8 +310,7 @@ PanelWindow {
+         }
+ 
+         function settingsPage(page: string): void {
+-            settingsWindow.openPage(page)
+-            panel.openSettings()
++            panel.openSettings(page)
+         }
+     }
+ 
+@@ -802,10 +817,16 @@ PanelWindow {
+         doubleTime: Qt.styleHints.mouseDoubleClickInterval
+     }
+ 
++    // What is open, asked once for the three that watch it.
++    HyprlandWatch {
++        id: hyprlandWatch
++    }
++
+     // Settings > Windows, Automatic: Gaming and Power saver.
+     WindowModeManager {
+         id: windowModes
+ 
++        watch: hyprlandWatch
+         modes: inputOptionsBackend.values.modes || {}
+         ready: inputOptionsBackend.ready
+ 
+@@ -819,7 +840,7 @@ PanelWindow {
+ 
+         rulesText: userPreferences.displaySettingsJson
+         configDirectory: panel.configDirectory
+-        monitoring: panel.settingsWindowOpen && settingsWindow.displayWanted
++        monitoring: panel.settingsWindowOpen && settingsWindow !== null && settingsWindow.displayWanted
+ 
+         ready: panel.preferencesReady
+ 
+@@ -852,7 +873,7 @@ PanelWindow {
+     TimeDateManager {
+         id: timeDateBackend
+ 
+-        monitoring: panel.settingsWindowOpen && settingsWindow.dateTimeWanted
++        monitoring: panel.settingsWindowOpen && settingsWindow !== null && settingsWindow.dateTimeWanted
+         clocks: TimeDate.parseClocks(userPreferences.worldClocksJson)
+         clocksWanted: timeDateBackend.monitoring
+             || (panel.activePopup === "calendar-clock" && appSettings.calendarWorldClockZones.length > 0)
+@@ -883,7 +904,7 @@ PanelWindow {
+         pauseOnBattery: userPreferences.wallpaperPauseOnBattery
+         runningOnBattery: powerBackend.runningOnBattery
+         perScreenText: userPreferences.wallpaperPerMonitorJson
+-        browsing: panel.settingsWindowOpen && settingsWindow.wallpaperWanted
++        browsing: panel.settingsWindowOpen && settingsWindow !== null && settingsWindow.wallpaperWanted
+     }
+ 
+     WallpaperLayer {
+@@ -907,6 +928,8 @@ PanelWindow {
+     // One look at the window in front for everything that waits or stays quiet.
+     FullscreenWatcher {
+         id: fullscreenWatcher
++
++        watch: hyprlandWatch
+     }
+ 
+     NightLightManager {
+@@ -1132,8 +1155,7 @@ PanelWindow {
+         windowOptions: inputOptionsBackend
+         preferences: userPreferences
+         onPowerSettingsRequested: {
+-            settingsWindow.openPage("battery")
+-            panel.openSettings()
++            panel.openSettings("battery")
+         }
+ 
+         anchors.horizontalCenter: parent.horizontalCenter
+@@ -1427,6 +1449,7 @@ PanelWindow {
+     WindowManager {
+         id: windowBackend
+ 
++        watch: hyprlandWatch
+         wanted: settingsPlace.shown || panel.settingsWindowOpen || appSettings.windowPillEnabled || windowMenu.open
+         minimises: true // the Dock keeps them and brings them back
+         stripScreens: Quickshell.screens.map(screen => screen.name)
+@@ -1455,7 +1478,7 @@ PanelWindow {
+         id: settingsPlace
+ 
+         manager: windowBackend
+-        title: settingsFrame.title
++        title: "Constants"
+         open: panel.settingsWindowOpen
+         stored: userPreferences.settingsWindowJson
+         screen: panel.screen
+@@ -1463,89 +1486,108 @@ PanelWindow {
+         onStoreRequested: text => userPreferences.settingsWindowJson = text
+     }
+ 
+-    FloatingWindow {
+-        id: settingsFrame
++    // Built when it opens and gone soon after it closed, with all it held: nothing else here is as big.
++    Loader {
++        id: settingsLoader
+ 
+-        title: "Constants"
+-        visible: settingsPlace.shown
++        active: panel.settingsKept
+ 
+-        implicitWidth: settingsPlace.normal.width
+-        implicitHeight: settingsPlace.normal.height
+-        minimumSize: settingsPlace.smallest
++        sourceComponent: FloatingWindow {
++            id: settingsFrame
+ 
+-        color: appSettings.windowColors.surface
++            readonly property alias content: settingsContent
+ 
+-        // Closed by Hyprland (a shortcut, a rule, its title bar).
+-        onClosed: panel.settingsWindowOpen = false
+-        onWidthChanged: settingsPlace.look()
+-        onHeightChanged: settingsPlace.look()
++            title: settingsPlace.title
++            visible: settingsPlace.shown
+ 
+-        // Escape closes the Settings window.
+-        Shortcut {
+-            sequence: "Escape"
+-            enabled: panel.settingsWindowOpen
++            implicitWidth: settingsPlace.normal.width
++            implicitHeight: settingsPlace.normal.height
++            minimumSize: settingsPlace.smallest
+ 
+-            onActivated: panel.settingsWindowOpen = false
+-        }
++            color: appSettings.windowColors.surface
+ 
+-        HoverHandler {
+-            onHoveredChanged: settingsPlace.look()
+-        }
++            // Closed by Hyprland (a shortcut, a rule, its title bar).
++            onClosed: panel.settingsWindowOpen = false
++            onWidthChanged: settingsPlace.look()
++            onHeightChanged: settingsPlace.look()
+ 
+-        SettingsWindow {
+-            id: settingsWindow
++            // Escape closes the Settings window.
++            Shortcut {
++                sequence: "Escape"
++                enabled: panel.settingsWindowOpen
+ 
+-            anchors.fill: parent
++                onActivated: panel.settingsWindowOpen = false
++            }
++
++            HoverHandler {
++                onHoveredChanged: settingsPlace.look()
++            }
++
++            SettingsWindow {
++                id: settingsContent
++
++                anchors.fill: parent
+ 
+-            open: panel.settingsWindowOpen
+-
+-            settings: appSettings
+-            preferences: userPreferences
+-            capabilities: capabilityBackend
+-            configManager: configBackend
+-            keybindingsManager: keybindingsBackend
+-            lockScreenManager: lockScreenManager
+-            inputManager: inputService
+-            inputOptionsManager: inputOptionsBackend
+-            deskManager: deskBackend
+-            togglesManager: controlCentreManager
+-            titleBarManager: titleBarBackend
+-            languageManager: languageBackend
+-            notificationManager: notificationBackend
+-            powerManager: powerBackend
+-            connectivityManager: connectivityBackend
+-            networkDetailsManager: networkDetailsBackend
+-            systemInfo: systemInfoBackend
+-            levelsService: levelsBackend
+-            audioService: audioDevicesBackend
+-            displayManager: displayBackend
+-            nightLight: nightLightBackend
+-            wallpaperManager: wallpaperBackend
+-            timeDateManager: timeDateBackend
+-            powerAutomation: powerAutomation
+-            updateManager: updateBackend
+-            hyprlandConfig: hyprlandConfigBackend
+-            soundManager: soundBackend
+-            alarmManager: alarmBackend
+-            weatherManager: weatherBackend
+-            configDirectory: panel.configDirectory
+-
+-            windowActive: settingsWindow.Window.active
+-            titleBar: TitleBars.values(userPreferences.titleBarsJson)
+-
+-            onImportRequested: importReader.running = true
+-
+-            onCloseRequested: panel.settingsWindowOpen = false
+-            onMinimiseRequested: windowBackend.run(settingsPlace.address, "minimise")
+-            onMaximiseRequested: windowBackend.run(settingsPlace.address, "maximise")
+-            onMoveRequested: settingsFrame.startSystemMove()
+-            onMenuRequested: (x, y) => {
+-                if (settingsPlace.client)
+-                    windowMenu.openAt("window", settingsPlace.address, settingsPlace.client.x + x, settingsPlace.client.y + y)
++                open: panel.settingsWindowOpen
++
++                settings: appSettings
++                preferences: userPreferences
++                capabilities: capabilityBackend
++                configManager: configBackend
++                keybindingsManager: keybindingsBackend
++                lockScreenManager: lockScreenManager
++                inputManager: inputService
++                inputOptionsManager: inputOptionsBackend
++                deskManager: deskBackend
++                togglesManager: controlCentreManager
++                titleBarManager: titleBarBackend
++                languageManager: languageBackend
++                notificationManager: notificationBackend
++                powerManager: powerBackend
++                connectivityManager: connectivityBackend
++                networkDetailsManager: networkDetailsBackend
++                systemInfo: systemInfoBackend
++                levelsService: levelsBackend
++                audioService: audioDevicesBackend
++                displayManager: displayBackend
++                nightLight: nightLightBackend
++                wallpaperManager: wallpaperBackend
++                timeDateManager: timeDateBackend
++                powerAutomation: powerAutomation
++                updateManager: updateBackend
++                hyprlandConfig: hyprlandConfigBackend
++                soundManager: soundBackend
++                alarmManager: alarmBackend
++                weatherManager: weatherBackend
++                configDirectory: panel.configDirectory
++
++                memory: panel.settingsMemory
++                windowActive: settingsContent.Window.active
++                titleBar: TitleBars.values(userPreferences.titleBarsJson)
++
++                onImportRequested: importReader.running = true
++
++                onCloseRequested: panel.settingsWindowOpen = false
++                onMinimiseRequested: windowBackend.run(settingsPlace.address, "minimise")
++                onMaximiseRequested: windowBackend.run(settingsPlace.address, "maximise")
++                onMoveRequested: settingsFrame.startSystemMove()
++                onMenuRequested: (x, y) => {
++                    if (settingsPlace.client)
++                        windowMenu.openAt("window", settingsPlace.address, settingsPlace.client.x + x, settingsPlace.client.y + y)
++                }
+             }
+         }
+     }
+ 
++    Timer {
++        interval: panel.settingsRest
++        running: panel.settingsKept && !panel.settingsWindowOpen && !settingsPlace.shown
++        onTriggered: {
++            panel.settingsMemory = settingsWindow.remember()
++            panel.settingsKept = false
++        }
++    }
++
+     // =================================
+     // SYSTEM ACTIONS SERVICE
+     // =================================
+@@ -1726,8 +1768,7 @@ PanelWindow {
+         // A folder is typed in Settings: under the bar nothing can be reached.
+         onFolderRequested: {
+             captureBackend.close()
+-            settingsWindow.openPage("controlcentre")
+-            panel.openSettings()
++            panel.openSettings("controlcentre")
+         }
+     }
+ 
+@@ -1772,16 +1813,23 @@ PanelWindow {
+     AudioDevicesManager {
+         id: audioDevicesBackend
+ 
+-        monitoring: panel.settingsWindowOpen && settingsWindow.soundWanted
++        monitoring: panel.settingsWindowOpen && settingsWindow !== null && settingsWindow.soundWanted
++        soundServer: soundServerEvents
+     }
+ 
+     // =================================
+     // MICROPHONE-IN-USE DOT
+     // =================================
+ 
++    // What the sound server says, heard once for all who listen.
++    PactlEvents {
++        id: soundServerEvents
++    }
++
+     PrivacyManager {
+         id: privacyBackend
+ 
++        soundServer: soundServerEvents
+         soundServerUp: levelsBackend.volumeAvailable
+     }
+ 
+@@ -1800,13 +1848,14 @@ PanelWindow {
+     SystemLevelsManager {
+         id: levelsBackend
+ 
++        soundServer: soundServerEvents
+         // Also watched while the HUD is on, and while the Sound & Display page of
+         // Settings is open: volume by pactl events, brightness by a slow timer.
+         monitoring:
+             panel.activePopup === "control-centre"
+             || userPreferences.idleHudEnabled
+-            || (panel.settingsWindowOpen && settingsWindow.levelsWanted)
+-        shown: panel.activePopup === "control-centre" || (panel.settingsWindowOpen && settingsWindow.levelsWanted)
++            || (panel.settingsWindowOpen && settingsWindow !== null && settingsWindow.levelsWanted)
++        shown: panel.activePopup === "control-centre" || (panel.settingsWindowOpen && settingsWindow !== null && settingsWindow.levelsWanted)
+         screens: Quickshell.screens.map(screen => screen.name).filter(name => name !== "")
+     }
+ 
+--- a/tests/harness/InputOptionsService.qml.tmpl
++++ b/tests/harness/InputOptionsService.qml.tmpl
+@@ -28,6 +28,7 @@ Item {
+     // R70: Gaming and Power saver.
+     WindowModeManager {
+         id: modes
++        watch: HyprlandWatch {}
+         modes: mgr.values.modes || {}
+     }
+ 
+@@ -517,7 +518,7 @@ Item {
+           check: () => ({ ok: modes.active.length === 1 && modes.active[0].why === "The battery is at 19%." && stage.lastEval().indexOf('["general.gaps_in"] = 0') > 0 && FakeSystem.hyprReloads === stage.reloadMark, detail: stage.since().join(" | ") }) },
+         { label: "R70: ... and Hyprland is not asked about fullscreen apps when Gaming does not wait for them", wait: 400,
+           run: () => { stage.logMark = FakeSystem.log.length; Hyprland.rawEvent({ name: "fullscreen", data: "1" }) },
+-          check: () => ({ ok: FakeSystem.log.slice(stage.logMark).filter(l => String(l).indexOf("dynoshell-modes") >= 0).length === 0, detail: "" }) },
++          check: () => ({ ok: FakeSystem.log.slice(stage.logMark).filter(l => String(l).indexOf("j/monitors") >= 0).length === 0, detail: "" }) },
+ 
+         { label: "R70: DynoShell that ends takes the mode off", wait: 300,
+           run: () => { stage.logMark = FakeSystem.log.length; const other = laterMaker.createObject(stage); stage.kept = other; other.modeSent = "x"; other.destroy() },
+--- a/tests/harness/PrivacyService.qml.tmpl
++++ b/tests/harness/PrivacyService.qml.tmpl
+@@ -12,6 +12,8 @@ Item {
+     Component { id: managerComponent; PrivacyManager { backoffScale: 0.01 } }
+ 
+     property var mgr: null
++    property var other: null
++    PactlEvents { id: hub; backoffScale: 0.01 }
+ 
+     readonly property string sources: "52\talsa_output.analog-stereo.monitor\tPipeWire\ts32le 2ch 48000Hz\tIDLE\n53\talsa_input.analog-stereo\tPipeWire\ts32le 2ch 48000Hz\tRUNNING\n"
+ 
+@@ -89,6 +91,34 @@ Item {
+             stage.mgr = managerComponent.createObject(stage, {})
+         }, wait: 200, check: () => {
+             stage.check("no sources listed: an unknown source counts as a microphone", mgr.microphoneInUse === true, mgr.microphoneInUse) } },
++
++        // One pactl for the whole shell (PactlEvents.shared).
++        { label: "two listeners, one pactl", run: () => {
++            stage.mgr.destroy()
++            FakeSystem.reset()
++            FakeSystem.pactlSources = stage.sources
++            stage.mgr = managerComponent.createObject(stage, { soundServer: hub })
++            stage.other = managerComponent.createObject(stage, { soundServer: hub, watching: false })
++        }, wait: 200, check: () => {
++            stage.check("one listens and one does not: one pactl, and only the first knows it is live",
++                FakeSystem.pactlProcs().length === 1 && count("pactl subscribe") === 1 && mgr.events.live && !other.events.live, FakeSystem.log.join(",")) } },
++        { label: "two listeners: both hear", run: () => {
++            stage.other.watching = true
++            FakeSystem.pactlRecorders = "Source Output #91\n\tSource: 53\n"
++            FakeSystem.emitPactl("Event 'new' on source-output #91")
++        }, wait: 400, check: () => {
++            stage.check("both hear the same pactl", mgr.microphoneInUse && other.microphoneInUse && count("pactl subscribe") === 1 && FakeSystem.pactlProcs().length === 1, FakeSystem.log.join(",")) } },
++        { label: "two listeners: pactl dies", run: () => {
++            FakeSystem.log = []
++            FakeSystem.killPactl()
++        }, wait: 300, check: () => {
++            stage.check("one that dies is started again once, for both", count("pactl subscribe") === 1 && mgr.events.live && other.events.live, FakeSystem.log.join(",")) } },
++        { label: "two listeners: one goes", run: () => { stage.mgr.destroy() }, wait: 200, check: () => {
++            stage.check("one goes: pactl stays for the other", FakeSystem.pactlProcs().length === 1 && other.events.live, FakeSystem.pactlProcs().length) } },
++        { label: "two listeners: nobody listens", run: () => { stage.other.watching = false }, wait: 200, check: () => {
++            stage.check("nobody listens: no pactl", FakeSystem.pactlProcs().length === 0 && !hub.live, FakeSystem.pactlProcs().length) } },
++        { label: "two listeners: again", run: () => { stage.other.watching = true }, wait: 300, check: () => {
++            stage.check("and again when somebody does", FakeSystem.pactlProcs().length === 1 && other.microphoneInUse, FakeSystem.log.join(",")) } }
+     ]
+ 
+     property int index: -1
+--- a/tests/harness/SettingsWindow.qml.tmpl
++++ b/tests/harness/SettingsWindow.qml.tmpl
+@@ -157,6 +157,7 @@ PREFS_PROPS
+ 
+     WindowModeManager {
+         id: windowModes
++        watch: HyprlandWatch {}
+         modes: inputOptions.values.modes || {}
+     }
+ 
+--- a/tests/harness/ShellPopups.qml.tmpl
++++ b/tests/harness/ShellPopups.qml.tmpl
+@@ -59,7 +59,6 @@ Item {
+     property var grab: null
+     property var power: null
+     property var modes: null
+-    property var settingsWindow: null
+     property var networks: null
+ 
+     // The list of networks in the Control Centre.
+@@ -135,9 +134,8 @@ Item {
+             grab = has("wanted", "dismissed", "exclusiveKeyboard")
+             power = has("activeMode", "chargeMode", "setMode")
+             modes = has("forced", "overrides", "reason")
+-            settingsWindow = has("openPage", "tabMemory")
+-            check("the shell and its parts are there", [island, commands, notifications, alarms, input, centre, inputPopup, grab, power, modes, settingsWindow].every(o => o !== null),
+-                  [island, commands, notifications, alarms, input, centre, inputPopup, grab, power, modes, settingsWindow].join())
++            check("the shell and its parts are there", [island, commands, notifications, alarms, input, centre, inputPopup, grab, power, modes].every(o => o !== null),
++                  [island, commands, notifications, alarms, input, centre, inputPopup, grab, power, modes].join())
+             ipc("island").toggle("spotlight") } },
+ 
+         // ---- Escape in Spotlight
+@@ -184,8 +182,8 @@ Item {
+             rightClickIsland() } },
+         { wait: 400, run: () => clickItem(findNamed("powerMenuSettings", island.powerMenuItem)) },
+         { wait: 700, run: () => {
+-            check("its button opens Battery in Constants", shell.settingsWindowOpen && !island.powerMenuOpen && settingsWindow.currentPage === "battery",
+-                  shell.settingsWindowOpen + " " + settingsWindow.currentPage)
++            check("its button opens Battery in Constants", shell.settingsWindowOpen && !island.powerMenuOpen && shell.settingsWindow.currentPage === "battery",
++                  shell.settingsWindowOpen + " " + (shell.settingsWindow && shell.settingsWindow.currentPage))
+             shell.settingsWindowOpen = false } },
+         { wait: 400, run: () => {
+             // ---- a lock while a banner is shown
+--- a/tests/harness/ShellWindows.qml.tmpl
++++ b/tests/harness/ShellWindows.qml.tmpl
+@@ -288,7 +288,28 @@ Item {
+         { wait: 400, run: () =>
+             check("a Hyprland too busy to answer: what was known stays", FakeSystem.hyprBusy === 0 && pill().client !== null && pill().client.app === "foot", JSON.stringify(pill().client)) },
+         { wait: 1000, run: () =>
+-            check("and it is asked again", pill().client === null || pill().client.app !== "foot", JSON.stringify(pill().client)) }
++            check("and it is asked again", pill().client === null || pill().client.app !== "foot", JSON.stringify(pill().client)) },
++        // The window goes a moment after it closed, and comes back where it was.
++        { wait: 100, run: () => shell.settingsRest = 50 },
++        { wait: 600, run: () => {
++            check("closed for a while the Settings window is gone, with its page", !shell.settingsKept && shell.settingsWindow === null, shell.settingsWindow)
++            FakeSystem.ipc["island"].settingsPage("battery")
++        } },
++        { wait: 900, run: () => {
++            check("a page asked for by name is the one it is built with", settingsFrame().visible && shell.settingsWindow.currentPage === "battery" && shell.settingsWindow.pageItem !== null, shell.settingsWindow.currentPage)
++            shell.settingsWindow.openPage("sound")
++            shell.settingsWindowOpen = false
++        } },
++        { wait: 900, run: () => {
++            check("gone again", shell.settingsWindow === null, shell.settingsWindow)
++            FakeSystem.ipc["island"].settings()
++        } },
++        { wait: 900, run: () => {
++            const w = shell.settingsWindow
++            check("built anew it shows the page it was left on", settingsFrame().visible && w.currentPage === "sound" && w.pageItem !== null, w.currentPage)
++            w.goBack()
++            check("and Back still knows the way", w.currentPage === "battery" && w.canForward, w.currentPage)
++        } }
+     ]
+ 
+     property real closedWidth: 0
+--- a/tests/harness/SoundManager.qml.tmpl
++++ b/tests/harness/SoundManager.qml.tmpl
+@@ -63,7 +63,7 @@ Item {
+     }
+     readonly property var m: holder.item
+ 
+-    Loader { id: watcher; active: holder.active; sourceComponent: Item { FullscreenWatcher { id: inner; settleMs: 10 }
++    Loader { id: watcher; active: holder.active; sourceComponent: Item { FullscreenWatcher { id: inner; watch: HyprlandWatch { settleMs: 10 } }
+         readonly property bool fullscreen: inner.fullscreen } }
+     property string timedOut: ""
+     property string ringsNext: ""
+@@ -79,8 +79,8 @@ Item {
+ 
+     readonly property var steps: [
+         { label: "start", run: () => {}, wait: 200, check: () => {
+-            stage.check("at start the full-screen state is read once from hyprctl and udev is watched for USB devices",
+-                FakeSystem.log.some(l => l === "hyprctl -j activewindow") && !m.fullscreen
++            stage.check("at start the full-screen state is read once from Hyprland and udev is watched for USB devices",
++                FakeSystem.log.some(l => l === "socket:[[BATCH]]j/activewindow") && !m.fullscreen
+                 && FakeSystem.udevProcs().length === 1 && FakeSystem.udevProcs()[0].command.join(" ") === "udevadm monitor --udev --subsystem-match=usb/usb_device",
+                 FakeSystem.log.join(" / ")) } },
+ 
+--- a/tests/harness/UpdateManager.qml.tmpl
++++ b/tests/harness/UpdateManager.qml.tmpl
+@@ -4,7 +4,7 @@ import Quickshell.Hyprland
+ import "project/components/services"
+ 
+ // Drives the REAL UpdateManager (Settings > Updates) with a fake
+-// dynoshell-update and a fake `hyprctl -j activewindow` (R54).
++// dynoshell-update and a fake Hyprland (R54).
+ Item {
+     id: stage
+     signal finished()
+@@ -57,7 +57,7 @@ Item {
+     }
+     readonly property var m: holder.item
+ 
+-    FullscreenWatcher { id: watcher; settleMs: 20 }
++    FullscreenWatcher { id: watcher; watch: HyprlandWatch { settleMs: 20 } }
+ 
+     function fresh(answer) {
+         holder.active = false
+@@ -115,7 +115,7 @@ Item {
+           check: () => { m.installNow("now"); stage.check("R75: it waits again", m.restartWaiting && stage.execs().length === 0, m.restartBlock) } },
+         { label: "full screen closes 2", run: () => { stage.full = false; FakeSystem.log = []; Hyprland.rawEvent({ name: "closewindow", data: "5a" }); Hyprland.rawEvent({ name: "activewindowv2", data: "5b" }) }, wait: 300, check: () => {
+             stage.check("R75: the full-screen window closing runs the update too, with one question to Hyprland",
+-                stage.execs().length === 1 && !m.restartWaiting && FakeSystem.log.filter(l => l === "hyprctl -j activewindow").length === 1, FakeSystem.log.join(" / ")) } },
++                stage.execs().length === 1 && !m.restartWaiting && FakeSystem.log.filter(l => l === "socket:[[BATCH]]j/activewindow").length === 1, FakeSystem.log.join(" / ")) } },
+ 
+         { label: "at next login", run: () => { stage.fresh(Object.assign({ checkedAt: Date.now() / 1000 - 60 }, stage.ready)) }, wait: 400, check: () => {} },
+         { label: "at next login 2", run: () => { stage.calls = []; m.installNow("login") }, wait: 300, check: () => {
+--- a/tests/harness/privacy_service_test.py
++++ b/tests/harness/privacy_service_test.py
+@@ -19,7 +19,7 @@ from pathlib import Path
+ HERE = Path(__file__).resolve().parent
+ PROJECT = HERE.parents[1]
+ 
+-EXPECTED_CHECKS = 10
++EXPECTED_CHECKS = 16
+ 
+ 
+ def main() -> int:
+--- a/tests/harness/shell_windows_test.py
++++ b/tests/harness/shell_windows_test.py
+@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+ from shell_start_test import run_once  # noqa: E402
+ 
+ # Every check in ShellWindows.qml.tmpl; one that silently stops reporting fails the test.
+-EXPECTED_CHECKS = 46
++EXPECTED_CHECKS = 51
+ 
+ 
+ def main() -> int:
+--- a/tests/harness/stubs/Quickshell/Hyprland/Hyprland.qml
++++ b/tests/harness/stubs/Quickshell/Hyprland/Hyprland.qml
+@@ -6,6 +6,8 @@ import QtQuick
+ QtObject {
+     signal rawEvent(var event)
+ 
++    readonly property string requestSocketPath: "/run/hyprland.sock"
++
+     property var workspaces: ({ values: [] })
+     // The windows: { address, wayland }.
+     property var toplevels: ({ values: [] })
+--- a/tests/harness/stubs/Quickshell/Io/FakeSystem.qml
++++ b/tests/harness/stubs/Quickshell/Io/FakeSystem.qml
+@@ -545,6 +545,23 @@ QtObject {
+     property var handler: null
+     // Programs that listen on a socket: { path: line => [answers] }, and what the environment has besides the usual.
+     property var sockets: ({})
++    // Hyprland's own: "[[BATCH]]j/clients;j/workspaces" (HyprlandWatch). It hangs up after its answer.
++    function hyprland(line) {
++        log.push("socket:" + line)
++        if (hyprBusy > 0) {
++            hyprBusy--
++            return [null]
++        }
++        const open = { clients: hyprClients, workspaces: hyprOpenWorkspaces, monitors: hyprScreens, activewindow: {} }
++        return [line.replace("[[BATCH]]", "").split(";").map(part => {
++            const own = handler ? handler(["hyprctl", "-j", part.slice(2)]) : null
++            if (own)
++                return own.out
++            // Laid out as Hyprland does it: the brackets of the whole at the start of a line.
++            const said = open[part.slice(2)], one = thing => JSON.stringify(thing, null, 4)
++            return Array.isArray(said) ? "[" + said.map(one).join(",") + "]" : one(said)
++        }).join("\n\n\n"), null]
++    }
+     property var environment: ({})
+     // Processes a handler answered with { hold: true }: they keep "playing"
+     // until signalled, then end as a killed process would (exit code 15).
+@@ -718,7 +735,7 @@ QtObject {
+             hyprBusy--
+             finish(proc, 6, "Hyprland IPC didn't respond in time\n" + cmd[4] + "\n", "")
+         } else if (cmd[0] === "sh" && cmd[1] === "-c" && String(cmd[2]).indexOf("hyprctl -j clients") >= 0) {
+-            finish(proc, 0, (cmd[3] === "dynoshell-modes" ? [hyprClients, hyprScreens] : cmd[3] === "dynoshell-windows" ? [hyprClients, hyprOpenWorkspaces] : [hyprClients, hyprLayers, hyprAnimations, hyprOpenWorkspaces, hyprScreens]).map(part => JSON.stringify(part)).join("\n" + cmd[4] + "\n") + "\n", "")
++            finish(proc, 0, [hyprClients, hyprLayers, hyprAnimations, hyprOpenWorkspaces, hyprScreens].map(part => JSON.stringify(part)).join("\n" + cmd[4] + "\n") + "\n", "")
+         } else if (cmd[0] === "sh" && cmd[1] === "-c" && String(cmd[2]).indexOf("getoption") >= 0) {
+             if (hyprSilent > 0) {
+                 hyprSilent--
+--- a/tests/harness/stubs/Quickshell/Io/Socket.qml
++++ b/tests/harness/stubs/Quickshell/Io/Socket.qml
+@@ -1,13 +1,14 @@
+ import QtQuick
+ 
+-// Stub of Quickshell.Io Socket: talks to FakeSystem.sockets[path], a function that gets a line and gives back lines.
++// Stub of Quickshell.Io Socket: talks to FakeSystem.sockets[path], a function that gets a line and gives back lines, or
++// to its Hyprland. An answer of null: the other side hangs up.
+ QtObject {
+     id: root
+ 
+     property string path: ""
+     property bool connected: false
+     property var parser: null
+-    readonly property var server: FakeSystem.sockets[root.path]
++    readonly property var server: root.path === "/run/hyprland.sock" ? FakeSystem.hyprland : FakeSystem.sockets[root.path]
+ 
+     signal error(int error)
+ 
+@@ -18,7 +19,7 @@ QtObject {
+     function write(text) {
+         for (const line of text.split("\n").filter(l => l !== ""))
+             for (const answer of root.server ? root.server(line) : [])
+-                Qt.callLater(() => root.parser.read(answer))
++                Qt.callLater(() => { if (answer === null) root.connected = false; else root.parser.read(answer) })
+     }
+     function flush() {}
+ }

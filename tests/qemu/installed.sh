@@ -25,8 +25,7 @@ printf '[Autologin]\nUser=tester\nSession=dynos\n' > /etc/sddm.conf.d/99-test.co
 wait_for 'pgrep -u tester Hyprland' 120; wait_for 'pgrep -u tester -f "qs -p /usr/share/dynos/shell"' 120; sleep 20
 check "user session: Hyprland" 'pgrep -u tester Hyprland'
 check "user session: DynoShell" 'pgrep -u tester "quickshell|qs"'
-check "user session: iPhone connector" 'pgrep -u tester tetherd'
-check "user session: Android connector" 'pgrep -u tester kdeconnectd'
+check "user session: nothing for a phone that is not there" '! pgrep -u tester "tetherd|kdeconnect"'
 check "user session: lock before sleep" 'pgrep -u tester hypridle'
 check "user session: the desktop of dynOS" 'pgrep -u tester -f "qs -p /usr/share/dynos/shell"'
 test_t2 tester

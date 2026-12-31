@@ -11,7 +11,8 @@ def ok(what, good, seen=""):
 box = Path(tempfile.mkdtemp(prefix="dynos-session-")); tools, runtime, said = box / "tools", box / "run", box / "said"
 tools.mkdir(); (runtime / "hypr").mkdir(parents=True)
 def tool(name, text): (tools / name).write_text("#!/bin/bash\n" + text + "\n"); (tools / name).chmod(0o755)
-for name in ("bash-install", "cmp", "cp", "hypridle", "kdeconnectd", "kdeconnect-indicator", "systemctl", "pacman"): tool(name, "exit 0")
+for name in ("bash-install", "cmp", "cp", "pacman"): tool(name, "exit 0")
+for name in ("hypridle", "kdeconnectd", "kdeconnect-indicator", "systemctl"): tool(name, f'echo "{name} $*" >> {box}/started')
 tool("dbus-update-activation-environment", f'echo "$HYPRLAND_INSTANCE_SIGNATURE $WAYLAND_DISPLAY $(date +%s.%N)" >> {said}')
 tool("hyprctl", f'[[ -e {box}/drawing && $HYPRLAND_INSTANCE_SIGNATURE == new ]] && echo "Monitor eDP-1 (ID 0):"')
 tool("start-hyprland", f'"{sys.executable}" -B "{box}/compositor.py"; sleep 4')
@@ -21,7 +22,7 @@ for path in (one / ".socket.sock", run / "wayland-1"): path.unlink(missing_ok=Tr
 (one / "hyprland.lock").write_text("42\\nwayland-1\\n"); time.sleep(0.5); pathlib.Path("{box}/drawing").touch(); pathlib.Path("{box}/since").write_text(str(time.time()))''')
 def login(crashed):
     """What the background apps are told, and how long after the desktop could draw."""
-    for p in (said, box / "drawing", box / "since"): p.unlink(missing_ok=True)
+    for p in (said, box / "drawing", box / "since", box / "started"): p.unlink(missing_ok=True)
     for p in (runtime / "hypr").iterdir(): shutil.rmtree(p)
     (runtime / "wayland-0").unlink(missing_ok=True)
     if crashed:                                 # Hyprland leaves its folder behind when it crashes; and another program had wayland-0
@@ -34,6 +35,14 @@ def login(crashed):
     return words[0], words[1], float(words[2]) - float((box / "since").read_text())
 one = login(False); ok("the first login: the desktop starts in the new Hyprland", one[:2] == ("new", "wayland-1"), one)
 ok("and as soon as it draws", 0 <= one[2] < 1, one)
+def started(): return [l.strip() for l in (box / "started").read_text().splitlines()]
+def phones(): return [l for l in started() if "tetherd" in l or "kdeconnect" in l]
+ok("without a phone nothing runs for one", "hypridle" in started() and phones() == [], started())
+conf = box / "home/.config"; [(conf / d).mkdir() for d in ("tether", "kdeconnect")]
+(conf / "tether/known_hosts.json").write_text("{}"); (conf / "kdeconnect/trusted_devices").write_text(""); login(False)
+ok("nor when the last one was taken off", phones() == [], started())
+(conf / "tether/known_hosts.json").write_text('{\n  "1a2b": "iPhone"\n}'); (conf / "kdeconnect/trusted_devices").write_text("[f00d]\nname=Pixel\n"); login(False)
+ok("with an iPhone and an Android phone both connectors, once", sorted(phones()) == ["kdeconnectd", "systemctl --user start --no-block tetherd.service"], started())
 several = [login(True)[:2] for _ in range(6)]
 ok("after a crash of Hyprland: not in the one that is gone", set(several) == {("new", "wayland-1")}, several)
 shutil.rmtree(box); sys.exit(bool(failed))

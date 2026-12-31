@@ -13,7 +13,7 @@ b=$(mktemp -d /home/builder/system.XXXX); cp "$root"/packages/system/* "$b/"; mk
 # Arch, and what is this computer's own: people, language, mirrors, and which services start.
 mkdir -p "$r/keep"; mv "$r/usr/share/applications/org.dynos.Installer.desktop" "$r/keep/"
 mv "$r/usr" "$b/tree/usr"; mkdir -p "$r/usr/share/applications"; mv "$r/keep/org.dynos.Installer.desktop" "$r/usr/share/applications/"; rmdir "$r/keep"
-own=(NetworkManager/conf.d/10-dynos-iwd.conf binfmt.d/wine.conf firefox/policies/policies.json fonts/conf.d/50-dynos.conf mkinitcpio.conf.d/dynos-splash.conf
+own=(NetworkManager/conf.d/10-dynos-iwd.conf geoclue/conf.d/10-dynos-iwd.conf binfmt.d/wine.conf firefox/policies/policies.json fonts/conf.d/50-dynos.conf mkinitcpio.conf.d/dynos-splash.conf
      modprobe.d/dynos-camera.conf modules-load.d/dynos.conf sddm.conf.d/10-dynos.conf systemd/sleep.conf.d/dynos.conf systemd/zram-generator.conf.d/dynos.conf t2-fancontrol/config.txt
      xdg/kdenliverc xdg/mimeapps.list xdg/xdg-terminals.list)
 for f in "${own[@]}" $(cd "$r/etc" && find systemd/user systemd/system -type f | grep -vE '^systemd/system/(dynos-live|pacman-init|systemd-firstboot|systemd-homed-firstboot)\.service$'); do
