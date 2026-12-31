@@ -16,6 +16,9 @@ var FROM = 0.6, UNTIL = 0.95
 function between(a, b, p) { return a + (b - a) * p }
 function smooth(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t) }
 
+// The corner of a shape that is on its way, q of it, to the radius `corner`. was: how round it was before, 1 for a circle and all that ends in half circles.
+function round(q, width, height, corner, was) { return Math.max(0, Math.min(between(was * Math.min(width, height) / 2, corner, q * q), width / 2, height / 2)) }
+
 // full: { width, height } of the finished shape with corners of the radius `corner`. from: { x, y, size }, the circle, seen from the
 // upper left corner of the finished shape.
 function at(p, full, corner, from) {
@@ -23,9 +26,13 @@ function at(p, full, corner, from) {
     var size = Math.max(0, from.size) * Math.max(0, Math.min(1, p / BORN))
     var left = between(from.x - size / 2, 0, q), top = between(from.y - size / 2, 0, q)
     var width = between(size, full.width, q), height = between(size, full.height, q)
-    return { x: left, y: top, width: width, height: height, radius: Math.min(between(Math.min(width, height) / 2, corner, q * q), width / 2, height / 2) }
+    return { x: left, y: top, width: width, height: height, radius: round(q, width, height, corner, 1) }
 }
 
 // How much of what is on it is seen, and how large that is: it fits into the shape at every moment, in the middle of it.
 function ink(p) { return smooth((p - FROM) / (UNTIL - FROM)) }
 function part(shape, full) { return Math.min(shape.width / Math.max(1, full.width), shape.height / Math.max(1, full.height)) }
+// The same for what reaches into the corners (`corner`: of the full thing): the round corners of the shape do not cut it either. From the corner of a box to
+// the arc in it is 1 − 1/√2 of the radius along one side.
+var CUT = 1 - Math.SQRT1_2
+function fits(room, radius, full, corner, sides) { return Math.max(0, (room - sides * CUT * radius) / Math.max(1, full - sides * CUT * corner)) }

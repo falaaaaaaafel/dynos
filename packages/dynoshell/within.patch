@@ -15,6 +15,67 @@
      property real mass: 0.53
  
      // Maximum overshoot when returning to compact Idle.
+--- a/components/animations/containers/MotionReveal.qml
++++ b/components/animations/containers/MotionReveal.qml
+@@ -13,6 +13,10 @@
+     // Motion state.
+     property bool active: false
+ 
++    // What it is on opens and closes by itself (a popup of the Island): it only
++    // goes along, and has no fade, scale or way of its own beside that.
++    property bool carried: false
++
+     // Supported profiles:
+     // popup, dialog, input-popup, control-centre
+     property string profile: "popup"
+@@ -48,6 +52,9 @@
+ 
+     // Scale when content is inactive.
+     readonly property real closedScale: {
++        if (carried)
++            return 1
++
+         switch (profile) {
+         case "input-popup":
+             return settings.motion.inputPopup.startScale
+@@ -65,6 +72,9 @@
+ 
+     // Vertical offset when content is inactive.
+     readonly property real closedOffsetY: {
++        if (carried)
++            return 0
++
+         switch (profile) {
+         case "input-popup":
+             return settings.motion.inputPopup.offsetY
+@@ -82,7 +92,8 @@
+ 
+     // Global and profile-specific motion switches.
+     readonly property bool motionEnabled:
+-        settings.motion.global.motionEnabled
++        !carried
++        && settings.motion.global.motionEnabled
+         && (profile !== "input-popup" || settings.motion.inputPopup.enabled)
+         && (profile !== "control-centre" || settings.motion.controlCentre.enabled)
+ 
+@@ -122,7 +133,7 @@
+ 
+         const targetY = active ? 0 : closedOffsetY
+ 
+-        const targetOpacity = active ? 1 : 0
++        const targetOpacity = active || carried ? 1 : 0
+ 
+         // Wait for all properties to reach their targets.
+         if (
+@@ -163,7 +174,7 @@
+ 
+         enabled: root.active
+ 
+-        opacity: root.active ? 1 : 0
++        opacity: root.active || root.carried ? 1 : 0
+ 
+         scale: root.active ? 1 : root.closedScale
+ 
 --- a/components/data/ConfigSchema.js
 +++ b/components/data/ConfigSchema.js
 @@ -142,7 +142,6 @@
@@ -77,7 +138,7 @@
 -}
 --- a/components/idle/IdleContent.qml
 +++ b/components/idle/IdleContent.qml
-@@ -25,9 +25,53 @@
+@@ -25,9 +25,19 @@
      property int batteryPercent: 0
      property string batteryKind: "normal"
  
@@ -88,76 +149,38 @@
 +    // WITH THE SURFACE
 +    // =================================
 +
-+    // Everything here goes along with the surface as it is drawn now. `morph` is
-+    // the way it has come (0..1). The room for the cover and the ring comes and
-+    // goes with that, so the content is as wide as the surface at every moment.
-+    property real morph: 1
-+    property real surfaceWidth: 0
-+
-+    property real coverFrom: 0
-+    property real coverTo: 0
-+    property real ringFrom: 0
-+    property real ringTo: 0
-+    readonly property real coverShare: coverFrom + (coverTo - coverFrom) * morph
-+    readonly property real ringShare: ringFrom + (ringTo - ringFrom) * morph
-+
-+    // The surface is about to go somewhere else (IslandMorphController).
-+    readonly property bool held: coverTo !== (mediaVisible ? 1 : 0) || ringTo !== (ringVisible ? 1 : 0)
-+    function hold() {
-+        const cover = root.coverShare, ring = root.ringShare
-+        root.coverFrom = cover
-+        root.ringFrom = ring
-+        root.coverTo = root.mediaVisible ? 1 : 0
-+        root.ringTo = root.ringVisible ? 1 : 0
-+    }
-+
-+    // One leaves before its room is gone, and comes when there is room for it.
-+    function seen(share) {
-+        return Math.max(0, Math.min(1, share * 2 - 1))
-+    }
-+
-+    Component.onCompleted: {
-+        root.coverFrom = root.coverTo = root.mediaVisible ? 1 : 0
-+        root.ringFrom = root.ringTo = root.ringVisible ? 1 : 0
-+    }
-+
-+    // How wide the surface is with exactly this in it. In a narrower one the
-+    // content is drawn smaller, all of it; in a wider one what stands at the ends
-+    // keeps its distance to them.
-+    readonly property real ownWidth: {
-+        const rest = widthAt(0), grown = Math.max(root.settings.hoverMinWidth, widthAt(1) * root.settings.effectiveHoverContentScale)
-+        return rest + (grown - rest) * root.progress
-+    }
-+    readonly property real ratio: root.surfaceWidth > 0 && root.ownWidth > 0 ? root.surfaceWidth / root.ownWidth : 1
-+    readonly property real fit: root.ratio < 0.995 ? root.ratio : 1
-+    readonly property real slack: Math.max(0, root.surfaceWidth - root.ownWidth - 1) / 2 / root.contentScale
++    // The room for the cover and the ring comes and goes evenly with the surface,
++    // so the content is as wide as that at every moment; they themselves are gone
++    // before their room is, and come when it is there. In a surface that is too
++    // small all of it is drawn smaller (IslandMorphController).
++    property real coverRoom: mediaVisible ? 1 : 0
++    property real ringRoom: ringVisible ? 1 : 0
++    property real coverShare: coverRoom
++    property real ringShare: ringRoom
++    property real part: 1
  
      // Privacy dots: red before the logo while an app uses the microphone,
      // orange after the clock while the screen is being recorded.
-@@ -73,31 +117,37 @@
+@@ -73,31 +83,32 @@
          return pad / Math.max(s, 0.001)
      }
  
 -    // Left of the logo and right of the clock.
 -    function sideAt(p) {
 -        return mediaVisible ? endAt(p) : ringVisible ? padAt(p) : 0
+-    }
 +    // Left of the logo and right of the clock, with so much of a cover or ring.
 +    function roomAt(p, share) {
 +        const pad = padAt(p)
-+
-+        return pad + (endAt(p) - pad) * share
-     }
  
 -    function trailAt(p) {
 -        return ringVisible ? endAt(p) : mediaVisible ? padAt(p) : 0
-+    function sideAt(p) { return roomAt(p, coverShare) }
-+    function trailAt(p) { return roomAt(p, ringShare) }
-+
-+    // The width with what is drawn now, at rest (0) and grown (1).
-+    function widthAt(p) {
-+        return sideAt(p) + (p > 0 ? expandedTextWidth : compactTextWidth) + trailAt(p)
++        return pad + (endAt(p) - pad) * share
      }
  
++    function sideAt(p) { return roomAt(p, coverRoom) }
++    function trailAt(p) { return roomAt(p, ringRoom) }
++
      readonly property real sideWidth: sideAt(progress)
 +    readonly property real trailWidth: trailAt(progress)
  
@@ -182,30 +205,21 @@
  
      readonly property real contentLeft: (width - currentContentWidth) / 2
  
-@@ -193,7 +243,7 @@
+@@ -193,7 +204,7 @@
      width: implicitWidth
      height: implicitHeight
  
 -    scale: contentScale
-+    scale: contentScale * fit
++    scale: contentScale * part
  
      transformOrigin: Item.Center
  
-@@ -210,7 +260,7 @@
- 
-         settings: root.settings
- 
--        x: root.contentLeft + root.cover.edge
-+        x: root.contentLeft + root.cover.edge - root.slack
-         anchors.verticalCenter: parent.verticalCenter
- 
-         diameter: root.cover.art
-@@ -225,10 +275,12 @@
+@@ -225,10 +236,12 @@
  
          glyphColor: root.settings.idleColors.clockColor
  
 -        opacity: root.mediaVisible ? (root.mediaPlaying ? 1.0 : 0.72) : 0.0
-+        opacity: root.seen(root.coverShare) * idleCover.light
++        opacity: root.coverShare * idleCover.light
          visible: opacity > 0.01
  
 -        Behavior on opacity {
@@ -215,16 +229,7 @@
              enabled: root.settings.motion.global.motionEnabled
  
              NumberAnimation {
-@@ -247,7 +299,7 @@
- 
-         settings: root.settings
- 
--        x: root.contentLeft + root.currentContentWidth - root.cover.edge - width
-+        x: root.contentLeft + root.currentContentWidth - root.cover.edge - width + root.slack
-         anchors.verticalCenter: parent.verticalCenter
- 
-         diameter: root.cover.art
-@@ -256,19 +308,8 @@
+@@ -256,19 +269,8 @@
          percent: root.batteryPercent
          kind: root.batteryKind
  
@@ -241,48 +246,52 @@
 -                easing.type: Easing.InCubic
 -            }
 -        }
-+        opacity: root.seen(root.ringShare)
++        opacity: root.ringShare
 +        visible: opacity > 0.01
      }
  
      Column {
-@@ -305,12 +346,14 @@
-                 slotHeight: contentRow.height
-                 active: root.microphoneInUse
-                 color: "#FF453A"
-+                transform: Translate { x: -root.slack }
-             }
- 
-             OsLogo {
-                 id: osLogo
- 
-                 height: contentRow.height
-+                transform: Translate { x: -root.slack }
- 
-                 settings: root.settings
- 
 --- a/components/idle/Idle.qml
 +++ b/components/idle/Idle.qml
-@@ -30,6 +30,18 @@
+@@ -9,11 +9,15 @@
+     required property var timeSource
+     required property bool expanded
  
-     readonly property alias badgeItem: badge
+-    required property real surfaceHeight
++    // What the surface does (IslandMorphController): where each of these is on it,
++    // how large, and how much of it is to be seen.
++    required property var morph
++    readonly property var clockLay: root.morph.layOf("clock")
++    readonly property var badgeLay: root.morph.layOf("badge")
++    readonly property var hudLay: root.morph.layOf("hud")
  
-+    // How much of each is to be seen, by the progress of the surface: never two
-+    // of them at once (IslandMorphController.shareOf).
-+    property real clockShare: 1
-+    property real badgeShare: 0
-+    property real hudShare: 0
-+    property real morph: 1
-+
-+    readonly property bool held: content.held
-+    function hold() {
-+        content.hold()
-+    }
-+
-     // True while something else fills the surface (the notification banner):
-     // the idle content and the level HUD step aside.
-     property bool contentHidden: false
-@@ -85,11 +97,8 @@
+-    // Rendered surface width and the live state (level HUD, mini media
+-    // player). `liveState` may be null; then the idle content is unchanged.
+-    property real surfaceWidth: compactWidth
++    // The live state (level HUD, mini media player). It may be null; then the
++    // idle content is unchanged.
+     property var liveState: null
+ 
+     // Charging state shown next to the clock: "charging", "plugged" or "".
+@@ -45,6 +49,8 @@
+ 
+     readonly property real transientInset: 20
+ 
++    // How far the content has grown for the pointer: it keeps that when the Island
++    // opens out of it, whatever the surface does then.
+     readonly property real surfaceProgress: {
+         const compactHeight = root.settings.pillHeight + root.settings.pillInset * 2
+ 
+@@ -55,7 +61,7 @@
+         if (range <= 0.001)
+             return 0.0
+ 
+-        return Math.max(0.0, Math.min(1.0, (root.surfaceHeight - compactHeight) / range))
++        return Math.max(0.0, Math.min(1.0, (root.clockLay.height - compactHeight) / range))
+     }
+ 
+     property bool tapBlocked: false
+@@ -85,11 +91,8 @@
      // CONTENT GEOMETRY
      // =================================
  
@@ -296,7 +305,7 @@
  
      readonly property real expandedWidth:
          Math.max(
-@@ -97,7 +106,6 @@
+@@ -97,7 +100,6 @@
              Math.ceil(
                  content.expandedContentWidth
                  * settings.effectiveHoverContentScale
@@ -304,14 +313,17 @@
              )
          )
  
-@@ -129,19 +137,12 @@
+@@ -129,27 +131,21 @@
          timeSource: root.timeSource
          surfaceProgress: root.surfaceProgress
  
 -        opacity: root.transientMode === "" && root.badgeText === "" && !root.contentHidden ? 1 : 0
-+        morph: root.morph
-+        surfaceWidth: root.surfaceWidth
-+        opacity: root.clockShare
++        coverRoom: root.morph.coverRoom
++        ringRoom: root.morph.ringRoom
++        coverShare: root.morph.onClock("cover")
++        ringShare: root.morph.onClock("ring")
++        part: root.clockLay.part
++        opacity: root.clockLay.share
          // Faded out, it takes no clicks and its blinking dots stop (R67).
          enabled: root.transientMode === "" && root.badgeText === "" && !root.contentHidden
  
@@ -327,8 +339,24 @@
          width: implicitWidth
          height: implicitHeight
  
-@@ -166,16 +167,7 @@
-         width: Math.max(0, root.surfaceWidth - root.transientInset * 2)
+         x: (root.width - width) / 2
+ 
+-        // Align content to the active surface height.
+-        // Center content against the currently rendered surface.
+-        y: root.settings.hoverAreaPaddingY + (root.surfaceHeight - height) / 2
++        y: root.settings.hoverAreaPaddingY + root.clockLay.middle - height / 2
+     }
+ 
+     // =================================
+@@ -161,21 +157,13 @@
+         active: root.transientMode === "hud" || opacity > 0.01
+ 
+         x: (root.width - width) / 2
+-        y: root.settings.hoverAreaPaddingY + (root.surfaceHeight - height) / 2
++        y: root.settings.hoverAreaPaddingY + root.hudLay.middle - height / 2
+ 
+-        width: Math.max(0, root.surfaceWidth - root.transientInset * 2)
++        width: Math.max(0, root.hudLay.width - root.transientInset * 2)
          height: root.settings.pillHeight
  
 -        opacity: root.transientMode === "hud" && root.badgeText === "" && !root.contentHidden ? 1 : 0
@@ -341,22 +369,32 @@
 -                easing.type: Easing.OutCubic
 -            }
 -        }
-+        opacity: root.hudShare
++        scale: root.hudLay.part
++        opacity: root.hudLay.share
  
          sourceComponent: IdleHud {
              settings: root.settings
-@@ -204,8 +196,8 @@
-         width: root.surfaceWidth
-         height: root.surfaceHeight
+@@ -199,13 +187,13 @@
+         // Placed exactly like the surface (centred anchors snap to whole
+         // pixels, which left the number half a pixel off the surface).
+         x: (root.width - width) / 2
+-        y: root.settings.hoverAreaPaddingY
+-        // As wide as the surface: a circle for one digit, a capsule for two.
+-        width: root.surfaceWidth
+-        height: root.surfaceHeight
++        y: root.settings.hoverAreaPaddingY + root.badgeLay.middle - height / 2
++        // A circle for one digit, a capsule for two.
++        width: root.badgeLay.width
++        height: root.badgeLay.height
  
 -        opacity: root.badgeText !== "" ? 1 : 0
 -        scale: root.badgeText !== "" ? 1 : 0.9
-+        opacity: root.badgeShare
-+        scale: 0.9 + 0.1 * root.badgeShare
++        opacity: root.badgeLay.share
++        scale: root.badgeLay.part
          visible: opacity > 0.01
  
          CentredGlyphText {
-@@ -218,16 +210,6 @@
+@@ -218,16 +206,6 @@
              font.pixelSize: Math.round(root.settings.pillHeight * 0.5)
              font.weight: Font.DemiBold
          }
@@ -375,92 +413,95 @@
      onBadgeTextChanged: if (root.badgeText !== "") badge.shownText = root.badgeText
 --- a/components/island/IslandMorphController.qml
 +++ b/components/island/IslandMorphController.qml
-@@ -1,6 +1,7 @@
+@@ -1,7 +1,10 @@
  import QtQuick
- import "../animations"
- import "../layout/LayoutMath.js" as LayoutMath
+-import "../animations"
+-import "../layout/LayoutMath.js" as LayoutMath
++import "../layout"
 +import "../layout/Newton.js" as Newton
++import "IslandMorph.js" as Morph
  
++// Every change of the Island is one morph (IslandMorph.js) on one spring: its surface, its corners and all that is on it follow the
++// same number, and nothing runs a time of its own beside it. A new goal on the way keeps the spring and its speed.
  Item {
      id: root
-@@ -26,20 +27,63 @@
  
-     property real morphProgress: 1
-     onMorphProgressChanged: {
+@@ -10,322 +13,264 @@
+     anchors.fill: parent
+ 
+     required property var island
+-    required property var surfaceItem
+ 
+     // =================================
+-    // MORPH STATE
++    // THE TWO ENDS
+     // =================================
+ 
+-    property real morphFromWidth: 0
+-    property real morphFromHeight: 0
+-    property real morphFromRadius: 0
+-
+-    property real morphToWidth: 0
+-    property real morphToHeight: 0
+-    property real morphToRadius: 0
+-
+-    property real morphProgress: 1
+-    onMorphProgressChanged: {
 -        // Only what a running morph has shown counts: at the moment of opening
 -        // the last morph, which is complete, still looks like this one.
 -        if (island.moduleOpen && root.morphing)
 -            root.revealed = Math.max(root.revealed, root.openingReveal)
 -
-         root.updateSystemTrayReveal()
-     }
-     property bool morphReturningToCompact: false
- 
+-        root.updateSystemTrayReveal()
+-    }
+-    property bool morphReturningToCompact: false
+-
 -    // The number of a workspace comes and goes in a set time: the spring of the
 -    // other morphs takes longer than the number stays.
 -    readonly property int badgeMorphDuration: 200
 -    property bool badgeMorphed: false
 -    readonly property bool morphing: morphAnimation.running || badgeAnimation.running
-+    readonly property bool morphing: spring.running
-+
-+    // =================================
-+    // WHAT THE SURFACE SHOWS
-+    // =================================
-+
-+    // One thing at a time, and all of them by the progress of the surface: what
-+    // leaves is gone before the next one comes, so they are never seen over each
-+    // other, and none of them runs a time of its own.
-+    readonly property string scene:
-+        island.moduleOpen ? "module"
-+        : island.bannerShown ? "banner"
-+        : island.workspaceBadgeShown ? "badge"
-+        : island.idleTransientMode === "hud" ? "hud" : "clock"
-+
-+    // The popup below the module row, beside it.
-+    readonly property string popupScene: island.moduleOpen && island.openPopup ? "popup " + island.openPopup.moduleId : ""
-+
-+    property string sceneTo: "clock"
-+    property string popupTo: ""
-+    property var sceneFrom: ({ clock: 1 })
-+
-+    // A popup and the module row are as wide and as high as the surface: they are
-+    // gone before its edge has come far into them.
-+    readonly property real leavingWide: 1 - LayoutMath.revealWindow(renderedRadiusProgress / 0.18, 0)
-+    readonly property real leaving: 1 - LayoutMath.revealWindow(renderedRadiusProgress / 0.4, 0)
-+    readonly property real coming: LayoutMath.revealWindow(renderedRadiusProgress, 0.5)
-+
-+    function shareOf(name) {
-+        const from = root.sceneFrom[name] || 0
-+
-+        return name === root.sceneTo || name === root.popupTo ? from + (1 - from) * root.coming
-+            : from * (name === "module" || name.startsWith("popup ") ? root.leavingWide : root.leaving)
-+    }
-+
-+    readonly property bool sceneShown: root.sceneTo === root.scene && root.popupTo === root.popupScene
-+
-+    onSceneChanged: root.scheduleSurfaceSync()
-+    onPopupSceneChanged: root.scheduleSurfaceSync()
-+
-+    // From what can be seen now to what is to be seen.
-+    function takeScene() {
-+        const now = {}
-+        for (const name of [...Object.keys(root.sceneFrom), root.sceneTo, root.popupTo]) {
-+            const share = root.shareOf(name)
-+            if (share > 0.001)
-+                now[name] = share
-+        }
-+        root.sceneFrom = now
-+        root.sceneTo = root.scene
-+        root.popupTo = root.popupScene
-+        island.holdContent()
-+    }
++    property var small: root.end("", 0, 0, 0, {}, {})
++    property var large: root.small
++    property int goal: 1
  
-     // =================================
-     // RENDERED PROGRESS
-@@ -66,35 +110,8 @@
-     // =================================
+-    // =================================
+-    // RENDERED PROGRESS
+-    // =================================
+-
+-    readonly property real renderedMorphProgress:
+-        morphReturningToCompact
+-        ? Math.max(0, Math.min(1 + island.settings.motion.morph.compactOvershootLimit, morphProgress))
+-        : morphProgress
++    // Where the surface was when it was sent to its goal.
++    property var held: ({ at: 1, width: 0, height: 0, bend: 0 })
  
-     // Content that is there stays: a popup that changes its size while the Island
+-    // =================================
+-    // RENDERED CORNER RADIUS
+-    // =================================
++    readonly property real p: Morph.clamp(way.value)
++    readonly property bool morphing: way.moving || birth.running
+ 
+-    // Radius follows the existing morph timeline.
+-    // Clamp overshoot to avoid corner distortion.
++    // Large things are slower than small ones. It opens so that the eye can follow, and is out of the way sooner.
++    readonly property real pace: root.island.settings.motion.global.resolvedSpeed / 1.15
+ 
+-    readonly property real renderedRadiusProgress: Math.max(0, Math.min(1, morphProgress))
++    Body {
++        id: way
+ 
+-    readonly property real surfaceRadius: morphFromRadius + (morphToRadius - morphFromRadius) * renderedRadiusProgress
++        goal: 1
++        size: Math.max(160, Math.min(420, Math.max(root.small.width, root.small.height, root.large.width, root.large.height))) / (root.pace * root.pace)
++        material: root.goal ? Newton.GEL : Newton.STEEL
++        fine: 0.0004
+ 
+-    // =================================
+-    // MODULE CONTENT REVEAL
+-    // =================================
+-
+-    // Content that is there stays: a popup that changes its size while the Island
 -    // still opens starts another morph, and the modules blinked (R75).
 -    readonly property real moduleRevealProgress:
 -        island.moduleOpen ? Math.max(root.openingReveal, root.revealed) : 0
@@ -489,134 +530,400 @@
 -        // Content appears as the surface grows around it (the viewport is
 -        // clipped to the surface), and is complete when the morph arrives.
 -        return LayoutMath.revealWindow(morphProgress, island.settings.motion.pill.revealStartProgress)
--    }
-+    // still opens starts another morph, and that goes on from what can be seen (R75).
-+    readonly property real moduleRevealProgress: root.shareOf("module")
++        onMovingChanged: if (!moving) Qt.callLater(root.settle)
+     }
+ 
+-    // =================================
+-    // SURFACE GEOMETRY
+-    // =================================
++    // What opens is drawn once, too faint to be seen (IslandMorph.share), before the way begins: it takes its time there, and not in
++    // the middle.
++    FrameAnimation {
++        id: birth
++
++        property int seen: 0
++
++        onRunningChanged: seen = 0
++        onTriggered: {
++            if (++seen > 2) {
++                stop()
++                way.goal = root.goal
++                way.go()
++            }
++        }
++    }
+ 
+-    readonly property real surfaceWidth: morphFromWidth + (morphToWidth - morphFromWidth) * renderedMorphProgress
++    readonly property var shape: Morph.shape(root.small, root.large, root.p, root.goal, root.held)
++    readonly property real surfaceWidth: root.shape.width
++    readonly property real surfaceHeight: root.shape.height
++    readonly property real surfaceRadius: root.shape.radius
+ 
+-    readonly property real surfaceHeight: morphFromHeight + (morphToHeight - morphFromHeight) * renderedMorphProgress
++    // How far it has come on the way to its goal.
++    readonly property real progress: 1 - root.shape.left
  
      // =================================
-     // SURFACE GEOMETRY
-@@ -171,6 +188,10 @@
+-    // SYNCHRONIZATION
++    // WHAT IS ON IT
+     // =================================
  
-         morphReturningToCompact = false
+-    function scheduleSurfaceSync() {
+-        if (!island.surfaceSyncReady)
+-            return
++    readonly property var row: root.layOf("row")
  
-+        // Nothing changed its size: there is no way to go along with.
-+        if (!root.sceneShown || island.contentHeld)
-+            root.takeScene()
+-        Qt.callLater(root.startSurfaceMorph)
++    // Which of an end has it is asked first: what is on neither of them does not follow the spring.
++    function layOf(name) {
++        return root.small.has[name] || root.large.has[name] ? Morph.lay(root.small, root.large, name, root.p, root.shape) : Morph.NONE
+     }
+ 
+-    function surfaceMatchesTarget() {
+-        return (
+-            Math.abs(morphToWidth - island.targetSurfaceWidth) <= 0.1
+-            &&
+-            Math.abs(morphToHeight - island.targetSurfaceHeight) <= 0.1
+-            &&
+-            Math.abs(morphToRadius - island.targetSurfaceRadius) <= 0.1
+-        )
+-    }
+-
+-    // =================================
+-    // SYSTEM TRAY EARLY REVEAL
+-    // =================================
++    function popupLay(popup) {
++        const name = "popup " + popup.moduleId
++        if (root.small.has[name] || root.large.has[name])
++            return Morph.below(root.small, root.large, name, root.p, root.shape, root.row, root.island.settings.moduleHeight)
+ 
+-    function updateSystemTrayReveal() {
+-        if (
+-            !island.systemTrayRevealPending
+-            || island.moduleOpen
+-        )
+-            return
+-
+-        if (
+-            morphProgress
+-            < island.settings.systemTrayRevealProgress
+-        )
+-            return
++        return { share: 0, part: 1, top: 0, width: popup.viewportWidth + 2 * popup.outerInset, height: popup.surfaceHeight, corner: 0, fit: popup.fit }
++    }
+ 
+-        // Begin revealing before the surface finishes morphing.
+-        island.systemTrayRevealPending = false
+-        island.systemTrayReady = true
++    // The cover and the ring are on the clock, and as clear as it is: what they are beyond that.
++    function onClock(name) {
++        const clock = Morph.share(root.small, root.large, "clock", root.p)
++        return clock > 0.001 ? Math.min(1, Morph.share(root.small, root.large, name, root.p) / clock) : 0
+     }
+ 
++    readonly property real coverRoom: Morph.held(root.small, root.large, "cover", "clock", root.p)
++    readonly property real ringRoom: Morph.held(root.small, root.large, "ring", "clock", root.p)
++    readonly property real folded: Morph.held(root.small, root.large, "folded", "row", root.p)
++    // 0 at rest, 1 with the module row or a popup.
++    readonly property real deep: Morph.held(root.small, root.large, "deep", "", root.p)
++    // What stands beside it is gone before anything in it comes.
++    readonly property real beside: Morph.away(root.deep)
 +
-         island.clearSettledPopupClosingStates()
+     // =================================
+-    // FINISH MORPH
++    // WHAT IS WANTED
+     // =================================
  
-         if (island.contentMode === "transition") {
-@@ -197,8 +218,8 @@
-     // width and height: finishSurfaceMorph() compares all three with the
-     // island's targets and re-schedules a new morph on any mismatch.
-     function snapSurfaceTo(width, height, radius) {
+-    function finishSurfaceMorph() {
+-        if (!surfaceMatchesTarget()) {
+-            scheduleSurfaceSync()
+-            return
+-        }
+-
+-        morphFromWidth = island.targetSurfaceWidth
+-        morphToWidth = island.targetSurfaceWidth
+-
+-        morphFromHeight = island.targetSurfaceHeight
+-        morphToHeight = island.targetSurfaceHeight
+-
+-        // Lock the completed corner radius before clearing closing states.
+-        morphFromRadius = island.targetSurfaceRadius
+-        morphToRadius = island.targetSurfaceRadius
+-
+-        morphProgress = 1
++    function end(key, width, height, corner, has, holds) {
++        return { key: key, width: width, height: height, corner: corner, fit: 1, has: has, holds: holds }
++    }
+ 
+-        morphReturningToCompact = false
++    readonly property var wanted: {
++        const has = {}, popup = island.openPopup
++        const holds = { deep: island.moduleOpen ? 1 : 0, folded: popup && popup !== island.menusPopup ? 1 : 0, cover: 0, ring: 0 }
++
++        if (island.moduleOpen) {
++            has.row = 1
++            if (popup)
++                has["popup " + popup.moduleId] = 1
++        } else if (island.bannerShown)
++            has.banner = 1
++        else if (island.workspaceBadgeShown)
++            has.badge = 1
++        else if (island.idleTransientMode === "hud")
++            has.hud = 1
++        else {
++            has.clock = 1
++            if (island.idleHovered)
++                has.hover = 1
++            if (island.idleTransient && island.idleTransient.mediaVisible)
++                has.cover = holds.cover = 1
++            if (island.batteryRingShown)
++                has.ring = holds.ring = 1
++        }
+ 
+-        island.clearSettledPopupClosingStates()
++        const end = root.end(Object.keys(has).join(" "), island.targetSurfaceWidth, island.targetSurfaceHeight, island.targetSurfaceRadius, has, holds)
++        if (popup)
++            end.fit = popup.fit
++        return end
++    }
+ 
+-        if (island.contentMode === "transition") {
+-            island.contentMode = island.moduleOpen ? "module" : "idle"
+-        }
++    onWantedChanged: root.scheduleSurfaceSync()
+ 
+-        if (
+-            !island.moduleOpen
+-            && island.contentMode === "idle"
+-        ) {
+-            // Fallback for reduced motion or skipped morph.
+-            island.systemTrayRevealPending = false
+-            island.systemTrayReady = true
++    // What is seen now, in the middle of the way: an end of its own.
++    function now() {
++        const has = {}, frames = {}
++        for (const name of new Set([...Object.keys(root.small.has), ...Object.keys(root.large.has)])) {
++            const share = Morph.share(root.small, root.large, name, root.p)
++            if (share > 0.001) {
++                has[name] = share
++                frames[name] = Morph.frame(root.small, root.large, name, root.p)
++            }
+         }
+-
+-        surfaceMorphFinished()
++        const end = root.end("", root.shape.width, root.shape.height, root.shape.radius, has, { cover: root.coverRoom, ring: root.ringRoom, folded: root.folded, deep: root.deep })
++        end.frames = frames
++        return end
+     }
+ 
+     // =================================
+-    // SNAP (NO ANIMATION)
++    // TO A NEW GOAL
+     // =================================
+ 
+-    // Jump straight to a geometry. The radius must be set together with
+-    // width and height: finishSurfaceMorph() compares all three with the
+-    // island's targets and re-schedules a new morph on any mismatch.
+-    function snapSurfaceTo(width, height, radius) {
 -        morphAnimation.stop()
 -        badgeAnimation.stop()
-+        spring.stop()
-+        root.speed = 0
+-
+-        morphFromWidth = width
+-        morphToWidth = width
+-
+-        morphFromHeight = height
+-        morphToHeight = height
+-
+-        morphFromRadius = radius
+-        morphToRadius = radius
+-
+-        morphProgress = 1
+-
+-        finishSurfaceMorph()
++    function scheduleSurfaceSync() {
++        if (island.surfaceSyncReady)
++            Qt.callLater(root.startSurfaceMorph)
+     }
  
-         morphFromWidth = width
-         morphToWidth = width
-@@ -245,17 +266,20 @@
-         // Avoid restarting an identical active transition.
-         if (
-             root.morphing
-+            && root.sceneShown
-+            && !island.contentHeld
-             && Math.abs(morphToWidth - nextWidth) < 0.1
-             && Math.abs(morphToHeight - nextHeight) < 0.1
-             && Math.abs(morphToRadius - nextRadius) < 0.1
-         )
+-    // =================================
+-    // START MORPH
+-    // =================================
++    function near(a, b, by) {
++        return Math.abs(a.width - b.width) <= by && Math.abs(a.height - b.height) <= by && Math.abs(a.corner - b.corner) <= Math.max(by, 0.1)
++    }
+ 
+     function startSurfaceMorph() {
++        const to = root.wanted, on = root.goal ? root.large : root.small, other = root.goal ? root.small : root.large
+ 
+-        const nextWidth = island.targetSurfaceWidth
+-
+-        const nextHeight = island.targetSurfaceHeight
+-
+-        const nextRadius = island.targetSurfaceRadius
++        if (to.key === on.key && root.near(to, on, 0.1))
++            return
+ 
+-        // Capture actual rendered geometry first.
+-        const currentWidth = surfaceItem.width
++        // The same way, to where it goes already or back to where it came from: only the goal is another.
++        if (root.morphing && root.island.settings.motion.global.motionEnabled
++                && (to.key === other.key || to.key === on.key && Math.abs(root.goal - root.p) > 0.15)) {
++            const seen = root.shape, at = root.p, goal = to.key === on.key ? root.goal : 1 - root.goal
++            if (goal)
++                root.large = to
++            else
++                root.small = to
++            root.goal = goal
++            root.held = { at: at, width: seen.width, height: seen.height, bend: seen.radius - Morph.corner(root.small, root.large, at, seen.width, seen.height) }
++            if (birth.running) {
++                // It has not left yet.
++                if (!goal) {
++                    birth.stop()
++                    Qt.callLater(root.settle)
++                }
++                return
++            }
++            way.goal = goal
++            way.go()
++            return
++        }
+ 
+-        const currentHeight = surfaceItem.height
+-
+-        const currentRadius = surfaceItem.radius
+-
+-        // Limit overshoot only when returning to compact.
+-        morphReturningToCompact =
+-            nextHeight < currentHeight
+-            && (
+-                (island.moduleOpen && nextHeight <= island.settings.moduleHeight + 0.5 && island.anyPopupClosing)
+-                ||
+-                (!island.moduleOpen && !island.idleHovered && nextHeight <= island.settings.restingHeight + 0.5)
+-            )
+-
+-        // Avoid restarting an identical active transition.
+-        if (
+-            root.morphing
+-            && Math.abs(morphToWidth - nextWidth) < 0.1
+-            && Math.abs(morphToHeight - nextHeight) < 0.1
+-            && Math.abs(morphToRadius - nextRadius) < 0.1
+-        )
++        // Too little to see, or nothing is to move.
++        if (!root.island.settings.motion.global.motionEnabled || to.key === on.key && !root.morphing && root.near(to, on, root.island.settings.motion.morph.geometryEpsilon)) {
++            root.rest(to)
              return
 -        // Stop previous transition before retargeting.
 -        morphAnimation.stop()
 -        badgeAnimation.stop()
-+        // The speed that it has, in pixels: the next one goes on with it.
-+        const wasWide = root.speed * (morphToWidth - morphFromWidth)
-+        const wasHigh = root.speed * (morphToHeight - morphFromHeight)
- 
+-
 -        const quick = !island.moduleOpen && !island.bannerShown && (island.workspaceBadgeShown || root.badgeMorphed)
 -        root.badgeMorphed = island.workspaceBadgeShown
-+        // Stop previous transition before retargeting.
-+        spring.stop()
-+        root.takeScene()
- 
-         // No animation needed: reduced motion is active, or the surface
-         // already has the target width and height. Snap every dimension,
-@@ -282,50 +306,55 @@
-         morphToHeight = nextHeight
-         morphToRadius = nextRadius
- 
-+        // A large surface is slower than a small one. With more speed than its
-+        // spring takes (x = (1 + (w - v) t) e^(-w t)) it would go past its goal.
-+        const wide = nextWidth - currentWidth
-+        const high = nextHeight - currentHeight
-+        const law = Newton.springOf(Math.max(300, currentWidth, nextWidth, currentHeight, nextHeight), Newton.GLASS)
-+        const omega = law.omega * island.settings.motion.global.resolvedSpeed / 1.15
-+        const kept = Math.abs(wide) >= Math.abs(high) ? wasWide / wide : wasHigh / high
-+
-+        spring.law = { omega: omega, zeta: 1 }
-+        spring.kick = Math.max(-omega, Math.min(omega, kept || 0))
-+        spring.age = 0
-+        root.speed = spring.kick
-+
-         // Restart normalized progress.
-         morphProgress = 0
 -
+-        // No animation needed: reduced motion is active, or the surface
+-        // already has the target width and height. Snap every dimension,
+-        // radius included, so finishSurfaceMorph() can confirm the target.
+-        if (
+-            !island.settings.motion.global.motionEnabled
+-            || (
+-                Math.abs(currentWidth - nextWidth)
+-                    <= island.settings.motion.morph.geometryEpsilon
+-                && Math.abs(currentHeight - nextHeight)
+-                    <= island.settings.motion.morph.geometryEpsilon
+-            )
+-        ) {
+-            snapSurfaceTo(nextWidth, nextHeight, nextRadius)
++        }
++
++        // Another pair: from what is seen now, with the speed that it has.
++        const from = root.morphing ? root.now() : on, gone = root.goal - root.held.at
++        const speed = root.morphing && gone ? way.speed / gone : 0
++        const wide = speed * (on.width - root.held.width), high = speed * (on.height - root.held.height)
++        const goal = to.width * to.height >= from.width * from.height ? 1 : 0
++
++        root.small = goal ? from : to
++        root.large = goal ? to : from
++        root.goal = goal
++        root.held = { at: 1 - goal, width: from.width, height: from.height, bend: 0 }
++        const still = !root.morphing
++        birth.stop()
++        way.jump(1 - goal)
++        if (still && goal && Object.keys(to.has).some(name => !from.has[name] && (name === "row" || name === "banner" || name.startsWith("popup ")))) {
++            birth.start()
+             return
+         }
+ 
+-        // Start from actual current geometry.
+-        morphFromWidth = currentWidth
+-        morphFromHeight = currentHeight
+-        morphFromRadius = currentRadius
+-
+-        morphToWidth = nextWidth
+-        morphToHeight = nextHeight
+-        morphToRadius = nextRadius
++        // With more speed than its spring takes it would go past its goal.
++        const far = Math.abs(to.width - from.width) >= Math.abs(to.height - from.height) ? wide / (to.width - from.width) : high / (to.height - from.height)
++        const most = Newton.springOf(way.size, way.material).omega
++        way.speed = (goal ? 1 : -1) * Math.max(-most, Math.min(most, far || 0))
++        way.goal = goal
++    }
+ 
+-        // Restart normalized progress.
+-        morphProgress = 0
++    // It is there.
++    function rest(at) {
++        birth.stop()
++        root.small = at
++        root.large = at
++        root.goal = 1
++        root.held = { at: 1, width: at.width, height: at.height, bend: 0 }
++        way.jump(1)
++        root.arrived()
++    }
+ 
 -        if (quick) {
 -            badgeAnimation.start()
--            return
++    function settle() {
++        if (root.morphing)
+             return
 -        }
 -
 -        morphAnimation.from = 0
 -        morphAnimation.to = 1
--
+ 
 -        morphAnimation.start()
-+        spring.start()
++        root.rest(root.goal ? root.large : root.small)
++        root.startSurfaceMorph()
      }
  
-+    // How fast the progress changes, per second.
-+    property real speed: 0
-+
      // =================================
-     // ANIMATION
+-    // ANIMATION
++    // AND WHAT FOLLOWS FROM IT
      // =================================
  
 -    NumberAnimation {
 -        id: badgeAnimation
-+    // Critically damped: the quickest way that never goes past its goal.
-+    FrameAnimation {
-+        id: spring
-+
-+        property var law: ({ omega: 30, zeta: 1 })
-+        property real kick: 0
-+        property real age: 0
-+
-+        onTriggered: {
-+            // After a frame that took long it goes on from where it was seen.
-+            spring.age += Math.min(spring.frameTime, 0.034)
-+
-+            const now = Newton.springAt(spring.law, -1, spring.kick, spring.age)
-+
-+            if (now.x > -0.002) {
-+                spring.stop()
-+                root.speed = 0
-+                root.morphProgress = 1
-+                root.finishSurfaceMorph()
-+                return
-+            }
++    function arrived() {
++        island.clearSettledPopupClosingStates()
  
 -        target: root
 -        property: "morphProgress"
--
++        if (island.contentMode === "transition")
++            island.contentMode = island.moduleOpen ? "module" : "idle"
+ 
 -        from: 0
 -        to: 1
 -        duration: root.badgeMorphDuration
 -        easing.type: Easing.OutCubic
--
++        if (!island.moduleOpen && root.deep === 0) {
++            island.systemTrayRevealPending = false
++            island.systemTrayReady = true
++            island.hoverReady = true
++        }
+ 
 -        onFinished: root.finishSurfaceMorph()
--    }
--
++        root.surfaceMorphFinished()
+     }
+ 
 -    IslandMorphAnimation {
 -        id: morphAnimation
 -
@@ -630,40 +937,269 @@
 -        to: 1
 -
 -        onFinished: root.finishSurfaceMorph()
-+            root.speed = now.v
-+            root.morphProgress = 1 + now.x
++    // The pills beside it take the pointer again a little before it is small.
++    onDeepChanged: {
++        if (island.systemTrayRevealPending && !island.moduleOpen && root.deep <= 1 - island.settings.systemTrayRevealProgress) {
++            island.systemTrayRevealPending = false
++            island.systemTrayReady = true
 +        }
      }
 -}
 \ No newline at end of file
 +}
+--- a/components/island/IslandMorph.js
++++ b/components/island/IslandMorph.js
+@@ -0,0 +1,72 @@
++.pragma library
++.import "../layout/Morph.js" as Law
++
++// The Island is one shape that becomes another, by the law of dynOS (layout/Morph.js): the capsule is the circle, what opens out of
++// it is the finished shape, and one number p goes from the small one (0) to the large one (1). Closing is the same p on its way back.
++//
++// An end is { key, width, height, corner, fit, has, holds, frames }. `has`: what is seen there and how much of it, 0 to 1. `holds`:
++// what goes there evenly with the edge (the room for the cover and the ring, how far the menus are folded away, how deep the Island is
++// open). `frames`: the surface that a thing was laid out in, when that is not this one: only in the middle of the way.
++var NONE = { share: 0, part: 1, top: 0, middle: 0, width: 0, height: 0, corner: 0, fit: 1 }
++
++function clamp(t) { return Math.max(0, Math.min(1, t)) }
++
++// What is on the small one is gone before what is on the large one comes: never both at once. From the first picture on that is drawn
++// too, too faint to be seen: its letters and icons are ready then, and hold nothing up in the middle of the way.
++var FAINT = 0.002
++
++function away(p) { return 1 - Law.smooth(p / 0.4) }
++
++function share(small, large, name, p) {
++    var a = small.has[name] || 0, b = large.has[name] || 0
++    return a > 0 && b > 0 ? Law.between(a, b, p) : a > 0 ? a * away(p) : b * Math.max(FAINT, Law.ink(p))
++}
++
++// Where only one end has what it belongs to, it does not change on the way.
++function held(small, large, name, owner, p) {
++    var a = small.holds[name] || 0, b = large.holds[name] || 0
++    return owner && !small.has[owner] ? b : owner && !large.has[owner] ? a : Law.between(a, b, p)
++}
++
++function frameOf(end, name) { return end.frames && end.frames[name] || end }
++
++function frame(small, large, name, p) {
++    if (!small.has[name])
++        return frameOf(large, name)
++    if (!large.has[name])
++        return frameOf(small, name)
++    var a = frameOf(small, name), b = frameOf(large, name)
++    return { width: Law.between(a.width, b.width, p), height: Law.between(a.height, b.height, p), corner: Law.between(a.corner, b.corner, p), fit: Law.between(a.fit, b.fit, p) }
++}
++
++// The corner. What stays is not to be cut by it: then it goes straight from one to the other. Otherwise the shape is as round as it
++// was, and so while it is small, and has the corner of the large one at last.
++function corner(small, large, p, width, height) {
++    var stays = Object.keys(small.has).some(function (name) { return large.has[name] > 0 })
++    return stays ? Law.between(small.corner, large.corner, p * p)
++        : Law.round(p, width, height, large.corner, 2 * small.corner / Math.max(1, Math.min(small.width, small.height)))
++}
++
++// The surface. `held`: where it was, and how, when it was sent to `goal` (0 or 1): from there it goes straight to its place.
++function shape(small, large, p, goal, held) {
++    var to = goal ? large : small, left = held.at === goal ? 0 : (goal - p) / (goal - held.at)
++    var width = Law.between(to.width, held.width, left), height = Law.between(to.height, held.height, left)
++    return { width: width, height: height, left: clamp(left), radius: Math.max(0, Math.min(corner(small, large, p, width, height) + held.bend * left, width / 2, height / 2)) }
++}
++
++// A thing on it, laid out once in its frame: it is drawn as large as fits into the shape, round corners and all, in the middle.
++function lay(small, large, name, p, shape) {
++    var full = frame(small, large, name, p)
++    var steady = small.has[name] === 1 && large.has[name] === 1
++    var part = steady ? 1 : Math.min(1, Law.fits(shape.width, shape.radius, full.width, full.corner, 2), Law.fits(shape.height, shape.radius, full.height, full.corner, 2))
++    var middle = steady ? full.height / 2 : Math.min(shape.height, full.height) / 2
++    return { share: share(small, large, name, p), part: part, middle: middle, top: middle - part * full.height / 2, width: full.width, height: full.height, corner: full.corner, fit: full.fit }
++}
++
++// A popup lies below the module row (`bar` high), wherever that is now.
++function below(small, large, name, p, shape, row, bar) {
++    var full = frame(small, large, name, p), top = row.top + row.part * bar
++    var steady = small.has[name] === 1 && large.has[name] === 1
++    var part = steady ? 1 : Math.min(1, Law.fits(shape.width, shape.radius, full.width, full.corner, 2), Law.fits(shape.height - top, shape.radius, full.height - bar, full.corner, 1))
++    return { share: share(small, large, name, p), part: part, top: top, middle: 0, width: full.width, height: full.height, corner: full.corner, fit: full.fit }
++}
+--- a/components/island/IslandPopupLayer.qml
++++ b/components/island/IslandPopupLayer.qml
+@@ -60,7 +60,7 @@
+         waitsForRoom: true
+ 
+         // As wide as the surface; the popup is centred in it.
+-        width: surfaceItem.width
++        width: lay.width
+ 
+         SystemDashboardPopup {
+ 
+@@ -98,7 +98,7 @@
+         popup: controller.spotlightPopup
+ 
+         // As wide as the surface; the popup is centred in it.
+-        width: surfaceItem.width
++        width: lay.width
+ 
+         SpotlightPopup {
+             id: spotlightContent
+--- a/components/island/IslandPopup.qml
++++ b/components/island/IslandPopup.qml
+@@ -37,9 +37,6 @@
+     // Never narrower than the module row above it.
+     readonly property real viewportWidth: Math.max(contentWidth, island.moduleRowWidth)
+ 
+-    // From the popup to the side of the surface as it is drawn now.
+-    readonly property real horizontalInset: Math.max(0, (island.surfaceWidth - viewportWidth) / 2)
+-
+     readonly property real surfaceHeight: settings.moduleHeight + gap + contentHeight * fit + outerInset
+ 
+     readonly property real reservedWidth: viewportWidth + outerInset * 2
+--- a/components/island/IslandSurface.qml
++++ b/components/island/IslandSurface.qml
+@@ -14,19 +14,9 @@
+     // The Island at rest and the popup it grows into can be clear to a different
+     // degree, or the popup solid: it changes on the way from one to the other.
+     readonly property var paneSettings: root.controller.settings.glass
+-    readonly property string place: root.controller.moduleOpen ? "popup" : "island"
++    readonly property real clarity: root.onTheWay(root.paneSettings.opacityOf("island"), root.paneSettings.opacityOf("popup"))
+ 
+-    property real clarity: root.paneSettings.opacityOf(root.place)
+-
+-    Behavior on clarity {
+-        enabled: root.controller.settings.motion.global.motionEnabled
+-        NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+-    }
+-
+-    Behavior on glass {
+-        enabled: root.controller.settings.motion.global.motionEnabled
+-        NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+-    }
++    function onTheWay(rest, popup) { return rest + (popup - rest) * root.controller.deep }
+ 
+     //Global shadow
+     GlobalShadow {
+@@ -45,7 +35,7 @@
+ 
+     // Surface appearance
+     color: root.clarity < 1 ? root.paneSettings.pane(root.clarity) : controller.settings.idleColors.surfaceColor
+-    glass: root.paneSettings.lightOf(root.place)
++    glass: root.onTheWay(root.paneSettings.lightOf("island"), root.paneSettings.lightOf("popup"))
+     pane: root.paneSettings.rim || Glass.PLAIN_RIM
+     shade: controller.settings.shadowSettings
+ 
 --- a/components/island/PopupViewport.qml
 +++ b/components/island/PopupViewport.qml
-@@ -38,7 +38,7 @@
+@@ -1,106 +1,70 @@
+ import QtQuick
+ 
+-// The clipped area one island popup lives in. The island's surface grows
+-// and shrinks around it, and this area follows the surface.
+-//
+-// On close the content fades out and lifts a little, fast, at the start
+-// of the close. Without that the shrinking surface edge cut through the
+-// cards while they were still fully visible.
++// Where one island popup lives: below the module row, laid out once as it is
++// when it is open. While the surface is on its way there or back the popup is
++// drawn as large as fits into it, with nothing cut off, and it is seen when
++// there is room for it (IslandMorph.js).
+ Item {
+     id: root
+ 
+-    // The Island, its surface, and the popup that lives here.
++    // The Island, its surface (SurfaceScrim darkens that), and the popup that
++    // lives here.
+     required property var island
+     required property var surfaceItem
+     required property IslandPopup popup
+ 
+-    readonly property var motion: island.settings.motion.global
++    readonly property var lay: island.popupLay(popup)
++    readonly property real share: lay.share
+ 
+     // Below 1 the popup is drawn smaller, for a screen that is too low for it
+     // (Island.popupFit). It is laid out in `innerWidth` and then scaled.
+     readonly property real fit: popup.fit
+     readonly property real innerWidth: width / fit
+ 
+-    // From the edge of the popup, as it is laid out, to the surface's.
+-    readonly property real sideInset: popup.horizontalInset / fit
++    // From the edge of the popup, as it is laid out, to the surface's, and the
++    // corners of that: what the popup makes the corners of its cards from.
++    readonly property real sideInset: Math.max(0, (lay.width - popup.viewportWidth) / 2) / fit
++    readonly property real surfaceRadius: lay.corner / fit
+ 
+-    // The popup takes no clicks until there is room for all of it.
++    // The popup takes no clicks until it is there.
+     property bool waitsForRoom: false
+ 
+-    // There is room for all of a popup of this height.
+-    function holds(popupHeight) {
+-        return height >= popupHeight * fit - 1
+-    }
++    readonly property real bar: island.settings.moduleHeight
+ 
+-    // Below the module row, centred on the surface, which grows around it.
+-    x: surfaceItem.x + (surfaceItem.width - width) / 2
+-    y: island.settings.moduleHeight + popup.gap
++    x: (island.width - width) / 2
++    y: bar + popup.gap
      width: popup.viewportWidth
-     height: Math.max(0, surfaceItem.height - y - popup.outerInset)
- 
+-    height: Math.max(0, surfaceItem.height - y - popup.outerInset)
+-
 -    visible: island.moduleOpen && (popup.open || popup.closing)
-+    visible: popup.open || share > 0.001
-     enabled: popup.open && (!waitsForRoom || holds(popup.contentHeight))
+-    enabled: popup.open && (!waitsForRoom || holds(popup.contentHeight))
++    height: Math.max(0, lay.height - y - popup.outerInset)
  
-     // What the popup makes the corners of its cards from. Popups stay loaded, so
-@@ -48,7 +48,10 @@
+-    // What the popup makes the corners of its cards from. Popups stay loaded, so
+-    // a closed one must not work them out again at every step of the Island's
+-    // morph: it hears of the corners when it is shown.
+-    readonly property real surfaceRadius: visible ? surfaceItem.radius / fit : 0
++    visible: popup.open || share > 0.001
++    enabled: popup.open && (!waitsForRoom || share > 0.99)
++    opacity: share
++
++    transform: [
++        Scale { origin.x: root.width / 2; xScale: root.lay.part; yScale: root.lay.part },
++        Translate { y: root.lay.top + root.lay.part * root.popup.gap - root.y }
++    ]
  
      default property alias content: body.data
  
 -    readonly property bool fading: popup.closing
-+    readonly property bool fading: !popup.open
-+
-+    // By the progress of the surface: one popup is gone before the next comes.
-+    readonly property real share: island.popupShare(popup)
- 
+-
      // For tests: how far the content has faded, and how tall it is.
-     readonly property real contentOpacity: body.opacity
-@@ -79,28 +82,10 @@
-             }
-         }
+-    readonly property real contentOpacity: body.opacity
++    readonly property real contentOpacity: root.share
+     readonly property real contentHeight: body.childrenRect.height
  
+     // A dialog's SurfaceScrim turns this on so its dim reaches the island's
+     // edges (R57); nothing moves while a dialog is up.
+     property bool dialogShown: false
+ 
++    // The Control Centre is higher than the surface while that grows for it.
+     clip: !dialogShown
+ 
+     Item {
+         id: body
+ 
+         width: root.innerWidth
+-        height: root.height / root.fit
++        height: root.height / scale
+ 
+-        scale: root.fit
++        scale: root.lay.fit
+         transformOrigin: Item.TopLeft
+-
+-        // The Control Centre grows and shrinks while it is open.
+-        Behavior on scale {
+-            enabled: root.visible && root.motion.motionEnabled
+-
+-            NumberAnimation {
+-                duration: 200
+-                easing.type: Easing.OutCubic
+-            }
+-        }
+-
 -        opacity: root.fading ? 0 : 1
 -
 -        Behavior on opacity {
@@ -674,9 +1210,8 @@
 -                easing.type: Easing.OutCubic
 -            }
 -        }
-+        opacity: root.share
- 
-         transform: Translate {
+-
+-        transform: Translate {
 -            y: root.fading && root.motion.motionEnabled ? -8 : 0
 -
 -            Behavior on y {
@@ -687,8 +1222,7 @@
 -                    easing.type: Easing.OutCubic
 -                }
 -            }
-+            y: root.fading && root.motion.motionEnabled ? -8 * (1 - root.share) : 0
-         }
+-        }
      }
  }
 --- a/components/Island.qml
@@ -701,7 +1235,29 @@
  
      readonly property bool workspaceBadgeShown:
          settings.workspaceBadgeEnabled && workspaceBadge !== "" && !moduleOpen && !bannerShown
-@@ -385,7 +384,7 @@
+@@ -347,9 +346,8 @@
+         return popup ? popup.barModuleId : ""
+     }
+ 
+-    // How wide the module row and the surface are, for the popups.
++    // How wide the module row is, for the popups.
+     readonly property real moduleRowWidth: pillModule.implicitWidth
+-    readonly property real surfaceWidth: surface.width
+ 
+     // =================================
+     // UNIFIED POINTER STATE
+@@ -361,7 +359,9 @@
+ 
+     // Dedicated, stable Idle hover detection. The Island stays grown while its
+     // power popup is open: the popup hangs beside it, and would move otherwise.
+-    readonly property bool idleHovered: idle.hovered || powerMenu.open
++    // After it was open it is small first, and grows for the pointer only then.
++    property bool hoverReady: true
++    readonly property bool idleHovered: idle.hovered && hoverReady || powerMenu.open
+ 
+     // =================================
+     // BATTERY RING
+@@ -385,7 +385,7 @@
          : workspaceBadgeShown
          ? workspaceBadgeWidth
          : idleTransientMode === "hud"
@@ -710,21 +1266,26 @@
          : idleHovered
          ? idle.expandedWidth
          : idle.compactWidth
-@@ -651,7 +650,12 @@
+@@ -640,8 +640,7 @@
+ 
+         settings: root.settings
+         timeSource: systemClock
+-        surfaceHeight: morphController.surfaceHeight
+-        surfaceWidth: morphController.surfaceWidth
++        morph: morphController
+         liveState: root.idleTransient
+         ringVisible: root.batteryRingShown
+         batteryPercent: Math.max(0, root.battery.percent)
+@@ -651,7 +650,7 @@
          microphoneInUse: root.settings.privacyDotsEnabled && root.microphoneInUse
          screenRecording: root.settings.privacyDotsEnabled && root.screenRecording
          badgeText: root.workspaceBadgeShown ? root.workspaceBadge : ""
 -        contentHidden: root.bannerShown || banner.visible
 +        contentHidden: root.bannerShown
-+
-+        morph: morphController.renderedRadiusProgress
-+        clockShare: morphController.shareOf("clock")
-+        badgeShare: morphController.shareOf("badge")
-+        hudShare: morphController.shareOf("hud")
  
          expanded: root.idleHovered
          // Keep Idle hover separate from the nearest pill on each side.
-@@ -669,21 +673,10 @@
+@@ -669,21 +668,10 @@
  
          enabled: root.contentMode === "idle"
  
@@ -746,7 +1307,7 @@
      }
  
      // =================================
-@@ -703,16 +696,32 @@
+@@ -703,18 +691,34 @@
      readonly property var nearestLeft: root.leftPills.find(pill => pill.enabled) ?? null
      readonly property var nearestRight: root.rightPills.find(pill => pill.enabled) ?? null
  
@@ -766,25 +1327,43 @@
 -        const inner = root.rightPills.slice(0, root.rightPills.indexOf(pill)).reverse().find(other => other.enabled)
 +        return root.pillsRightStart + root.roomBefore(root.rightPills, pill, root.settings.notificationCentreGap)
 +    }
-+
+ 
+-        return (inner ? inner.x + inner.width : root.pillsRightStart) + root.settings.notificationCentreGap
 +    // =================================
 +    // WITH THE SURFACE
 +    // =================================
 +
-+    // How much of a popup is to be seen now (PopupViewport).
-+    function popupShare(popup) {
-+        return morphController.shareOf("popup " + popup.moduleId)
-+    }
- 
--        return (inner ? inner.x + inner.width : root.pillsRightStart) + root.settings.notificationCentreGap
-+    // The surface is about to change: what is in it goes along (IslandMorphController).
-+    readonly property bool contentHeld: idle.held
-+    function holdContent() {
-+        idle.hold()
++    // How much of a popup is to be seen now, where and how large (PopupViewport).
++    function popupLay(popup) {
++        return morphController.popupLay(popup)
      }
  
++    // How deep it is open, 0 to 1: its glass goes with that, and the pills beside
++    // it are gone before what is in it comes.
++    readonly property real deep: morphController.deep
++    readonly property real pillLight: morphController.beside
++    readonly property real rightPillLight: root.pillLight * (1 - powerMenu.opacity)
++
      // =================================
-@@ -798,7 +807,6 @@
+     // WHERE THE LOCK PILL STARTS AND ENDS
+     // =================================
+@@ -769,6 +773,7 @@
+     WorkspacePill {
+         id: workspacePill
+ 
++        light: root.pillLight
+         settings: root.settings
+         moduleOpen: root.moduleOpen
+         systemTrayReady: root.systemTrayReady
+@@ -789,6 +794,7 @@
+     WindowPill {
+         id: windowPill
+ 
++        light: root.pillLight
+         settings: root.settings
+         moduleOpen: root.moduleOpen
+         systemTrayReady: root.systemTrayReady
+@@ -798,7 +804,6 @@
          shown: root.settings.windowPillEnabled
          stateShown: root.settings.windowPillState
          layoutShown: root.settings.windowPillLayout
@@ -792,7 +1371,7 @@
  
          x: root.leftPillX(windowPill)
          y: root.pillsY
-@@ -807,8 +815,6 @@
+@@ -807,8 +812,6 @@
              const at = item.mapToItem(root, kind === "window" ? item.width / 2 + 10 : item.width / 2, item.height)
              root.windowMenuRequested(kind, address, at.x, at.y)
          }
@@ -801,48 +1380,421 @@
      }
  
      // =================================
-@@ -953,7 +959,7 @@
+@@ -818,6 +821,7 @@
+     SystemTrayPill {
+         id: systemTrayPill
+ 
++        light: root.pillLight
+         settings: root.settings
+ 
+         moduleOpen: root.moduleOpen
+@@ -887,6 +891,7 @@
+     ClockPill {
+         id: clockPill
+ 
++        light: root.rightPillLight
+         settings: root.settings
+         moduleOpen: root.moduleOpen
+         systemTrayReady: root.rightPillsReady
+@@ -901,6 +906,7 @@
+     WaveformPill {
+         id: waveformPill
+ 
++        light: root.rightPillLight
+         settings: root.settings
+         moduleOpen: root.moduleOpen
+         systemTrayReady: root.rightPillsReady
+@@ -922,6 +928,7 @@
+     NotificationCentrePill {
+         id: notificationCentrePill
+ 
++        light: root.rightPillLight
+         settings: root.settings
+         manager: root.notificationManager
+ 
+@@ -947,26 +954,32 @@
+     readonly property alias idleContentItem: idle.contentItem
+     readonly property alias surfaceShapeItem: surface
+     readonly property alias pillModuleItem: pillModule
+-    readonly property real moduleRevealOpacity: pillModule.opacity
+-    readonly property real surfaceMorphProgress: morphController.morphProgress
++    readonly property real moduleRevealOpacity: moduleViewport.opacity
++    readonly property real surfaceMorphProgress: morphController.progress
+ 
      Item {
          id: moduleViewport
  
 -        visible: root.moduleOpen
-+        visible: root.moduleOpen || pillModule.opacity > 0.001
++        readonly property var lay: morphController.row
++
++        visible: root.moduleOpen || opacity > 0.001
++        opacity: moduleViewport.lay.share
  
-         // Clipped to what the surface covers right now, so the module never
-         // shows outside the surface while it is still growing. The module
-@@ -1055,6 +1061,7 @@
+-        // Clipped to what the surface covers right now, so the module never
+-        // shows outside the surface while it is still growing. The module
+-        // keeps its final layout and is centred on the surface.
+-        width: Math.min(root.moduleContentWidth, surface.width)
+-        height: Math.min(root.settings.moduleHeight, surface.height)
++        // Laid out once as it is when it is there, and drawn as large as fits
++        // into the surface.
++        width: root.moduleRowWidth
++        height: root.settings.moduleHeight
+ 
+-        x: surface.x + (surface.width - width) / 2
++        x: (root.width - width) / 2
+         y: 0
+ 
+-        clip: true
+         z: 2
+ 
++        transform: [
++            Scale { origin.x: moduleViewport.width / 2; xScale: moduleViewport.lay.part; yScale: moduleViewport.lay.part },
++            Translate { y: moduleViewport.lay.top }
++        ]
++
+         // Detect pointer across the entire PillModule viewport.
+     HoverHandler {
+         id: moduleViewportHover
+@@ -993,34 +1006,18 @@
+             microphoneInUse: root.settings.privacyDotsEnabled && root.microphoneInUse
+             screenRecording: root.settings.privacyDotsEnabled && root.screenRecording
+ 
+-            width: root.moduleContentWidth
+-            height: root.settings.moduleHeight
+-
+-            x: (parent.width - width) / 2
+-            y: (parent.height - height) / 2
+-
+-            enabled: root.moduleOpen
++            anchors.fill: parent
+ 
+-            // Follow the exact surface morph progress.
+-            opacity: morphController.moduleRevealProgress
+-
+-            // Subtle scale reveal.
+-            scale:
+-                root.settings.motion.pill.resolvedRevealStartScale
+-                + (1.0 - root.settings.motion.pill.resolvedRevealStartScale) * morphController.moduleRevealProgress
+-
+-            transformOrigin: Item.Center
+-
+-            // Small vertical movement synchronized with morph.
+-            transform: Translate {
+-                y: root.settings.motion.pill.resolvedRevealDistance * (1.0 - morphController.moduleRevealProgress)
+-            }
++            // Not before it is there: a second click on the Island is not one
++            // on what comes under the pointer.
++            enabled: root.moduleOpen && moduleViewport.opacity > 0.99
+ 
+             onModuleRequested: (requestedId) =>
+                 root.moduleRequested(requestedId)
+ 
+             appMenus: root.appMenus
+             menusAway: root.openPopup !== null && root.openPopup !== root.menusPopup
++            folded: morphController.folded
+             onMenuRequested: which => root.menuRequested(which)
+         }
+     }
+@@ -1047,14 +1044,13 @@
+         width: surface.width
+         height: surface.height
+ 
+-        clip: true
+         z: 3
+ 
+         settings: root.settings
+         notification: root.bannerNotification
          shown: root.bannerShown
  
-         surfaceHeight: surface.height
-+        share: morphController.shareOf("banner")
+-        surfaceHeight: surface.height
++        lay: morphController.layOf("banner")
  
          onOpenRequested: root.toggleNotificationCentrePopup()
          onCloseRequested: root.notificationManager.putBannerAway()
---- a/components/notifications/IslandBanner.qml
-+++ b/components/notifications/IslandBanner.qml
-@@ -70,8 +70,10 @@
-         return Math.max(0, Math.min(1, (root.surfaceHeight - root.settings.pillHeight) / range))
+@@ -1113,8 +1109,6 @@
+ 
+         contentMode = "transition"
+         moduleOpen = true
+-
+-        morphController.scheduleSurfaceSync()
      }
  
+     function closeModules() {
+@@ -1125,8 +1119,6 @@
+         contentMode = "idle"
+ 
+         moduleOpen = false
+-
+-        morphController.scheduleSurfaceSync()
+     }
+ 
+ 
+@@ -1142,14 +1134,9 @@
+     // AUTOMATIC SYNCHRONIZATION
+     // =================================
+ 
+-    onTargetSurfaceWidthChanged: morphController.scheduleSurfaceSync()
+-
+-    onTargetSurfaceHeightChanged: morphController.scheduleSurfaceSync()
+-    
+-    onTargetSurfaceRadiusChanged: morphController.scheduleSurfaceSync()
+-
+     onModuleOpenChanged: {
+         if (moduleOpen) {
++            hoverReady = false
+             // Hide tray (and its menu) immediately when PillModule opens.
+             trayMenu.close()
+             powerMenu.close()
+@@ -1159,12 +1146,8 @@
+             // Wait for the return morph to approach completion.
+             systemTrayRevealPending = true
+         }
+-
+-        morphController.scheduleSurfaceSync()
+     }
+ 
+-    onIdleHoveredChanged: morphController.scheduleSurfaceSync()
+-
+     // =================================
+     // UNIFIED POINTER TIMER
+     // =================================
+@@ -1193,9 +1176,7 @@
+     // =================================
+ 
+     // Opening keeps the module open, and a popup that was still closing is gone
+-    // at once. Closing leaves the popup "closing", so that it can fade out while
+-    // the surface shrinks, and collapses the module after the usual delay when
+-    // the pointer is outside the island.
++    // at once. Closing leaves the popup "closing" until the surface is small.
+     function followActivePopup() {
+         const wanted = popups.find(popup => popup.moduleId === activePopup) || null
+ 
+@@ -1212,8 +1193,10 @@
+         closingPopup = moduleOpen ? openPopup : null
+         openPopup = null
+ 
+-        if (moduleOpen && !pointerWithinInteractiveArea)
+-            closeTimer.restart()
++        // Whatever closes it, it goes back in one: only under the pointer the
++        // module row stays.
++        if (!pointerWithinInteractiveArea)
++            closeModules()
+     }
+ 
+     onActivePopupChanged: followActivePopup()
+@@ -1226,12 +1209,9 @@
+     // At its size without a morph, for a change nobody is to see.
+     function settleNow() {
+         if (root.surfaceSyncReady && root.contentMode === "idle")
+-            morphController.snapSurfaceTo(root.targetSurfaceWidth, root.targetSurfaceHeight, root.targetSurfaceRadius)
++            morphController.rest(morphController.wanted)
+     }
+ 
+-    onBannerShownChanged: morphController.scheduleSurfaceSync()
+-    onBannerTargetHeightChanged: morphController.scheduleSurfaceSync()
+-
+     // =================================
+     // MORPH ANIMATION
+     // =================================
+@@ -1240,7 +1220,6 @@
+         id: morphController
+ 
+         island: root
+-        surfaceItem: surface
+     }
+ 
+     Connections {
+@@ -1278,18 +1257,8 @@
+     Component.onCompleted: {
+         followActivePopup()
+ 
+-        morphController.morphFromWidth = targetSurfaceWidth
+-        morphController.morphToWidth = targetSurfaceWidth
+-
+-        morphController.morphFromHeight = targetSurfaceHeight
+-        morphController.morphToHeight = targetSurfaceHeight
+-
+-        morphController.morphFromRadius = targetSurfaceRadius
+-        morphController.morphToRadius = targetSurfaceRadius
+-
+-        morphController.morphProgress = 1
+-
+         contentMode = "idle"
++        morphController.rest(morphController.wanted)
+ 
+         surfaceSyncReady = true
+     }
+--- a/components/layout/EdgeFade.js
++++ b/components/layout/EdgeFade.js
+@@ -1,82 +0,0 @@
+-.pragma library
+-
+-// ========================================
+-// EDGE FADE: SCROLL-EDGE MASK GEOMETRY (R57)
+-// ========================================
+-//
+-// A scrolling view dissolves at an edge only while more content lies past
+-// it, and the fade grows with the distance to that end (0 at the end itself,
+-// the full length `fade` pixels before it), so it never pops in. Pure and
+-// unit-tested (tests/unit/edge-fade.test.cjs); ScrollEdgeMask draws it.
+-//
+-// Lengths are along the scroll axis: `content` is the content length,
+-// `view` the visible length, `offset` how far it is scrolled from the start.
+-
+-function clamp(value, low, high) {
+-    return Math.max(low, Math.min(high, value))
+-}
+-
+-function finite(value) {
+-    var n = Number(value)
+-    return isFinite(n) ? n : 0
+-}
+-
+-// The fade at one edge, `distance` pixels before the content ends there.
+-// Never more than half the view, so the two fades cannot overlap.
+-function fadeLength(distance, fade, view) {
+-    var size = Math.max(1, finite(fade))
+-    return clamp(finite(distance) / size, 0, 1) * Math.min(size, Math.max(0, finite(view)) / 2)
+-}
+-
+-// Does the content overflow (by more than a rounding pixel)?
+-function overflows(content, view) {
+-    return finite(content) > finite(view) + 1
+-}
+-
+-// { start, end }: the fade lengths at both edges.
+-function edges(content, view, offset, fade) {
+-    if (!overflows(content, view))
+-        return { start: 0, end: 0 }
+-
+-    var scrolled = clamp(finite(offset), 0, finite(content) - finite(view))
+-
+-    return {
+-        start: fadeLength(scrolled, fade, view),
+-        end: fadeLength(finite(content) - finite(view) - scrolled, fade, view)
+-    }
+-}
+-
+-// The four gradient stops of the alpha mask along the axis: positions
+-// (0..1) and alphas (1 = shown). `strength` is how transparent the very
+-// edge becomes. An edge without a fade stays fully shown.
+-function stops(startFade, endFade, view, strength) {
+-    var length = Math.max(1, finite(view))
+-    var s = clamp(finite(strength), 0, 1)
+-
+-    return [
+-        { position: 0, alpha: startFade > 0 ? 1 - s : 1 },
+-        { position: Math.min(0.5, Math.max(0, startFade) / length), alpha: 1 },
+-        { position: Math.max(0.5, 1 - Math.max(0, endFade) / length), alpha: 1 },
+-        { position: 1, alpha: endFade > 0 ? 1 - s : 1 }
+-    ]
+-}
+-
+-// The offset that shows the item from `itemStart` to `itemEnd` clear of the
+-// fades: a selection moved with the keyboard never sits in a half-faded
+-// edge. At the very ends there is no fade, so the item may touch the edge.
+-// Returns the current offset when the item is already clear.
+-function clearOffset(itemStart, itemEnd, view, offset, content, fade) {
+-    var longest = Math.max(0, finite(content) - finite(view))
+-    var current = clamp(finite(offset), 0, longest)
+-    var margin = Math.min(Math.max(0, finite(fade)), finite(view) / 2)
+-    var start = finite(itemStart)
+-    var end = finite(itemEnd)
+-    var next = current
+-
+-    if (start - next < margin)
+-        next = start - margin
+-    else if (end - next > finite(view) - margin)
+-        next = end - finite(view) + margin
+-
+-    return clamp(next, 0, longest)
+-}
+--- a/components/notifications/IslandBanner.qml
++++ b/components/notifications/IslandBanner.qml
+@@ -9,8 +9,7 @@
+ // opens what it is about, or else the notification centre.
+ //
+ // This item covers the island surface; its content keeps the final banner
+-// layout, is centred on the surface and fades in as the surface reaches the
+-// banner size, so nothing shows outside a surface that is still growing.
++// layout and is drawn as large as fits into the surface (IslandMorph.js).
+ Item {
+     id: root
+ 
+@@ -22,9 +21,6 @@
+     // True while the island shows the banner.
+     property bool shown: false
+ 
+-    // Live size of the island surface.
+-    property real surfaceHeight: 0
+-
+     signal openRequested()
+     signal closeRequested()
+     signal actionRequested(var notificationId, string actionKey)
+@@ -79,19 +75,13 @@
+         + settings.notificationBannerContentHeight
+         + 8 + settings.notificationBannerActionHeight
+ 
+-    // 0 while the surface is the resting island, 1 at the banner size.
+-    readonly property real growth: {
+-        const range = root.bannerHeight - root.settings.pillHeight
+-        if (range <= 0.5)
+-            return 1
+-        return Math.max(0, Math.min(1, (root.surfaceHeight - root.settings.pillHeight) / range))
+-    }
+-
 -    // The content fades in over the last part of the growth.
 -    readonly property real contentOpacity: root.shown ? Math.max(0, Math.min(1, (root.growth - 0.55) / 0.45)) : 0
-+    // How much of it is to be seen, by the progress of the surface
-+    // (IslandMorphController.shareOf).
-+    property real share: 0
-+    readonly property real contentOpacity: root.share
++    // Where it is on the surface, how large, and how much of it is to be seen
++    // (IslandMorphController.layOf).
++    required property var lay
++    readonly property real contentOpacity: root.lay.share
  
-     // Takes the pointer only while it is on screen.
-     readonly property bool interactive: root.shown && root.growth > 0.9
+-    // Takes the pointer only while it is on screen.
+-    readonly property bool interactive: root.shown && root.growth > 0.9 && !aim.running
++    // Takes the pointer only when it is there.
++    readonly property bool interactive: root.shown && root.contentOpacity > 0.99 && !aim.running
+ 
+     visible: root.current !== null && root.contentOpacity > 0.001
+ 
+@@ -132,8 +122,9 @@
+         height: root.bannerHeight
+ 
+         x: (root.width - width) / 2
+-        y: 0
++        y: root.lay.middle - height / 2
+ 
++        scale: root.lay.part
+         opacity: root.contentOpacity
+ 
+         // A click anywhere on the card.
+--- a/components/pill/PillModule.qml
++++ b/components/pill/PillModule.qml
+@@ -44,14 +44,6 @@
+     readonly property real menusRoom: menuTitles.visible ? menuTitles.width + moduleRow.spacing : 0
+     property real folded: menusAway ? 1 : 0
+ 
+-    Behavior on folded {
+-        enabled: root.settings.motion.global.motionEnabled
+-
+-        IslandMorphAnimation {
+-            settings: root.settings
+-        }
+-    }
+-
+     readonly property real shownWidth:
+         leadingWidth + moduleRow.implicitWidth + trailingWidth
+         + ruled.more * (1 - folded) - menusRoom * folded
 --- a/components/pill/SidePill.qml
 +++ b/components/pill/SidePill.qml
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,5 @@
  import QtQuick
- import "../animations"
+-import "../animations"
 +import "../layout"
  import "../theme"
  
  // The frame of the six small pills beside the resting island: its surface and
-@@ -18,6 +19,18 @@
+@@ -18,6 +18,21 @@
      // The pills go while the Island is open.
      property bool shownNow: pill.wanted && pill.systemTrayReady && !pill.moduleOpen
  
@@ -858,34 +1810,41 @@
 +        goal: pill.wanted ? 1 : 0
 +    }
 +
++    // They go while the Island is open, with its own progress (Island.pillLight).
++    property real light: pill.systemTrayReady && !pill.moduleOpen ? 1 : 0
++
      readonly property bool pointerHovered: hover.hovered
      property alias pointerShape: hover.cursorShape
  
-@@ -25,11 +38,14 @@
+@@ -25,11 +40,12 @@
      z: 4
  
      enabled: pill.shownNow
 -    opacity: pill.shownNow ? 1 : 0
-+    opacity: pill.lit * Math.max(0, Math.min(1, pill.presence * 2 - 1))
++    opacity: pill.light * Math.max(0, Math.min(1, pill.presence * 2 - 1))
  
      // Kept while its fade-out runs.
      visible: pill.wanted || opacity > 0.001
  
-+    // They go while the Island is open.
-+    property real lit: pill.systemTrayReady && !pill.moduleOpen ? 1 : 0
 +
      ShellSurface {
          anchors.fill: parent
  
-@@ -48,7 +64,7 @@
+@@ -47,14 +63,4 @@
+         enabled: pill.enabled
          blocking: false
      }
- 
+-
 -    Behavior on opacity {
-+    Behavior on lit {
-         enabled: pill.settings.motion.global.motionEnabled
- 
-         IslandTransitionAnimation {
+-        enabled: pill.settings.motion.global.motionEnabled
+-
+-        IslandTransitionAnimation {
+-            settings: pill.settings
+-            channel: "pill"
+-            durationOverride: pill.settings.systemTrayFadeDuration
+-        }
+-    }
+ }
 --- a/components/pill/WindowPill.qml
 +++ b/components/pill/WindowPill.qml
 @@ -1,12 +1,11 @@
@@ -1162,6 +2121,86 @@
          rowHeight: root.height
  
          onWorkspaceRequested: workspaceId => root.workspaceRequested(workspaceId)
+--- a/components/popup/CalendarPopup.qml
++++ b/components/popup/CalendarPopup.qml
+@@ -202,6 +202,7 @@
+ 
+         settings: root.settings
+         active: root.active
++        carried: true
+         profile: "popup"
+ 
+         Item {
+--- a/components/popup/ControlCentrePopup.qml
++++ b/components/popup/ControlCentrePopup.qml
+@@ -249,6 +249,7 @@
+ 
+         settings: root.settings
+         active: root.active
++        carried: true
+         profile: "control-centre"
+ 
+     // =================================
+--- a/components/popup/InputPopup.qml
++++ b/components/popup/InputPopup.qml
+@@ -176,6 +176,7 @@
+ 
+         settings: root.settings
+         active: root.active
++        carried: true
+         profile: "input-popup"
+         
+         // =================================
+--- a/components/popup/NotificationsPopup.qml
++++ b/components/popup/NotificationsPopup.qml
+@@ -122,6 +122,7 @@
+ 
+         settings: root.settings
+         active: root.active
++        carried: true
+         profile: "popup"
+ 
+         Column {
+--- a/components/popup/PowerPopup.qml
++++ b/components/popup/PowerPopup.qml
+@@ -79,6 +79,7 @@
+ 
+         settings: root.settings
+         active: root.active
++        carried: true
+         profile: "popup"
+ 
+         Column {
+--- a/components/popup/SpotlightPopup.qml
++++ b/components/popup/SpotlightPopup.qml
+@@ -466,6 +466,7 @@
+         settings: root.settings
+ 
+         active: root.active
++        carried: true
+ 
+         profile: "popup"
+ 
+--- a/components/popup/SystemDashboardPopup.qml
++++ b/components/popup/SystemDashboardPopup.qml
+@@ -132,6 +132,7 @@
+         settings: root.settings
+ 
+         active: root.active
++        carried: true
+ 
+         profile: "popup"
+ 
+--- a/components/popup/WeatherPopup.qml
++++ b/components/popup/WeatherPopup.qml
+@@ -203,6 +203,7 @@
+ 
+         settings: root.settings
+         active: root.active
++        carried: true
+         profile: "popup"
+ 
+         Item {
 --- a/components/services/WindowManager.qml
 +++ b/components/services/WindowManager.qml
 @@ -57,10 +57,14 @@
@@ -1251,7 +2290,7 @@
      property bool chargeIndicatorEnabled: root.preferences.chargeIndicatorEnabled
 --- a/shell.qml
 +++ b/shell.qml
-@@ -697,7 +697,6 @@
+@@ -727,7 +727,6 @@
              property bool windowPillEnabled: true
              property bool windowPillState: true
              property bool windowPillLayout: true
@@ -1259,7 +2298,7 @@
              property bool systemTrayEnabled: true
              property bool privacyDotsEnabled: true
              property bool chargeIndicatorEnabled: true
-@@ -1123,7 +1122,6 @@
+@@ -1153,7 +1152,6 @@
  
          // The window pill.
          windowManager: windowBackend
@@ -1267,7 +2306,7 @@
          onWindowMenuRequested: (kind, address, x, y) => {
              const at = island.mapToItem(null, x, y)
              const screen = panel.screen || Quickshell.screens[0]
-@@ -1430,7 +1428,7 @@
+@@ -1463,7 +1461,7 @@
          id: windowBackend
  
          wanted: settingsPlace.shown || panel.settingsWindowOpen || appSettings.windowPillEnabled || windowMenu.open
