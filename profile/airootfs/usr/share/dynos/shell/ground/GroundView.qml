@@ -58,6 +58,21 @@ Item {
         for (const n of chosen) if (!Piles.isPile(n)) all[n] = true; else for (const f of heaps[n] && heaps[n].showing ? [heaps[n].showing] : laid.rest[n] || (sectionNamed(n) || { files: [] }).files) all[f] = true
         return files.filter(f => all[f.name])
     }
+    // What moves at once goes the same part of its way at the same time: two that lie apart before and after are apart all the way.
+    // The one that goes furthest says how long it takes, as in the Dock's fan.
+    property var gone: null               // the places of which `reach` is
+    property real reach: 130
+    function reachOf() {
+        if (gone === laid) return reach
+        const spot = (l, n) => l.places[n] || l.places[l.inside[n]]
+        let far = 0
+        if (gone) for (const n of names.concat(Object.keys(laid.inside), Object.keys(gone.inside))) {
+            const a = spot(gone, n), b = spot(laid, n)
+            if (a && b) { const p = Ground.at(grid, a), q = Ground.at(grid, b); far = Math.max(far, Math.hypot(p.x - q.x, p.y - q.y)) }
+        }
+        gone = laid
+        return reach = 130 + far
+    }
     function sectionNamed(key) { return sections.find(s => s.key === key && s.files.length > 1) || null }
     function toggle(key) { openPiles = openPiles.includes(key) ? openPiles.filter(k => k !== key) : openPiles.concat([key]) }
     function use(name) {                  // a click on a pile, or Return
@@ -287,7 +302,7 @@ Item {
             readonly property var aim: home ? Piles.pose(lands ? Math.max(0, deep) : deep) : Piles.LOOSE
             readonly property bool held: heap !== null && heap.held
             onDeepChanged: if (deep >= 0) lands = false
-            onHeldChanged: { if (lands && deep < 0) { was = pose; flight.go(cell.x, cell.y, true) } lands = false }
+            onHeldChanged: { if (lands && deep < 0) { was = pose; flight.go(cell.x, cell.y, ground.reach, true) } lands = false }
             readonly property var pose: flight.part < 1 ? Piles.between(was, aim, flight.part) : aim
             property point cell
             function fly() {
@@ -296,7 +311,7 @@ Item {
                 const p = Ground.at(ground.grid, place), anew = to !== home
                 if (anew) { was = pose; home = to; lands = to !== "" && !held }
                 cell = Qt.point(p.x, p.y)
-                flight.go(p.x, p.y, anew)
+                flight.go(p.x, p.y, ground.reachOf(), anew)
             }
             Connections { target: ground; function onLaidChanged() { one.fly() } }
             onMovingChanged: if (!moving && home) Qt.callLater(ground.fill)
@@ -307,8 +322,8 @@ Item {
                 flight.put(cell.x, cell.y)
                 if (!ground.filled) return // the first time all of them are where they are
                 lands = false
-                if (from) { was = Piles.LOOSE; lands = home !== "" && !held; flight.put(from.x, from.y); flight.go(cell.x, cell.y, true) }
-                else if (lay && !home) { deep = lay.deepOf(name); was = Piles.pose(deep); flight.put(lay.x, lay.y); flight.go(cell.x, cell.y, true) }
+                if (from) { was = Piles.LOOSE; lands = home !== "" && !held; flight.put(from.x, from.y); flight.go(cell.x, cell.y, Math.max(ground.reach, 130 + Math.hypot(cell.x - from.x, cell.y - from.y)), true) }
+                else if (lay && !home) { deep = lay.deepOf(name); was = Piles.pose(deep); flight.put(lay.x, lay.y); flight.go(cell.x, cell.y, ground.reach, true) }
                 else if (before === undefined && deep >= 0) { born.jump(0); born.goal = 1 }
             }
 

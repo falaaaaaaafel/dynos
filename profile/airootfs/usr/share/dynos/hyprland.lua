@@ -43,8 +43,7 @@ hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.6, bezier = "light
 hl.animation({ leaf = "fade", enabled = true, speed = 1.6, bezier = "light" })
 hl.animation({ leaf = "workspaces", enabled = true, speed = 4, spring = "spaces", style = "slide" })
 hl.animation({ leaf = "layers", enabled = false }) -- the desktop moves its panels itself
-
-hl.layer_rule({ name = "dynos-panels", match = { namespace = "dynos-.*" }, no_anim = true }) -- nor fade: it would show them twice
+hl.layer_rule({ name = "dynos-panels", match = { namespace = "dynos-.*" }, no_anim = true }) -- nor fade: a menu, a sheet, the apps become what they are out of a circle (shell/physics/Morph.js)
 
 -- Mission Control ------------------------------------------------------------------------------------------------
 -- It moves pictures of the windows (shell/panels/Mission.qml). The windows themselves are out of sight for as long as

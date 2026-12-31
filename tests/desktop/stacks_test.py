@@ -189,7 +189,7 @@ def calm(frames, names=None):             # each goes one way only, straight, an
         for k, most in (("x", 0.05), ("y", 0.05), ("seen", 0.01), ("turn", 0.05)):
             if back([p[k] for p in way]) > most: bad.append((n, k, back([p[k] for p in way])))
         a, b = way[0], way[-1]; long = ((b["x"] - a["x"]) ** 2 + (b["y"] - a["y"]) ** 2) ** 0.5
-        if long > 1 and max(abs((b["x"] - a["x"]) * (p["y"] - a["y"]) - (b["y"] - a["y"]) * (p["x"] - a["x"])) / long for p in way) > 1: bad.append((n, "not straight"))
+        if long > 1 and max(abs((b["x"] - a["x"]) * (p["y"] - a["y"]) - (b["y"] - a["y"]) * (p["x"] - a["x"])) / long for p in way) > 1: bad.append((n, "not straight", [(round(p["x"], 1), round(p["y"], 1)) for p in way][:12]))
         there = [n in f for f in frames]
         if back([int(t) for t in there]) > 0: bad.append((n, "gone and back"))
     return bad
@@ -315,13 +315,13 @@ import "shell/look"
 Item {
     id: os
     width: 1300; height: 760
-    property var asked: []; property string home: ""; property var question: null
+    property var asked: []; property string home: ""; property bool begun: false; property var question: null
     QtObject { id: kept; property string desktopSort: ""; property bool desktopDisks: false; property bool desktopStacks: false; property string desktopStacksBy: "kind" }
     property var settings: ({ home: os.home, state: os.home + "/.local/state/dynos", kept: kept })
     property var apps: ({ entryOf: id => null, nameOf: id => id, run: what => os.asked = os.asked.concat([what.join(" ")]) })
     property var act: ({ airdrop: paths => os.asked = os.asked.concat(["airdrop " + paths.length]), sure: about => os.question = about })
     Look { id: theme }
-    Loader { id: lying; active: os.home !== ""; sourceComponent: DesktopFiles { desk: os; onNaming: name => os.asked = os.asked.concat(["naming " + name]) } }
+    Loader { id: lying; active: os.begun; sourceComponent: DesktopFiles { desk: os; onNaming: name => os.asked = os.asked.concat(["naming " + name]) } }
     GroundView {
         id: view
         anchors.fill: parent; look: theme; area: Qt.rect(12, 60, 1276, 620); focus: true
@@ -348,7 +348,7 @@ Item {
 """)
     subprocess.run(["cp", "-a", desktop, stage / "first"]); whole = QQuickView(); whole.rootContext().setContextProperty("runner", runner); whole.engine().addImportPath(str(stage / "stubs")); whole.engine().warnings.connect(lambda w: told.extend(x.toString() for x in w)); whole.setSource(QUrl.fromLocalFile(str(stage / "Whole.qml"))); desk = whole.rootObject()
     if desk is None: print("FAILED", [e.toString() for e in whole.errors()]); os._exit(1)
-    whole.show(); desk.setProperty("home", str(home))
+    whole.show(); desk.setProperty("home", str(home)); desk.setProperty("begun", True)
     def until(good, seconds=10):
         for _ in range(int(seconds * 40)):
             if good(): return True
@@ -360,8 +360,9 @@ Item {
     def undo(what):
         if not lasts:
             print("SKIPPED", what + ": this dynos-vault is from before the one that remembers what can be undone"); [shutil.rmtree(p) if p.is_dir() else p.unlink() for p in list(desktop.iterdir()) + list((home / "Documents").iterdir())]; subprocess.run(["cp", "-a", str(stage / "first") + "/.", desktop]); until(lambda: sum(len(f) for f in piles()[1].values()) == len(first)); QTest.qWait(300); runner.log.clear(); return
+        until((stage / "run/dynos-vault-deeds").exists); QTest.qWait(150) # Vault has ended, and written down what it did
         desk.menu(""); until(lambda: desk.labels() != "[]"); desk.use("Undo"); good = until(lambda: same() == first); say(f"{what}: one Undo takes all of it back", good, there()); until(lambda: sum(len(f) for f in piles()[1].values()) == len(first)); runner.log.clear()
-    until(lambda: piles()[2]); say("without anybody asking there are no stacks", piles()[0] == "" and piles()[1] == {})
+    until(lambda: piles()[2]); say("without anybody asking there are no stacks", piles()[0] == "" and piles()[1] == {}); d = json.loads(desk.dates()); say("what lay there before the first look is as old as it says", len(d) == len(first) and all(abs(d[n] / 1000 - first[n][0]) < 1 for n in first), d)
     m = menu(); say("the desktop's menu offers them", m.index("Use Stacks") + 1 == m.index("Group Stacks By") and "Sort By" in m and not desk.checked("Use Stacks") and [desk.has("Group Stacks By > " + w[1]) for w in run("Piles.WAYS")] == [True] * 5, m)
     desk.use("Use Stacks"); until(lambda: piles()[0] == "kind"); now = piles()[1]; say("chosen, they are there", now.get("Documents") and sorted(now["PDF Documents"]) == ["1.pdf", "2.pdf", "3.pdf"] and now["Folders"] == ["Holiday"], now); m = menu(); say("Sort By makes no sense then", "Sort By" not in m and desk.checked("Use Stacks"), m)
     m = menu("PDF Documents"); want = ["Open All", "Show in Vault", "-", "New Folder with These", "Compress", "Move To", "-", "Copy 3 Items", "Share with AirDrop…", "-", "Keep in This Place", "-", "Move to Trash"]; say("the menu of a pile", m == want or m == want[:1] + ["Open With"] + want[1:], m); say("no Control in any menu", "CTRL" not in desk.labels().upper() and "⌃" not in desk.labels())
@@ -369,9 +370,9 @@ Item {
     desk.use("New Folder with These"); good = until(lambda: (desktop / "PDF Documents").is_dir() and set(there(desktop / "PDF Documents")) == pdf); say("New Folder with These", good and not pdf & set(there()), there()); say("is one job of Vault", len(orders()) == 1); say("and the folder gets its name next", until(lambda: "naming PDF Documents" in json.loads(desk.heard())), ""); undo("the folder")
     m = menu("PDF Documents"); say("Move To knows the folders here and at home that are there", all(desk.has("Move To > " + n) for n in ("Holiday", "Documents", "Pictures")) and not desk.has("Move To > Music"), m); desk.use("Move To > Documents"); say("Move To", until(lambda: set(there(home / "Documents")) == pdf) and not pdf & set(there()) and len(orders()) == 1, there(home / "Documents")); undo("moved")
     menu("PDF Documents"); desk.use("Move to Trash"); bin = home / ".local/share/Trash/files"; say("Move to Trash: they lie in the Trash, all of them", until(lambda: bin.is_dir() and set(there(bin)) == pdf) and not pdf & set(there()) and len(orders()) == 1, there()); undo("thrown away")
-    menu("Images"); desk.use("Compress"); say("Compress", until(lambda: any(n.startswith("Images.") for n in there())) and len(orders()) == 1, there()); undo("compressed")
+    menu("Images"); desk.use("Compress"); say("Compress", until(lambda: "Images.zip" in there()) and len(orders()) == 1, there()); undo("compressed")
     menu("Images"); desk.use("Copy 2 Items"); desk.use("Share with AirDrop…"); say("Copy and AirDrop take all of them", len(runner.log[-1][3].split("\r\n")) == 3 and "airdrop 2" in json.loads(desk.heard()), runner.log[-1:]); runner.log.clear()
-    m = menu(); label = "Put Away 3 Files Older Than 30 Days"; say("old files: offered in the menu, and only there", label in m and not desk.property("question"), m); desk.use(label); d = datetime.date.today() - datetime.timedelta(days=30); name = f"Files until {d.day} {run('Piles.MONTHS')[d.month - 1]} {d.year}"
+    m = menu(); label = "Put Away 3 Files Older Than 30 Days"; say("old files: offered in the menu, and only there", label in m and not desk.property("question"), (m[7:9], desk.dates())); desk.use(label); d = datetime.date.today() - datetime.timedelta(days=30); name = f"Files until {d.day} {run('Piles.MONTHS')[d.month - 1]} {d.year}"
     say("they lie in a folder that says until when", until(lambda: (desktop / name).is_dir() and there(desktop / name) == ["old one.txt", "old two.txt", "Übung.docx"]) and len(orders()) == 1, there()); m = menu(); say("then there is nothing old to offer", not [x for x in m if x.startswith("Put Away")], m); undo("put away")
     menu("Images"); desk.use("Keep in This Place"); QTest.qWait(60); menu("Images"); kept = json.loads((home / ".local/state/dynos/desktop-files.json").read_text()); say("Keep in This Place is written down", desk.checked("Keep in This Place") and "//kind image" in kept, kept); desk.use("Keep in This Place"); QTest.qWait(60); say("and taken out again", "//kind image" not in json.loads((home / ".local/state/dynos/desktop-files.json").read_text()))
     menu(); desk.use("Group Stacks By > Tag"); say("by tag, as Vault wrote them", until(lambda: piles()[0] == "tag" and sorted(piles()[1].get("Red", [])) == ["a.jpg", "Übung.docx"]), piles()); subprocess.run(["setfattr", "-n", "user.xdg.tags", "-v", "Green", desktop / "1.pdf"]); say("a new tag is seen", until(lambda: piles()[1].get("Green") == ["1.pdf"]), piles())

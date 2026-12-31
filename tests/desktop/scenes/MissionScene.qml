@@ -44,12 +44,12 @@ Item {
         width: implicitWidth; height: implicitHeight
         items: Menus.of({ id: "firefox", name: "Firefox", windows: scene.windows, active: "0x1", minimized: ["0x3"], full: false }, scene.act)[4].items
     }
-    SwitcherView { id: tab; visible: false; look: over; anchors.centerIn: parent; apps: ["Firefox", "Vault", "Quantum", "Sigma", "Writer"].map((n, i) => ({ id: n, name: n, source: scene.icon(i / 6), plate: i === 4 })) }
+    SwitcherView { id: tab; look: over; anchors.centerIn: parent; apps: ["Firefox", "Vault", "Quantum", "Sigma", "Writer"].map((n, i) => ({ id: n, name: n, source: scene.icon(i / 6), plate: i === 4 })) }
 
     function at(t) {
         if (t < 0.5) mission.hold(Math.max(0, (t - 0.2) * 1.6))
         else if (phase < 1) { phase = 1; mission.open(1.6) }
-        if (t > 1.4 && phase < 2) { phase = 2; tab.visible = true; tab.step(1); tab.step(1) }
-        if (t > 2 && phase < 3) { phase = 3; tab.visible = false; mission.close(); menu.open = true }
+        if (t > 1.4 && phase < 2) { phase = 2; tab.open = true; tab.step(1); tab.step(1) }
+        if (t > 2 && phase < 3) { phase = 3; tab.open = false; mission.close(); menu.open = true }
     }
 }

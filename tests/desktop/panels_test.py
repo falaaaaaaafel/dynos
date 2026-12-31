@@ -99,6 +99,13 @@ Item {
     }
     function unroll() { menu.open = true; menu.current = 0; menu.unfold(); menu.sub.current = 0; menu.sub.unfold(); return sheets() }
     function roll() { menu.open = false }
+    // How a menu looks at this moment: its width, height and place, how much of what is on it is seen, and how far
+    // the glass that the compositor is told of lies from it.
+    GlassArea { id: glass; pane: menu.pane }
+    function grows() { menu.open = true; return stands() }
+    function stands() { const p = menu.pane, b = p.box(); return JSON.stringify([p.width, p.height, p.x, p.y, menu.morph.ink, Math.max(Math.abs(glass.box.x - b.x), Math.abs(glass.box.y - b.y), Math.abs(glass.box.width - b.width), Math.abs(glass.box.height - b.height))]) }
+    function goes() { menu.current = 0; menu.open = false; return stands() }
+    function marked() { return menu.current }
     QtObject { id: order; property string desktopSort: ""; property string downloadsSort: "name"; property string downloadsView: "grid"; property string dockEdge: "bottom" }
     Stack { id: loads; desk: desk }
     readonly property Item pile: { let hit = null; const find = o => { if (o.wanted !== undefined && o.carrying !== undefined) hit = o; for (const c of o.children || []) if (!hit) find(c) }; find(loads); return hit }
@@ -159,6 +166,15 @@ scene.mission("update", 0.0); scene.mission("end", 0); until(lambda: not kept()[
 scene.ask("forceQuit"); QTest.qWait(200); say("an app is chosen to be ended", scene.choose("b"))
 opened("new", "a", "b", "c"); say("while it is chosen another app opens a window", scene.button("Force Quit")); seen = json.loads(scene.heard()); say("the chosen one ends and no other", seen == ["kill 0xb1"], seen)
 scene.ask("shortcuts"); QTest.qWait(200); QTest.keyClick(view, Qt.Key_Return); QTest.qWait(100); say("Return closes a sheet that only tells something", not told, told); told.clear()
+
+seen = [json.loads(scene.grows())]
+for _ in range(40): QTest.qWait(8); seen.append(json.loads(scene.stands()))
+say("a menu is born where it was clicked, as a circle of 32 px", all(abs(a - b) < 0.01 for a, b in zip(seen[0], [32, 32, -16, -16, 0])), seen[0])
+say("it becomes a rounded rectangle: no edge turns back, and it never goes past its size", all(sorted(s[k] for s in seen) == [s[k] for s in seen] for k in range(5)) and seen[-1][2:5] == [0, 0, 1], seen)
+say("its glass is where it is, in the same picture", all(s[5] == 0 for s in seen), [s[5] for s in seen])
+seen = [json.loads(scene.goes())]
+for _ in range(40): QTest.qWait(8); seen.append(json.loads(scene.stands()))
+say("it goes back the same way, with what was chosen marked", all(sorted((s[k] for s in seen), reverse=True) == [s[k] for s in seen] for k in (0, 1, 4)) and seen[-1][0] < 1 and scene.marked() == 0, seen); until(lambda: scene.sheets() == 1, 3)
 
 say("a menu of a menu of a menu", scene.unroll() == 3, scene.sheets()); QTest.qWait(300); scene.roll()
 say("nothing of it is left when it is closed", until(lambda: scene.sheets() == 1, 3), scene.sheets())

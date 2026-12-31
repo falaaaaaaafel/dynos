@@ -44,7 +44,7 @@ Item {
 
     // ---- where it lies ----------------------------------------------------------------------------------
     property point cell
-    function fly() { const p = ground.laid.places[name]; if (!p) return; const to = Ground.at(ground.grid, p); cell = Qt.point(to.x, to.y); flight.go(to.x, to.y) }
+    function fly() { const p = ground.laid.places[name]; if (!p) return; const to = Ground.at(ground.grid, p); cell = Qt.point(to.x, to.y); flight.go(to.x, to.y, ground.reachOf()) }
     Connections { target: pile.ground; function onLaidChanged() { pile.fly() } function onCarryingChanged() { pile.leave() } }
     Component.onCompleted: {
         deal()

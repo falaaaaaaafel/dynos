@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""Gives the picture of any app the outline, the size and the rim that all icons of dynOS have.
+
+Usage: shape-icon PICTURE OUT.png    one picture, 512 dots wide
+       shape-icon --mine             every app that only this user has (from Flathub, from the web): the shell asks for it when
+                                     one came or went. The apps of the whole computer get theirs from name-apps.
+
+What the picture is decides how it gets there:
+  a tile     is a square already, with round corners or not: it is laid over our shape and cut out of it. No second frame.
+  a page     is a little longer than wide: the same, and what is drawn on it comes to the middle, if nothing of it is lost.
+  a field    is another full and even shape with one colour along its edge, such as a disc: the plate takes that colour and goes on.
+  a mark     stands free: it goes on a calm plate, as large to the eye as every other mark, by the area that it spans.
+Needs rsvg-convert and ImageMagick, and nothing else, because pacman's hook runs it."""
+import base64
+import functools
+import hashlib
+import math
+import os
+import re
+import struct
+import subprocess
+import sys
+import zlib
+from pathlib import Path
+
+# The shape: 824 of 1024 dots, corners |x|^n + |y|^n = r^n (look/Corner.js), light from above. The rim lies within
+# the shape as a whole, because Qt draws these too, and it does not know how to cut something off. packages/apps/icon.py draws with it too.
+POWER, HALF, REACH, MIDDLE, STEPS, RIM = 3.022, 412, 230, 512, 24, 6
+BODY = 2 * HALF
+CORNER = (1 - 2 ** (-1 / POWER)) * REACH / BODY     # how deep it is cut off, across from its tip
+SIDE = 512                               # dots of what is written: enough for the largest place, and smaller ones are made from it
+LOOK = 144                               # dots of what is measured
+SPAN, MOST = 0.67, 0.78                  # of a mark, in parts of the body: the side of a square as large as its hull; its longer side
+PAPER, GRAPHITE = ("#fafafa", "#dcdde1"), ("#41474f", "#15181c")     # the calm plates: those of Apps and of Pendulum
+NEAR = 48                                # two colours that are less far apart (of 441) are one
+PREFIX = "dynos-app-"
+
+
+# ---- the shape ---------------------------------------------------------------------------------------------------------------
+@functools.cache
+def outline(inside=0):
+    """The line around the shape, or one that runs so far within it."""
+    half, reach = HALF - inside, REACH - inside
+    corner = [(reach * math.cos(t) ** (2 / POWER), reach * math.sin(t) ** (2 / POWER)) for t in (math.pi / 2 * i / STEPS for i in range(STEPS + 1))]
+    points = []
+    for sx, sy, turn in ((1, 1, False), (-1, 1, True), (-1, -1, False), (1, -1, True)):
+        for x, y in (reversed(corner) if turn else corner):
+            points.append(f"{MIDDLE + sx * (half - reach + x):.1f} {MIDDLE + sy * (half - reach + y):.1f}")
+    return "M" + "L".join(points) + "Z"
+
+
+def tile(stops, drawing, more=""):
+    """The plate with a drawing on it, as SVG. `stops`: its colours from the top to the bottom, or (where, colour) of each."""
+    stops = [s if isinstance(s, tuple) else (i, s) for i, s in enumerate(stops)]
+    path, colours = outline(), "".join(f'<stop offset="{at:.3g}" stop-color="{colour}"/>' for at, colour in stops)
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs><linearGradient id="plate" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">{colours}</linearGradient>
+<linearGradient id="rim" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".4" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".22"/></linearGradient>
+<clipPath id="cut"><path d="{path}"/></clipPath>{more}</defs>
+<g clip-path="url(#cut)"><path d="{path}" fill="url(#plate)"/>
+{drawing}
+<path d="{outline(RIM / 2)}" fill="none" stroke="url(#rim)" stroke-width="{RIM}"/></g></svg>
+'''
+
+
+# ---- what a picture is -------------------------------------------------------------------------------------------------------
+def run(*command, data=None): return subprocess.run(command, input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=60).stdout
+
+
+def link(data):
+    """A picture as an address that stands in an SVG. What librsvg does not read becomes a PNG first, from its largest part."""
+    kind = "png" if data[:4] == b"\x89PNG" else "jpeg" if data[:2] == b"\xff\xd8" else "svg+xml" if b"<svg" in (zlib.decompress(data, 31) if data[:2] == b"\x1f\x8b" else data) else ""
+    if data[:2] == b"\x1f\x8b" and kind: data = zlib.decompress(data, 31)
+    if not kind:
+        form = "ico:" if data[:4] == b"\0\0\1\0" else ""
+        sizes = [int(n) for n in run("magick", "identify", "-format", "%w\n", f"{form}-", data=data).split()]
+        data, kind = run("magick", f"{form}-[{sizes.index(max(sizes))}]", "PNG32:-", data=data), "png"
+    return f"data:image/{kind};base64,{base64.b64encode(data).decode()}"
+
+
+def drawn(svg, side): return run("rsvg-convert", "--unlimited", "-w", str(side), "-h", str(side), data=svg.encode())
+
+
+def hull(points):
+    """The line around points as a rubber band goes, and the area in it."""
+    def half(points):
+        line = []
+        for x, y in points:
+            while len(line) > 1 and (line[-1][0] - line[-2][0]) * (y - line[-2][1]) <= (line[-1][1] - line[-2][1]) * (x - line[-2][0]): line.pop()
+            line.append((x, y))
+        return line[:-1]
+    points = sorted(set(points)); line = half(points) + half(points[::-1])
+    turns = [(x, y, X, Y, x * Y - X * y) for (x, y), (X, Y) in zip(line, line[1:] + line[:1])]; area = sum(t[4] for t in turns) / 2
+    return line, area, (sum((x + X) * a for x, _, X, _, a in turns) / area / 6, sum((y + Y) * a for _, y, _, Y, a in turns) / area / 6)
+
+
+def far(a, b): return math.dist(a[:3], b[:3])
+
+
+class Picture:
+    """Where something is in a picture, and what: all lengths are parts of its side."""
+
+    def __init__(self, address, side=LOOK):
+        self.n = n = side; svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><image width="1" height="1" href="{address}"/></svg>'
+        self.raw = run("magick", "png:-", "-depth", "8", "rgba:-", data=drawn(svg, n))
+        clear = max(self.raw[3::4]) / 2      # below this it is a shadow
+        if clear < 8: raise ValueError("an empty picture")
+        self.full = [[self.raw[4 * (y * n + x) + 3] > clear for x in range(n)] for y in range(n)]
+        rows = [(y, row.index(True), n - row[::-1].index(True)) for y, row in enumerate(self.full) if True in row]
+        line, area, self.centre = hull([(x / n, (y + d) / n) for y, a, b in rows for x in (a, b) for d in (0, 1)])
+        self.line, self.area = line, area
+        self.filled = sum(b - a for _, a, b in rows) / n ** 2 / area            # a hole in it does not count
+        xs, ys = [p[0] for p in line], [p[1] for p in line]
+        self.left, self.top, self.right, self.bottom = min(xs), min(ys), max(xs), max(ys)
+        self.wide, self.high = self.right - self.left, self.bottom - self.top
+        if side == LOOK and max(self.wide, self.high) < 0.7: self.__init__(address, min(512, round(LOOK / max(self.wide, self.high))))     # a closer look at a small thing
+
+    def at(self, x, y):
+        x, y = min(self.n - 1, max(0, int(x * self.n))), min(self.n - 1, max(0, int(y * self.n)))
+        return self.raw[4 * (y * self.n + x):4 * (y * self.n + x) + 4]
+
+    def solid(self, x, y): return self.full[min(self.n - 1, max(0, int(y * self.n)))][min(self.n - 1, max(0, int(x * self.n)))]
+
+    def dent(self):
+        """How deep the middle half of each side goes in: next to nothing for a square, 0.067 for a disc."""
+        n, deep = self.n, []
+        inside = lambda u, v: self.solid(self.left + u * self.wide, self.top + v * self.high)
+        for side in (lambda u, v: inside(u, v), lambda u, v: inside(u, 1 - 1 / n - v), lambda u, v: inside(v, u), lambda u, v: inside(1 - 1 / n - v, u)):
+            deep += [next((k / n for k in range(n // 4) if side(0.25 + i / 48, k / n)), 1) for i in range(25)]
+        return sorted(deep)[int(len(deep) * 0.95)]
+
+    def corners(self):
+        """How deep each corner is cut off, across from its tip: 0 for a square, 0.146 for a disc. The deepest comes last."""
+        inside = lambda u, v: self.solid(self.left + u * self.wide, self.top + v * self.high)
+        return sorted(next((k / 200 for k in range(1, 60) if inside(abs(u - k / 200), abs(v - k / 200))), 1) for u in (0, 1) for v in (0, 1))
+
+    def square(self): return 0.9 < self.wide / self.high < 1.11 and self.corners()[-1] < 0.135 and self.filled > 0.9 and self.dent() < 0.045
+
+    def page(self):
+        """For a page: where the middle of the square is that is cut out of it, on the long side from 0 to 1."""
+        thin, long = sorted((self.wide, self.high))
+        if not 0.78 < thin / long <= 0.9 or self.corners()[2] > 0.12 or self.filled < 0.92 or self.dent() > 0.07: return None
+        lying, n = self.wide > self.high, self.n
+        x0, y0, x1, y1 = (round(v * n) for v in (self.left + 0.05 * self.wide, self.top + 0.05 * self.high, self.right - 0.05 * self.wide, self.bottom - 0.05 * self.high))
+        dot = lambda x, y: self.raw[4 * (y * n + x):4 * (y * n + x) + 3]
+        drawn = [(x if lying else y) for y in range(y0, y1) for x in range(x0, x1) if max(far(dot(x, y), dot(x + 1, y)), far(dot(x, y), dot(x, y + 1))) > NEAR]
+        if not drawn: return None
+        start, half = (self.left if lying else self.top) * n, thin / long / 2
+        at = min(1 - half, max(half, (sum(drawn) / len(drawn) - start) / (long * n)))
+        lost = sum(abs((d - start) / (long * n) - at) > half - 0.04 for d in drawn) / len(drawn)
+        return at if lost < 0.12 else None
+
+    def even(self):
+        """It is the same turned over, to the side and upside down: a disc and a box are, a shield is a thing of its own."""
+        spots = [((i + 0.5) / 40, (j + 0.5) / 40) for i in range(40) for j in range(40)]; spans = [(row.index(True), self.n - row[::-1].index(True)) if True in row else (0, 0) for row in self.full]
+        def inside(u, v): a, b = spans[min(self.n - 1, int((self.top + v * self.high) * self.n))]; return a <= int((self.left + u * self.wide) * self.n) < b
+        return sum(inside(u, v) != inside(1 - u, v) or inside(u, v) != inside(u, 1 - v) for u, v in spots) / len(spots) < 0.025
+
+    def holds(self, stops):
+        """There is a drawing in it, not only the colours of its edge."""
+        spots = [(i / 40, j / 40) for i in range(40) for j in range(40) if math.hypot(i / 40 - 0.5, j / 40 - 0.5) < 0.38]
+        return sum(far(self.at(self.left + u * self.wide, self.top + v * self.high), blend(stops, v)) > NEAR for u, v in spots) > 0.01 * len(spots)
+
+    def shrunk(self, part, about=None):
+        x0, y0 = about or self.centre
+        return [(x0 + (x - x0) * part, y0 + (y - y0) * part) for x, y in self.line]
+
+    def edge(self, part, about=None):
+        """The colours along its line, a little further in: [(height from 0 to 1, colour)] of the plate that goes on from there, and
+        how much of the line has them."""
+        line, spots = self.shrunk(part, about), []
+        long = sum(math.dist(a, b) for a, b in zip(line, line[1:] + line[:1]))
+        for a, b in zip(line, line[1:] + line[:1]):
+            many = max(1, round(96 * math.dist(a, b) / long))
+            spots += [(a[0] + (b[0] - a[0]) * i / many, a[1] + (b[1] - a[1]) * i / many, math.dist(a, b) / many) for i in range(many)]
+        low, high = min(s[1] for s in spots), max(s[1] for s in spots); seen = [((y - low) / (high - low), self.at(x, y), w) for x, y, w in spots]
+        stops = []
+        for a, b in ((0, 0.2), (0.2, 0.4), (0.4, 0.6), (0.6, 0.8), (0.8, 1.01)):
+            here = [(c, w) for v, c, w in seen if a <= v < b and c[3] > 200]
+            if here: stops.append(((a + min(b, 1)) / 2, tuple(middle([(c[i], w) for c, w in here]) for i in range(3))))
+        if not stops: return [], 0
+        good = sum(w for v, c, w in seen if c[3] > 200 and far(c, blend(stops, v)) < NEAR)
+        steps = max((far(a[1], b[1]) for a, b in zip(stops, stops[1:])), default=0)
+        return stops, good / sum(w for _, _, w in seen) if steps < 110 else 0       # light may change along an edge, but not leap
+
+
+def middle(pairs):
+    """The middle one of values that weigh differently."""
+    half = sum(w for _, w in pairs) / 2
+    for value, w in sorted(pairs):
+        half -= w
+        if half <= 0: return value
+
+
+def blend(stops, v):
+    for (a, one), (b, two) in zip(stops, stops[1:]):
+        if v <= b: k = max(0, (v - a) / (b - a)); return tuple(p + (q - p) * k for p, q in zip(one, two))
+    return stops[-1][1]
+
+
+def colour(c): return "#" + "".join(f"{round(v):02x}" for v in c[:3])
+def rgb(text): return tuple(int(text[i:i + 2], 16) for i in (1, 3, 5))
+
+
+# ---- each kind ---------------------------------------------------------------------------------------------------------------
+def shaped(data):
+    """A picture (the bytes of its file) in our shape, as SVG, and what it was."""
+    address = link(data); seen = Picture(address)
+    image = lambda size, x, y, more="": f'<image x="{MIDDLE - size * x:.2f}" y="{MIDDLE - size * y:.2f}" width="{size:.2f}" height="{size:.2f}" href="{address}"{more}/>'
+    centre = ((seen.left + seen.right) / 2, (seen.top + seen.bottom) / 2)
+    flat = seen.square(); page = None if flat else seen.page()
+    if flat or page is not None:
+        inside = 1 - 2 * max(0.015, (seen.dent() if flat else 0) + 0.005)      # its own soft edge and rim stay outside,
+        if flat: inside = min(inside, (0.5 - seen.corners()[-1]) / (0.5 - CORNER))   # and its corners, where they are rounder than ours
+        stops = seen.edge(inside * 0.97, centre)[0] or [(0, rgb(PAPER[0])), (1, rgb(PAPER[1]))]                # glass has no colour: paper behind it
+        if page is not None: centre = (seen.left + page * seen.wide, centre[1]) if seen.wide > seen.high else (centre[0], seen.top + page * seen.high)
+        # It ends one dot before our edge, so that the edge itself is drawn as in every other icon.
+        within = f'<clipPath id="in"><path d="{outline(1024 / SIDE)}"/></clipPath>'
+        return tile([(at, colour(c)) for at, c in stops], f'<g clip-path="url(#in)">{image(BODY / min(seen.wide, seen.high) / inside, *centre)}</g>', within), "tile" if flat else "page"
+    if seen.filled > 0.92 and seen.even():
+        found = [(part, *seen.edge(part, centre)) for part in (0.96, 0.9, 0.85)]; best = max(f[2] for f in found)
+        if best > 0.88 and seen.holds(next(f[1] for f in found if f[2] == best)):
+            part, stops, _ = next(f for f in found if f[2] > best - 0.05)
+            within = [f for f in found if f[0] < part and f[2] > 0.95 and far(blend(stops, 0.5), blend(f[1], 0.5)) > NEAR]
+            if within: part, stops, _ = within[-1]             # a ring around it is a frame of its own: what lies in it counts
+            size = BODY * (1 if seen.corners()[-1] > 0.12 else 0.92) / max(seen.wide, seen.high)      # what is drawn in a box comes nearer to its edge
+            if best < 0.97: size /= part - 0.05                # something runs over its edge: so it does over ours
+            place = lambda part: "M" + "L".join(f"{MIDDLE + size * (x - centre[0]):.1f} {MIDDLE + size * (y - centre[1]):.1f}" for x, y in seen.shrunk(part, centre)) + "Z"
+            tall = seen.high * part * size / BODY               # the colours lie where the field lies, and go on from there
+            stops = [(0.5 + (at - 0.5) * tall, colour(c)) for at, c in stops]
+            soft = f'<filter id="soft" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="{BODY * 0.012:.1f}"/></filter><mask id="field" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><path d="{place(part - 0.03)}" fill="#fff" filter="url(#soft)"/></mask>'
+            return tile(stops, f'<g mask="url(#field)"><path d="{place(0.96)}" fill="{PAPER[0]}"/>{image(size, *centre)}</g>', soft), "field"   # paper shows through its holes
+    size = BODY * min(SPAN / seen.area ** 0.5, MOST / max(seen.wide, seen.high))
+    x, y = ((a + b) / 2 for a, b in zip(centre, seen.centre))   # between the middle of its box and that of its weight
+    line = [(c, math.dist(a, b)) for a, b in zip(seen.line, seen.line[1:] + seen.line[:1]) for c in [seen.at(*(p + (q - p) * 0.06 for p, q in zip(a, seen.centre)))] if c[3] > 128]
+    clear = lambda plate: sum(w for c, w in line if far(c, blend([(0, rgb(plate[0])), (1, rgb(plate[1]))], 0.5)) > NEAR) / (sum(w for _, w in line) or 1)
+    return tile(GRAPHITE if clear(PAPER) < 0.5 < clear(GRAPHITE) else PAPER, image(size, x, y)), "mark"
+
+
+# ---- the pictures of the apps ------------------------------------------------------------------------------------------------
+OURS = re.compile(r"(^|/)(org\.dynos[.-]|dynos-)[^/]*$")      # a picture that has the shape already (desktop/Apps.qml asks the same)
+RULE = hashlib.sha1(Path(__file__).read_bytes()).hexdigest()[:10]            # another rule makes every picture anew
+
+
+def named(app): return PREFIX + re.sub(r"[^A-Za-z0-9._+-]", "_", app)
+
+
+def facts(text):
+    """The lines of the first part of a .desktop file."""
+    return dict(map(str.strip, line.split("=", 1)) for line in re.split(r"^\[(?!Desktop Entry\])", text, maxsplit=1, flags=re.M)[0].splitlines() if "=" in line and line[0] != "#")
+
+
+def dots(file):
+    """How many dots wide a picture is. A drawing has as many as one wants."""
+    if file.suffix in (".svg", ".svgz"): return 1 << 20
+    if file.suffix != ".png": return 32
+    with file.open("rb") as f: head = f.read(24)
+    return struct.unpack(">I", head[16:20])[0] if len(head) == 24 else 0
+
+
+@functools.cache
+def shelf(share):
+    """Every picture that apps brought into a folder like /usr/share, by its name."""
+    found = {}
+    inside = lambda folder: list(os.scandir(folder)) if os.path.isdir(folder) else []
+    for folder in [*(kind for size in inside(share / "icons/hicolor") if size.name != "symbolic" for kind in inside(size)), share / "pixmaps"]:
+        for file in inside(folder): found.setdefault(file.name.rsplit(".", 1)[0], []).append(Path(file.path))
+    return found
+
+
+def source(icon, shares):
+    """The best picture for what a .desktop file says: its own drawing, or its largest one. A small one gives way to that of a theme."""
+    if icon.startswith("/"): return Path(icon) if Path(icon).is_file() else None
+    stem = re.sub(r"\.(png|svgz?|xpm)$", "", icon)
+    own = max((f for share in shares for f in shelf(share).get(stem, []) if f.suffix in (".svg", ".svgz", ".png", ".xpm") and f.is_file()), key=dots, default=None)
+    if own and dots(own) >= 128: return own
+    themes = (f for share in shares for theme in ("Papirus/64x64", "Papirus/48x48", "Adwaita/scalable") for kind in ("apps", "devices", "categories", "mimetypes", "places", "status", "legacy") for f in [share / "icons" / theme / kind / f"{stem}.svg"])
+    return next((f for f in themes if f.is_file()), own)
+
+
+def stamped(file, to):
+    """What a picture made of this file says about itself, and whether the one that is there says so."""
+    what = file.stat(); stamp = f"dynos\0{file}|{what.st_size}|{what.st_mtime_ns}|{RULE}".encode("utf-8", "replace")
+    if not to.is_file(): return stamp, False
+    with to.open("rb") as f: return stamp, stamp in f.read(4096)
+
+
+def make(file, to, stamp):
+    """Makes the picture of one app. True when it is there."""
+    try: png = drawn(shaped(file.read_bytes())[0], SIDE)
+    except (OSError, ValueError, ArithmeticError, LookupError, zlib.error, subprocess.SubprocessError) as e:
+        print(f"shape-icon: {file}: {e}", file=sys.stderr); to.unlink(missing_ok=True); return False
+    note = b"tEXt" + stamp                    # where it comes from stands in the picture itself, behind its first 33 bytes
+    new = to.with_suffix(".new"); new.write_bytes(png[:33] + struct.pack(">I", len(stamp)) + note + struct.pack(">I", zlib.crc32(note)) + png[33:]); new.replace(to)
+    return True
+
+
+def make_all(wanted, share):
+    """The pictures of these apps ({name: file}) in a folder like /usr/share, and no others. The names of those that are there."""
+    folder = share / f"icons/hicolor/{SIDE}x{SIDE}/apps"
+    if wanted: folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob(f"{PREFIX}*"):
+        if old.stem not in wanted: old.unlink()
+    said = {name: stamped(file, folder / f"{name}.png") for name, file in wanted.items()}
+    due = [name for name, (_, good) in said.items() if not good]
+    if not due: return set(wanted)                         # the usual case, after every package that brings no app: over in no time
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(4) as many: made = dict(zip(due, many.map(lambda name: make(wanted[name], folder / f"{name}.png", said[name][0]), due)))
+    return {name for name in wanted if made.get(name, True)}
+
+
+def mine():
+    home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    only = [home, home / "flatpak/exports/share", Path("/var/lib/flatpak/exports/share")]; seen, wanted = set(), {}
+    for share in only:
+        for file in sorted((share / "applications").rglob("*.desktop")):
+            app = "-".join(file.relative_to(share / "applications").parts)[:-8]
+            if app in seen or not file.is_file(): continue
+            seen.add(app); said = facts(file.read_text(encoding="utf-8", errors="replace")); icon = said.get("Icon", "")
+            if not icon or OURS.search(icon) or "true" in (said.get("NoDisplay"), said.get("Hidden")): continue
+            picture = source(icon, [*only, Path("/usr/local/share"), Path("/usr/share")])
+            if picture: wanted[named(app)] = picture
+    make_all(wanted, home)
+
+
+def main():
+    if sys.argv[1:] == ["--mine"]: return mine()
+    if len(sys.argv) != 3: sys.exit(__doc__)
+    Path(sys.argv[2]).write_bytes(drawn(shaped(Path(sys.argv[1]).read_bytes())[0], SIDE))
+
+
+if __name__ == "__main__": main()

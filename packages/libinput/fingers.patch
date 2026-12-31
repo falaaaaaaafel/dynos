@@ -1,0 +1,136 @@
+diff --git a/src/evdev-mt-touchpad-gestures.c b/src/evdev-mt-touchpad-gestures.c
+index ae42b51..8ad7b44 100644
+--- a/src/evdev-mt-touchpad-gestures.c
++++ b/src/evdev-mt-touchpad-gestures.c
+@@ -38,11 +38,13 @@ enum gesture_cancelled {
+ #define DEFAULT_GESTURE_SWITCH_TIMEOUT usec_from_millis(100)
+ #define DEFAULT_GESTURE_SWIPE_TIMEOUT usec_from_millis(150)
+ #define DEFAULT_GESTURE_PINCH_TIMEOUT usec_from_millis(300)
+-#define DRAG_3FG_OR_SWIPE_TIMEOUT usec_from_millis(80)
++#define DRAG_3FG_OR_SWIPE_TIMEOUT usec_from_millis(100)
++/* dynOS: fingers never land all at once. One that joins the three (or four) of
++ * a drag within this time after they landed makes a swipe of it. */
++#define DRAG_3FG_JOIN_TIMEOUT usec_from_millis(250)
+ 
+ #define HOLD_AND_MOTION_THRESHOLD 0.5 /* mm */
+ #define PINCH_DISAMBIGUATION_MOVE_THRESHOLD 1.5 /* mm */
+-#define DRAG_3FG_OR_SWIPE_MOVE_THRESHOLD 5 /* mm */
+ 
+ enum gesture_event {
+ 	GESTURE_EVENT_RESET,
+@@ -1054,11 +1056,6 @@ tp_gesture_handle_event_on_state_3fg_drag_or_swipe(struct tp_dispatch *tp,
+ 						   enum gesture_event event,
+ 						   usec_t time)
+ {
+-	struct tp_touch *first = tp->gesture.touches[0],
+-			*second = tp->gesture.touches[1];
+-	struct phys_coords first_moved, second_moved;
+-	double first_mm, second_mm;
+-
+ 	switch (event) {
+ 	case GESTURE_EVENT_RESET:
+ 		libinput_timer_cancel(&tp->gesture.hold_timer);
+@@ -1091,17 +1088,10 @@ tp_gesture_handle_event_on_state_3fg_drag_or_swipe(struct tp_dispatch *tp,
+ 	case GESTURE_EVENT_3FG_DRAG_OR_SWIPE_TIMEOUT:
+ 		libinput_timer_cancel(&tp->gesture.drag_3fg_or_swipe_timer);
+ 
+-		first_moved = tp_gesture_mm_moved(tp, first);
+-		second_moved = tp_gesture_mm_moved(tp, second);
+-		first_mm = hypot(first_moved.x, first_moved.y);
+-		second_mm = hypot(second_moved.x, second_moved.y);
+-		if ((first_mm + second_mm) / 2.0 >= DRAG_3FG_OR_SWIPE_MOVE_THRESHOLD) {
+-			tp->gesture.state = GESTURE_STATE_SWIPE;
+-		} else {
+-			/* Cancel the swipe */
+-			tp_gesture_cancel(tp, time);
+-			tp->gesture.state = GESTURE_STATE_3FG_DRAG_START;
+-		}
++		/* dynOS: a quick movement is a drag too, because with this drag
++		 * on a swipe takes one finger more. */
++		tp_gesture_cancel(tp, time);
++		tp->gesture.state = GESTURE_STATE_3FG_DRAG_START;
+ 		break;
+ 	}
+ }
+@@ -2234,6 +2224,41 @@ tp_gesture_debounce_finger_changes(struct tp_dispatch *tp)
+ 	abort();
+ }
+ 
++/* dynOS: the fourth finger of a swipe that lands after the other three, which
++ * are a drag already, or the third of a drag after two that scroll. Without
++ * this the drag goes on, and the swipe is lost. */
++static bool
++tp_gesture_finger_joins(struct tp_dispatch *tp, unsigned int touches, usec_t time)
++{
++	if (tp->drag_3fg.nfingers == 0 || tp->gesture.finger_count < 2 ||
++	    touches < tp->drag_3fg.nfingers || touches <= tp->gesture.finger_count)
++		return false;
++
++	switch (tp->gesture.state) {
++	case GESTURE_STATE_SCROLL:
++	case GESTURE_STATE_3FG_DRAG_OR_SWIPE_START:
++	case GESTURE_STATE_3FG_DRAG_OR_SWIPE:
++	case GESTURE_STATE_3FG_DRAG_START:
++	case GESTURE_STATE_3FG_DRAG:
++		return usec_cmp(time,
++				usec_add(tp->gesture.initial_time,
++					 DRAG_3FG_JOIN_TIMEOUT)) < 0;
++	default:
++		return false;
++	}
++}
++
++/* dynOS: fingers leave one after the other too. As long as two are there they
++ * hold what they swiped, and do not begin to drag or to scroll. */
++static bool
++tp_gesture_fingers_leave(struct tp_dispatch *tp, unsigned int touches)
++{
++	return tp->drag_3fg.nfingers != 0 &&
++	       tp->gesture.state == GESTURE_STATE_SWIPE &&
++	       tp->gesture.finger_count > tp->drag_3fg.nfingers &&
++	       touches < tp->gesture.finger_count && touches >= 2;
++}
++
+ void
+ tp_gesture_update_finger_state(struct tp_dispatch *tp, usec_t time)
+ {
+@@ -2251,6 +2276,15 @@ tp_gesture_update_finger_state(struct tp_dispatch *tp, usec_t time)
+ 			tp_gesture_stop(tp, time);
+ 			tp->gesture.finger_count = 0;
+ 			tp->gesture.finger_count_pending = 0;
++		} else if (tp_gesture_fingers_leave(tp, active_touches)) {
++			tp->gesture.finger_count_pending = 0;
++		} else if (tp_gesture_finger_joins(tp, active_touches, time)) {
++			libinput_timer_cancel(&tp->gesture.drag_3fg_or_swipe_timer);
++			libinput_timer_cancel(&tp->gesture.finger_count_switch_timer);
++			tp->gesture.drag_3fg_release_time = time;
++			tp_gesture_cancel(tp, time);
++			tp->gesture.finger_count = active_touches;
++			tp->gesture.finger_count_pending = 0;
+ 			/* Immediately switch to new mode to avoid initial latency */
+ 		} else if (!tp_gesture_debounce_finger_changes(tp)) {
+ 			tp->gesture.finger_count = active_touches;
+diff --git a/src/evdev-mt-touchpad-thumb.c b/src/evdev-mt-touchpad-thumb.c
+index 876fe80..b4cbaf7 100644
+--- a/src/evdev-mt-touchpad-thumb.c
++++ b/src/evdev-mt-touchpad-thumb.c
+@@ -301,6 +301,19 @@ tp_thumb_update_multifinger(struct tp_dispatch *tp)
+ 	distance.y = abs(first->point.y - second->point.y);
+ 	mm = evdev_device_unit_delta_to_mm(tp->device, &distance);
+ 
++	/* dynOS: the last finger of a drag or a swipe lands while the others
++	 * move already, and it is often the little finger, the lowest one. A
++	 * thumb comes later, or lies further down.
++	 */
++	if (newest && tp->drag_3fg.nfingers != 0 &&
++	    tp->nfingers_down >= tp->drag_3fg.nfingers &&
++	    usec_cmp(newest->initial_time,
++		     usec_add_millis(oldest->initial_time, 250)) < 0 &&
++	    mm.y < 32.0) {
++		tp_thumb_lift(tp);
++		return;
++	}
++
+ 	/* Speed-based thumb detection: if an existing finger is moving, and
+ 	 * a new touch arrives, mark it as a thumb if it doesn't qualify as a
+ 	 * 2-finger scroll. Also account for a thumb dropping onto the touchpad

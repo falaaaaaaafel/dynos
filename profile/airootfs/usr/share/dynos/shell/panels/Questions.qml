@@ -86,11 +86,11 @@ Scope {
 
     // ---- About This Mac ---------------------------------------------------------------------------
     property var facts: ({})
-    function about() { facts = ({}); reader.running = true; mac.show() }
+    function about() { if (!mac.open) reader.running = true } // it is shown with all that it tells, and does not grow afterwards
     Process {
         id: reader
         command: ["bash", "-c", "cat /sys/class/dmi/id/product_name; sed -n 's/^model name.*: //p' /proc/cpuinfo | head -1; awk '/MemTotal/ {printf \"%d GB\\n\", $2/1048576+0.9}' /proc/meminfo; (. /etc/dynos-release; echo \"${VERSION:-}\"); uname -r; df -B1 --output=avail,size / | tail -1 | awk '{printf \"%.0f GB free of %.0f GB\\n\", $1/1e9, $2/1e9}'"]
-        stdout: StdioCollector { onStreamFinished: scope.facts = Facts.of(text.trim().split("\n")) }
+        stdout: StdioCollector { onStreamFinished: { scope.facts = Facts.of(text.trim().split("\n")); mac.show() } }
     }
     Sheet {
         id: mac

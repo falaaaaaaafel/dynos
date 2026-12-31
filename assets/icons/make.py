@@ -8,6 +8,7 @@ MARK = "#ffd60a"
 def line(d, width=60, colour="#fff"): return f'<path d="{d}" fill="none" stroke="{colour}" stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round"/>'
 def dot(x, y, r=46, colour=MARK): return f'<circle cx="{x}" cy="{y}" r="{r}" fill="{colour}"/>'
 def ring(x, y, r, width=60): return f'<circle cx="{x}" cy="{y}" r="{r}" fill="none" stroke="#fff" stroke-width="{width}"/>'
+BODY = line("M318 366H706", 54) + line("M352 366L379 698A46 46 0 0 0 425 740H599A46 46 0 0 0 645 698L672 366", 54)      # of the bin
 ICONS = {
     # what follows from what: lines of text, and where the next word goes
     "axiom": ("#6b7280", "#343a44", line("M318 366H706M318 512H706M318 658H500") + line("M606 604V712", 60, MARK)),
@@ -57,6 +58,11 @@ ICONS = {
     "mac": ("#7a7f88", "#3a3e46", line("M330 300H694L752 566V678A40 40 0 0 1 712 718H312A40 40 0 0 1 272 678V566Z", 52) + line("M290 566H734", 44) + dot(660, 642, 36)),
     # a drop, and the waves that carry it
     "airdrop": ("#2f8cf0", "#0c47a6", line("M330 392A258 258 0 0 1 694 392M410 486A144 144 0 0 1 614 486", 56) + f'<path d="M512 536C566 600 594 642 594 684A82 82 0 0 1 430 684C430 642 458 600 512 536Z" fill="{MARK}"/>'),
+    # what comes down lands here
+    "downloads": ("#4ba3f5", "#1a5fc4", line("M300 584V684A46 46 0 0 0 346 730H678A46 46 0 0 0 724 684V584", 56) + line("M512 290V566M398 456L512 570 626 456", 60, MARK)),
+    # what is not needed any more. Empty it is a line and has its lid; full it is solid, and paper looks out of it
+    "trash": ("#868d97", "#434952", BODY + line("M430 366V324A40 40 0 0 1 470 284H554A40 40 0 0 1 594 324V366", 54) + line("M460 474L470 634M564 474L554 634", 44)),
+    "trash-full": ("#868d97", "#434952", '<path d="M404 372L436 262 520 296 496 372ZM506 372L534 268 632 300 612 372Z" fill="#ffd60a" stroke="#ffd60a" stroke-width="18" stroke-linejoin="round"/><path d="M352 366L379 698A46 46 0 0 0 425 740H599A46 46 0 0 0 645 698L672 366Z" fill="#fff"/>' + BODY + line("M460 474L470 634M564 474L554 634", 44, "#5f6670")),
     # it falls into its place and stays there
     "installer": ("#4a7bd8", "#1d3f86", line("M512 296V560M404 462L512 570 620 462", 60) + line("M326 700H698", 60, MARK)),
 }

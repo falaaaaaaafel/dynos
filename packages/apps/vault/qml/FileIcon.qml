@@ -6,7 +6,8 @@ Item {
     id: icon
     property var entry: null
     property real size: 64
-    property bool dark: false
+    property var look: null               // for light or dark, and the colour of folders
+    readonly property bool dark: look ? look.dark : false
     property bool pale: false             // cut, and waits to be pasted
     property string home: ""
     readonly property bool shows: thumb.status === Image.Ready && thumb.implicitWidth > 1 // one that failed is empty
@@ -22,7 +23,7 @@ Item {
         anchors.fill: parent
         visible: !icon.shows
         sourceSize: Qt.size(Math.ceil(icon.size * icon.sharp), Math.ceil(icon.size * icon.sharp))
-        source: icon.entry ? Icons.of(icon.entry, icon.size, icon.home, icon.dark) : ""
+        source: icon.entry ? Icons.of(icon.entry, icon.size, icon.home, icon.dark, icon.look ? icon.look.accent : "") : ""
     }
     Image {
         id: thumb

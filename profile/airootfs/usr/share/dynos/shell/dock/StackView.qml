@@ -8,8 +8,8 @@ import "../physics"
 import "../physics/Newton.js" as Newton
 import "Stack.js" as Stack
 
-// The files of a folder in the Dock: a fan that springs up from its icon, a grid, or a list. Everything comes out of the
-// icon and goes back into it, on its own spring: what flies further takes longer.
+// The files of a folder in the Dock: a fan that springs up from its icon, each on its own spring, or a grid or a list, into which the
+// icon itself turns. Everything goes back into the icon.
 Item {
     id: stack
     required property var look
@@ -32,18 +32,18 @@ Item {
     readonly property bool upright: edge !== "bottom"
     readonly property real high: (upright ? height : from.y) - ceiling - 24
     readonly property string view: Stack.viewOf(wanted, files.length, upright, high)
-    readonly property alias pane: pane
+    readonly property alias pane: board.pane
     readonly property int shown: view === "fan" ? Math.min(files.length, Stack.fits(high)) : files.length
-    readonly property bool there: open || leaving.running // what is on its way back is still to be seen
+    readonly property bool there: open || leaving.running || board.there // what is on its way back is still to be seen
     // The part of it in which everything happens, without shadows: the panel is no larger than that (panels/Stack.qml).
     readonly property var reach: {
-        if (view !== "fan") return { left: pane.x, top: pane.rest, right: pane.x + pane.width, bottom: pane.rest + pane.height + 70 } // it rises from 70 below
+        if (view !== "fan") return { left: Math.min(board.x, from.x), top: Math.min(board.y, from.y), right: Math.max(board.x + board.width, from.x + from.width), bottom: Math.max(board.y + board.height, from.y + from.height) }
         const tip = Stack.along(Stack.FIRST + shown * Stack.STEP, lean), x = from.x + from.width / 2, half = Stack.ICON / 2, words = 12 + 250 + 22
         const turned = words * Math.sin(Math.abs(tip.turn) * Math.PI / 180) // the names turn with the blade
         return { left: x + Math.min(0, tip.x) - half - (wordsLeft ? words : 0), top: from.y - tip.y - half - turned, right: x + Math.max(0, tip.x) + half + (wordsLeft ? 0 : words), bottom: from.y + half + turned }
     }
 
-    onOpenChanged: { at = -1; if (open) { rise.jump(70); rise.goal = 0; forceActiveFocus() } else leaving.restart() }
+    onOpenChanged: { at = -1; if (open) { board.outOf(from); forceActiveFocus() } else leaving.restart() }
     Timer { id: leaving; interval: stack.view === "fan" ? 260 : 1 }
 
     readonly property int across: view === "grid" ? grid.columns : 1
@@ -83,7 +83,7 @@ Item {
             Drag.dragType: Drag.Automatic
             Drag.supportedActions: Qt.CopyAction | Qt.MoveAction | Qt.LinkAction
             Drag.mimeData: hold.file ? { "text/uri-list": hold.file.url + "\r\n", "text/plain": hold.file.path } : ({})
-            Drag.imageSource: hold.file ? FileIcons.of(hold.file, 64, "", hold.of.look.dark) : ""
+            Drag.imageSource: hold.file ? FileIcons.of(hold.file, 64, "", hold.of.look.dark, hold.of.look.accent) : ""
             Drag.imageSourceSize: Qt.size(64, 64)
             Drag.hotSpot: Qt.point(32, 32)
             Drag.onDragStarted: hold.of.carrying = true
@@ -151,18 +151,17 @@ Item {
     }
 
     // ---- the grid and the list -----------------------------------------------------------
-    Body { id: rise; size: 420; material: Newton.GLASS }
-    Pane {
-        id: pane
-        visible: stack.open && stack.view !== "fan" && !stack.carrying
+    MorphPane {
+        id: board
+        open: stack.open && stack.view !== "fan"
+        visible: there && !stack.carrying
         look: stack.look
-        radius: Corner.WINDOW
+        corner: Corner.WINDOW
         readonly property real pad: 14
         width: grid.columns * grid.cellWidth + 2 * pad
         height: head.height + Math.min(Math.max(1, Math.ceil(stack.files.length / grid.columns)) * grid.cellHeight, grid.room) + pad
         x: Math.max(12, Math.min(stack.width - width - 12, stack.edge === "left" ? stack.from.x + stack.from.width + 20 : stack.edge === "right" ? stack.from.x - width - 20 : stack.from.x + stack.from.width / 2 - width / 2))
-        readonly property real rest: stack.upright ? Math.max(stack.ceiling, Math.min(stack.height - height - 12, stack.from.y + stack.from.height / 2 - height / 2)) : stack.from.y - 18 - height
-        y: rest + rise.value
+        y: stack.upright ? Math.max(stack.ceiling, Math.min(stack.height - height - 12, stack.from.y + stack.from.height / 2 - height / 2)) : stack.from.y - 18 - height
         MouseArea { anchors.fill: parent } // a click on the pane is not one beside it
         Item {
             id: head
@@ -187,16 +186,16 @@ Item {
             id: grid
             readonly property bool list: stack.view === "list"
             readonly property int columns: list ? 1 : Stack.columns(Math.max(3, stack.files.length), Math.min(860, stack.width - 80), 560)
-            readonly property real room: Math.max(cellHeight, Math.min(stack.high - head.height - pane.pad - 18, 560))
+            readonly property real room: Math.max(cellHeight, Math.min(stack.high - head.height - board.pad - 18, 560))
             function show(i) { const row = Math.floor(i / columns) * cellHeight; if (row < contentY) roll.glideTo(row); else if (row + cellHeight > contentY + height) roll.glideTo(row + cellHeight - height) }
-            x: pane.pad
+            x: board.pad
             y: head.height
             width: columns * cellWidth
-            height: pane.height - head.height - pane.pad
+            height: board.height - head.height - board.pad
             cellWidth: list ? 330 : Stack.CELL
             cellHeight: list ? 34 : Stack.CELL
             clip: true
-            model: stack.open && stack.view !== "fan" ? stack.files.length : 0 // also while one is carried: that one is told when it ends
+            model: board.there ? stack.files.length : 0 // also while one is carried: that one is told when it ends
             delegate: Item {
                 id: cell
                 required property int index
