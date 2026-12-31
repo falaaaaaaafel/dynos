@@ -19,7 +19,7 @@ work() {  # install | back-N: starts it as the button does after the password, a
     journalctl -b -u "dynos-update@$1" --no-pager -o cat > "$r/$stage-steps.txt"
     "$U" status --json | tee "$r/$stage-status.json"; cp /var/log/dynos-update.log "$r/$stage-pacman.log"
 }
-versions() { pacman -Q nano "$kernel" "$kernel-headers"; ( . /etc/os-release; echo "$NAME $VERSION" ); }
+versions() { pacman -Q nano "$kernel" "$kernel-headers" dynos-system; ( . /etc/os-release; echo "$NAME $VERSION" ); }
 is() { check "$1" "/usr/local/lib/dynos/update status --json | jq -e '$2'"; }
 export -f versions; export kernel
 
@@ -50,6 +50,8 @@ update-works)
     work install
     is "the next update is installed" '.last == "installed" and .restart and .problem == "" and (.copies | length) >= 1'
     check "nothing was broken before or after it" 'tail -2 /var/log/dynos-update.log | grep -qx "Broken before: {}" && tail -1 /var/log/dynos-update.log | grep -qx "Broken after: {}"'
+    check "dynOS itself comes from its releases" '[[ $(vercmp "$(pacman -Q dynos-system | cut -d" " -f2)" "$(LC_ALL=C pacman -Si dynos/dynos-system | sed -n "s/^Version *: //p")") -ge 0 ]]'
+    echo "INFO   dynOS: $(grep dynos-system "$note/first"), then $(pacman -Q dynos-system), $(LC_ALL=C pacman -Si dynos/dynos-system | grep ^Version)"
     check "nothing is left to update" '! pacman -Qu | grep -v ignored'
     check "the boot menu offers the copy" 'grep -q "dynOS as it was on" /boot/grub/custom.cfg && grub-script-check /boot/grub/custom.cfg' ;;
 update-undone)

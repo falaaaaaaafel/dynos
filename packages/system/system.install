@@ -1,0 +1,5 @@
+# The desktop itself changes with the next start, which every update asks for.
+post_upgrade() {
+    systemctl daemon-reload 2>/dev/null || true
+    /usr/local/lib/dynos/label-keys >/dev/null 2>&1 || true   # its words and taken.json may be new; the apps are the old ones
+}

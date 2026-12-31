@@ -1,0 +1,14 @@
+# Everything of dynOS that is no program of its own: the desktop's shell, the keys, the looks, the services and the tools. A package,
+# so that an update brings it like any other part. build/system-package.sh puts the files next to this one, in tree/.
+pkgname=dynos-system
+pkgver=${DYNOS_VERSION:-1.0}
+pkgrel=1
+pkgdesc='The desktop, the keys, the looks and the tools of dynOS'
+arch=('x86_64')
+url='https://github.com/falaaaaaaafel/dynos'
+license=('custom:dynOS')
+depends=('filesystem' 'bash' 'python')
+options=('!strip' '!debug' '!zipman' '!purge' 'emptydirs')
+install=system.install
+backup=($(cd "$startdir/tree" && find etc -type f | sort))   # settings: whoever changed one keeps theirs
+package() { cp -a "$startdir/tree/." "$pkgdir/"; }
