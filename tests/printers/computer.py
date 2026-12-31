@@ -159,8 +159,11 @@ def again(printer, queue, address):
     sh("systemctl stop cups.path cups.socket cups.service; sleep 1; systemctl start cups.socket cups.path")
     check("the computer started again: what waits wakes the print service", wait(lambda: sh("systemctl is-active cups.service")[0] == 0, 15))
     printer.plug(); data = printer.got(90)
-    check("the printer is back: the page is printed by itself", language.language(data), f"{len(data)} bytes, {time.time() - printer.plugged:.0f} s after it was plugged in")
+    check("the printer is back: the page is printed by itself", len(data) > 3000, f"{language.language(data)}, {len(data)} bytes, {time.time() - printer.plugged:.0f} s after it was plugged in")
     check("and it has still one queue", len([a for a in queues().values() if address in a["device-uri"][0]]) == 1 and len(queues()) == before)
+    # A queue as the first dynOS made it, without dynos-raster in front of its driver.
+    ppd = Path(f"/etc/cups/ppd/{queue}.ppd"); printer.unplug(); Path("/tmp/old.ppd").write_text(re.sub(r"^\*% driver: (.*)\n(.*)dynos-raster", r"\2\1", ppd.read_text(), flags=re.M)); sh(["lpadmin", "-p", queue, "-P", "/tmp/old.ppd"]); old = "dynos-raster" not in ppd.read_text()
+    printer.plug(); check("a queue of an older dynOS is renewed when its printer is plugged in", old and wait(lambda: "dynos-raster" in ppd.read_text(), 30), "" if old else "the queue could not be made old")
 
 
 def unknown():

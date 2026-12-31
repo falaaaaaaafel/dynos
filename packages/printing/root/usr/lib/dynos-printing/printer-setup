@@ -55,6 +55,15 @@ def watch():
         say(f"CUPS will not tell of empty trays: status {status:#x}")
 
 
+def give(text, *options):
+    """Makes this text the PPD of a queue."""
+    path = printers.STATE / "new.ppd"; path.write_text(text, encoding="utf-8", errors="replace")
+    try:
+        lpadmin(*options, "-P", str(path), "-E")
+    finally:
+        path.unlink(missing_ok=True)
+
+
 def add(name, uri, title, driver=None, where=""):
     options = ["-p", name, "-v", uri, "-D", title, "-o", "printer-error-policy=retry-job", "-o", "printer-is-shared=false"] + (["-L", where] if where else [])
     if driver is None:
@@ -63,12 +72,7 @@ def add(name, uri, title, driver=None, where=""):
     else:
         before, text = "", printers.whole_lines(printers.for_this_country(printers.ppd(driver)))
     if text != before:
-        path = printers.STATE / "new.ppd"
-        path.write_text(text, encoding="utf-8", errors="replace")
-        try:
-            lpadmin(*options, "-P", str(path), "-E")
-        finally:
-            path.unlink(missing_ok=True)
+        give(text, *options)
     with contextlib.suppress(OSError):
         watch()
 
@@ -167,6 +171,9 @@ def usb():
         driver, how = printers.choose(part, table)
         lost = uri in known and driver and printers.missing(driver) and driver.nick == (there[known[uri]].get("printer-make-and-model") or [""])[0]
         if uri in known and not lost:
+            before = printers.queue_ppd(known[uri]); text = printers.whole_lines(before)
+            if text != before:                                # a queue from the time before dynos-raster; CUPS keeps the choices that were made
+                give(text, "-p", known[uri])
             if driver:
                 firmware(driver, part, uri, known[uri])
             say(f"{title}: has its queue already, {known[uri]}"); continue
