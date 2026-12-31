@@ -27,7 +27,7 @@ diff --git a/crates/window/src/native_menu/dynos.rs b/crates/window/src/native_m
 new file mode 100644
 --- /dev/null
 +++ b/crates/window/src/native_menu/dynos.rs
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,117 @@
 +//! The menu bar of dynOS: its island shows the menus of the window in front and reads them from the app over the session bus
 +//! ([`craft_dynos::menus`]). Only the description of the menus is handed over; nothing is built here, so nothing can fail or
 +//! be open.
@@ -105,10 +105,12 @@ new file mode 100644
 +
 +fn chosen(item: &Item) -> Entry {
 +    let key = item.shortcut.map(|key| {
-+        let held = key.held;
-+        signs::prefix(held.control, held.option, held.shift, held.command) + signs::code_sign(key.code)
++        let (held, sign) = (key.held, signs::code_sign(key.code));
++        signs::held(held.control, held.option, held.shift, held.command, sign) + sign
 +    });
-+    Entry::item(item.id.clone(), item.label.clone()).key(key.unwrap_or_default()).checked(item.checked).off(!item.enabled)
++    // Every app of dynOS ends with this one, whatever the app itself has on the key.
++    let key = if item.id.ends_with("quit") { "⌘Q".to_owned() } else { key.unwrap_or_default() };
++    Entry::item(item.id.clone(), item.label.clone()).key(key).checked(item.checked).off(!item.enabled)
 +}
 +
 +#[cfg(test)]

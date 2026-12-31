@@ -34,3 +34,53 @@ diff --git a/crates/ui-egui/src/credits.rs b/crates/ui-egui/src/credits.rs
          .links(links)
          .built_with(built_with)
          .icon(crate::brand::image());
+diff --git a/crates/ui-egui/src/menus/tree.rs b/crates/ui-egui/src/menus/tree.rs
+--- a/crates/ui-egui/src/menus/tree.rs
++++ b/crates/ui-egui/src/menus/tree.rs
+@@ -869,7 +869,7 @@ fn built_in_tree(english_names: bool, listed: &Listed) -> Vec<(&'static str, Vec
+         }),
+         (
+             "Help",
+-            vec![
++            for_dynos(vec![
+                 c("Search Commands…", "help.commandPalette"),
+                 Sep,
+                 c("Join Our Discord", "help.discord"),
+@@ -883,11 +883,22 @@ fn built_in_tree(english_names: bool, listed: &Listed) -> Vec<(&'static str, Vec
+                 Sep,
+                 c("Check for Updates…", "help.checkForUpdates"),
+                 c("About VectorCraft", "help.about").role(ItemRole::About).platforms(not_mac()),
+-            ],
++            ]),
+         ),
+     ]
+ }
+ 
++/// The items that dynOS shows: the pages of the first authors stand in About, and updates come with the system.
++fn for_dynos(mut items: Vec<Node>) -> Vec<Node> {
++    if craft_dynos::here() {
++        let left_out = |id: &str| matches!(id, "help.discord" | "help.website" | "help.appPage" | "help.github" | "help.checkForUpdates");
++        items.retain(|item| !matches!(item, Node::Item(item) if left_out(&item.command.id)));
++        // No line is left with nothing between it and the next one.
++        items.dedup_by(|item, before| matches!((&*item, &*before), (Node::Separator, Node::Separator)));
++    }
++    items
++}
++
+ /// Object → Transform (also in the canvas context menu).
+ pub(super) fn transform_items() -> Vec<Node> {
+     vec![
+@@ -968,11 +979,11 @@ fn app_menu() -> Vec<Node> {
+     let appearance: Vec<Node> =
+         crate::theme::Brightness::ALL.iter().map(|b| cp(b.label(), "window.brightness", json!({ "brightness": b.id() }))).collect();
+     let mac = Platforms::MAC;
+-    vec![
++    for_dynos(vec![
+         c("About VectorCraft", "help.about").role(ItemRole::About).platforms(mac),
+         c("Join Our Discord", "help.discord").platforms(mac),
+         sub("Settings", settings).role(ItemRole::Settings).platforms(mac),
+         sub("Language", language).role(ItemRole::Language).platforms(mac),
+         sub("Appearance", appearance).role(ItemRole::Appearance).platforms(mac),
+-    ]
++    ])
+ }

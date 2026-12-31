@@ -1,4 +1,4 @@
-Shortcuts in the signs of dynOS: Command is shown, whatever key the app listens to.
+Shortcuts in the signs of dynOS: Command is shown, whatever key the app listens to, and Control or Option where the desktop keeps the shortcut with Command for itself.
 
 diff --git a/crates/keymap/Cargo.toml b/crates/keymap/Cargo.toml
 --- a/crates/keymap/Cargo.toml
@@ -41,7 +41,27 @@ diff --git a/crates/keymap/src/chord.rs b/crates/keymap/src/chord.rs
          } else {
              [(m.cmd, "Ctrl"), (m.alt, "Alt"), (m.shift, "Shift"), (false, "")]
          };
-@@ -655,7 +659,7 @@ impl Chord {
+@@ -642,12 +646,18 @@ impl Chord {
+         self.display_key(platform, layout.key_label(self.key).as_deref())
+     }
+ 
++    /// The modifiers in the signs of dynOS: those a person holds, which are not always those that the app hears.
++    fn held_in_dynos(&self, platform: Platform) -> String {
++        let m = self.mods.effective(platform);
++        craft_dynos::signs::held(false, m.alt, m.shift, m.cmd, self.key.mac_symbol(ReturnGlyph::Enter))
++    }
++
+     fn display_key(&self, platform: Platform, key_text: Option<&str>) -> String {
+         self.display_key_with(platform, key_text, ReturnGlyph::Enter)
+     }
+ 
+     pub(crate) fn display_key_with(&self, platform: Platform, key_text: Option<&str>, glyph: ReturnGlyph) -> String {
+-        let mut s = self.mods.prefix(platform);
++        let mut s = if craft_dynos::signs::on() { self.held_in_dynos(platform) } else { self.mods.prefix(platform) };
+         s.push_str(&self.key_text(platform, key_text, glyph));
+         s
+     }
+@@ -655,7 +665,7 @@ impl Chord {
      fn key_text(&self, platform: Platform, key_text: Option<&str>, glyph: ReturnGlyph) -> String {
          match key_text {
              Some(text) => text.to_owned(),
@@ -49,4 +69,27 @@ diff --git a/crates/keymap/src/chord.rs b/crates/keymap/src/chord.rs
 +            None if platform.is_mac() || craft_dynos::signs::on() => self.key.mac_symbol(glyph).to_owned(),
              None => self.key.text_name().to_owned(),
          }
+     }
+@@ -663,7 +673,11 @@ impl Chord {
+     /// The chord as one text per key, modifiers first, each as [`display_for`](Self::display_for) writes it:
+     /// `["Ctrl", "Shift", "K"]`, or `["⇧", "⌘", "K"]` on macOS. A keycap is drawn around each.
+     pub fn parts_for(&self, platform: Platform, layout: &Layout) -> Vec<String> {
+-        let mut parts: Vec<String> = self.mods.parts(platform).into_iter().map(str::to_owned).collect();
++        let mut parts: Vec<String> = if craft_dynos::signs::on() {
++            self.held_in_dynos(platform).chars().map(String::from).collect()
++        } else {
++            self.mods.parts(platform).into_iter().map(str::to_owned).collect()
++        };
+         parts.push(self.key_text(platform, layout.key_label(self.key).as_deref(), ReturnGlyph::Enter));
+         parts
+     }
+@@ -671,7 +685,8 @@ impl Chord {
+     /// The chord as names for a screen reader and AccessKit's `keyboard_shortcut`, in the platform's order
+     /// whatever its symbols: `Ctrl+Option+Shift+Cmd+K` on macOS, `Ctrl+Alt+Shift+K` elsewhere.
+     pub fn spoken(&self, platform: Platform) -> String {
+-        let mut names: Vec<&str> = self.mods.spoken(platform);
++        let mut names: Vec<&str> =
++            if craft_dynos::signs::on() { craft_dynos::signs::names(&self.held_in_dynos(platform)) } else { self.mods.spoken(platform) };
+         names.push(self.key.text_name());
+         names.join("+")
      }

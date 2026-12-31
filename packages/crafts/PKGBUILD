@@ -27,6 +27,8 @@ _work() {
     export CFLAGS="${CFLAGS/-march=x86-64 /-march=x86-64-v3 } -O3" CXXFLAGS="${CXXFLAGS/-march=x86-64 /-march=x86-64-v3 } -O3"
     export DYNOS_BASED_ON="$(_conf project) $pkgver"
     export "${_app^^}_BUILD_SHA=$(_conf commit)"
+    # Vector's own typefaces go into its program: otherwise it looks for them in a folder that no package of dynOS has.
+    export VECTORCRAFT_EMBED_FONTS=1
     if [[ -n $(_conf i18n) ]]; then export CRAFT_I18N_DIR="$srcdir/work/i18n" CRAFT_I18N_REQUIRED=1; fi
     cd "$srcdir/work/app"
 }

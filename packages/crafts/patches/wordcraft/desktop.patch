@@ -24,11 +24,12 @@ diff --git a/apps/wordcraft/src/main.rs b/apps/wordcraft/src/main.rs
          None => (setting, "the setting"),
      };
      let missing = if wanted != DisplayServer::Wayland && set("DISPLAY") { x11_libraries().err() } else { None };
-@@ -673,6 +675,7 @@ fn run_with_visible_root_fallback(
+@@ -673,6 +675,8 @@ fn run_with_visible_root_fallback(
  /// geometry, opens requested documents or the Start screen, starts the control server when
  /// asked, and runs the eframe event loop.
  fn main() -> eframe::Result {
 +    craft_dynos::start();
++    craft_dynos::signs::q_is_a_command();
      // Windows: the print helper is a copy of this program that runs one job in its own process.
      // It reads only its own job folder, so it runs before the launch profile is parsed: a Nightly
      // wants a profile on every start, and the helper must print without one.

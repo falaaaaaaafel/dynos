@@ -51,7 +51,7 @@ diff --git a/apps/wordcraft/src/main.rs b/apps/wordcraft/src/main.rs
          if let Some(menu) = &mut self.native_menu {
              native_menu::update(menu, &mut self.app, ctx);
          }
-@@ -1097,7 +1097,7 @@ fn main() -> eframe::Result {
+@@ -1098,7 +1098,7 @@ fn main() -> eframe::Result {
          #[cfg(target_os = "linux")]
          let app = if x11 { app.with_window_file_panels() } else { app };
          Ok(Box::new(App {
@@ -60,7 +60,7 @@ diff --git a/apps/wordcraft/src/main.rs b/apps/wordcraft/src/main.rs
              native_menu: native_menu::install(&ctx, &app),
              app,
              panels,
-@@ -1319,7 +1319,7 @@ mod smoke {
+@@ -1320,7 +1320,7 @@ mod smoke {
              let app = WordApp::new(session, services(spool.clone(), intake, false)).with_host(host).with_settings(settings.clone());
              Run {
                  app: App {

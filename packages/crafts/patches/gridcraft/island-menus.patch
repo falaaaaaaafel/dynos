@@ -292,7 +292,7 @@ diff --git a/apps/gridcraft/src/main.rs b/apps/gridcraft/src/main.rs
          self.app.logic(ctx);
          self.windows.logic(&mut self.app, ctx);
          self.app.close_path(ctx);
-@@ -593,6 +601,8 @@ fn main() -> eframe::Result<()> {
+@@ -594,6 +602,8 @@ fn main() -> eframe::Result<()> {
                  Ok(Box::new(App {
                      app,
                      windows,

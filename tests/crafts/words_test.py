@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Tests of packages/crafts/words.py and rust_text.py: texts change, code and data do not."""
+import json
 import os
+import re
 import sys
 import unittest
 
@@ -137,6 +139,20 @@ class Catalogue(unittest.TestCase):
     def test_the_key_is_the_text_in_the_source(self):
         text = "Bold choice. Ctrl+Z is right there if you need it."
         self.assertEqual(words.catalogue(f"\t{text}\tx").split("\t")[1], words.names(words.signs(text)))
+
+
+class Taken(unittest.TestCase):
+    def test_the_list_is_that_of_the_desktop(self):
+        """What the desktop keeps for itself is written once for all apps and once in the crate of ours."""
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")
+        with open(os.path.join(root, "packages/crafts/dynos/src/signs.rs"), encoding="utf-8") as file:
+            rows = re.findall(r"\((true|false), (true|false), \"([^\"]+)\", '(.)'\)", file.read())
+        ours = {}
+        for shift, option, keys, sign in rows:
+            held = ("A" if option == "true" else "") + ("S" if shift == "true" else "")
+            ours.setdefault(held, {}).update({key: {"⌃": "T", "⌥": "A"}[sign] for key in keys.split()})
+        with open(os.path.join(root, "profile/airootfs/usr/share/dynos/keys/taken.json"), encoding="utf-8") as file:
+            self.assertEqual(ours, json.load(file)["app"])
 
 
 if __name__ == "__main__":

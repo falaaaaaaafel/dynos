@@ -1,0 +1,78 @@
+An app that nobody touches draws nothing: a message is redrawn once when it ends, not several times a second. The menus are read again when the hands rest, not at every key.
+
+diff --git a/apps/vectorcraft/src/prefs.rs b/apps/vectorcraft/src/prefs.rs
+--- a/apps/vectorcraft/src/prefs.rs
++++ b/apps/vectorcraft/src/prefs.rs
+@@ -262,7 +262,15 @@ pub(crate) fn save_tick(app: &mut VectorcraftApp, store: &SharedSettings<AppSett
+     }
+     redraw |= unsaved.show(app, changed);
+     let sample_due = unsaved.sampled.unwrap_or(now) + SAVE_EVERY;
+-    if redraw { Some(now) } else { Some(tick.next_deadline.map_or(sample_due, |due| due.min(sample_due))) }
++    if redraw {
++        return Some(now);
++    }
++    // In dynOS a window that nobody touches is not drawn every two seconds to find out that nothing has changed: the settings
++    // change only in a frame, so after a frame that has looked at them there is nothing to look for.
++    if craft_dynos::here() && sample {
++        return tick.next_deadline;
++    }
++    Some(tick.next_deadline.map_or(sample_due, |due| due.min(sample_due)))
+ }
+ 
+ /// Submits only changes since the last local snapshot, preserving merged values even when
+diff --git a/apps/vectorcraft/src/screen_density.rs b/apps/vectorcraft/src/screen_density.rs
+--- a/apps/vectorcraft/src/screen_density.rs
++++ b/apps/vectorcraft/src/screen_density.rs
+@@ -137,6 +137,10 @@ impl Tracker {
+         let densities = self.update(now, enabled, list, start);
+         // A failed reading is tried again at a listing RETRY_AFTER seconds later, also in an app
+         // that is not drawing. A reading in progress asks for a frame when it ends.
++        // In dynOS the next frame looks, whatever brings it.
++        if craft_dynos::here() {
++            return densities;
++        }
+         if enabled
+             && self.running.is_none()
+             && let Some((_, at)) = &self.failed
+diff --git a/crates/ui-egui/src/menus/native.rs b/crates/ui-egui/src/menus/native.rs
+--- a/crates/ui-egui/src/menus/native.rs
++++ b/crates/ui-egui/src/menus/native.rs
+@@ -65,6 +65,9 @@ pub(crate) fn sync(app: &mut VectorcraftApp, ctx: &egui::Context) {
+     }
+     let press = last_press(app, ctx);
+     let state = state_key(app, press);
++    if craft_dynos::here() && !rested(ctx, state) {
++        return;
++    }
+     let keys = |chord: &_| holder(ctx, chord);
+     let options = options().keys(&keys);
+     // Out of the app while the layout reads it.
+@@ -79,6 +82,28 @@ pub(crate) fn sync(app: &mut VectorcraftApp, ctx: &egui::Context) {
+     app.services.native_menu = Some(menu);
+ }
+ 
++/// Whether what the menus show has not changed for a moment. Reading more than a thousand commands takes longer than a frame may, and
++/// nobody looks into the island of dynOS while they type or draw: it is done once when the hands rest.
++fn rested(ctx: &egui::Context, state: u64) -> bool {
++    const REST: f64 = 0.25;
++    let (id, now) = (egui::Id::unique("dynos-menus-rested"), ctx.input(|i| i.time));
++    let last = ctx.data(|d| d.get_temp::<(u64, f64)>(id));
++    let since = match last {
++        Some((shown, since)) if shown == state => since,
++        // The first menus are there at once.
++        None => now - REST,
++        Some(_) => now,
++    };
++    ctx.data_mut(|d| d.insert_temp(id, (state, since)));
++    let left = since + REST - now;
++    // A microsecond is less than what rounding does to the clock.
++    let waits = left > 1e-6;
++    if waits {
++        ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
++    }
++    !waits
++}
++
+ /// The menus with each item's title, shortcut, and whether it is on and checked, as they are now: AppKit's items show
+ /// their own, where the in-window bar reads them from the command states. Read here and not from the model: a drag
+ /// released or an Escape in this frame already shows. Each item's shortcut is

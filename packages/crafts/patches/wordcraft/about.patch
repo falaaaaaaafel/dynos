@@ -3,7 +3,7 @@ About says which project the app is based on. The buttons for the project's Disc
 diff --git a/crates/ui-egui/src/credits.rs b/crates/ui-egui/src/credits.rs
 --- a/crates/ui-egui/src/credits.rs
 +++ b/crates/ui-egui/src/credits.rs
-@@ -112,7 +112,7 @@ fn about_info_for(identity: crate::os_window::LaunchIdentity, commit: Option<&st
+@@ -112,12 +112,12 @@ fn about_info_for(identity: crate::os_window::LaunchIdentity, commit: Option<&st
              ])
              .built_with("MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors.".to_string());
      }
@@ -12,6 +12,12 @@ diff --git a/crates/ui-egui/src/credits.rs b/crates/ui-egui/src/credits.rs
          .links([
              AboutLink::new(tl!("getartcraft.com/apps/wordcraft").to_string(), "https://getartcraft.com/apps/wordcraft"),
              AboutLink::new(tl!("Join us on Discord: discord.gg/artcraft").to_string(), "https://discord.gg/artcraft"),
+             AboutLink::new(tl!("Source code: github.com/storytold/wordcraft").to_string(), "https://github.com/storytold/wordcraft"),
+-        ])
++        ].into_iter().enumerate().filter(|(row, _)| *row != 1 || !craft_dynos::here()).map(|(_, link)| link))
+         .built_with(tl!("MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors.").to_string())
+ }
+ 
 diff --git a/crates/ui-egui/src/prefs.rs b/crates/ui-egui/src/prefs.rs
 --- a/crates/ui-egui/src/prefs.rs
 +++ b/crates/ui-egui/src/prefs.rs
