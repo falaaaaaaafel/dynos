@@ -21,7 +21,7 @@ if(NOT DYNOS_SHELL)
   message(WARNING "The shell of dynOS is not here: the windows are not tested")
 endif()
 
-add_library(common STATIC common/Desk.cpp common/Desk.hpp common/Menus.cpp common/Menus.hpp)
+add_library(common STATIC common/Desk.cpp common/Desk.hpp common/Held.cpp common/Held.hpp common/Menus.cpp common/Menus.hpp)
 target_link_libraries(common PUBLIC Qt6::Core Qt6::DBus Qt6::Gui Qt6::Qml Qt6::Quick)
 target_compile_options(common PUBLIC -Wall -Wextra)
 
@@ -65,7 +65,7 @@ if(NOT APPLE)                  # there Qt writes the names itself
 endif()
 
 dynos_app(Sigma)
-foreach(app vault quantum installer prism photon)
+foreach(app vault quantum installer prism photon touch)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${app}/app.cmake)
     include(${app}/app.cmake)
   endif()

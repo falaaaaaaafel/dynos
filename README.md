@@ -34,7 +34,7 @@ After the installation the Option menu has two dynOS entries: the system and its
 ## After installing
 Open **Constants**, the settings app in the Dock. Phones and printers are under Bluetooth & Devices, the Apple Account and apps for Windows and Android under General. Some steps still have to be done on the phone, such as accepting the Bluetooth pairing.
 
-- Touch Bar buttons (full variant): `~/.config/kait2en-touchbar/keys.toml`
+- Touch ID, the light of the keys and a Touch Bar that follows the app in front ([docs/touchbar.md](docs/touchbar.md), full variant): Constants > Touch ID, Keyboard & Trackpad, Touch Bar
 - Trackpad gestures: Constants > Keyboard & Trackpad
 
 ## Apps for Windows, Android and macOS

@@ -13,6 +13,10 @@
       }
     },
     "Preferences": {
+      "media.av1.enabled": {
+        "Value": false,
+        "Status": "default"
+      },
       "media.webrtc.camera.allow-pipewire": {
         "Value": true,
         "Status": "default"

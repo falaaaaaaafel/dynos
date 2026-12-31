@@ -1,5 +1,6 @@
 //@ pragma UseQApplication
 //@ pragma IconTheme Papirus
+//@ pragma Env QS_NO_RELOAD_POPUP=1
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -20,6 +21,7 @@ ShellRoot {
     readonly property alias mission: overview
     readonly property alias look: theme
     readonly property alias lying: files
+    readonly property alias reopen: back
     readonly property alias ground: below.view
     readonly property alias plain: flat   // for what lies on a pane that has the glass already
     readonly property var screen: Quickshell.screens.find(s => wm.monitor && s.name === wm.monitor.name) || Quickshell.screens[0]
@@ -31,6 +33,7 @@ ShellRoot {
     DesktopFiles { id: files; desk: os }
     Badges { id: said; onUrgent: id => dock.view.jump(id) }
     AppMenus { id: handed; compositor: wm }
+    Reopen { id: back; desk: os }
     Look { id: theme; dark: prefs.dark; accent: prefs.kept.accent; solid: prefs.kept.solid }
     Look { id: flat; dark: theme.dark; accent: theme.accent; solid: true }
 
@@ -51,11 +54,13 @@ ShellRoot {
     Corners { desk: os }
     Questions { id: questions; desk: os }
     AirDrop { id: airdrop; desk: os; name: "dynos-airdrop" }
+    Permission { desk: os }
+    Share { id: sharing; desk: os }
 
     // The compositor draws the glass and moves the windows: it gets the same look and the same physics.
     readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.clearness, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.minimizeEffect, prefs.kept.edgeTiling])
     onWorldlyChanged: inform()
-    Component.onCompleted: inform()
+    Component.onCompleted: { Quickshell.watchFiles = false; inform() }     // an update changes these files: it is for the next login
     function inform() {
         const k = prefs.kept, shade = theme.dark ? "dark" : "light", clear = Math.max(0, Math.min(1, k.clearness))
         Object.assign(Newton.world, { gravity: k.gravity, friction: k.friction, amount: k.amount })
@@ -73,8 +78,9 @@ ShellRoot {
         press: shortcut => wm.press(shortcut),
         start: (...command) => catalogue.run(command),
         ask: what => questions.ask(what),
+        sure: about => questions.sure(about),
         about: () => questions.about(),
-        aboutApp: id => { const e = catalogue.entryOf(id); os.dynoshell("island", "close"); Quickshell.execDetached(["notify-send", "-a", catalogue.nameOf(id), catalogue.nameOf(id), e && e.comment || ""]) },
+        aboutApp: id => { const e = catalogue.entryOf(id); os.dynoshell("island", "close"); Quickshell.execDetached(["notify-send", "-a", catalogue.nameOf(id), "-h", "string:desktop-entry:" + id, catalogue.nameOf(id), e && e.comment || ""]) },
         settings: page => page ? os.dynoshell("island", "settingsPage", page) : os.dynoshell("island", "settings"),
         update: () => os.dynoshell("island", "settingsPage", "updates"),
         airdrop: paths => airdrop.send(paths),
@@ -142,6 +148,7 @@ ShellRoot {
         function ask(what: string): void { questions.ask(what) }
         function forceQuit(): void { questions.forceQuit() }
         function airdrop(paths: string): void { try { airdrop.send(JSON.parse(paths)) } catch (e) {} }
+        function share(pipe: string, windows: string, screens: string): void { sharing.ask(pipe, windows, screens) }
         function tab(way: int): void { switcher.step(way) }
         function choose(): void { switcher.choose() }
         function downloads(): void { dock.toggleStack() }

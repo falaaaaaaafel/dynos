@@ -270,3 +270,132 @@ diff -ru a/tests/unit/wallpaper.test.cjs b/tests/unit/wallpaper.test.cjs
  check(() => assert.deepEqual(plain(m.parallaxBox(1920, 1080, 10, 'horizontal', 0)), { x: 0, y: 0, width: 2112, height: 1080 }));
  check(() => assert.deepEqual(plain(m.parallaxBox(1920, 1080, 10, 'horizontal', 1)), { x: -192, y: 0, width: 2112, height: 1080 }));
  check(() => assert.deepEqual(plain(m.parallaxBox(1920, 1080, 10, 'horizontal', 0.5)), { x: -96, y: 0, width: 2112, height: 1080 }));
+diff --git a/tests/harness/ShellStart.qml.tmpl b/tests/harness/ShellStart.qml.tmpl
+index 40ee3fc..300dc92 100644
+--- a/tests/harness/ShellStart.qml.tmpl
++++ b/tests/harness/ShellStart.qml.tmpl
+@@ -53,21 +53,10 @@ Item {
+         }
+     }
+ 
+-    // The wallpaper picture of screen 0 (an item with parallaxPosition).
+-    function wallpaperView(layer) {
++    // How far the wallpaper's window goes past the right and the lower edge of screen 0.
++    function wallpaperBeyond(layer) {
+         const win = layer ? layer.windowAt(0) : null
+-        const seen = []
+-        function walk(o) {
+-            if (!o || seen.indexOf(o) >= 0) return null
+-            seen.push(o)
+-            if (o.parallaxPosition !== undefined && o.slideItem !== undefined) return o
+-            for (const list of [o.data, o.children, o.resources, o.contentItem ? [o.contentItem] : null]) {
+-                if (!list) continue
+-                for (let i = 0; i < list.length; i++) { const f = walk(list[i]); if (f) return f }
+-            }
+-            return null
+-        }
+-        return walk(win)
++        return win ? [-win.margins.right, -win.margins.bottom].join(",") : "no window"
+     }
+     function setWorkspace(id) {
+         const all = {}
+@@ -152,17 +141,16 @@ Item {
+         { wait: 600, run: () => {
+             const layer = wallpaperLayer()
+             check("wallpaper on: one background window per screen", layer !== null && layer.windowCount > 0, layer ? layer.windowCount : "no layer")
+-            const view = stage.wallpaperView(layer)
+-            check("parallax: the picture starts at its screen's workspace (4 of 10)", view !== null && Math.abs(view.parallaxPosition - 1 / 3) < 1e-9 && view.parallaxAmount === 10,
+-                  view ? view.parallaxPosition + " " + view.parallaxAmount : "no view")
++            const wide = stage.wallpaperBeyond(layer), more = Math.round(layer.windowAt(0).screen.width * 0.12) + ",0"
++            check("parallax: the wallpaper's window is 12 % wider than its screen, and the compositor slides it", wide === more, wide + ", not " + more)
+             stage.setWorkspace(10)
+-            const far = view ? view.parallaxPosition : -1
++            const far = stage.wallpaperBeyond(layer)
+             stage.setWorkspace(-98)
+-            const special = view ? view.parallaxPosition : -1
++            const special = stage.wallpaperBeyond(layer)
+             stage.setWorkspace(1)
+-            check("parallax: it follows the screen's workspace; a scratchpad keeps the place", far === 1 && special === 1 && view.parallaxPosition === 0, [far, special, view ? view.parallaxPosition : ""].join(","))
++            check("parallax: nothing of the shell moves with the workspaces", far === wide && special === wide, [far, special].join(" "))
+             layer.parallax = false
+-            check("parallax off: the picture fits the screen again", view.parallaxAmount === 0, view.parallaxAmount)
++            check("parallax off: the window fits the screen again", stage.wallpaperBeyond(layer) === "0,0", stage.wallpaperBeyond(layer))
+             if (layer) layer.turnedOn = false
+         } },
+         { wait: 300, run: () => {
+diff --git a/tests/harness/WallpaperService.qml.tmpl b/tests/harness/WallpaperService.qml.tmpl
+index b1634ae..1450aa8 100644
+--- a/tests/harness/WallpaperService.qml.tmpl
++++ b/tests/harness/WallpaperService.qml.tmpl
+@@ -205,51 +205,25 @@ Item {
+             stage.check("centre decodes the picture at its own size (1600×1000), not stretched to the screen",
+                 centred[0] === Image.Ready && centred[1] === 1600 && centred[2] === 1000 && centred[3] === Image.Pad, centred.join(",")) } },
+ 
+-        { label: "parallax: the picture is larger than the screen", run: () => {
+-            view.parallaxAmount = 10
++        { label: "parallax: the window is larger than the screen, and so is the picture", run: () => {
++            view.width = 440
+         }, wait: 500, check: () => {
+             const f = view.front
+-            stage.check("parallax 10 %: the picture box is 10 % wider, decoded at that size, cut at the screen's edge, at workspace 1's end",
+-                view.slideItem.width === 440 && view.slideItem.height === 250 && view.slideItem.x === 0 && view.clip
+-                && f.status === Image.Ready && f.sourceSize.width === 880 && f.sourceSize.height === 500,
+-                view.slideItem.width + " " + view.slideItem.x + " " + f.sourceSize.width) } },
++            stage.check("parallax 10 %: the picture fills the wider window, decoded at that size",
++                f.width === 440 && f.height === 250 && f.status === Image.Ready && f.sourceSize.width === 880 && f.sourceSize.height === 500,
++                f.width + " " + f.sourceSize.width) } },
+ 
+         // R75: the background colour flashed while the picture was read again at its new size.
+         { label: "a new size keeps the picture", run: () => {
+             stage.res = []
+-            view.parallaxAmount = 12
++            view.width = 448
+             stage.res.push(view.front.status)
+             view.grabToImage(result => result.saveToFile(stage.dir + "/../during.png"))
+         }, wait: 700, check: () => {
+             stage.check("while it is read again for a new size, the picture stays", stage.res[0] === Image.Loading && view.front.retainWhileLoading && view.front.status === Image.Ready, stage.res.join())
+-            view.parallaxAmount = 10 } },
++            view.width = 400 } },
+         { label: "settled", wait: 500, check: () => {} },
+ 
+-        { label: "parallax: a workspace change slides once", run: () => {
+-            view.parallaxPosition = 1
+-            stage.res = [view.slideItem.x]
+-        }, wait: 150, check: () => {
+-            stage.res.push(view.slideItem.x)
+-        } },
+-        { label: "parallax: ... and stops at the far end", wait: 900, check: () => {
+-            stage.check("the last workspace slides the picture to the far end, animated (not at once), and it stops there",
+-                stage.res[0] === 0 && stage.res[1] < 0 && stage.res[1] > -40 && view.slideItem.x === -40, stage.res.join(",") + "," + view.slideItem.x) } },
+-
+-        { label: "parallax: no animation when motion is off; vertical; off", run: () => {
+-            view.animate = false
+-            view.parallaxPosition = 0.5
+-            stage.res = [view.slideItem.x]
+-            view.parallaxDirection = "vertical"
+-            stage.res.push(view.slideItem.y, view.slideItem.height, view.slideItem.width)
+-            view.parallaxAmount = 0
+-            stage.res.push(view.slideItem.x, view.slideItem.y, view.slideItem.width, view.slideItem.height, view.clip)
+-            view.parallaxDirection = "horizontal"
+-            view.parallaxPosition = 0
+-            view.animate = true
+-        }, wait: 100, check: () => {
+-            stage.check("with motion off it moves at once; up and down slides vertically; off fills the screen exactly again",
+-                stage.res.join(",") === "-20,-13,275,400,0,0,400,250,false", stage.res.join(",")) } },
+-
+         { label: "a path with ~", check: () => {
+             const was = mgr.path, home = mgr.home
+             mgr.home = "/home/me"
+diff --git a/tests/harness/wallpaper_service_test.py b/tests/harness/wallpaper_service_test.py
+index c728536..6662081 100644
+--- a/tests/harness/wallpaper_service_test.py
++++ b/tests/harness/wallpaper_service_test.py
+@@ -22,7 +22,7 @@ from pathlib import Path
+ HERE = Path(__file__).resolve().parent
+ PROJECT = HERE.parents[1]
+ 
+-EXPECTED_CHECKS = 21
++EXPECTED_CHECKS = 19
+ # Warnings the failure steps cause on purpose; each must appear exactly once.
+ EXPECTED_WARNINGS = ("[Wallpaper] The picture could not be loaded", "QML Image: Error decoding: file://")
+ 

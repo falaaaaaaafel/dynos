@@ -4,35 +4,26 @@ import Prism
 import "../../shell/kit"
 import "../../shell/look"
 import "../../shell/look/Corner.js" as Corner
-import "../../shell/physics"
-import "../../shell/physics/Newton.js" as Newton
 
-// How a mark looks, below the button that asked for it: colours, lines, letters, and what there is to put down.
-Item {
+// How a mark looks, out of the button that asked for it: colours, lines, letters, and what there is to put down.
+MorphPane {
     id: pop
-    required property var look
     required property var space
-    property bool open: false
     property string kind: ""              // "line", "fill", "width", "font", "sign", "stamp", "tick", "wand"
     readonly property var bench: space.bench
     readonly property var style: bench ? bench.style : ({})
     readonly property string of: bench ? bench.chosen ? bench.kind : bench.tool : ""
-    readonly property bool there: grow.value > 0.01
     property real atX: 0
     property real atY: 0
-    function show(what, x, y) { kind = what; atX = x; atY = y; open = true; forceActiveFocus() }
+    function show(what, x, y) { kind = what; atX = x; atY = y; hand.bear(pop, { x: x, y: y }); open = true; forceActiveFocus() }
+    Press { id: hand; parent: pop.parent }
     function set(what, value) { bench.setStyle(what, value) }
-    visible: there
+    clear: 0.4
     width: 236
     height: box.implicitHeight + 28
     x: Math.max(8, Math.min(parent.width - width - 8, atX - 10))
     y: Math.max(8, Math.min(parent.height - height - 8, atY))
-    opacity: Math.min(1, grow.value)
-    scale: 0.94 + 0.06 * grow.value
-    transformOrigin: Item.Top
     Keys.onEscapePressed: { open = false; space.rest() }
-    Body { id: grow; size: 90; material: pop.open ? Newton.GLASS : Newton.STEEL; fine: 0.002; goal: pop.open ? 1 : 0 }
-    Pane { anchors.fill: parent; look: pop.look; radius: Corner.free(Math.min(width, height)); clear: 0.4 }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: w => w.accepted = true }
 
     component Words: Text { color: pop.look.quiet; font { family: pop.look.font; pixelSize: 11; weight: Font.DemiBold } }

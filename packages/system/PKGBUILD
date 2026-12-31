@@ -8,6 +8,9 @@ arch=('x86_64')
 url='https://github.com/falaaaaaaafel/dynos'
 license=('custom:dynOS')
 depends=('filesystem' 'bash' 'python')
+# The desktop does itself what these did: an update takes them away. (mako was no choice of anybody: its file for the message bus
+# started it with the first notice. Until it is gone, ours in /usr/local/share/dbus-1 comes before it.)
+replaces=('mako' 'hyprpolkitagent')
 options=('!strip' '!debug' '!zipman' '!purge' 'emptydirs')
 install=system.install
 backup=($(cd "$startdir/tree" && find etc -type f | sort))   # settings: whoever changed one keeps theirs

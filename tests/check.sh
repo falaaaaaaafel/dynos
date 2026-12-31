@@ -20,7 +20,13 @@ python3 -B tests/test_space.py >"$t/space" 2>&1 && ok "disk rules: $(grep -oE 'R
 python3 -B tests/name_apps_test.py >"$t/names" 2>&1 && python3 -B tests/alarms_test.py >>"$t/names" 2>&1 && python3 -B tests/label_keys_test.py >>"$t/names" 2>&1 && ok "app names, pictures, alarms and keys" || { fail "app names"; cat "$t/names"; }
 python3 -B tests/shape_icon_test.py >"$t/shape" 2>&1 && ok "one shape for every icon: $(grep -c ^OK "$t/shape") tests passed$(grep "^NOT TESTED" "$t/shape" | sed 's/^/; /' | tr -d '\n')" || { fail "the shape of icons"; grep -v "^OK" "$t/shape"; }
 python3 -B tests/keys_test.py >"$t/keys" 2>&1 && ok "names of keys: $(grep -c ^OK "$t/keys") tests passed$(grep "^NOT TESTED" "$t/keys" | sed 's/^/; /' | tr -d '\n')" || { fail "names of keys"; grep -v "^OK" "$t/keys"; }
+# The finger and the password at once: only our own line changes, once, and only where the module is.
+for f in ours theirs; do printf '#%%PAM-1.0\nauth sufficient pam_fprintd.so max-tries=%s timeout=10\nauth include system-auth\n' "$([[ $f == ours ]] && echo 2 || echo 5)" >"$t/$f"; cp "$t/$f" "$t/$f.old"; done
+turn() { sh profile/airootfs/usr/local/lib/dynos/touch-permission "$1" "$2"; }
+turn "$t/ours" /nowhere && cmp -s "$t/ours" "$t/ours.old" && turn "$t/ours" /bin/sh && cp "$t/ours" "$t/once" && turn "$t/ours" /bin/sh && cmp -s "$t/ours" "$t/once" && turn "$t/theirs" /bin/sh && cmp -s "$t/theirs" "$t/theirs.old" \
+    && [[ $(grep -v '^#' "$t/ours" | head -1) == -auth*sufficient*pam_dynos_touch.so && $(tail -1 "$t/ours") == 'auth include system-auth' ]] && grep -q '^#.*pam_fprintd\.so' "$t/ours" && ok "Touch ID for permissions" || fail "Touch ID for permissions"
 python3 -B tests/power_limit_test.py >"$t/power" 2>&1 && ok "power limit" || { fail "power limit"; cat "$t/power"; }
+python3 -B tests/settings_helper_test.py >"$t/helper" 2>&1 && ok "Touch ID and keyboard light, the parts outside the shell: $(grep -c ^OK "$t/helper") tests passed" || { fail "Touch ID and keyboard light"; grep -v "^OK" "$t/helper"; }
 python3 -B tests/elsewhere_test.py >"$t/elsewhere" 2>&1 && ok "apps from elsewhere: $(grep -c ^OK "$t/elsewhere") tests passed" || { fail "apps from elsewhere"; grep -v "^OK" "$t/elsewhere"; }
 python3 -B tests/update_test.py >"$t/update" 2>&1 && ok "updates, and taking them back: $(grep -c ^OK "$t/update") tests passed" || { fail "updates"; grep -v "^OK" "$t/update"; }
 [[ $(uname) != Linux ]] || { python3 -B tests/session_test.py >"$t/session" 2>&1 && ok "log in: $(grep -c ^OK "$t/session") tests passed" || { fail "log in"; cat "$t/session"; }; }
@@ -66,7 +72,7 @@ for s in pacman-init dynos-live dynos-firmware; do [[ -f $A/etc/systemd/system/$
 grep -rhoE '/usr/local/(lib/dynos|bin)/[a-z0-9.-]+' "$A" | sort -u | while read -r p; do [[ -e $A$p ]] || echo "$p"; done > "$t/refs"
 [[ -s $t/refs ]] && fail "referred to but missing: $(tr '\n' ' ' < "$t/refs")" || ok "all files referred to exist"
 grep -q 'vmlinuz-linux-t2' "$t/grub" || fail "upstream grub.cfg changed"
-for o in --yes --hyprland-config --no-autostart --mako; do grep -q -- "$o)" "$t/ds" || fail "DynoShell does not know $o"; done
+for o in --yes --hyprland-config --no-autostart; do grep -q -- "$o)" "$t/ds" || fail "DynoShell does not know $o"; done
 for k in $(grep -oE '"(lock|idle|power)[A-Za-z]+": ' "$A/usr/local/bin/dynos-session" | tr -d '": '); do grep -q "k: \"$k\"" "$t/schema" || fail "unknown DynoShell setting: $k"; done
 ok "external sources and DynoShell settings match"
 echo; [[ $failed == 0 ]] && echo "All passed." || echo "$failed problems."; exit $((failed>0))

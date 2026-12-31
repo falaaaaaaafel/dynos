@@ -1,0 +1,118 @@
+#!/bin/bash
+# The light of the keyboard.
+#   keylight up | down   one of sixteen steps that look even to the eye; the keys and buttons for it call this
+#   keylight set VALUE   as the slider in Constants does
+#   keylight room        the light of the room decides how much of it is needed (dynos-keylight.path starts it when the
+#                        light changes; it ends within seconds and nothing stays in memory)
+#   keylight room on     from now on, and at once; off gives back the brightness that was chosen
+# The lamps are set through UPower, which lets the person at this Mac do so.
+set -u
+lamp=${KEYLIGHT_LAMP:-$(printf '%s\n' /sys/class/leds/*kbd_backlight | head -n 1)}
+sensors=${KEYLIGHT_SENSORS:-/sys/bus/iio/devices}
+kept=${XDG_STATE_HOME:-$HOME/.local/state}/dynos/keylight          # the brightness the person chose
+seen=${XDG_RUNTIME_DIR:-/tmp}/dynos-keylight                       # "dark", or the brightness that was set last
+most=$(cat "$lamp/max_brightness" 2>/dev/null) || exit 0
+
+now() { cat "$lamp/brightness"; }
+put() { busctl --system --quiet call org.freedesktop.UPower /org/freedesktop/UPower/KbdBacklight org.freedesktop.UPower.KbdBacklight SetBrightness i "$1"; }
+
+# CIE 1976: the lightness L* that the eye sees and the power of the lamps, in both directions. components/data/KeyLight.js
+# of DynoShell has the same; tests/settings_helper_test.py holds them together.
+light() {
+    awk -v how="$1" -v value="$2" -v most="$most" -v lux="${3:-0}" '
+        function power(l) { return l > 8 ? ((l + 16) / 116) ^ 3 : l / 903.3 }
+        function seen(y) { return y > 8 / 903.3 ? 116 * exp(log(y) / 3) - 16 : 903.3 * y }
+        function level(s) { return s <= 0 ? 0 : (v = int(most * power(s * 100 / 16) + 0.5)) < 1 ? 1 : v }
+        function step(v) { return v <= 0 ? 0 : (s = int(seen(v / most) * 16 / 100 + 0.5)) < 1 ? 1 : s > 16 ? 16 : s }
+        BEGIN {
+            if (how == "up") { s = step(value) + 1; print level(s > 16 ? 16 : s) }
+            if (how == "down") { s = step(value) - 1; print level(s < 0 ? 0 : s) }
+            # The eye counts light in powers of ten. Up to 30 lux (a lamp in the evening) the keys have all of it; from
+            # there it falls evenly, and at 1000 lux (a day at the window) the letters are read without it.
+            if (how == "room") {
+                part = lux <= 1 ? 1 : 1 - (log(lux) / log(10) - 1.4771) / 1.5229
+                part = part > 1 ? 1 : part < 0 ? 0 : part
+                s = int(step(value) * part + 0.5); print level(s < 1 ? 1 : s)
+            }
+        }'
+}
+
+# The value once it stands still: the light fades for half a second.
+still() {
+    local a b
+    a=$(now)
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        sleep "${KEYLIGHT_PAUSE:-0.3}"
+        b=$(now)
+        [ "$a" = "$b" ] && break
+        a=$b
+    done
+    echo "$b"
+}
+
+lux() {
+    local d
+    for d in "$sensors"/iio:device*; do
+        [ -r "$d/in_illuminance_raw" ] || continue
+        awk -v raw="$(cat "$d/in_illuminance_raw")" -v scale="$(cat "$d/in_illuminance_scale" 2>/dev/null || echo 1)" 'BEGIN { print raw * scale }'
+        return 0
+    done
+    return 1
+}
+
+room() {
+    local value was chosen target
+    value=$(still)
+    if [ "$value" -le 0 ]; then
+        echo dark > "$seen"
+        return
+    fi
+    was=$(cat "$seen" 2>/dev/null)
+    [ "$was" = "$value" ] && return   # this script did it itself, or nothing happened
+    chosen=$(cat "$kept" 2>/dev/null)
+    if [ "$was" != dark ] || ! [[ $chosen =~ ^[1-9][0-9]*$ ]]; then
+        keep "$value"                 # it was lit already: the person has just chosen this
+        return
+    fi
+    fit "$chosen" "$value"
+}
+
+keep() { mkdir -p "${kept%/*}" && echo "$1" > "$kept" && echo "$1" > "$seen"; }
+
+# The light for the room, out of the one that was chosen.
+fit() {
+    local target
+    target=$(light room "$1" "$(lux || echo 0)")
+    echo "$target" > "$seen"
+    [ "$target" = "$2" ] || put "$target"
+}
+
+turn() {
+    local value chosen
+    value=$(now)
+    case $1 in
+        on)
+            [ "$value" -gt 0 ] && keep "$value"
+            systemctl --user enable --now --quiet dynos-keylight.path || exit 1
+            [ "$value" -gt 0 ] && fit "$value" "$value" ;;
+        off)
+            systemctl --user disable --now --quiet dynos-keylight.path || exit 1
+            chosen=$(cat "$kept" 2>/dev/null)
+            [[ $chosen =~ ^[1-9][0-9]*$ ]] && put "$chosen"
+            rm -f "$kept" "$seen" ;;
+    esac
+}
+
+# Chosen by the person: the light of the room starts from here.
+choose() {
+    [ "$1" -gt 0 ] && [ -e "$kept" ] && keep "$1"
+    put "$1"
+}
+
+case "$*" in
+    up | down) choose "$(light "$1" "$(now)")" ;;
+    "set "*) [[ $2 =~ ^[0-9]{1,5}$ && $2 -le $most ]] && choose "$2" ;;
+    room) room ;;
+    "room on" | "room off") turn "$2" ;;
+    *) echo "usage: keylight up | down | set VALUE | room [on | off]" >&2; exit 2 ;;
+esac

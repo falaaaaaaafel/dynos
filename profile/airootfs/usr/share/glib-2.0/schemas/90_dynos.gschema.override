@@ -23,3 +23,8 @@ show-welcome-dialog=false
 [org.gnome.desktop.sound]
 theme-name='dynos'
 input-feedback-sounds=false
+
+# Blueman is there only to pair a device that asks for a code (Constants, Bluetooth). What it starts for that stays, but without an
+# icon in the bar and without notices: the island has both.
+[org.blueman.general]
+plugin-list=['!StatusIcon', '!ShowConnected', '!ConnectionNotifier']

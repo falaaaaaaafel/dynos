@@ -10,7 +10,7 @@ license=(MIT)
 depends=(qt6-base qt6-declarative inter-font libvterm ttf-jetbrains-mono noto-fonts-emoji
          qt6-svg qt6-imageformats shared-mime-info libarchive glib2
          poppler-qt6 qpdf tesseract tesseract-data-eng leptonica libjpeg-turbo libcups zlib
-         mpv ffmpeg wayland)
+         mpv ffmpeg wayland pam systemd-libs)
 makedepends=(cmake ninja pkgconf)
 checkdepends=(zsh dbus kimageformats libavif libheif libjxl)   # ffmpeg and mpv also play, cut and export real films in the tests
 optdepends=('kimageformats: more formats of images in Prism, with the three below'

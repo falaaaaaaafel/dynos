@@ -22,12 +22,16 @@ Four words say how far each thing is:
 | Spotlight | Command + Space: apps, files, sums, settings | proven |
 | Hot corners | Four of them, in Constants | proven |
 | Files on the desktop, Clean Up, Sort By, Quick Look, new names | the same | proven |
+| Stacks: Use Stacks, Group Stacks By, turning through a pile | the same; also by size, a pile keeps its place, one Undo for all of it, old files are put away | written |
 | Disks on the desktop, Eject | the same, also by dropping one on the Trash | proven, on the Trash: written |
 | Open With, Undo on the desktop | the same; Undo works after Vault has ended | written |
 | Zoom, halves and quarters at the edges of the screen | the same, with the glass that shows the place first | proven |
 | Picture in Picture | On every desktop, without a bar | proven |
 | Zoom of the whole screen | Option + Command + plus, minus, 8; Command and a pinch | written |
+| Reopen windows when logging back in | the same, also after a crash or an empty battery (`docs/reopen.md`) | written |
 | Notifications, Control Center | the same | proven |
+| The question for an administrator's permission | the same: the app, what it wants, Touch ID or the password | written |
+| Choosing what an app sees of the screen | One screen or one window | written |
 | Force Quit | Option + Command + Escape | proven |
 | Screenshots and screen recording | Shift + Command + 3, 4, 5 | written |
 | Emoji and symbols | Control + Command + Space | written |
@@ -44,8 +48,9 @@ Four words say how far each thing is:
 | Three fingers drag, four fingers change the desktop | the same, and Command + three moves the window from anywhere in it | proven |
 | Pinch, rotate, two fingers back and forth | as the app knows them | Mac only |
 | Force Touch, haptic clicks | The trackpad clicks by itself; the second, harder press does nothing | Mac only |
-| Touch Bar | tiny-dfr with the keys of the app and sliders | Mac only |
-| Touch ID | For the lock screen and passwords; fingers are added in macOS | Mac only |
+| Touch Bar | Follows the app in front, the player, the timer, the screenshot bar and Mission Control; sliders under the finger; F1 to F12 with fn; five buttons of your own, dragged there in Constants ([how](touchbar.md)). Apps cannot bring controls of their own | Mac only |
+| Touch ID | For the lock screen, permission dialogs and `sudo`, each with a switch; the sensor learns a finger in macOS, Constants adds it here | Mac only |
+| Keyboard light | Sixteen steps even to the eye, off after a time, with the light in the room | Mac only |
 
 ## Apps
 
