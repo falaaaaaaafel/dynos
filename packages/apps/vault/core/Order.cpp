@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QHash>
 #include <QLocale>
+#include <QSet>
 #include <QStorageInfo>
 #include <cerrno>
 #include <fcntl.h>
@@ -88,12 +89,17 @@ namespace {
         // Of a folder and something in it only the folder counts.
         static QList<Bytes> outermost(const QStringList& paths) {
             QList<Bytes> all, out;
+            QSet<Bytes>  named, done;
             for (const auto& p : paths)
-                all << Files::bytes(QDir::cleanPath(p));
+                named << all.emplaceBack(Files::bytes(QDir::cleanPath(p)));
             for (const auto& p : all) {
-                const bool inside = std::any_of(all.begin(), all.end(), [&](const Bytes& other) { return p.startsWith(other + '/'); });
-                if (!inside && !out.contains(p))
+                bool inside = false;
+                for (auto end = p.lastIndexOf('/'); end > 0 && !inside; end = p.lastIndexOf('/', end - 1))
+                    inside = named.contains(p.first(end));
+                if (!inside && !done.contains(p)) {
+                    done << p;
                     out << p;
+                }
             }
             return out;
         }
