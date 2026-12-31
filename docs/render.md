@@ -19,7 +19,7 @@ other apps can hand it the arguments they would give to ffmpeg. `dynos-render --
 | `small` | 88 | 82 | for a chat |
 | `good` | 92 | 87 | |
 | `high`, or 70 | 95 | 91 | less than half of all people notice it beside the original |
-| `best`, or 95 | 97 | 95 | half of that distance |
+| `best`, or 95 | 97 | 94 | half of that distance |
 
 VMAF is 100 where nothing differs, and six points are what half of all people notice. It is an estimate, made for a television at three
 times its height.

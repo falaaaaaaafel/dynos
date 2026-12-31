@@ -14,7 +14,7 @@ disk (the live system keeps files in memory, and there is too little), on mains,
     vainfo --display drm --device /dev/dri/renderD128 | grep -E "Driver version|EncSlice|VLD"
     bash tests/render/mac.sh ~/render-mac                      # 25 minutes; everything ends up in ~/render-mac/mac.txt
     python3 tests/render/guard.py ~/render-guard               # 25 minutes; the same proofs as on the server, now with the real encoders
-    python3 tests/render/table.py ~/render-table               # an hour and 3 GB from media.xiph.org; before and after with the real encoders
+    python3 tests/render/table.py ~/render-table               # an hour and 3 GB from media.xiph.org (or only `made large`); before and after with the real encoders
 
 The first must name H264 and HEVC with `EncSlice`. In `mac.txt` compare "H.264 by Quick Sync" with "ordinary: x264 medium": seconds, MB, VMAF.
 `180 seconds without a pause` says the clock, the warmth and how often it was held back. One film, step by step:

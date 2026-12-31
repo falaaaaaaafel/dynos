@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Before and after: the same films exported as most programs do it (ffmpeg with x264 medium, x265 medium, or libvpx as it comes) and with
-dynos-render. Time, size and quality of the whole film, every number with its command.   table.py FOLDER"""
+dynos-render. Time, size and quality of the whole film, every number with its command.   table.py FOLDER [real] [made] [large]"""
 import json
 import os
 import subprocess
@@ -65,55 +65,71 @@ X264 = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "19", "-c:a", "aac", "
 X265 = ["-c:v", "libx265", "-crf", "21", "-x265-params", "log-level=error", "-tag:v", "hvc1", "-c:a", "aac", "-b:a", "192k"]
 VP9 = ["-c:v", "libvpx-vp9", "-b:v", "0", "-row-mt", "1", "-crf", "23", "-c:a", "libopus"]
 
-real = films.real(at("real.mp4"), 8)
-sources = [(real, "real footage 1080p50", 8, 1080)] if real else []
-sources += [(films.make("grain", at("grain.mp4"), rate=60, seconds=24), "grain 1080p60", 8, 1080), (films.make("motion", at("motion.mp4"), rate=60, seconds=24), "fast motion 1080p60", 8, 1080),
-            (films.make("text", at("text.mp4"), rate=60, seconds=24), "text of a screen 1080p60", 8, 1080), (films.parts(at("minute.mp4"), 20), "a minute of all 1080p30", 8, 1080)]
-for film, what, depth, high in sources:
-    measure(film, what, "ordinary, H.264", ordinary(film, X264, at("a.mp4")), depth=depth, high=high)
-    if film is real:
-        for name, path in (("original", film), ("ordinary", at("a.mp4"))):
-            films.ffmpeg("-ss", 3, "-i", path, "-frames:v", 1, "-vf", "crop=720:450:700:500", at(f"crop-{name}.png"))
-    measure(film, what, "dynos-render, high", ours(film, at("b.mp4")), depth=depth, high=high)
-    if film is real:
-        films.ffmpeg("-ss", 3, "-i", at("b.mp4"), "-frames:v", 1, "-vf", "crop=720:450:700:500", at("crop-export.png"))
-    measure(film, what, "dynos-render, best", ours(film, at("c.mp4"), "--quality", "best"), depth=depth, high=high)
-if real:
-    measure(real, "real footage 1080p50", "ordinary, HEVC", ordinary(real, X265, at("a.mp4")))
-    measure(real, "real footage 1080p50", "dynos-render, HEVC", ours(real, at("b.mp4"), "--codec", "hevc"))
-    measure(real, "real footage 1080p50", "dynos-render, AV1", ours(real, at("b.mp4"), "--codec", "av1"))
-    small = films.real(at("short.mp4"), 2)
+
+def three(film, what):
+    """The ordinary export, and ours in two qualities."""
+    measure(film, what, "ordinary, H.264", ordinary(film, X264, at("a.mp4")))
+    measure(film, what, "dynos-render, high", ours(film, at("b.mp4")))
+    measure(film, what, "dynos-render, best", ours(film, at("c.mp4"), "--quality", "best"))
+
+
+def real():
+    """Footage of cameras, from the network."""
+    film, small, what = films.real(at("real.mp4"), 8), films.real(at("short.mp4"), 2), "real footage 1080p50"
+    if not film or not small:
+        return
+    three(film, what)
+    for name, path in (("original", film), ("ordinary", at("a.mp4")), ("export", at("b.mp4"))):
+        films.ffmpeg("-ss", 3, "-i", path, "-frames:v", 1, "-vf", "crop=720:450:700:500", at(f"crop-{name}.png"))
+    # The usual case: other films of this size were exported before.
+    measure(small, "real, 6 s", "ordinary, H.264", ordinary(small, X264, at("a.mp4")))
+    measure(small, "real, 6 s", "dynos-render, high", ours(small, at("b.mp4")))
+    measure(film, what, "dynos-render, a later film", ours(film, at("b.mp4")), first=False)
+    measure(film, what, "ordinary, HEVC", ordinary(film, X265, at("a.mp4")))
+    measure(film, what, "dynos-render, HEVC", ours(film, at("b.mp4"), "--codec", "hevc"))
+    measure(film, what, "dynos-render, AV1", ours(film, at("b.mp4"), "--codec", "av1"))
     measure(small, "real, 6 s, for WebM", "ordinary, WebM", ordinary(small, VP9, at("a.webm")))
     measure(small, "real, 6 s, for WebM", "dynos-render, WebM", ours(small, at("b.webm")))
-    # The usual case: other films of this size were exported before.
-    measure(small, "real, 6 s", "dynos-render, high", ours(small, at("b.mp4")))
-    measure(real, "real footage 1080p50", "dynos-render, a later film", ours(real, at("b.mp4")), first=False)
-    measure(at("grain.mp4"), "grain 1080p60", "dynos-render, a later film", ours(at("grain.mp4"), at("b.mp4")), first=False)
     begin = time.monotonic()
-    subprocess.run(["python3", PROGRAM, "--replace", real, at("copy.mkv")], check=True, capture_output=True)
+    subprocess.run(["python3", PROGRAM, "--replace", film, at("copy.mkv")], check=True, capture_output=True)
     print(f"another container, nothing encoded: {time.monotonic() - begin:.1f} s", flush=True)
-large = films.make("grain", at("large.mp4"), size="3840x2160", rate=30, seconds=12)
-measure(large, "grain 4K30", "ordinary, H.264", ordinary(large, X264, at("a.mp4")), high=2160)
-measure(large, "grain 4K30", "dynos-render, high", ours(large, at("b.mp4")), high=2160)
-down = "scale=1920:1080:flags=lanczos+accurate_rnd+full_chroma_int"
-measure(large, "4K30 to 1080p", "ordinary, H.264", ordinary(large, X264, at("a.mp4"), ["-vf", "scale=-2:1080:flags=lanczos"]), change=down)
-measure(large, "4K30 to 1080p", "dynos-render, high", ours(large, at("b.mp4"), "--height", 1080), change=down)
-hdr = films.make("motion", at("hdr.mp4"), rate=30, seconds=12, bits=10, codec="hevc", hdr=True)
-measure(hdr, "HDR 10 bits 1080p30", "ordinary, HEVC", ordinary(hdr, [*X265, "-pix_fmt", "yuv420p10le"], at("a.mp4")), depth=10)
-measure(hdr, "HDR 10 bits 1080p30", "dynos-render, high", ours(hdr, at("b.mp4")), depth=10)
 
-# Jumping in a film while it is edited: the picture at twenty places, one after the other.
-camera = films.make("grain", at("camera.mp4"), size="3840x2160", rate=30, seconds=12, bits=10, codec="hevc")
-begin = time.monotonic()
-subprocess.run(["python3", PROGRAM, "--replace", "--proxy", camera, at("stand-in.mp4")], check=True, capture_output=True)
-print(f"a stand-in for 12 s of 4K HEVC with 10 bits: {time.monotonic() - begin:.1f} s, {os.path.getsize(at('stand-in.mp4')) / 1e6:.1f} MB (the film: {os.path.getsize(camera) / 1e6:.1f} MB)", flush=True)
-for name in ("camera.mp4", "stand-in.mp4"):
-    took = []
-    for i in range(20):
-        begin = time.monotonic()
-        films.ffmpeg("-ss", round((i * 7919 % 1150) / 100, 2), "-i", at(name), "-an", "-frames:v", 1, "-f", "null", "-")
-        took.append((time.monotonic() - begin) * 1000)
-    took.sort()
-    print(f"a jump in {name}: middle {took[10]:.0f} ms, longest {took[-1]:.0f} ms (the start of ffmpeg included)", flush=True)
+
+def made():
+    """Films that ffmpeg draws, each hard in another way."""
+    for kind, what in (("grain", "grain 1080p60"), ("motion", "fast motion 1080p60"), ("text", "text of a screen 1080p60")):
+        three(films.make(kind, at(kind + ".mp4"), rate=60, seconds=24), what)
+    three(films.parts(at("minute.mp4"), 20), "a minute of all 1080p30")
+    measure(at("grain.mp4"), "grain 1080p60", "dynos-render, a later film", ours(at("grain.mp4"), at("b.mp4")), first=False)
+
+
+def large():
+    """4K, HDR, and what helps while such a film is edited."""
+    film = films.make("grain", at("large.mp4"), size="3840x2160", rate=30, seconds=12)
+    measure(film, "grain 4K30", "ordinary, H.264", ordinary(film, X264, at("a.mp4")), high=2160)
+    measure(film, "grain 4K30", "dynos-render, high", ours(film, at("b.mp4")), high=2160)
+    down = "scale=1920:1080:flags=lanczos+accurate_rnd+full_chroma_int"
+    measure(film, "4K30 to 1080p", "ordinary, H.264", ordinary(film, X264, at("a.mp4"), ["-vf", "scale=-2:1080:flags=lanczos"]), change=down)
+    measure(film, "4K30 to 1080p", "dynos-render, high", ours(film, at("b.mp4"), "--height", 1080), change=down)
+    hdr = films.make("motion", at("hdr.mp4"), rate=30, seconds=12, bits=10, codec="hevc", hdr=True)
+    measure(hdr, "HDR 10 bits 1080p30", "ordinary, HEVC", ordinary(hdr, [*X265, "-pix_fmt", "yuv420p10le"], at("a.mp4")), depth=10)
+    measure(hdr, "HDR 10 bits 1080p30", "dynos-render, high", ours(hdr, at("b.mp4")), depth=10)
+    # Jumping in a film while it is edited: the picture at twenty places, one after the other.
+    camera = films.make("grain", at("camera.mp4"), size="3840x2160", rate=30, seconds=12, bits=10, codec="hevc")
+    begin = time.monotonic()
+    subprocess.run(["python3", PROGRAM, "--replace", "--proxy", camera, at("stand-in.mp4")], check=True, capture_output=True)
+    print(f"a stand-in for 12 s of 4K HEVC with 10 bits: {time.monotonic() - begin:.1f} s, {os.path.getsize(at('stand-in.mp4')) / 1e6:.1f} MB (the film: {os.path.getsize(camera) / 1e6:.1f} MB)", flush=True)
+    for name in ("camera.mp4", "stand-in.mp4"):
+        took = []
+        for i in range(20):
+            begin = time.monotonic()
+            films.ffmpeg("-ss", round((i * 7919 % 1150) / 100, 2), "-i", at(name), "-an", "-frames:v", 1, "-f", "null", "-")
+            took.append((time.monotonic() - begin) * 1000)
+        took.sort()
+        print(f"a jump in {name}: middle {took[10]:.0f} ms, longest {took[-1]:.0f} ms (the start of ffmpeg included)", flush=True)
+
+
+for group in sys.argv[2:] or ("real", "made", "large"):
+    {"real": real, "made": made, "large": large}[group]()
 with open(at("table.json"), "w", encoding="utf-8") as file:
     json.dump(rows, file, indent=1)
