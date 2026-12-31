@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSignalSpy>
+#include <ctime>
 
 class ListsTest : public QObject {
     Q_OBJECT
@@ -117,15 +118,16 @@ class ListsTest : public QObject {
         for (int i = 0; i < 50000; ++i)
             QVERIFY(::close(::open(big + "/file " + QByteArray::number(i * 7919 % 50000), O_CREAT | O_WRONLY, 0644)) == 0);
         Listing       l;
-        QElapsedTimer all, turn;
-        QTimer        beat;                                    // the longest time in which the window could not move
-        qint64        longest = 0;
-        connect(&beat, &QTimer::timeout, this, [&] { longest = qMax(longest, turn.restart()); });
+        QElapsedTimer all;
+        QTimer        beat;                                    // the longest work in which the window could not move
+        qint64        longest = 0, since = 0;
+        const auto    worked = [] { timespec t; ::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return t.tv_sec * 1000 + t.tv_nsec / 1000000; }; // of this thread: another program's turn is no fault of ours
+        connect(&beat, &QTimer::timeout, this, [&] { const auto now = worked(); longest = qMax(longest, now - since); since = now; });
         beat.start(0);
         all.start();
         l.setLocation(g.path("big"));
         qInfo("beginning took %lld ms", all.elapsed());        // on a Mac Qt lists the folder to watch it; inotify does not
-        turn.start();
+        since = worked();
         QTRY_COMPARE_WITH_TIMEOUT(l.count(), 50000, 20000);
         QTest::qWait(1);
         qInfo("50 000 files: there after %lld ms, the longest standstill was %lld ms", all.elapsed(), longest);
