@@ -15,6 +15,8 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <algorithm>
+#include <unistd.h>
 
 static const QString SOURCE = QUANTUM_SOURCE; // packages/apps/quantum
 
@@ -151,6 +153,20 @@ static void page() {
     s.say("\x1b[?1049l");
     OK(!s.term.full());
     SAME(s.term.limit(), limit);
+
+    // A page that nobody sees draws nothing, whatever a program says. All of it is there when it comes back.
+    int frames = 0;
+    QObject::connect(&s.control, &QQuickRenderControl::sceneChanged, [&] { ++frames; });
+    s.term.setVisible(false);
+    s.control.polishItems();
+    frames = 0;
+    for (int i = 0; i < 10; ++i)
+        s.say("unseen\r\n");
+    SAME(frames, 0);
+    s.term.setVisible(true);
+    s.control.polishItems();
+    OK(s.term.limit() > limit);
+    SAME(s.term.position(), s.term.limit());
 }
 
 // ---- shells: they tell where commands begin and end, without a change to the files of the user ---------------
@@ -224,6 +240,10 @@ static void outside() {
     IS(branchOf(folder.filePath("work/deep")), "feature/one");
     write("work/.git/HEAD", "0123456789abcdef0123456789abcdef01234567\n");
     IS(branchOf(folder.filePath("work")).left(7), "0123456");
+
+    const auto mine = processes(getsid(0)); // of this session, and of no other
+    OK(std::any_of(mine.begin(), mine.end(), [](const Process& p) { return p.id == getpid() && !p.name.isEmpty() && p.memory > 0; }));
+    OK(std::all_of(mine.begin(), mine.end(), [](const Process& p) { return p.session == getsid(0); }));
 
     Host host({}, {});
     IS(host.quoted({QUrl::fromLocalFile("/a b/it's")}), "'/a b/it'\\''s' ");

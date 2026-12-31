@@ -33,8 +33,10 @@ std::vector<Process> processes(pid_t session) {
     static const qint64 page = sysconf(_SC_PAGESIZE);
     std::vector<Process> out;
     for (const QString& id : QDir("/proc").entryList(QDir::Dirs)) {
+        if (!id[0].isDigit() || getsid(pid_t(id.toInt())) != session) // hundreds of files a second for the few that are ours
+            continue;
         QFile file("/proc/" + id + "/stat");
-        if (!id[0].isDigit() || !file.open(QIODevice::ReadOnly))
+        if (!file.open(QIODevice::ReadOnly))
             continue;
         // id (name) state parent group session …: the name may have spaces and brackets in it.
         const QByteArray stat = file.readAll();
