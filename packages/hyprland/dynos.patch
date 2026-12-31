@@ -1258,6 +1258,19 @@ index a0ff175..28ab9b4 100644
  bool CWorkspaceSwipeGesture::isDirectionSensitive() {
 diff --git a/src/output/DamageRing.cpp b/src/output/DamageRing.cpp
 index 44215b3..f7117cc 100644
+--- a/src/managers/screenshare/ScreenshareSession.cpp
++++ b/src/managers/screenshare/ScreenshareSession.cpp
+@@ -88,6 +88,10 @@
+         return;
+     m_stopped = true;
+ 
++    // Destroyed with everything else at the very end: nobody is there to be told any more.
++    if (!g_pCompositor || g_pCompositor->m_isShuttingDown)
++        return;
++
+     screenshareEvents(false);
+     m_events.stopped.emit();
+ }
 --- a/src/output/DamageRing.cpp
 +++ b/src/output/DamageRing.cpp
 @@ -1,4 +1,5 @@

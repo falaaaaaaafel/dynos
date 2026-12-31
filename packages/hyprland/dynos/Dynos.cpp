@@ -19,6 +19,7 @@
 #include "../desktop/view/LayerSurface.hpp"
 #include "../desktop/view/WLSurface.hpp"
 #include "../desktop/view/window/Window.hpp"
+#include "../desktop/view/window/WindowPresentation.hpp"
 #include "../desktop/view/window/WindowEffectsController.hpp"
 #include "../desktop/view/window/WindowMetadata.hpp"
 #include "../devices/IKeyboard.hpp"
@@ -295,6 +296,9 @@ void Dynos::minimize(PHLWINDOW window, std::optional<CBox> dock) {
         if (!validMapped(WINDOW))
             return;
         Config::Actions::moveToWorkspace(HIDDEN, true, WINDOW);
+        // It is in the Dock already: Hyprland would fade it out once more where it was.
+        WINDOW->presentation().alpha(Desktop::View::WINDOW_ALPHA_MOVE_TO_WORKSPACE)->setValueAndWarp(1.F);
+        WINDOW->presentation().resetMonitorMovedFrom();
         takeGenieOff(WINDOW);
         tell("minimized", WINDOW);
     };
