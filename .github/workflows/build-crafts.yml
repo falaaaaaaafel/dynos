@@ -21,7 +21,7 @@ on:
         type: boolean
         default: false
       built_by:
-        description: Build nothing and test the packages of this run (its number), for work on the tests
+        description: Build nothing and test finished packages, those of one run (its number) or of several (theorem=1234 tensor=5678)
         default: ""
   workflow_call:
     inputs:
@@ -42,18 +42,21 @@ on:
         default: ""
 permissions:
   contents: read
+  actions: read     # to test the packages of an earlier run
 jobs:
   which:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       apps: ${{ steps.apps.outputs.apps }}
+      runs: ${{ steps.apps.outputs.runs }}
     steps:
       - uses: actions/checkout@v4
       - run: bash build/arch-image.sh
       - id: apps
         env:
           ASKED: ${{ inputs.apps }}
+          BUILT_BY: ${{ inputs.built_by }}
         run: |
           python3 - <<'P' >> "$GITHUB_OUTPUT"
           import glob, json, os
@@ -61,7 +64,12 @@ jobs:
           asked = os.environ["ASKED"].split() or ["all"]
           wrong = [name for name in asked if name not in known + ["all"]]
           assert not wrong, f"no such app: {wrong}"
-          print("apps=" + json.dumps(known if "all" in asked else asked))
+          apps = known if "all" in asked else asked
+          built = os.environ["BUILT_BY"].split()
+          runs = {app: built[0] for app in apps} if len(built) == 1 and "=" not in built[0] else dict(pair.split("=") for pair in built)
+          assert all(run.isdigit() for run in runs.values()) and (not runs or set(runs) == set(apps)), f"a run for each app, please: {runs}"
+          print("apps=" + json.dumps(apps))
+          print("runs=" + json.dumps(runs))
           P
       - name: The rules for the texts
         run: python3 tests/crafts/words_test.py
@@ -165,7 +173,7 @@ jobs:
         with:
           name: crafts-${{ matrix.app }}
           path: built
-          run-id: ${{ inputs.built_by || github.run_id }}
+          run-id: ${{ fromJSON(needs.which.outputs.runs)[matrix.app] || github.run_id }}
           github-token: ${{ github.token }}
       - name: Work with it
         run: |

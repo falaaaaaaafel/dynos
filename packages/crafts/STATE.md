@@ -41,7 +41,8 @@ Repaired after it, not built yet: all rows of this table except the EPS and Kine
 --background` where that program is there.
 
 `tests/crafts/work_test.py` is new and has not run yet: it opens a file in the window, changes it, tries to close it unsaved, saves,
-has another program read the file and opens it again. `-f built_by=RUN` tests the packages of an earlier run and builds nothing.
+has another program read the file and opens it again. `-f built_by=RUN` tests the packages of an
+earlier run and builds nothing; with several apps from several runs: `-f built_by="theorem=RUN tensor=RUN"`.
 
 ## What other parts of dynOS have to add
 

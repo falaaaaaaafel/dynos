@@ -169,6 +169,7 @@ def main():
     if not check("saved, it closes without a question", bool(until(lambda: not window.alive(), 10))):
         desktop.picture(app + "-work-not-closed")
     window.end()
+    saved = open(file, "rb").read()
     try:
         good, why = kept(file), ""
     except Exception as error:  # noqa: BLE001 - a file that cannot be read is what this looks for
@@ -182,7 +183,7 @@ def main():
         shown = again.window().get("name") or ""
         check("the title names it, without a change", "work" in shown and "Edited" not in shown and not FIRST_NAME.search(shown), shown)
         press("Escape")
-        check("the opened file is as it was saved", open(file, "rb").read() != before and again.alive())
+        check("the opened file is as it was saved", open(file, "rb").read() == saved and again.alive())
     again.end()
     desktop.sway.terminate()
     print(f"{name}: " + (f"{len(FAILED)} failed" if FAILED else "all of it"))
