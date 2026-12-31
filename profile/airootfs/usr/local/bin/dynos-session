@@ -15,6 +15,8 @@ fi
 [[ -e $conf/hypr/hyprlock.conf ]] || cp "$skel/hyprlock.conf" "$conf/hypr/hyprlock.conf"
 [[ -e $conf/hypr/hypridle.conf ]] || cp "$skel/hypridle.conf" "$conf/hypr/hypridle.conf"
 [[ -e $conf/hypr/xdph.conf ]] || cp "$skel/xdph.conf" "$conf/hypr/xdph.conf"
+# Timbre (Easy Effects) works on after its window is closed, as an app of a Mac does: without a second icon in the bar for it.
+[[ -e $conf/easyeffects/db/easyeffectsrc ]] || { mkdir -p "$conf/easyeffects/db"; printf '[Window]\nshowTrayIcon=false\n' > "$conf/easyeffects/db/easyeffectsrc"; }
 # The look of dynOS for apps made with GTK. In the home folder, because apps from Flatpak do not see /usr.
 mkdir -p "$conf/gtk-4.0" "$HOME/.themes"; cp /usr/share/dynos/gtk/4.css "$conf/gtk-4.0/dynos.css"
 for theme in dynOS dynOS-dark; do cp -rT "/usr/share/themes/$theme" "$HOME/.themes/$theme"; done
