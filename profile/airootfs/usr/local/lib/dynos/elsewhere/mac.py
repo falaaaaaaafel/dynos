@@ -19,6 +19,7 @@ from desk import Problem
 NAME, HANDLER = "Mac", "dynos-mac"
 PLACE = desk.OURS / "mac"
 DARLING, PREFIX = PLACE / "darling", PLACE / "prefix"
+MORE = Path("/usr/share/dynos/mac")               # packages/mac: what Darling does not have yet
 APPS = desk.HOME / "Applications"                 # where macOS keeps the apps of one person, too
 LOG = desk.STATE / "mac.log"
 PARTS = json.loads((Path("/usr/share/dynos/mac.json")).read_text()) if Path("/usr/share/dynos/mac.json").exists() else {}
@@ -303,11 +304,20 @@ def open_file(file, more=()):
     return launch(bundle, more), desk.HOME
 
 
+def more_for(bundle):
+    """What Darling lacks and dynOS has (packages/mac), for an app of 64 bits. Darling hands only some variables of Linux to an app,
+    so its own `env` sets them."""
+    if not (MORE / "more.dylib").exists() or "x86_64" not in bundle.processors:
+        return []
+    there = f"/Volumes/SystemRoot{MORE}"
+    return ["/usr/bin/env", f"DYLD_INSERT_LIBRARIES={there}/more.dylib", f"DYLD_FALLBACK_FRAMEWORK_PATH=/Library/Frameworks:/System/Library/Frameworks:{there}/Frameworks"]
+
+
 def launch(bundle, files):
     """The command that lasts as long as the app. With files it goes through macOS's own open, which hands them over and is gone at
     once: then somebody has to look now and then whether the app still runs."""
     if not files:
-        return [str(DARLING / "bin/darling"), "exec", str(bundle.program)]
+        return [str(DARLING / "bin/darling"), "exec", *more_for(bundle), str(bundle.program)]
     look = '"$1" open -a "$2" "${@:4}"; for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1; pgrep -u $UID -f "$3" >/dev/null && break; done; while pgrep -u $UID -f "$3" >/dev/null; do sleep 2; done'
     return ["bash", "-c", look, "sh", str(DARLING / "bin/darling"), str(bundle.path), r"^(\S*mldr\S* )?(/Volumes/SystemRoot)?" + re.escape(str(bundle.program)), *map(str, files)]
 

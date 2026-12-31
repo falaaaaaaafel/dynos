@@ -33,25 +33,28 @@ Nothing is proven yet: no window of an Android app has been photographed. APKLay
 Next: 1. read the run of the repaired test. 2. `editor.apk`, then `nikki-arm64.apk` (only for ARM). 3. If the screen of the virtual machine cannot show it (it has no graphics card, `vkms` stands in), try it on the Mac itself: double-click any `.apk`.
 
 ## Mac
-**Proven: no downloaded Mac app.** Only TextEdit, which comes with Darling, has shown its window (after 2.3 s, started by a script).
+**Proven: downloaded Mac apps open and draw their window in Darling** (run 52892792287, a photo of each, all looked at). They were started by a script on a bare screen. **Not proven: using one** (a click, a text, a saved file), and opening one by two clicks in the desktop of dynOS.
 
-Run 52890839990 opened 22 downloaded apps in Darling on a bare screen, by a script. It has no pictures (the script could not write them; repaired in ed5efc0), so what follows is what the compositor and the logs say:
-
-| App | What happened |
+| App | What the photo shows, or what stopped it |
 |---|---|
-| Transmission, VLC, Luanti, KeePassXC, Chocolate Doom, Stella, HandBrake, Platypus, Sloth, MacPass, OBS, ScummVM | a window with a title and a size, still there after 12 s; what is drawn in it is not known |
+| Platypus, ScummVM (i386), Luanti, Chocolate Doom (its launcher) | the main window, fully drawn, nothing in front |
+| KeePassXC, Transmission, Stella, HandBrake, Sloth, MacPass | the main window, with a first question or the open panel in front. The rows of Sloth's list have no text |
+| VLC, OBS | only the first question; the main window was not seen |
 | Hex Fiend 2.18.1 | `Library not loaded: /System/Library/Frameworks/Tcl.framework/Versions/8.5/Tcl` |
 | CMake, Pencil2D | `not key value coding-compliant for the key _buttonCell` (Qt draws a combo box) |
 | DB Browser for SQLite | `-[NSOpenGLContext pixelFormat]: unrecognized selector` |
-| Boop, MacDown | `Failed to decode element … in array for key NS.objects` (a class of the window's file is missing) |
+| Boop | `Failed to decode an instance of class IBCustomCell`; its file gives the hint NSCell, which Darling does not follow |
+| MacDown | the decoder of `NSCustomTouchBarItem` is a stub; repaired by Darling's makers on 29 December, after the build that we use |
 | TextMate | `cannot create data from nil url`, from its About window |
 | MacVim | `Unrecognized selector -[__NSMessageBuilder isKindOfClass:]` |
-| LocalSend, RustDesk | keep running without a window; cause unknown |
-| Scion, all apps | not judged: the table counted a window that was left over |
+| LocalSend, RustDesk | `failed to load LLVM 21`, so no Metal, so no window (Flutter) |
+| Scion, all apps | not judged: the table counted a window that was left over; repaired, not run again |
+
+Written for these causes, and **not tried in Darling yet**: `packages/mac` (`more.c`: the missing parts of AppKit; `tcl.c`: a Tcl.framework that only says it cannot), and LLVM 21 from Arch's archive, which is fetched with Darling (`mac.json`).
 
 Other people report in Darling's app list that LocalSend, Luanti, VLC, CMake, OBS and RustDesk run in it. That is their word, not our proof.
 
-Next: 1. the table of `test-mac-apps.yml`. 2. repair what stops the most apps (`_buttonCell` stops two, the decoding of windows two; a small Tcl.framework of our own for Hex Fiend). 3. open those that work by two clicks in the desktop (`tests/apps/mac.sh`).
+Next: 1. run `test-mac-apps.yml` again: which of the eleven open with `packages/mac` and LLVM 21? 2. `tests/apps/mac.sh`: two clicks on the file in the desktop, then one thing done in each. 3. Take a newer build of Darling when there is one (`mac.json`), and run the table before trusting it.
 
 macOS in a virtual machine and macOS on this disk have never been started from dynOS. Apple allows a virtual machine only on a Mac, so it cannot be tried in the cloud.
 

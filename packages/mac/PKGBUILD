@@ -1,0 +1,17 @@
+# What Mac apps ask of macOS and Darling does not have yet: more.c (parts of AppKit) and tcl.c (the framework Tcl 8.5), both our own.
+# dynos-app gives them to each Mac app. Nothing of Apple is in them or needed to build them.
+pkgname=dynos-mac
+pkgver=1
+pkgrel=1
+pkgdesc="What Darling does not have yet for Mac apps on dynOS"
+arch=('any')
+url="https://github.com/falaaaaaaafel/dynos"
+license=('MIT')
+options=('!strip' '!debug')
+makedepends=('clang' 'lld' 'llvm')
+build() { bash "$startdir/build.sh" "$srcdir/out"; }
+check() {
+    llvm-objdump --macho --dylibs-used out/more.dylib | grep -q libSystem.B
+    llvm-nm --defined-only -g out/Frameworks/Tcl.framework/Versions/8.5/Tcl | grep -q ' T _Tcl_CreateInterp$'
+}
+package() { install -dm755 "$pkgdir/usr/share/dynos/mac"; cp -r out/. "$pkgdir/usr/share/dynos/mac/"; }

@@ -172,6 +172,9 @@ waydroid
 bubblewrap
 # Windows apps and games (packages/windows)
 dynos-windows
+dynos-mac
+7zip
+fuse2
 wine
 wine-mono
 wine-gecko

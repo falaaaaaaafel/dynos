@@ -30,6 +30,7 @@ open_mac() {  # name in mac-apps.txt, seconds
     echo "| $n | $([[ $SECS == never ]] && echo no || echo yes) | $SECS | ${w:-${cause//|//}} |" >> "$r/table.md"; note "$n: $SECS s, $(used) MB, Darling's processes: $(here), $(weight 'darling|mldr|launchd|MacOS') MB; $w"; keep; [[ $SECS != never ]]
 }
 done_() { shut .; sleep 3; for _ in {1..10}; do [[ $(here) == 0 ]] && break; sleep 1; done; [[ $(here) == 0 ]] || { note "still there: $(pgrep -u $U -af 'MacOS|darling' | cut -c1-120 | head -4 | tr '\n' ';')"; as dynos-app stop mac; sleep 2; }; }
+[[ ! -d /run/test/files/more ]] || { mkdir -p /usr/share/dynos/mac; cp -r /run/test/files/more/. /usr/share/dynos/mac/; }; note "packages/mac: $(ls /usr/share/dynos/mac 2>/dev/null | tr '\n' ' ')"
 brought; note "before: $(used) MB; Darling's processes: $(here)"
 
 # 1. The apps, one after the other, the first with the question and the download

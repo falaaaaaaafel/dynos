@@ -27,6 +27,7 @@ windows() { as swaymsg -t get_tree | jq -c '[.. | objects | select(.pid? and (.t
 now() { date +%s.%N; }; since() { awk -v a="$1" -v b="$(now)" 'BEGIN { printf "%.1f", b - a }'; }
 
 M=$H/.local/share/dynos/mac
+pacman -S --noconfirm --needed clang lld >/dev/null 2>&1; bash "$here/../../packages/mac/build.sh" /usr/share/dynos/mac && ls /usr/share/dynos/mac
 D() { as env DARLING_ROOTLESS=1 DPREFIX="$M/prefix" LD_LIBRARY_PATH="$M/libraries" timeout -k 5 "${T:-60}" "$M/darling/bin/darling" "$@" < /dev/null; }
 at=$(now); as python3 - "$out/setup.log" <<'P' || { echo "Darling could not be set up"; tail -30 "$H/.local/state/dynos/mac.log"; exit 1; }
 import sys
@@ -38,13 +39,15 @@ P
 echo "Darling: fetched and set up in $(since "$at") s"; T=60 D shell sw_vers 2>&1 | tail -3
 printf '| App | Engine | Opened | Seconds | Cause |\n|---|---|---|---|---|\n' > "$out/table.md"
 
+more() { runuser -u mac -- env HOME=$H python3 -c 'import sys; sys.path.insert(0, "/usr/local/lib/dynos/elsewhere"); import mac; from pathlib import Path; print(*mac.more_for(mac.Bundle(Path(sys.argv[1]))))' "$1" 2>/dev/null; }   # as dynos-app starts it
+
 try() {  # engine, name, app: starts it, waits for a window, and finds out why there is none
     local engine=$1 name=$2 app=$3 log=$out/$1-$2.log pic=$out/$1-$2.png at secs=never w pid code= pids cause=; rm -f /tmp/cores/* /tmp/code; at=$(now)
     alive || { echo "the screen was gone before $name" | tee -a "$out/sway.log"; pkill -u mac sway; sleep 1; screen; alive || { echo "| $name | $engine | no | - | no screen to open it on |" | tee -a "$out/table.md"; lost=$((lost+1)); return; }; }; at=$(now)
     for _ in {1..20}; do [[ $(windows) == '[]' ]] && break; sleep 0.3; done; [[ $(windows) == '[]' ]] || { echo "| $name | $engine | no | - | a window of the app before was still there: $(windows | tr '|' ' ') |" | tee -a "$out/table.md"; pkill -u mac sway; sleep 1; screen; return; }; at=$(now)
     local program; program=$app/Contents/MacOS/$(python3 -I -c 'import plistlib, sys; print(plistlib.load(open(sys.argv[1] + "/Contents/Info.plist", "rb")).get("CFBundleExecutable", ""))' "$app" 2>/dev/null); [[ -f $program || $app == /Applications/* ]] || program=$(ls -d "$app"/Contents/MacOS/* | head -1)
     [[ $app != /Applications/* ]] || program=$app/Contents/MacOS/$(basename "$app" .app)   # one of Darling's own, in its place
-    if [[ $engine == darling ]]; then (ulimit -c unlimited; T=100 D exec "$program" > "$log" 2>&1; echo $? > /tmp/code) & else (as env APPIMAGE_EXTRACT_AND_RUN=1 timeout 100 /tmp/scion "$app" > "$log" 2>&1; echo $? > /tmp/code) & fi
+    if [[ $engine == darling ]]; then (ulimit -c unlimited; T=100 D exec $(more "$app") "$program" > "$log" 2>&1; echo $? > /tmp/code) & else (as env APPIMAGE_EXTRACT_AND_RUN=1 timeout 100 /tmp/scion "$app" > "$log" 2>&1; echo $? > /tmp/code) & fi
     for _ in {1..350}; do w=$(windows); [[ $w == '[{'* ]] && { secs=$(since "$at"); break; }; [[ -f /tmp/code ]] && break; sleep 0.2; done
     if [[ $secs != never ]]; then
         sleep 12; as grim "$pic"; w=$(windows)

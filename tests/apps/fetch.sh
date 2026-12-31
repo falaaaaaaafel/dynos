@@ -13,4 +13,8 @@ parts = json.loads(file.read_text()) if file.exists() else {}
 for p in parts.get("darling", []) + [parts[k] for k in ("runtime", "java") if k in parts]:
     print(p["url"], urllib.request.url2pathname(pathlib.Path(p["url"]).name).replace("/", "-"))
 PY
+if [[ $part == mac ]]; then     # packages/mac, which an older image does not have
+    ! command -v pacman >/dev/null || pacman -S --noconfirm --needed clang lld llvm >/dev/null 2>&1
+    bash "$here/../../packages/mac/build.sh" "$to/more" || { echo "packages/mac could not be built"; rm -rf "$to/more"; }
+fi
 du -sm "$to"
