@@ -35,12 +35,12 @@ hl.config({
 
 -- Motion: `newton` is a spring whose weight the compositor takes from the size of each window (dynos/Throw.cpp) ------
 hl.curve("newton", { type = "spring", mass = 1, stiffness = 625, damping = 50 })
-hl.curve("spaces", { type = "spring", mass = 1, stiffness = 484, damping = 44 }) -- ω = 22/s and ζ = 1: a desktop does not swing over its place (dynos/Spaces.hpp)
+hl.curve("spaces", { type = "spring", mass = 1, stiffness = 1225, damping = 70 }) -- ω = 35/s and ζ = 1: a desktop does not swing over its place (dynos/Spaces.hpp)
 hl.curve("light", { type = "bezier", points = { { 0.3, 0 }, { 0.3, 1 } } })
 hl.animation({ leaf = "windows", enabled = true, speed = 4, spring = "newton" })
 hl.animation({ leaf = "windowsIn", enabled = true, speed = 4, spring = "newton", style = "popin 80%" })
-hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.6, bezier = "light", style = "popin 92%" })
-hl.animation({ leaf = "fade", enabled = true, speed = 1.6, bezier = "light" })
+hl.animation({ leaf = "windowsOut", enabled = true, speed = 1, bezier = "light", style = "popin 92%" })
+hl.animation({ leaf = "fade", enabled = true, speed = 1, bezier = "light" })
 hl.animation({ leaf = "workspaces", enabled = true, speed = 4, spring = "spaces", style = "slide" })
 hl.animation({ leaf = "layers", enabled = false }) -- the desktop moves its panels itself
 hl.layer_rule({ name = "dynos-panels", match = { namespace = "dynos-.*" }, no_anim = true }) -- nor fade: a menu, a sheet, the apps become what they are out of a circle (shell/physics/Morph.js)

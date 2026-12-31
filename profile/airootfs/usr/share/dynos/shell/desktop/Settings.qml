@@ -31,6 +31,7 @@ Item {
             property real gravity: 9.80665
             property real friction: 0.35
             property real amount: 1
+            property real tempo: 1.6
             property list<string> pinned: ["org.dynos.Vault", "firefox", "org.mozilla.Thunderbird", "org.dynos.Quantum", "org.gnome.TextEditor", "org.dynos-crafts.Theorem", "org.dynos.Sigma", "dynos-settings"]
             property real dockSize: 52
             property real dockMagnified: 1.55
@@ -85,7 +86,7 @@ Item {
     onKnownChanged: tell.restart()
     Timer { id: tell; interval: 200; onTriggered: { for (const [key, value] of settings.told) Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", key, value]) } }
 
-    readonly property string look: JSON.stringify({ dark: dark, accent: String(kept.accent), solid: kept.solid, physics: { gravity: kept.gravity, friction: kept.friction, amount: kept.amount } })
+    readonly property string look: JSON.stringify({ dark: dark, accent: String(kept.accent), solid: kept.solid, physics: { gravity: kept.gravity, friction: kept.friction, amount: kept.amount, tempo: kept.tempo } })
     onLookChanged: if (ready) out.setText(look)
     onReadyChanged: out.setText(look)
     FileView { id: out; path: settings.state + "/look.json"; preload: false; printErrors: false; atomicWrites: true }

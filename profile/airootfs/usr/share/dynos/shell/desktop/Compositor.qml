@@ -18,6 +18,7 @@ Item {
     readonly property var here: windows.filter(w => desktop && w.workspace.id === desktop.id)
 
     signal said(string what, string about)                 // minimizing | minimized | restored | dynio | menus | option | command
+    signal reloaded()                                      // it has read its settings again: what was told to it is forgotten
     signal gone(string address)                            // closed: the next window may get the same address
     signal gesture(string name, string phase, real amount) // from /usr/share/dynos/hyprland.lua
 
@@ -59,6 +60,16 @@ Item {
     function zoom(address) { tell(`part ${address} zoom`) }             // all of it, and back
     function placeBack(address) { ask(`/dynos part ${address} back`) }  // nothing when it is in no part
 
+    // Goes on when no window lies at this point. That a window was moved is no event, so all of them are asked for.
+    function bare(x, y, goOn) {
+        const over = w => {
+            const more = around(w.tags)
+            return w.mapped && !w.hidden && w.workspace.name !== "special:hidden" && (w.pinned || w.workspace.id < 0 || desktop && w.workspace.id === desktop.id)
+                && x >= w.at[0] - more.side && x < w.at[0] + w.size[0] + more.side && y >= w.at[1] - more.top && y < w.at[1] + w.size[1] + more.side
+        }
+        ask("j/clients", answer => { let all; try { all = JSON.parse(answer) } catch (e) { return } if (away || !all.some(over)) goOn() })
+    }
+
     function refresh() { soon.restart() }
     Timer {
         id: soon
@@ -86,6 +97,7 @@ Item {
         target: Hyprland
         function onRawEvent(event) {
             if (event.name === "activewindowv2") compositor.active = event.data ? "0x" + event.data.replace(/^0x/, "") : ""
+            if (event.name === "configreloaded") compositor.reloaded()
             if (event.name === "closewindow") compositor.gone("0x" + event.data.replace(/^0x/, ""))
             if (compositor.changes.includes(event.name)) compositor.refresh()
             else if (event.name === "openlayer" && event.data === "dynos-mission") compositor.away = true

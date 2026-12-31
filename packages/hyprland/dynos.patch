@@ -1099,7 +1099,7 @@ index b1960c8..513b021 100644
 +    if (!offset.isBeingAnimated() || !offset.isSpringCurve())
 +        return;
 +    const auto LEFT        = offset.goal() - offset.value();
-+    springSpeedOf(offset) = Dynos::CSpaces::start(speed, vertical ? LEFT.y : LEFT.x);
++    springSpeedOf(offset) = Dynos::CSpaces::start(speed, vertical ? LEFT.y : LEFT.x, Dynos::CSpaces::omega(Dynos::world().tempo));
 +}
 +
  static bool sameWorkspaceIdentity(const State::Workspace::STarget& target, const PHLWORKSPACE& workspace) {
@@ -1252,15 +1252,16 @@ diff --git a/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp b/src/managers/
 index ed8bea0..26775e3 100644
 --- a/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
 +++ b/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
-@@ -3,6 +3,7 @@
+@@ -3,6 +3,8 @@
  #include "../../helpers/memory/Memory.hpp"
  #include "../../desktop/DesktopTypes.hpp"
  #include "../../helpers/signal/Signal.hpp"
 +#include "../../dynos/Spaces.hpp"
++#include "../../dynos/Throw.hpp"
  #include <hyprutils/math/Vector2D.hpp>
  #include <optional>
  #include <vector>
-@@ -11,8 +12,8 @@ class CUnifiedWorkspaceSwipeGesture {
+@@ -11,8 +13,8 @@ class CUnifiedWorkspaceSwipeGesture {
    public:
      void     begin();
      bool     begin(PHLMONITOR monitor);
@@ -1271,7 +1272,7 @@ index ed8bea0..26775e3 100644
      void     cancel();
  
      bool     isGestureInProgress();
-@@ -39,7 +40,7 @@ class CUnifiedWorkspaceSwipeGesture {
+@@ -39,7 +41,7 @@ class CUnifiedWorkspaceSwipeGesture {
      void                      reset();
      void                      resetListeners();
      bool                      validOrigin() const;
@@ -1280,7 +1281,7 @@ index ed8bea0..26775e3 100644
  
      std::vector<SParticipant> m_participants;
      PHLWORKSPACE              m_workspaceBegin = nullptr;
-@@ -49,6 +50,8 @@ class CUnifiedWorkspaceSwipeGesture {
+@@ -49,6 +51,8 @@ class CUnifiedWorkspaceSwipeGesture {
      int                       m_initialDirection = 0;
      float                     m_avgSpeed         = 0;
      int                       m_speedPoints      = 0;

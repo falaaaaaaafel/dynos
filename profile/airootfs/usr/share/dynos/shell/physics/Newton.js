@@ -7,8 +7,8 @@
 // The desktop is a world of its own size: an icon of the Dock (56 px) is 40 cm wide.
 var METRE = 140
 
-// amount: 0 is calm (nothing swings or slides), 1 as in the world outside.
-var world = { gravity: 9.80665, friction: 0.35, film: 0.16, restitution: 0.45, amount: 1 }
+// amount: 0 is calm (nothing swings or slides), 1 as in the world outside. tempo: how much quicker than that large things are.
+var world = { gravity: 9.80665, friction: 0.35, film: 0.16, restitution: 0.45, amount: 1, tempo: 1.6 }
 
 var PLANETS = { Earth: 9.80665, Moon: 1.62, Mars: 3.72, Venus: 8.87, Jupiter: 24.79 }
 
@@ -22,11 +22,15 @@ var GEL = { softness: 0.5, damping: 1 }
 var RUBBER = { softness: 0.7, damping: 0.9 }
 var STEEL = { softness: 0.3, damping: 1 }
 
-// Large things are slow and small ones quick, by the root of their size.
+// Large things are slow and small ones quick, by the root of their size. On a desk nobody wants to wait for the large ones: `tempo` makes
+// them quicker, up to QUICK·tempo, and what is quicker than that by itself stays as it is. At 1.6 that is ω = 37/s: there in 0.18 s, and at
+// most a fifth of the way from one picture to the next (ω/e at 60 Hz). Beyond that a movement is a leap.
+var QUICK = 23
 function springOf(size, material) {
     var period = material.softness * Math.sqrt(Math.max(size, 1) / g())
     var amount = Math.max(0, Math.min(1, world.amount))
-    return { omega: 2 * Math.PI / period, zeta: 1 - (1 - material.damping) * amount }
+    var own = 2 * Math.PI / period
+    return { omega: Math.min(own * world.tempo, Math.max(own, QUICK * world.tempo)), zeta: 1 - (1 - material.damping) * amount }
 }
 
 // Where it is after t: started at x with speed v, its goal is 0.

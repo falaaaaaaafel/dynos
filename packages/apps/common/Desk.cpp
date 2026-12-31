@@ -49,6 +49,7 @@ void Desk::read() {
     m_gravity  = within("gravity", 0.5, 30, m_gravity);
     m_friction = within("friction", 0.02, 2, m_friction);
     m_amount   = within("amount", 0, 1, m_amount);
+    m_tempo    = within("tempo", 1, 3, m_tempo);
     if (const QColor accent(all["accent"].toString()); accent.isValid())
         m_accent = accent;
     emit changed();

@@ -16,6 +16,7 @@ namespace Newton {
         double film        = 0.16;    // s. The desktop is wet: a film of liquid slows a window down (Stokes)
         double restitution = 0.45;    // speed that is left after hitting an edge
         double amount      = 1;       // 0: calm, nothing slides or swings over. 1: as in the world outside.
+        double tempo       = 1.6;     // how much quicker than there large things are
 
         double g() const {
             return gravity * METRE;
@@ -56,9 +57,12 @@ namespace Newton {
 
     // Large things are slow and small ones quick, both by the root of their size: so do pendulums, falling
     // stones and walking animals. The mass goes with the area, the pull of the springs with the edge they hold.
+    // On a desk nobody wants to wait for the large ones: `tempo` makes them quicker, up to QUICK·tempo (Newton.js says why there).
+    constexpr double QUICK = 23;
     inline SSpring springOf(const SWorld& world, double size, const SMaterial& material) {
         const double PERIOD = material.softness * std::sqrt(std::max(size, 1.0) / world.g());
-        return {.omega = 2 * M_PI / PERIOD, .zeta = 1 - (1 - material.damping) * std::clamp(world.amount, 0.0, 1.0)};
+        const double OWN    = 2 * M_PI / PERIOD;
+        return {.omega = std::min(OWN * world.tempo, std::max(OWN, QUICK * world.tempo)), .zeta = 1 - (1 - material.damping) * std::clamp(world.amount, 0.0, 1.0)};
     }
 
     // Mass of a pane of glass, in kg: 2.5 per m² for each mm, and it is 4 mm thick.

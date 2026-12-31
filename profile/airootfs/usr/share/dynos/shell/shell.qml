@@ -37,7 +37,14 @@ ShellRoot {
     Look { id: theme; dark: prefs.dark; accent: prefs.kept.accent; solid: prefs.kept.solid }
     Look { id: flat; dark: theme.dark; accent: theme.accent; solid: true }
 
-    Menus { id: sheets; look: theme; screen: os.screen }
+    Menus { id: sheets; look: theme; screen: os.screen; onAgain: (x, y) => os.menuAt(x, y) }
+    // To what is open, or else the Dock, or else the desktop where no window and nothing of the island is over it.
+    function menuAt(x, y) {
+        if (launcher.open) launcher.menuAt(x, y)
+        else if (dock.stack.showing) dock.stack.menuAt(x, y)
+        else if (!dock.menuAt(x, y) && ["", "desktop"].includes(overview.showing) && y >= below.taken[1])
+            wm.bare(x + screen.x, y + screen.y, () => below.menuAt(x, y))
+    }
     MenuServer {
         id: served
         menus: Menus.join(Menus.of({ id: catalogue.active, name: catalogue.nameOf(catalogue.active), windows: catalogue.windowsOf(catalogue.active), active: wm.window ? wm.active : "",
@@ -58,19 +65,29 @@ ShellRoot {
     Share { id: sharing; desk: os }
 
     // The compositor draws the glass and moves the windows: it gets the same look and the same physics.
-    readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.clearness, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.minimizeEffect, prefs.kept.edgeTiling])
+    readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.clearness, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.tempo, prefs.kept.minimizeEffect, prefs.kept.edgeTiling])
     onWorldlyChanged: inform()
     Component.onCompleted: { Quickshell.watchFiles = false; inform() }     // an update changes these files: it is for the next login
     function inform() {
         const k = prefs.kept, shade = theme.dark ? "dark" : "light", clear = Math.max(0, Math.min(1, k.clearness))
-        Object.assign(Newton.world, { gravity: k.gravity, friction: k.friction, amount: k.amount })
-        for (const what of ["gravity", "friction", "amount"]) wm.tell("physics " + what + " " + k[what])
+        Object.assign(Newton.world, { gravity: k.gravity, friction: k.friction, amount: k.amount, tempo: k.tempo })
+        for (const what of ["gravity", "friction", "amount", "tempo"]) wm.tell("physics " + what + " " + k[what])
+        hurry(k.tempo)
         wm.tell("effect " + k.minimizeEffect + " 0")
         wm.tell("edges " + (k.edgeTiling ? "on" : "off"))
         wm.tell("glass default " + shade + " " + clear + " 7")
         wm.tell("glass dynos-dock " + shade + " " + Math.min(1, clear + 0.05) + " 1")
         wm.tell("glass dynos-switcher " + shade + " " + clear + " 4.5")
     }
+
+    // The movements that the compositor takes from hyprland.lua: a desktop on its spring (dynos/Spaces.hpp), and how long a window fades.
+    function hurry(tempo) {
+        const w = 22 * tempo, light = Number((1.6 / tempo).toFixed(2))
+        wm.lua(`hl.curve("spaces", { type = "spring", mass = 1, stiffness = ${w * w}, damping = ${2 * w} }) `
+            + `hl.animation({ leaf = "windowsOut", enabled = true, speed = ${light}, bezier = "light", style = "popin 92%" }) `
+            + `hl.animation({ leaf = "fade", enabled = true, speed = ${light}, bezier = "light" })`)
+    }
+    Connections { target: wm; function onReloaded() { os.hurry(prefs.kept.tempo) } }
 
     function dynoshell(...words) { Quickshell.execDetached(["qs", "-c", "dynoshell", "ipc", "call", ...words]) }
     function island(what) { dynoshell("island", "toggle", what) }

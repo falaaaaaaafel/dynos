@@ -46,20 +46,20 @@ int main() {
               CSpaces::band(1) < 0.36 && CSpaces::band(-3) == 0);
 
     // The spring in px, as the compositor lets it run: it begins with the speed of the fingers and does not pass its goal.
-    const Newton::SSpring SPRING = {.omega = CSpaces::OMEGA, .zeta = 1};
+    const Newton::SSpring SPRING = {.omega = CSpaces::omega(1.6), .zeta = 1};
     bool                  same = true, over = false, rests = true;
     for (const double SPEED : {0.0, 500.0, 3000.0, 9000.0, 40000.0})
         for (const double LEFT : {30.0, 700.0, 1536.0}) {
-            const double P = CSpaces::start(SPEED, LEFT);
-            if (SPEED < LEFT * CSpaces::OMEGA)
+            const double P = CSpaces::start(SPEED, LEFT, SPRING.omega);
+            if (SPEED < LEFT * SPRING.omega)
                 same = same && std::abs(P * LEFT - SPEED) < 1e-6;
             for (double t = 0; t < 1; t += STEP)
                 over = over || SPRING.at({-1, P}, t).x > 1e-9;
-            rests = rests && std::abs(SPRING.at({-1, P}, 0.6).x) * LEFT < 2;
+            rests = rests && std::abs(SPRING.at({-1, P}, 0.35).x) * LEFT < 2;
         }
     check("the desktops go on at the speed of the fingers", same);
     check("they never pass their place", !over);
-    check("they are there within 2 px after 0.6 s", rests);
-    check("nothing to go: no speed", CSpaces::start(5000, 0.2) == 0);
+    check("they are there within 2 px after 0.35 s", rests);
+    check("nothing to go: no speed", CSpaces::start(5000, 0.2, 35) == 0);
     return failed != 0;
 }

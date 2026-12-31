@@ -21,7 +21,7 @@ Window {
     color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint
 
-    function learn() { Newton.world.gravity = desk.gravity; Newton.world.friction = desk.friction; Newton.world.amount = desk.amount }
+    function learn() { Newton.world.gravity = desk.gravity; Newton.world.friction = desk.friction; Newton.world.amount = desk.amount; if (desk.tempo) Newton.world.tempo = desk.tempo } // an app from before the tempo has none
     Connections { target: desk; function onChanged() { window.learn() } }
     Component.onCompleted: {
         learn()

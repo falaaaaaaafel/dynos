@@ -1,3 +1,8 @@
+--- /dev/null
++++ b/-
+@@ -0,0 +1 @@
++video
+\ No newline at end of file
 --- a/IslandSettings.qml
 +++ b/IslandSettings.qml
 @@ -29,16 +29,10 @@ QtObject {
@@ -33,6 +38,17 @@
  - **[Screenshots and screen recordings](docs/MANUAL.md#screenshot-and-recording-bar)** of the screen, a window or an area, with
 --- a/components/Island.qml
 +++ b/components/Island.qml
+@@ -611,8 +611,8 @@ Item {
+ 
+             loops: 2
+ 
+-            NumberAnimation { target: visualAlert; property: "opacity"; to: 1; duration: 140; easing.type: Easing.OutCubic }
+-            NumberAnimation { target: visualAlert; property: "opacity"; to: 0; duration: 320; easing.type: Easing.OutCubic }
++            NumberAnimation { target: visualAlert; property: "opacity"; to: 1; duration: 90; easing.type: Easing.OutCubic }
++            NumberAnimation { target: visualAlert; property: "opacity"; to: 0; duration: 200; easing.type: Easing.OutCubic }
+         }
+     }
+ 
 @@ -713,6 +713,10 @@ Item {
          return morphController.popupLay(popup)
      }
@@ -44,6 +60,46 @@
      // How deep it is open, 0 to 1: its glass goes with that, and the pills beside
      // it are gone before what is in it comes.
      readonly property real deep: morphController.deep
+--- a/components/animations/config/MotionGlobal.qml
++++ b/components/animations/config/MotionGlobal.qml
+@@ -5,14 +5,16 @@ QtObject {
+     property bool reducedMotion: false
+     property bool lowResourceMode: false
+ 
+-    property real speed: 1.15
++    // Newton.js; the times below are those of tempo 1.
++    property real tempo: 1.6
++    readonly property real speed: 1.15 * tempo
+     property string preset: "snappy"
+ 
+     property int defaultDuration: 120
+ 
+     readonly property bool motionEnabled: animationsEnabled && !reducedMotion && preset !== "reduced-motion"
+ 
+-    readonly property real resolvedSpeed: Math.max(0.5, Math.min(2.0, speed))
++    readonly property real resolvedSpeed: Math.max(0.5, Math.min(3.0, speed))
+ 
+     readonly property int resolvedEasing: {
+         switch (preset) {
+--- a/components/animations/config/MotionMorph.qml
++++ b/components/animations/config/MotionMorph.qml
+@@ -4,10 +4,12 @@ import QtQuick
+ QtObject {
+     // Native Qt SpringAnimation physics.
+     // Qt adds (spring x - damping v) / mass every 16 ms: w = 27/s and critically
+-    // damped (2 w 0.016 mass), so nothing swings past its goal.
+-    property real spring: 6.2
+-    property real damping: 0.46
+-    property real compactDamping: 0.46
++    // damped (2 w 0.016 mass), so nothing swings past its goal. The tempo makes w larger, up to 37/s as everywhere (Newton.js).
++    property real tempo: 1.6
++    readonly property real quicker: Math.max(1, Math.min(tempo, 23 * tempo / 27))
++    readonly property real spring: 6.2 * quicker * quicker
++    readonly property real damping: 0.46 * quicker
++    readonly property real compactDamping: damping
+     property real mass: 0.53
+ 
+     // Maximum overshoot when returning to compact Idle.
 --- a/components/data/Capture.js
 +++ b/components/data/Capture.js
 @@ -437,7 +437,8 @@ function wfCommand(options, job, source, screen) {
@@ -72,15 +128,32 @@
  
 --- a/components/data/DeskSettings.js
 +++ b/components/data/DeskSettings.js
-@@ -7,7 +7,7 @@
+@@ -6,8 +6,8 @@
+ // As /usr/share/dynos/shell/desktop/Settings.qml has them when the file says nothing.
  var DEFAULTS = {
      accent: "#0a84ff", solid: false, clearness: 0.8,
-     gravity: 9.80665, friction: 0.35, amount: 1,
+-    gravity: 9.80665, friction: 0.35, amount: 1,
 -    dockSize: 52, dockMagnified: 1.55, dockEdge: "bottom", dockHides: false, dockRecents: true, minimizeEffect: "genie",
++    gravity: 9.80665, friction: 0.35, amount: 1, tempo: 1.6,
 +    dockSize: 52, dockMagnified: 1.55, dockEdge: "bottom", dockHides: false, dockRecents: true, minimizeEffect: "genie", minimizeIntoApp: true,
      downloadsView: "auto", downloadsSort: "added", desktopFiles: true, desktopSort: "", edgeTiling: true,
      cornerTopLeft: "", cornerTopRight: "", cornerBottomLeft: "", cornerBottomRight: "",
      sounds: true, soundLevel: 0.6
+@@ -50,6 +50,14 @@ var PHYSICS = [
+     { value: "strong", label: "Strong", world: { gravity: 7, friction: 0.18, amount: 1 } }
+ ]
+ 
++// How quick large things are, windows and desktops and all that opens: `tempo` in Newton.js. At 1 as slow as they would be outside;
++// at 1.6 as quick as a screen with 60 pictures a second still shows a movement; beyond that they are there almost at once.
++var SPEEDS = [{ value: "relaxed", label: "Relaxed", tempo: 1 }, { value: "snappy", label: "Snappy", tempo: 1.6 }, { value: "instant", label: "Instant", tempo: 2.4 }]
++function speedOf(desk) {
++    return SPEEDS.reduce(function (a, b) { return Math.abs(b.tempo - desk.tempo) < Math.abs(a.tempo - desk.tempo) ? b : a }).value
++}
++function tempoOf(speed) { return (SPEEDS.filter(function (one) { return one.value === speed })[0] || SPEEDS[1]).tempo }
++
+ // Every key of the file with its default where it is missing or of another kind; unknown keys stay out of it.
+ function values(text) {
+     var kept = parse(text), out = {}
 --- a/components/data/InputSettings.js
 +++ b/components/data/InputSettings.js
 @@ -3,10 +3,9 @@
@@ -1516,6 +1589,75 @@
  function action(id) {
      for (var i = 0; i < ACTIONS.length; ++i)
          if (ACTIONS[i].id === id)
+--- a/components/idle/IdleContent.qml
++++ b/components/idle/IdleContent.qml
+@@ -245,7 +245,7 @@ Item {
+             enabled: root.settings.motion.global.motionEnabled
+ 
+             NumberAnimation {
+-                duration: 220
++                duration: 140
+                 easing.type: Easing.OutCubic
+             }
+         }
+--- a/components/idle/IdleHud.qml
++++ b/components/idle/IdleHud.qml
+@@ -65,7 +65,7 @@ Item {
+                 enabled: root.settings.motion.global.motionEnabled
+ 
+                 NumberAnimation {
+-                    duration: 120
++                    duration: 80
+                     easing.type: Easing.OutCubic
+                 }
+             }
+--- a/components/idle/PowerMenu.qml
++++ b/components/idle/PowerMenu.qml
+@@ -98,7 +98,7 @@ Item {
+ 
+     Behavior on opacity {
+         enabled: root.animated
+-        NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
++        NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+     }
+ 
+     component Words: Text {
+@@ -122,7 +122,7 @@ Item {
+ 
+         Behavior on opacity {
+             enabled: root.animated
+-            NumberAnimation { duration: 120 }
++            NumberAnimation { duration: 80 }
+         }
+     }
+ 
+@@ -152,7 +152,7 @@ Item {
+ 
+         Behavior on color {
+             enabled: root.animated
+-            ColorAnimation { duration: 140 }
++            ColorAnimation { duration: 90 }
+         }
+ 
+         Light {
+@@ -272,7 +272,7 @@ Item {
+ 
+             Behavior on scale {
+                 enabled: root.animated
+-                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
++                NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+             }
+ 
+             ShellSurface {
+@@ -421,7 +421,7 @@ Item {
+ 
+                                 Behavior on color {
+                                     enabled: root.animated
+-                                    ColorAnimation { duration: 140 }
++                                    ColorAnimation { duration: 90 }
+                                 }
+ 
+                                 Light {
 --- a/components/island/IslandMorph.js
 +++ b/components/island/IslandMorph.js
 @@ -15,14 +15,20 @@ function clamp(t) { return Math.max(0, Math.min(1, t)) }
@@ -1619,6 +1761,39 @@
      height: Math.max(0, lay.height - y - popup.outerInset)
  
      visible: popup.open || share > 0.001
+--- a/components/layout/BatteryIcon.qml
++++ b/components/layout/BatteryIcon.qml
+@@ -127,7 +127,7 @@ Item {
+             enabled: root.settings.motion.global.motionEnabled
+ 
+             NumberAnimation {
+-                duration: 300
++                duration: 190
+                 easing.type: Easing.OutCubic
+             }
+         }
+--- a/components/lock/LockPowerButtons.qml
++++ b/components/lock/LockPowerButtons.qml
+@@ -36,7 +36,7 @@ Row {
+                 border.width: 1
+                 border.color: Qt.rgba(1, 1, 1, 0.16)
+ 
+-                Behavior on color { ColorAnimation { duration: 120 } }
++                Behavior on color { ColorAnimation { duration: 80 } }
+ 
+                 AdaptiveIcon {
+                     settings: root.settings
+--- a/components/pill/KeyboardIndicator.qml
++++ b/components/pill/KeyboardIndicator.qml
+@@ -49,7 +49,7 @@ Item {
+             id: nudge
+             running: false
+             NumberAnimation { to: 1.12; duration: 90; easing.type: Easing.OutCubic }
+-            NumberAnimation { to: 1; duration: 180; easing.type: Easing.OutBack }
++            NumberAnimation { to: 1; duration: 110; easing.type: Easing.OutBack }
+         }
+ 
+         onActivated: (requestedId) =>
 --- a/components/pill/MenuTitles.qml
 +++ b/components/pill/MenuTitles.qml
 @@ -10,6 +10,16 @@ Row {
@@ -1754,6 +1929,15 @@
  
      // One part: as high as the pill, lit up under the pointer.
      component Part: Item {
+@@ -129,7 +93,7 @@ SidePill {
+ 
+             Behavior on opacity {
+                 enabled: root.settings.motion.global.motionEnabled
+-                NumberAnimation { duration: 120 }
++                NumberAnimation { duration: 80 }
+             }
+         }
+ 
 @@ -150,11 +114,6 @@ SidePill {
  
              onTapped: part.picked()
@@ -1804,6 +1988,71 @@
                      color: root.ink
                      font.family: root.settings.fontFamily
                      font.pixelSize: root.settings.textSize(11)
+--- a/components/pill/WorkspaceIndicator.qml
++++ b/components/pill/WorkspaceIndicator.qml
+@@ -71,13 +71,13 @@ Item {
+     property real leadInset: root.layout.lead
+     Behavior on leadInset {
+         enabled: root.settings.motion.global.motionEnabled
+-        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
++        NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+     }
+ 
+     property real trailInset: root.layout.trail
+     Behavior on trailInset {
+         enabled: root.settings.motion.global.motionEnabled
+-        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
++        NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+     }
+ 
+     implicitWidth: root.shown ? root.leadInset + row.implicitWidth + root.trailInset : 0
+@@ -122,7 +122,7 @@ Item {
+                     enabled: root.settings.motion.global.motionEnabled
+ 
+                     NumberAnimation {
+-                        duration: 200
++                        duration: 120
+                         easing.type: Easing.OutCubic
+                     }
+                 }
+@@ -146,7 +146,7 @@ Item {
+ 
+                     Behavior on opacity {
+                         enabled: root.settings.motion.global.motionEnabled
+-                        NumberAnimation { duration: 140 }
++                        NumberAnimation { duration: 90 }
+                     }
+                 }
+ 
+--- a/components/popup/CalendarPopup.qml
++++ b/components/popup/CalendarPopup.qml
+@@ -217,7 +217,7 @@ Item {
+ 
+             opacity: root.editing ? 0 : 1
+             visible: opacity > 0
+-            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
++            Behavior on opacity { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+ 
+             // ---------------------------------
+             // HEADER: TIME, DATE, WEEK, ADD
+@@ -306,7 +306,7 @@ Item {
+                     border.width: 1
+                     border.color: Qt.rgba(1, 1, 1, addHover.hovered ? 0.5 : 0.28)
+                     scale: addTap.pressed ? 0.96 : 1
+-                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
++                    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+ 
+                     Rectangle { anchors.centerIn: parent; width: 15; height: 2; radius: 1; color: hero.ink }
+                     Rectangle { anchors.centerIn: parent; width: 2; height: 15; radius: 1; color: hero.ink }
+@@ -909,7 +909,7 @@ Item {
+                     open(editorLoader.form)
+                     opacity = 1
+                 }
+-                Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
++                Behavior on opacity { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+ 
+                 onClosed: root.closeEditor()
+             }
 --- a/components/popup/DynioPopup.qml
 +++ b/components/popup/DynioPopup.qml
 @@ -1,5 +1,6 @@
@@ -1827,6 +2076,28 @@
                  const slow = wire.aim > wire.level ? 0.04 : 0.16
  
                  wire.level += (wire.aim - wire.level) * (1 - Math.exp(-dt / slow))
+--- a/components/popup/MenusPopup.qml
++++ b/components/popup/MenusPopup.qml
+@@ -227,7 +227,7 @@ FocusScope {
+         target: root
+         property: "slide"
+         to: 0
+-        duration: 220
++        duration: 140
+         easing.type: Easing.OutCubic
+     }
+ 
+--- a/components/popup/NotificationsPopup.qml
++++ b/components/popup/NotificationsPopup.qml
+@@ -493,7 +493,7 @@ Item {
+ 
+                         Behavior on color {
+                             enabled: root.settings.motion.global.motionEnabled
+-                            ColorAnimation { duration: 120 }
++                            ColorAnimation { duration: 80 }
+                         }
+                     }
+ 
 --- a/components/popup/SpotlightPopup.qml
 +++ b/components/popup/SpotlightPopup.qml
 @@ -325,16 +325,6 @@ FocusScope {
@@ -1857,6 +2128,113 @@
  
                  delegate: SmoothRectangle {
  
+--- a/components/popup/WeatherPopup.qml
++++ b/components/popup/WeatherPopup.qml
+@@ -413,7 +413,7 @@ Item {
+ 
+                     Behavior on scale {
+                         NumberAnimation {
+-                            duration: 150
++                            duration: 90
+                             easing.type: Easing.OutCubic
+                         }
+                     }
+--- a/components/popup/calendar/ReminderEditor.qml
++++ b/components/popup/calendar/ReminderEditor.qml
+@@ -292,7 +292,7 @@ Item {
+         Card {
+             height: root.allDay ? 81 : 122
+ 
+-            Behavior on height { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
++            Behavior on height { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+             clip: true
+ 
+             Column {
+@@ -370,7 +370,7 @@ Item {
+                         radius: 12
+                         color: root.allDay ? root.colours.success : root.colours.outlineVariant
+ 
+-                        Behavior on color { ColorAnimation { duration: 150 } }
++                        Behavior on color { ColorAnimation { duration: 90 } }
+ 
+                         Rectangle {
+                             width: 20
+@@ -380,7 +380,7 @@ Item {
+                             x: root.allDay ? parent.width - width - 2 : 2
+                             color: "#ffffff"
+ 
+-                            Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
++                            Behavior on x { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                         }
+ 
+                         HoverHandler { cursorShape: Qt.PointingHandCursor }
+--- a/components/popup/controlCentre/ConnectivityCard.qml
++++ b/components/popup/controlCentre/ConnectivityCard.qml
+@@ -115,7 +115,7 @@ Item {
+                     ? root.settings.islandColors.controlCentre.accent
+                     : root.settings.islandColors.common.hover
+ 
+-                Behavior on color { ColorAnimation { duration: 150 } }
++                Behavior on color { ColorAnimation { duration: 90 } }
+ 
+                 SwapIcon {
+ 
+--- a/components/popup/controlCentre/LevelSliders.qml
++++ b/components/popup/controlCentre/LevelSliders.qml
+@@ -139,7 +139,7 @@ Item {
+                 enabled: !drag.pressed && root.settings.motion.global.motionEnabled
+ 
+                 NumberAnimation {
+-                    duration: 140
++                    duration: 90
+                     easing.type: Easing.OutCubic
+                 }
+             }
+--- a/components/popup/weather/WeatherRibbon.qml
++++ b/components/popup/weather/WeatherRibbon.qml
+@@ -124,7 +124,7 @@ Item {
+             enabled: root.settings.motion.global.motionEnabled
+ 
+             NumberAnimation {
+-                duration: 220
++                duration: 140
+                 easing.type: Easing.OutCubic
+             }
+         }
+--- a/components/services/DeskManager.qml
++++ b/components/services/DeskManager.qml
+@@ -2,6 +2,7 @@ import QtQuick
+ import Quickshell
+ import Quickshell.Io
+ import "../data/DeskSettings.js" as Desk
++import "../layout/Newton.js" as Newton
+ import "../theme/PaletteCatalog.js" as PaletteCatalog
+ 
+ // The settings of the desktop around DynoShell (~/.config/dynos/desktop.json: the Dock, colour, glass, movement). The shell
+@@ -54,6 +55,12 @@ Item {
+         root.set(root.still ? Object.assign(Desk.world(id), { amount: 0 }) : Desk.world(id))
+     }
+ 
++    readonly property string speed: Desk.speedOf(root.values)
++    function setSpeed(id) { root.set({ tempo: Desk.tempoOf(id) }) }
++    // The island moves by the same clock as all the rest.
++    readonly property real tempo: root.values.tempo
++    onTempoChanged: { Newton.world.tempo = root.tempo; root.preferences.motion.global.tempo = root.tempo; root.preferences.motion.morph.tempo = root.tempo }
++
+     function setStill(on) {
+         root.set(Desk.resting(root.values, on))
+         root.preferences.reducedMotion = on
+--- a/components/services/FullscreenCover.qml
++++ b/components/services/FullscreenCover.qml
+@@ -32,7 +32,7 @@ QtObject {
+ 
+     Behavior on reveal {
+         enabled: root.animate && !root.jump
+-        NumberAnimation { duration: 170; easing.type: Easing.OutCubic }
++        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+     }
+ 
+     function follow() {
 --- a/components/services/InputOptionsManager.qml
 +++ b/components/services/InputOptionsManager.qml
 @@ -7,12 +7,10 @@ import "../data/HyprGlass.js" as HyprGlass
@@ -2059,6 +2437,42 @@
  
      Connections {
          target: Hyprland
+--- a/components/settings/CharacterPicker.qml
++++ b/components/settings/CharacterPicker.qml
+@@ -74,11 +74,11 @@ Column {
+ 
+             Behavior on opacity {
+                 enabled: root.settings.motion.global.motionEnabled
+-                NumberAnimation { duration: 160 }
++                NumberAnimation { duration: 100 }
+             }
+             Behavior on scale {
+                 enabled: root.settings.motion.global.motionEnabled
+-                NumberAnimation { duration: 220; easing.type: Easing.OutBack }
++                NumberAnimation { duration: 140; easing.type: Easing.OutBack }
+             }
+ 
+             Text {
+@@ -147,7 +147,7 @@ Column {
+ 
+                 Behavior on scale {
+                     enabled: root.settings.motion.global.motionEnabled
+-                    NumberAnimation { duration: 110 }
++                    NumberAnimation { duration: 70 }
+                 }
+ 
+                 Accessible.role: Accessible.Button
+--- a/components/settings/CursorThemeGrid.qml
++++ b/components/settings/CursorThemeGrid.qml
+@@ -62,7 +62,7 @@ Column {
+ 
+                 Behavior on color {
+                     enabled: root.settings.motion.global.motionEnabled
+-                    ColorAnimation { duration: 140 }
++                    ColorAnimation { duration: 90 }
+                 }
+ 
+                 // The theme's own arrow, painted once.
 --- a/components/settings/GlassLook.qml
 +++ b/components/settings/GlassLook.qml
 @@ -18,11 +18,10 @@ QtObject {
@@ -2095,6 +2509,28 @@
              : root.glass.resting ? "Everything stays solid until the computer is plugged in again."
              : "Everything stays solid while nothing is blurred: turn on “Blur behind windows” in Window shape, or wait until Gaming or Power saver ends."
      }
+--- a/components/settings/IconStyleGrid.qml
++++ b/components/settings/IconStyleGrid.qml
+@@ -67,7 +67,7 @@ Column {
+ 
+                 Behavior on color {
+                     enabled: root.settings.motion.global.motionEnabled
+-                    ColorAnimation { duration: 140 }
++                    ColorAnimation { duration: 90 }
+                 }
+ 
+                 Row {
+--- a/components/settings/KeyboardPreview.qml
++++ b/components/settings/KeyboardPreview.qml
+@@ -219,7 +219,7 @@ Column {
+ 
+                             Behavior on color {
+                                 enabled: root.motionEnabled
+-                                ColorAnimation { duration: 140 }
++                                ColorAnimation { duration: 90 }
+                             }
+ 
+                             // A modifier key's name.
 --- a/components/settings/NewWindowSettings.qml
 +++ b/components/settings/NewWindowSettings.qml
 @@ -37,7 +37,7 @@ PageColumn {
@@ -2129,16 +2565,17 @@
          elide: Text.ElideRight
 --- a/components/settings/PlaceEntries.js
 +++ b/components/settings/PlaceEntries.js
-@@ -22,7 +22,7 @@ var ENTRIES = [
+@@ -22,7 +22,8 @@ var ENTRIES = [
      { page: "appearance", title: "Wallpaper", keywords: "background desktop picture image" },
      { page: "appearance", title: "Glass", keywords: "transparency reduce transparency translucent blur liquid glass opacity see through" },
      { page: "appearance", title: "Text size", keywords: "font size larger text bigger letters zoom accessibility" },
 -    { page: "appearance", title: "Physics", keywords: "animation bounce spring gravity friction newton calm strong movement" },
-+    { page: "appearance", title: "Physics", keywords: "animation bounce spring gravity friction newton calm strong movement windows open close curve speed" },
++    { page: "appearance", title: "Physics", keywords: "animation bounce spring gravity friction newton calm strong movement windows open close curve" },
++    { page: "appearance", title: "Speed", keywords: "animation faster slower quick snappy instant slow relaxed duration motion" },
      { page: "appearance", title: "Reduce motion", keywords: "animation off still movement accessibility sick" },
  
      // ---- Desktop & Dock ----
-@@ -30,15 +30,16 @@ var ENTRIES = [
+@@ -30,15 +31,16 @@ var ENTRIES = [
      { page: "desktop", title: "Magnification", keywords: "dock zoom hover grow icons" },
      { page: "desktop", title: "Position on screen", keywords: "dock side of the screen left right bottom edge place" },
      { page: "desktop", title: "Minimize windows using", keywords: "minimise genie scale effect dock" },
@@ -2157,7 +2594,7 @@
      { page: "desktop", title: "Island", keywords: "dynamic island menu bar notch top" },
      { page: "desktop", title: "Default Apps", keywords: "browser mail email pdf viewer open with" },
      { page: "defaultapps", title: "Web browser", keywords: "default safari chrome firefox chromium internet" },
-@@ -54,7 +55,7 @@ var ENTRIES = [
+@@ -54,7 +56,7 @@ var ENTRIES = [
      { page: "island", title: "Number of the desktop", keywords: "island space workspace" },
      { page: "island", title: "Apps in the background", keywords: "island tray menu bar icons" },
      { page: "island", title: "Desktops", keywords: "island dots spaces workspaces" },
@@ -2207,6 +2644,26 @@
      desktop: "Windows, desktops, rules for one app, Control Center",
      internet: "Addresses, DNS, Ethernet, hidden networks",
      devices: "How this Mac is seen, names, forget a device",
+--- a/components/settings/PointerTestArea.qml
++++ b/components/settings/PointerTestArea.qml
+@@ -223,7 +223,7 @@ Column {
+ 
+                 Behavior on color {
+                     enabled: root.settings.motion.global.motionEnabled
+-                    ColorAnimation { duration: 120 }
++                    ColorAnimation { duration: 80 }
+                 }
+ 
+                 Text {
+@@ -318,7 +318,7 @@ Column {
+ 
+                         Behavior on width {
+                             enabled: root.settings.motion.global.motionEnabled
+-                            NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
++                            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                         }
+                     }
+                 }
 --- a/components/settings/SettingsCatalog.js
 +++ b/components/settings/SettingsCatalog.js
 @@ -81,17 +81,17 @@ function parentPage(id) {
@@ -2329,6 +2786,116 @@
  
      // Shadows
      { page: "look", title: "Shadow", keywords: "drop shadow on off", tab: "shadows" },
+--- a/components/settings/SettingsExpander.qml
++++ b/components/settings/SettingsExpander.qml
+@@ -60,7 +60,7 @@ Item {
+ 
+     Behavior on openness {
+         enabled: root.settings.motion.global.motionEnabled
+-        NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
++        NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+     }
+ 
+     // For tests.
+--- a/components/settings/SettingsIconButton.qml
++++ b/components/settings/SettingsIconButton.qml
+@@ -46,7 +46,7 @@ Item {
+ 
+         Behavior on color {
+             enabled: root.settings.motion.global.motionEnabled
+-            ColorAnimation { duration: 120 }
++            ColorAnimation { duration: 80 }
+         }
+     }
+ 
+@@ -106,7 +106,7 @@ Item {
+ 
+         Behavior on opacity {
+             enabled: root.settings.motion.global.motionEnabled
+-            NumberAnimation { duration: 120 }
++            NumberAnimation { duration: 80 }
+         }
+ 
+         Text {
+--- a/components/settings/SettingsMenu.qml
++++ b/components/settings/SettingsMenu.qml
+@@ -298,12 +298,12 @@ Rectangle {
+ 
+                 Behavior on opacity {
+                     enabled: root.settings.motion.global.motionEnabled
+-                    NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
++                    NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                 }
+ 
+                 Behavior on scale {
+                     enabled: root.settings.motion.global.motionEnabled
+-                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
++                    NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
+                 }
+ 
+                 ListView {
+--- a/components/settings/SettingsPill.qml
++++ b/components/settings/SettingsPill.qml
+@@ -39,7 +39,7 @@ Rectangle {
+ 
+     Behavior on color {
+         enabled: root.settings.motion.global.motionEnabled
+-        ColorAnimation { duration: 140 }
++        ColorAnimation { duration: 90 }
+     }
+ 
+     Accessible.role: Accessible.Button
+--- a/components/settings/SettingsReorderList.qml
++++ b/components/settings/SettingsReorderList.qml
+@@ -98,7 +98,7 @@ Item {
+ 
+         Behavior on y {
+             enabled: root.settings.motion.global.motionEnabled
+-            NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
++            NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+         }
+     }
+ 
+@@ -131,7 +131,7 @@ Item {
+ 
+             Behavior on y {
+                 enabled: !row.lifted && root.settings.motion.global.motionEnabled
+-                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
++                NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+             }
+ 
+             // The lifted row's card.
+@@ -148,7 +148,7 @@ Item {
+ 
+                 Behavior on opacity {
+                     enabled: root.settings.motion.global.motionEnabled
+-                    NumberAnimation { duration: 120 }
++                    NumberAnimation { duration: 80 }
+                 }
+             }
+ 
+--- a/components/settings/SettingsSegments.qml
++++ b/components/settings/SettingsSegments.qml
+@@ -42,7 +42,7 @@ Rectangle {
+ 
+         Behavior on x {
+             enabled: root.settings.motion.global.motionEnabled
+-            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
++            NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+         }
+     }
+ 
+--- a/components/settings/SettingsTabBar.qml
++++ b/components/settings/SettingsTabBar.qml
+@@ -106,7 +106,7 @@ Item {
+                         : Qt.rgba(root.hoverColor.r, root.hoverColor.g, root.hoverColor.b, 0)
+ 
+                     Behavior on color {
+-                        ColorAnimation { duration: 120 }
++                        ColorAnimation { duration: 80 }
+                     }
+ 
+                     Text {
 --- a/components/settings/SettingsWindow.qml
 +++ b/components/settings/SettingsWindow.qml
 @@ -133,8 +133,7 @@ Item {
@@ -2431,6 +2998,24 @@
 -        onClicked: root.removed()
 -    }
  }
+--- a/components/settings/SwitchButton.qml
++++ b/components/settings/SwitchButton.qml
+@@ -30,13 +30,13 @@ Rectangle {
+ 
+         Behavior on x {
+             enabled: root.settings.motion.global.motionEnabled
+-            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
++            NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
+         }
+     }
+ 
+     Behavior on color {
+         enabled: root.settings.motion.global.motionEnabled
+-        ColorAnimation { duration: 160 }
++        ColorAnimation { duration: 100 }
+     }
+ 
+     KeyFocus {
 --- a/components/settings/TitleBarSettings.qml
 +++ b/components/settings/TitleBarSettings.qml
 @@ -31,7 +31,7 @@ PageColumn {
@@ -2442,6 +3027,17 @@
      }
  
      SettingsBanner {
+--- a/components/settings/TouchBarDesk.qml
++++ b/components/settings/TouchBarDesk.qml
+@@ -142,7 +142,7 @@ Rectangle {
+ 
+             Behavior on x {
+                 enabled: root.held !== null && root.settings.motion.global.motionEnabled
+-                NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
++                NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+             }
+ 
+             KeyFocus {
 --- a/components/settings/WindowOptionSections.qml
 +++ b/components/settings/WindowOptionSections.qml
 @@ -3,8 +3,7 @@ import "../data/WindowOptions.js" as WindowOptions
@@ -2969,6 +3565,17 @@
          }
      }
  
+--- a/components/settings/pages/IconsPage.qml
++++ b/components/settings/pages/IconsPage.qml
+@@ -153,7 +153,7 @@ PageColumn {
+                 property: "opacity"
+                 from: 0.2
+                 to: 1
+-                duration: 260
++                duration: 160
+                 easing.type: Easing.OutCubic
+             }
+ 
 --- a/components/settings/pages/IslandPage.qml
 +++ b/components/settings/pages/IslandPage.qml
 @@ -75,13 +75,13 @@ PageColumn {
@@ -3280,6 +3887,25 @@
      // =================================
      // SHORTCUTS
      // =================================
+--- a/components/settings/places/AppearancePlace.qml
++++ b/components/settings/places/AppearancePlace.qml
+@@ -57,6 +57,16 @@ PageColumn {
+         onValueEdited: next => root.desk.setPhysics(next)
+     }
+ 
++    SettingsChoice {
++        settings: root.settings
++        title: "Speed"
++        description: "How quickly windows, desktops, menus and the island move"
++        enabled: root.desk !== null && !root.desk.still
++        options: Desk.SPEEDS
++        value: root.desk ? root.desk.speed : ""
++        onValueEdited: next => root.desk.setSpeed(next)
++    }
++
+     SettingsToggle {
+         settings: root.settings
+         title: "Reduce motion"
 --- a/components/settings/places/DesktopPlace.qml
 +++ b/components/settings/places/DesktopPlace.qml
 @@ -54,6 +54,14 @@ PageColumn {
@@ -3307,6 +3933,23 @@
 +    PrefToggle { win: root.win; key: "windowPillEnabled"; title: "Window in front" }
      PrefToggle { win: root.win; key: "waveformPillEnabled"; title: "Waves while music plays"; enabled: root.kept.idleMediaMiniEnabled }
  }
+--- a/components/tray/TrayMenu.qml
++++ b/components/tray/TrayMenu.qml
+@@ -95,12 +95,12 @@ Item {
+ 
+     Behavior on opacity {
+         enabled: root.settings.motion.global.motionEnabled
+-        NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
++        NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+     }
+ 
+     Behavior on scale {
+         enabled: root.settings.motion.global.motionEnabled
+-        NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
++        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+     }
+ 
+     ShellSurface {
 --- a/components/windows/BarStrips.qml
 +++ b/components/windows/BarStrips.qml
 @@ -3,6 +3,7 @@ import QtQuick.Effects
@@ -3326,6 +3969,17 @@
              Item {
                  id: still
  
+--- a/components/windows/CaptureThumbnail.qml
++++ b/components/windows/CaptureThumbnail.qml
+@@ -108,7 +108,7 @@ PanelWindow {
+ 
+         Behavior on swipe {
+             enabled: !area.pressed && root.settings.motion.global.motionEnabled
+-            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
++            NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
+         }
+ 
+         Rectangle {
 --- a/components/windows/ChoiceMenu.qml
 +++ b/components/windows/ChoiceMenu.qml
 @@ -1,8 +1,7 @@
@@ -3464,7 +4118,7 @@
      property string kind: ""
      readonly property bool open: root.kind !== ""
  
-@@ -88,13 +86,13 @@ PanelWindow {
+@@ -88,19 +86,19 @@ PanelWindow {
          focus: true
  
          readonly property real edge: 8
@@ -3479,6 +4133,13 @@
 +        sourceComponent: windowMenu
  
          opacity: status === Loader.Ready ? 1 : 0
+ 
+         Behavior on opacity {
+             enabled: root.settings.motion.global.motionEnabled
+-            NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
++            NumberAnimation { duration: 80; easing.type: Easing.OutCubic }
+         }
+     }
  
 @@ -127,22 +125,4 @@ PanelWindow {
              onCloseRequested: root.close()
@@ -3503,6 +4164,17 @@
 -        }
 -    }
  }
+--- a/components/windows/WindowMenuRow.qml
++++ b/components/windows/WindowMenuRow.qml
+@@ -96,7 +96,7 @@ Item {
+ 
+         Behavior on rotation {
+             enabled: root.settings.motion.global.motionEnabled
+-            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
++            NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
+         }
+     }
+ 
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -102,7 +102,7 @@ program that cannot be started, so "busy" would never end. `Command` ends such a
@@ -5315,8 +5987,8 @@
          { modmask: 64, key: '2', submap: '', dispatcher: 'HL.Dispatcher(focus)', arg: '3' }]);
      // The names of a Lua config, without Hyprland's own number.
      assert.deepEqual(plain(k.foreignBinds(binds, {})), { 'SUPER+mouse-left': 'drag', 'SUPER+wheel-up': 'toggle special', 'SUPER+2': 'focus' });
---- a/components/data/WindowAnimations.js
-+++ /dev/null
+--- a/components/data/WindowAnimations.js	2026-12-31 23:56:34.878324444 +0700
++++ /dev/null	2027-01-01 00:08:21.639135380 +0700
 @@ -1,603 +0,0 @@
 -.pragma library
 -.import "WindowOptions.js" as WindowOptions
@@ -5921,8 +6593,8 @@
 -
 -    return curves.concat(lines)
 -}
---- a/components/data/WindowStyles.js
-+++ /dev/null
+--- a/components/data/WindowStyles.js	2026-12-31 23:56:34.880994375 +0700
++++ /dev/null	2027-01-01 00:08:21.639135380 +0700
 @@ -1,341 +0,0 @@
 -.pragma library
 -.import "WindowOptions.js" as WindowOptions
@@ -6265,8 +6937,8 @@
 -function turns(look) {
 -    return has(look, "animations") && ["borderangle", "shadowangle", "glowangle"].some(function (id) { return has(look.animations, id) && look.animations[id].on })
 -}
---- a/components/settings/AnimationPreview.qml
-+++ /dev/null
+--- a/components/settings/AnimationPreview.qml	2026-12-31 23:56:34.886087524 +0700
++++ /dev/null	2027-01-01 00:08:21.639135380 +0700
 @@ -1,246 +0,0 @@
 -import QtQuick
 -import QtQuick.Shapes
@@ -6514,8 +7186,8 @@
 -    Accessible.role: Accessible.Button
 -    Accessible.name: "Play the animation"
 -}
---- a/components/settings/AnimationRow.qml
-+++ /dev/null
+--- a/components/settings/AnimationRow.qml	2026-12-31 23:56:34.886263396 +0700
++++ /dev/null	2027-01-01 00:08:21.639135380 +0700
 @@ -1,117 +0,0 @@
 -import QtQuick
 -import "../data/WindowAnimations.js" as WindowAnimations
@@ -6634,8 +7306,8 @@
 -        }
 -    }
 -}
---- a/components/settings/CurveEditor.qml
-+++ /dev/null
+--- a/components/settings/CurveEditor.qml	2026-12-31 23:56:34.887410689 +0700
++++ /dev/null	2027-01-01 00:08:21.639135380 +0700
 @@ -1,298 +0,0 @@
 -import QtQuick
 -import QtQuick.Shapes
@@ -6935,8 +7607,8 @@
 -        }
 -    }
 -}
---- a/components/settings/CurveGraph.qml
-+++ /dev/null
+--- a/components/settings/CurveGraph.qml	2026-12-29 02:21:21.000000000 +0700
++++ /dev/null	2027-01-01 00:08:21.639135380 +0700
 @@ -1,55 +0,0 @@
 -import QtQuick
 -import QtQuick.Shapes
@@ -6993,8 +7665,8 @@
 -        }
 -    }
 -}
---- a/components/settings/CurveTiles.qml
-+++ /dev/null
+--- a/components/settings/CurveTiles.qml	2026-12-31 23:56:34.887520484 +0700
++++ /dev/null	2027-01-01 00:08:21.639135380 +0700
 @@ -1,87 +0,0 @@
 -import QtQuick
 -import "../data/WindowAnimations.js" as WindowAnimations
@@ -7083,8 +7755,8 @@
 -        }
 -    }
 -}
---- a/components/settings/LivingColours.qml
-+++ /dev/null
+--- a/components/settings/LivingColours.qml	2026-12-31 23:56:34.889139197 +0700
++++ /dev/null	2027-01-01 00:08:21.639135380 +0700
 @@ -1,73 +0,0 @@
 -import QtQuick
 -import "../data/WindowAnimations.js" as WindowAnimations
@@ -7159,8 +7831,8 @@
 -        onValueEdited: next => root.change("speed", next * 10)
 -    }
 -}
---- a/components/settings/WindowStyleList.qml
-+++ /dev/null
+--- a/components/settings/WindowStyleList.qml	2026-12-31 23:56:34.896299938 +0700
++++ /dev/null	2027-01-01 00:08:21.639135380 +0700
 @@ -1,185 +0,0 @@
 -import QtQuick
 -import "../data/WindowStyles.js" as WindowStyles
@@ -7347,8 +8019,8 @@
 -        onClicked: root.manager.putLook({})
 -    }
 -}
---- a/components/settings/pages/WindowMotionPage.qml
-+++ /dev/null
+--- a/components/settings/pages/WindowMotionPage.qml	2026-12-31 23:56:34.900416114 +0700
++++ /dev/null	2027-01-01 00:08:21.639135380 +0700
 @@ -1,325 +0,0 @@
 -import QtQuick
 -import ".."
@@ -7675,8 +8347,8 @@
 -        }
 -    }
 -}
---- a/tests/unit/fixtures/hyprctl-animations-0.57.2.json
-+++ /dev/null
+--- a/tests/unit/fixtures/hyprctl-animations-0.57.2.json	2026-12-29 02:21:21.000000000 +0700
++++ /dev/null	2027-01-01 00:08:21.639135380 +0700
 @@ -1,331 +0,0 @@
 -[[
 -{
@@ -8009,8 +8681,8 @@
 -    "X1": 0.15,
 -    "Y1": 1.00
 -}]]
---- a/tests/unit/window-animations.test.cjs
-+++ /dev/null
+--- a/tests/unit/window-animations.test.cjs	2026-12-31 23:56:34.929469059 +0700
++++ /dev/null	2027-01-01 00:08:21.639135380 +0700
 @@ -1,148 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';
@@ -8160,8 +8832,8 @@
 -check(() => assert.deepEqual(plain(m.lua({ animations: { shadowangle: { on: true, speed: 50, curve: 'linear', style: 'loop' } } }, { 'decoration:rounding': {} })), []));
 -
 -console.log(`ok   window-animations: ${cases} cases`);
---- a/tests/unit/window-styles.test.cjs
-+++ /dev/null
+--- a/tests/unit/window-styles.test.cjs	2026-12-31 23:56:34.930196534 +0700
++++ /dev/null	2027-01-01 00:08:21.639135380 +0700
 @@ -1,148 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';

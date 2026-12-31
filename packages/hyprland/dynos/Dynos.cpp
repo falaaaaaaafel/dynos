@@ -417,11 +417,12 @@ static std::string onCommand(const std::string& request) {
                                                                                                     {"friction", {&w.friction, {0.02, 2}}},
                                                                                                     {"film", {&w.film, {0.02, 1}}},
                                                                                                     {"restitution", {&w.restitution, {0, 0.95}}},
-                                                                                                    {"amount", {&w.amount, {0, 1}}}};
+                                                                                                    {"amount", {&w.amount, {0, 1}}},
+                                                                                                    {"tempo", {&w.tempo, {1, 3}}}};
         const auto WHICH  = VALUES.find(what);
         double     value  = 0;
         if (WHICH == VALUES.end() || !(in >> value))
-            return "physics gravity | friction | film | restitution | amount <number>";
+            return "physics gravity | friction | film | restitution | amount | tempo <number>";
         *WHICH->second.first = std::clamp(value, WHICH->second.second.first, WHICH->second.second.second);
         makeSprings();
         return "ok";

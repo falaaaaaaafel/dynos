@@ -56,11 +56,24 @@ int main() {
     check("falling: a jump reaches its height (energy is kept)", near(V * V / (2 * EARTH.g()), H, 1e-9));
     std::printf("       a jump of %.0f px takes %.2f s\n", H, 2 * V / EARTH.g());
 
-    const auto ICON = springOf(EARTH, 56, GLASS), WINDOW = springOf(EARTH, 56 * 16, GLASS);
+    SWorld slow;
+    slow.tempo      = 1;
+    const auto ICON = springOf(slow, 56, GLASS), WINDOW = springOf(slow, 56 * 16, GLASS);
     check("size: 16 times as large is 4 times as slow", near(ICON.omega / WINDOW.omega, 4, 1e-9));
     SWorld moon;
     moon.gravity = 1.62;
-    check("the Moon: slower by the root of its gravity", near(springOf(EARTH, 300, GEL).omega / springOf(moon, 300, GEL).omega, std::sqrt(9.80665 / 1.62), 1e-9));
+    moon.tempo   = 1;
+    check("the Moon: slower by the root of its gravity", near(springOf(slow, 300, GEL).omega / springOf(moon, 300, GEL).omega, std::sqrt(9.80665 / 1.62), 1e-9));
+    bool quick = true, small = true, leap = false;
+    for (const auto& m : {GLASS, GEL, STEEL})
+        for (double size = 20; size < 1600; size *= 1.1) {
+            const double OWN = springOf(slow, size, m).omega, NOW = springOf(EARTH, size, m).omega;
+            quick = quick && NOW >= OWN && NOW <= OWN * EARTH.tempo + 1e-9;
+            small = small && (OWN < QUICK * EARTH.tempo || NOW == OWN);
+            leap  = leap || (NOW > OWN && NOW / M_E / 60 > 0.23); // the most of its way from one picture to the next, at 60 Hz
+        }
+    check("the tempo: what is large is quicker, what was quick stays as it is", quick && small);
+    check("the tempo: a movement and never a leap", !leap);
     SWorld calm;
     calm.amount = 0;
     check("calm: nothing goes past its goal", near(springOf(calm, 300, RUBBER).zeta, 1, 1e-9));

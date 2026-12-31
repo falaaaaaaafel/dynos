@@ -18,7 +18,7 @@ namespace Dynos {
         static constexpr double RESTED  = 0.05; // s without a movement before they left: they had stopped
         static constexpr double COASTS  = 0.25; // s: at speed v they would come v·COASTS further
         static constexpr double GIVES   = 0.55; // of the way of the fingers, at the first moment past the last desktop
-        static constexpr double OMEGA   = 22;   // 1/s, of the spring `spaces` in hyprland.lua, which does not swing over (ζ = 1)
+        static constexpr double OMEGA   = 22;   // 1/s, of the spring `spaces` (hyprland.lua, shell.qml) at tempo 1. It does not swing over (ζ = 1)
 
         void begin() {
             m_path.clear();
@@ -46,10 +46,14 @@ namespace Dynos {
             return 1 - 1 / (std::max(over, 0.0) * GIVES + 1);
         }
 
+        static double omega(double tempo) {
+            return OMEGA * tempo;
+        }
+
         // The spring counts from 0, where it begins, to 1, its goal. It starts at the `speed` of the fingers (px/s) with `left` px
         // to go. x = (v/ω − 1 …)e^−ωt passes the goal only when v > ω, so that is the most.
-        static double start(double speed, double left) {
-            return std::abs(left) < 1 ? 0 : std::clamp(speed / left, -OMEGA, OMEGA);
+        static double start(double speed, double left, double omega) {
+            return std::abs(left) < 1 ? 0 : std::clamp(speed / left, -omega, omega);
         }
 
       private:
