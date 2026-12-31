@@ -15,6 +15,7 @@ Scope {
     readonly property string edge: kept.dockEdge
     readonly property real deep: dock.base * kept.dockMagnified + dock.base + 60 // it grows, jumps, and carries a name
     readonly property alias view: dock
+    readonly property real beside: edge === "right" && panel.screen ? panel.screen.width - panel.width : 0 // the panel begins there, not at the left
 
     PanelWindow {
         id: panel
@@ -58,7 +59,7 @@ Scope {
             edge: scope.edge
             shown: !scope.kept.dockHides || panel.stays
             sky: air
-            skyAt: Qt.point(0, height - air.height)
+            skyAt: Qt.point(-scope.beside, height - air.height)
             onChosen: (id, button, modifiers) => scope.chosen(id, button, modifiers)
             onMenuWanted: (id, place) => scope.menu(id, place)
             onSized: base => scope.kept.dockSize = base
@@ -92,7 +93,7 @@ Scope {
         apps.open(id)
     }
     function menu(id, place) {
-        const at = panel.screen, x = place.x + place.width / 2, y = at.height - panel.height + place.y - 8
+        const at = panel.screen, x = beside + place.x + place.width / 2, y = at.height - panel.height + place.y - 8
         desk.menus.screen = at
         desk.menus.show("dock", items(id), { x: x, y: y, up: true, centred: true })
     }
@@ -112,9 +113,9 @@ Scope {
             { label: "View As", items: choice("downloadsView", [["Automatic", "auto"], ["Fan", "fan"], ["Grid", "grid"], ["List", "list"]]) }, line,
             { label: "Open “Downloads”", run: () => stack.openFolder() }]
         if (id.startsWith("0x")) return [{ label: "Open", run: () => compositor.raise(id) }, { label: "Close", run: () => compositor.close(id) }]
-        const entry = apps.entryOf(id), windows = apps.windowsOf(id), pinned = kept.pinned.includes(id), actions = entry ? [...entry.actions] : []
+        const entry = apps.entryOf(id), windows = apps.windowsOf(id), pinned = kept.pinned.includes(id), actions = entry ? [...entry.actions].map(a => ({ name: a.name, command: [...a.command], folder: entry.workingDirectory })) : [] // the entry may be gone before one is chosen
         return windows.map(w => ({ label: w.title || apps.nameOf(id), glyph: compositor.minimized.includes(w.address) ? "arrow-down-to-line" : undefined, checked: w.address === compositor.active || undefined, run: () => compositor.raise(w.address) }))
-            .concat(windows.length ? [line] : [], actions.map(a => ({ label: a.name, run: () => apps.run(a.command, entry.workingDirectory) })), actions.length ? [line] : [],
+            .concat(windows.length ? [line] : [], actions.map(a => ({ label: a.name, run: () => apps.run(a.command, a.folder) })), actions.length ? [line] : [],
             [{ label: "Options", items: [{ label: pinned ? "Remove from Dock" : "Keep in Dock", run: () => kept.pinned = pinned ? kept.pinned.filter(p => p !== id) : kept.pinned.concat([id]) }] }], [line],
             windows.length ? [{ label: "Show All Windows", run: () => desk.mission.open("app", id) }, { label: "Hide", run: () => apps.hide(id) }, { label: "Quit", run: () => apps.quit(id) }] : [{ label: "Open", run: () => apps.launch(id) }])
     }
@@ -129,7 +130,7 @@ Scope {
     readonly property alias stack: stack
     function toggleStack() { stack.toggle(place(dock.tileOf("downloads"))) }
     Stack { id: stack; desk: scope.desk; onLanded: dock.land("downloads", 0.8) }
-    function place(tile) { return Qt.rect(tile.x, panel.screen.height - panel.height + tile.y, tile.width, tile.height) } // on the screen
+    function place(tile) { return Qt.rect(beside + tile.x, panel.screen.height - panel.height + tile.y, tile.width, tile.height) } // on the screen
 
     // Where a window goes that is put away: beside the Trash, where its picture will lie.
     function tellPlaces() {
@@ -139,7 +140,7 @@ Scope {
         for (const id of all) {
             const tile = dock.tileOf(id === "default" ? "downloads" : id)
             if (!tile) continue
-            const box = [at.x + tile.x, at.y + at.height - panel.height + tile.y, tile.width, tile.height].map(Math.round).join(" ")
+            const box = [at.x + beside + tile.x, at.y + at.height - panel.height + tile.y, tile.width, tile.height].map(Math.round).join(" ")
             for (const name of id === "default" || id.startsWith("0x") ? [id] : []) out.push(name + " " + box)
         }
         const text = out.join("; ")

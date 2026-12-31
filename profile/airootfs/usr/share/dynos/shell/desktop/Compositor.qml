@@ -62,7 +62,8 @@ Item {
         onTriggered: compositor.ask("j/clients", answer => {
             let all
             try { all = JSON.parse(answer) } catch (e) { return later.restart() }
-            all = all.filter(w => w.mapped && w.class !== "").sort((a, b) => a.focusHistoryID - b.focusHistoryID)
+            // Without a name it is a menu of an old app, or a window that says none: that one is only in the Dock when it was put away.
+            all = all.filter(w => w.mapped && (w.class !== "" || w.workspace.name === "special:hidden")).sort((a, b) => a.focusHistoryID - b.focusHistoryID)
             compositor.minimized = all.filter(w => w.workspace.name === "special:hidden").map(w => w.address)
             compositor.windows = all
             const there = all.map(w => w.address)

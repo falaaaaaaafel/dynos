@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Apps start also after Quickshell has read the entries again: it then puts new objects in the place of those that were there, for
+an app that was upgraded and for one whose .desktop file is in two folders, and it reads them whenever anything is new in the home
+folder. desktop/Apps.qml as it is, with a stand-in for Quickshell. Needs PySide6: python3 tests/desktop/apps_test.py"""
+import json, os, shutil, sys, tempfile
+from pathlib import Path
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
+from PySide6.QtCore import QEventLoop, QTimer, QUrl, qInstallMessageHandler
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQml import QQmlComponent, QQmlEngine
+
+SHELL = Path(__file__).resolve().parents[2] / "profile/airootfs/usr/share/dynos/shell"
+said, failed = [], 0
+qInstallMessageHandler(lambda kind, context, text: said.append(text))
+STUBS = {
+    "Quickshell/qmldir": "module Quickshell\nsingleton Quickshell 1.0 Quickshell.qml\nsingleton DesktopEntries 1.0 DesktopEntries.qml\nEntry 1.0 Entry.qml\n",
+    "Quickshell/Quickshell.qml": 'pragma Singleton\nimport QtQuick\nQtObject { property var started: []; function iconPath(name, other) { return name || other } function execDetached(what) { started = started.concat([what.command.slice(what.command.indexOf("--") + 1).join(" ")]) } }\n',
+    "Quickshell/Entry.qml": "import QtQuick\nQtObject { property string id; property string name; property string icon; property bool noDisplay; property bool runInTerminal; property string workingDirectory; property list<string> command; property var actions: [] }\n",
+    "Quickshell/DesktopEntries.qml": """pragma Singleton
+import QtQuick
+QtObject {
+    id: all
+    property QtObject applications: QtObject { property var values: [] }
+    property Component entry: Component { Entry {} }
+    function read(ids) {
+        const old = applications.values
+        applications.values = ids.map(id => entry.createObject(all, { id: id, name: id.toUpperCase(), icon: id, command: [id, "--run"] }))
+        for (const e of old) e.destroy()
+    }
+    function byId(id) { return applications.values.find(e => e.id === id) || null }
+    function heuristicLookup(name) { return byId(name.toLowerCase()) }
+}
+"""}
+WORLD = """import QtQuick
+import Quickshell
+import "desktop"
+Item {
+    id: world
+    Item { id: wm; property var windows: []; property var window: null; property var minimized: []; property string active: "" }
+    Item { id: prefs; property QtObject kept: QtObject { property list<string> pinned: ["notes", "maps"]; property bool dockRecents: true } }
+    Apps { id: apps; compositor: wm; settings: prefs }
+    function read(ids) { DesktopEntries.read(JSON.parse(ids)) }
+    function start(id) { try { apps.launch(id) } catch (e) { return String(e) } return Quickshell.started[Quickshell.started.length - 1] || "" }
+    function dock() { return JSON.stringify(apps.dock.filter(d => d.kind === "app" && d.id !== "apps").map(d => d.name)) }
+}
+"""
+def ok(what, seen, wanted):
+    global failed
+    failed += seen != wanted
+    print("OK    " if seen == wanted else "FAILED", what, "" if seen == wanted else f"\n  {seen}\n  {wanted}")
+
+app = QGuiApplication([])
+with tempfile.TemporaryDirectory() as box:
+    box = Path(box); shutil.copytree(SHELL / "desktop", box / "desktop")
+    for name in ("Quickshell/Io", "Quickshell/Hyprland"): (box / "stubs" / name).mkdir(parents=True)
+    for name, text in STUBS.items(): (box / "stubs" / name).write_text(text)
+    (box / "World.qml").write_text(WORLD)
+    engine = QQmlEngine(); engine.addImportPath(str(box / "stubs"))
+    part = QQmlComponent(engine, QUrl.fromLocalFile(str(box / "World.qml"))); world = part.create()
+    if world is None: print("FAILED", part.errorString()); sys.exit(1)
+    def rest(): loop = QEventLoop(); QTimer.singleShot(30, loop.quit); loop.exec()
+    def read(*ids): world.read(json.dumps(ids)); rest()
+    read("notes", "maps")
+    ok("an app starts", world.start("notes"), "notes --run")
+    read("notes", "maps")
+    ok("an app starts after its entry was read again", world.start("notes"), "notes --run")
+    ok("one known by another name does too", (world.start("NOTES"), read("notes", "maps"), world.start("NOTES"))[2], "notes --run")
+    ok("the Dock still has their names", world.dock(), '["NOTES","MAPS"]')
+    read("notes"); ok("one that was removed leaves the Dock", world.dock(), '["NOTES"]')
+    read("notes", "maps"); ok("and is back when it is installed again", world.dock(), '["NOTES","MAPS"]')
+    ok("and starts", world.start("maps"), "maps --run")
+for line in said:
+    if "Error" in line: failed += 1; print("FAILED", line)
+print("All passed." if not failed else f"{failed} failed."); sys.exit(bool(failed))

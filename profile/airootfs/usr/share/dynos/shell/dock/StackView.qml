@@ -188,7 +188,7 @@ Item {
             cellWidth: list ? 330 : Stack.CELL
             cellHeight: list ? 34 : Stack.CELL
             clip: true
-            model: pane.visible ? stack.files.length : 0
+            model: stack.open && stack.view !== "fan" ? stack.files.length : 0 // also while one is carried: that one is told when it ends
             delegate: Item {
                 id: cell
                 required property int index

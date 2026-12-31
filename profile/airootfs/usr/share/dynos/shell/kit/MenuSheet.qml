@@ -35,7 +35,7 @@ Item {
     Body { id: fall; size: Math.max(120, sheet.wanted * 0.6); material: sheet.open ? Newton.GEL : Newton.STEEL; fine: 0.002; goal: sheet.open ? 1 : 0 }
     onOpenChanged: {
         current = -1
-        if (sub) sub.open = false
+        if (sub) { sub.open = false; sub.destroy(400); sub = null }
         if (open) { fall.jump(0); fall.goal = Qt.binding(() => sheet.open ? 1 : 0); fall.kick(3); keys.forceActiveFocus() }
     }
 

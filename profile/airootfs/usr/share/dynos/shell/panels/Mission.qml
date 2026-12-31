@@ -43,6 +43,8 @@ PanelWindow {
         const ids = Hyprland.workspaces.values.filter(w => w.id > 0 && w.monitor === far).map(w => w.id).concat([view.desktop])
         view.desktops = [...new Set(ids)].sort((a, b) => a - b).map((id, i) => ({ id: id, name: "Desktop " + (i + 1) }))
     }
+    // The picture of a window is two buffers of its full size, for as long as it is here.
+    function rest() { if (!view.there) view.windows = [] }
     function open(mode, id) { take(mode, id); view.open() }
     function toggle(mode) { if (view.shown && view.mode === mode) view.close(); else open(mode) }
 
@@ -57,6 +59,7 @@ PanelWindow {
                 if (!view.shown) take(name === "pinch" ? "desktop" : amount > 0 ? "all" : "app")
                 way = view.mode === "app" ? -1 : 1
             }
+            if (!view.there && !view.windows.length) update()    // the fingers were back at the start for a moment
             view.hold(from + way * amount)
             past = past.concat([{ t: Date.now(), a: view.held }]).slice(-5)
         } else if (pinched < -0.15 && !way) desk.act.apps()
@@ -95,6 +98,7 @@ PanelWindow {
             onMenuWanted: (some, x, y) => { panel.desk.menus.screen = panel.screen; panel.desk.menus.show("ground", lying.menuOf(some), { x: x, y: y }) }
         }
         picture: ScreencopyView { property var handle: null; captureSource: handle; live: panel.visible }
+        onFinished: Qt.callLater(panel.rest)
         onPicked: address => panel.compositor.raise(address)
         onDesktopPicked: id => panel.compositor.show(id)
         onDesktopWanted: { const last = Math.max(...desktops.map(d => d.id)); desktops = desktops.concat([{ id: last + 1, name: "Desktop " + (desktops.length + 1) }]) }

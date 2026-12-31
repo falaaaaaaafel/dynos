@@ -12,12 +12,16 @@ Item {
 
     // Windows are named by their class, apps by the name of their .desktop file. Not all agree.
     readonly property var others: ({ "libreoffice-startcenter": "libreoffice-startcenter", "soffice": "libreoffice-startcenter", "org.quickshell": "dynos-settings", "steam_app": "steam" })
-    property var known: ({})
+    property var known: ({})              // name: the id of its entry. Not the entry: Quickshell throws it away when it reads them again
     function entryOf(name) {
         if (!name) return null
         void DesktopEntries.applications.values.length  // they are read after the start, and again after an install
-        if (!known[name]) known[name] = DesktopEntries.byId(others[name] || name) || DesktopEntries.heuristicLookup(others[name] || name) || null
-        return known[name]
+        let entry = known[name] ? DesktopEntries.byId(known[name]) : null
+        if (!entry) {
+            entry = DesktopEntries.byId(others[name] || name) || DesktopEntries.heuristicLookup(others[name] || name) || null
+            if (entry) known[name] = entry.id
+        }
+        return entry
     }
     function idOf(window) {
         const entry = entryOf(window.class)

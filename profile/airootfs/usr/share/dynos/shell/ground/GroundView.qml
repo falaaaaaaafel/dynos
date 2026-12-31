@@ -53,8 +53,9 @@ Item {
     onNamesChanged: Qt.callLater(fill)   // the places first
     onReadyChanged: Qt.callLater(fill)
     onWidthChanged: Qt.callLater(fill)
+    onCarryingChanged: Qt.callLater(fill)
     function fill() {
-        if (!ready || width <= 0 || height <= 0) return
+        if (!ready || width <= 0 || height <= 0 || carrying) return // the end of a drag is told to the file it began with, so that one stays until then
         for (let i = rows.count - 1; i >= 0; --i) if (!names.includes(rows.get(i).name)) rows.remove(i)
         const have = []
         for (let i = 0; i < rows.count; ++i) have.push(rows.get(i).name)
