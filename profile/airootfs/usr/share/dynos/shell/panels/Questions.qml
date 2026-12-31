@@ -16,7 +16,10 @@ Scope {
         "log out": { title: "Log out?", text: "Apps are asked to save first.", word: "Log Out", run: () => scope.leave(["hyprctl", "dispatch", "hl.dsp.exit()"]) },
         "empty the Trash": { title: "Empty the Trash?", text: "What is in it is gone for good. This cannot be undone.", word: "Empty Trash", run: () => { Quickshell.execDetached(["gio", "trash", "--empty"]); scope.desk.act.sound("trash-empty") } } })
     property string what: "restart"
-    function ask(about) { what = about; question.show() }
+    property var other: null              // of somebody else, like those above
+    readonly property var asked: other || acts[what]
+    function ask(about) { other = null; what = about; question.show() }
+    function sure(about) { other = about; question.show() }
 
     // Windows get time to ask about unsaved work; what is still open after that stays open, and nothing happens.
     function leave(command) {
@@ -38,13 +41,13 @@ Scope {
     Sheet {
         id: question
         desk: scope.desk
-        buttons: [{ text: "Cancel" }, { text: scope.acts[scope.what].word, accent: true, run: scope.acts[scope.what].run }]
+        buttons: [{ text: "Cancel" }, { text: scope.asked.word, accent: true, run: scope.asked.run }]
         Column {
             width: 340
             padding: 24
             spacing: 6
-            Text { width: 292; text: scope.acts[scope.what].title; color: scope.desk.look.text; wrapMode: Text.Wrap; font { family: scope.desk.look.font; pixelSize: 16; weight: Font.DemiBold } }
-            Text { width: 292; text: scope.acts[scope.what].text; color: scope.desk.look.text; wrapMode: Text.Wrap; font { family: scope.desk.look.font; pixelSize: 13 } }
+            Text { width: 292; text: scope.asked.title; color: scope.desk.look.text; wrapMode: Text.Wrap; font { family: scope.desk.look.font; pixelSize: 16; weight: Font.DemiBold } }
+            Text { width: 292; text: scope.asked.text; color: scope.desk.look.text; wrapMode: Text.Wrap; font { family: scope.desk.look.font; pixelSize: 13 } }
         }
     }
 
