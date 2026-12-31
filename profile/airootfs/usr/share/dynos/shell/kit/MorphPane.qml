@@ -21,7 +21,7 @@ Item {
     readonly property bool there: morph.there
     readonly property bool settled: open && morph.ink > 0.99
 
-    // A point of the same parent, the pointer (Hand.qml), or its middle if there is none.
+    // A point of the same parent, the pointer (Press.qml), or its middle if there is none.
     function outOfPoint(at) { from = Qt.binding(() => at ? Qt.point(at.x - thing.x, at.y - thing.y) : Qt.point(thing.width / 2, thing.height / 2)) }
 
     // A rectangle of the same parent, an icon or a button: out of its middle, as large as it is.

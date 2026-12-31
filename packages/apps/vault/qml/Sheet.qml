@@ -21,7 +21,7 @@ FocusScope {
     anchors.fill: parent
     visible: there
     onOpenChanged: if (open) { hand.bear(card); forceActiveFocus() }
-    Hand { id: hand; parent: sheet.parent }
+    Press { id: hand; parent: sheet.parent }
     function submit() { const usual = buttons[buttons.length - 1]; if (usual && !usual.off) pressed(usual.id) }
     Keys.onEscapePressed: cancelled()
     Keys.onReturnPressed: submit()

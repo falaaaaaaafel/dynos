@@ -15,7 +15,7 @@ MorphPane {
     height: 44
     corner: height / 2
     onOpenChanged: if (open) hand.bear(bar)
-    Hand { id: hand; parent: bar.parent }
+    Press { id: hand; parent: bar.parent }
 
     function begin() {
         const chosen = term ? term.selected : ""

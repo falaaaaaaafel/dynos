@@ -16,7 +16,7 @@ MorphPane {
     property real atX: 0
     property real atY: 0
     function show(what, x, y) { kind = what; atX = x; atY = y; hand.bear(pop, { x: x, y: y }); open = true; forceActiveFocus() }
-    Hand { id: hand; parent: pop.parent }
+    Press { id: hand; parent: pop.parent }
     function set(what, value) { bench.setStyle(what, value) }
     clear: 0.4
     width: 236
