@@ -116,7 +116,7 @@ def run(steps):
         for patch in sorted((ROOT / "packages/dynoshell").glob("*.patch")):
             if patch.name not in WITHOUT and "--tree" not in sys.argv:
                 subprocess.run(["patch", "-p1", "-E", "-s", "-i", str(patch)], cwd=work, check=True)
-        for part in ("look/EdgeBlur.qml", "look/EdgeFade.js", "look/edge.frag.qsb", "physics/Body.qml", "physics/Newton.js", "physics/Morph.js", "physics/Morph.qml"):    # as desktop-parts.sh does
+        for part in ("look/EdgeBlur.qml", "look/EdgeFade.js", "look/edge.frag.qsb", "physics/Body.qml", "physics/Beat.qml", "physics/Beat.js", "physics/Pulse.qml", "physics/Newton.js", "physics/Morph.js", "physics/Morph.qml"):    # as desktop-parts.sh does
             shutil.copy(ROOT / "profile/airootfs/usr/share/dynos/shell" / part, work / "components/layout")
         replaced(template, ("    property var samples: []\n", "    property var samples: []\n" + FRAME),
                  ("            samples.push({ fades", "            samples.push({ at: frames.length, fades"),

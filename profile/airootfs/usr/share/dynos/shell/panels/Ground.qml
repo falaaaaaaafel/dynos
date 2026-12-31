@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../ground"
+import "../physics"
 
 // The desktop between the wallpaper and the windows. A click on it gives it the keyboard, a pointer on its way does not
 // (packages/hyprland, processMouseDownNormal).
@@ -16,6 +17,7 @@ PanelWindow {
     screen: desk.screen
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
+    Pulse {}
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "dynos-ground"
     WlrLayershell.layer: WlrLayer.Bottom

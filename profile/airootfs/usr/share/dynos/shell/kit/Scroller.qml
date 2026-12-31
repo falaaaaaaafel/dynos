@@ -1,6 +1,7 @@
 import QtQuick
 import "../look"
 import "../look/EdgeFade.js" as EdgeFade
+import "../physics"
 import "../physics/Newton.js" as Newton
 
 // Scrolling with weight. The page follows the fingers; let go, it slides on until friction stops it, and at its end
@@ -71,12 +72,12 @@ Item {
             push(v)
     }
 
-    FrameAnimation {
+    Beat {
         id: clock
-        onTriggered: {
+        onTick: dt => {
             const s = scroller.slide
             if (!s) return clock.stop()
-            s.t += Math.min(clock.frameTime, 0.05)
+            s.t += dt
             if (s.goal === undefined) {
                 const now = Newton.slideAt(s.run, s.t), at = s.from + s.way * now.x
                 scroller.speed = s.way * now.v

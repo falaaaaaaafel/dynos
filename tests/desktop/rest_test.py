@@ -48,7 +48,7 @@ def live(seconds, always=False):
     return n
 def say(what, good, seen=""):
     global failed; failed += not good; print("OK    " if good else "FAILED", what, "" if good else seen)
-def clocks(): return sum(o.metaObject().className().startswith("QQuickFrameAnimation") and o.property("running") for o in item.findChildren(QObject))
+def clocks(): return sum(o.inherits("QQuickFrameAnimation") and o.property("running") for o in item.findChildren(QObject))
 def colour():
     p = item.property("spot"); c = board.toImage(True).flipped().pixelColor(int(p.x()), int(p.y())); return c.red(), c.green(), c.blue()
 

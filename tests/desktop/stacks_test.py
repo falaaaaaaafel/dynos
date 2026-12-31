@@ -169,7 +169,7 @@ def at(name, x=52, y=40): p = json.loads(scene.spot(name)); return QPoint(int(p[
 def click(p, button=L, mods=NO): QTest.mouseClick(view, button, mods, p); QTest.qWait(15)
 def key(k, mods=NO): QTest.keyClick(view, k, mods); QTest.qWait(15)
 def pause(ms=900): QTest.qWait(ms)
-def running(): return sum(o.metaObject().className().startswith("QQuickFrameAnimation") and bool(o.property("running")) for o in scene.findChildren(QObject))
+def running(): return sum(o.inherits("QQuickFrameAnimation") and bool(o.property("running")) for o in scene.findChildren(QObject))
 def film(what=None):                      # does it, and sees every step until all is still
     seen = [look()]; still = 0
     if what: what()
@@ -361,7 +361,7 @@ Item {
     def undo(what):
         if not lasts:
             print("SKIPPED", what + ": this dynos-vault is from before the one that remembers what can be undone"); [shutil.rmtree(p) if p.is_dir() else p.unlink() for p in list(desktop.iterdir()) + list((home / "Documents").iterdir())]; subprocess.run(["cp", "-a", str(stage / "first") + "/.", desktop]); until(lambda: sum(len(f) for f in piles()[1].values()) == len(first)); QTest.qWait(300); runner.log.clear(); return
-        until((stage / "run/dynos-vault-deeds").exists); QTest.qWait(150) # Vault has ended, and written down what it did
+        until((stage / "run/dynos-vault-deeds").exists); QTest.qWait(600) # Vault has ended, and written down what it did
         desk.menu(""); until(lambda: desk.labels() != "[]"); desk.use("Undo"); good = until(lambda: same() == first); say(f"{what}: one Undo takes all of it back", good, there()); until(lambda: sum(len(f) for f in piles()[1].values()) == len(first)); runner.log.clear()
     until(lambda: piles()[2]); say("without anybody asking there are no stacks", piles()[0] == "" and piles()[1] == {}); d = json.loads(desk.dates()); say("what lay there before the first look is as old as it says", len(d) == len(first) and all(abs(d[n] / 1000 - first[n][0]) < 1 for n in first), d)
     m = menu(); say("the desktop's menu offers them", m.index("Use Stacks") + 1 == m.index("Group Stacks By") and "Sort By" in m and not desk.checked("Use Stacks") and [desk.has("Group Stacks By > " + w[1]) for w in run("Piles.WAYS")] == [True] * 5, m)

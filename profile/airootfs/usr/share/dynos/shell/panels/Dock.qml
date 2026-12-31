@@ -30,6 +30,7 @@ Scope {
         implicitHeight: scope.deep
         implicitWidth: dock.upright ? scope.deep + 160 : 0
         color: "transparent"
+        Pulse {}
         exclusionMode: ExclusionMode.Normal
         exclusiveZone: scope.kept.dockHides ? 0 : Math.round(scope.kept.dockSize * 1.24 + 2 * dock.margin)
         onExclusiveZoneChanged: scope.compositor.measure()
@@ -85,6 +86,7 @@ Scope {
         anchors { top: true; bottom: true; left: true; right: true }
         visible: dock.carried !== null
         color: "transparent"
+        Pulse {}
         exclusionMode: ExclusionMode.Ignore
         mask: Region { }
         WlrLayershell.namespace: "dynos-sky"

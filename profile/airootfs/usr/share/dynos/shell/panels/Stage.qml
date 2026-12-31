@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import "../physics"
 
 // The panel of something that opens and closes, a menu or the window with all apps. A new panel takes the computer a sixth of a second
 // before its first picture, and the letters and icons of it as long again. So this one stays: while nothing is open it is a small
@@ -19,6 +20,7 @@ PanelWindow {
     implicitWidth: !up ? 16 : area ? area.width : middle.width
     implicitHeight: !up ? 16 : area ? area.height : middle.height
     color: "transparent"
+    Pulse {}
     exclusionMode: ExclusionMode.Ignore
     mask: Region { width: stage.open ? stage.width : 0; height: stage.open ? stage.height : 0 }
     WlrLayershell.layer: up ? WlrLayer.Overlay : WlrLayer.Background

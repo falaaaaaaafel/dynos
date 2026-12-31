@@ -27,6 +27,7 @@ PanelWindow {
     implicitWidth: room.width + 120
     implicitHeight: room.height + row.height + 180
     color: "transparent"
+    Pulse {}
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: sheet.name
     WlrLayershell.layer: WlrLayer.Overlay

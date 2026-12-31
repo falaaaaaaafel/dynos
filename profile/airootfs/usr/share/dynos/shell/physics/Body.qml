@@ -49,12 +49,10 @@ QtObject {
         body.ready = true
     }
 
-    property FrameAnimation clock: FrameAnimation {
+    property Beat clock: Beat {
         id: clock
-        onTriggered: {
-            // A computer that was asleep, or busy, does not fling things around: after a frame that took long a thing goes on from
-            // where it was seen, it does not leap to where it would have been.
-            body.start.t += Math.min(clock.frameTime, 0.034)
+        onTick: dt => {
+            body.start.t += dt
             const spring = Newton.springOf(body.size, body.material)
             const now = Newton.springAt(spring, body.start.x, body.start.v, body.start.t)
             if (Math.abs(now.x) < body.fine && Math.abs(now.v) < body.fine * spring.omega) {

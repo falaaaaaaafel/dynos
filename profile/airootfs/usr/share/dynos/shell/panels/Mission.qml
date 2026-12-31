@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import "../mission"
+import "../physics"
 
 // Mission Control over the whole screen. The windows in it are pictures from the compositor, which keeps the windows themselves
 // out of sight for that time (DYNOS_AWAY in hyprland.lua). The bar and the Dock stay, and take clicks as always.
@@ -17,6 +18,7 @@ PanelWindow {
     anchors { top: true; bottom: true; left: true; right: true }
     visible: view.covering // from its first frame on it shows the windows where they are: the compositor hides them in that frame
     color: "transparent"
+    Pulse {}
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "dynos-mission"
     WlrLayershell.layer: WlrLayer.Overlay

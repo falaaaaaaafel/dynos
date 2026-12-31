@@ -129,6 +129,6 @@ def on():
     else: QTest.mouseRelease(view, L, NO, p + QPoint(-140, 42))
 QTest.mousePress(view, L, NO, p); QTimer.singleShot(20, on); QTest.qWait(900)
 say("held and moved: it is carried", scene.carriedTimes() > 0)
-QTest.qWait(1500); say("then nothing moves any more", sum(o.metaObject().className().startswith("QQuickFrameAnimation") and o.property("running") for o in scene.findChildren(QObject)) == 0)
+QTest.qWait(1500); say("then nothing moves any more", sum(o.inherits("QQuickFrameAnimation") and o.property("running") for o in scene.findChildren(QObject)) == 0)
 say("nothing was complained about", not told, told[:3])
 shutil.rmtree(stage); print(f"{failed} failed." if failed else "All passed."); sys.stdout.flush(); os._exit(failed > 0)

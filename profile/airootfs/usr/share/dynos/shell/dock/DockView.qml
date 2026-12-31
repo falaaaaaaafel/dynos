@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../look"
+import "../physics"
 import "../physics/Newton.js" as Newton
 import "../look/Corner.js" as Corner
 
@@ -235,9 +236,9 @@ Item {
         return alive
     }
 
-    FrameAnimation {
+    Beat {
         id: clock
-        onTriggered: if (!dock.step(Math.min(clock.frameTime, 0.05)) && !dock.carried) clock.stop()
+        onTick: dt => { if (!dock.step(dt) && !dock.carried) clock.stop() }
     }
 
     Pane {
@@ -307,12 +308,11 @@ Item {
         dark: dock.look.dark
         transform: Rotation { id: turn; origin.x: carriedIcon.width / 2; origin.y: 0 }
     }
-    FrameAnimation {
-        id: carrying
+    Beat {
         running: dock.carried !== null
-        onTriggered: {
-            const c = dock.carried, dt = Math.min(carrying.frameTime, 0.05)
-            if (!c || dt <= 0)
+        onTick: dt => {
+            const c = dock.carried
+            if (!c)
                 return
             if (c.falling) {
                 c.falling.t += dt
