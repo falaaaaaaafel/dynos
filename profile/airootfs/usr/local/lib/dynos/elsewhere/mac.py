@@ -298,7 +298,7 @@ def open_file(file, more=()):
         raise Problem(f"“{bundle.name}” is only for Macs with an Apple processor, and this Mac has one from Intel. Look for a version called Intel, x86_64 or Universal.")
     if not set_up_first(bundle.name):
         return None
-    os.environ["DYNOS_FILE"] = str(bundle.path)   # for "after", should it not open
+    os.environ.update(DYNOS_FILE=str(bundle.path), DYNOS_PROGRAM=str(bundle.program))   # for `after` and `late`, should it not open
     enter(bundle)
     return launch(bundle, more), desk.HOME
 
@@ -320,8 +320,23 @@ def run(app, files):
     return open_file(entry["file"], files)
 
 
+# An app that runs without ever showing a window would leave the person before nothing. So a small shell looks every two seconds, for a
+# minute, whether one of the windows is of this app, and is gone when there is one or when the app ended.
+WATCH = """i=0; while [ $i -lt 30 ]; do sleep 2; i=$((i + 1)); [ -d "/proc/$1" ] || exit 0
+for p in $(hyprctl -j clients | jq '.[].pid'); do tr '\\0' ' ' < "/proc/$p/cmdline" | grep -qF "$2" && exit 0; done; done; exec dynos-app late mac "$1" "$2" "$3"
+"""
+
+
+def late(waits, program, name):
+    """The minute is over. Stopping the app leads to `after`, which says what else can open it."""
+    if desk.window(f"“{name}” shows no window yet", "It has been running for a minute. Darling, which runs Mac apps, may not know it well enough.", "Stop It", no="Keep Waiting", icon=HANDLER, app=HANDLER) and Path(f"/proc/{waits}").exists():
+        subprocess.run(["pkill", "-KILL", "-u", str(os.getuid()), "-f", re.escape(program)], check=False)
+
+
 def start(command, folder, name):
     os.chdir(folder)
+    if program := os.environ.pop("DYNOS_PROGRAM", ""):
+        subprocess.Popen(["sh", "-c", WATCH, "dynos-watch", str(os.getpid()), program, name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     desk.become("mac", name, command, environment(), LOG, fresh=not awake())
 
 
