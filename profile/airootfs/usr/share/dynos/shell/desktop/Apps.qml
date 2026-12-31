@@ -1,4 +1,5 @@
 import QtQuick
+import Qt.labs.folderlistmodel
 import Quickshell
 import Quickshell.Io
 
@@ -98,6 +99,11 @@ Item {
     function hide(id) { for (const w of windowsOf(id)) if (!compositor.minimized.includes(w.address)) compositor.tell("minimize " + w.address) }
     function quit(id) { for (const w of windowsOf(id)) compositor.close(w.address) }
 
+    // What lies in the Trash: its picture shows whether there is anything. A folder that is not there yet cannot be watched.
+    readonly property string bin: (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/Trash"
+    FolderListModel { id: trash; showHidden: true; sortField: FolderListModel.Unsorted }
+    Process { command: ["mkdir", "-p", "-m", "700", apps.bin, apps.bin + "/files", apps.bin + "/info"]; running: true; onExited: trash.folder = "file://" + (apps.bin + "/files").split("/").map(encodeURIComponent).join("/") }
+
     readonly property var dock: {
         const line = n => ({ id: "line" + n, kind: "line" })
         const app = id => {
@@ -112,7 +118,7 @@ Item {
         first.splice(1, 0, grid)          // beside the files, as on a Mac
         return first.concat(extra.length + late.length ? [line(1)] : [], extra.map(app), late.map(app), [line(2)],
             away.map(w => ({ id: w.address, kind: "window", name: w.title, source: iconOf(idOf(w)), plate: !ours(idOf(w)), progress: -1, badge: "" })),
-            [{ id: "downloads", kind: "stack", name: "Downloads", source: Quickshell.iconPath("folder-download"), plate: false, progress: -1, badge: "" },
-             { id: "trash", kind: "trash", name: "Trash", source: Quickshell.iconPath("user-trash"), plate: false, progress: -1, badge: "" }])
+            [{ id: "downloads", kind: "stack", name: "Downloads", source: Quickshell.iconPath("dynos-downloads"), plate: false, progress: -1, badge: "" },
+             { id: "trash", kind: "trash", name: "Trash", source: Quickshell.iconPath(trash.count ? "dynos-trash-full" : "dynos-trash"), plate: false, progress: -1, badge: "" }])
     }
 }

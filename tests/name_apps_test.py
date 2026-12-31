@@ -11,6 +11,7 @@ def ok(what, good, seen=""):
 lines = [l.split("=", 1) for l in (ROOT / "usr/share/dynos/apps.conf").read_text().splitlines() if l.strip() and l[0] != "#"]
 apps = {a.strip(): [p.strip() for p in v.split("|")] for a, v in lines}
 ours = {l[5:] for f in (ROOT / "usr/share/applications").glob("*dynos*.desktop") for l in f.read_text().splitlines() if l.startswith(("Icon=dynos-", "Icon=org.dynos."))}
+ours |= set(re.findall(r'"(dynos-(?!app-)[\w-]+)"', (ROOT / "usr/share/dynos/shell/desktop/Apps.qml").read_text())) - {"dynos-quantum"}   # Downloads and the Trash in the Dock
 pictures = ROOT / "usr/share/icons/hicolor/scalable/apps"
 wanted = {v[2] for v in apps.values() if len(v) > 2} | ours; there = {p.stem for p in pictures.glob("*dynos*.svg")}
 ok("every named app has its picture", wanted <= there, sorted(wanted - there))
