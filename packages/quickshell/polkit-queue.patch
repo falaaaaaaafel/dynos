@@ -1,0 +1,21 @@
+A second question for permission came in while the first was open: the queue was empty then, so it took the place of the first, and
+who had asked first waited for an answer for ever. Now it waits for its turn. One that nobody can answer lets the next one go on.
+--- a/src/services/polkit/agentimpl.cpp
++++ b/src/services/polkit/agentimpl.cpp
+@@ -108,7 +108,7 @@
+ 
+ 	this->queuedRequests.emplace_back(request);
+ 
+-	if (this->queuedRequests.size() == 1) {
++	if (!this->bActiveFlow.value()) {
+ 		this->activateAuthenticationRequest();
+ 	}
+ }
+@@ -150,6 +150,7 @@
+ 		) << "no supported identities available for authentication request, cancelling.";
+ 		req->cancel("Error requesting authentication: no supported identities available.");
+ 		delete req;
++		this->activateAuthenticationRequest();
+ 		return;
+ 	}
+ 
