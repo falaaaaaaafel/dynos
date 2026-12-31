@@ -1,0 +1,16 @@
+The window is called after its file, as every window of dynOS: the name with its ending, and "Edited" while it has changes.
+
+diff --git a/crates/ui-egui/src/channel_titles.rs b/crates/ui-egui/src/channel_titles.rs
+--- a/crates/ui-egui/src/channel_titles.rs
++++ b/crates/ui-egui/src/channel_titles.rs
+@@ -4,6 +4,10 @@
+ /// name standing in for it.
+ pub(crate) fn os_title(app_name: &str, document: Option<(&str, bool)>, show_file_name: bool, mark: &str) -> String {
+     let Some((name, dirty)) = document else { return app_name.into() };
++    let shown = show_file_name.then(|| format!("{mark}{name}"));
++    if let Some(title) = craft_dynos::title(app_name, shown.as_deref(), dirty) {
++        return title;
++    }
+     let prefix = if dirty { "*" } else { "" };
+     if show_file_name { format!("{prefix}{mark}{name} \u{2014} {app_name}") } else { format!("{prefix}{mark}{app_name}") }
+ }

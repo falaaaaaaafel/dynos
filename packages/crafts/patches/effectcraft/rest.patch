@@ -1,0 +1,44 @@
+An app that nobody touches draws nothing: a message is redrawn once when it ends, not several times a second. The hint on dragging files at every start is gone.
+
+diff --git a/apps/effectcraft/src/main.rs b/apps/effectcraft/src/main.rs
+--- a/apps/effectcraft/src/main.rs
++++ b/apps/effectcraft/src/main.rs
+@@ -252,7 +252,8 @@ fn is_project_file(path: &str) -> bool {
+ /// winit 0.30 cannot deliver native Wayland file drops. XWayland can.
+ #[cfg(target_os = "linux")]
+ fn wayland_drop_notice(wayland_display: Option<&std::ffi::OsStr>, backend: Option<&std::ffi::OsStr>) -> Option<&'static str> {
+-    (wayland_display.is_some_and(|v| !v.is_empty()) && backend != Some(std::ffi::OsStr::new("x11")))
++    // In dynOS every window is one of Wayland; a hint about it at every start helps nobody.
++    (!craft_dynos::here() && wayland_display.is_some_and(|v| !v.is_empty()) && backend != Some(std::ffi::OsStr::new("x11")))
+         .then_some("Native Wayland file drops are unavailable. Use File ▸ Import ▸ File… or run via XWayland (see README, Linux).")
+ }
+ 
+diff --git a/crates/ui-egui/src/app/frame.rs b/crates/ui-egui/src/app/frame.rs
+--- a/crates/ui-egui/src/app/frame.rs
++++ b/crates/ui-egui/src/app/frame.rs
+@@ -779,7 +779,9 @@ impl EffectcraftApp {
+             if self.ui.status == crate::GPU_PREPARING && self.gpu_initializing() {
+                 return;
+             }
+-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
++            if !craft_dynos::here() {
++                ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
++            }
+             if !self.ui.status.is_empty() {
+                 // Each message gets its own 5 s (a new one doesn't inherit the old one's time).
+                 let key = egui::Id::unique("status-since");
+@@ -791,6 +793,14 @@ impl EffectcraftApp {
+                     ui.data_mut(|d| d.remove::<(f64, String)>(key));
+                 }
+             }
++            if craft_dynos::here() {
++                // One frame when the next of the messages ends, not two every second.
++                let status = ui.data(|d| d.get_temp::<(f64, String)>(egui::Id::unique("status-since"))).map(|(at, _)| at + 5.0);
++                let toast = self.toast.as_ref().map(|(_, at)| at + 4.0);
++                let error = self.error_toasts.front().and_then(|toast| toast.shown_at).map(|at| at + 4.0);
++                let end = [status, toast, error].into_iter().flatten().filter(|end| *end > now).reduce(f64::min);
++                ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(end.map_or(0.1, |end| end - now + 0.1)));
++            }
+         }
+     }
+ }

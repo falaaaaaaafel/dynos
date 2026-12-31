@@ -1,0 +1,26 @@
+The settings have no page for AI agents: they need a program of the first authors that dynOS does not have, and stay off.
+
+diff --git a/crates/ui-egui/src/prefs_dialog.rs b/crates/ui-egui/src/prefs_dialog.rs
+--- a/crates/ui-egui/src/prefs_dialog.rs
++++ b/crates/ui-egui/src/prefs_dialog.rs
+@@ -218,7 +218,7 @@ impl PrefsWindow {
+ /// window (the desktop app with preferences).
+ fn categories(app: &VectorcraftApp) -> impl Iterator<Item = &'static str> {
+     #[cfg(not(target_arch = "wasm32"))]
+-    let agents = app.agents.is_some().then_some(crate::agents::PAGE_TITLE);
++    let agents = (app.agents.is_some() && !craft_dynos::here()).then_some(crate::agents::PAGE_TITLE);
+     #[cfg(target_arch = "wasm32")]
+     let agents = {
+         let _ = app;
+diff --git a/crates/ui-egui/src/prefs_dialog/model.rs b/crates/ui-egui/src/prefs_dialog/model.rs
+--- a/crates/ui-egui/src/prefs_dialog/model.rs
++++ b/crates/ui-egui/src/prefs_dialog/model.rs
+@@ -666,7 +666,7 @@ impl PreferencesModel for Live<'_> {
+         pages.insert(at, packs);
+         // The agent settings, drawn whole by the framework's Agents page, on the desktop.
+         #[cfg(not(target_arch = "wasm32"))]
+-        if self.app.agents.is_some() {
++        if self.app.agents.is_some() && !craft_dynos::here() {
+             use crate::agents::PAGE_TITLE;
+             let keywords = "agents AI MCP ArtCraft Launcher control port folders";
+             pages.push(PageSpec::custom(PAGE_TITLE, tl!(PAGE_TITLE)).keywords(keywords).resettable(false));

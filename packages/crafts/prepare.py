@@ -4,13 +4,15 @@
     prepare.py APP FOLDER            everything, ready for cargo in FOLDER/app
     prepare.py APP FOLDER --patched  only the patches: the tree that the project's own tests run on
     prepare.py APP FOLDER --finish   the texts and names, after --patched
+    prepare.py APP FOLDER --marks    our icon in place of the marks that the app shows (needs rsvg-convert)
     prepare.py APP FOLDER --changed  lists the packages that the patches touch, for their own tests
     prepare.py APP FOLDER --lock     checks what the first cargo run changed in Cargo.lock
     prepare.py APP FOLDER --note     prints what the package says about where the app comes from
 
 The apps take the shared libraries (craft-libs) and the toolkit (egui) from Git by commit. Both get changes here, so FOLDER
 holds a repository of each with one commit: the pinned tree and our patches. The pins of the app then name that commit, and
-FOLDER/gitconfig tells Git to take those two from FOLDER. The commits have a fixed author and date, so that the same source
+FOLDER/gitconfig tells Git to take those two from FOLDER. An app may also borrow crates of another app (`borrowed`), which name the
+same libraries: those get the same new pins, or there would be two of each library whose types do not fit together. The commits have a fixed author and date, so that the same source
 always gives the same commit and a build can use what an earlier one compiled.
 """
 import json
@@ -27,7 +29,7 @@ import words  # noqa: E402
 
 HOME = "https://github.com/storytold/"
 EGUI_TOPICS = ("frames", "scroll-edge", "texts")
-LIBS_TOPICS = ("look", "key-signs", "island-menus", "no-updater", "scroll-edge")
+LIBS_TOPICS = ("look", "key-signs", "island-menus", "no-updater", "pages", "scroll-edge")
 # Labels of the shared library that are no sentences: path, text now, text in dynOS.
 LIBS_LABELS = (
     ("crates/menu/src/shortcuts/words.rs", '"keyboardShortcuts.ctrl" = "Ctrl"', '"keyboardShortcuts.ctrl" = "⌘"'),
@@ -124,6 +126,8 @@ def patched(settings, folder):
     fetch("egui", settings["egui"], os.path.join(folder, "egui"))
     if settings.get("libs_also"):
         fetch("craft-libs", settings["libs_also"], os.path.join(folder, "libs-also"))
+    if settings.get("borrowed"):
+        fetch(*settings["borrowed"].split(), os.path.join(folder, "borrowed"))
     if settings.get("i18n"):
         fetch("craft-i18n", settings["i18n"], os.path.join(folder, "i18n"))
     for topic in EGUI_TOPICS:
@@ -136,19 +140,27 @@ def patched(settings, folder):
     seal(settings, folder)
 
 
+def pinned(settings):
+    """The commits that the app names itself, by the folder their source is in."""
+    borrowed = (settings.get("borrowed") or " ").split(" ")[1]
+    return {"egui": settings["egui"], "libs": settings["libs"], "libs-also": settings.get("libs_also"), "borrowed": borrowed}
+
+
 def seal(settings, folder):
     """Packs the libraries as they are now and pins the app to them. What was pinned before is in FOLDER/pins.json."""
     path = os.path.join(folder, "pins.json")
-    before = {"libs": settings["libs"], "egui": settings["egui"], "libs-also": settings.get("libs_also")}
+    before = pinned(settings)
     if os.path.exists(path):
         with open(path, encoding="utf-8") as file:
             before.update(json.load(file))
     after = {}
-    for name in ("egui", "libs", "libs-also"):
+    for name in ("egui", "libs", "libs-also", "borrowed"):
         if before[name]:
             if name == "libs":
                 # Its own tests are to run with the same toolkit.
                 repin(os.path.join(folder, name), {before["egui"]: after["egui"]})
+            if name == "borrowed":
+                repin(os.path.join(folder, name), {before[part]: after[part] for part in after})
             after[name] = pack(os.path.join(folder, name), "dynos", f"{name} for dynOS")
     # One repository answers for craft-libs, so the second revision goes into it.
     if after.get("libs-also"):
@@ -157,7 +169,8 @@ def seal(settings, folder):
     with open(path, "w", encoding="utf-8") as file:
         json.dump(after, file)
     with open(os.path.join(folder, "gitconfig"), "w", encoding="utf-8") as file:
-        for name, project in (("libs", "craft-libs"), ("egui", "egui.git"), ("egui", "egui")):
+        others = [("borrowed", settings["borrowed"].split()[0])] if settings.get("borrowed") else []
+        for name, project in [("libs", "craft-libs"), ("egui", "egui.git"), ("egui", "egui")] + others:
             file.write(f'[url "file://{os.path.join(folder, name)}/.git"]\n\tinsteadOf = {HOME}{project}\n')
         file.write("[safe]\n\tdirectory = *\n")
 
@@ -173,6 +186,27 @@ def finish(settings, folder):
     if settings.get("i18n"):
         print("translations:", words.catalogues(os.path.join(folder, "i18n", "locales")), "files", flush=True)
     seal(settings, folder)
+
+
+def marks(settings, folder):
+    """The app draws its icon in its window, and some also the logo of the first authors, which is theirs alone: ours in place of both."""
+    app, root, count = settings["app"], os.path.join(folder, "app"), 0
+    icon = os.path.join(HERE, "icons", f"org.dynos-crafts.{settings['name']}.svg")
+    for path in git(root, "ls-files", "assets/app-icon", "docs/brand").splitlines():
+        to = os.path.join(root, path)
+        if re.fullmatch(rf"assets/app-icon/hicolor/\d+x\d+/apps/ai\.storyteller\.{app}\.png|docs/brand/artcraft-(mark|logo|logo-white)\.png", path):
+            with open(to, "rb") as file:
+                head = file.read(24)
+            size = str(min(int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")))
+            subprocess.run(["rsvg-convert", "--width", size, "--height", size, "--output", to, icon], check=True)
+        elif path == f"assets/app-icon/{app}-mark.svg":
+            shutil.copy(icon, to)
+        else:
+            continue
+        count += 1
+    if not count:
+        raise SystemExit(f"{app}: no mark was found")
+    print("marks:", count, "pictures", flush=True)
 
 
 def changed(folder):
@@ -205,7 +239,7 @@ def lock(settings, folder):
     with open(os.path.join(folder, "pins.json"), encoding="utf-8") as file:
         after = json.load(file)
     old = git(app, "show", "HEAD:Cargo.lock")
-    for name, before in (("libs", settings["libs"]), ("egui", settings["egui"]), ("libs-also", settings.get("libs_also"))):
+    for name, before in pinned(settings).items():
         if before:
             old = old.replace(before, after[name])
     with open(os.path.join(app, "Cargo.lock"), encoding="utf-8") as file:
@@ -219,9 +253,10 @@ def lock(settings, folder):
 def note(settings):
     name, project, app = settings["name"], settings["project"], settings["app"]
     own = [f"{app}/{topic}.patch" for topic in settings["patches"].split()]
+    borrowed = " and crates of {} {}".format(*settings["borrowed"].split()) if settings.get("borrowed") else ""
     out = [f"{name} is {project} {settings['version']} with changes for dynOS.", "",
            f"{project} is made by the ArtCraft Team and its contributors: {HOME}{app}",
-           f"commit {settings['commit']}, with craft-libs {settings['libs']} and egui {settings['egui']}.",
+           f"commit {settings['commit']}, with craft-libs {settings['libs']} and egui {settings['egui']}{borrowed}.",
            "It may be used under the MIT licence or the Apache licence 2.0; both are in this folder, with its NOTICE and ATTRIBUTION.md.",
            f"ArtCraft and {project} are names of the ArtCraft Team. It has no part in dynOS and does not answer for {name}:",
            "please report what is wrong with it to dynOS.", "",
@@ -243,6 +278,8 @@ def main():
         patched(settings, folder)
     if step in ("", "--finish"):
         finish(settings, folder)
+    if step == "--marks":
+        marks(settings, folder)
     if step == "--changed":
         print("\n".join(" ".join(entry) for entry in changed(folder)))
     if step == "--note":

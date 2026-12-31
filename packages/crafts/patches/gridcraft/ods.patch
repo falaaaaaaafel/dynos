@@ -1,0 +1,546 @@
+The formulas of an OpenDocument spreadsheet are read (upstream issue 100: until now they became their results). A formula that does not give its saved result is left out, so that opening a file never changes a number.
+
+diff --git a/crates/engine/src/io.rs b/crates/engine/src/io.rs
+--- a/crates/engine/src/io.rs
++++ b/crates/engine/src/io.rs
+@@ -7,6 +7,7 @@ use gridcraft_model::{LineIndex, Sheet, Workbook};
+ 
+ use crate::{EngineError, Result};
+ 
++mod ods;
+ mod sylk;
+ 
+ /// The function library's answers to what the XLSX and XLS readers and the XLSX writer need to know about functions
+@@ -301,7 +302,8 @@ fn read_plain(name: &str, bytes: &[u8], csv_as_text: bool) -> Result<(Workbook,
+     };
+     if let Some(import) = import {
+         let read = if import == FileKind::Ods { gridcraft_xlsx::read_ods } else { gridcraft_xlsx::read_xlsb };
+-        let (wb, report) = read(bytes).map_err(|e| EngineError::Other(format!("We can't import '{name}': {e}")))?;
++        let (mut wb, mut report) = read(bytes).map_err(|e| EngineError::Other(format!("We can't import '{name}': {e}")))?;
++        ods::put_formulas_back(&mut wb, &mut report);
+         return Ok((wb, report.warnings));
+     }
+     // Text named `.xlsx` is read as text.
+diff --git a/crates/engine/src/io/ods.rs b/crates/engine/src/io/ods.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/engine/src/io/ods.rs
+@@ -0,0 +1,158 @@
++//! The formulas of an OpenDocument spreadsheet: put back where they give the result that the file has.
++
++use std::collections::HashSet;
++use std::sync::Arc;
++
++use gridcraft_calc::Calc;
++use gridcraft_core::{CellRef, Value};
++use gridcraft_formula::Expr;
++use gridcraft_model::{Formula, Workbook};
++use gridcraft_xlsx::{CHANGING, ReadReport};
++
++/// Puts the formulas of `report` into `wb`, which has their saved results. Every one is calculated first: one that gives another
++/// result than its file is left out, so that opening a workbook never changes a number in it.
++pub(super) fn put_formulas_back(wb: &mut Workbook, report: &mut ReadReport) {
++    let found = std::mem::take(&mut report.formulas);
++    let mut tried = wb.clone();
++    for (sheet, at, formula) in &found {
++        put(&mut tried, *sheet, *at, formula);
++    }
++    let changing = changing(&found);
++    Calc::new().recalc_all(&mut tried);
++    let mut left_out = report.formulas_left_out;
++    for (sheet, at, formula) in &found {
++        let value = |wb: &Workbook| wb.sheet(*sheet).map(|sheet| sheet.value(*at)).unwrap_or_default();
++        let (saved, new) = (value(wb), value(&tried));
++        if same(&saved, &new) || (changing.contains(&(*sheet, *at)) && same_kind(&saved, &new)) {
++            put(wb, *sheet, *at, formula);
++        } else {
++            left_out += 1;
++        }
++    }
++    // What the reader said about all of them.
++    let about = report.warnings.iter_mut().find(|warning| warning.starts_with("ODS data-only import:"));
++    if let Some(about) = about
++        && left_out < found.len() + report.formulas_left_out
++    {
++        *about = match left_out {
++            0 => "ODS import: the values and formulas are here.".to_string(),
++            1 => "ODS import: the values and formulas are here, but one formula works differently in this program. It became its saved result and will not recalculate.".to_string(),
++            n => format!("ODS import: the values and formulas are here, but {n} formulas work differently in this program. They became their saved results and will not recalculate."),
++        } + " Source formatting, charts, images and other features are not imported. Save a new .xlsx file; ODS saving is not supported.";
++    }
++}
++
++fn put(wb: &mut Workbook, sheet: usize, at: CellRef, formula: &Formula) {
++    let Some(sheet) = wb.sheet_mut(sheet) else { return };
++    let mut cell = sheet.cell(at).cloned().unwrap_or_default();
++    cell.formula = Some(Arc::new(formula.clone()));
++    sheet.set_cell(at, cell);
++}
++
++/// Equal up to what writing a number as text and another order of adding can change. The text of an error is that error.
++fn same(saved: &Value, new: &Value) -> bool {
++    match (saved, new) {
++        (Value::Number(a), Value::Number(b)) => (a - b).abs() <= 1e-9 * a.abs().max(b.abs()) || a.abs().max(b.abs()) < 1e-12,
++        (Value::Text(a), Value::Error(b)) => a.as_ref() == b.as_str(),
++        (Value::Empty, Value::Text(b)) => b.is_empty(),
++        _ => saved == new,
++    }
++}
++
++fn same_kind(saved: &Value, new: &Value) -> bool {
++    std::mem::discriminant(saved) == std::mem::discriminant(new)
++}
++
++/// The cells whose results change by themselves, such as today's date, with all that are calculated from them.
++fn changing(found: &[(usize, CellRef, Formula)]) -> HashSet<(usize, CellRef)> {
++    let mut out: HashSet<(usize, CellRef)> = HashSet::new();
++    let calls = |formula: &Formula| {
++        let mut any = false;
++        formula.with_expr(|expr| expr.walk(&mut |part| any |= matches!(part, Expr::Call(name, _) if CHANGING.contains(&name.as_str()))));
++        any
++    };
++    out.extend(found.iter().filter(|(_, _, formula)| calls(formula)).map(|(sheet, at, _)| (*sheet, *at)));
++    // A formula only of cells on its own sheet: those on other sheets have to give the saved result.
++    let mut grew = !out.is_empty();
++    while grew && out.len() < 4096 {
++        let before = out.len();
++        for (sheet, at, formula) in found {
++            if out.contains(&(*sheet, *at)) {
++                continue;
++            }
++            let mut any = false;
++            formula.with_expr(|expr| {
++                expr.walk(&mut |part| {
++                    if let Expr::Ref(reference) = part
++                        && reference.sheet_name().is_none()
++                    {
++                        let range = reference.range();
++                        any |= out.iter().any(|(on, cell)| on == sheet && range.contains(*cell));
++                    }
++                })
++            });
++            if any {
++                out.insert((*sheet, *at));
++            }
++        }
++        grew = out.len() > before;
++    }
++    out
++}
++
++#[cfg(test)]
++mod tests {
++    use std::io::{Cursor, Write};
++
++    use gridcraft_core::{CellRef, Value};
++
++    const HEAD: &str = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3"><office:body><office:spreadsheet><table:table table:name="Data"><table:table-row>"#;
++    const FOOT: &str = "</table:table-row></table:table></office:spreadsheet></office:body></office:document-content>";
++
++    fn opened(cells: &str) -> (gridcraft_model::Workbook, Vec<String>) {
++        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
++        let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
++        for (name, data) in [("mimetype", "application/vnd.oasis.opendocument.spreadsheet".to_string()), ("content.xml", format!("{HEAD}{cells}{FOOT}"))] {
++            zip.start_file(name, options).unwrap();
++            zip.write_all(data.as_bytes()).unwrap();
++        }
++        let (mut wb, mut report) = gridcraft_xlsx::read_ods(&zip.finish().unwrap().into_inner()).unwrap();
++        super::put_formulas_back(&mut wb, &mut report);
++        (wb, report.warnings)
++    }
++    fn number(value: f64, formula: &str) -> String {
++        format!(r#"<table:table-cell office:value-type="float" office:value="{value}" table:formula="{formula}"/>"#)
++    }
++    fn formula(wb: &gridcraft_model::Workbook, column: u32) -> Option<String> {
++        wb.sheets[0].cell(CellRef::new(0, column)).unwrap().formula.as_ref().map(|formula| formula.text.clone())
++    }
++
++    #[test]
++    fn a_formula_that_gives_its_saved_result_is_back() {
++        let cells = [r#"<table:table-cell office:value-type="float" office:value="3"/>"#.to_string(), number(6.0, "of:=[.A1]*2"), number(9.0, "of:=SUM([.A1:.B1])")];
++        let (wb, warnings) = opened(&cells.concat());
++        assert_eq!((formula(&wb, 1).as_deref(), formula(&wb, 2).as_deref()), (Some("A1*2"), Some("SUM(A1:B1)")));
++        assert_eq!(wb.sheets[0].value(CellRef::new(0, 2)), Value::Number(9.0));
++        assert!(warnings[0].starts_with("ODS import: the values and formulas are here. "), "{warnings:?}");
++    }
++
++    #[test]
++    fn opening_never_changes_a_result() {
++        let cells = [
++            number(42.0, "of:=1+1"),
++            number(5.0, "of:=CEILING(4.2;5)"),
++            number(4.0, "of:=2+2"),
++            r#"<table:table-cell office:value-type="string" table:formula="of:=1/0"><text:p>#DIV/0!</text:p></table:table-cell>"#.to_string(),
++        ];
++        let (wb, warnings) = opened(&cells.concat());
++        assert_eq!([0, 1, 2, 3].map(|column| formula(&wb, column).is_some()), [false, false, true, true]);
++        assert_eq!([0, 1, 2].map(|column| wb.sheets[0].value(CellRef::new(0, column))), [42.0, 5.0, 4.0].map(Value::Number));
++        assert!(warnings[0].contains("2 formulas work differently"), "{warnings:?}");
++    }
++
++    #[test]
++    fn today_is_not_a_different_result() {
++        let (wb, _) = opened(&[number(40000.0, "of:=TODAY()"), number(40001.0, "of:=[.A1]+1")].concat());
++        assert_eq!((formula(&wb, 0).as_deref(), formula(&wb, 1).as_deref()), (Some("TODAY()"), Some("A1+1")));
++    }
++}
+diff --git a/crates/xlsx/src/lib.rs b/crates/xlsx/src/lib.rs
+--- a/crates/xlsx/src/lib.rs
++++ b/crates/xlsx/src/lib.rs
+@@ -49,7 +49,7 @@ use gridcraft_model::Workbook;
+ 
+ pub use crypto::{DecryptError, check_encryption, decrypt};
+ pub use csv::{MAX_CSV_BYTES, decode_text, read_csv, read_csv_with_report, write_csv, write_csv_limited, write_tsv};
+-pub use ods::read_ods;
++pub use ods::{CHANGING, read_ods};
+ pub use package::MAX_PART;
+ pub use passthrough::rebase_links;
+ pub use xls::{read_xls, read_xls_with};
+@@ -72,6 +72,11 @@ pub enum IoError {
+ #[derive(Clone, Debug, Default, PartialEq)]
+ pub struct ReadReport {
+     pub warnings: Vec<String>,
++    /// The formulas of an OpenDocument file by sheet and cell. The workbook has their saved results: whoever can calculate decides
++    /// whether a formula gives the same here.
++    pub formulas: Vec<(usize, gridcraft_core::CellRef, gridcraft_model::Formula)>,
++    /// How many formulas of that file have no counterpart here.
++    pub formulas_left_out: usize,
+ }
+ 
+ impl ReadReport {
+diff --git a/crates/xlsx/src/ods.rs b/crates/xlsx/src/ods.rs
+--- a/crates/xlsx/src/ods.rs
++++ b/crates/xlsx/src/ods.rs
+@@ -1,6 +1,9 @@
+ //! Data-only OpenDocument Spreadsheet import backed by `craft-ods`.
+-//! Formula caches become constants; styles and other ODF features are deliberately not translated.
++//! Formula caches become constants, and the report has the formulas that can be translated; styles and other ODF features are deliberately not translated.
+ 
++mod formula;
++
++use std::collections::HashMap;
+ use std::io::{Cursor, Read};
+ use std::sync::Arc;
+ 
+@@ -11,6 +14,8 @@ use crate::package::MAX_ENTRIES;
+ use crate::read::SheetNames;
+ use crate::{IoError, ReadReport};
+ 
++pub use formula::CHANGING;
++
+ const MIME: &[u8] = b"application/vnd.oasis.opendocument.spreadsheet";
+ const MAX_SHEETS: usize = 1024;
+ 
+@@ -54,6 +59,9 @@ pub fn read_ods(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
+ 
+     let mut warned_rename = false;
+     let mut warned_unavailable = false;
++    // Translated at the end, when the names of all sheets are known.
++    let mut formulas = Vec::new();
++    let mut sheet_names = HashMap::new();
+ 
+     for src_sheet in book.sheets {
+         let mut name = names.unique(src_sheet.name.trim_matches('\''), wb.sheets.len());
+@@ -67,7 +75,12 @@ pub fn read_ods(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
+             report.warn("Some ODS sheet names were shortened or renamed to valid, unique XLSX sheet names.");
+         }
+ 
++        sheet_names.entry(src_sheet.name.clone()).or_insert_with(|| sheet.name.clone());
++
+         for (coord, src_cell) in src_sheet.cells {
++            if let Some(source) = &src_cell.formula {
++                formulas.push((wb.sheets.len(), CellRef::new(coord.row, coord.col), source.clone()));
++            }
+             // A typed value that cannot be read (an unparsable number or date, an error cache,
+             // a formula without a result) keeps what the cell showed, else its raw value.
+             let Some(value) = src_cell.value().map(map_value) else {
+@@ -111,6 +124,12 @@ pub fn read_ods(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
+         wb.sheets.push(Arc::new(sheet));
+     }
+ 
++    for (sheet, at, source) in formulas {
++        match formula::translated(&source, &sheet_names) {
++            Some(formula) => report.formulas.push((sheet, at, formula)),
++            None => report.formulas_left_out += 1,
++        }
++    }
+     Ok((wb, report))
+ }
+ 
+diff --git a/crates/xlsx/src/ods/formula.rs b/crates/xlsx/src/ods/formula.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/xlsx/src/ods/formula.rs
+@@ -0,0 +1,272 @@
++//! OpenFormula, the notation of formulas in `.ods` files, as formulas of this program.
++//!
++//! `of:=SUM([.D2:.D11];[$Notes.$A$1])` becomes `SUM(D2:D11,Notes!$A$1)`. Only what means the same in both is translated: the
++//! functions listed here, with ranges only where a function takes a range (elsewhere OpenDocument picks one cell of the range and
++//! a dynamic array would spill). For everything else the answer is `None`, and the cell keeps its saved result.
++
++use std::collections::HashMap;
++
++use gridcraft_formula::{BinOp, Expr, RefKind};
++use gridcraft_model::Formula;
++
++/// Functions of single values.
++const PLAIN: &[&str] = &[
++    "ABS", "ACOS", "ACOSH", "ASIN", "ASINH", "ATAN", "ATAN2", "ATANH", "CHAR", "CHOOSE", "CLEAN", "CODE", "COLUMN", "COMBIN", "CONCATENATE", "COS",
++    "COSH", "DATE", "DATEVALUE", "DAY", "DAYS", "DAYS360", "DEGREES", "EDATE", "EOMONTH", "EVEN", "EXACT", "EXP", "FACT", "FALSE", "FIND", "FV",
++    "HOUR", "IF", "IFERROR", "IFNA", "INT", "IPMT", "ISBLANK", "ISERR", "ISERROR", "ISEVEN", "ISLOGICAL", "ISNA", "ISNONTEXT", "ISNUMBER", "ISODD",
++    "ISTEXT", "LEFT", "LEN", "LN", "LOG", "LOG10", "LOWER", "MID", "MINUTE", "MOD", "MONTH", "NA", "NOT", "NOW", "NPER", "ODD", "PI", "PMT",
++    "POWER", "PPMT", "PROPER", "PV", "QUOTIENT", "RADIANS", "RAND", "RANDBETWEEN", "RATE", "REPLACE", "REPT", "RIGHT", "ROUND", "ROUNDDOWN",
++    "ROUNDUP", "ROW", "SEARCH", "SECOND", "SIGN", "SIN", "SINH", "SLN", "SQRT", "SUBSTITUTE", "TAN", "TANH", "TEXT", "TIME", "TODAY", "TRIM",
++    "TRUE", "TRUNC", "UPPER", "VALUE", "WEEKDAY", "YEAR", "YEARFRAC",
++];
++/// Functions of any number of values and ranges.
++const LISTS: &[&str] = &[
++    "AND", "AVERAGE", "AVERAGEA", "COUNT", "COUNTA", "GCD", "LCM", "MAX", "MAXA", "MEDIAN", "MIN", "MINA", "OR", "PRODUCT", "STDEV", "STDEVP", "SUM",
++    "SUMSQ", "VAR", "VARP",
++];
++/// Functions with ranges at certain places, counted from zero.
++const PLACES: &[(&str, &[usize])] = &[
++    ("AVERAGEIF", &[0, 2]),
++    ("COLUMNS", &[0]),
++    ("COUNTBLANK", &[0]),
++    ("COUNTIF", &[0]),
++    ("HLOOKUP", &[1]),
++    ("INDEX", &[0]),
++    ("IRR", &[0]),
++    ("LARGE", &[0]),
++    ("MATCH", &[1]),
++    ("NETWORKDAYS", &[2]),
++    ("RANK", &[1]),
++    ("ROWS", &[0]),
++    ("SMALL", &[0]),
++    ("SUMIF", &[0, 2]),
++    ("VLOOKUP", &[1]),
++    ("WORKDAY", &[2]),
++];
++/// Functions that give something else at every calculation.
++pub const CHANGING: &[&str] = &["NOW", "RAND", "RANDBETWEEN", "TODAY"];
++
++/// `None`: the function is not one of those that mean the same. Otherwise whether argument `place` may be a range.
++fn takes_range(name: &str, place: usize) -> Option<bool> {
++    if PLAIN.contains(&name) {
++        return Some(false);
++    }
++    if LISTS.contains(&name) {
++        return Some(true);
++    }
++    match name {
++        "SUBTOTAL" | "NPV" => Some(place > 0),
++        "COUNTIFS" => Some(place.is_multiple_of(2)),
++        "SUMIFS" | "AVERAGEIFS" => Some(place == 0 || !place.is_multiple_of(2)),
++        _ => PLACES.iter().find(|(known, _)| *known == name).map(|(_, places)| places.contains(&place)),
++    }
++}
++
++/// The formula of a cell as this program writes it. `sheets` has the name of every sheet here by its name in the file.
++pub(super) fn translated(source: &str, sheets: &HashMap<String, String>) -> Option<Formula> {
++    let body = source.strip_prefix("of:=")?;
++    let (text, references) = rewritten(body, sheets)?;
++    let expr = gridcraft_formula::parse(&text).ok()?;
++    (counted(&expr)? == references).then(|| Formula::from_expr(expr))
++}
++
++/// The text with our separators and references, and how many references it had. `A1` without brackets is no reference in
++/// OpenFormula but would be one here, which the count shows.
++fn rewritten(body: &str, sheets: &HashMap<String, String>) -> Option<(String, usize)> {
++    let (mut out, mut references) = (String::with_capacity(body.len()), 0);
++    let mut rest = body;
++    while let Some(first) = rest.chars().next() {
++        match first {
++            '"' => {
++                let end = quoted(rest, '"')?;
++                out.push_str(&rest[..end]);
++                rest = &rest[end..];
++                continue;
++            }
++            '[' => {
++                let end = closing_bracket(rest)?;
++                out.push_str(&reference(&rest[1..end], sheets)?);
++                references += 1;
++                rest = &rest[end + 1..];
++                continue;
++            }
++            ';' => out.push(','),
++            // Arrays, unions, intersections, labels, errors and everything OpenFormula does not write.
++            '{' | '}' | '|' | '~' | '!' | '\'' | '#' | '@' | ',' | ':' | ']' | '$' => return None,
++            _ => out.push(first),
++        }
++        rest = &rest[first.len_utf8()..];
++    }
++    Some((out, references))
++}
++
++/// The length of the quoted text that `text` begins with. A doubled quote inside stands for one.
++fn quoted(text: &str, quote: char) -> Option<usize> {
++    let mut signs = text.char_indices().skip(1).peekable();
++    while let Some((at, sign)) = signs.next() {
++        if sign == quote {
++            if signs.peek().is_some_and(|(_, next)| *next == quote) {
++                signs.next();
++            } else {
++                return Some(at + 1);
++            }
++        }
++    }
++    None
++}
++
++fn closing_bracket(text: &str) -> Option<usize> {
++    let mut at = 1;
++    while let Some(sign) = text[at..].chars().next() {
++        match sign {
++            ']' => return Some(at),
++            '\'' => at += quoted(&text[at..], '\'')?,
++            _ => at += sign.len_utf8(),
++        }
++    }
++    None
++}
++
++/// `.A1`, `$Notes.$A$1`, `'Two words'.A1:.B9`, `.A:.C`: what stands between the brackets.
++fn reference(inside: &str, sheets: &HashMap<String, String>) -> Option<String> {
++    let (sheet, first, rest) = corner(inside)?;
++    let mut out = String::new();
++    if let Some(sheet) = &sheet {
++        out.push('\'');
++        out.push_str(&sheets.get(sheet)?.replace('\'', "''"));
++        out.push_str("'!");
++    }
++    out.push_str(first);
++    if let Some(rest) = rest.strip_prefix(':') {
++        let (other, last, end) = corner(rest)?;
++        // A range over several sheets is another thing here.
++        if !end.is_empty() || (other.is_some() && other != sheet) {
++            return None;
++        }
++        out.push(':');
++        out.push_str(last);
++    } else if !rest.is_empty() {
++        return None;
++    }
++    Some(out)
++}
++
++/// The sheet, if one is named, the cell, column or row, and what follows them.
++fn corner(text: &str) -> Option<(Option<String>, &str, &str)> {
++    let (sheet, rest) = if text.starts_with('.') {
++        (None, text)
++    } else {
++        let text = text.strip_prefix('$').unwrap_or(text);
++        if text.starts_with('\'') {
++            let end = quoted(text, '\'')?;
++            (Some(text[1..end - 1].replace("''", "'")), &text[end..])
++        } else {
++            let end = text.find('.')?;
++            (Some(text[..end].to_string()), &text[end..])
++        }
++    };
++    let rest = rest.strip_prefix('.')?;
++    let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '$').unwrap_or(rest.len());
++    (end > 0).then(|| (sheet, &rest[..end], &rest[end..]))
++}
++
++/// How many references the formula has, or `None` when something in it could mean another thing here.
++fn counted(expr: &Expr) -> Option<usize> {
++    let mut references = 0;
++    // With each part whether a range may stand there. A list, because a long sum is thousands of levels deep.
++    let mut open = vec![(expr, false)];
++    while let Some((part, range)) = open.pop() {
++        match part {
++            Expr::Number(_) | Expr::Text(_) | Expr::Bool(_) | Expr::Missing => {}
++            Expr::Ref(reference) => {
++                if !range && !matches!(reference.kind, RefKind::Cell(_)) {
++                    return None;
++                }
++                references += 1;
++            }
++            Expr::Paren(inner) => open.push((inner, range)),
++            Expr::Unary(_, inner) => open.push((inner, false)),
++            Expr::Binary(BinOp::Range | BinOp::Union | BinOp::Intersect, ..) => return None,
++            Expr::Binary(_, left, right) => open.extend([(&**left, false), (&**right, false)]),
++            Expr::Call(name, arguments) => {
++                // A whole row or column out of a table.
++                if name == "INDEX" && arguments[1.min(arguments.len())..].iter().any(|a| matches!(a, Expr::Missing) || *a == Expr::Number(0.0)) {
++                    return None;
++                }
++                takes_range(name, 0)?;
++                for (place, argument) in arguments.iter().enumerate() {
++                    open.push((argument, takes_range(name, place)?));
++                }
++            }
++            _ => return None,
++        }
++    }
++    Some(references)
++}
++
++#[cfg(test)]
++mod tests {
++    use std::collections::HashMap;
++
++    use super::translated;
++
++    fn here(source: &str) -> Option<String> {
++        let sheets = HashMap::from([("Notes".to_string(), "Notes".to_string()), ("It's 2 [new]".to_string(), "It's 2 new".to_string())]);
++        translated(source, &sheets).map(|formula| formula.text)
++    }
++
++    #[test]
++    fn what_means_the_same_is_translated() {
++        for (source, wanted) in [
++            ("of:=SUM([.D2:.D11])", "SUM(D2:D11)"),
++            ("of:=[.B2]*[.C2]", "B2*C2"),
++            ("of:=-[.B2]^2+10%", "-B2^2+10%"),
++            ("of:=IF([.D13]>100;\"much; [.A1]\";\"a \"\"little\"\"\")", "IF(D13>100,\"much; [.A1]\",\"a \"\"little\"\"\")"),
++            ("of:=VLOOKUP(\"Thing 7\";[.A2:.D11];4;FALSE())", "VLOOKUP(\"Thing 7\",A2:D11,4,FALSE())"),
++            ("of:=[$Notes.$A$1]+[$Notes.B2]", "Notes!$A$1+Notes!B2"),
++            ("of:=SUM([$'It''s 2 [new]'.A1:.B2])", "SUM('It''s 2 new'!A1:B2)"),
++            ("of:=SUM([.A:.C];[.2:.3])", "SUM(A:C,2:3)"),
++            ("of:=SUMIFS([.C1:.C9];[.A1:.A9];\"x\";[.B1:.B9];\">\"&[.D1])", "SUMIFS(C1:C9,A1:A9,\"x\",B1:B9,\">\"&D1)"),
++        ] {
++            assert_eq!(here(source).as_deref(), Some(wanted), "{source}");
++        }
++    }
++
++    #[test]
++    fn what_could_mean_another_thing_is_not() {
++        for source in [
++            "SUM(A1:A3)",
++            "msoxl:=SUM(A1:A3)",
++            // A name, not a cell.
++            "of:=A1*2",
++            "of:=[.A1]*Rate",
++            // One cell of the range there, a spilled array here.
++            "of:=[.A1:.A3]",
++            "of:=[.A1:.A3]*2",
++            "of:=ABS([.A1:.A3])",
++            "of:=VLOOKUP([.A1:.A3];[.A1:.B3];2)",
++            "of:=INDEX([.A1:.B3];0;1)",
++            "of:=SUMPRODUCT([.A1:.A3]*[.B1:.B3])",
++            // Functions with other arguments or another name.
++            "of:=UNKNOWN([.A1])",
++            "of:=CEILING([.A1];5)",
++            "of:=COM.MICROSOFT.CONCAT([.A1:.A3])",
++            "of:=SUM([.A1:.A3]~[.C1:.C3])",
++            "of:=SUM({1;2|3;4})",
++            "of:=SUM([.A1:.A3]![.A2:.B2])",
++            // Another file, a lost cell, a sheet that is not there, several sheets.
++            "of:=['file:///other.ods'#$Sheet1.A1]",
++            "of:=SUM([.#REF!])",
++            "of:=[$Gone.A1]",
++            "of:=SUM([$Notes.A1:$'It''s 2 [new]'.A1])",
++            // Not finished.
++            "of:=SUM([.A1",
++            "of:=\"open",
++            "of:=['open.A1]",
++            "of:=SUM(",
++            "of:=",
++        ] {
++            assert_eq!(here(source), None, "{source}");
++        }
++    }
++}

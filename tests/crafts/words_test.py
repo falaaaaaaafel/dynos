@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Tests of packages/crafts/words.py and rust_text.py: texts change, code and data do not."""
+import json
 import os
+import re
 import sys
 import unittest
 
@@ -60,6 +62,34 @@ class Names(unittest.TestCase):
         }.items():
             self.assertEqual(words.names(text), wanted)
 
+    def test_the_family_is_not_dynos(self):
+        for text, wanted in {
+            "A clean-room, open-source, Rust-native spreadsheet. Part of ArtCraft.": "A clean-room, open-source, Rust-native spreadsheet.",
+            "Part of ArtCraft. MIT OR Apache-2.0.": "MIT OR Apache-2.0.",
+            "Runs in the browser. Part of the ArtCraft family of creative apps.": "Runs in the browser.",
+            "Based on {project} by the ArtCraft Team, changed for dynOS.": "Based on {project} by the ArtCraft Team, changed for dynOS.",
+        }.items():
+            self.assertEqual(words.names(text), wanted)
+
+    def test_messages_of_the_engine(self):
+        for text in (
+            "{name}: not a document WordCraft can open ({e})",
+            "No dictionary is available on this system (GridCraft uses the system word list).",
+            "{} video in MXF (FilmCraft has no {} decoder)",
+        ):
+            self.assertTrue(words.is_told(text), text)
+        for text in (
+            "FilmCraft",
+            "FilmCraft GPU Acceleration (wgpu)",
+            "FilmCraft Previews",
+            r"# written by FilmCraft\n",
+            "VectorCraft Generic CMYK (SWOP-like)",
+            '{"path":".atn file"?,"set":name? (the set PhotoCraft Actions)}',
+            r'<?xpacket begin=\"\" id=\"x\"?>\n<x CreatorTool=\"FilmCraft\">',
+            "<< /Title {} /Creator (PhotoCraft) /Producer {} >>",
+        ):
+            self.assertFalse(words.is_told(text), text)
+
     def test_who_made_it_stays(self):
         for text in (
             "MIT OR Apache-2.0. Copyright (c) 2026 ArtCraft Team and the WordCraft contributors.",
@@ -109,6 +139,20 @@ class Catalogue(unittest.TestCase):
     def test_the_key_is_the_text_in_the_source(self):
         text = "Bold choice. Ctrl+Z is right there if you need it."
         self.assertEqual(words.catalogue(f"\t{text}\tx").split("\t")[1], words.names(words.signs(text)))
+
+
+class Taken(unittest.TestCase):
+    def test_the_list_is_that_of_the_desktop(self):
+        """What the desktop keeps for itself is written once for all apps and once in the crate of ours."""
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")
+        with open(os.path.join(root, "packages/crafts/dynos/src/signs.rs"), encoding="utf-8") as file:
+            rows = re.findall(r"\((true|false), (true|false), \"([^\"]+)\", '(.)'\)", file.read())
+        ours = {}
+        for shift, option, keys, sign in rows:
+            held = ("A" if option == "true" else "") + ("S" if shift == "true" else "")
+            ours.setdefault(held, {}).update({key: {"⌃": "T", "⌥": "A"}[sign] for key in keys.split()})
+        with open(os.path.join(root, "profile/airootfs/usr/share/dynos/keys/taken.json"), encoding="utf-8") as file:
+            self.assertEqual(ours, json.load(file)["app"])
 
 
 if __name__ == "__main__":

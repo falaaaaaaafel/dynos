@@ -226,6 +226,35 @@ def parallax(to):
 
 # ---------------------------------------------------------------- Chroma
 
+def psd_layers(path):
+    """Depth and the names of the layers, read as Adobe's description of the format says."""
+    data = open(path, "rb").read()
+    number = lambda at, size=4: int.from_bytes(data[at:at + size], "big")
+    depth, at = number(22, 2), 26
+    for _part in ("colours", "resources"):
+        at += 4 + number(at)
+    end, at = at + 4 + number(at), at + 4
+    layers = at + 4 if number(at) else None
+    if not layers:
+        # With 16 bits the layers are in a block of their own, after the settings of the masks.
+        at += 4
+        at += 4 + number(at)
+        while at < end and data[at + 4:at + 8] not in (b"Lr16", b"Lr32"):
+            at += 12 + (number(at + 8) + 3) // 4 * 4
+        assert at < end, "no layers"
+        layers = at + 12
+    count, at, names = abs(int.from_bytes(data[layers:layers + 2], "big", signed=True)), layers + 2, []
+    for _layer in range(count):
+        at += 18 + 6 * number(at + 16, 2)
+        assert data[at:at + 4] == b"8BIM", f"no layer at {at}"
+        extra, end_of_layer = at + 16, at + 16 + number(at + 12)
+        for _part in ("mask", "blending"):
+            extra += 4 + number(extra)
+        names.append(data[extra + 1:extra + 1 + data[extra]].decode("latin-1"))
+        at = end_of_layer
+    return depth, names
+
+
 def chroma(to):
     cli = "photocraft-cli"
     red, blue = picture(f"{to}/red.png", "#d03020"), picture(f"{to}/blue.png", "#2040d0", "120x80")
@@ -240,7 +269,12 @@ def chroma(to):
     run(cli, "run", red, "--cmd", "layer.new.layer", "--params", '{"name": "Above"}', "--cmd", "type.create", "--params", '{"x": 40, "y": 120, "text": "Light"}', "--out", saved)
     names = json.dumps(json.loads(run(cli, "info", saved, "--compact")))
     check("psd: the layers are in it when it is read again", [part for part in ("Above", "Light") if part not in names], [])
-    check("psd: ImageMagick sees the layers", layers(saved), lambda count: count >= 3)
+    check("psd: 16 bits and every layer are where Adobe's description has them", psd_layers(saved), lambda found: found[0] == 16 and len(found[1]) == 3 and "Above" in found[1])
+    # ImageMagick finds the layers of a file with 16 bits only where the block for the masks is empty, and Adobe's own files have one.
+    simple, plain = f"{to}/red-8.png", f"{to}/saved-8.psd"
+    run("magick", red, "-depth", "8", "-define", "png:color-type=2", simple)
+    run(cli, "run", simple, "--cmd", "layer.new.layer", "--params", '{"name": "Above"}', "--cmd", "type.create", "--params", '{"x": 40, "y": 120, "text": "Light"}', "--out", plain)
+    check("psd: ImageMagick sees the layers", layers(plain), lambda count: count >= 3)
     run(cli, "convert", saved, f"{to}/chroma-picture.png")
     run("magick", saved + "[0]", f"{to}/merged.png")
     check("psd: the merged picture is what the app shows", differ(f"{to}/merged.png", f"{to}/chroma-picture.png"), lambda count: count < 320 * 200 * .005)
@@ -256,16 +290,17 @@ def chroma(to):
     check("its own format keeps the picture", differ(f"{to}/own.png", f"{to}/chroma-picture.png", "0.5%"), 0.0)
     run(cli, "run", red, "--cmd", "image.imageSize", "--params", '{"width": 160, "height": 100}', "--cmd", "image.adjustments.invert", "--out", f"{to}/small.png")
     check("resize: the size is right", run("magick", "identify", "-format", "%wx%h", f"{to}/small.png"), "160x100")
-    # The fast blur against the plain one: every pixel from all its neighbours, in floating point. The edges are left out, where
-    # each program has its own idea of what lies beyond.
+    # The fast blur, as it ships, against the plain one: every pixel from all its neighbours, in floating point, up to five times the
+    # radius. The edges are left out, where each program has its own idea of what lies beyond.
     detail = f"{to}/detail.png"
     run("magick", "-size", "900x600", "-seed", "7", "plasma:#205080-#f0c060", "-fill", "#101010", "-draw", "rectangle 200,150 420,330 circle 640,300 700,360", detail)
-    for radius in (4, 20):
-        run(cli, "run", detail, "--cmd", "filter.blur.gaussianBlur", "--params", json.dumps({"radius": radius}), "--out", f"{to}/fast.png")
-        run("magick", detail, "-virtual-pixel", "edge", "-gaussian-blur", f"{radius * 3}x{radius}", f"{to}/slow.png", timeout=1500)
+    for radius in (4, 6, 20, 60):
+        run(cli, "run", detail, "--cmd", "filter.blur.gaussianBlur", "--params", json.dumps({"radius": radius}), "--out", f"{to}/fast.png", env={**os.environ, "DYNOS_APP": "1"})
+        run("magick", detail, "-virtual-pixel", "edge", "-blur", f"{radius * 5}x{radius}", f"{to}/slow.png", timeout=1500)
         for name in ("fast", "slow"):
             run("magick", f"{to}/{name}.png", "-shave", f"{radius * 4}x{radius * 4}", "+repage", "-alpha", "off", f"{to}/{name}-inside.png")
-        check(f"blur of {radius} px: as the slow and exact one", alike(f"{to}/fast-inside.png", f"{to}/slow-inside.png"), lambda ssim: ssim >= .999)
+        found = alike(f"{to}/fast-inside.png", f"{to}/slow-inside.png")
+        check(f"blur of {radius} px: as the slow and exact one (SSIM {found})", found >= .999)
 
 
 # ---------------------------------------------------------------- Momentum
@@ -305,7 +340,8 @@ def momentum(to):
     level = float(re.search(r"mean_volume: (-?[\d.]+) dB", subprocess.run(["ffmpeg", "-i", film, "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True).stderr).group(1))
     check("mp4: the sound is audible", level, lambda db: db > -40)
     run(cli, *data, "--project", project, "render", "--seconds", "1", "--out", f"{to}/momentum-frame.png")
-    run(cli, *data, "--project", project, "--save-as", f"{to}/cut2.fcproj", "inspect")
+    # Saved under another name by a change that is far from the frame.
+    run(cli, *data, "--project", project, "--save-as", f"{to}/cut2.fcproj", "exec", "timeline.razor", json.dumps({"seconds": 5}))
     run(cli, *data, "--project", f"{to}/cut2.fcproj", "render", "--seconds", "1", "--out", f"{to}/again.png")
     check("project: saved and opened again, the frame is the same", differ(f"{to}/momentum-frame.png", f"{to}/again.png", "0.5%"), 0.0)
     # What the monitor shows and what is exported are the same picture, compared without a lossy codec between them.
@@ -371,8 +407,18 @@ def vector(to):
     check("its own format keeps the picture", differ(f"{to}/own.png", f"{to}/vector-drawing.png", "0.5%"), 0.0)
     run(cli, "convert", f"{to}/drawing.ai", f"{to}/back.svg")
     check("ai: read again, it holds the text", "Vector" in "".join(ElementTree.parse(f"{to}/back.svg").getroot().itertext()))
-    run(cli, "convert", saved, f"{to}/drawing.eps")
-    check("eps: it is one", open(f"{to}/drawing.eps", "rb").read(4), b"%!PS")
+    # As the app writes it in dynOS: a document in RGB keeps its colours.
+    run(cli, "convert", saved, f"{to}/drawing.eps", env={**os.environ, "DYNOS_APP": "1"})
+    # An EPS may begin with a small table that says where its PostScript is and where a picture for programs that cannot draw it.
+    data = open(f"{to}/drawing.eps", "rb").read()
+    if data[:4] == b"\xc5\xd0\xd3\xc6":
+        start, length = (int.from_bytes(data[at:at + 4], "little") for at in (4, 8))
+        data = data[start:start + length]
+    check("eps: it is one", data[:11], b"%!PS-Adobe-")
+    open(f"{to}/drawing-inside.eps", "wb").write(data)
+    run("gs", "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dEPSCrop", "-r72", "-sDEVICE=png16m", f"-sOutputFile={to}/from-eps.png", f"{to}/drawing-inside.eps")
+    run("magick", f"{to}/from-eps.png", "-resize", "400x300!", f"{to}/from-eps.png")
+    check("eps: Ghostscript draws it with the square", pixel(f"{to}/from-eps.png", 355, 255), lambda c: abs(int(c[4:6], 16) - 255) < 12 and int(c[:2], 16) < 60)
 
 
 # ---------------------------------------------------------------- Kinetic

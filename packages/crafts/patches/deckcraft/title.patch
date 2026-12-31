@@ -1,0 +1,43 @@
+The window is called after its file, as every window of dynOS: the name with its ending, and "Edited" while it has changes.
+
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -149,6 +149,7 @@ impl SlideApp {
+             notices,
+             palette_open: false,
+             dynos_dark: None,
++            dynos_title: String::new(),
+             #[cfg(target_os = "linux")]
+             island: Default::default(),
+             palette_recents: Vec::new(),
+@@ -452,6 +453,17 @@ impl SlideApp {
+             updates_ui::tick(self, ctx);
+             self.take_file_answers();
+         }
++        let shown = self.session.active().map(|d| {
++            let file = d.path.as_deref().and_then(|p| std::path::Path::new(p).file_name());
++            (file.map_or_else(|| d.title(), |name| name.to_string_lossy().into_owned()), d.is_dirty())
++        });
++        let (name, dirty) = shown.map_or((None, false), |(name, dirty)| (Some(name), dirty));
++        if let Some(title) = craft_dynos::title(crate::flavor::app_name(), name.as_deref(), dirty)
++            && title != self.dynos_title
++        {
++            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
++            self.dynos_title = title;
++        }
+         // AutoRecover writes the app's own folder, also while an agent's input is handled.
+         deckcraft_engine::file_access::unconfined(|| self.autosave_if_due(ctx));
+         self.tick_media_clock();
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -148,6 +148,8 @@ struct InputTarget {
+ pub struct SlideApp {
+     /// Light or dark as the settings of dynOS last said it: when they change, the app changes with them.
+     dynos_dark: Option<bool>,
++    /// What the window is called in dynOS now.
++    dynos_title: String,
+     /// The menus in the island of dynOS, from the first pass on.
+     #[cfg(target_os = "linux")]
+     island: std::cell::OnceCell<Option<island::Island>>,

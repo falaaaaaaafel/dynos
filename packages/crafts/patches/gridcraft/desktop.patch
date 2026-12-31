@@ -15,15 +15,16 @@ diff --git a/apps/gridcraft/Cargo.toml b/apps/gridcraft/Cargo.toml
 diff --git a/apps/gridcraft/src/main.rs b/apps/gridcraft/src/main.rs
 --- a/apps/gridcraft/src/main.rs
 +++ b/apps/gridcraft/src/main.rs
-@@ -389,6 +389,7 @@ fn nightly_control_refused(nightly: bool, args: &[String]) -> bool {
+@@ -389,6 +389,8 @@ fn nightly_control_refused(nightly: bool, args: &[String]) -> bool {
  }
  
  fn main() -> eframe::Result<()> {
 +    craft_dynos::start();
++    craft_dynos::signs::q_is_a_command();
      // A confined launcher run (`gridcraft_sandbox::launch_command`, which a Python cell starts from
      // this same executable) comes before everything else: it opens no window, writes no log, and
      // becomes the program it confines. It must stay ahead of the launch profile, or a nightly build
-@@ -525,7 +526,7 @@ fn main() -> eframe::Result<()> {
+@@ -525,7 +527,7 @@ fn main() -> eframe::Result<()> {
      }
      // Linux/BSD: Excel's layout — no window-manager title bar above ours; our title bar carries the
      // window controls. `GRIDCRAFT_SYSTEM_TITLEBAR=1` keeps the system frame.

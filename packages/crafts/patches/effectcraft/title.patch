@@ -1,0 +1,21 @@
+The window is called after its file, as every window of dynOS: the name with its ending, and "Edited" while it has changes.
+
+diff --git a/crates/ui-egui/src/panels/unsaved.rs b/crates/ui-egui/src/panels/unsaved.rs
+--- a/crates/ui-egui/src/panels/unsaved.rs
++++ b/crates/ui-egui/src/panels/unsaved.rs
+@@ -88,8 +88,14 @@ pub fn project_name(app: &EffectcraftApp) -> String {
+ /// The window title: the project's path (or name) and `*` while it has unsaved changes, under the
+ /// channel's own product name (`EffectCraft`, or `EffectCraft Nightly`).
+ pub fn window_title(app: &EffectcraftApp) -> String {
++    let (name, dirty) = (crate::channel::name_for(crate::channel::identity()), app.session.is_dirty());
++    // Before anything was made or opened, there is no project to name.
++    let project = (dirty || app.session.path.is_some()).then(|| project_name(app));
++    if let Some(title) = craft_dynos::title(name, project.as_deref(), dirty) {
++        return title;
++    }
+     let doc = app.session.path.clone().unwrap_or_else(|| project_name(app));
+-    title_for(crate::channel::name_for(crate::channel::identity()), &doc, app.session.is_dirty())
++    title_for(name, &doc, dirty)
+ }
+ 
+ /// The title rule, as text: the channel's name, the document and ` *` while it has unsaved

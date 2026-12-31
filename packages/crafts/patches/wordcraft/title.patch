@@ -1,0 +1,15 @@
+The window is called after its file, as every window of dynOS: the name with its ending, and "Edited" while it has changes.
+
+diff --git a/crates/ui-egui/src/windows.rs b/crates/ui-egui/src/windows.rs
+--- a/crates/ui-egui/src/windows.rs
++++ b/crates/ui-egui/src/windows.rs
+@@ -48,7 +48,8 @@ pub(crate) mod arrange;
+ /// The window title for a document called `name`, in the channel this window runs as: a Nightly
+ /// keeps its name in every document window's title, so the two channels never look alike.
+ pub(crate) fn title(name: &str, dirty: bool) -> String {
+-    channel_title(name, dirty, crate::os_window::name_for(crate::os_window::identity()))
++    let app = crate::os_window::name_for(crate::os_window::identity());
++    craft_dynos::title(app, Some(name), dirty).unwrap_or_else(|| channel_title(name, dirty, app))
+ }
+ 
+ /// [`title`] for an explicit channel name: the stable spelling is unchanged, and a Nightly's keeps

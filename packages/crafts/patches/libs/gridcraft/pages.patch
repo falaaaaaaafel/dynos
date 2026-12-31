@@ -1,0 +1,34 @@
+The rows of a side menu stand off its edges, as in every side bar of dynOS, and the picture of a page has the corners of a page.
+
+diff --git a/crates/ui-widgets/Cargo.toml b/crates/ui-widgets/Cargo.toml
+--- a/crates/ui-widgets/Cargo.toml
++++ b/crates/ui-widgets/Cargo.toml
+@@ -28,6 +28,7 @@ default = []
+ testing = ["craft-ui-contract/testing"]
+ 
+ [dependencies]
++craft-dynos = { path = "../dynos" }
+ craft-ui-contract = { workspace = true }
+ craft-behavior = { workspace = true }
+ craft-keymap = { workspace = true, features = ["egui"] }
+diff --git a/crates/ui-widgets/src/tile_grid/tile.rs b/crates/ui-widgets/src/tile_grid/tile.rs
+--- a/crates/ui-widgets/src/tile_grid/tile.rs
++++ b/crates/ui-widgets/src/tile_grid/tile.rs
+@@ -1103,7 +1103,7 @@ impl Component for Tile<'_> {
+                 if let Some(paper) = self.paper {
+                     draw.data_fill(&PaintShape::Rect(picture, flat), paper);
+                 } else if style.sizes.card {
+-                    ui.draw().surface(picture, SurfaceKind::Sunken, Corners::All);
++                    ui.draw().surface(picture, SurfaceKind::Sunken, if craft_dynos::here() { Corners::None } else { Corners::All });
+                 } else {
+                     ui.draw().fill(&PaintShape::Rect(picture, flat), placeholder);
+                 }
+@@ -1121,7 +1121,7 @@ impl Component for Tile<'_> {
+         if framed {
+             // A picture covers the sunken well under it, which would leave only its top and bottom edge showing: the
+             // frame goes over the picture so all four sides show.
+-            ui.draw().surface(picture, SurfaceKind::Frame, Corners::All);
++            ui.draw().surface(picture, SurfaceKind::Frame, if craft_dynos::here() { Corners::None } else { Corners::All });
+         }
+         let face_ink = match self.hue {
+             Some(hue) => ui.with_style(cx.resolved.variant, |scx| scx.ink_of(hue, Rgba::from(placeholder.egui()))),

@@ -7,6 +7,8 @@ set -Eeuo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd); built=$(realpath "$1"); mkdir -p "$2"; results=$(realpath "$2"); shift 2
 trap 'chmod -R a+rwX "$results"' EXIT
 pacman -S --noconfirm --needed sway grim wtype dbus systemd mesa vulkan-swrast imagemagick ffmpeg ttf-liberation inter-font python python-docx python-openpyxl
+# Its right to a higher priority is one that a container cannot give, and with it the program would not start at all.
+setcap -r /usr/bin/sway 2>/dev/null || true
 id tester >/dev/null 2>&1 || useradd -m tester
 failed=()
 for app in "$@"; do

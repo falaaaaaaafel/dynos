@@ -14,6 +14,9 @@ use std::thread::JoinHandle;
 /// The part of the graphics driver that computes without a screen.
 const RENDER_NODE: &str = "/dev/dri/renderD128";
 
+/// The program of dynOS for exports. It runs an encoder behind everything else, so that the desktop stays smooth.
+const RENDER: &str = "/usr/local/bin/dynos-render";
+
 /// What is encoded: 8 bits, 4:2:0, BT.709 in limited range, whole pictures with square pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Job {
@@ -46,9 +49,13 @@ enum Way {
 }
 
 /// The program for a job: raw 4:2:0 pictures on its standard input, an H.264 byte stream with a delimiter before every
-/// picture on its standard output, no B-frames. To use another program, change it here.
-fn command(way: Way, job: &Job) -> Command {
-    let mut to = Command::new("ffmpeg");
+/// picture on its standard output, no B-frames. To use another program, change it here. The bit rate is the one of the export's
+/// settings, so nothing has to be looked for in samples; `behind` has dynOS's program for exports start it.
+fn command(way: Way, job: &Job, behind: bool) -> Command {
+    let mut to = Command::new(if behind { RENDER } else { "ffmpeg" });
+    if behind {
+        to.args(["--background", "ffmpeg"]);
+    }
     let colours = "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709";
     to.args(["-hide_banner", "-nostats", "-loglevel", "error"]);
     if way == Way::VaApi {
@@ -97,8 +104,11 @@ impl Stream {
         if !crate::here() || !fits {
             return None;
         }
-        [Way::VaApi, Way::X264].into_iter().filter(|way| *way != Way::VaApi || Path::new(RENDER_NODE).exists()).find_map(|way| {
-            let started = tried(command(way, job), job).and_then(|sets| Self::start(way, command(way, job), job, sets));
+        // Without dynOS's program, or when it does not work, the encoder is started all the same.
+        let ways = [true, false].into_iter().flat_map(|behind| [(Way::VaApi, behind), (Way::X264, behind)]);
+        let there = |(way, behind): &(Way, bool)| (*way != Way::VaApi || Path::new(RENDER_NODE).exists()) && (!behind || Path::new(RENDER).exists());
+        ways.filter(there).find_map(|(way, behind)| {
+            let started = tried(command(way, job, behind), job).and_then(|sets| Self::start(way, command(way, job, behind), job, sets));
             started.map_err(|why| eprintln!("{}: {why}", way.name())).ok()
         })
     }
@@ -389,11 +399,21 @@ mod tests {
     #[test]
     fn no_job_takes_b_frames_and_every_job_names_the_colours() {
         for way in [Way::VaApi, Way::X264] {
-            let to = command(way, &JOB);
+            let to = command(way, &JOB, false);
             let said: Vec<_> = to.get_args().map(|part| part.to_string_lossy().into_owned()).collect();
             assert!(said.windows(2).any(|pair| pair == ["-bf", "0"]) && said.windows(2).any(|pair| pair == ["-g", "10"]), "{said:?}");
             assert!(said.iter().any(|part| part.contains("colorspace=bt709")), "{said:?}");
         }
+    }
+
+    #[test]
+    fn behind_everything_else_it_is_the_same_encoder() {
+        let said = |behind| {
+            let to = command(Way::X264, &JOB, behind);
+            std::iter::once(to.get_program()).chain(to.get_args()).map(|part| part.to_string_lossy().into_owned()).collect::<Vec<_>>()
+        };
+        assert_eq!(said(true)[..2], [RENDER, "--background"]);
+        assert_eq!(said(true)[2..], said(false));
     }
 
     /// With x264, which every machine with ffmpeg has: each picture comes back, the first and every tenth as a key frame.
@@ -404,8 +424,8 @@ mod tests {
             eprintln!("skipped: no ffmpeg");
             return;
         }
-        let sets = tried(command(Way::X264, &JOB), &JOB).unwrap();
-        let mut stream = Stream::start(Way::X264, command(Way::X264, &JOB), &JOB, sets).unwrap();
+        let sets = tried(command(Way::X264, &JOB, false), &JOB).unwrap();
+        let mut stream = Stream::start(Way::X264, command(Way::X264, &JOB, false), &JOB, sets).unwrap();
         let mut units = Vec::new();
         for n in 0..25u8 {
             let luma: Vec<u8> = (0..64 * 48).map(|at| (at as u8).wrapping_mul(3).wrapping_add(n * 5)).collect();

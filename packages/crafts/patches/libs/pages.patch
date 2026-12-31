@@ -1,0 +1,59 @@
+The rows of a side menu stand off its edges, as in every side bar of dynOS, and the picture of a page has the corners of a page.
+
+diff --git a/crates/menu/Cargo.toml b/crates/menu/Cargo.toml
+--- a/crates/menu/Cargo.toml
++++ b/crates/menu/Cargo.toml
+@@ -12,6 +12,7 @@ repository.workspace = true
+ test = false
+ 
+ [dependencies]
++craft-dynos = { path = "../dynos" }
+ craft-behavior = { workspace = true }
+ craft-host = { workspace = true }
+ craft-i18n = { workspace = true, features = ["collate"] }
+diff --git a/crates/menu/src/ribbon/backstage.rs b/crates/menu/src/ribbon/backstage.rs
+--- a/crates/menu/src/ribbon/backstage.rs
++++ b/crates/menu/src/ribbon/backstage.rs
+@@ -135,7 +135,9 @@ impl<'a, K: Clone + Eq + Hash + Send + Sync + Debug + 'static> BackstageView<'a,
+                         .surface(SurfaceKind::Chrome)
+                         .least_width(LeastWidth::SideMenu)
+                         .fill()
+-                        .gap(Gap::None)
++                        .gap(if craft_dynos::here() { Gap::Tight } else { Gap::None })
++                        // The rows of a side bar of dynOS stand off its edges.
++                        .pad(if craft_dynos::here() { Pad::Control } else { Pad::None })
+                         .show_at(ui, rail, |ui, _| {
+                             if self.back {
+                                 let glyph = craft_behavior::IconId::new("chevron_left");
+diff --git a/crates/ui-widgets/Cargo.toml b/crates/ui-widgets/Cargo.toml
+--- a/crates/ui-widgets/Cargo.toml
++++ b/crates/ui-widgets/Cargo.toml
+@@ -29,6 +29,7 @@ default = []
+ testing = ["craft-ui-contract/testing"]
+ 
+ [dependencies]
++craft-dynos = { path = "../dynos" }
+ craft-ui-contract = { workspace = true }
+ craft-behavior = { workspace = true }
+ craft-keymap = { workspace = true, features = ["egui"] }
+diff --git a/crates/ui-widgets/src/tile_grid/tile.rs b/crates/ui-widgets/src/tile_grid/tile.rs
+--- a/crates/ui-widgets/src/tile_grid/tile.rs
++++ b/crates/ui-widgets/src/tile_grid/tile.rs
+@@ -1507,7 +1507,7 @@ impl Component for Tile<'_> {
+                 if let Some(paper) = self.paper {
+                     ui.draw().data_fill(&PaintShape::Rect(picture, flat), paper);
+                 } else if style.sizes.card {
+-                    ui.draw().surface(picture, SurfaceKind::Sunken, Corners::All);
++                    ui.draw().surface(picture, SurfaceKind::Sunken, if craft_dynos::here() { Corners::None } else { Corners::All });
+                 } else if !self.plateless {
+                     ui.draw().fill(&PaintShape::Rect(picture, flat), placeholder);
+                 }
+@@ -1525,7 +1525,7 @@ impl Component for Tile<'_> {
+         if framed {
+             // A picture covers the sunken well under it, which would leave only its top and bottom edge showing: the
+             // frame goes over the picture so all four sides show.
+-            ui.draw().surface(picture, SurfaceKind::Frame, Corners::All);
++            ui.draw().surface(picture, SurfaceKind::Frame, if craft_dynos::here() { Corners::None } else { Corners::All });
+         }
+         let face_ink = match self.hue {
+             Some(hue) => ui.with_style(cx.resolved.variant, |scx| scx.ink_of(hue, Rgba::from(placeholder.egui()))),

@@ -14,7 +14,7 @@ arch=(x86_64)
 url="https://github.com/storytold/$_app"
 license=('MIT OR Apache-2.0')
 depends=(glibc gcc-libs fontconfig hicolor-icon-theme libglvnd libxkbcommon shared-mime-info vulkan-icd-loader wayland $(_conf packages))
-makedepends=(alsa-lib clang cmake dbus git libdrm libpipewire libx11 libxi libxkbcommon-x11 libxrandr mesa nasm pkgconf python rustup)
+makedepends=(alsa-lib clang cmake dbus git libdrm libpipewire librsvg libx11 libxi libxkbcommon-x11 libxrandr mesa nasm pkgconf python rustup)
 options=(!debug !lto)
 
 # The release their own CI builds with. A newer one could stop at a new warning or change what is compiled.
@@ -27,6 +27,8 @@ _work() {
     export CFLAGS="${CFLAGS/-march=x86-64 /-march=x86-64-v3 } -O3" CXXFLAGS="${CXXFLAGS/-march=x86-64 /-march=x86-64-v3 } -O3"
     export DYNOS_BASED_ON="$(_conf project) $pkgver"
     export "${_app^^}_BUILD_SHA=$(_conf commit)"
+    # Vector's own typefaces go into its program: otherwise it looks for them in a folder that no package of dynOS has.
+    export VECTORCRAFT_EMBED_FONTS=1
     if [[ -n $(_conf i18n) ]]; then export CRAFT_I18N_DIR="$srcdir/work/i18n" CRAFT_I18N_REQUIRED=1; fi
     cd "$srcdir/work/app"
 }
@@ -35,6 +37,7 @@ prepare() {
     [[ -n ${CRAFT:-} ]] || { echo "Which app? CRAFT=theorem makepkg"; return 1; }
     rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
     python -B "$startdir/prepare.py" "$CRAFT" "$srcdir/work"
+    python -B "$startdir/prepare.py" "$CRAFT" "$srcdir/work" --marks
     _work
     # Writes our crate into Cargo.lock; then nothing in it may change any more.
     cargo metadata --format-version 1 > /dev/null

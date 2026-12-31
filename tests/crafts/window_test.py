@@ -4,10 +4,12 @@
     dbus-run-session -- window_test.py APP FOLDER [FILE]      APP: theorem tensor parallax chroma momentum vector kinetic
 
 sway draws in software at 2560x1600 with scale 2, as on the MacBook. FOLDER gets the pictures, the log and result.json. FILE is
-opened in a second start. Checked: the window and its name, no title bar of its own, the colours of dynOS in dark and light
-while it runs, the menus on D-Bus, no text that says Ctrl, every dialog without a crash, memory, start time, rest, and how long
-a frame of the interface takes.
+opened in a second start, with the settings of a new user again. Checked: the window and its name, no title bar of its own, the
+colours of dynOS in dark and light while it runs, the menus on D-Bus, every dialog without a crash, no text that says Ctrl or
+names the first authors' apps where dynOS has its own names, no offer of theirs, memory, start time, rest, and how long a frame
+of the interface takes. The test asks for the menus at once, as the island of dynOS does, so the pictures show what a person sees.
 WGPU_BACKEND=gl or vulkan chooses how the app draws."""
+import collections
 import glob
 import json
 import os
@@ -23,11 +25,14 @@ APPS = {"theorem": ("wordcraft", "Theorem"), "tensor": ("gridcraft", "Tensor"), 
         "momentum": ("filmcraft", "Momentum"), "vector": ("vectorcraft", "Vector"), "kinetic": ("effectcraft", "Kinetic")}
 KEY = re.compile(r"\b(?:ctrl|strg)\b", re.I)
 FIRST_NAME = re.compile(r"\b(?:Word|Grid|Deck|Photo|Film|Vector|Effect)Craft\b")
-FAIR = re.compile(r"Based on|contributors|©|who built|https?://|/")
+# Where the first name belongs: who made it, their website, and the colour profiles, whose names are in the files that use them.
+FAIR = re.compile(r"Based on|contributors|©|who built|https?://|getartcraft\.com|github\.com|VectorCraft (?:Generic|Coated|Uncoated)\b")
+# What the first authors offer beside the apps. dynOS has none of it.
+OFFER = re.compile(r"discord|\bAI (?:Integrations|agents?)\b|\bLet (?:AI )?agents\b|\bMCP\b|ArtCraft Launcher|More ArtCraft|Part of (?:the )?ArtCraft", re.I)
 # A key that is written out instead of drawn as a sign.
 WRITTEN = re.compile(r"\w\+|\b(?:ctrl|cmd|alt|shift)\b", re.I)
-# Paper and side panels (theme/dynos.json).
-COLOURS = {"dark": ("1E1E20", "29292C"), "light": ("FFFFFF", "F2F2F5")}
+# Paper, the ground around it and side panels (theme/dynos.json).
+COLOURS = {"dark": ("1E1E20", "29292C"), "light": ("FFFFFF", "E9E9ED", "F2F2F5")}
 # What leaves the app, asks for a file through the desktop or ends it.
 LEAVE = re.compile(r"quit|exit|close|open|save|export|import|print|place|link|browse|folder|reveal|website|report|online|feedback|update|full ?screen|minimi[sz]e|new window", re.I)
 FAILED = []
@@ -63,10 +68,9 @@ class Desktop:
     def __init__(self, folder):
         self.folder = folder
         # Sockets have short paths, and nothing of a person's settings takes part.
-        run, home = tempfile.mkdtemp(prefix="run-"), tempfile.mkdtemp(prefix="home-")
-        self.look = os.path.join(home, ".local/state/dynos/look.json")
-        os.makedirs(os.path.dirname(self.look))
-        os.environ.update(XDG_RUNTIME_DIR=run, HOME=home, XDG_CURRENT_DESKTOP="Hyprland", XDG_SESSION_TYPE="wayland", LC_ALL="C.UTF-8",
+        run = tempfile.mkdtemp(prefix="run-")
+        self.new_user()
+        os.environ.update(XDG_RUNTIME_DIR=run, XDG_CURRENT_DESKTOP="Hyprland", XDG_SESSION_TYPE="wayland", LC_ALL="C.UTF-8",
                           LIBGL_ALWAYS_SOFTWARE="1")
         for name in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
             os.environ.pop(name, None)
@@ -81,6 +85,12 @@ class Desktop:
             raise SystemExit("sway did not start:\n" + read(log)[-2000:])
         os.environ["SWAYSOCK"] = glob.glob(run + "/sway-ipc.*")[0]
         os.environ["WAYLAND_DISPLAY"] = os.path.basename(displays()[0])
+
+    def new_user(self):
+        """A home folder in which no app was used yet."""
+        home = os.environ["HOME"] = tempfile.mkdtemp(prefix="home-")
+        self.look = os.path.join(home, ".local/state/dynos/look.json")
+        os.makedirs(os.path.dirname(self.look))
 
     def set_look(self, dark):
         """As the settings of dynOS write it: a whole new file in one step."""
@@ -164,15 +174,25 @@ class App:
         return json.loads(answer)["data"] if answer.strip() else None
 
     def frames(self, since=0):
-        """How long each frame of the interface took to work out, in milliseconds: laying out and drawing, without the graphics card."""
+        """How long each frame of the interface took to work out, in milliseconds: laying out and drawing, without the graphics card.
+        Where a window is drawn while the one around it is worked out, `own` is what the outer one adds."""
         frames = []
         for line in read(self.times).splitlines()[since:]:
             kind, _, number = line.partition(" ")
             if kind == "ui":
                 frames.append(int(number) / 1000)
-            elif kind == "mesh" and frames:
+            elif kind in ("mesh", "own") and frames:
                 frames[-1] += int(number) / 1000
         return frames
+
+    def causes(self, since):
+        """What asked for the frames, the most frequent first."""
+        found = collections.Counter(re.sub(r"\S*/crates/", "", line[4:]) for line in read(self.times).splitlines()[since:] if line.startswith("why "))
+        return "; ".join(f"{number}x {text or 'the system'}" for text, number in found.most_common(3))
+
+    def menus(self):
+        answer = self.bus("All")
+        return json.loads(answer[0]) if answer else []
 
     def lines(self):
         return read(self.times).count("\n")
@@ -214,9 +234,20 @@ def items(menus, above=()):
             yield above, entry
 
 
+def look_at_rest(running, result, name):
+    """Ten seconds in which nobody touches the app."""
+    before, since = running.time_used(), running.lines()
+    time.sleep(10)
+    used, frames = round((running.time_used() - before) * 10, 1), len(running.frames(since))
+    result[f"cpu_at_rest_percent{name}"], result[f"frames_at_rest_in_10_s{name}"] = used, frames
+    why = f", {running.causes(since)}" if frames else ""
+    check("at rest it uses little", used < 3, f"{used} % of a core{why}")
+    # A blinking text cursor draws twice a second; everything else has to be still.
+    check("at rest it draws nothing", frames <= 25, f"{frames} frames in 10 s{why}")
+
+
 def look_at_menus(app, desktop, running):
-    answer = running.bus("All")
-    menus = json.loads(answer[0]) if answer else []
+    menus = running.menus()
     entries = list(items(menus))
     if not check("the menus are on the bus", len(menus) >= 4, f"{len(menus)} menus, {len(entries)} commands"):
         return
@@ -227,6 +258,8 @@ def look_at_menus(app, desktop, running):
     check("the keys are signs", not written, written[:8] or f"{len(keys)} keys")
     wrong = [entry["label"] for _above, entry in entries if FIRST_NAME.search(entry["label"]) or KEY.search(entry["label"])]
     check("the menus use our names", not wrong, wrong[:8] or "")
+    offers = [entry["label"] for _above, entry in entries if OFFER.search(entry["label"])]
+    check("the menus offer nothing that dynOS does not have", not offers, offers[:8] or "")
     desktop.settled(app + "-menus-in-island")
     # Every command that opens a dialog: it must draw, and close again with Escape.
     dialogs = [entry for above, entry in entries
@@ -252,6 +285,7 @@ def main():
     desktop = Desktop(folder)
     result = {"app": app, "backend": os.environ.get("WGPU_BACKEND", "as it chooses")}
     desktop.set_look(dark=True)
+    print("== a new window")
     first = App(desktop, program, app)
     if not check("the window opens", bool(first.window()), f"{first.start:.1f} s"):
         print(read(first.log)[-4000:])
@@ -259,17 +293,12 @@ def main():
         sys.exit(1)
     result["start_seconds"] = round(first.start, 1)
     check("the window has the name of the app", first.window().get("app_id") == f"org.dynos-crafts.{name}", first.window().get("app_id"))
+    until(first.menus, 20, .3)
     part = share(desktop.settled(app + "-dark"), COLOURS["dark"])
     check("it draws no title bar of its own", first.window().get("border") != "csd", first.window().get("border"))
     check("dark: the colours of dynOS", part > .08, f"{part:.0%} of the picture")
     result["memory_mb"] = first.memory()
-    before, since = first.time_used(), first.lines()
-    time.sleep(10)
-    result["cpu_at_rest_percent"] = round((first.time_used() - before) * 10, 1)
-    result["frames_at_rest_in_10_s"] = len(first.frames(since))
-    check("at rest it uses little", result["cpu_at_rest_percent"] < 3, f"{result['cpu_at_rest_percent']} % of a core")
-    # A blinking text cursor draws twice a second; everything else has to be still.
-    check("at rest it draws nothing", result["frames_at_rest_in_10_s"] <= 25, f"{result['frames_at_rest_in_10_s']} frames in 10 s")
+    look_at_rest(first, result, "")
     result["interface"] = spread(under_keys(first, ("Down", "Up"), 60))
     check("a frame of the interface takes less than 8 ms", result["interface"]["frames"] > 20 and result["interface"]["median_ms"] < 8, result["interface"])
 
@@ -287,12 +316,23 @@ def main():
     first.end()
 
     if file:
+        print("== a file")
+        desktop.new_user()
+        desktop.set_look(dark=True)
         second = App(desktop, program, app + "-file", [file])
         if check("it opens a file", bool(second.window()), os.path.basename(file)):
+            until(second.menus, 20, .3)
             desktop.settled(app + "-file")
             title = second.window().get("name") or ""
             check("the title names the file", os.path.splitext(os.path.basename(file))[0] in title, title)
+            check("the title names no app", not FIRST_NAME.search(title) and name not in title, title)
             result["memory_with_file_mb"] = second.memory()
+            look_at_rest(second, result, "_with_file")
+            desktop.set_look(dark=False)
+            until(lambda: share(desktop.picture(app + "-file-light"), COLOURS["light"]) > .08, 10, .5)
+            desktop.settled(app + "-file-light")
+            desktop.set_look(dark=True)
+            look_at_menus(app + "-file", desktop, second)
         said += second.said()
         second.end()
 
@@ -300,7 +340,10 @@ def main():
     check("no text says Ctrl", not wrong, wrong[:20] or "")
     written = sorted({text for text in said if re.search(r"\bCmd\b", text)})
     check("no text says Cmd", not written, written[:20] or "")
-    result["first_names_left"] = sorted({text[:160] for text in said if FIRST_NAME.search(text) and not FAIR.search(text)})
+    named = sorted({text[:160] for text in said if FIRST_NAME.search(text) and not FAIR.search(text)})
+    check("no text has a first name where dynOS has its own", not named, named[:20] or "")
+    offers = sorted({text[:160] for text in said if OFFER.search(text)})
+    check("no text offers what dynOS does not have", not offers, offers[:20] or "")
     result["failed"] = FAILED
     with open(os.path.join(folder, "result.json"), "w", encoding="utf-8") as to:
         json.dump(result, to, ensure_ascii=False, indent=1)

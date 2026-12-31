@@ -1,0 +1,16 @@
+Light or dark and the accent come from the settings of dynOS, so the app has no page of themes that would change nothing.
+
+diff --git a/crates/ui-egui/src/prefs/prefs_ui/custom_rows.rs b/crates/ui-egui/src/prefs/prefs_ui/custom_rows.rs
+--- a/crates/ui-egui/src/prefs/prefs_ui/custom_rows.rs
++++ b/crates/ui-egui/src/prefs/prefs_ui/custom_rows.rs
+@@ -1659,6 +1659,10 @@ impl PrefsCustom {
+     /// every Craft app follows. So Apply to stays at All Apps, and what PhotoCraft can't do yet (a choice of its own,
+     /// Contrast and Motion, importing or removing a theme file) leaves the draft alone and says so under the group.
+     fn appearance_row(&self, ui: &mut egui::Ui, draft: &mut SettingsDraft) {
++        if craft_dynos::here() {
++            Text::new(tl!("Light or dark and the accent colour are those of System Settings.")).shade(Shade::Muted).show(ui);
++            return;
++        }
+         let Some(view) = &self.suite else { return };
+         let theme = |key: &str| draft.get::<String>(key).and_then(|s| ThemeId::parse(&s).ok());
+         let mode = match draft.get::<String>(APPEARANCE_MODE).as_deref() {

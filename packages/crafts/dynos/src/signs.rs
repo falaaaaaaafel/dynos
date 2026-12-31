@@ -1,12 +1,42 @@
 //! The signs of the keys. dynOS shows Command where other systems name another key: its keyboard map turns Command into the
-//! key these apps listen to, so only the text differs.
+//! key these apps listen to, so only the text differs. A few shortcuts the desktop keeps for itself, as ⌘M, which puts the
+//! window in the Dock: there the app is reached with another key, and that one is shown ([`held`]).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
 static ON: AtomicBool = AtomicBool::new(false);
 
+/// Whether the app has a command of its own on the key that ends an app elsewhere.
+static Q_IS_A_COMMAND: AtomicBool = AtomicBool::new(false);
+
+/// Whether the arrows and the delete keys come with Command and with Option as they were pressed (`group studio` in keys.conf).
+static ARROWS_AS_PRESSED: AtomicBool = AtomicBool::new(false);
+
+/// Shift, Option, the keys, and what a person holds in place of Command. The list of the whole desktop is
+/// profile/airootfs/usr/share/dynos/keys/taken.json; tests/crafts/words_test.py compares the two.
+const TAKEN: [(bool, bool, &str, char); 6] = [
+    (false, false, "tab space grave h m period", '⌃'),
+    (false, false, "left right up down backspace delete", '⌥'),
+    (true, false, "tab grave q 3 4 5", '⌃'),
+    (true, false, "left right up down", '⌥'),
+    (false, true, "h d c q t escape space return equal minus 8", '⌃'),
+    (true, true, "3 4", '⌃'),
+];
+
+/// For an app that does something else with the key Q than to end: ⌘Q is always the desktop's.
+pub fn q_is_a_command() {
+    Q_IS_A_COMMAND.store(true, Ordering::Relaxed);
+}
+
 pub(crate) fn turn_on() {
     ON.store(true, Ordering::Relaxed);
+    ARROWS_AS_PRESSED.store(option_env!("DYNOS_BASED_ON").is_some_and(cuts_or_draws), Ordering::Relaxed);
+}
+
+/// The apps that cut or draw have commands of their own on Option with an arrow, to nudge and to trim. In all others that is
+/// what moves by a word in a text, and what they hear as Control with an arrow.
+fn cuts_or_draws(project: &str) -> bool {
+    ["PhotoCraft", "FilmCraft", "VectorCraft", "EffectCraft"].iter().any(|app| project.starts_with(app))
 }
 
 /// Whether the app shows the signs of dynOS.
@@ -71,7 +101,48 @@ fn chord(text: &str) -> Option<String> {
         key => key,
     };
     let modified = control || option || shift || command;
-    modified.then(|| prefix(control, option, shift, command) + key_sign(key))
+    modified.then(|| held(control, option, shift, command, key_sign(key)) + key_sign(key))
+}
+
+/// The modifiers a person holds for a chord that the app hears as these, by the sign of its key.
+pub fn held(control: bool, option: bool, shift: bool, command: bool, key: &str) -> String {
+    let lower = key.to_ascii_lowercase();
+    let name = match key {
+        "⇥" | "Tab" => "tab",
+        "␣" | "Space" => "space",
+        "`" => "grave",
+        "." => "period",
+        "←" => "left",
+        "→" => "right",
+        "↑" => "up",
+        "↓" => "down",
+        "⌫" => "backspace",
+        "⌦" => "delete",
+        "⎋" => "escape",
+        "↩" | "⏎" => "return",
+        "=" => "equal",
+        "-" => "minus",
+        _ => lower.as_str(),
+    };
+    let taken = TAKEN.iter().find(|(with_shift, with_option, keys, _)| (*with_shift, *with_option) == (shift, option) && keys.split(' ').any(|key| key == name));
+    let q = name == "q" && !shift && !option && Q_IS_A_COMMAND.load(Ordering::Relaxed);
+    let taken = taken.map(|(.., instead)| *instead).filter(|instead| *instead != '⌥' || !ARROWS_AS_PRESSED.load(Ordering::Relaxed));
+    match taken.or(q.then_some('⌃')) {
+        Some('⌥') if command => prefix(control, true, shift, false),
+        Some(_) if command => prefix(true, option, shift, false),
+        _ => prefix(control, option, shift, command),
+    }
+}
+
+/// The names of the modifiers in `signs`, for a screen reader.
+pub fn names(signs: &str) -> Vec<&'static str> {
+    signs.chars().filter_map(|sign| Some(match sign {
+        '⌃' => "Control",
+        '⌥' => "Option",
+        '⇧' => "Shift",
+        '⌘' => "Command",
+        _ => return None,
+    })).collect()
 }
 
 /// The modifiers in the order of the Mac.
@@ -141,6 +212,32 @@ mod tests {
         ] {
             assert_eq!(signs(text), sign, "{text}");
         }
+    }
+
+    #[test]
+    fn the_desktop_keeps_some_for_itself() {
+        for (text, sign) in [
+            ("Ctrl+M", "⌃M"),
+            ("Ctrl+H", "⌃H"),
+            ("Ctrl+Alt+C", "⌃⌥C"),
+            ("Ctrl+Shift+M", "⇧⌘M"),
+            ("Ctrl+Left", "⌥←"),
+            ("Ctrl+Shift+Left", "⌥⇧←"),
+            ("Ctrl+Alt+Left", "⌥⌘←"),
+            ("Ctrl+Backspace", "⌥⌫"),
+            ("Alt+Left", "⌥←"),
+            ("Ctrl+.", "⌃."),
+            ("Ctrl+Q", "⌘Q"),
+        ] {
+            assert_eq!(signs(text), sign, "{text}");
+        }
+        assert_eq!(names("⌃⌥"), ["Control", "Option"]);
+    }
+
+    #[test]
+    fn four_apps_hear_the_arrows_as_they_are_pressed() {
+        let found: Vec<_> = ["WordCraft 1", "GridCraft 1", "DeckCraft 1", "PhotoCraft 1", "FilmCraft 1", "VectorCraft 1", "EffectCraft 1"].map(cuts_or_draws).into();
+        assert_eq!(found, [false, false, false, true, true, true, true]);
     }
 
     #[test]

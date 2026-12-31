@@ -1,0 +1,35 @@
+The side menu of the File page is a side bar of dynOS, not a block in the accent colour.
+
+diff --git a/crates/ui-egui/src/backstage.rs b/crates/ui-egui/src/backstage.rs
+--- a/crates/ui-egui/src/backstage.rs
++++ b/crates/ui-egui/src/backstage.rs
+@@ -242,7 +242,7 @@ fn page_body(ui: &mut Ui, app: &mut WordApp, page: &str) {
+ // SideMenu would paint a hover band across the whole target, beyond the arrow's outline.
+ const BACK: CustomVariant = CustomVariant::new::<IconButtonStyleKey>("wordcraft.file-back", |tokens: &Tokens| {
+     let clear = Rgba::TRANSPARENT;
+-    let ink = tokens.color.text.on_strong;
++    let ink = if craft_dynos::here() { tokens.color.text.normal } else { tokens.color.text.on_strong };
+     VariantLook::new(States::new(clear, clear, clear, clear), States::new(ink, ink, ink, ink.with_alpha(110))).radius(RadiusStep::Full)
+ });
+ 
+@@ -278,7 +278,8 @@ fn back_button(ui: &mut Ui) {
+     let back = IconButton::command(IconSpec::glyph(&BackArrow), BackstagePageCommand::Back).variant(Variant::Custom(BACK)).show_at(ui, hit);
+     if back.enabled() && back.hovered() {
+         // The side menu's 10% hover and 18% press layers, confined to the inside of the ring.
+-        let ink = env.tokens.color.text.on_strong.with_alpha(if back.held { 46 } else { 26 });
++        let ink = if craft_dynos::here() { env.tokens.color.text.normal } else { env.tokens.color.text.on_strong };
++        let ink = ink.with_alpha(if back.held { 46 } else { 26 });
+         ui.painter().circle_filled(hit.center(), icon * 0.72, rgba_color(ink));
+     }
+ }
+@@ -292,7 +293,9 @@ fn side_menu(ui: &mut Ui, band: f32, current: &str, has_document: bool, show_dis
+     let _ = Stack::new()
+         .sizing(Sizing::FillHeight)
+         .least_width(LeastWidth::SideMenu)
+-        .surface(SurfaceKind::Brand)
++        // A side bar of dynOS: the ground of the others, and rows that stand off its edges.
++        .surface(if craft_dynos::here() { SurfaceKind::Chrome } else { SurfaceKind::Brand })
++        .pad(if craft_dynos::here() { Pad::Control } else { Pad::None })
+         .label(label("File"))
+         // v0.19.1's row pitch (~42 pt against the 38 pt rows): the theme's tight gap between the page rows.
+         .gap(Gap::Tight)
