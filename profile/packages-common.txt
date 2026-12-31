@@ -1,6 +1,7 @@
 # Base system
 base
 mkinitcpio
+plymouth
 mkinitcpio-archiso
 linux-firmware
 intel-ucode
@@ -9,6 +10,7 @@ grub
 efibootmgr
 btrfs-progs
 pacman-contrib
+fakeroot
 diffutils
 dosfstools
 e2fsprogs
@@ -23,6 +25,8 @@ pciutils
 zram-generator
 # Network and Bluetooth
 networkmanager
+networkmanager-openvpn
+dnsmasq
 iwd
 wireless-regdb
 bluez
@@ -54,10 +58,13 @@ ffmpeg
 wl-clipboard
 cliphist
 brightnessctl
+hyprsunset
 playerctl
 ddcutil
 libnotify
 python
+python-fonttools
+python-brotli
 papirus-icon-theme
 noto-fonts
 noto-fonts-emoji
@@ -83,7 +90,6 @@ firefox
 libdbusmenu-glib
 libdbusmenu-gtk3
 libreoffice-fresh
-papers
 gnome-text-editor
 gvfs
 gvfs-smb
@@ -97,17 +103,35 @@ pandoc-cli
 ripgrep
 zstd
 file-roller
-loupe
 mpv
 xdg-terminal-exec
 flatpak
 thunderbird
 chromium
 gnome-keyring
+# What a new Mac has too, one app for each job (names: usr/share/dynos/apps.conf; tests/essentials). Calendar and contacts: Thunderbird. Music from a Mac is AAC or ALAC: gst-libav.
+bazaar
+resources
+gnome-disk-utility
+gnome-clocks
+shotwell
+lollypop
+gst-libav
+iotas
+gnome-maps
+pika-backup
+gnome-font-viewer
+bitwarden
 # The apps of dynOS and its voice assistant (packages/apps, packages/dynio)
 dynos-apps
 dynio
 dynio-models
+# Formats of images for Prism: HEIC of iPhones, AVIF, JPEG XL; and letters that a Chinese, Japanese or Korean PDF does not bring itself
+kimageformats
+libheif
+libavif
+libjxl
+poppler-data
 
 # Installer and dynOS Hub
 python-gobject

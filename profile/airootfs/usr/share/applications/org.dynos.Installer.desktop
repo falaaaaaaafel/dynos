@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Install dynOS
+Exec=dynos-installer
+Icon=org.dynos.Installer
+Categories=System;

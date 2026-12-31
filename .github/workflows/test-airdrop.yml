@@ -10,4 +10,5 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - run: docker run --rm -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/airdrop.sh

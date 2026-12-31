@@ -15,7 +15,7 @@ if not lua: sys.exit("no Lua here: set LUA")
 work = Path(tempfile.mkdtemp()); shell = work / "dynoshell"
 shutil.copytree(sys.argv[1], shell, ignore=shutil.ignore_patterns(".git"))
 if not (shell / "components/data/Sun.js").exists():
-    for patch in sorted((ROOT / "packages/dynoshell").glob("*.patch")): subprocess.run(["patch", "-p1", "-s", "-d", shell, "-i", patch], check=True)
+    for patch in sorted((ROOT / "packages/dynoshell").glob("*.patch")): subprocess.run(["patch", "-p1", "-E", "-s", "-d", shell, "-i", patch], check=True)
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QCoreApplication, QUrl

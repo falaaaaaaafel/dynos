@@ -2,3 +2,5 @@ out/
 test-results/
 __pycache__/
 .DS_Store
+
+tests/keys/own.woff2

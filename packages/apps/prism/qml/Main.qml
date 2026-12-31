@@ -1,0 +1,42 @@
+import QtQuick
+
+// The windows of Prism. The program stays as long as one of them is open.
+QtObject {
+    id: app
+    property var windows: []
+    property Component window: Component {
+        PrismWindow {
+            prism: app.files
+            onNewWindow: urls => app.show(urls)
+            onPreferred: prefs => { for (const other of app.windows) other.space.prefs = prefs }
+            onActiveChanged: if (active) app.bring(this)
+            onClosing: e => { if (space.ready) app.leave(this); else { e.accepted = false; Qt.callLater(space.leave) } }
+        }
+    }
+    readonly property var files: prism
+    function show(urls) {
+        const w = window.createObject(null, {})
+        windows = windows.concat([w])
+        bring(w)
+        if (urls.length) w.space.open(urls)
+        return w
+    }
+    function bring(w) { for (const other of windows) other.space.front = other === w }
+    function leave(w) {
+        windows = windows.filter(other => other !== w)
+        const files = w.space.all()
+        w.space.sleep()
+        w.destroy()
+        Qt.callLater(() => files.forEach(f => prism.close(f)))
+        if (windows.length) bring(windows[windows.length - 1]); else Qt.quit()
+    }
+    property var hears: Connections {
+        target: prism
+        function onWanted(urls) {         // another start of Prism: a window that has nothing takes it, or a new one
+            const free = app.windows.find(w => !w.space.folio)
+            if (!urls.length) return app.show([])
+            if (free) { free.space.open(urls); free.requestActivate() } else app.show(urls)
+        }
+    }
+    Component.onCompleted: show(given)
+}

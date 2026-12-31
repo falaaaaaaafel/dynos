@@ -12,11 +12,13 @@ on:
         default: ''
 permissions:
   contents: write   # to put the ISO on the Releases page of this repo
+  actions: read     # to test the ISO of an earlier run
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - run: bash tests/check.sh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -39,6 +41,7 @@ jobs:
         variant: ${{ fromJSON(inputs.variant == 'both' && '["full","safe"]' || format('["{0}"]', inputs.variant)) }}
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - name: Free up disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/.ghcup
@@ -58,10 +61,13 @@ jobs:
           mv prebuilt-apps/* prebuilt/
           docker run --rm --privileged -v "$PWD:/dynos" -v /mnt:/work -e WORK=/work/dynos -e PREBUILT=/dynos/prebuilt archlinux:latest \
             bash -c 'pacman-key --init && pacman-key --populate && pacman -Sy --noconfirm squashfs-tools && bash /dynos/build/build-iso.sh ${{ matrix.variant }}'
-      - uses: actions/cache/save@v4
+      # Not in the cache: two of them would push everything else out of it.
+      - uses: actions/upload-artifact@v4
         with:
-          path: out
-          key: iso-${{ github.run_id }}-${{ matrix.variant }}
+          name: iso-${{ matrix.variant }}
+          path: out/
+          compression-level: 0
+          retention-days: 7
   test:
     needs: [check, iso]
     if: ${{ !cancelled() && needs.check.result == 'success' }}
@@ -73,13 +79,15 @@ jobs:
         variant: ${{ fromJSON(inputs.variant == 'both' && '["full","safe"]' || format('["{0}"]', inputs.variant)) }}
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - name: Free up disk space
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet; df -h /; ls -l /dev/kvm
-      - uses: actions/cache/restore@v4
+      - uses: actions/download-artifact@v4
         with:
+          name: iso-${{ matrix.variant }}
           path: out
-          key: iso-${{ inputs.use_run || github.run_id }}-${{ matrix.variant }}
-          fail-on-cache-miss: true
+          run-id: ${{ inputs.use_run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Test in a virtual machine
         run: |
           docker run --rm --privileged -v /dev:/dev -v "$PWD:/dynos" -v /mnt:/work -e WORK=/work/dynos -e RESULTS=/dynos/test-results archlinux:latest \

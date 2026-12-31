@@ -1,0 +1,11 @@
+[Unit]
+Description=Sets the timer for the next alarm (Pendulum)
+PartOf=dynos-session.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# Settings often change many at a time, and once is enough.
+ExecStartPre=/usr/bin/sleep 1
+ExecStart=/usr/local/lib/dynos/alarms
+Slice=background.slice

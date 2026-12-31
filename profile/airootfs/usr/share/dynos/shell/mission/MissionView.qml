@@ -12,12 +12,13 @@ import "Spread.js" as Spread
 Item {
     id: mission
     required property var look
-    property var windows: []              // [{ address, title, x, y, w, h, source, plate, handle, desktop }], the last used first
+    property var windows: []              // [{ address, title, x, y, w, h, edge, active, full, source, plate, handle, desktop }], the last used first; `edge`: WindowPicture.qml
     property var desktops: []             // [{ id, name }]
     property int desktop: 1
     property string mode: "all"           // all | app | desktop
     property url wallpaper: ""
     property Component picture            // draws a window; it gets `handle`
+    property Component ground: null       // what lies on the desktop
     readonly property bool there: held > 0.001 || shown || moving > 0
     property bool shown: false
     property real held: -1
@@ -52,6 +53,8 @@ Item {
         Image { anchors.fill: parent; source: mission.wallpaper; fillMode: Image.PreserveAspectCrop; sourceSize: Qt.size(mission.width, mission.height) }
         Rectangle { anchors.fill: parent; color: "#000000"; opacity: mission.mode === "desktop" ? 0 : 0.22 * mission.amount }
         TapHandler { onTapped: mission.close() }
+        // It stays when the windows go aside, and makes way for them otherwise.
+        Loader { anchors.fill: parent; active: mission.there; sourceComponent: mission.ground; enabled: mission.mode === "desktop" && mission.shown; opacity: mission.mode === "desktop" ? 1 : Math.max(0, 1 - 1.6 * mission.amount) }
     }
 
     // ---- the desktops -------------------------------------------------------------------------
@@ -168,8 +171,19 @@ Item {
             transformOrigin: Item.Center
             Body { id: light; size: 100; fine: 0.01; goal: win.lit ? 1 : 0 }
 
-            Loader { anchors.fill: parent; sourceComponent: mission.picture; onLoaded: item.handle = win.modelData.handle }
-            Rectangle { anchors { fill: parent; margins: -3 } color: "transparent"; radius: Corner.around(12 * win.width / win.modelData.w, 3); visible: win.lit && mission.mode !== "desktop"; border { width: 3; color: mission.look.accent } }
+            WindowPicture {
+                anchors.fill: parent
+                look: mission.look
+                picture: mission.picture
+                handle: win.modelData.handle
+                wide: win.modelData.w
+                high: win.modelData.h
+                edge: win.modelData.edge
+                title: win.modelData.title
+                active: win.modelData.active
+                full: win.modelData.full
+                chosen: win.lit && mission.mode !== "desktop"
+            }
             Column {
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: -26 }
                 visible: mission.mode !== "desktop"

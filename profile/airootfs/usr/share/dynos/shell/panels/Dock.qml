@@ -25,6 +25,7 @@ Scope {
         color: "transparent"
         exclusionMode: ExclusionMode.Normal
         exclusiveZone: scope.kept.dockHides ? 0 : Math.round(dock.base * 1.24 + 2 * dock.margin)
+        onExclusiveZoneChanged: scope.compositor.measure()
         WlrLayershell.namespace: "dynos-dock"
         WlrLayershell.layer: WlrLayer.Top
         BackgroundEffect.blurRegion: GlassArea { pane: dock.glass }
@@ -102,7 +103,7 @@ Scope {
             { label: "Turn Hiding " + (kept.dockHides ? "Off" : "On"), run: () => kept.dockHides = !kept.dockHides },
             { label: "Show Recent Apps", checked: kept.dockRecents || undefined, run: () => kept.dockRecents = !kept.dockRecents }, line,
             { label: "Minimize Using", items: [["Genie", "genie"], ["Scale", "scale"]].map(e => ({ label: e[0], checked: kept.minimizeEffect === e[1] || undefined, run: () => kept.minimizeEffect = e[1] })) }, line,
-            { label: "Dock Settings…", run: () => desk.act.settings() }]
+            { label: "Dock Settings…", run: () => desk.act.settings("desktop") }]
         if (id === "trash") return [{ label: "Open", run: () => chosen(id, 1, 0) }, { label: "Empty Trash…", run: () => desk.act.ask("empty the Trash") }]
         if (id === "apps") return [{ label: "Open", run: () => desk.act.apps() }]
         const choice = (key, all) => all.map(e => ({ label: e[0], checked: kept[key] === e[1] || undefined, run: () => kept[key] = e[1] }))
@@ -119,8 +120,9 @@ Scope {
     }
     function dropped(id, urls) {
         const files = urls.map(u => decodeURIComponent(String(u).replace(/^file:\/\//, "")))
-        if (id === "trash") Quickshell.execDetached(["gio", "trash", "--", ...files])
-        else if (id === "downloads") Quickshell.execDetached(["mv", "-n", "--", ...files, desk.settings.home + "/Downloads/"])
+        // Vault does it, so Command Z takes it back. A disk is not thrown away, it is ejected.
+        if (id === "trash") desk.lying.act("trash", files.map(f => desk.lying.files.find(d => d.disk && d.path === f.replace(/\/$/, "")) || { path: f }))
+        else if (id === "downloads") desk.lying.take(files, desk.settings.home + "/Downloads")
         else { const entry = apps.entryOf(id); if (entry) Quickshell.execDetached(["gtk-launch", entry.id, ...files]) }
     }
 

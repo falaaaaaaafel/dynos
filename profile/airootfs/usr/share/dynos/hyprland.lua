@@ -39,6 +39,9 @@ hl.animation({ leaf = "layers", enabled = false }) -- the desktop moves its pane
 -- Windows float, as on a Mac -------------------------------------------------------------------------------------
 hl.window_rule({ name = "dynos-floating", match = { class = ".+" }, float = true })
 hl.window_rule({ name = "dynos-drop", match = { class = "org\\.dynos\\.Quantum", title = "Drop-down Quantum" }, pin = true, move = { "monitor_w*0.14", 52 } })
+-- A film out of a page stays in sight on every desktop, above the Dock at the right, and keeps its shape (dynos/Room.hpp).
+hl.window_rule({ name = "dynos-picture", match = { title = "Picture[- ]in[- ][Pp]icture" }, tag = "+dynos-picture", float = true, pin = true, keep_aspect_ratio = true,
+    no_initial_focus = true, move = { "monitor_w-window_w-20", "monitor_h-window_h-96" } })
 
 DYNOS_GESTURES = nil -- Settings may say it (InputSettings.js)
 return function()
@@ -57,6 +60,9 @@ bind("SUPER + H", ask("hide"))
 bind("SUPER + ALT + H", ask("hideOthers"))
 bind("SUPER + M", ask("minimize"))
 bind("SUPER + ALT + D", ask("dockHides"))
+bind("SUPER + ALT + equal", hl.dsp.exec_cmd("hyprctl dynos closer 1.4142"), { repeating = true }) -- two steps are twice as large
+bind("SUPER + ALT + minus", hl.dsp.exec_cmd("hyprctl dynos closer 0.7071"), { repeating = true })
+bind("SUPER + ALT + 8", hl.dsp.exec_cmd("hyprctl dynos closer toggle"))
 bind("SUPER + ALT + Escape", ask("forceQuit"))
 bind("SUPER + SHIFT + Q", ask("logOut"))
 bind("SUPER + ALT + Q", ask("lock"))

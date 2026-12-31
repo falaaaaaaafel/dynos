@@ -18,6 +18,7 @@ Item {
     readonly property var here: windows.filter(w => desktop && w.workspace.id === desktop.id)
 
     signal said(string what, string about)                 // minimizing | minimized | restored | dynio | menus | option | command
+    signal gone(string address)                            // closed: the next window may get the same address
     signal gesture(string name, string phase, real amount) // from /usr/share/dynos/hyprland.lua
 
     function ask(request, answered) {
@@ -47,20 +48,12 @@ Item {
             const hit = /^(dynoshell-bar|dynos-room)-([0-9]{1,3})\*?$/.exec(tag)
             if (hit) hit[1] === "dynos-room" ? room = Number(hit[2]) : bar = Number(hit[2])
         }
-        return { side: room, top: bar || room }
+        return { side: room, top: bar || room, bar: bar }
     }
-    // On the work area of its screen, as parts of it: place("0x…", 0, 0, 0.5, 1) is the left half.
-    function place(address, x, y, w, h) {
-        const win = windows.find(one => one.address === address), at = win && Hyprland.monitors.values.find(m => m.id === win.monitor)
-        if (!at) return
-        const free = at.lastIpcObject.reserved || [0, 0, 0, 0], gap = 6
-        const left = at.x + free[0] + gap, top = at.y + free[1] + gap
-        const wide = at.width / at.scale - free[0] - free[2] - gap, high = at.height / at.scale - free[1] - free[3] - gap
-        const who = `window = "address:${address}"`, edge = around(win.tags)
-        if (!win.floating) dispatch(`hl.dsp.window.float({ ${who}, action = "enable" })`)
-        dispatch(`hl.dsp.window.resize({ ${who}, x = ${Math.round(wide * w - gap - 2 * edge.side)}, y = ${Math.round(high * h - gap - edge.top - edge.side)}, relative = false })`)
-        dispatch(`hl.dsp.window.move({ ${who}, x = ${Math.round(left + wide * x + edge.side)}, y = ${Math.round(top + high * y + edge.top)}, relative = false })`)
-    }
+    // Parts of what the island and the Dock leave free: place("0x…", 0, 0, 0.5, 1) is the left half (dynos/PartLaw.hpp).
+    function place(address, x, y, w, h) { tell(`part ${address} ${x} ${y} ${w} ${h}`) }
+    function zoom(address) { tell(`part ${address} zoom`) }             // all of it, and back
+    function placeBack(address) { ask(`/dynos part ${address} back`) }  // nothing when it is in no part
 
     function refresh() { soon.restart() }
     Timer {
@@ -78,13 +71,18 @@ Item {
     }
     Timer { id: later; interval: 800; onTriggered: soon.restart() }
     Component.onCompleted: { Hyprland.refreshMonitors(); refresh() }
+    // The Dock and the island take their part of the screen a moment after they come, or when a setting changes.
+    function measure() { taken.restart() }
+    Timer { id: taken; interval: 400; onTriggered: Hyprland.refreshMonitors() }
 
     readonly property var changes: ["openwindow", "closewindow", "movewindowv2", "activewindowv2", "windowtitlev2", "fullscreen", "changefloatingmode", "workspacev2", "configreloaded", "monitoraddedv2", "monitorremovedv2"]
     Connections {
         target: Hyprland
         function onRawEvent(event) {
             if (event.name === "activewindowv2") compositor.active = event.data ? "0x" + event.data.replace(/^0x/, "") : ""
+            if (event.name === "closewindow") compositor.gone("0x" + event.data.replace(/^0x/, ""))
             if (compositor.changes.includes(event.name)) compositor.refresh()
+            else if (event.name === "openlayer" && /^(dynos-dock|dynoshell)/.test(event.data)) compositor.measure()
             else if (event.name === "dynos") {
                 const at = event.data.indexOf(",")
                 const what = event.data.slice(0, at)

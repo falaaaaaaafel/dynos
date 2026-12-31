@@ -44,6 +44,7 @@ jobs:
       apps: ${{ steps.apps.outputs.apps }}
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - id: apps
         env:
           ASKED: ${{ inputs.apps }}
@@ -70,6 +71,7 @@ jobs:
         app: ${{ fromJSON(needs.which.outputs.apps) }}
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - run: python3 packages/crafts/prepare.py ${{ matrix.app }} "$RUNNER_TEMP/source"
       - run: python3 tests/crafts/no_ctrl_test.py "$RUNNER_TEMP/source"
 
@@ -83,6 +85,7 @@ jobs:
         app: ${{ fromJSON(needs.which.outputs.apps) }}
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       # Only what goes into this app: a change of one app does not build the other six, and neither does a new Arch package.
       # The C libraries they use (fontconfig, xkbcommon, alsa, wayland) have not changed their interface for years.
       - id: key
@@ -150,6 +153,7 @@ jobs:
         app: ${{ fromJSON(needs.which.outputs.apps) }}
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - uses: actions/download-artifact@v4
         with:
           name: crafts-${{ matrix.app }}
@@ -177,6 +181,7 @@ jobs:
         app: ${{ fromJSON(needs.which.outputs.apps) }}
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - name: Free up disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/.ghcup
@@ -204,6 +209,7 @@ jobs:
         app: ${{ fromJSON(needs.which.outputs.apps) }}
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - uses: actions/download-artifact@v4
         with:
           name: crafts-${{ matrix.app }}

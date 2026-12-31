@@ -9,8 +9,12 @@ on:
       variant:
         description: Variant of that ISO
         default: full
+      parts:
+        description: Which parts, each in a machine of its own
+        default: '["desktop", "apps", "fingers", "essentials"]'
 permissions:
   contents: read
+  actions: read      # the ISO comes from another run
 jobs:
   packages:
     uses: ./.github/workflows/build-packages.yml
@@ -19,9 +23,14 @@ jobs:
   desktop:
     needs: [packages, apps]
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.parts) }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - uses: actions/cache/restore@v4
         with:
           path: prebuilt
@@ -33,17 +42,24 @@ jobs:
           key: ${{ needs.apps.outputs.key }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v4
+        id: kept
         with:
           path: out
           key: iso-${{ inputs.iso_run }}-${{ inputs.variant }}
-          fail-on-cache-miss: true
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: iso-${{ inputs.variant }}
+          path: out
+          run-id: ${{ inputs.iso_run }}
+          github-token: ${{ github.token }}
       - name: Test in a virtual machine
         run: |
-          docker run --rm --privileged -v /dev:/dev -v "$PWD:/dynos" -v /mnt:/work -e WORK=/work/dynos -e RESULTS=/dynos/test-results archlinux:latest \
+          docker run --rm --privileged -v /dev:/dev -v "$PWD:/dynos" -v /mnt:/work -e WORK=/work/dynos -e RESULTS=/dynos/test-results -e PARTS=${{ matrix.part }} archlinux:latest \
             bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm && bash /dynos/tests/test-desktop.sh /dynos/out/dynos-*.iso /dynos/prebuilt/*.pkg.tar.zst /dynos/prebuilt-apps/*.pkg.tar.zst'
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-results
+          name: desktop-results-${{ matrix.part }}
           path: test-results/
           retention-days: 14
