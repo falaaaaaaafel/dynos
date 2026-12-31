@@ -1,0 +1,19 @@
+#!/bin/bash
+# Turns on every CPU core that is still off after sleep.
+#
+# On a T2 Mac the module t2smp takes all cores but the first off before the computer sleeps. When it wakes, the kernel can refuse to turn
+# cores on for some seconds; t2smp tries each of them for 0.6 s, and then the computer goes on with one core of eight until it is
+# restarted. This does not give up so soon.
+CPUS=${DYNOS_CPUS:-/sys/devices/system/cpu}
+for ((try = 0; try < ${DYNOS_TRIES:-240}; try++)); do
+    left=0
+    for cpu in "$CPUS"/cpu[0-9]*; do
+        [[ -e $cpu/online && $(<"$cpu/online") == 0 ]] || continue
+        { echo 1 > "$cpu/online"; } 2> /dev/null
+        [[ $(<"$cpu/online") == 1 ]] || left=$((left + 1))
+    done
+    ((left)) || exit 0
+    sleep 0.25
+done
+echo "Cores that are still off: $left" >&2
+exit 1
