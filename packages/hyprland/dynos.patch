@@ -2767,3 +2767,45 @@ index 9f081e5..69828aa 100644
      setActiveWindow(XCB_WINDOW_NONE);
      initSelection();
  
+--- a/src/desktop/view/animationControllers/WindowAnimationController.cpp
++++ b/src/desktop/view/animationControllers/WindowAnimationController.cpp
+@@ -3,6 +3,7 @@
+ #include "../window/Window.hpp"
+ #include "../window/WindowPresentation.hpp"
+ #include "../../../output/Monitor.hpp"
++#include "../../../dynos/Opening.hpp"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -187,11 +188,9 @@
+ }
+ 
+ void CWindowAnimationController::apply(const Animation::SViewAnimationContext& ctx) const {
+-    m_parent->positionAnimation()->setValueAndWarp(ctx.pos.from);
+-    m_parent->sizeAnimation()->setValueAndWarp(ctx.size.from);
++    Dynos::open(*m_parent->positionAnimation(), ctx.pos.from, ctx.pos.to);
++    Dynos::open(*m_parent->sizeAnimation(), ctx.size.from, ctx.size.to);
++    m_parent->presentation().updateDecorations();
+     m_parent->presentation().alpha(WINDOW_ALPHA_FADE)->setValueAndWarp(ctx.alpha.from);
+-
+-    m_parent->move(ctx.pos.to);
+-    m_parent->resize(ctx.size.to);
+     *m_parent->presentation().alpha(WINDOW_ALPHA_FADE) = ctx.alpha.to;
+ }
+--- a/src/desktop/view/types/GeometricMovableAnimated.cpp
++++ b/src/desktop/view/types/GeometricMovableAnimated.cpp
+@@ -1,4 +1,5 @@
+ #include "GeometricMovableAnimated.hpp"
++#include "../../../dynos/Opening.hpp"
+ 
+ #include <utility>
+ 
+@@ -48,6 +49,8 @@
+ void CGeometricMovableAnimated::finishAnimation() {
+     m_realPosition->warp();
+     m_realSize->warp();
++    Dynos::rest(*m_realPosition);
++    Dynos::rest(*m_realSize);
+ }
+ 
+ PHLANIMVAR<Vector2D>& CGeometricMovableAnimated::positionAnimation() {

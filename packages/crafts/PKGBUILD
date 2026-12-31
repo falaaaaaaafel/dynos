@@ -13,7 +13,7 @@ pkgdesc="$(_conf kind) for dynOS, based on $(_conf project)"
 arch=(x86_64)
 url="https://github.com/storytold/$_app"
 license=('MIT OR Apache-2.0')
-depends=(glibc gcc-libs fontconfig hicolor-icon-theme libglvnd libxkbcommon shared-mime-info vulkan-icd-loader wayland $(_conf packages))
+depends=(glibc libgcc libstdc++ fontconfig hicolor-icon-theme libglvnd libxkbcommon shared-mime-info vulkan-icd-loader wayland $(_conf packages))
 makedepends=(alsa-lib clang cmake dbus git libdrm libpipewire librsvg libx11 libxi libxkbcommon-x11 libxrandr mesa nasm pkgconf python rustup)
 options=(!debug !lto)
 

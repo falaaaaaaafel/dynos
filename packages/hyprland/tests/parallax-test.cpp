@@ -13,9 +13,22 @@ int main() {
     bool further = true, less = true;
     for (int i = 1; i < 40; ++i) {
         further = further && P::place(i + 1) > P::place(i) && P::place(i + 1) < 1;
-        less    = less && P::place(i + 2) - P::place(i + 1) < P::place(i + 1) - P::place(i);
+        less    = less && P::place(i + 2) - P::place(i + 1) <= P::place(i + 1) - P::place(i) + 1e-12;
     }
-    ok("every desktop is further, and by less", further && less);
+    ok("every desktop is further, and never by more than the one before", further && less);
+    ok("the first four lie at the same distance", std::abs(P::place(4) - 3 * P::place(2)) < 1e-12 && std::abs(P::place(3) - 2 * P::place(2)) < 1e-12);
+
+    // The windows go `gone` of the screen; the picture goes the same part of its own way, at every moment.
+    double off = 0;
+    for (int from = 1; from < 9; ++from) {
+        P one;
+        one.shown(from, 0);
+        for (int i = 0; i <= 100; ++i) {
+            const double GONE = i / 100.0, NOW = i < 60 ? one.shown(from, -GONE) : one.shown(from + 1, 1 - GONE);
+            off = std::max(off, std::abs(NOW - std::lerp(P::place(from), P::place(from + 1), GONE)));
+        }
+    }
+    ok("windows and picture keep one proportion", off < 1e-9);
 
     // Fingers take desktop 1 to the left by 60 %, then desktop 2 comes in from there. No step may be larger than its cause.
     P      p;
@@ -41,7 +54,7 @@ int main() {
 
     // The rest of a leap does not come back when the next swipe leaves from there.
     p.shown(7, -0.5);
-    ok("after a leap a swipe is like any other", p.shown(7, -0.5) == P::place(7.5) && p.shown(7, 0) == P::place(7));
+    ok("after a leap a swipe is like any other", std::abs(p.shown(7, -0.5) - P::place(7.5)) < 1e-12 && p.shown(7, 0) == P::place(7));
 
     // Back over the first one: a wall.
     P q;

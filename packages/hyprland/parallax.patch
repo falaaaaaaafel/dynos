@@ -5,41 +5,50 @@
  #include "../dynos/Room.hpp"
  #include "../dynos/Panes.hpp"
  #include "../dynos/Part.hpp"
-@@ -1026,6 +1027,27 @@ SP<ITexture> IHyprRenderer::createTexture(const SP<Aquamarine::IBuffer> buffer,
+@@ -1026,6 +1027,29 @@
      return tex;
  }
  
++static bool dynosHasParallax(PHLLS layer, PHLMONITOR monitor, const Vector2D& size) {
++    return layer->m_layer == ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND && (size.x - monitor->m_size.x >= 1 || size.y - monitor->m_size.y >= 1);
++}
++
 +// How far a wallpaper that is larger than the screen has gone, for the desktop that is there now (dynos/Parallax.hpp).
-+static Vector2D dynosParallax(PHLLS layer, PHLMONITOR monitor, const Vector2D& size) {
++static Vector2D dynosParallax(PHLMONITOR monitor, const Vector2D& size) {
 +    static auto                                            PGAP = CConfigValue<Config::INTEGER>("general:gaps_workspaces");
 +    static std::unordered_map<MONITORID, Dynos::CParallax> pictures;
 +
-+    const auto                                             SPARE = size - monitor->m_size;
-+    if (layer->m_layer != ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND || (SPARE.x < 1 && SPARE.y < 1) || !monitor->m_activeWorkspace)
-+        return {};
-+    const auto ID = monitor->m_activeWorkspace->numberedID();
-+    if (!ID)
-+        return {};
-+
-+    const auto   OFFSET = monitor->m_activeWorkspace->m_renderOffset->value();
-+    auto&        picture = pictures[monitor->m_id];
-+    const double BEFORE  = picture.shown();
-+    const double PART    = picture.shown(*ID, OFFSET.x / (monitor->m_size.x + *PGAP) + OFFSET.y / (monitor->m_size.y + *PGAP));
-+    if (PART != BEFORE)
++    const auto                                             SPARE   = size - monitor->m_size;
++    auto&                                                  picture = pictures[monitor->m_id];
++    const double                                           BEFORE  = picture.shown();
++    const auto                                             ID      = monitor->m_activeWorkspace ? monitor->m_activeWorkspace->numberedID() : std::nullopt;
++    double                                                 part    = BEFORE; // a desktop without a number: it stays where it is
++    if (ID) {
++        const auto OFFSET = monitor->m_activeWorkspace->m_renderOffset->value();
++        part              = picture.shown(*ID, OFFSET.x / (monitor->m_size.x + *PGAP) + OFFSET.y / (monitor->m_size.y + *PGAP));
++    }
++    if (part != BEFORE)
 +        monitor->m_blurFBDirty = true; // glass shows it too
-+    return Vector2D{std::max(SPARE.x, 0.0) * PART, std::max(SPARE.y, 0.0) * PART};
++    return Vector2D{std::max(SPARE.x, 0.0) * part, std::max(SPARE.y, 0.0) * part};
 +}
 +
  void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pMonitor, const Time::steady_tp& time, bool popups, bool lockscreen, bool workspaceScene) {
      if (!pLayer)
          return;
-@@ -1052,8 +1074,8 @@ void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pM
+@@ -1052,8 +1076,14 @@
  
      TRACY_GPU_ZONE("RenderLayer");
  
 -    const auto                       REALPOS = pLayer->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
-     const auto                       REALSIZ = pLayer->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
-+    const auto                       REALPOS = pLayer->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT) - dynosParallax(pLayer, pMonitor, REALSIZ);
+-    const auto                       REALSIZ = pLayer->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
++    auto                             REALSIZ = pLayer->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
++    auto                             REALPOS = pLayer->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
++    if (dynosHasParallax(pLayer, pMonitor, REALSIZ)) {
++        // Dot on dot in every frame. Between two dots the picture would be a dot wider in one frame than in the next, and tremble.
++        const auto DOTS = [&](const Vector2D& v) { return (v * pMonitor->m_scale).round() / pMonitor->m_scale; };
++        REALPOS         = pMonitor->m_position + DOTS(REALPOS - pMonitor->m_position - dynosParallax(pMonitor, REALSIZ));
++        REALSIZ         = DOTS(REALSIZ);
++    }
  
      CSurfacePassElement::SRenderData renderdata = {pMonitor, time, REALPOS};
      renderdata.fadeAlpha                        = pLayer->alpha()[LS_ALPHA_FADE]->value();
