@@ -139,6 +139,16 @@ namespace {
             a << "-movflags" << "+faststart";
         return {ffmpeg(t, a)};
     }
+    // Films go to the export of dynOS: it takes the fastest encoder of this computer, measures what comes out, and copies what needs no
+    // encoding. Its scale is another one: 70 is what 85 is here, a film that looks like the one it was made from.
+    Calls film(const Task& t) {
+        QStringList a = {"--progress", "--quality", QString::number(qBound(1, t.quality * 70 / 85, 100))};
+        if (t.size > 0)
+            a << "--height" << QString::number(t.size);
+        if (!t.metadata)
+            a << "--no-metadata";
+        return {{"dynos-render", a << t.in << t.out()}};
+    }
     Calls picture(const Task& t) {
         QStringList a = {"-frames:v", "1"};
         if (t.size > 0)
@@ -184,6 +194,7 @@ namespace {
         {"pdf", "png jpg", {"pdftoppm"}, pages},
         {"pdf", "txt", {"pdftotext"}, words},
         {"mp3 m4a flac wav ogg opus aac aiff wma", "mp3 m4a flac wav ogg opus", {"ffmpeg"}, sound},
+        {"mp4 mov mkv webm avi wmv flv mpg 3gp", "mp4 mov mkv webm", {"dynos-render"}, film},
         {"mp4 mov mkv webm avi wmv flv mpg 3gp", "mp4 mov mkv webm gif", {"ffmpeg"}, video},
         {"mp4 mov mkv webm avi wmv flv mpg 3gp", "mp3 m4a flac wav ogg opus", {"ffmpeg"}, sound},
         {"gif", "mp4 webm", {"ffmpeg"}, video},
@@ -277,7 +288,7 @@ QList<Convert::Bytes> Convert::run(const Bytes& path, const Bytes& into, const Q
 
     constexpr qint64 WHOLE = 1000000;                          // of one file; the queue adds them up
     const auto       calls = plan(t);
-    const double     plays = calls.first().tool == "ffmpeg" ? seconds(t.in, watch) : 0;
+    const double     plays = QStringList{"ffmpeg", "dynos-render"}.contains(calls.first().tool) ? seconds(t.in, watch) : 0;
     watch.total            = WHOLE * qMax<qint64>(1, watch.count);
     watch.done             = WHOLE * watch.items;
     for (const auto& call : calls)
