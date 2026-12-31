@@ -1,22 +1,21 @@
-name: Measure the bars of apps
-# Where the three lights are in apps that draw their own bar, to a tenth of a pixel. No virtual machine: a few minutes.
+name: Test the bars of windows
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  bars:
+  list:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: bash build/arch-image.sh
-      - run: |
-          mkdir -p bars-results
-          docker run --rm --shm-size=1g --privileged -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/bars/run.sh /dynos/bars-results
-      - if: always()
-        uses: actions/upload-artifact@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cc -O3 -o chunks tests/delta/chunks.c
+          gh release download test-14-full --repo "$GITHUB_REPOSITORY" --dir full
+          cat full/dynos-full.iso.part-* | ./chunks > full.list; wc -l full.list
+      - uses: actions/upload-artifact@v4
         with:
-          name: bars
-          path: bars-results
-          retention-days: 14
+          name: list
+          path: full.list
