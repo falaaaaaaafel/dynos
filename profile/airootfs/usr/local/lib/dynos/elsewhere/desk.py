@@ -321,5 +321,5 @@ def tell(title, text, icon="dialog-warning", app="dynos-app"):
     window(title, text, no="OK", icon=icon, app=app)
 
 
-def notify(title, text, icon="dynos-hub"):
+def notify(title, text, icon="dynos-settings"):
     subprocess.run(["notify-send", "-a", "dynOS", "-i", icon, line(title), line(text)], capture_output=True)

@@ -21,20 +21,19 @@ check "sleep uses deep mode" 'systemd-analyze cat-config systemd/sleep.conf | gr
 check "iPhone screen tools" 'cd /opt/phoneuse && python3 -c "import phoneuse.cli" && command -v uxplay && command -v tether'
 check "Wine, Steam, scrcpy, KDE Connect" 'pacman -Q wine steam scrcpy kdeconnect'
 printf '[Autologin]\nUser=tester\nSession=dynos\n' > /etc/sddm.conf.d/99-test.conf; systemctl restart sddm
-wait_for 'pgrep -u tester Hyprland' 120; wait_for 'pgrep -u tester -f dynos-hub' 120; sleep 20
+wait_for 'pgrep -u tester Hyprland' 120; wait_for 'pgrep -u tester -f "qs -p /usr/share/dynos/shell"' 120; sleep 20
 check "user session: Hyprland" 'pgrep -u tester Hyprland'
 check "user session: DynoShell" 'pgrep -u tester "quickshell|qs"'
 check "user session: iPhone connector" 'pgrep -u tester tetherd'
 check "user session: Android connector" 'pgrep -u tester kdeconnectd'
 check "user session: lock before sleep" 'pgrep -u tester hypridle'
-check "dynOS Hub is open" 'pgrep -u tester -f dynos-hub'
+check "user session: the desktop of dynOS" 'pgrep -u tester -f "qs -p /usr/share/dynos/shell"'
 test_t2 tester
 check "screen sharing portal" 'systemctl --user -M tester@ start xdg-desktop-portal.service && systemctl --user -M tester@ is-active xdg-desktop-portal.service'
 [[ $V == full ]] && check "Touch ID for the account and sudo" 'grep -qx T2_TOUCHID_BIND_USER=tester /etc/kait2en/t2-touchid.conf && grep -qE "^auth.*pam_fprintd.so max-tries=2 timeout=10" /etc/pam.d/sudo'
 check "dynOS wallpaper" '[[ $(ls /usr/share/backgrounds/dynos/*.jpg | wc -l) == 38 ]] && grep -q newton-prism /home/tester/.config/dynoshell/settings.json'
 check "D-Bus names of the services" 'for s in org.bluez org.freedesktop.Avahi org.freedesktop.timesync1 org.freedesktop.nm-dispatcher; do systemctl cat dbus-$s.service >/dev/null || exit 1; done'
 photo tester 2-installed
-pkill -u tester -f dynos-hub; sleep 3; photo tester 3-desktop
 x=/run/user/$(id -u tester); w=$(find "$x" -maxdepth 1 -name "wayland-[0-9]" -printf "%f\n" | head -1)
 runuser -u tester -- env XDG_RUNTIME_DIR="$x" WAYLAND_DISPLAY="$w" USER=tester timeout 45 hyprlock > "$r/hyprlock.log" 2>&1 || true    # photographed from outside by QEMU
 cp /home/tester/.local/state/dynos/*.log "$r/" 2>/dev/null

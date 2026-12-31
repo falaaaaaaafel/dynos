@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=dynOS Hub
-Comment=iPhone, Android, Windows, and printers
-Exec=dynos-hub
-Icon=dynos-hub
-Categories=System;Settings;

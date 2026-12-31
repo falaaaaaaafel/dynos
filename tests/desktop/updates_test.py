@@ -55,7 +55,8 @@ PREFS
     readonly property var steps: [
         [() => fresh({ checkedAt: 0 }), () => say("never looked: the status, then the daily check once", calls.join("|") === "status --json|check --auto --json", calls.join("|"))],
         [() => fresh({}), () => { say("looked an hour ago: only the status", calls.join("|") === "status --json", calls.join("|")); say("up to date", m.headline === "dynOS is up to date." && !m.attention && !shown("updateNow") && !shown("restartNow"), m.headline) }],
-        [() => { prefs.updateAutoCheck = false; fresh({ checkedAt: 0 }) }, () => { say("switched off: nothing goes to the network", calls.join("|") === "status --json", calls.join("|")); prefs.updateAutoCheck = true }],
+        [() => { prefs.updateAutoCheck = false; fresh({ checkedAt: 0 }) }, () => { say("switched off: nothing goes to the network", calls.join("|") === "status --json", calls.join("|")); say("and it says that nobody has looked", m.headline === "Not looked for updates yet.", m.headline); prefs.updateAutoCheck = true }],
+        [() => fresh({ problem: "Could not look for updates." }), () => say("looking did not work: it does not say that dynOS is up to date", m.headline === "It is not known whether there are updates." && texts().includes("Could not look for updates.") && !texts().some(t => t.includes("up to date")), m.headline)],
         [() => fresh(news), () => say("updates are offered, and nothing starts by itself", m.headline === "42 updates are available, 412 MB." && m.attention && shown("updateNow") && texts().some(t => t.includes("Firefox 147.0")) && calls.join("|") === "status --json", m.headline + calls)],
         [() => m.installNow(), () => { say("Update now starts it once", calls.filter(c => c === "install --json").length === 1 && m.status.busy, calls.join("|")); say("and it cannot be started twice", !page.free && shown("updateProgress"), page.free) }],
         [() => answer = Object.assign({}, news, { busy: true, percent: 62, message: "Installing" }), () => say("how far it is follows by itself", m.headline === "Installing…" && m.status.percent === 62, m.headline), 1500],
@@ -86,5 +87,5 @@ results = [json.loads(l.split("RESULT ", 1)[1]) for l in lines if "RESULT " in l
 for label, good, detail in results: print("OK    " if good else "FAILED", label, "" if good else detail)
 wrong = [l for l in lines if l.startswith(("W|", "C|", "E|", "F|")) and "font" not in l]
 print(*[f"WARNING {l[:300]}" for l in dict.fromkeys(wrong)], sep="\n", end="\n" if wrong else "")
-if len(results) != 14: print(f"FAILED {len(results)} of 14 checks ran", done.stderr[-400:])
-sys.exit(bool(wrong) or len(results) != 14 or not all(r[1] for r in results))
+if len(results) != 16: print(f"FAILED {len(results)} of 16 checks ran", done.stderr[-400:])
+sys.exit(bool(wrong) or len(results) != 16 or not all(r[1] for r in results))

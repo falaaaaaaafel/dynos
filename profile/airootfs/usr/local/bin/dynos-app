@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Apps made for other systems (elsewhere/main.py says how: dynos-app help), and the phone in dynOS Hub.
+# Apps made for other systems (elsewhere/main.py says how: dynos-app help), and the phone, as Constants opens them.
 set -uo pipefail
 pause() { echo; read -rsp "Press Return to close. " _; }
 fail() { echo; echo "Failed: $*" >&2; pause; exit 1; }

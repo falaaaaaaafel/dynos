@@ -19,7 +19,6 @@ file_permissions=(
   ["/etc/sudoers.d/99-dynos-live"]="0:0:440"
   ["/etc/sudoers.d/20-dynos-iphone"]="0:0:440"
   ["/usr/local/bin/dynos-session"]="0:0:755"
-  ["/usr/local/bin/dynos-hub"]="0:0:755"
   ["/usr/local/bin/dynos-app"]="0:0:755"
   ["/usr/local/bin/xdg-open"]="0:0:755"
   ["/usr/local/bin/dynos-check"]="0:0:755"

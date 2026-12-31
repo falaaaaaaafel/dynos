@@ -12,8 +12,7 @@ function system(act) {
     return [
         { label: "About This Mac", run: act.about }, LINE,
         { label: "Constants…", run: () => act.settings() },
-        { label: "Software Update…", run: act.update },
-        { label: "iPhone, Android & Apps…", run: () => act.start("dynos-hub") }, LINE,
+        { label: "Software Update…", run: act.update }, LINE,
         { label: "Recent Items", items: act.recents().length ? act.recents() : [{ label: "None", off: true }] }, LINE,
         { label: "Force Quit…", key: "⌥⌘⎋", run: act.forceQuit }, LINE,
         { label: "Sleep", run: () => act.start("systemctl", "suspend") },
@@ -59,7 +58,7 @@ function of(app, act) {
             where("Left Third", "columns-3", "", 0, 0, 1 / 3, 1), where("Middle Third", "columns-3", "", 1 / 3, 0, 1 / 3, 1), where("Right Third", "columns-3", "", 2 / 3, 0, 1 / 3, 1), LINE,
             { label: "Return to Previous Size", glyph: "undo-2", run: act.placeBack }] }])
             .concat([LINE, { label: "Mission Control", key: "F3", run: act.mission }, { label: "App Windows", key: "⌃↓", run: act.expose }, { label: "Show Desktop", run: act.desktop }], open.length ? [LINE] : [], open) },
-        { title: "Help", items: [{ label: "Keyboard Shortcuts", run: act.shortcuts }, { label: "dynOS Help", run: act.help }] }
+        { title: "Help", items: [{ label: "Keyboard Shortcuts", run: act.shortcuts }] }
     ]
     return menus
 }

@@ -17,6 +17,7 @@ hl.config({
         blur = { enabled = true, size = 6, passes = 3, variant = 8, contrast = 1, brightness = 1, vibrancy = 0, noise = 0.004 },
     },
     input = {
+        natural_scroll = true, -- as on a Mac, with a mouse too
         follow_mouse = 2, -- the wheel goes to what is below the pointer, the keyboard to what was clicked
         -- Three fingers hold and drag: dynos/Hand.cpp
         touchpad = { natural_scroll = true, tap_to_click = true, clickfinger_behavior = true, disable_while_typing = true, drag_3fg = 1 },

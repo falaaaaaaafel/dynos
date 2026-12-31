@@ -49,8 +49,6 @@ ICONS = {
     "lattice": ("#5d6f9a", "#2a3553", line("M322 706L512 306 702 706", 60) + line("M396 572H628", 60, MARK)),
     # each setting has its place on a line
     "settings": ("#7d828a", "#3b3f46", line("M306 392H718M306 632H718", 56) + dot(604, 392, 76, "#fff") + dot(420, 632, 76)),
-    # a telephone and a computer that pull on each other
-    "hub": ("#2f9e6e", "#0f5238", line("M330 330H414A34 34 0 0 1 448 364V660A34 34 0 0 1 414 694H330A34 34 0 0 1 296 660V364A34 34 0 0 1 330 330Z", 52) + line("M598 400H704A34 34 0 0 1 738 434V590A34 34 0 0 1 704 624H598", 52) + dot(546, 512, 46)),
     # a window that came from another house
     "windows": ("#3a86c8", "#164a78", line("M322 340H702A34 34 0 0 1 736 374V666A34 34 0 0 1 702 700H322A34 34 0 0 1 288 666V374A34 34 0 0 1 322 340Z", 52) + line("M300 452H724", 44) + dot(512, 576, 48)),
     # an app that left its telephone
