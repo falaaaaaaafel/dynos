@@ -1,15 +1,21 @@
-# The apps that dynOS brings itself: Vault (files), Quantum (terminal), Photon (films and sound), Sigma (calculator), and the installer.
+# The apps that dynOS brings itself: Vault (files), Quantum (terminal), Prism (images and PDF), Photon (films and sound), Sigma
+# (calculator), and the installer.
 pkgname=dynos-apps
 pkgver=1.0
 pkgrel=1
-pkgdesc='Files, terminal, films, calculator and installer of dynOS'
+pkgdesc='Files, terminal, images and PDF, films, calculator and installer of dynOS'
 arch=(x86_64)
 url='https://github.com/falaaaaaaafel/dynos'
 license=(MIT)
 depends=(qt6-base qt6-declarative inter-font libvterm ttf-jetbrains-mono noto-fonts-emoji
-         qt6-svg qt6-imageformats shared-mime-info libarchive glib2 mpv ffmpeg wayland)
+         qt6-svg qt6-imageformats shared-mime-info libarchive glib2
+         poppler-qt6 qpdf tesseract tesseract-data-eng leptonica libjpeg-turbo libcups zlib
+         mpv ffmpeg wayland)
 makedepends=(cmake ninja pkgconf)
-checkdepends=(zsh dbus)   # ffmpeg and mpv also play, cut and export real films in the tests
+checkdepends=(zsh dbus kimageformats libavif libheif libjxl)   # ffmpeg and mpv also play, cut and export real films in the tests
+optdepends=('kimageformats: more formats of images in Prism, with the three below'
+            'libavif: AVIF' 'libheif: HEIC, the photos of iPhones' 'libjxl: JPEG XL'
+            'tesseract-data-ind: read text in Indonesian from images')
 options=(!debug)
 
 build() {
@@ -17,7 +23,7 @@ build() {
     cmake --build "$srcdir/build"
 }
 check() {
-    ctest --test-dir "$srcdir/build" --output-on-failure -j4
+    PRISM_FORMATS='JPEG,PNG,TIFF,WebP,AVIF,HEIC,JPEG XL' ctest --test-dir "$srcdir/build" --output-on-failure -j4
     VAULT_BUS=1 QT_QPA_PLATFORM=offscreen dbus-run-session -- "$srcdir/build/vault-model-test" overTheBus
 }
 package() { DESTDIR="$pkgdir" cmake --install "$srcdir/build"; }

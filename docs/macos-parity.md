@@ -21,11 +21,12 @@ Four words say how far each thing is:
 | Launchpad / Apps | All apps, with search | proven |
 | Spotlight | Command + Space: apps, files, sums, settings | proven |
 | Hot corners | Four of them, in Constants | proven |
-| Files on the desktop, Clean Up, Sort By, Quick Look, new names | the same | proven, carrying them: written |
-| Disks on the desktop, Eject | the same, also by dropping one on the Trash | written |
+| Files on the desktop, Clean Up, Sort By, Quick Look, new names | the same | proven |
+| Disks on the desktop, Eject | the same, also by dropping one on the Trash | proven, on the Trash: written |
 | Open With, Undo on the desktop | the same; Undo works after Vault has ended | written |
-| Zoom, halves and quarters at the edges of the screen | the same, with the glass that shows the place first | written |
-| Picture in Picture | On every desktop, without a bar | written |
+| Zoom, halves and quarters at the edges of the screen | the same, with the glass that shows the place first | proven |
+| Picture in Picture | On every desktop, without a bar | proven |
+| Zoom of the whole screen | Option + Command + plus, minus, 8; Command and a pinch | written |
 | Notifications, Control Center | the same | proven |
 | Force Quit | Option + Command + Escape | proven |
 | Screenshots and screen recording | Shift + Command + 3, 4, 5 | written |
@@ -80,7 +81,7 @@ Four words say how far each thing is:
 | macOS | dynOS | State |
 |---|---|---|
 | Installation beside macOS, without a USB stick | the installer | proven |
-| Updates that can be taken back | A copy of the system before each; the last one is in the start menu | proven but for one step |
+| Updates that can be taken back | A copy of the system before each; the last one is in the start menu | proven for one that breaks something, the others: written |
 | FileVault | The owner decided against it | left out |
 | Sleep, battery, sound, camera, Wi-Fi, Bluetooth | T2 drivers | Mac only |
 | Printing without drivers | being built | written, on its branch |
