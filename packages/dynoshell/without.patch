@@ -639,10 +639,9 @@
                  root.fullscreen = next
 --- a/components/settings/places/PrivacyPlace.qml
 +++ b/components/settings/places/PrivacyPlace.qml
-@@ -14,7 +14,7 @@ PageColumn {
+@@ -14,6 +14,6 @@ PageColumn {
      readonly property string lockKeys: root.keys ? Keybindings.keysOf(root.keys.bindings, "desktop-lock") : ""
  
-     FingerManager { id: fingers }
 -    ListenerWatch { id: listeners }
 +    ListenerWatch { id: listeners; soundServer: root.win.audioService && root.win.audioService.soundServer || null }
  

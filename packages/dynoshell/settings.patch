@@ -39035,8 +39035,8 @@ index 0000000..c60fd1d
 +            words = found[0][1:-1]
 +            if found[0][0] == "/" or words.startswith(("--", "/", "[", "image:")) or not BRITISH.search(words):
 +                continue
-+            # An id is one word in small letters; a sentence, or a name on a button, is not.
-+            if any(a < found.start() < b for a, b in tables) or not (words[:1].isupper() or " " in words.strip()) or FOR_SEARCH.search(text, max(0, found.start() - 80), found.start()):
++            # An id is one word in small letters, a command to the shell ends in one; a sentence, or a name on a button, is not.
++            if any(a < found.start() < b for a, b in tables) or re.fullmatch(r"[a-z]+ [a-z]+ [a-z]+-[a-z]+", words) or not (words[:1].isupper() or " " in words.strip()) or FOR_SEARCH.search(text, max(0, found.start() - 80), found.start()):
 +                continue
 +            yield str(path.relative_to(folder)), text.count("\n", 0, found.start()) + 1, words
 +

@@ -1975,9 +1975,9 @@ index 71136ad..e1d126a 100644
 -    { id: "notifymore", of: "notifications", behind: "advanced", label: "Notifications in detail", component: "NotificationsPage",
 -      note: "Which banners appear" },
 -
+     { id: "keylight", of: "input", label: "Keyboard Light", component: "KeyLightStep" },
      { id: "shortcuts", of: "input", label: "Keyboard Shortcuts", component: "ShortcutsStep" },
      { id: "keyboard", of: "input", behind: "advanced", label: "Keyboard in detail", component: "KeyboardPage",
-       note: "Every layout, special keys, input methods" },
 @@ -129,7 +126,6 @@ var ADVANCED = {
      battery: "Health, notices, batteries of other devices",
      displays: "Resolution, refresh rate, rotation, color",
