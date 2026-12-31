@@ -1,160 +1,6 @@
---- a/IslandSettings.qml
-+++ b/IslandSettings.qml
-@@ -349,16 +349,6 @@ QtObject {
-         return themed !== "" ? themed : Quickshell.iconPath(String(name), fallback)
-     }
- 
--    // The icon of the app a window belongs to, from its class; "" when neither
--    // the app nor the icon theme has one (Quickshell would show an empty picture).
--    function windowIconUrl(app) {
--        const entry = DesktopEntries.heuristicLookup(String(app))
--        const name = entry && entry.icon ? entry.icon : String(app)
--        const url = root.appIconUrl(name, "application-x-executable")
--
--        return url.indexOf("?fallback=") > 0 && Quickshell.iconPath(name, true) === "" && Quickshell.iconPath("application-x-executable", true) === "" ? "" : url
--    }
--
-     // A tray item's icon: "image://icon/<name>" can come from the chosen
-     // theme; a picture the app sends stays as it is.
-     function trayIconUrl(value) {
-@@ -620,7 +610,6 @@ QtObject {
-     property bool windowPillEnabled: root.preferences.windowPillEnabled
-     property bool windowPillState: root.preferences.windowPillState
-     property bool windowPillLayout: root.preferences.windowPillLayout
--    property bool windowPillMinimised: root.preferences.windowPillMinimised
-     property bool systemTrayEnabled: root.preferences.systemTrayEnabled
-     property bool privacyDotsEnabled: root.preferences.privacyDotsEnabled
-     property bool chargeIndicatorEnabled: root.preferences.chargeIndicatorEnabled
---- a/components/Island.qml
-+++ b/components/Island.qml
-@@ -62,7 +62,6 @@ Item {
- 
-     // The menu under a part of that pill, at a point of this item.
-     signal windowMenuRequested(string kind, string address, real x, real y)
--    signal windowRestoreRequested(string address)
- 
-     readonly property bool workspaceBadgeShown:
-         settings.workspaceBadgeEnabled && workspaceBadge !== "" && !moduleOpen && !bannerShown
-@@ -385,7 +384,7 @@ Item {
-         : workspaceBadgeShown
-         ? workspaceBadgeWidth
-         : idleTransientMode === "hud"
--        ? Math.max(settings.idleHudWidth, idle.compactWidth)
-+        ? Math.max(settings.idleHudWidth, idle.compactWidth + 36) // what it shows changes on the way there
-         : idleHovered
-         ? idle.expandedWidth
-         : idle.compactWidth
-@@ -651,7 +650,12 @@ Item {
-         microphoneInUse: root.settings.privacyDotsEnabled && root.microphoneInUse
-         screenRecording: root.settings.privacyDotsEnabled && root.screenRecording
-         badgeText: root.workspaceBadgeShown ? root.workspaceBadge : ""
--        contentHidden: root.bannerShown || banner.visible
-+        contentHidden: root.bannerShown
-+
-+        morph: morphController.renderedRadiusProgress
-+        clockShare: morphController.shareOf("clock")
-+        badgeShare: morphController.shareOf("badge")
-+        hudShare: morphController.shareOf("hud")
- 
-         expanded: root.idleHovered
-         // Keep Idle hover separate from the nearest pill on each side.
-@@ -669,21 +673,10 @@ Item {
- 
-         enabled: root.contentMode === "idle"
- 
--        opacity: root.contentMode === "idle" ? 1 : 0
--
-         onActivated: root.openModules()
-         onMenuRequested: root.togglePowerMenu()
- 
-         onDashboardRequested: root.moduleRequested("dashboard")
--
--        Behavior on opacity {
--            enabled: root.settings.motion.global.motionEnabled
--
--            IslandTransitionAnimation {
--                settings: root.settings
--                channel: "popup-reveal"
--            }
--        }
-     }
- 
-     // =================================
-@@ -703,16 +696,32 @@ Item {
-     readonly property var nearestLeft: root.leftPills.find(pill => pill.enabled) ?? null
-     readonly property var nearestRight: root.rightPills.find(pill => pill.enabled) ?? null
- 
--    function leftPillX(pill) {
--        const inner = root.leftPills.slice(0, root.leftPills.indexOf(pill)).reverse().find(other => other.enabled)
-+    // One that comes or goes makes and gives up its room bit by bit (SidePill.presence).
-+    function roomBefore(pills, pill, gap) {
-+        return pills.slice(0, pills.indexOf(pill)).reduce((room, other) => room + (other.width + gap) * other.presence, gap)
-+    }
- 
--        return (inner ? inner.x : root.pillsLeftEnd) - root.settings.systemTrayGap - pill.width
-+    function leftPillX(pill) {
-+        return root.pillsLeftEnd - root.roomBefore(root.leftPills, pill, root.settings.systemTrayGap) - pill.width
-     }
- 
-     function rightPillX(pill) {
--        const inner = root.rightPills.slice(0, root.rightPills.indexOf(pill)).reverse().find(other => other.enabled)
-+        return root.pillsRightStart + root.roomBefore(root.rightPills, pill, root.settings.notificationCentreGap)
-+    }
-+
-+    // =================================
-+    // WITH THE SURFACE
-+    // =================================
-+
-+    // How much of a popup is to be seen now (PopupViewport).
-+    function popupShare(popup) {
-+        return morphController.shareOf("popup " + popup.moduleId)
-+    }
- 
--        return (inner ? inner.x + inner.width : root.pillsRightStart) + root.settings.notificationCentreGap
-+    // The surface is about to change: what is in it goes along (IslandMorphController).
-+    readonly property bool contentHeld: idle.held
-+    function holdContent() {
-+        idle.hold()
-     }
- 
-     // =================================
-@@ -798,7 +807,6 @@ Item {
-         shown: root.settings.windowPillEnabled
-         stateShown: root.settings.windowPillState
-         layoutShown: root.settings.windowPillLayout
--        minimisedShown: root.settings.windowPillMinimised
- 
-         x: root.leftPillX(windowPill)
-         y: root.pillsY
-@@ -807,8 +815,6 @@ Item {
-             const at = item.mapToItem(root, kind === "window" ? item.width / 2 + 10 : item.width / 2, item.height)
-             root.windowMenuRequested(kind, address, at.x, at.y)
-         }
--
--        onRestoreRequested: address => root.windowRestoreRequested(address)
-     }
- 
-     // =================================
-@@ -953,7 +959,7 @@ Item {
-     Item {
-         id: moduleViewport
- 
--        visible: root.moduleOpen
-+        visible: root.moduleOpen || pillModule.opacity > 0.001
- 
-         // Clipped to what the surface covers right now, so the module never
-         // shows outside the surface while it is still growing. The module
-@@ -1055,6 +1061,7 @@ Item {
-         shown: root.bannerShown
- 
-         surfaceHeight: surface.height
-+        share: morphController.shareOf("banner")
- 
-         onOpenRequested: root.toggleNotificationCentrePopup()
-         onCloseRequested: root.notificationManager.putBannerAway()
 --- a/components/animations/config/MotionMorph.qml
 +++ b/components/animations/config/MotionMorph.qml
-@@ -3,9 +3,11 @@ import QtQuick
+@@ -3,9 +3,11 @@
  
  QtObject {
      // Native Qt SpringAnimation physics.
@@ -171,7 +17,7 @@
      // Maximum overshoot when returning to compact Idle.
 --- a/components/data/ConfigSchema.js
 +++ b/components/data/ConfigSchema.js
-@@ -142,7 +142,6 @@ var SCHEMA = [
+@@ -142,7 +142,6 @@
      { k: "windowPillEnabled", t: "bool", d: true },
      { k: "windowPillState", t: "bool", d: true },
      { k: "windowPillLayout", t: "bool", d: true },
@@ -179,18 +25,9 @@
      { k: "systemTrayEnabled", t: "bool", d: true },
      { k: "privacyDotsEnabled", t: "bool", d: true },
      { k: "chargeIndicatorEnabled", t: "bool", d: true },
-@@ -221,7 +220,7 @@ var SCHEMA = [
-     { k: "wallpaperSlideshowMinutes", t: "int", d: 0, min: 0, max: 1440 },
-     { k: "wallpaperDim", t: "real", d: 0, min: 0, max: 0.6 },
-     { k: "wallpaperPerMonitorJson", t: "string", d: "{}", maxLength: 4096 },
--    { k: "wallpaperParallax", t: "bool", d: false },
-+    { k: "wallpaperParallax", t: "bool", d: true },
-     { k: "wallpaperParallaxAmount", t: "int", d: 10, min: 2, max: 30 },
-     { k: "wallpaperParallaxWorkspaces", t: "int", d: 10, min: 2, max: 20 },
-     { k: "wallpaperParallaxDirection", t: "string", d: "horizontal", oneOf: ["horizontal", "vertical"] },
 --- a/components/data/WindowActions.js
 +++ b/components/data/WindowActions.js
-@@ -93,12 +93,11 @@ function active(list, focused) {
+@@ -93,12 +93,11 @@
      return first.workspace.id === focused.id || first.pinned || (first.workspace.name.indexOf("special") === 0 && first.workspace.name !== HIDDEN) ? first : null
  }
  
@@ -206,7 +43,7 @@
  function layoutOf(text, id) {
      var hit = parseList(text).filter(function (w) { return w.id === id })[0]
  
-@@ -216,31 +215,3 @@ function layoutLua(id) {
+@@ -216,31 +215,3 @@
          + "local name = s.special and s.name or id > 0 and tostring(id) or \"name:\" .. s.name "
          + "hl.workspace_rule({ workspace = name, layout = \"" + id + "\" })"
  }
@@ -238,121 +75,9 @@
 -function closedItems(list) {
 -    return pillItems(list.slice(0, MOST_ICONS + MOST_DOTS), false)
 -}
---- a/components/idle/Idle.qml
-+++ b/components/idle/Idle.qml
-@@ -30,6 +30,18 @@ Item {
- 
-     readonly property alias badgeItem: badge
- 
-+    // How much of each is to be seen, by the progress of the surface: never two
-+    // of them at once (IslandMorphController.shareOf).
-+    property real clockShare: 1
-+    property real badgeShare: 0
-+    property real hudShare: 0
-+    property real morph: 1
-+
-+    readonly property bool held: content.held
-+    function hold() {
-+        content.hold()
-+    }
-+
-     // True while something else fills the surface (the notification banner):
-     // the idle content and the level HUD step aside.
-     property bool contentHidden: false
-@@ -85,11 +97,8 @@ Item {
-     // CONTENT GEOMETRY
-     // =================================
- 
--    // With a cover or a battery ring the padding is part of the (scaled)
--    // content, so the surface adds none.
--    readonly property real compactWidth:
--        content.compactContentWidth
--        + (content.holdsPadding ? 0 : settings.horizontalPadding * 2)
-+    // The padding is part of the (scaled) content.
-+    readonly property real compactWidth: content.compactContentWidth
- 
-     readonly property real expandedWidth:
-         Math.max(
-@@ -97,7 +106,6 @@ Item {
-             Math.ceil(
-                 content.expandedContentWidth
-                 * settings.effectiveHoverContentScale
--                + (content.holdsPadding ? 0 : settings.hoverHorizontalPadding * 2)
-             )
-         )
- 
-@@ -129,19 +137,12 @@ Item {
-         timeSource: root.timeSource
-         surfaceProgress: root.surfaceProgress
- 
--        opacity: root.transientMode === "" && root.badgeText === "" && !root.contentHidden ? 1 : 0
-+        morph: root.morph
-+        surfaceWidth: root.surfaceWidth
-+        opacity: root.clockShare
-         // Faded out, it takes no clicks and its blinking dots stop (R67).
-         enabled: root.transientMode === "" && root.badgeText === "" && !root.contentHidden
- 
--        Behavior on opacity {
--            enabled: root.settings.motion.global.motionEnabled
--
--            NumberAnimation {
--                duration: 140
--                easing.type: Easing.OutCubic
--            }
--        }
--
-         width: implicitWidth
-         height: implicitHeight
- 
-@@ -166,16 +167,7 @@ Item {
-         width: Math.max(0, root.surfaceWidth - root.transientInset * 2)
-         height: root.settings.pillHeight
- 
--        opacity: root.transientMode === "hud" && root.badgeText === "" && !root.contentHidden ? 1 : 0
--
--        Behavior on opacity {
--            enabled: root.settings.motion.global.motionEnabled
--
--            NumberAnimation {
--                duration: 160
--                easing.type: Easing.OutCubic
--            }
--        }
-+        opacity: root.hudShare
- 
-         sourceComponent: IdleHud {
-             settings: root.settings
-@@ -204,8 +196,8 @@ Item {
-         width: root.surfaceWidth
-         height: root.surfaceHeight
- 
--        opacity: root.badgeText !== "" ? 1 : 0
--        scale: root.badgeText !== "" ? 1 : 0.9
-+        opacity: root.badgeShare
-+        scale: 0.9 + 0.1 * root.badgeShare
-         visible: opacity > 0.01
- 
-         CentredGlyphText {
-@@ -218,16 +210,6 @@ Item {
-             font.pixelSize: Math.round(root.settings.pillHeight * 0.5)
-             font.weight: Font.DemiBold
-         }
--
--        Behavior on opacity {
--            enabled: root.settings.motion.global.motionEnabled
--            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
--        }
--
--        Behavior on scale {
--            enabled: root.settings.motion.global.motionEnabled
--            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
--        }
-     }
- 
-     onBadgeTextChanged: if (root.badgeText !== "") badge.shownText = root.badgeText
 --- a/components/idle/IdleContent.qml
 +++ b/components/idle/IdleContent.qml
-@@ -25,9 +25,53 @@ Item {
+@@ -25,9 +25,53 @@
      property int batteryPercent: 0
      property string batteryKind: "normal"
  
@@ -409,7 +134,7 @@
  
      // Privacy dots: red before the logo while an app uses the microphone,
      // orange after the clock while the screen is being recorded.
-@@ -73,31 +117,37 @@ Item {
+@@ -73,31 +117,37 @@
          return pad / Math.max(s, 0.001)
      }
  
@@ -457,7 +182,7 @@
  
      readonly property real contentLeft: (width - currentContentWidth) / 2
  
-@@ -193,7 +243,7 @@ Item {
+@@ -193,7 +243,7 @@
      width: implicitWidth
      height: implicitHeight
  
@@ -466,7 +191,7 @@
  
      transformOrigin: Item.Center
  
-@@ -210,7 +260,7 @@ Item {
+@@ -210,7 +260,7 @@
  
          settings: root.settings
  
@@ -475,7 +200,7 @@
          anchors.verticalCenter: parent.verticalCenter
  
          diameter: root.cover.art
-@@ -225,10 +275,12 @@ Item {
+@@ -225,10 +275,12 @@
  
          glyphColor: root.settings.idleColors.clockColor
  
@@ -490,7 +215,7 @@
              enabled: root.settings.motion.global.motionEnabled
  
              NumberAnimation {
-@@ -247,7 +299,7 @@ Item {
+@@ -247,7 +299,7 @@
  
          settings: root.settings
  
@@ -499,7 +224,7 @@
          anchors.verticalCenter: parent.verticalCenter
  
          diameter: root.cover.art
-@@ -256,19 +308,8 @@ Item {
+@@ -256,19 +308,8 @@
          percent: root.batteryPercent
          kind: root.batteryKind
  
@@ -521,7 +246,7 @@
      }
  
      Column {
-@@ -305,12 +346,14 @@ Item {
+@@ -305,12 +346,14 @@
                  slotHeight: contentRow.height
                  active: root.microphoneInUse
                  color: "#FF453A"
@@ -536,6 +261,118 @@
  
                  settings: root.settings
  
+--- a/components/idle/Idle.qml
++++ b/components/idle/Idle.qml
+@@ -30,6 +30,18 @@
+ 
+     readonly property alias badgeItem: badge
+ 
++    // How much of each is to be seen, by the progress of the surface: never two
++    // of them at once (IslandMorphController.shareOf).
++    property real clockShare: 1
++    property real badgeShare: 0
++    property real hudShare: 0
++    property real morph: 1
++
++    readonly property bool held: content.held
++    function hold() {
++        content.hold()
++    }
++
+     // True while something else fills the surface (the notification banner):
+     // the idle content and the level HUD step aside.
+     property bool contentHidden: false
+@@ -85,11 +97,8 @@
+     // CONTENT GEOMETRY
+     // =================================
+ 
+-    // With a cover or a battery ring the padding is part of the (scaled)
+-    // content, so the surface adds none.
+-    readonly property real compactWidth:
+-        content.compactContentWidth
+-        + (content.holdsPadding ? 0 : settings.horizontalPadding * 2)
++    // The padding is part of the (scaled) content.
++    readonly property real compactWidth: content.compactContentWidth
+ 
+     readonly property real expandedWidth:
+         Math.max(
+@@ -97,7 +106,6 @@
+             Math.ceil(
+                 content.expandedContentWidth
+                 * settings.effectiveHoverContentScale
+-                + (content.holdsPadding ? 0 : settings.hoverHorizontalPadding * 2)
+             )
+         )
+ 
+@@ -129,19 +137,12 @@
+         timeSource: root.timeSource
+         surfaceProgress: root.surfaceProgress
+ 
+-        opacity: root.transientMode === "" && root.badgeText === "" && !root.contentHidden ? 1 : 0
++        morph: root.morph
++        surfaceWidth: root.surfaceWidth
++        opacity: root.clockShare
+         // Faded out, it takes no clicks and its blinking dots stop (R67).
+         enabled: root.transientMode === "" && root.badgeText === "" && !root.contentHidden
+ 
+-        Behavior on opacity {
+-            enabled: root.settings.motion.global.motionEnabled
+-
+-            NumberAnimation {
+-                duration: 140
+-                easing.type: Easing.OutCubic
+-            }
+-        }
+-
+         width: implicitWidth
+         height: implicitHeight
+ 
+@@ -166,16 +167,7 @@
+         width: Math.max(0, root.surfaceWidth - root.transientInset * 2)
+         height: root.settings.pillHeight
+ 
+-        opacity: root.transientMode === "hud" && root.badgeText === "" && !root.contentHidden ? 1 : 0
+-
+-        Behavior on opacity {
+-            enabled: root.settings.motion.global.motionEnabled
+-
+-            NumberAnimation {
+-                duration: 160
+-                easing.type: Easing.OutCubic
+-            }
+-        }
++        opacity: root.hudShare
+ 
+         sourceComponent: IdleHud {
+             settings: root.settings
+@@ -204,8 +196,8 @@
+         width: root.surfaceWidth
+         height: root.surfaceHeight
+ 
+-        opacity: root.badgeText !== "" ? 1 : 0
+-        scale: root.badgeText !== "" ? 1 : 0.9
++        opacity: root.badgeShare
++        scale: 0.9 + 0.1 * root.badgeShare
+         visible: opacity > 0.01
+ 
+         CentredGlyphText {
+@@ -218,16 +210,6 @@
+             font.pixelSize: Math.round(root.settings.pillHeight * 0.5)
+             font.weight: Font.DemiBold
+         }
+-
+-        Behavior on opacity {
+-            enabled: root.settings.motion.global.motionEnabled
+-            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+-        }
+-
+-        Behavior on scale {
+-            enabled: root.settings.motion.global.motionEnabled
+-            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+-        }
+     }
+ 
+     onBadgeTextChanged: if (root.badgeText !== "") badge.shownText = root.badgeText
 --- a/components/island/IslandMorphController.qml
 +++ b/components/island/IslandMorphController.qml
 @@ -1,6 +1,7 @@
@@ -546,7 +383,7 @@
  
  Item {
      id: root
-@@ -26,20 +27,63 @@ Item {
+@@ -26,20 +27,63 @@
  
      property real morphProgress: 1
      onMorphProgressChanged: {
@@ -620,7 +457,7 @@
  
      // =================================
      // RENDERED PROGRESS
-@@ -66,35 +110,8 @@ Item {
+@@ -66,35 +110,8 @@
      // =================================
  
      // Content that is there stays: a popup that changes its size while the Island
@@ -658,7 +495,7 @@
  
      // =================================
      // SURFACE GEOMETRY
-@@ -171,6 +188,10 @@ Item {
+@@ -171,6 +188,10 @@
  
          morphReturningToCompact = false
  
@@ -669,7 +506,7 @@
          island.clearSettledPopupClosingStates()
  
          if (island.contentMode === "transition") {
-@@ -197,8 +218,8 @@ Item {
+@@ -197,8 +218,8 @@
      // width and height: finishSurfaceMorph() compares all three with the
      // island's targets and re-schedules a new morph on any mismatch.
      function snapSurfaceTo(width, height, radius) {
@@ -680,7 +517,7 @@
  
          morphFromWidth = width
          morphToWidth = width
-@@ -245,17 +266,20 @@ Item {
+@@ -245,17 +266,20 @@
          // Avoid restarting an identical active transition.
          if (
              root.morphing
@@ -706,17 +543,10 @@
  
          // No animation needed: reduced motion is active, or the surface
          // already has the target width and height. Snap every dimension,
-@@ -282,50 +306,55 @@ Item {
+@@ -282,50 +306,55 @@
          morphToHeight = nextHeight
          morphToRadius = nextRadius
  
--        // Restart normalized progress.
--        morphProgress = 0
--
--        if (quick) {
--            badgeAnimation.start()
--            return
--        }
 +        // A large surface is slower than a small one. With more speed than its
 +        // spring takes (x = (1 + (w - v) t) e^(-w t)) it would go past its goal.
 +        const wide = nextWidth - currentWidth
@@ -724,17 +554,24 @@
 +        const law = Newton.springOf(Math.max(300, currentWidth, nextWidth, currentHeight, nextHeight), Newton.GLASS)
 +        const omega = law.omega * island.settings.motion.global.resolvedSpeed / 1.15
 +        const kept = Math.abs(wide) >= Math.abs(high) ? wasWide / wide : wasHigh / high
- 
--        morphAnimation.from = 0
--        morphAnimation.to = 1
++
 +        spring.law = { omega: omega, zeta: 1 }
 +        spring.kick = Math.max(-omega, Math.min(omega, kept || 0))
 +        spring.age = 0
 +        root.speed = spring.kick
- 
++
+         // Restart normalized progress.
+         morphProgress = 0
+-
+-        if (quick) {
+-            badgeAnimation.start()
+-            return
+-        }
+-
+-        morphAnimation.from = 0
+-        morphAnimation.to = 1
+-
 -        morphAnimation.start()
-+        // Restart normalized progress.
-+        morphProgress = 0
 +        spring.start()
      }
  
@@ -747,36 +584,20 @@
  
 -    NumberAnimation {
 -        id: badgeAnimation
--
--        target: root
--        property: "morphProgress"
 +    // Critically damped: the quickest way that never goes past its goal.
 +    FrameAnimation {
 +        id: spring
- 
--        from: 0
--        to: 1
--        duration: root.badgeMorphDuration
--        easing.type: Easing.OutCubic
++
 +        property var law: ({ omega: 30, zeta: 1 })
 +        property real kick: 0
 +        property real age: 0
- 
--        onFinished: root.finishSurfaceMorph()
--    }
--
--    IslandMorphAnimation {
--        id: morphAnimation
++
 +        onTriggered: {
 +            // After a frame that took long it goes on from where it was seen.
 +            spring.age += Math.min(spring.frameTime, 0.034)
- 
--        settings: root.island.settings
--        compacting: root.morphReturningToCompact
++
 +            const now = Newton.springAt(spring.law, -1, spring.kick, spring.age)
- 
--        target: root
--        property: "morphProgress"
++
 +            if (now.x > -0.002) {
 +                spring.stop()
 +                root.speed = 0
@@ -785,6 +606,26 @@
 +                return
 +            }
  
+-        target: root
+-        property: "morphProgress"
+-
+-        from: 0
+-        to: 1
+-        duration: root.badgeMorphDuration
+-        easing.type: Easing.OutCubic
+-
+-        onFinished: root.finishSurfaceMorph()
+-    }
+-
+-    IslandMorphAnimation {
+-        id: morphAnimation
+-
+-        settings: root.island.settings
+-        compacting: root.morphReturningToCompact
+-
+-        target: root
+-        property: "morphProgress"
+-
 -        from: 0
 -        to: 1
 -
@@ -798,7 +639,7 @@
 +}
 --- a/components/island/PopupViewport.qml
 +++ b/components/island/PopupViewport.qml
-@@ -38,7 +38,7 @@ Item {
+@@ -38,7 +38,7 @@
      width: popup.viewportWidth
      height: Math.max(0, surfaceItem.height - y - popup.outerInset)
  
@@ -807,7 +648,7 @@
      enabled: popup.open && (!waitsForRoom || holds(popup.contentHeight))
  
      // What the popup makes the corners of its cards from. Popups stay loaded, so
-@@ -48,7 +48,10 @@ Item {
+@@ -48,7 +48,10 @@
  
      default property alias content: body.data
  
@@ -819,7 +660,7 @@
  
      // For tests: how far the content has faded, and how tall it is.
      readonly property real contentOpacity: body.opacity
-@@ -79,28 +82,10 @@ Item {
+@@ -79,28 +82,10 @@
              }
          }
  
@@ -850,9 +691,136 @@
          }
      }
  }
+--- a/components/Island.qml
++++ b/components/Island.qml
+@@ -62,7 +62,6 @@
+ 
+     // The menu under a part of that pill, at a point of this item.
+     signal windowMenuRequested(string kind, string address, real x, real y)
+-    signal windowRestoreRequested(string address)
+ 
+     readonly property bool workspaceBadgeShown:
+         settings.workspaceBadgeEnabled && workspaceBadge !== "" && !moduleOpen && !bannerShown
+@@ -385,7 +384,7 @@
+         : workspaceBadgeShown
+         ? workspaceBadgeWidth
+         : idleTransientMode === "hud"
+-        ? Math.max(settings.idleHudWidth, idle.compactWidth)
++        ? Math.max(settings.idleHudWidth, idle.compactWidth + 36) // what it shows changes on the way there
+         : idleHovered
+         ? idle.expandedWidth
+         : idle.compactWidth
+@@ -651,7 +650,12 @@
+         microphoneInUse: root.settings.privacyDotsEnabled && root.microphoneInUse
+         screenRecording: root.settings.privacyDotsEnabled && root.screenRecording
+         badgeText: root.workspaceBadgeShown ? root.workspaceBadge : ""
+-        contentHidden: root.bannerShown || banner.visible
++        contentHidden: root.bannerShown
++
++        morph: morphController.renderedRadiusProgress
++        clockShare: morphController.shareOf("clock")
++        badgeShare: morphController.shareOf("badge")
++        hudShare: morphController.shareOf("hud")
+ 
+         expanded: root.idleHovered
+         // Keep Idle hover separate from the nearest pill on each side.
+@@ -669,21 +673,10 @@
+ 
+         enabled: root.contentMode === "idle"
+ 
+-        opacity: root.contentMode === "idle" ? 1 : 0
+-
+         onActivated: root.openModules()
+         onMenuRequested: root.togglePowerMenu()
+ 
+         onDashboardRequested: root.moduleRequested("dashboard")
+-
+-        Behavior on opacity {
+-            enabled: root.settings.motion.global.motionEnabled
+-
+-            IslandTransitionAnimation {
+-                settings: root.settings
+-                channel: "popup-reveal"
+-            }
+-        }
+     }
+ 
+     // =================================
+@@ -703,16 +696,32 @@
+     readonly property var nearestLeft: root.leftPills.find(pill => pill.enabled) ?? null
+     readonly property var nearestRight: root.rightPills.find(pill => pill.enabled) ?? null
+ 
+-    function leftPillX(pill) {
+-        const inner = root.leftPills.slice(0, root.leftPills.indexOf(pill)).reverse().find(other => other.enabled)
++    // One that comes or goes makes and gives up its room bit by bit (SidePill.presence).
++    function roomBefore(pills, pill, gap) {
++        return pills.slice(0, pills.indexOf(pill)).reduce((room, other) => room + (other.width + gap) * other.presence, gap)
++    }
+ 
+-        return (inner ? inner.x : root.pillsLeftEnd) - root.settings.systemTrayGap - pill.width
++    function leftPillX(pill) {
++        return root.pillsLeftEnd - root.roomBefore(root.leftPills, pill, root.settings.systemTrayGap) - pill.width
+     }
+ 
+     function rightPillX(pill) {
+-        const inner = root.rightPills.slice(0, root.rightPills.indexOf(pill)).reverse().find(other => other.enabled)
++        return root.pillsRightStart + root.roomBefore(root.rightPills, pill, root.settings.notificationCentreGap)
++    }
++
++    // =================================
++    // WITH THE SURFACE
++    // =================================
++
++    // How much of a popup is to be seen now (PopupViewport).
++    function popupShare(popup) {
++        return morphController.shareOf("popup " + popup.moduleId)
++    }
+ 
+-        return (inner ? inner.x + inner.width : root.pillsRightStart) + root.settings.notificationCentreGap
++    // The surface is about to change: what is in it goes along (IslandMorphController).
++    readonly property bool contentHeld: idle.held
++    function holdContent() {
++        idle.hold()
+     }
+ 
+     // =================================
+@@ -798,7 +807,6 @@
+         shown: root.settings.windowPillEnabled
+         stateShown: root.settings.windowPillState
+         layoutShown: root.settings.windowPillLayout
+-        minimisedShown: root.settings.windowPillMinimised
+ 
+         x: root.leftPillX(windowPill)
+         y: root.pillsY
+@@ -807,8 +815,6 @@
+             const at = item.mapToItem(root, kind === "window" ? item.width / 2 + 10 : item.width / 2, item.height)
+             root.windowMenuRequested(kind, address, at.x, at.y)
+         }
+-
+-        onRestoreRequested: address => root.windowRestoreRequested(address)
+     }
+ 
+     // =================================
+@@ -953,7 +959,7 @@
+     Item {
+         id: moduleViewport
+ 
+-        visible: root.moduleOpen
++        visible: root.moduleOpen || pillModule.opacity > 0.001
+ 
+         // Clipped to what the surface covers right now, so the module never
+         // shows outside the surface while it is still growing. The module
+@@ -1055,6 +1061,7 @@
+         shown: root.bannerShown
+ 
+         surfaceHeight: surface.height
++        share: morphController.shareOf("banner")
+ 
+         onOpenRequested: root.toggleNotificationCentrePopup()
+         onCloseRequested: root.notificationManager.putBannerAway()
 --- a/components/notifications/IslandBanner.qml
 +++ b/components/notifications/IslandBanner.qml
-@@ -70,8 +70,10 @@ Item {
+@@ -70,8 +70,10 @@
          return Math.max(0, Math.min(1, (root.surfaceHeight - root.settings.pillHeight) / range))
      }
  
@@ -874,7 +842,7 @@
  import "../theme"
  
  // The frame of the six small pills beside the resting island: its surface and
-@@ -18,6 +19,18 @@ Item {
+@@ -18,6 +19,18 @@
      // The pills go while the Island is open.
      property bool shownNow: pill.wanted && pill.systemTrayReady && !pill.moduleOpen
  
@@ -893,7 +861,7 @@
      readonly property bool pointerHovered: hover.hovered
      property alias pointerShape: hover.cursorShape
  
-@@ -25,11 +38,14 @@ Item {
+@@ -25,11 +38,14 @@
      z: 4
  
      enabled: pill.shownNow
@@ -909,7 +877,7 @@
      ShellSurface {
          anchors.fill: parent
  
-@@ -48,7 +64,7 @@ Item {
+@@ -48,7 +64,7 @@
          blocking: false
      }
  
@@ -936,7 +904,7 @@
  SidePill {
      id: root
  
-@@ -16,52 +15,44 @@ SidePill {
+@@ -16,52 +15,44 @@
      property bool shown: false
      property bool stateShown: true
      property bool layoutShown: true
@@ -950,7 +918,7 @@
      readonly property var client: root.stateShown && root.manager ? root.manager.active : null
      readonly property string layout: root.layoutShown && root.manager ? root.manager.layout : ""
 -    readonly property var minimised: root.minimisedShown && root.manager ? root.manager.minimised : []
--
+ 
 -    wanted: root.shown && (root.client !== null || root.layout !== "" || root.minimised.length > 0)
 -
 -    // It stays open for a moment after the pointer left, so that its edge does
@@ -967,7 +935,7 @@
 -
 -    Timer {
 -        id: closing
- 
+-
 -        interval: 350
 -        onTriggered: root.opened = false
 -    }
@@ -988,10 +956,7 @@
 +    readonly property real springSize: root.settings.motion.global.motionEnabled ? 300 : 1
 +
 +    width: wide.value
- 
--    Behavior on width {
--        enabled: root.settings.motion.global.motionEnabled
--        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
++
 +    Body {
 +        id: wide
 +
@@ -999,7 +964,10 @@
 +        goal: !root.wanted ? 0 : root.air * 2
 +            + (statePart.there ? statePart.natural : 0) + (layoutPart.there ? layoutPart.natural : 0)
 +    }
-+
+ 
+-    Behavior on width {
+-        enabled: root.settings.motion.global.motionEnabled
+-        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
 +    // What a part shows stays until it is gone.
 +    property var lastClient: null
 +    onClientChanged: if (root.client !== null) root.lastClient = root.client
@@ -1011,7 +979,7 @@
      }
  
      // One part: as high as the pill, lit up under the pointer.
-@@ -73,9 +64,24 @@ SidePill {
+@@ -73,9 +64,24 @@
  
          signal picked()
  
@@ -1037,7 +1005,7 @@
          Accessible.role: Accessible.Button
          Accessible.name: part.words
          Accessible.onPressAction: part.picked()
-@@ -121,26 +127,26 @@ SidePill {
+@@ -121,26 +127,26 @@
          Row {
              id: row
  
@@ -1070,7 +1038,7 @@
                      x: parent.width / 2 + 6
                      y: parent.height / 2 - 9
                      width: 5
-@@ -154,9 +160,9 @@ SidePill {
+@@ -154,9 +160,9 @@
                  id: layoutPart
  
                  objectName: "layoutPart"
@@ -1083,7 +1051,7 @@
                  onPicked: root.menuRequested("layout", "", layoutPart)
  
                  Text {
-@@ -164,80 +170,13 @@ SidePill {
+@@ -164,80 +170,13 @@
  
                      anchors.centerIn: parent
                      textFormat: Text.PlainText
@@ -1167,7 +1135,7 @@
  }
 --- a/components/pill/WorkspaceIndicator.qml
 +++ b/components/pill/WorkspaceIndicator.qml
-@@ -96,12 +96,13 @@ Item {
+@@ -96,12 +96,13 @@
          spacing: root.air
  
          Repeater {
@@ -1185,7 +1153,7 @@
                  readonly property bool hovered: hover.hovered
 --- a/components/pill/WorkspacePill.qml
 +++ b/components/pill/WorkspacePill.qml
-@@ -27,7 +27,7 @@ SidePill {
+@@ -27,7 +27,7 @@
  
          settings: root.settings
          items: root.items
@@ -1196,7 +1164,7 @@
          onWorkspaceRequested: workspaceId => root.workspaceRequested(workspaceId)
 --- a/components/services/WindowManager.qml
 +++ b/components/services/WindowManager.qml
-@@ -57,10 +57,14 @@ Item {
+@@ -57,10 +57,14 @@
      readonly property var focusedPlace: root.focused ? { name: String(root.focused.name), "id": root.focused.id } : null
  
      readonly property var active: WindowActions.active(root.windows, root.focusedPlace)
@@ -1214,20 +1182,9 @@
  
      // The menu of a window was asked for on its title bar: where its button is,
      // in Hyprland's coordinates.
---- a/components/settings/PlaceEntries.js
-+++ b/components/settings/PlaceEntries.js
-@@ -54,7 +54,7 @@ var ENTRIES = [
-     { page: "island", title: "Number of the desktop", keywords: "island space workspace" },
-     { page: "island", title: "Apps in the background", keywords: "island tray menu bar icons" },
-     { page: "island", title: "Desktops", keywords: "island dots spaces workspaces" },
--    { page: "island", title: "Minimized windows", keywords: "island minimized hidden" },
-+    { page: "island", title: "Window layout", keywords: "island window layout tiling floating" },
-     { page: "island", title: "Waves while music plays", keywords: "island waveform equaliser equalizer" },
- 
-     // ---- Wi-Fi & Internet ----
 --- a/components/settings/pages/IslandPage.qml
 +++ b/components/settings/pages/IslandPage.qml
-@@ -75,14 +75,13 @@ PageColumn {
+@@ -75,14 +75,13 @@
          SettingsSection {
              settings: root.settings
              heading: "Beside it: windows"
@@ -1244,9 +1201,20 @@
              ]
  
              SettingsToggle {
+--- a/components/settings/PlaceEntries.js
++++ b/components/settings/PlaceEntries.js
+@@ -54,7 +54,7 @@
+     { page: "island", title: "Number of the desktop", keywords: "island space workspace" },
+     { page: "island", title: "Apps in the background", keywords: "island tray menu bar icons" },
+     { page: "island", title: "Desktops", keywords: "island dots spaces workspaces" },
+-    { page: "island", title: "Minimized windows", keywords: "island minimized hidden" },
++    { page: "island", title: "Window layout", keywords: "island window layout tiling floating" },
+     { page: "island", title: "Waves while music plays", keywords: "island waveform equaliser equalizer" },
+ 
+     // ---- Wi-Fi & Internet ----
 --- a/components/settings/places/IslandStep.qml
 +++ b/components/settings/places/IslandStep.qml
-@@ -38,6 +38,6 @@ PageColumn {
+@@ -38,6 +38,6 @@
  
      PrefToggle { win: root.win; key: "systemTrayEnabled"; title: "Apps in the background" }
      PrefToggle { win: root.win; key: "workspacePillEnabled"; title: "Desktops"; description: "A dot for each; a click goes there" }
@@ -1254,20 +1222,36 @@
 +    PrefToggle { win: root.win; key: "windowPillEnabled"; title: "Window layout" }
      PrefToggle { win: root.win; key: "waveformPillEnabled"; title: "Waves while music plays"; enabled: root.kept.idleMediaMiniEnabled }
  }
+--- a/IslandSettings.qml
++++ b/IslandSettings.qml
+@@ -349,16 +349,6 @@
+         return themed !== "" ? themed : Quickshell.iconPath(String(name), fallback)
+     }
+ 
+-    // The icon of the app a window belongs to, from its class; "" when neither
+-    // the app nor the icon theme has one (Quickshell would show an empty picture).
+-    function windowIconUrl(app) {
+-        const entry = DesktopEntries.heuristicLookup(String(app))
+-        const name = entry && entry.icon ? entry.icon : String(app)
+-        const url = root.appIconUrl(name, "application-x-executable")
+-
+-        return url.indexOf("?fallback=") > 0 && Quickshell.iconPath(name, true) === "" && Quickshell.iconPath("application-x-executable", true) === "" ? "" : url
+-    }
+-
+     // A tray item's icon: "image://icon/<name>" can come from the chosen
+     // theme; a picture the app sends stays as it is.
+     function trayIconUrl(value) {
+@@ -620,7 +610,6 @@
+     property bool windowPillEnabled: root.preferences.windowPillEnabled
+     property bool windowPillState: root.preferences.windowPillState
+     property bool windowPillLayout: root.preferences.windowPillLayout
+-    property bool windowPillMinimised: root.preferences.windowPillMinimised
+     property bool systemTrayEnabled: root.preferences.systemTrayEnabled
+     property bool privacyDotsEnabled: root.preferences.privacyDotsEnabled
+     property bool chargeIndicatorEnabled: root.preferences.chargeIndicatorEnabled
 --- a/shell.qml
 +++ b/shell.qml
-@@ -679,8 +679,8 @@ PanelWindow {
-             property int wallpaperSlideshowMinutes: 0
-             property real wallpaperDim: 0
-             property string wallpaperPerMonitorJson: "{}"
--            // Settings > Wallpaper > Parallax (off by default).
--            property bool wallpaperParallax: false
-+            // Settings > Wallpaper > Parallax (on by default).
-+            property bool wallpaperParallax: true
-             property int wallpaperParallaxAmount: 10
-             property int wallpaperParallaxWorkspaces: 10
-             property string wallpaperParallaxDirection: "horizontal"
-@@ -698,7 +698,6 @@ PanelWindow {
+@@ -697,7 +697,6 @@
              property bool windowPillEnabled: true
              property bool windowPillState: true
              property bool windowPillLayout: true
@@ -1275,7 +1259,7 @@
              property bool systemTrayEnabled: true
              property bool privacyDotsEnabled: true
              property bool chargeIndicatorEnabled: true
-@@ -1125,7 +1124,6 @@ PanelWindow {
+@@ -1123,7 +1122,6 @@
  
          // The window pill.
          windowManager: windowBackend
@@ -1283,7 +1267,7 @@
          onWindowMenuRequested: (kind, address, x, y) => {
              const at = island.mapToItem(null, x, y)
              const screen = panel.screen || Quickshell.screens[0]
-@@ -1432,7 +1430,7 @@ PanelWindow {
+@@ -1430,7 +1428,7 @@
          id: windowBackend
  
          wanted: settingsPlace.shown || panel.settingsWindowOpen || appSettings.windowPillEnabled || windowMenu.open
@@ -1294,7 +1278,7 @@
          fullscreenAway: userPreferences.fullscreenAway
 --- a/tests/harness/Harness.qml.tmpl
 +++ b/tests/harness/Harness.qml.tmpl
-@@ -707,7 +707,7 @@ PREFS_PROPS
+@@ -707,7 +707,7 @@
          const s = island.surfaceInputRegion
          return [r2(s.width), r2(s.height), r2(s.radius), island.contentMode,
                  r2(appSettings.mediaAccentStrength), String(appSettings.popupColors.common.accent),
@@ -1323,7 +1307,7 @@
          { wait: 260, run: () => { win.showTab("picture"); return { ok: true } } },
 --- a/tests/harness/ShellWindows.qml.tmpl
 +++ b/tests/harness/ShellWindows.qml.tmpl
-@@ -88,7 +88,7 @@ Item {
+@@ -88,7 +88,7 @@
      property var layerItem: null
      property var frameItem: null
  
@@ -1332,7 +1316,7 @@
      function menuLayer() { return layerItem || (layerItem = findWith(o => o.openAt !== undefined && o.kind !== undefined)) }
      function settingsFrame() { return frameItem || (frameItem = findWith(o => o.title === "Constants" && o.minimumSize !== undefined)) }
      function menuRow(text) { return findWith(o => o.text === text && o.pointed !== undefined && o.visible, menuLayer().menu) }
-@@ -103,7 +103,6 @@ Item {
+@@ -103,7 +103,6 @@
              check("the window pill is there", p !== null && p.enabled && p.width > 40, p ? p.width : "no pill")
              check("it shows how the active window stands", p.client !== null && p.client.app === "foot" && p.client.state === "tiled", JSON.stringify(p.client))
              check("and the layout of the workspace", p.layout === "dwindle", p.layout)
@@ -1340,7 +1324,7 @@
              const workspace = findWith(o => o.workspaceRequested !== undefined && o.indicator !== undefined)
              check("it stands left of the island, the workspace pill left of it", p.x + p.width < shell.width / 2 && workspace !== null, p.x + "+" + p.width)
              // Hyprland 0.55 cannot be asked for it: places like "Left half" would go behind the Island.
-@@ -193,25 +192,10 @@ Item {
+@@ -193,25 +192,10 @@
          { wait: 400, run: () => {
              check("the arrow keys and Enter work: Minimise", sent().indexOf('workspace = "special:hidden", follow = false') > 0, sent())
              HarnessCompositor.move(shell, 10, 700)
@@ -1370,7 +1354,7 @@
          } },
 --- a/tests/harness/shell_windows_test.py
 +++ b/tests/harness/shell_windows_test.py
-@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+@@ -18,7 +18,7 @@
  from shell_start_test import run_once  # noqa: E402
  
  # Every check in ShellWindows.qml.tmpl; one that silently stops reporting fails the test.
@@ -1381,7 +1365,7 @@
  def main() -> int:
 --- a/tests/unit/window-actions.test.cjs
 +++ b/tests/unit/window-actions.test.cjs
-@@ -39,7 +39,6 @@ check(() => assert.deepEqual(list.map(v => v.address), ['0x1', '0x2', '0x3', '0x
+@@ -39,7 +39,6 @@
  check(() => assert.equal(list[0].bar, 32));
  check(() => assert.equal(list[1].bar, 0));
  check(() => assert.deepEqual(list.map(v => v.state), ['maximised', 'floating', 'tiled', 'tiled']));
@@ -1389,7 +1373,7 @@
  check(() => assert.equal(a.byAddress(list, '2').address, '0x2'));
  check(() => assert.equal(a.byAddress(list, ''), null));
  check(() => assert.equal(a.byAddress(list, '0x9'), null));
-@@ -134,13 +133,4 @@ check(() => assert.equal(a.layoutLabel(''), ''));
+@@ -134,13 +133,4 @@
  check(() => assert.equal(a.modeLabel('tiled'), 'Follow the layout'));
  check(() => assert.equal(a.modeLabel('no'), ''));
  

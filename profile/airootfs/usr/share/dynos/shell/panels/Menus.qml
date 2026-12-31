@@ -11,7 +11,7 @@ Scope {
     required property var look
     property var screen
     property string owner: ""             // who opened it
-    property var place: null              // { x, y, up }: where it hangs, on the screen
+    property var place: null              // { x, y, up, centred }: where it hangs, on the screen; hand: { x, y } of the pointer, if that is elsewhere
     property var items: []
     readonly property bool open: owner !== ""
     readonly property var whole: screen ? { width: screen.width, height: screen.height } : { width: 1440, height: 900 }
@@ -20,12 +20,14 @@ Scope {
 
     // All of it is laid out before there is a panel, so the panel has its size and its place from the first picture on.
     function show(who, what, at) {
+        close()
+        sheet.drop()                      // one that is still on its way out would be seen at the new place
         place = at
         items = what
         sheet.layOut()
-        area = Reach.panel(Reach.menu(what, sheet.x, sheet.y, sheet.width, sheet.height, whole, text => letters.advanceWidth(text)), whole)
+        const r = Reach.menu(what, sheet.x, sheet.y, sheet.width, sheet.height, whole, text => letters.advanceWidth(text)), half = sheet.seed / 2, hand = at.hand || at
+        area = Reach.panel({ left: Math.min(r.left, hand.x - half), top: Math.min(r.top, hand.y - half), right: Math.max(r.right, hand.x + half), bottom: Math.max(r.bottom, hand.y + half) }, whole)
         owner = who
-        sheet.open = false
         sheet.open = true
     }
     function close() { if (!open) return; const was = owner; owner = ""; sheet.open = false; gone(was) }
@@ -45,7 +47,7 @@ Scope {
         margins { left: menus.area.x; top: menus.area.y }
         implicitWidth: menus.area.width
         implicitHeight: menus.area.height
-        visible: menus.open
+        visible: menus.open || sheet.there // until it is a circle again, and gone
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "dynos-menu"
@@ -68,8 +70,8 @@ Scope {
                 width: implicitWidth
                 height: implicitHeight
                 upwards: menus.place ? menus.place.up === true : false
-                fades: false
-                fromX: menus.place ? (menus.place.x - x) / Math.max(1, width) : 0
+                readonly property var hand: menus.place ? menus.place.hand || menus.place : { x: 0, y: 0 }
+                from: Qt.point(hand.x - x, hand.y - y) // out of the pointer
                 x: menus.place ? Math.round(Math.max(6, Math.min(menus.whole.width - width - 6, menus.place.x - (menus.place.centred ? width / 2 : 0)))) : 0
                 y: menus.place ? Math.round(Math.max(6, Math.min(menus.whole.height - height - 6, menus.place.y - (upwards ? height : 0)))) : 0
                 onChosen: item => { menus.close(); if (item.run) item.run() }

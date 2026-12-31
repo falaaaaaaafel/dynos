@@ -22,7 +22,7 @@ Item {
     required property var look
 
     signal chosen(string id, int button, int modifiers)
-    signal menuWanted(string id, rect place)
+    signal menuWanted(string id, rect place, point hand)
     signal ordered(var ids)
     signal takenOut(string id)
     signal pointed(string id, rect place) // "" when the pointer has left
@@ -401,13 +401,13 @@ Item {
                 return
             if (dock.info[id].kind === "line") {
                 if (m.button === Qt.LeftButton) sizing = dock.base
-                else dock.menuWanted(id, Qt.rect(m.x + x, glass.y, 1, glass.height))
+                else dock.menuWanted(id, Qt.rect(m.x + x, glass.y, 1, glass.height), Qt.point(m.x + x, m.y + y))
                 return
             }
             dock.pressed = m.button === Qt.LeftButton ? id : ""
             if (m.button === Qt.RightButton) {
                 const t = dock.tileOf(id)
-                dock.menuWanted(id, Qt.rect(t.x, t.y, t.width, t.height))
+                dock.menuWanted(id, Qt.rect(t.x, t.y, t.width, t.height), Qt.point(m.x + x, m.y + y))
             }
         }
         onReleased: m => {

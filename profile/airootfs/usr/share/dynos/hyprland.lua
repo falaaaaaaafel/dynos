@@ -51,7 +51,7 @@ hl.curve("appear", { type = "spring", mass = 1, stiffness = 2025, damping = 90 }
 hl.curve("vanish", { type = "spring", mass = 1, stiffness = 1225, damping = 70 })
 hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = 1.5, spring = "appear" })
 hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.5, spring = "vanish" })
-hl.layer_rule({ name = "dynos-fading", match = { namespace = "dynos-(menu|apps|switcher|sheet|stack|airdrop)" }, no_anim = false })
+hl.layer_rule({ name = "dynos-fading", match = { namespace = "dynos-(apps|switcher|sheet|stack|airdrop)" }, no_anim = false })
 
 -- Mission Control ------------------------------------------------------------------------------------------------
 -- It moves pictures of the windows (shell/panels/Mission.qml). The windows themselves are out of sight for as long as

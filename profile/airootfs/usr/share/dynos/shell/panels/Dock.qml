@@ -71,7 +71,7 @@ Scope {
             sky: air
             skyAt: Qt.point(-scope.beside, height - air.height)
             onChosen: (id, button, modifiers) => scope.chosen(id, button, modifiers)
-            onMenuWanted: (id, place) => scope.menu(id, place)
+            onMenuWanted: (id, place, hand) => scope.menu(id, place, hand)
             onSized: base => scope.kept.dockSize = base
             onOrdered: ids => scope.kept.pinned = ids.filter(id => scope.kept.pinned.includes(id))
             onTakenOut: id => scope.kept.pinned = scope.kept.pinned.filter(p => p !== id)
@@ -103,10 +103,10 @@ Scope {
         if (modifiers & Qt.AltModifier) for (const other of apps.running) if (other !== id) apps.hide(other)
         apps.open(id)
     }
-    function menu(id, place) {
-        const at = panel.screen, x = beside + place.x + place.width / 2, y = at.height - panel.height + place.y - 8
+    function menu(id, place, hand) {
+        const at = panel.screen, above = at.height - panel.height, x = beside + place.x + place.width / 2, y = above + place.y - 8
         desk.menus.screen = at
-        desk.menus.show("dock", items(id), { x: x, y: y, up: true, centred: true })
+        desk.menus.show("dock", items(id), { x: x, y: y, up: true, centred: true, hand: { x: beside + hand.x, y: above + hand.y } })
     }
     function items(id) {
         const line = { line: true }

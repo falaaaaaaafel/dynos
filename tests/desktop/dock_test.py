@@ -84,9 +84,9 @@ Item {
     // Where the tile of the Downloads really is on the screen, and where the menu, the stack and a window that flies in would go.
     function places() {
         const t = whole.view.tileOf("downloads"), real = t.mapToItem(desk, 0, 0), sky = whole.view.mapToItem(desk, whole.view.skyAt.x, whole.view.skyAt.y)
-        whole.menu("downloads", Qt.rect(t.x, t.y, t.width, t.height)); whole.toggleStack(); whole.tellPlaces()
+        whole.menu("downloads", Qt.rect(t.x, t.y, t.width, t.height), Qt.point(t.x + 5, t.y + 9)); whole.toggleStack(); whole.tellPlaces()
         const fly = told.replace(/^places default /, "").split(";")[0].split(" ").map(Number)
-        return JSON.stringify({ real: [real.x, real.y].map(Math.round), menu: Math.round(hung.x - t.width / 2), stack: [whole.stack.from.x, whole.stack.from.y].map(Math.round), fly: fly.slice(0, 2), sky: [sky.x, sky.y].map(Math.round) })
+        return JSON.stringify({ real: [real.x, real.y].map(Math.round), menu: Math.round(hung.x - t.width / 2), hand: [hung.hand.x - 5, hung.hand.y - 9].map(Math.round), stack: [whole.stack.from.x, whole.stack.from.y].map(Math.round), fly: fly.slice(0, 2), sky: [sky.x, sky.y].map(Math.round) })
     }
 }
 ''')
@@ -127,7 +127,7 @@ scene.setProperty("running", ["b"]); QTest.qWait(900); QTest.mouseMove(view, p -
 say("an app may end while its icon is carried: the Dock rests", rest()); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, spot("a")); seen = heard(); say("and hears clicks", seen == ["chosen a"], seen)
 for edge in ("bottom", "left", "right"):
     scene.lie(edge); QTest.qWait(1500); p = json.loads(scene.places())
-    say(f"at the {edge}: menu, stack, windows and a carried icon are where the Dock is", p["menu"] == p["real"][0] and p["stack"] == p["real"] and p["fly"] == p["real"] and p["sky"] == [0, 0], p)
+    say(f"at the {edge}: menu, stack, windows and a carried icon are where the Dock is", p["menu"] == p["real"][0] and p["hand"] == p["real"] and p["stack"] == p["real"] and p["fly"] == p["real"] and p["sky"] == [0, 0], p)
 for line in told: print("FAILED", line); failed += 1
 shutil.rmtree(stage, ignore_errors=True)
 print("All passed." if not failed else f"{failed} failed."); sys.stdout.flush(); os._exit(bool(failed))
