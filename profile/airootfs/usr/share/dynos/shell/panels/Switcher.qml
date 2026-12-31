@@ -5,10 +5,9 @@ import "../mission"
 
 // ⌘Tab. The compositor says when it is pressed (hyprland.lua) and when ⌘ is let go of, which chooses. This takes the keyboard
 // for the other keys; a quick ⌘Tab is over before it has it.
-PanelWindow {
+Stage {
     id: panel
     required property var desk
-    property bool open: false
 
     function step(way) {
         if (!open) {
@@ -22,18 +21,14 @@ PanelWindow {
     function choose() { if (!open) return; open = false; desk.apps.open(view.apps[view.current].id) }
 
     screen: desk.screen
-    visible: open
-    implicitWidth: view.implicitWidth + 80
-    implicitHeight: view.implicitHeight + 80
-    color: "transparent"
-    exclusionMode: ExclusionMode.Ignore
+    there: view.there
+    middle: Qt.size(view.implicitWidth + 80, view.implicitHeight + 80)
     WlrLayershell.namespace: "dynos-switcher"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    BackgroundEffect.blurRegion: GlassArea { pane: view.pane; there: panel.open }
+    BackgroundEffect.blurRegion: GlassArea { pane: view.pane }
 
     SwitcherView {
         id: view
+        open: panel.open
         anchors.centerIn: parent
         width: implicitWidth
         height: implicitHeight

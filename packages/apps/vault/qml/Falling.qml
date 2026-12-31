@@ -17,7 +17,7 @@ Item {
             // Each a little to the side and turning, but none twice as fast as another: drawn from its name, not by dice.
             readonly property real side: { let h = 7; for (const c of entry.name) h = (h * 31 + c.charCodeAt(0)) % 997; return h / 997 - 0.5 }
             readonly property var way: Newton.throwAt(side * 160, -Newton.jumpTo(size * 0.35), t)
-            dark: air.look.dark
+            look: air.look
             home: air.home
             x: start.x + way.x
             y: start.y + way.y

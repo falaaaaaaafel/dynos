@@ -15,12 +15,16 @@ load() {
     modprobe brcmfmac; modprobe hci_bcm4377; return 0
 }
 usual() { rm -f "$choice"; load; comes 30; }
+runs() { [[ $(cat /sys/module/brcmfmac/srcversion 2>/dev/null) == "$(modinfo -F srcversion "$1" 2>/dev/null)" ]]; } # is it this file that is loaded?
 
 case ${1:-} in
     awdl)
         compgen -G "/usr/lib/modules/$kernel/updates/dynos/brcmfmac.ko*" >/dev/null || { echo "there is no driver with AirDrop for $kernel" >&2; exit 3; }
         [[ -e $choice ]] && there && exit 0
-        mkdir -p /etc/depmod.d; : > "$choice"; load
+        mkdir -p /etc/depmod.d; : > "$choice"
+        # Turned off and on again: the driver is still the one with AirDrop, and Wi-Fi stays connected.
+        runs "$(compgen -G "/usr/lib/modules/$kernel/updates/dynos/brcmfmac.ko*" | head -1)" && there && { depmod -a "$kernel"; echo "Wi-Fi runs with the driver that knows AirDrop already"; exit 0; }
+        load
         comes 30 && { echo "Wi-Fi runs with the driver that knows AirDrop"; exit 0; }
         usual; echo "no Wi-Fi with the driver that knows AirDrop: back to the usual one" >&2; exit 1 ;;
     stock)  # from the next start on

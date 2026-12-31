@@ -23,7 +23,7 @@ Item {
         visible: preview.still ? large.status !== Image.Ready || large.implicitWidth < 2 : !loader.item
         size: Math.min(preview.width, preview.height, 260) * 0.8
         entry: preview.details.entry && preview.details.entry.path ? preview.details.entry : null
-        dark: preview.look.dark
+        look: preview.look
         home: preview.home
     }
     Image {

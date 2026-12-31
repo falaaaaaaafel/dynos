@@ -37,7 +37,7 @@ Item {
             y: 8
             width: view.width - 28
             spacing: 7
-            FileIcon { anchors.horizontalCenter: parent.horizontalCenter; size: 96; entry: panel.entry.path ? panel.entry : null; dark: panel.look.dark; home: panel.space.vault.home }
+            FileIcon { anchors.horizontalCenter: parent.horizontalCenter; size: 96; entry: panel.entry.path ? panel.entry : null; look: panel.look; home: panel.space.vault.home }
             Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WrapAtWordBoundaryOrAnywhere; maximumLineCount: 3; elide: Text.ElideRight; text: panel.entry.name || ""; color: panel.look.text; font { family: panel.look.font; pixelSize: 14; weight: Font.DemiBold } bottomPadding: 4 }
             Repeater {
                 model: !panel.entry.path ? [] : [{ label: "Kind", value: panel.entry.kindText }, { label: "Size", value: panel.details.sizeText || "–" }, { label: "Where", value: panel.path.slice(0, panel.path.lastIndexOf("/")) || "/" }, { label: "Created", value: panel.entry.createdText }, { label: "Modified", value: panel.entry.dateText }].concat(panel.details.facts || [])

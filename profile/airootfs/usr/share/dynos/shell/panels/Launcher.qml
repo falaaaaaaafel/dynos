@@ -2,63 +2,60 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../launcher"
-import "../physics"
-import "../physics/Newton.js" as Newton
+import "Reach.js" as Reach
 
-// The window with all apps, in the middle of the screen. It comes up from the Dock. Its panel is no larger than it is: whatever moves
-// on a panel makes the compositor draw all of it again, and the glass below, and of a whole screen that is too much for 60 pictures a
-// second. A second panel, on which nothing ever moves, takes the clicks beside it.
+// The window with all apps, exactly in the middle of the screen, and out of that point it comes.
 Scope {
     id: scope
     required property var desk
     property bool open: false
-    readonly property real room: 40       // for the shadow
-    readonly property real most: desk.screen ? desk.screen.height : 900
+    readonly property var whole: desk.screen ? { width: desk.screen.width, height: desk.screen.height } : { width: 1440, height: 900 }
+    readonly property rect rest: { const w = Math.min(view.implicitWidth, whole.width - 80), h = Math.min(view.implicitHeight, whole.height - 160); return Qt.rect(Math.round((whole.width - w) / 2), Math.round((whole.height - h) / 2), w, h) }
+    readonly property var area: Reach.panel({ left: rest.x, top: rest.y, right: rest.x + rest.width, bottom: rest.y + rest.height }, whole) // of the screen
 
     function toggle() { if (open) close(); else show() }
+    // The icons are made once, and again only when there is another app: whoever opens it does not wait for them.
+    property string known: ""
+    function read() {
+        const all = desk.apps.all.map(e => ({ id: e.id, name: e.name, source: desk.apps.iconOf(e.id), plate: !desk.apps.ours(e.id), about: [e.genericName, e.comment, ...e.keywords].join(" "), kind: [...e.categories].join(";") })), now = JSON.stringify(all)
+        if (now !== known) { known = now; view.apps = all }
+    }
+    Timer { running: true; interval: 4000; onTriggered: scope.read() }
     function show() {
-        view.apps = desk.apps.all.map(e => ({ id: e.id, name: e.name, source: desk.apps.iconOf(e.id), plate: !desk.apps.ours(e.id), about: [e.genericName, e.comment, ...e.keywords].join(" "), kind: [...e.categories].join(";") }))
+        read()
+        view.morph.drop()                 // one that is still on its way back begins anew
         open = true
-        rise.jump(90)
-        rise.goal = 0
         view.opened()
     }
     function close() { open = false }
     function find(words) { view.search.text = words }
 
-    PanelWindow {
+    Beside {
         screen: scope.desk.screen
-        anchors { top: true; bottom: true; left: true; right: true }
         visible: scope.open
-        color: "transparent"
-        exclusionMode: ExclusionMode.Ignore
+        hole: Qt.rect(scope.area.x, scope.area.y, scope.area.width, scope.area.height)
         WlrLayershell.namespace: "dynos-apps-beside"
-        WlrLayershell.layer: WlrLayer.Top
-        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: scope.close() }
+        onClicked: scope.close()
     }
-    Body { id: rise; size: 560; material: Newton.GLASS }
-    PanelWindow {
+    Stage {
         id: panel
         screen: scope.desk.screen
-        anchors.top: true                     // and in the middle, from left to right
-        margins.top: Math.round(Math.max(44, (scope.most - view.height) / 2 - 20) - scope.room)
-        implicitWidth: Math.round(view.width) + 2 * scope.room
-        implicitHeight: Math.round(view.height) + 2 * scope.room + 90 // it comes from 90 below
-        visible: scope.open
-        color: "transparent"
-        exclusionMode: ExclusionMode.Ignore
+        area: scope.area
+        open: scope.open
+        there: view.there
+        keys: scope.open && !scope.desk.menus.open
         WlrLayershell.namespace: "dynos-apps"
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: scope.open && !scope.desk.menus.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-        BackgroundEffect.blurRegion: GlassArea { pane: view.pane; there: scope.open; follow: view.y }
+        BackgroundEffect.blurRegion: GlassArea { pane: view.pane }
 
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: scope.close() }
         AppsView {
             id: view
-            x: scope.room
-            y: scope.room + rise.value
-            width: Math.min(implicitWidth, (scope.desk.screen ? scope.desk.screen.width : 1440) - 80)
-            height: Math.min(implicitHeight, scope.most - 160)
+            x: scope.rest.x - scope.area.x
+            y: scope.rest.y - scope.area.y
+            width: scope.rest.width
+            height: scope.rest.height
+            open: scope.open
+            from: Qt.point(scope.whole.width / 2 - scope.rest.x, scope.whole.height / 2 - scope.rest.y)
             look: scope.desk.look
             MouseArea { anchors.fill: parent; z: -1 } // a click on the pane is not one beside it
             onChosen: id => { scope.close(); scope.desk.apps.open(id) }
@@ -70,7 +67,7 @@ Scope {
                 scope.desk.menus.show("apps", [
                     { label: "Open", run: () => { scope.close(); scope.desk.apps.open(id) } }, { line: true },
                     ...offers.map(a => ({ label: a.name, run: () => { scope.close(); scope.desk.apps.run(a.command, a.folder) } })), ...(offers.length ? [{ line: true }] : []),
-                    { label: pinned ? "Remove from Dock" : "Keep in Dock", run: () => kept.pinned = pinned ? kept.pinned.filter(p => p !== id) : [...kept.pinned, id] }], { x: x + (panel.screen.width - panel.width) / 2, y: y + panel.margins.top })
+                    { label: pinned ? "Remove from Dock" : "Keep in Dock", run: () => kept.pinned = pinned ? kept.pinned.filter(p => p !== id) : [...kept.pinned, id] }], { x: x + scope.area.x, y: y + scope.area.y })
             }
         }
     }

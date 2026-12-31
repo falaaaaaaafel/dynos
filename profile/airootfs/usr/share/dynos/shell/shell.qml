@@ -45,6 +45,7 @@ ShellRoot {
     Ground { id: below; desk: os }
     Dock { id: dock; desk: os }
     Mission { id: overview; desk: os }
+    readonly property rect dockAt: dock.glassAt
     Switcher { id: switcher; desk: os }
     Launcher { id: launcher; desk: os }
     Corners { desk: os }
@@ -144,6 +145,7 @@ ShellRoot {
         function tab(way: int): void { switcher.step(way) }
         function choose(): void { switcher.choose() }
         function downloads(): void { dock.toggleStack() }
+        function dockMenu(id: string): void { if (sheets.open) return sheets.close(); const tile = dock.view.tileOf(id); if (tile) dock.menu(id, tile) }
         function sound(name: string): void { if (/^[a-z-]+$/.test(name)) sounds.play(name) }
         function state(): string { return JSON.stringify({ ground: { files: below.view.names, chosen: below.view.chosen, places: below.view.places, area: below.view.area, naming: below.view.naming }, stack: dock.stack.showing, badges: said.badges, windows: wm.windows.length, minimized: wm.minimized, active: catalogue.active, dock: catalogue.dock.map(d => d.id), dark: theme.dark, desktop: wm.desktop ? wm.desktop.id : 0, open: sheets.owner || served.owner, overview: overview.showing, menus: served.menus.map(m => m.title), items: (sheets.open ? sheets : served).items.map(i => i.label || "-").slice(0, 40) }) }
     }

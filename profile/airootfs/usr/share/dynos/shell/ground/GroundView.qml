@@ -321,7 +321,7 @@ Item {
                     Drag.dragType: Drag.Automatic
                     Drag.supportedActions: Qt.CopyAction | Qt.MoveAction | Qt.LinkAction
                     Drag.mimeData: ({ "text/uri-list": all.map(f => f.url + "\r\n").join(""), "text/plain": all.map(f => f.path).join("\n") })
-                    Drag.imageSource: all.length ? FileIcons.pile(all, ground.look.dark) : ""
+                    Drag.imageSource: all.length ? FileIcons.pile(all, ground.look.dark, ground.look.accent) : ""
                     Drag.imageSourceSize: Qt.size(64, 64)
                     Drag.hotSpot: Qt.point(32, 32)
                     Drag.onDragStarted: { slow.stop(); ground.carriedFrom = hand.from; ground.carrying = true }

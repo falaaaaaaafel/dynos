@@ -19,6 +19,7 @@ Item {
         id: view
         anchors.centerIn: parent
         look: look
+        open: true
         apps: scene.names.map((n, i) => ({ id: n, name: n, source: scene.icon(i), plate: false, about: n === "Sigma" ? "Calculator" : "", kind: ["Office", "Graphics", "Network", "System"][i % 4] }))
         Component.onCompleted: opened()
     }

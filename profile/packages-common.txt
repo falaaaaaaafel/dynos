@@ -104,6 +104,7 @@ gvfs-mtp
 gvfs-afc
 udisks2
 imagemagick
+librsvg
 poppler
 pandoc-cli
 ripgrep

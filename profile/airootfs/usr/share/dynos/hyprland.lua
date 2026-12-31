@@ -43,6 +43,31 @@ hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.6, bezier = "light
 hl.animation({ leaf = "fade", enabled = true, speed = 1.6, bezier = "light" })
 hl.animation({ leaf = "workspaces", enabled = true, speed = 4, spring = "spaces", style = "slide" })
 hl.animation({ leaf = "layers", enabled = false }) -- the desktop moves its panels itself
+hl.layer_rule({ name = "dynos-panels", match = { namespace = "dynos-.*" }, no_anim = true }) -- nor fade: a menu, a sheet, the apps become what they are out of a circle (shell/physics/Morph.js)
+
+-- Mission Control ------------------------------------------------------------------------------------------------
+-- It moves pictures of the windows (shell/panels/Mission.qml). The windows themselves are out of sight for as long as
+-- it is there, from the frame on in which its panel comes; when that goes, however it goes, they are back. A window that comes back does so at once, so the rule that
+-- keeps it from fading ends later than the one that hides it.
+local hidden, sudden = {}, {}
+local everywhere = { class = ".*" }
+local through = hl.window_rule({ name = "dynos-through", match = everywhere, no_focus = true, enabled = false })
+function DYNOS_THROUGH(yes) through:set_enabled(yes) end
+function DYNOS_AWAY(yes, screen)
+    if yes and not hidden[screen] then
+        local there = { workspace = "m[" .. screen .. "]" }
+        sudden[screen] = hl.window_rule({ name = "dynos-sudden-" .. screen, match = there, no_anim = true, enabled = false })
+        hidden[screen] = hl.window_rule({ name = "dynos-away-" .. screen, match = there, opacity = "0 override 0 override 0 override", enabled = false })
+    end
+    if yes then sudden[screen]:set_enabled(true) end
+    if hidden[screen] then hidden[screen]:set_enabled(yes) end
+end
+hl.on("layer.opened", function(layer) if layer.namespace == "dynos-mission" then DYNOS_AWAY(true, layer.monitor.name) end end)
+hl.on("layer.closed", function(layer)
+    if layer.namespace ~= "dynos-mission" then return end
+    through:set_enabled(false)
+    for screen, rule in pairs(hidden) do rule:set_enabled(false); sudden[screen]:set_enabled(false) end
+end)
 
 -- Windows float, as on a Mac -------------------------------------------------------------------------------------
 hl.window_rule({ name = "dynos-floating", match = { class = ".+" }, float = true })
@@ -68,14 +93,21 @@ bind("SUPER + grave", ask("nextWindow", 1))
 bind("SUPER + SHIFT + grave", ask("nextWindow", -1))
 -- ⌘Q ends the app in front: every window of it is asked to close. The compositor does it itself, so it works at once, and even
 -- while the desktop is busy or does not know the app.
+-- An app that was asked and is still there as it was does not listen: when it is asked again, Force Quit opens.
+local asked = {}
 local function quit(class)
     local front = hl.get_active_window()
     local app = class or front and front.class
     if not app then return end
     if app == "" then return hl.dispatch(hl.dsp.window.close({ window = front })) end -- it has not said what it is: only this window
+    local windows, now = {}, os.time()
     for _, window in ipairs(hl.get_windows()) do
-        if window.class == app then hl.dispatch(hl.dsp.window.close({ window = window })) end
+        if window.class == app then windows[#windows + 1] = window end
     end
+    local before = asked[app]
+    asked[app] = { at = now, windows = #windows }
+    if before and before.windows == #windows and now - before.at >= 2 and now - before.at <= 30 then asked[app] = nil; say("forceQuit", "do") end
+    for _, window in ipairs(windows) do hl.dispatch(hl.dsp.window.close({ window = window })) end
 end
 DYNOS_QUIT = quit
 bind("SUPER + Q", function() quit() end)
@@ -157,8 +189,8 @@ local function swipe(direction, what, own)
 end
 
 if chosen.swipe ~= "off" then hl.gesture({ fingers = fingers, direction = "horizontal", action = "workspace" }) end
-swipe("up", chosen.up, follows("vertical", 320, up, 0, nil))     -- Mission Control
-swipe("down", chosen.down, follows("vertical", 320, up, nil, 0)) -- the windows of the app
+swipe("up", chosen.up, follows("vertical", 640, up, 0, nil))     -- Mission Control
+swipe("down", chosen.down, follows("vertical", 640, up, nil, 0)) -- the windows of the app
 if chosen.pinch == nil then
     hl.gesture({ fingers = 4, direction = "pinch", action = follows("pinch", 1, function(e) return (e.scale or 1) - 1 end) })
 elseif chosen.pinch ~= "off" and does[chosen.pinch] then
