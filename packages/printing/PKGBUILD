@@ -2,7 +2,7 @@
 # printer that is known (about 11000, more than 800 MB as text) folded into one file of a few MB.
 # What each part is for: see DRIVERS.md. What a maker does not let others pass on is not here: see makers.tsv.
 pkgname=dynos-printing
-pkgver=1.0
+pkgver=1.1
 pkgrel=1
 pkgdesc='Drivers for printers that do not speak AirPrint, and the finder of those that do'
 arch=(x86_64)

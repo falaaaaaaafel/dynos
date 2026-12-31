@@ -54,7 +54,7 @@ The group `lp` may not: the programs that read documents are in it.
 
 - cups: whoever takes `lines.c` out runs `tests/printers/drivers.sh` first; it finds a black or an empty page.
 - hplip: HP's plug-in fits one version only. Put the new version's address and checksum into `makers.tsv`; until then dynOS says that it comes with the next update.
-- a driver: its version and checksum in `PKGBUILD`. `TRIAL=1 build/build-packages.sh FOLDER printing` goes on after a driver that does not build and shows all that do not.
+- a driver: its version and checksum in `PKGBUILD`, and a higher `pkgver`: an installed dynOS takes only what has a higher number. `TRIAL=1 build/build-packages.sh FOLDER printing` goes on after a driver that does not build and shows all that do not.
 - `makers.py` writes `makers-printers.tsv` from the lists of printers in the makers' archives.
 
 `tests/printers` proves it: every kind of driver prints a page into a file, and a virtual machine gets imitated printers on imitated cables.
