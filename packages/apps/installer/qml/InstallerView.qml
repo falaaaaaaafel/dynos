@@ -13,11 +13,10 @@ FocusScope {
     required property var setup           // Setup.hpp
     signal leave()
 
-    readonly property var zones: [{ id: "Asia/Jakarta", label: "WIB" }, { id: "Asia/Makassar", label: "WITA" }, { id: "Asia/Jayapura", label: "WIT" }]
     readonly property var order: ["welcome", "place", "account", "check", "work", "end"]
     property int page: 0
     property int choice: 0
-    property string zone: "Asia/Jakarta"
+    property string zone: setup.zone
     property bool agreed: false
     property bool good: false
     property string why: ""
@@ -28,6 +27,7 @@ FocusScope {
     readonly property var plain: Look { dark: view.look.dark; accent: view.look.accent; solid: true }
     readonly property bool same: secret.text === again.text
     readonly property bool known: setup.nameFits(person.text) && setup.accountFits(account.text) && secret.text.length >= 6 && same
+    readonly property string zoneName: { const z = setup.zones.find(z => z.id === zone); return z ? z.label : zone }
     readonly property string now: order[page]
     readonly property bool ready: now === "place" ? !!place : now === "account" ? known : now === "check" ? !erases || agreed : now !== "work"
 
@@ -183,12 +183,7 @@ FocusScope {
             Vault.Field { id: account; width: 440; lead: 130; look: view.plain; label: "Account name"; onSubmitted: secret.input.forceActiveFocus() }
             Vault.Field { id: secret; width: 440; lead: 130; look: view.plain; label: "Password"; secret: true; onSubmitted: again.input.forceActiveFocus() }
             Vault.Field { id: again; width: 440; lead: 130; look: view.plain; label: "Once more"; secret: true }
-            Item {
-                width: 440
-                height: 28
-                Words { width: 120; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight; text: "Time zone" }
-                Vault.Segments { x: 130; width: 310; look: view.plain; items: view.zones; chosen: view.zone; onPicked: id => view.zone = id }
-            }
+            Zone { id: where; width: 440; lead: 130; look: view.plain; setup: view.setup; zone: view.zone; name: view.zoneName; onPicked: id => view.zone = id }
             Words {
                 x: 130
                 width: 310
@@ -208,7 +203,7 @@ FocusScope {
             spacing: 12
             Line { glyph: "hard-drive"; title: view.place ? view.size(view.place.size) + " for dynOS" : ""; text: view.erases ? "Erased for good: " + view.lost(view.place) : "Into free space. Nothing is erased."; tint: view.erases ? view.look.red : view.look.accent }
             Line { glyph: "shield"; title: "macOS stays as it is"; text: "So do all its files, and everything else on this Mac" }
-            Line { glyph: "user"; title: person.text.trim(); text: account.text + ", " + view.zones.find(z => z.id === view.zone).label + " time" }
+            Line { glyph: "user"; title: person.text.trim(); text: account.text + ", time of " + view.zoneName }
             Line { visible: !view.setup.plugged; glyph: "battery"; tint: view.look.red; title: "Connect the charger"; text: "The Mac must not run empty while it installs." }
             Item { width: 1; height: 4; visible: view.erases }
             Vault.Check { visible: view.erases; x: 42; width: parent.width - 42; look: view.plain; text: "I have a copy of what is erased, or do not need it"; on: view.agreed; onToggled: on => view.agreed = on }

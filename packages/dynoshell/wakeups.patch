@@ -57,6 +57,27 @@ diff -ru a/config/hyprland.lua b/config/hyprland.lua
  
          -- The window that asks for an administrator password. Turned off in
          -- Settings > Hyprland, Startup apps. The first one that is installed.
+diff -ru a/tests/harness/hyprland_config_script_test.py b/tests/harness/hyprland_config_script_test.py
+--- a/tests/harness/hyprland_config_script_test.py
++++ b/tests/harness/hyprland_config_script_test.py
+@@ -379,7 +379,7 @@
+ end
+ hl.define_submap = function(name, fill) fill() end
+ hl.on = function(event, run) log[#log + 1] = "on " .. event run() end
+-hl.exec_cmd = function(c) log[#log + 1] = "exec " .. c:sub(1, 60) end
++hl.exec_cmd = function(c) log[#log + 1] = "exec " .. c:sub(1, 200) end
+ DYNOSHELL_CONFIG = arg[1]
+ DYNOSHELL_START = "qs -c mine"
+ local ok, problem = pcall(dofile, arg[1] .. "/hyprland.lua")
+@@ -407,7 +407,7 @@
+     out = run({})
+     check("alone: loads", "problem: none" in out, out)
+     check("alone: a terminal and close", "bind SUPER + Return" in out and "bind SUPER + Q" in out, out)
+-    check("it starts DynoShell and the password window", "exec qs -c mine" in out and "exec for d in" in out, out)
++    check("it starts DynoShell and the password window", "exec env MALLOC_CONF=" in out and " qs -c mine\n" in out and "exec for d in" in out, out)
+ 
+     names = ["kept", "environment", "monitors", "input", "input-options", "keybinds", "startup", "custom"]
+     parts = {f"{n}.lua": f'hl.config("{n}") hl["part_{n}"]()' for n in names}
 diff -ru a/tests/harness/PrivacyService.qml.tmpl b/tests/harness/PrivacyService.qml.tmpl
 --- a/tests/harness/PrivacyService.qml.tmpl
 +++ b/tests/harness/PrivacyService.qml.tmpl

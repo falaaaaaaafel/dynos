@@ -43,7 +43,7 @@ class InstallerTest : public QObject {
     void type(const QString& text) { for (const auto c : text) QTest::keyClick(m_window, c.toLatin1()); }
     static QQuickItem* view(QQuickItem* of) {
         for (auto* c : of->childItems())
-            if (c->property("zones").isValid()) return c; else if (auto* found = view(c)) return found;
+            if (c->property("zoneName").isValid()) return c; else if (auto* found = view(c)) return found;
         return nullptr;
     }
     void start(const QByteArray& install) {
@@ -110,6 +110,22 @@ class InstallerTest : public QObject {
         for (const auto* good : {"ada", "a_b-3"}) QVERIFY2(s.accountFits(good), good);
         for (const auto* bad : {"", "  ", "a:b", "a,b", "a\nb"}) QVERIFY2(!s.nameFits(bad), bad);
     }
+    // Every place, by its city, its country or its offset, and none by a short name that only some know.
+    void timeZones() {
+        Setup      s;
+        const auto ids = [&](const QString& words, int most = 5) { QStringList out; for (const auto& z : s.zonesFor(words, most)) out << z.toMap()["id"].toString(); return out; };
+        QVERIFY2(s.zones().size() > 300, qPrintable(QString::number(s.zones().size())));
+        QCOMPARE(ids("jak").value(0), "Asia/Jakarta");
+        QCOMPARE(s.zonesFor("Jakarta", 1).value(0).toMap()["label"].toString(), "Jakarta, GMT+7");
+        QCOMPARE(ids("indonesia"), QStringList({"Asia/Jakarta", "Asia/Jayapura", "Asia/Makassar", "Asia/Pontianak"}));
+        QCOMPARE(ids("new y").value(0), "America/New_York");
+        QCOMPARE(ids("york").value(0), "America/New_York");
+        QVERIFY(ids("+7", 50).contains("Asia/Bangkok") && ids("gmt+5:45").contains("Asia/Kathmandu"));
+        QVERIFY(ids("nowhere at all").isEmpty());
+        QVERIFY(ids(s.zone(), 1).isEmpty() && !s.zone().isEmpty());
+        for (const auto& z : s.zones())
+            QVERIFY2(!z.toMap()["label"].toString().contains(QRegularExpression("WI(B|T|TA)|_")), qPrintable(z.toMap()["label"].toString()));
+    }
     void timeThatIsLeft() {
         QCOMPARE(Setup::minutesLeft(0.05, 60), -1);
         QCOMPARE(Setup::minutesLeft(0.25, 120), 6);
@@ -148,6 +164,39 @@ class InstallerTest : public QObject {
         QCOMPARE(read("password"), "engine1");
         QVERIFY(ask("good").toBool() && ask("now").toString() == "end" && ask("secret.text").toString().isEmpty());
         QCOMPARE(m_setup->property("done").toDouble(), 1.0);
+    }
+    // A city is typed, chosen with the arrows and taken with Return, which turns no page then. What fits nothing changes nothing.
+    void anotherTimeZone() {
+        start("#!/bin/sh\nprintf '%s|' \"$@\" > \"$(dirname \"$0\")/../asked\"\ncat > /dev/null\necho '@@ 100 Done'\n");
+        QTest::keyClick(m_window, Qt::Key_Return);
+        account();
+        ask("back()");
+        QCOMPARE(ask("now").toString(), "account");
+        ask("where.input.forceActiveFocus()");
+        type("indonesia");
+        QCOMPARE(ask("where.found.length").toInt(), 4);
+        QVERIFY(ask("where.open").toBool());
+        QTest::keyClick(m_window, Qt::Key_Down);
+        QTest::keyClick(m_window, Qt::Key_Down);
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QCOMPARE(ask("zone").toString(), "Asia/Makassar");
+        QCOMPARE(ask("where.input.text").toString(), "Makassar, GMT+8");
+        QCOMPARE(ask("now").toString(), "account");
+        type("zzz");
+        QCOMPARE(ask("where.found.length").toInt(), 0);
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QCOMPARE(ask("zone").toString(), "Asia/Makassar");
+        QCOMPARE(ask("where.input.text").toString(), "Makassar, GMT+8");
+        type("tok");
+        QTest::keyClick(m_window, Qt::Key_Escape);             // closes the list, not the page
+        QCOMPARE(ask("now").toString(), "account");
+        QCOMPARE(ask("zone").toString(), "Asia/Makassar");
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QCOMPARE(ask("now").toString(), "check");
+        QSignalSpy over(m_setup.get(), &Setup::over);
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(over.size(), 1);
+        QCOMPARE(read("asked"), "/dev/x:50:99|Ada Lovelace|ada|Asia/Makassar|");
     }
     // What erases something wants a yes first, and says what is lost. A failure says why, and one can try again.
     void eraseNeedsAYes() {

@@ -5,7 +5,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QRegularExpression>
+#include <QTimeZone>
 #include <QTimer>
 #include <algorithm>
 #include <cmath>
@@ -53,6 +55,61 @@ void Setup::look() {
     emit changed();
     auto command = m_asRoot + QStringList{m_scripts + "/space.py", "list"};
     m_eye.start(command.takeFirst(), command);
+}
+
+// "Asia/Jakarta" → Jakarta, Indonesia, GMT+7. Only places: no "Etc/GMT-7", no "EST5EDT", and no second name of the same place, which
+// the table zone.tab does not list. Offsets are those of today, so they move with summer time.
+QVariantList Setup::zones() const {
+    static const QVariantList all = [] {
+        QVariantList out;
+        QFile        table("/usr/share/zoneinfo/zone.tab");
+        if (!table.open(QIODevice::ReadOnly))
+            return out;
+        const auto now = QDateTime::currentDateTimeUtc();
+        for (const auto& line : table.readAll().split('\n')) {
+            const auto part = line.split('\t');
+            if (line.startsWith('#') || part.size() < 3)
+                continue;
+            const QTimeZone zone(part[2]);
+            if (!zone.isValid())
+                continue;
+            const int     minutes = zone.offsetFromUtc(now) / 60, rest = std::abs(minutes) % 60;
+            const QString id      = QString::fromLatin1(part[2]), city = id.section('/', -1).replace('_', ' ');
+            const QString offset  = "GMT" + (minutes ? (minutes < 0 ? QString("−") : QString("+")) + QString::number(std::abs(minutes) / 60) + (rest ? QString(":%1").arg(rest, 2, 10, QChar('0')) : QString()) : QString());
+            const QString country = QLocale::territoryToString(QLocale::codeToTerritory(QString::fromLatin1(part[0])));
+            out << QVariantMap{{"id", id}, {"city", city}, {"country", country}, {"offset", offset}, {"label", city + ", " + offset}};
+        }
+        std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.toMap()["city"].toString() < b.toMap()["city"].toString(); });
+        return out;
+    }();
+    return all;
+}
+
+QString Setup::zone() const {
+    const auto id = QString::fromLatin1(QTimeZone::systemTimeZoneId());
+    for (const auto& z : zones())
+        if (z.toMap()["id"].toString() == id)
+            return id;
+    return "Asia/Jakarta";
+}
+
+// A city that begins with the words, then a country that does, then a word inside of either, then the offset ("gmt+7", "+7").
+QVariantList Setup::zonesFor(const QString& words, int most) const {
+    const auto   want = words.section(',', 0, 0).simplified();
+    QVariantList found[4], out;
+    for (const auto& z : zones()) {
+        const auto map  = z.toMap();
+        const auto city = map["city"].toString(), country = map["country"].toString(), offset = map["offset"].toString().replace(QChar(0x2212), '-');
+        const auto begins = [&](const QString& text) { return text.startsWith(want, Qt::CaseInsensitive); };
+        const auto inside = [&](const QString& text) { return text.contains(' ' + want, Qt::CaseInsensitive); };
+        const int  rank   = begins(city) ? 0 : begins(country) ? 1 : inside(city) || inside(country) ? 2
+                           : want.size() > 1 && (offset.compare(want, Qt::CaseInsensitive) == 0 || offset.mid(3) == want) ? 3 : -1;
+        if (rank >= 0)
+            found[rank] << z;
+    }
+    for (const auto& some : found)
+        out << some;
+    return out.mid(0, most);
 }
 
 QString Setup::accountFor(const QString& name) const {

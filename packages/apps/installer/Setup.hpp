@@ -14,6 +14,8 @@ class Setup : public QObject {
     Q_PROPERTY(double done MEMBER m_done NOTIFY changed)             // 0..1
     Q_PROPERTY(QString step MEMBER m_step NOTIFY changed)
     Q_PROPERTY(int left MEMBER m_left NOTIFY changed)                // minutes, −1: nobody knows yet
+    Q_PROPERTY(QVariantList zones READ zones CONSTANT)               // every city of the time zones: { id, city, country, offset, label }
+    Q_PROPERTY(QString zone READ zone CONSTANT)                      // the one to begin with
     Q_PROPERTY(bool plugged READ plugged NOTIFY changed)             // on the charger, or without a battery at all
 
   public:
@@ -27,6 +29,9 @@ class Setup : public QObject {
     Q_INVOKABLE bool    accountFits(const QString& account) const;
     Q_INVOKABLE void    begin(const QString& place, const QString& name, const QString& account, const QString& zone, const QString& password);
     Q_INVOKABLE void    restart();
+    Q_INVOKABLE QVariantList zonesFor(const QString& words, int most) const;   // what fits best comes first
+    QVariantList        zones() const;
+    QString             zone() const;
     bool                plugged() const;
     static int          minutesLeft(double done, double seconds);    // from how fast it went so far
 

@@ -19,6 +19,9 @@ Rectangle {
         property real done: 0.42
         property string step: "Copying dynOS"
         property int left: 6
+        property var zones: [{ id: "Asia/Jakarta", city: "Jakarta", country: "Indonesia", offset: "GMT+7", label: "Jakarta, GMT+7" }, { id: "Asia/Tokyo", city: "Tokyo", country: "Japan", offset: "GMT+9", label: "Tokyo, GMT+9" }]
+        property string zone: "Asia/Jakarta"
+        function zonesFor(words, most) { return zones }
         signal over(bool good, string why)
         function look() {}
         function accountFor(n) { return n.toLowerCase().split(" ")[0] }
