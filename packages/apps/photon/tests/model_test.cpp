@@ -486,16 +486,18 @@ class ModelTest : public QObject {
         open(p, {ground.film("beside.mp4")});
         QTRY_VERIFY(!p->cutter()->facts().isEmpty());
         const auto music = ground.film("music.mp4", R"({"length": 200})"), words = ground.write("said.srt", "1\n00:00:02,000 --> 00:00:03,000\nEarly\n\n2\n00:00:20,000 --> 00:00:21,000\nLate\n");
-        p->addWords(words);
-        QTRY_COMPARE(p->words().size(), 1);
+        const auto also = ground.write("also.srt", "1\n00:00:01,000 --> 00:00:02,000\nAlso\n");
+        p->addWords(also), p->addWords(words);
+        QTRY_COMPARE(p->words().size(), 2);
         p->cutter()->replaceSound(music);
         const auto heard = [&] { return p->voices().last().toMap(); };
         for (int i = 0; i < 2; ++i) {                          // twice: from what is moved nothing is moved again
             QVERIFY(p->cutter()->removeRange(5, 10));
             QTest::qWait(50);                                  // it is opened anew
-            QTRY_VERIFY(p->words().size() == 1 && heard()["external"].toBool() && heard()["on"].toBool());
-            const auto w = p->words()[0].toMap();
+            QTRY_VERIFY(p->words().size() == 2 && heard()["external"].toBool() && heard()["on"].toBool());
+            const auto w = p->words()[1].toMap();              // in their order, whatever the engine makes of it
             QVERIFY(w["on"].toBool() && w["file"].toString() == words && w["name"].toString() == "said");
+            QVERIFY(!p->words()[0].toMap()["on"].toBool() && p->words()[0].toMap()["file"].toString() == also);
             const auto shown = called(static_cast<Pretend*>(p->engine()), "sub-add").section(' ', 1, -2);
             QVERIFY(shown != words);
             QFile f(shown);
@@ -508,8 +510,8 @@ class ModelTest : public QObject {
         p->useWord(0);                                         // and what was switched off stays so
         p->cutter()->undo(), p->cutter()->undo(), p->cutter()->undo();
         QTest::qWait(50);
-        QTRY_VERIFY(p->words().size() == 1 && p->length() == 120.);
-        QVERIFY(!p->words()[0].toMap()["on"].toBool());
+        QTRY_VERIFY(p->words().size() == 2 && p->length() == 120.);
+        QVERIFY(!p->words()[0].toMap()["on"].toBool() && !p->words()[1].toMap()["on"].toBool());
         QVERIFY(called(static_cast<Pretend*>(p->engine()), "sub-add").contains(words));
     }
     void savesOverTheOriginal() {

@@ -133,7 +133,10 @@ void Pretend::command(const QVariantList& words) {
             if (words.value(2) == "cached" && t["external-filename"] == words.value(1))
                 return set("sid", t["id"]);
         }
-        tracks << QVariantMap{{"id", id}, {"type", type}, {"external", true}, {"external-filename", words.value(1)}, {"title", words.value(1).toString().section('/', -1)}, {"selected", false}};
+        auto at = tracks.begin();                              // in which order they come is not certain: here the last one is the first
+        while (at != tracks.end() && !(at->toMap()["external"].toBool() && at->toMap()["type"] == type))
+            ++at;
+        tracks.insert(at, QVariantMap{{"id", id}, {"type", type}, {"external", true}, {"external-filename", words.value(1)}, {"title", words.value(1).toString().section('/', -1)}, {"selected", false}});
         say("track-list", tracks);
         if (words.value(2) != "auto")
             set(type == "sub" ? "sid" : "aid", id);

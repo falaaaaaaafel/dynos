@@ -32,7 +32,7 @@ class Engine : public QObject {
 
   signals:
     void changed(const QString& name, const QVariant& value);
-    void opened();                                             // a file has begun
+    void opened();                                             // a file has begun, and what is watched is known of it
     void ended(const QString& why);                            // "eof", "stop", or what went wrong
     void redraw();                                             // there is a new picture; from any thread
 };

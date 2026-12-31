@@ -506,12 +506,14 @@ class RealTest : public QObject {
         std::shared_ptr<Engine::Canvas> canvas;
         Engine*                         engine = nullptr;
         double                          to = -1, landed = -1, first = 0; // where it shall go; when its picture was there
+        double                          known = -1;            // the length, as it is known when a film says that it is open
         QElapsedTimer                   clock;
         QList<double>                   drawn;                 // how long each picture took
         Engine::maker = [&](QObject* parent) -> Engine* {
             engine = new Mpv(parent);
             engine->set("ao", "null");
             canvas = engine->canvas(false);                    // drawn into memory, as where there is no OpenGL
+            connect(engine, &Engine::opened, engine, [&] { known = engine->get("duration").toDouble(); });
             connect(engine, &Engine::redraw, engine, [&] {
                 QElapsedTimer one;
                 one.start();
@@ -567,6 +569,9 @@ class RealTest : public QObject {
         };
         {
             const double rate = 30000 / 1001.;
+            QFile        own(at("a.srt"));                     // mpv finds it beside a.mp4 itself
+            QVERIFY(own.open(QIODevice::WriteOnly) && own.write("1\n00:00:00,200 --> 00:00:00,900\nOwn\n") > 0);
+            own.close();
             Player       p;
             QVERIFY(canvas);
             p.ready(true);
@@ -610,6 +615,8 @@ class RealTest : public QObject {
             p.go(8);                                           // 16 s of the source
             QTRY_VERIFY2_WITH_TIMEOUT(p.at() - 8 > 0.003 && p.at() - 8 < 1 / rate && std::abs(p.length() - 12) < 0.1, qPrintable(QStringLiteral("%1 of %2").arg(p.at()).arg(p.length())), 15000);
             QTRY_VERIFY2_WITH_TIMEOUT(beside(p.words()) && beside(p.voices()), qPrintable(lost(p)), 15000);
+            QVERIFY2(std::abs(known - 12) < 0.1, qPrintable(QString::number(known)));
+            QCOMPARE(p.words().size(), 2);
             QCOMPARE(p.words().last().toMap()["file"].toString(), srt.fileName());
             engine->watch({"sub-text"});
             QTRY_COMPARE_WITH_TIMEOUT(engine->get("sub-text").toString(), QStringLiteral("Hello"), 15000);
@@ -626,12 +633,13 @@ class RealTest : public QObject {
                     i % 2 ? p.cutter()->redo() : p.cutter()->undo();
                     p.go(4 + i % 5);
                     QTest::qWait(i * 37 % 300);
-                    QTRY_VERIFY2_WITH_TIMEOUT(p.words().size() == 1 && p.voices().size() == 2 && beside(p.words()) && beside(p.voices()), qPrintable(QStringLiteral("round %1, ").arg(i) + lost(p)), 15000);
+                    QTRY_VERIFY2_WITH_TIMEOUT(p.words().size() == 2 && p.voices().size() == 2 && beside(p.words()) && beside(p.voices()), qPrintable(QStringLiteral("round %1, ").arg(i) + lost(p)), 15000);
                 }
             }
             // The film with few pictures that stand by themselves, and how evenly it runs.
             p.load({minute()});
             QTRY_VERIFY_WITH_TIMEOUT(p.open() && std::abs(p.length() - 60) < 0.1 && p.natural() == QSize(1920, 1080), 15000);
+            QVERIFY2(std::abs(known - 60) < 0.1, qPrintable(QString::number(known)));
             p.play(false);
             QTest::qWait(500);                                 // the last times of the running film have come in
             seeks("1080p, key pictures 8 s apart", 1800, 30, 250);

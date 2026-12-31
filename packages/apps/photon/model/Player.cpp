@@ -41,8 +41,12 @@ Player::Player(Memory* memory, QObject* parent) : QObject(parent), m_memory(memo
     connect(m_engine, &Engine::opened, this, [this] {
         const bool fresh = std::exchange(m_loading, false);    // or the same one, edited
         m_open = true, m_trouble.clear();
-        for (const auto* name : {"duration", "track-list", "chapter-list", "video-params", "audio-params", "container-fps", "metadata"})
+        for (const auto* name : {"duration", "track-list", "chapter-list", "video-params", "audio-params", "container-fps", "metadata", "time-pos"})
             heard(name, m_engine->get(name));                  // what is as in the file before is not said again
+        QMetaObject::invokeMethod(this, [this] {               // it may be over already, and the next one's turn
+            if (m_open && !m_loading && !m_again)
+                heard("eof-reached", m_engine->get("eof-reached"));
+        }, Qt::QueuedConnection);
         applyGain();
         m_again = false;
         for (const auto& w : std::exchange(m_later, {}))
@@ -441,6 +445,9 @@ void Player::tracks(const QVariantList& all) {
         if (type == "sub" && t["selected"].toBool() && t.value("main-selection", 0).toInt() == 1)
             m_word2 = t["id"].toInt();
     }
+    // Those beside the film come back in any order after an edit: here they keep theirs.
+    const auto place = [&](const QVariant& w) { return w.toMap()["external"].toBool() ? 1 + m_wordFiles.indexOf(w.toMap()["file"].toString()) : -1; };
+    std::stable_sort(m_words.begin(), m_words.end(), [&](const QVariant& a, const QVariant& b) { return place(a) < place(b); });
     emit tracksChanged();
     emit fileChanged();
 }

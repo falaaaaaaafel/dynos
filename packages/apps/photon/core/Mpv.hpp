@@ -28,6 +28,8 @@ class Mpv : public Engine {
     quint64 ask(const QString& what) { return m_asks.insert(++m_asked, what), m_asked; }
     quint64                  m_asked = 0;
     QHash<quint64, QString>  m_asks;                           // until it has answered
+    QHash<quint64, QString>  m_facts;                          // what is still asked of a file that has begun
+    QStringList              m_watched;
     std::shared_ptr<Core>    m_core;
     std::shared_ptr<Link>    m_link;
     QHash<QString, QVariant> m_known;

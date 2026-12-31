@@ -190,6 +190,7 @@ void Mpv::set(const QString& name, const QVariant& value) {
         mpv_set_property_async(m_core->mpv, ask(name + '=' + value.toString()), name.toUtf8(), MPV_FORMAT_NODE, &node.node);
 }
 void Mpv::watch(const QStringList& names) {
+    m_watched += names;
     for (const auto& name : names)
         if (m_core)
             mpv_observe_property(m_core->mpv, 0, name.toUtf8(), MPV_FORMAT_NODE);
@@ -239,9 +240,25 @@ void Mpv::hear() {
         } else if (e->event_id == MPV_EVENT_LOG_MESSAGE) {
             const auto* m = static_cast<const mpv_event_log_message*>(e->data);
             refuse(QStringLiteral("log %1").arg(QString::fromUtf8(m->prefix)), m->text);
-        } else if (e->event_id == MPV_EVENT_FILE_LOADED)
-            emit opened();
+        } else if (e->event_id == MPV_EVENT_FILE_LOADED) {
+            // It says this first and the facts later, when it has the time: until then those of the file before would be taken for its own.
+            m_facts.clear();
+            for (const auto& name : std::as_const(m_watched))
+                if (mpv_get_property_async(m_core->mpv, ++m_asked, name.toUtf8(), MPV_FORMAT_NODE) >= 0)
+                    m_facts[m_asked] = name;
+            if (m_facts.isEmpty())
+                emit opened();
+        } else if (e->event_id == MPV_EVENT_GET_PROPERTY_REPLY) {
+            const auto* p = static_cast<const mpv_event_property*>(e->data);
+            if (const auto name = m_facts.take(e->reply_userdata); !name.isEmpty()) {
+                m_known[name] = e->error >= 0 && p->format == MPV_FORMAT_NODE ? valueOf(*static_cast<const mpv_node*>(p->data)) : QVariant();
+                if (m_facts.isEmpty())
+                    emit opened();
+            }
+        } else if (e->event_id == MPV_EVENT_START_FILE)
+            m_facts.clear();
         else if (e->event_id == MPV_EVENT_END_FILE) {
+            m_facts.clear();
             const auto* end = static_cast<const mpv_event_end_file*>(e->data);
             emit ended(end->reason == MPV_END_FILE_REASON_EOF ? QStringLiteral("eof") : end->reason == MPV_END_FILE_REASON_ERROR ? QString::fromUtf8(mpv_error_string(end->error)) : QStringLiteral("stop"));
         }
