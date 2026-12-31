@@ -32,11 +32,13 @@ for name, text in {
 }.items():
     (stage / name).parent.mkdir(parents=True, exist_ok=True); (stage / name).write_text(text)
 # As they are, but for the lines that only a compositor understands.
-for name in ("Mission", "Questions", "Sheet"):
-    f = stage / f"shell/panels/{name}.qml"; text = re.sub(r"^.*(WlrLayershell|BackgroundEffect|exclusionMode|Quickshell\.Wayland)\b.*\n", "", f.read_text(), flags=re.M)
+for name in ("Mission", "Questions", "Sheet", "Stack"):
+    f = stage / f"shell/panels/{name}.qml"; text = re.sub(r"^.*(WlrLayershell|BackgroundEffect|exclusionMode|mask: Region|Quickshell\.Wayland)\b.*\n", "", f.read_text(), flags=re.M)
     f.write_text(text.replace("ScreencopyView {", "Shot {").replace("    anchors { top: true; bottom: true; left: true; right: true }\n", ""))
 (stage / "shell/panels/Shot.qml").write_text("import QtQuick\nItem { property var captureSource; property bool live; Component.onCompleted: Count.now++; Component.onDestruction: Count.now-- }\n")
 (stage / "shell/panels/Count.qml").write_text("pragma Singleton\nimport QtQuick\nQtObject { property int now: 0 }\n"); (stage / "shell/panels/qmldir").write_text("singleton Count 1.0 Count.qml\n")
+(stage / "home/Downloads").mkdir(parents=True)
+for name in "abc": (stage / f"home/Downloads/{name}.txt").write_text("")
 (stage / "Scene.qml").write_text('''
 import QtQuick
 import Quickshell.Hyprland
@@ -53,7 +55,7 @@ Item {
     property alias look: theme; property alias plain: theme; property alias compositor: wm; property alias apps: apps; property alias menus: menus
     property var act: ({ sound: () => {} })
     property var lying: ({ ready: true, places: ({}) }); property var ground: ({ area: Qt.rect(0, 0, 1200, 800), files: [], ordered: false })
-    property var settings: ({ wallpaper: Qt.resolvedUrl("light.jpg"), kept: ({}) })
+    property var settings: ({ wallpaper: Qt.resolvedUrl("light.jpg"), home: String(Qt.resolvedUrl("home")).slice(7), kept: order })
     Look { id: theme }
     Item { id: menus; property string owner: ""; property var screen }
     Compositor { id: wm; function kill(address) { desk.log = desk.log.concat(["kill " + address]) } }
@@ -94,7 +96,12 @@ Item {
     }
     function unroll() { menu.open = true; menu.current = 0; menu.unfold(); menu.sub.current = 0; menu.sub.unfold(); return sheets() }
     function roll() { menu.open = false }
-    QtObject { id: order; property string desktopSort: "" }
+    QtObject { id: order; property string desktopSort: ""; property string downloadsSort: "name"; property string downloadsView: "grid"; property string dockEdge: "bottom" }
+    Stack { id: loads; desk: desk }
+    readonly property Item pile: loads.children.find(c => c.wanted !== undefined)
+    function stack(view) { order.downloadsView = view; loads.toggle(Qt.rect(700, 700, 60, 60)) }
+    function carry(on) { pile.carrying = on }
+    function pictures() { let n = 0; const look = o => { if (o.of !== undefined && o.number >= 0 && o.file) ++n; for (const c of o.children || []) look(c) }; look(pile); return n }
     DesktopFiles { id: files; desk: ({ settings: { home: "/nowhere", state: "/nowhere", kept: order }, apps: { entryOf: id => ({}), nameOf: id => id } }) }
     property var shown: []
     function file(name) { const some = [{ name: name, path: "/x/" + name, url: "file:///x/" + name, folder: name === "folder" }]; files.withMenu(some, () => { const list = files.menuOf(some).find(i => i.label === "Open With"); shown = shown.concat([name + ": " + (list ? list.items[0].label : "none")]) }) }
@@ -139,6 +146,12 @@ scene.file("picture"); scene.file("text"); scene.answer("= image/png\n"); scene.
 say("a file's menu lists the apps for that file, not for the one before", seen == ["text: writer (default)"], seen)
 scene.file("text"); scene.file("folder"); scene.answer(text); QTest.qWait(500); seen = json.loads(scene.menusShown())
 say("the menu of a folder is not taken away by the file before", seen == ["folder: none"], seen)
+# The end of a drag is told to the picture it began with. When that was gone, the Downloads could not be seen again.
+loads = stage / "home/Downloads"
+for view_of in ("grid", "list"):
+    scene.stack(view_of); before = until(lambda: scene.pictures() == 3) and scene.pictures(); scene.carry(True); (loads / "new.txt").write_text(""); QTest.qWait(500); during = scene.pictures(); scene.carry(False)
+    say(f"in the {view_of}, the pictures stay while one is dragged out, and the new file comes after it", during == before == 3 and until(lambda: scene.pictures() == 4), [before, during, scene.pictures()])
+    scene.stack(view_of); (loads / "new.txt").unlink(); QTest.qWait(500); say("closed, there are none", scene.pictures() == 0, scene.pictures())
 for line in told: print("FAILED", line); failed += 1
 shutil.rmtree(stage, ignore_errors=True)
 print("All passed." if not failed else f"{failed} failed."); sys.stdout.flush(); os._exit(bool(failed))

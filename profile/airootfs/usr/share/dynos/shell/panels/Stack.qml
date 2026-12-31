@@ -35,7 +35,7 @@ PanelWindow {
         showDotAndDotDot: false
         property var known: null          // the names there were
         function read() {
-            if (status !== FolderListModel.Ready) return
+            if (status !== FolderListModel.Ready || view.carrying) return // a new list makes new pictures, and the end of a drag is told to the old one
             const files = []
             for (let i = 0; i < count; ++i) files.push(Files.fileOf(get(i, "fileName"), get(i, "fileUrl"), get(i, "filePath"), get(i, "fileIsDir"), new Date(get(i, "fileModified")).getTime()))
             panel.files = Files.sorted(files, panel.kept.downloadsSort)
@@ -75,6 +75,7 @@ PanelWindow {
         onChosen: file => { if (file.folder && !file.path.endsWith(".app")) panel.start("dynos-vault", file.path); else panel.start("xdg-open", file.path) }
         onFolderChosen: panel.openFolder()
         onCancelled: panel.close()
+        onCarryingChanged: if (!carrying) all.read()
         onMenuWanted: (file, x, y) => { panel.desk.menus.screen = panel.screen; panel.desk.menus.show("stack", panel.menuOf(file), { x: x, y: y }) }
     }
 }
