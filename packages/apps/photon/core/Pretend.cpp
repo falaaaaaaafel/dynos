@@ -19,6 +19,14 @@ namespace {
         explicit PretendCanvas(Pretend* e) : m_engine(e) {}
         void paint(uint framebuffer, const QSize& size) override {
             auto* gl = QOpenGLContext::currentContext()->functions();
+            // mpv wants OpenGL as it is at first (render_gl.h). Where blending is still on, its colours add up.
+            for (const auto& [what, name] : {std::pair{GL_BLEND, "blending"}, {GL_DEPTH_TEST, "depth test"}, {GL_STENCIL_TEST, "stencil test"}, {GL_SCISSOR_TEST, "scissors"}, {GL_CULL_FACE, "culling"}})
+                if (gl->glIsEnabled(GLenum(what)))
+                    qWarning("mpv would draw wrong: OpenGL has %s on", name);
+            GLint program = 0;
+            gl->glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+            if (program)
+                qWarning("mpv would draw wrong: OpenGL has a program");
             gl->glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
             if (Pretend::plain) {               // where only the interface is measured
                 gl->glClearColor(0.55f, 0.6f, 0.7f, 1);

@@ -389,6 +389,43 @@ class WindowTest : public QObject {
         QTRY_VERIFY(player()->open());
         QVERIFY(player()->title().startsWith("Screen Recording"));
     }
+    void theRecordWindowHasItsShape() {                        // from its first picture on, when the compositor has not seen it yet
+        for (const auto& [kind, size] : {std::pair{"film", QSize(860, 520)}, {"sound", QSize(540, 380)}, {"screen", QSize(640, 540)}}) {
+            qputenv("HYPRLAND_INSTANCE_SIGNATURE", "x");
+            s.start({}, kind);
+            qunsetenv("HYPRLAND_INSTANCE_SIGNATURE");
+            QTRY_VERIFY(s.taker() && s.photon().recorder()->state() == "ready");
+            QCOMPARE(s.taker()->size(), size);
+            QVERIFY(!s.of(s.taker(), "frame.sideShown").toBool()); // there is nothing to put into a side panel
+            s.taker()->close();
+            QTRY_VERIFY(!s.taker());
+            QVERIFY(!QSettings().value("window").toSize().isValid()); // the next film does not open in this size
+        }
+    }
+    void theBarComesForTheWholeWindow() {                      // also above and in the side panel, where there is no film
+        open({g.film("a.mp4", R"({"length": 120})"), g.film("b.mp4")});
+        s.run("playlist");
+        QTest::qWait(700);                                     // the panel has come out
+        QTest::mouseMove(s.window(), {500, 200});
+        QTRY_VERIFY(!s.ask("theatre.shown").toBool());
+        QTRY_COMPARE(s.ask("theatre.light").toDouble(), 0.);
+        QTest::mouseMove(s.window(), {120, 250});
+        QTest::mouseMove(s.window(), {124, 256});
+        QTRY_VERIFY(s.ask("theatre.shown").toBool());
+        QTest::mouseMove(s.window(), {28, 26});                // the red light: it stays as long as somebody may click on it
+        QTest::qWait(3200);
+        QVERIFY(s.ask("theatre.shown && player.playing").toBool());
+        QTest::mouseMove(s.window(), {500, 200});
+        QTRY_VERIFY(!s.ask("theatre.shown").toBool());
+    }
+    void aWindowGoesWithoutComplaints() {                      // what it shows ends after it; cleanup() looks for warnings
+        open({g.film("a.mp4")});
+        s.of(s.root(), "show([])");
+        QTRY_COMPARE(s.windows().size(), 2);
+        s.window()->close();
+        QTRY_COMPARE(s.windows().size(), 1);
+        QTest::qWait(100);
+    }
 };
 
 int main(int argc, char** argv) {

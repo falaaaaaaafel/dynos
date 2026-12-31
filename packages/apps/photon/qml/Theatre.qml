@@ -202,7 +202,7 @@ FocusScope {
 
     // ---- what is seen
     property bool resting: false          // the pointer has not moved for a while
-    readonly property bool shown: !film || !player.playing || !resting || editing || panel !== "" || over.busy || controls.hovered || controls.scrubbing
+    readonly property bool shown: !film || !player.playing || !resting || editing || panel !== "" || over.busy || controls.hovered || controls.scrubbing || reach.atBar
     property real light: shown ? 1 : 0    // of all that lies on the film
     Behavior on light { NumberAnimation { duration: theatre.shown ? 130 : 420; easing.type: Easing.InOutQuad } }
     function stir() { resting = false; still.restart() }
@@ -327,7 +327,16 @@ FocusScope {
     }
 
     // ---- the hand on the film
-    HoverHandler { id: pointer; cursorShape: theatre.shown ? Qt.ArrowCursor : Qt.BlankCursor; property point was; onPointChanged: { const p = point.position; if (Math.abs(p.x - was.x) + Math.abs(p.y - was.y) > 1.5) { was = Qt.point(p.x, p.y); theatre.stir() } } onHoveredChanged: if (hovered) theatre.stir(); else theatre.resting = true }
+    HoverHandler { id: pointer; cursorShape: theatre.shown ? Qt.ArrowCursor : Qt.BlankCursor }
+    // Over the whole window, side panel and bar too: the three lights must come wherever the pointer goes.
+    HoverHandler {
+        id: reach
+        parent: theatre.frame
+        property point was
+        readonly property bool atBar: hovered && point.position.y < theatre.frame.barHeight
+        onPointChanged: { const p = point.position; if (Math.abs(p.x - was.x) + Math.abs(p.y - was.y) > 1.5) { was = Qt.point(p.x, p.y); theatre.stir() } }
+        onHoveredChanged: if (hovered) theatre.stir(); else theatre.resting = true
+    }
     TapHandler {
         enabled: theatre.film && !theatre.editing && !theatre.cropping
         exclusiveSignals: TapHandler.SingleTap | TapHandler.DoubleTap

@@ -33,7 +33,7 @@ class Picture : public QQuickItem {
   private:
     QPointer<Player>                m_player;
     std::shared_ptr<Engine::Canvas> m_canvas;                  // of the thread that draws
-    QMetaObject::Connection         m_redraw;
+    QMetaObject::Connection         m_redraw, m_ends;
     bool                            m_probing = false, m_told = false, m_again = false;
     QElapsedTimer                   m_probe;
 };

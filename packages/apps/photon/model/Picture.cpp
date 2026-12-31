@@ -4,6 +4,7 @@
 #include <QOpenGLContext>
 #include <QOpenGLExtraFunctions>
 #include <QOpenGLFramebufferObject>
+#include <QQuickOpenGLUtils>
 #include <QQuickWindow>
 #include <QRunnable>
 #include <QSGImageNode>
@@ -51,7 +52,9 @@ namespace {
         void draw() {
             if (!std::exchange(pending, false) || !m_target)
                 return;
+            // The window leaves blending on, and mpv does not turn it off: the colours of its passes would add up.
             m_window->beginExternalCommands();
+            QQuickOpenGLUtils::resetOpenGLState();
             canvas->paint(m_target->handle(), m_target->size());
             m_drew = true;
             if (const auto tell = std::exchange(probe, nullptr)) {
@@ -69,7 +72,7 @@ namespace {
                 gl->glReadPixels(0, 0, small.width(), small.height(), GL_RGBA, GL_UNSIGNED_BYTE, out.bits());
                 tell(out.convertToFormat(QImage::Format_RGB32));
             }
-            QOpenGLContext::currentContext()->functions()->glBindFramebuffer(GL_FRAMEBUFFER, QOpenGLContext::currentContext()->defaultFramebufferObject());
+            QQuickOpenGLUtils::resetOpenGLState();
             m_window->endExternalCommands();
         }
         QQuickWindow*                             m_window;
@@ -118,6 +121,12 @@ void Picture::geometryChange(const QRectF& now, const QRectF& before) {
 void Picture::itemChange(ItemChange change, const ItemChangeData& data) {
     if (change == ItemDevicePixelRatioHasChanged || change == ItemVisibleHasChanged)
         update();
+    // A window that goes takes its OpenGL along. The canvas has to end before that, while it can still clear up.
+    if (change == ItemSceneChange) {
+        disconnect(m_ends);
+        if (data.window)
+            m_ends = connect(data.window, &QQuickWindow::sceneGraphInvalidated, this, [this] { m_canvas.reset(); }, Qt::DirectConnection);
+    }
     QQuickItem::itemChange(change, data);
 }
 
@@ -130,6 +139,8 @@ QSGNode* Picture::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
     const bool gl = window()->rendererInterface()->graphicsApi() == QSGRendererInterface::OpenGL;
     if (!m_canvas) {
         delete node, node = nullptr;
+        if (gl)
+            QQuickOpenGLUtils::resetOpenGLState();
         m_canvas = m_player->engine()->canvas(gl);
         if (!std::exchange(m_told, true))                      // films wait for this
             QMetaObject::invokeMethod(m_player, "ready", Qt::QueuedConnection, Q_ARG(bool, bool(m_canvas)));

@@ -44,11 +44,10 @@ void Desktop::tell(QQuickWindow* window, std::function<QStringList(const QVarian
 }
 
 void Desktop::resize(QQuickWindow* window, int wide, int high) {
-    if (!m_there) {
-        if (window)
-            window->resize(wide, high);
+    if (!window)
         return;
-    }
+    if (!m_there || !window->isExposed())                      // the compositor does not know a window that is not there yet
+        window->resize(wide, high);
     tell(window, [wide, high, screen = window->screen()->availableGeometry()](const QVariantMap& c) -> QStringList {
         const auto at = c["at"].toList(), size = c["size"].toList();
         const auto id = c["address"].toString();

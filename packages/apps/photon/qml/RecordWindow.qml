@@ -15,10 +15,13 @@ AppWindow {
     property bool aside: false
     readonly property bool runs: ["counting", "recording", "paused", "finishing"].includes(recorder.state)
     readonly property var sizes: ({ film: [860, 520], sound: [540, 380], screen: [640, 540] })
+    width: sizes.screen[0]
+    height: sizes.screen[1]
     minimumWidth: aside ? 260 : 480
     minimumHeight: aside ? Corner.BAR : 340
     look: Look { dark: desk.dark || window.recorder.kind === "film"; accent: desk.accent; solid: desk.solid }
     title: heading + " – Photon"
+    frame.sideShown: false
     heading: aside ? studio.timer : recorder.kind === "film" ? "New Film" : recorder.kind === "sound" ? "New Sound" : "New Screen Recording"
     subtitle: !aside ? "" : recorder.state === "counting" ? "Begins in " + recorder.count : recorder.state === "paused" ? "Paused" : recorder.state === "finishing" ? "Is put together" : photon.size(recorder.bytes)
     tools: RecordTools { visible: window.aside; look: window.frame.barLook; recorder: window.recorder }
@@ -44,6 +47,7 @@ AppWindow {
     function comeBack() { away.stop(); if (aside) { aside = false; photon.desktop.pin(window, false); form(recorder.kind) } }
     Timer { id: away; interval: Math.max(1, (window.recorder.count - 1) * 1000); onTriggered: { window.hides = true; desk.minimize() } } // the countdown can be seen until its last second
     property bool hides: false
+    property var others: null             // the size of a window that plays: this one must not change what is remembered
     property string was: ""
     Connections {
         target: window.recorder
@@ -66,7 +70,7 @@ AppWindow {
         if (["recording", "paused"].includes(recorder.state)) { close.accepted = false; recorder.finish() }
         else if (recorder.state === "finishing") close.accepted = false
         else if (recorder.state === "counting") { close.accepted = false; recorder.giveUp() }
-        else recorder.close()
+        else { recorder.close(); desk.remember("window", others) }
     }
-    Component.onCompleted: desk.offer(window, () => JSON.stringify(studio.menus), id => studio.run(id))
+    Component.onCompleted: { others = desk.remembered("window", null); desk.offer(window, () => JSON.stringify(studio.menus), id => studio.run(id)) }
 }

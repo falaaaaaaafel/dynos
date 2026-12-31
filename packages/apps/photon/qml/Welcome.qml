@@ -11,6 +11,8 @@ Item {
     required property var theatre
     readonly property var recent: photon.recent
     readonly property var leftovers: photon.recorder.leftovers
+    // Where a film shows itself: where one was, otherwise after a tenth, for the first second is often black; never behind its end.
+    function moment(at, length) { const t = Math.max(1, at || length * 0.1); return length > 0 ? Math.min(t, Math.max(length - 1, length / 2)) : t }
 
     Flickable {
         id: view
@@ -105,7 +107,7 @@ Item {
                             radius: Corner.free(height) / 2
                             color: welcome.look.dark ? "#2c2c2f" : "#e4e4e9"
                             Glyph { anchors.centerIn: parent; visible: picture.status !== Image.Ready; name: film.modelData.film ? "film" : "music"; size: 26; line: 1.5; color: welcome.look.quiet }
-                            Image { id: picture; anchors.fill: parent; asynchronous: true; fillMode: Image.PreserveAspectCrop; source: film.modelData.film ? photon.still(film.modelData.path, Math.max(1, film.modelData.at || film.modelData.length * 0.1), 200) : "" }
+                            Image { id: picture; anchors.fill: parent; asynchronous: true; fillMode: Image.PreserveAspectCrop; source: film.modelData.film ? photon.still(film.modelData.path, welcome.moment(film.modelData.at || 0, film.modelData.length || 0), 200) : "" }
                             // How much of it one has seen. A length that is not known gives no share.
                             Rectangle { visible: film.modelData.at > 0 && film.modelData.length > 0; anchors { left: parent.left; bottom: parent.bottom; margins: 7 } width: parent.width - 14; height: 3; radius: 1.5; color: Qt.rgba(1, 1, 1, 0.45); Rectangle { width: parent.width * Math.min(1, film.modelData.at / Math.max(1, film.modelData.length)); height: 3; radius: 1.5; color: "#ffffff" } }
                             Corners { anchors.fill: parent; radius: parent.radius; page: welcome.theatre.frame.paper }

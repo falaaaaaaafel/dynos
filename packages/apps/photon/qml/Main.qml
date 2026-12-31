@@ -45,8 +45,9 @@ QtObject {
     }
     function leave(w) {
         windows = windows.filter(other => other !== w)
-        photon.done(w.player)
-        w.destroy()
+        const p = w.player
+        w.destroy()                       // first the window, then what it shows
+        photon.done(p)
         finish()
     }
     function finish() { if (!windows.length && !taker && !photon.queue.busy && (photon.recorder.state === "" || photon.recorder.state === "ready")) { photon.keep(); Qt.quit() } }
