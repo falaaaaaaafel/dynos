@@ -17,6 +17,7 @@ def ok(what, good, seen=""):
 mine = ask("MacBookPro15,4", "Intel(R) Core(TM) i5-8257U CPU @ 1.40GHz", "8 GB", "1.0 (Newton)", "7.3.11-arch1-2", "84 GB free of 100 GB")
 ok("this Mac", mine["Model"] == "MacBook Pro, 13-inch, 2019" and mine["Processor"] == "Intel Core i5-8257U, 1.4 GHz" and ORDER == ["Model", "Processor", "Memory", "Version", "Kernel", "Storage"], mine)
 other = ask("MacBookAir9,1", "AMD EPYC 9V45 96-Core Processor", "7 GB", "", "7.3", "1 GB free of 3 GB")
+ok("the kernel is a number, not who packed it", mine["Kernel"] == "7.3.11", mine)
 ok("another one", other["Model"] == "MacBook Air 9,1" and other["Processor"] == "AMD EPYC 9V45", other)
 ok("what is not known gets no line", "Version" not in other, other)
 ok("a name without a pattern stays", ask("Standard PC (Q35 + ICH9, 2009)", "", "", "", "", "")["Model"] == "Standard PC (Q35 + ICH9, 2009)")

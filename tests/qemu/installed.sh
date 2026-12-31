@@ -26,15 +26,22 @@ wait_for 'pgrep -u tester Hyprland' 120; wait_for 'pgrep -u tester -f "qs -p /us
 check "user session: Hyprland" 'pgrep -u tester Hyprland'
 check "user session: DynoShell" 'pgrep -u tester "quickshell|qs"'
 check "user session: nothing for a phone that is not there" '! pgrep -u tester "tetherd|kdeconnect"'
+check "user session: the Android connector comes when somebody looks for phones" 'runuser -u tester -- env XDG_RUNTIME_DIR=/run/user/$(id -u tester) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u tester)/bus timeout 20 kdeconnect-cli --list-available; pgrep -u tester kdeconnectd'
 check "user session: lock before sleep" 'pgrep -u tester hypridle'
 check "user session: the desktop of dynOS" 'pgrep -u tester -f "qs -p /usr/share/dynos/shell"'
 test_t2 tester
 check "screen sharing portal" 'systemctl --user -M tester@ start xdg-desktop-portal.service && systemctl --user -M tester@ is-active xdg-desktop-portal.service'
 [[ $V == full ]] && check "Touch ID for the account and sudo" 'grep -qx T2_TOUCHID_BIND_USER=tester /etc/kait2en/t2-touchid.conf && grep -qE "^auth.*pam_fprintd.so max-tries=2 timeout=10" /etc/pam.d/sudo'
+[[ $V == full ]] && check "Touch ID and the password at once for permissions" 'grep -q "^-auth.*sufficient.*pam_dynos_touch.so" /etc/pam.d/polkit-1 && ldd /usr/lib/security/pam_dynos_touch.so && ! ldd /usr/lib/security/pam_dynos_touch.so | grep "not found"'
 check "dynOS wallpaper" '[[ $(ls /usr/share/backgrounds/dynos/*.jpg | wc -l) == 38 ]] && grep -q newton-prism /home/tester/.config/dynoshell/settings.json'
 check "D-Bus names of the services" 'for s in org.bluez org.freedesktop.Avahi org.freedesktop.timesync1 org.freedesktop.nm-dispatcher; do systemctl cat dbus-$s.service >/dev/null || exit 1; done'
 photo tester 2-installed
 x=/run/user/$(id -u tester); w=$(find "$x" -maxdepth 1 -name "wayland-[0-9]" -printf "%f\n" | head -1)
+# Notices and permissions belong to the shell: no program of another desktop for either, and polkit reaches the window of dynOS.
+there() { runuser -u tester -- env XDG_RUNTIME_DIR="$x" HYPRLAND_INSTANCE_SIGNATURE="$(ls -t "$x/hypr" | head -1)" hyprctl layers | grep -q dynos-permission; }; export -f there; export x
+check "notices: only the island" '! pgrep -u tester "mako|dunst" && runuser -u tester -- env XDG_RUNTIME_DIR=$x DBUS_SESSION_BUS_ADDRESS=unix:path=$x/bus notify-send Newton && runuser -u tester -- env XDG_RUNTIME_DIR=$x qs -c dynoshell ipc call notices list | grep -q Newton'
+runuser -u tester -- env XDG_RUNTIME_DIR="$x" DBUS_SESSION_BUS_ADDRESS="unix:path=$x/bus" systemd-run --user --quiet --wait --collect pkexec true & asker=$!     # as a program that the person there started
+wait_for there 10; check "a permission is asked for by the desktop" there; photo tester 3-permission; pkill -u tester pkexec || pkill pkexec; wait "$asker"; sleep 2; check "and nobody asks any more when the app is gone" '! there'
 runuser -u tester -- env XDG_RUNTIME_DIR="$x" WAYLAND_DISPLAY="$w" USER=tester timeout 45 hyprlock > "$r/hyprlock.log" 2>&1 || true    # photographed from outside by QEMU
 cp /home/tester/.local/state/dynos/*.log "$r/" 2>/dev/null
 save_logs installed

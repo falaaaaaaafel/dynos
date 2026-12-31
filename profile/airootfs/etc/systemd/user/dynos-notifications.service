@@ -1,0 +1,8 @@
+[Unit]
+Description=Keeps notifications until the island of dynOS is there
+Documentation=file:///usr/local/share/dbus-1/services/org.freedesktop.Notifications.service
+
+[Service]
+# Only one that failed makes the message bus give up, and a oneshot that is over did not fail: nothing stays alive for this.
+Type=oneshot
+ExecStart=/usr/bin/true
