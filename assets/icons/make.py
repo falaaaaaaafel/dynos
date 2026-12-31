@@ -23,8 +23,6 @@ ICONS = {
     "timbre": ("#d9527c", "#84204a", line("M316 470V554M414 384V640M610 420V604M708 484V540", 56) + line("M512 300V724", 56, MARK)),
     # a sheet, and the light that passes over it
     "scatter": ("#3f9fd6", "#175a8e", line("M306 420V346A40 40 0 0 1 346 306H420M604 306H678A40 40 0 0 1 718 346V420M718 604V678A40 40 0 0 1 678 718H604M420 718H346A40 40 0 0 1 306 678V604", 56) + line("M330 512H694", 56, MARK)),
-    # how much light is let in
-    "exposure": ("#ec8a3a", "#9c4710", ring(512, 512, 206, 56) + '<path d="M512 306A206 206 0 0 1 512 718Z" fill="#fff"/>' + dot(404, 512, 40)),
     # a star that was not there before, in the bag you carry home
     "nova": ("#3568d4", "#17357e", line("M344 418H680L709 682Q714 734 662 734H362Q310 734 315 682Z", 54) + line("M418 418V384A94 94 0 0 1 606 384V418", 50) + f'<path d="M512 498L536 550L592 556L550 594L561 650L512 622L463 650L474 594L432 556L488 550Z" fill="{MARK}" stroke="{MARK}" stroke-width="22" stroke-linejoin="round"/>'),
     # what is going on inside: it never stands still
