@@ -156,8 +156,8 @@ double Bake::bitsFor(const QSize& size, double rate, const QString& codec, int q
     return 0.07 * pixels * 24 * std::pow(std::max(rate, 1.) / 24, 0.7) * std::pow(1920. * 1080 / std::max(pixels, 1.), 0.25) * better * std::pow(2, (ground - from) / 6) * (hardware ? 1.3 : 1);
 }
 
-Call Bake::tryHardware(const QString& codec) {
-    return {"ffmpeg", {"-nostdin", "-v", "error", "-vaapi_device", CARD, "-f", "lavfi", "-i", "color=black:s=320x240:r=25:d=0.2", "-vf", "format=nv12,hwupload", "-c:v", codec + "_vaapi", "-f", "null", "-"}, {}};
+Call Bake::tryHardware(const QString& codec, bool frugal) {
+    return {"ffmpeg", QStringList{"-nostdin", "-v", "error", "-vaapi_device", CARD, "-f", "lavfi", "-i", "color=black:s=320x240:r=25:d=0.2", "-vf", "format=nv12,hwupload", "-c:v", codec + "_vaapi"} + (frugal ? QStringList{"-low_power", "1"} : QStringList{}) + QStringList{"-f", "null", "-"}, {}};
 }
 
 double Bake::heard(const QByteArray& line) {

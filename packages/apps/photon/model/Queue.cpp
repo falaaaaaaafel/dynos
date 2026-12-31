@@ -252,17 +252,20 @@ void Queue::stopAll() {
 void Queue::check() {
     if (m_checks)
         return;
-    m_checks = 2;
-    for (const auto* codec : {"h264", "hevc"}) {
+    m_checks = 3;
+    const auto look = [this](const Call& call, std::function<void()> works) {
         auto* tool = new Tool(this);
-        connect(tool, &Tool::done, this, [this, tool, codec](const QString& trouble) {
+        connect(tool, &Tool::done, this, [this, tool, works](const QString& trouble) {
             if (trouble.isEmpty())
-                m_hardware << codec;
+                works();
             tool->deleteLater();
             if (--m_checks == 0)
                 m_checks = -1;
             emit hardwareChanged();
         });
-        tool->start(Bake::tryHardware(codec));
-    }
+        tool->start(call);
+    };
+    for (const QString codec : {"h264", "hevc"})
+        look(Bake::tryHardware(codec), [this, codec] { m_hardware << codec; });
+    look(Bake::tryHardware("h264", true), [this] { m_frugal = true; });
 }

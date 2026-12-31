@@ -25,6 +25,7 @@ class Queue : public QAbstractListModel {
     int                    busy() const;
     double                 progress() const;
     QStringList            hardware() const { return m_hardware; }
+    bool                   frugal() const { return m_frugal; }          // H.264 by the encoder alone, for what is recorded while one works
     bool                   checked() const { return m_checks <= 0; }
     double                 speed(const QString& what) const { return m_speeds.value(what, 1).toDouble(); } // this computer against the estimate
     static QString         kindOf(const Wish& w) { return w.kind == "film" ? w.codec + (w.hardware ? "-hw" : "") : w.kind; }
@@ -67,6 +68,7 @@ class Queue : public QAbstractListModel {
     QElapsedTimer                  m_clock, m_said;
     double                         m_done = 0, m_paused = 0;   // the weight of the steps that are done; ms it stood still
     QStringList                    m_hardware;
+    bool                           m_frugal = false;
     int                            m_checks = 0;
     QVariantMap                    m_speeds;
 };

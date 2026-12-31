@@ -526,6 +526,9 @@ class CoreTest : public QObject {
         fast.what = "region", fast.pointer = true, fast.hardware = true;
         a = Take::screen(fast, "/t/1.mkv", {}, {}).arguments;
         QVERIFY(a.contains("h264_vaapi") && a.contains("-d") && a.join(' ').contains("scale_vaapi=format=nv12:out_range=limited") && !a.contains("-x")); // no picture passes through the processor
+        QVERIFY(a.contains("low_power=0"));
+        fast.frugal = true;
+        QVERIFY(Take::screen(fast, "/t/1.mkv", {}, {}).arguments.contains("low_power=1"));
         QCOMPARE(Take::screen(s, "/t/1.mkv", {}, "/x.sh").arguments, (QStringList{"/x.sh", "window:55aa", "/t/1.mkv", "default_output|default_input", "yes"}));
         bool peak = false;
         QVERIFY(Take::level("lavfi.astats.Overall.Peak_level=-12.5", &peak) == -12.5 && peak);

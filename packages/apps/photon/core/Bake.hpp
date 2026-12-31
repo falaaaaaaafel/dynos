@@ -91,6 +91,7 @@ namespace Bake {
     QByteArray        head(const QList<QByteArray>& parameters); // avcC; empty: two of them contradict each other
     QString           behead(const QString& film, const QByteArray& avcC); // what went wrong
 
-    Call    tryHardware(const QString& codec);                 // fails where the graphics processor cannot do it
+    Call    tryHardware(const QString& codec, bool frugal = false); // fails where the graphics processor cannot do it. Frugal: its
+                                                               // encoder alone, without the part of it that draws
     double  heard(const QByteArray& line);                     // seconds of film that are done, from ffmpeg's progress; −1: another line
 }

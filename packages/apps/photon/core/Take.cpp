@@ -61,6 +61,7 @@ Take::Shot Take::Shot::fromMap(const QVariantMap& m) {
     s.pointer    = m.value("pointer", true).toBool();
     s.mirror     = m["mirror"].toBool();
     s.hardware   = m["hardware"].toBool();
+    s.frugal     = m["frugal"].toBool();
     s.lossless   = m["lossless"].toBool();
     s.high       = m["high"].toInt();
     return s;
@@ -97,7 +98,7 @@ Call Take::camera(const Shot& s, const QString& file, double wait) {
             a << "-map" << "[m]";
         if (const auto w = after(wait); !w.isEmpty())
             a << "-ss" << w;                                   // the countdown runs on the camera's own clock
-        a << (s.hardware ? QStringList{"-c:v", "h264_vaapi", "-rc_mode", "CQP", "-qp", "22"} : QStringList{"-c:v", "libx264", "-preset", "veryfast", "-crf", "20"}) << "-g" << "60";
+        a << (s.hardware ? QStringList{"-c:v", "h264_vaapi", "-low_power", s.frugal ? "1" : "0", "-rc_mode", "CQP", "-qp", "22"} : QStringList{"-c:v", "libx264", "-preset", "veryfast", "-crf", "20"}) << "-g" << "60";
         if (heard)
             a << (s.lossless ? QStringList{"-c:a", "flac"} : QStringList{"-c:a", "aac", "-b:a", "192k"});
         a << "-f" << "matroska" << "-flush_packets" << "1" << "-cluster_time_limit" << "1000" << file;
@@ -151,7 +152,7 @@ Call Take::screen(const Shot& s, const QString& file, const QString& source, con
     // With the graphics processor the picture goes from the compositor to the encoder without being copied (dmabuf).
     QStringList a{"-f", file, "-r", "60"};
     if (s.hardware)
-        a << "-c" << "h264_vaapi" << "-d" << "/dev/dri/renderD128" << "-F" << "scale_vaapi=format=nv12:out_range=limited:out_color_matrix=bt709" << "-p" << "rc_mode=CQP" << "-p" << "qp=20";
+        a << "-c" << "h264_vaapi" << "-d" << "/dev/dri/renderD128" << "-F" << "scale_vaapi=format=nv12:out_range=limited:out_color_matrix=bt709" << "-p" << "rc_mode=CQP" << "-p" << "qp=20" << "-p" << (s.frugal ? "low_power=1" : "low_power=0");
     else
         a << "-x" << "yuv420p" << "-F" << "scale=in_range=full:out_range=limited:out_color_matrix=bt709,format=yuv420p";
     a << QStringList{"-p", "color_range=tv", "-p", "colorspace=bt709", "-p", "color_primaries=bt709", "-p", "color_trc=bt709"};
