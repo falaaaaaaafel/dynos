@@ -1,12 +1,93 @@
 dynOS: an iPhone talks to this computer, and any other one too.
 See PKGBUILD. Goes on top of pr153.patch.
 
+--- a/apps/t2-drop/src/agent.rs
++++ b/apps/t2-drop/src/agent.rs
+@@ -98,2 +98,16 @@
+     }
++
++    async fn ended(
++        &self,
++        id: String,
++        sender_name: String,
++        accepted: bool,
++        #[zbus(header)] header: Header<'_>,
++        #[zbus(connection)] connection: &zbus::Connection,
++    ) -> fdo::Result<()> {
++        check_caller(connection, &header).await?;
++        let what = if accepted { "nothing arrived" } else { "the sender left" };
++        println!("{what}: {sender_name} ({id})");
++        Ok(())
++    }
+ }
 --- a/apps/t2-drop/src/airdrop.rs
 +++ b/apps/t2-drop/src/airdrop.rs
-@@ -119,2 +119,3 @@
+@@ -71,2 +71,8 @@
+ 
++/// How long a receiver that was chosen may take to open its door: it closes
++/// it after a few seconds without a Bluetooth request, and opens it again
++/// within some seconds after the next one.
++const REACH: Duration = Duration::from_secs(20);
++/// How long the answer to /Discover may take on a connection that stands.
++const DISCOVER_REPLY: Duration = Duration::from_secs(4);
+ /// Upload bytes handed to TLS at a time.
+@@ -114,7 +120,7 @@
+ 
+-    fn connect(&self, connect_timeout: Duration, io_timeout: Duration) -> Result<Tls> {
+-        let tcp = TcpStream::connect_timeout(&self.addr.into(), connect_timeout)
+-            .with_context(|| format!("connect to {}", self.addr))?;
++    fn connect(&self, patience: Duration, io_timeout: Duration, go_on: &dyn Fn() -> bool) -> Result<Tls> {
++        let tcp = crate::link::reach(&self.addr, patience, go_on).with_context(|| format!("connect to {}", self.addr))?;
+         tcp.set_read_timeout(Some(io_timeout))?;
          tcp.set_write_timeout(Some(io_timeout))?;
 +        crate::link::keep_lively(&tcp);
          let name = ServerName::IpAddress(std::net::IpAddr::V6(*self.addr.ip()).into());
+@@ -151,5 +157,6 @@
+ 
+-    /// The name the receiver shows for itself, None if it does not answer.
+-    pub fn discover(&self) -> Result<Option<String>> {
+-        let mut tls = self.connect(Duration::from_millis(1500), Duration::from_secs(5))?;
++    /// The name the receiver shows for itself, None if it does not tell.
++    /// Waits up to `patience` until it can be reached, while `go_on` says so.
++    pub fn discover(&self, patience: Duration, go_on: &dyn Fn() -> bool) -> Result<Option<String>> {
++        let mut tls = self.connect(patience, DISCOVER_REPLY, go_on)?;
+         tls.write_all(&self.request("/Discover", &plist_bytes(Dictionary::new())?, &[]))?;
+@@ -205,33 +212,4 @@
+ 
+-        // Retry transient TCP connect failures on AWDL before sending /Ask so
+-        // a missed Availability Window or a receiver still waking port 8770
+-        // never fails the transfer or sends duplicate prompts.
+-        let mut tls = {
+-            let mut last_err = None;
+-            let mut connected = None;
+-            for attempt in 1..=3 {
+-                match self.connect(Duration::from_secs(3), wait) {
+-                    Ok(t) => {
+-                        connected = Some(t);
+-                        break;
+-                    }
+-                    Err(err) => {
+-                        let refused = err
+-                            .chain()
+-                            .any(|c| c.downcast_ref::<io::Error>().is_some_and(|e| e.kind() == io::ErrorKind::ConnectionRefused));
+-                        last_err = Some(err);
+-                        if attempt < 3 {
+-                            // Give a waking iPhone ~1 s to open port 8770 on ConnectionRefused;
+-                            // retry timeouts faster.
+-                            let pause = if refused { Duration::from_secs(1) } else { Duration::from_millis(250) };
+-                            std::thread::sleep(pause);
+-                        }
+-                    }
+-                }
+-            }
+-            match connected {
+-                Some(t) => t,
+-                None => return Err(last_err.unwrap()),
+-            }
+-        };
++        // Tried again only before /Ask: nobody is asked twice
++        let mut tls = self.connect(REACH, wait, &|| true)?;
+         tls.write_all(&self.request("/Ask", &plist_bytes(ask)?, &[]))?;
 --- a/apps/t2-drop/src/awdl.rs
 +++ b/apps/t2-drop/src/awdl.rs
 @@ -11,2 +11,3 @@
@@ -22,20 +103,39 @@ See PKGBUILD. Goes on top of pr153.patch.
 -use crate::nl80211::{Event, Master, Nl80211};
 +use crate::nl80211::{CHAN_SEQ_LEN, Event, Master, Nl80211};
  
-@@ -32,2 +34,4 @@
+@@ -30,4 +32,12 @@
+ const AWDL_AF_HDR: usize = 16;
++/// Where the kind of an AWDL frame is, and the kind that says all about its
++/// sender, its services too
++const AWDL_AF_KIND: usize = 6;
++const AWDL_AF_ALL: u8 = 3;
++/// So many of these without the AirDrop service: it is closed.
++const CLOSED_AFTER: u8 = 3;
+ 
  const TLV_SERVICE_RESPONSE: u8 = 0x02;
 +const TLV_SYNC_PARAMS: u8 = 0x04;
 +const TLV_ELECTION_V1: u8 = 0x05;
  const TLV_SERVICE_PARAMS: u8 = 0x06;
-@@ -38,2 +42,3 @@
+@@ -38,2 +48,3 @@
  const TLV_VHT_CAPS: u8 = 0x11;
 +const TLV_CHAN_SEQ: u8 = 0x12;
  /// HT capabilities element: id and length of its 26 byte body
-@@ -74,2 +79,15 @@
+@@ -45,5 +56,8 @@
+ /// After AWDL starts, Broadcom firmware can take ~2-2.5 s to finish channel
+-/// setup and learn a peer before `awdl_opmode` succeeds, so retrying every
+-/// 500 ms for 3 s lets local peers settle without false rejection.
++/// setup and learn a peer before `awdl_opmode` succeeds, so retrying for 3 s
++/// lets local peers settle without false rejection. Mostly it takes a moment
++/// only: in the first second it is tried more often.
+ const SYNC_RETRY: Duration = Duration::from_millis(500);
++const SYNC_RETRY_SOON: Duration = Duration::from_millis(150);
++const SYNC_SOON: Duration = Duration::from_secs(1);
+ const SYNC_RETRY_FOR: Duration = Duration::from_secs(3);
+@@ -74,2 +88,15 @@
  const AIRDROP_SERVICE_PARAMS: [u8; 11] = [0, 0, 0, 0x0c, 0, 0, 0, 0x28, 0, 0x40, 0x04];
 +/// The driver sets the 5 GHz channel half a second after AWDL starts, the
 +/// channel sequence of another device comes after that.
-+const CHANNELS_FROM: Duration = Duration::from_secs(1);
++const CHANNELS_FROM: Duration = Duration::from_millis(600);
 +/// Pause after the driver refused a channel sequence.
 +const CHANNELS_RETRY: Duration = Duration::from_millis(2500);
 +/// How long the channels of one device are kept while several want something.
@@ -47,7 +147,17 @@ See PKGBUILD. Goes on top of pr153.patch.
 +/// The country a device announces that does not know where it is.
 +const NOWHERE: [u8; 2] = *b"X0";
  
-@@ -178,2 +196,31 @@
+@@ -173,2 +200,9 @@
+     airdrop_port: Option<u16>,
++    /// Whether it announces that service now. An iPhone does for some
++    /// seconds after a Bluetooth request, its port is closed otherwise.
++    pub open: bool,
++    /// How often it began to
++    pub openings: u32,
++    /// Frames in a row in which the service was missing
++    missing: u8,
+     pub last_seen: Option<Instant>,
+@@ -178,2 +212,53 @@
      election: Option<Election>,
 +    /// Whether the election is of the second version. Older devices only
 +    /// know the first, newer ones send both.
@@ -78,8 +188,30 @@ See PKGBUILD. Goes on top of pr153.patch.
 +/// What more than half of `votes` say.
 +fn most<T: Copy + Eq>(votes: &[T]) -> Option<T> {
 +    votes.iter().copied().find(|v| votes.iter().filter(|o| *o == v).count() * 2 > votes.len())
++}
++
++impl Peer {
++    /// Takes in a frame of `kind` with or without the AirDrop service, says
++    /// whether that opened or closed it.
++    fn announces(&mut self, service: bool, kind: u8) -> bool {
++        let was = self.open;
++        if service {
++            self.missing = 0;
++            self.open = true;
++            self.openings += u32::from(!was);
++        } else if self.open && kind == AWDL_AF_ALL {
++            self.missing += 1;
++            self.open = self.missing < CLOSED_AFTER;
++        }
++        self.open != was
++    }
++}
++
++/// The pause between two tries to follow a master, `since` the first.
++fn sync_retry(since: Duration) -> Duration {
++    if since < SYNC_SOON { SYNC_RETRY_SOON } else { SYNC_RETRY }
  }
-@@ -235,2 +282,109 @@
+@@ -235,2 +320,109 @@
      timed_out_masters: HashMap<[u8; 6], Instant>,
 +    /// The channel sequence the firmware has, None: its own
 +    channels: Option<ChanSeq>,
@@ -189,7 +321,7 @@ See PKGBUILD. Goes on top of pr153.patch.
 +fn is_country(code: [u8; 2]) -> bool {
 +    code.iter().all(u8::is_ascii_uppercase) && !matches!(&code, b"XX" | b"ZZ")
  }
-@@ -238,24 +392,46 @@
+@@ -238,24 +430,46 @@
  impl Awdl {
 -    /// Creates the AWDL interface and starts AWDL with the firmware.
 -    pub fn up(mut nl: Nl80211, mac: [u8; 6], host: String) -> Result<Self> {
@@ -254,14 +386,14 @@ See PKGBUILD. Goes on top of pr153.patch.
 +    fn new(nl: Nl80211, mac: [u8; 6], host: String, region: Arc<Mutex<Region>>) -> Self {
 +        Awdl {
              service: None,
-@@ -266,4 +442,4 @@
+@@ -266,4 +480,4 @@
              host,
 -            country,
 -            chan: chan.unwrap_or(44),
 +            country: NOWHERE,
 +            chan: 44,
              master: None,
-@@ -275,19 +451,9 @@
+@@ -275,19 +489,9 @@
              timed_out_masters: HashMap::new(),
 -        };
 -        let (payload, oob) = awdl.frames();
@@ -287,11 +419,11 @@ See PKGBUILD. Goes on top of pr153.patch.
 -        awdl.configure_netdev();
 -        Ok(awdl)
      }
-@@ -409,2 +575,3 @@
+@@ -409,2 +613,3 @@
      pub fn refresh(&mut self) -> Result<()> {
 +        self.learn_region();
          let (payload, oob) = self.frames();
-@@ -413,2 +580,34 @@
+@@ -413,2 +618,34 @@
  
 +    /// The devices heard lately.
 +    fn live(&self) -> impl Iterator<Item = &Peer> {
@@ -326,14 +458,21 @@ See PKGBUILD. Goes on top of pr153.patch.
 +    }
 +
      /// awdl0 outside NetworkManager, with an EUI-64 link local address that
-@@ -445,2 +644,6 @@
+@@ -422,2 +659,6 @@
+         let _ = Command::new("ip").args(["link", "set", &self.ifname, "up"]).status();
++        // The kernel gives the address once it has noticed that the link
++        // works, it looks once a second. Set by hand it is there at once.
++        let address = format!("{}/64", link_local(&self.mac));
++        let _ = Command::new("ip").args(["-6", "addr", "add", &address, "dev", &self.ifname, "nodad"]).output();
+     }
+@@ -445,2 +686,6 @@
          let mut vht = None;
 +        let mut channels = None;
 +        let mut channels_with_timing = None;
 +        let mut election_v1 = None;
 +        let mut country = None;
          let now = Instant::now();
-@@ -450,2 +653,15 @@
+@@ -450,2 +695,15 @@
                  TLV_VHT_CAPS => vht = vht_ie(value),
 +                TLV_CHAN_SEQ => channels = chan_seq(value),
 +                TLV_SYNC_PARAMS => channels_with_timing = value.get(33..).and_then(chan_seq),
@@ -349,7 +488,7 @@ See PKGBUILD. Goes on top of pr153.patch.
 +                    });
 +                }
                  TLV_ELECTION_V2 if value.len() >= 24 => {
-@@ -494,2 +710,8 @@
+@@ -494,2 +752,8 @@
          peer.last_seen = Some(now);
 +        // The form for older devices only for them, a newer one says less in it
 +        peer.channels_alone |= channels.is_some();
@@ -358,7 +497,18 @@ See PKGBUILD. Goes on top of pr153.patch.
 +        let election = election.or(election_v1.filter(|_| !peer.election_v2));
 +        peer.country = country.or(peer.country);
          let mut ies_changed = false;
-@@ -779,2 +1001,65 @@
+@@ -505,2 +769,5 @@
+         }
++        if peer.announces(instance.is_some() || airdrop.is_some(), body[AWDL_AF_KIND]) {
++            info!("AirDrop of {} is {}", mac_str(&addr), if peer.open { "open" } else { "closed" });
++        }
+         if let Some(inst) = instance {
+@@ -622,3 +889,3 @@
+         }
+-        if self.sync_pending.is_some_and(|(_, last)| last.elapsed() >= SYNC_RETRY) {
++        if self.sync_pending.is_some_and(|(first, last)| last.elapsed() >= sync_retry(first.elapsed())) {
+             self.sync();
+@@ -779,2 +1046,65 @@
  
 +    /// Goes to the channels of `whom` in each availability window: data
 +    /// passes only between two devices with the same channel sequence, and
@@ -424,7 +574,46 @@ See PKGBUILD. Goes on top of pr153.patch.
 +    }
 +
      fn current_sync_addr(&self) -> Option<[u8; 6]> {
-@@ -1278,2 +1563,299 @@
+@@ -814,2 +1144,3 @@
+             peer.airdrop_port = None;
++            peer.open = false;
+         }
+@@ -1135,2 +1466,34 @@
+     #[test]
++    fn notices_that_an_iphone_closed_its_airdrop_and_opened_it_again() {
++        let mut peer = Peer::default();
++        assert!(!peer.announces(false, AWDL_AF_ALL));
++        assert!(peer.announces(true, AWDL_AF_ALL));
++        // The short frames never name a service, and one full frame without
++        // it says nothing yet
++        assert!((0..50).all(|_| !peer.announces(false, 0)));
++        assert!(!peer.announces(false, AWDL_AF_ALL));
++        assert!(!peer.announces(true, AWDL_AF_ALL));
++        assert_eq!((peer.open, peer.openings), (true, 1));
++        assert!((1..CLOSED_AFTER).all(|_| !peer.announces(false, AWDL_AF_ALL)));
++        assert!(peer.announces(false, AWDL_AF_ALL));
++        assert_eq!((peer.open, peer.openings), (false, 1));
++        assert!(peer.announces(true, AWDL_AF_ALL));
++        assert_eq!((peer.open, peer.openings), (true, 2));
++    }
++
++    #[test]
++    fn follows_a_new_master_soon() {
++        let tries = |span: Duration| {
++            let (mut at, mut n) = (Duration::ZERO, 0);
++            while at < span {
++                at += sync_retry(at);
++                n += 1;
++            }
++            n
++        };
++        assert!(tries(Duration::from_secs(1)) >= 6);
++        assert!(tries(SYNC_RETRY_FOR) <= 12, "the firmware is asked too often");
++    }
++
++    #[test]
+     fn link_local_flips_the_local_bit() {
+@@ -1278,2 +1641,299 @@
      }
 +}
 +
@@ -724,15 +913,109 @@ See PKGBUILD. Goes on top of pr153.patch.
 +        assert_eq!(channel_and_class(40, 0x17), Some([40, 115]));
 +    }
  }
+--- a/apps/t2-drop/src/ble.rs
++++ b/apps/t2-drop/src/ble.rs
+@@ -16,3 +16,4 @@
+ use anyhow::{Context, Result};
+-use log::{debug, warn};
++use log::{debug, info, warn};
++use tokio::sync::Notify;
+ use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+@@ -148,2 +149,7 @@
+ 
++/// So long one request goes out before a new one takes its place, from a new
++/// address. An iPhone opens its AirDrop when it hears of somebody new and
++/// closes it again after some seconds, also while the same one goes on.
++pub(crate) const REQUEST_NEW: Duration = Duration::from_secs(5);
++
+ /// Lowers the adapter's LE advertising interval for fast AirDrop wake-up,
+@@ -236,3 +242,4 @@
+ impl BeaconScanner {
+-    pub async fn start() -> Result<Self> {
++    /// `near` is notified when a sender is heard that was not there before.
++    pub async fn start(near: Arc<Notify>) -> Result<Self> {
+         let connection = Connection::system().await.context("system bus")?;
+@@ -280,3 +287,3 @@
+             .name("t2drop-ble-mon".into())
+-            .spawn(move || run_monitor(monitor, thread_wake, thread_senders, thread_alive))
++            .spawn(move || run_monitor(monitor, thread_wake, thread_senders, thread_alive, &near))
+         {
+@@ -332,3 +339,8 @@
+ 
+-fn run_monitor(monitor: AdvMonitor, wake: Arc<OwnedFd>, senders: Senders, alive: Arc<AtomicBool>) {
++/// Notes that `addr` was heard. Whether it was not there before.
++fn heard(senders: &Senders, addr: [u8; 6]) -> bool {
++    senders.lock().unwrap().insert(addr, Instant::now()).is_none_or(|last| last.elapsed() >= SENDER_LOST)
++}
++
++fn run_monitor(monitor: AdvMonitor, wake: Arc<OwnedFd>, senders: Senders, alive: Arc<AtomicBool>, near: &Notify) {
+     let mut buf = [0u8; 2048];
+@@ -356,4 +368,4 @@
+                     Ok(Some(MonitorEvent::DeviceFound { addr, eir })) => {
+-                        if eir_has_airdrop(eir) {
+-                            senders.lock().unwrap().insert(addr, Instant::now());
++                        if eir_has_airdrop(eir) && heard(&senders, addr) {
++                            near.notify_one();
+                         }
+@@ -381,2 +393,13 @@
+ 
++/// Lets the request go out as often as AIRDROP_ADV says. Without that it
++/// goes out four times less often, which is no reason to fail.
++async fn hurry(index: u16) {
++    static TOLD: AtomicBool = AtomicBool::new(false);
++    if let Ok(Err(err)) = tokio::task::spawn_blocking(move || mgmt::hurry_adv(index, AIRDROP_ADV)).await
++        && !TOLD.swap(true, Ordering::Relaxed)
++    {
++        info!("the Bluetooth request goes out at the pace of the kernel: {err:#}");
++    }
++}
++
+ /// A registered AirDrop advertisement, removed by `stop`.
+@@ -387,2 +410,3 @@
+     restore: Option<(u16, AdvTiming)>,
++    since: Instant,
+ }
+@@ -390,2 +414,7 @@
+ impl AirDropBeacon {
++    /// Whether a new request should take the place of this one.
++    pub fn is_old(&self) -> bool {
++        self.since.elapsed() >= REQUEST_NEW
++    }
++
+     pub async fn start() -> Result<Self> {
+@@ -422,4 +451,7 @@
+         }
++        if let Some(index) = adapter_index(&adapter) {
++            hurry(index).await;
++        }
+         debug!("AirDrop advertisement on {}", adapter.as_str());
+-        Ok(Self { connection, adapter, restore })
++        Ok(Self { connection, adapter, restore, since: Instant::now() })
+     }
+@@ -477,2 +509,12 @@
+     }
++
++    #[test]
++    fn a_sender_is_new_only_once() {
++        let senders = Senders::default();
++        assert!(heard(&senders, [1; 6]));
++        assert!(!heard(&senders, [1; 6]));
++        assert!(heard(&senders, [2; 6]));
++        *senders.lock().unwrap().get_mut(&[1; 6]).unwrap() -= SENDER_LOST;
++        assert!(heard(&senders, [1; 6]));
++    }
+ 
 --- a/apps/t2-drop/src/link.rs
 +++ b/apps/t2-drop/src/link.rs
-@@ -0,0 +1,216 @@
+@@ -0,0 +1,349 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +//! Connections over AWDL. Both devices are on a common channel only a part of
 +//! every second, and only while both know that the other wants something.
 +
-+use std::net::{Ipv6Addr, TcpStream};
-+use std::os::fd::AsRawFd;
++use std::collections::VecDeque;
++use std::io;
++use std::net::{Ipv6Addr, SocketAddrV6, TcpStream};
++use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 +use std::sync::{Arc, Mutex};
 +use std::time::{Duration, Instant};
 +
@@ -743,6 +1026,12 @@ See PKGBUILD. Goes on top of pr153.patch.
 +/// counts as silent for TCP, although it answers. Not less after that
 +/// either, TCP counts from when the receiver took data last.
 +const PATIENT: Duration = Duration::from_secs(150);
++/// Pause between two tries to connect. What is sent while the other device
++/// is on another channel is lost, and TCP repeats its first packet only
++/// after a second: that cost up to 1.7 s of the 2 s that finding took.
++const TRY_EVERY: Duration = Duration::from_millis(250);
++/// The most tries that go on side by side, the oldest one ends for a new one.
++const TRIES: usize = 6;
 +
 +/// What a connection is at.
 +#[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -847,6 +1136,84 @@ See PKGBUILD. Goes on top of pr153.patch.
 +    (o[11] == 0xff && o[12] == 0xfe).then_some([o[8] ^ 2, o[9], o[10], o[13], o[14], o[15]])
 +}
 +
++/// Starts to connect to `to` without waiting for it.
++fn knock(to: &SocketAddrV6) -> io::Result<OwnedFd> {
++    // SAFETY: plain socket(2) call, the descriptor is owned right after.
++    let fd = unsafe { libc::socket(libc::AF_INET6, libc::SOCK_STREAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC, 0) };
++    if fd < 0 {
++        return Err(io::Error::last_os_error());
++    }
++    // SAFETY: fd is a fresh descriptor not owned elsewhere.
++    let fd = unsafe { OwnedFd::from_raw_fd(fd) };
++    // SAFETY: an all zero sockaddr_in6 is valid.
++    let mut addr: libc::sockaddr_in6 = unsafe { std::mem::zeroed() };
++    addr.sin6_family = libc::AF_INET6 as libc::sa_family_t;
++    addr.sin6_port = to.port().to_be();
++    addr.sin6_addr.s6_addr = to.ip().octets();
++    addr.sin6_scope_id = to.scope_id();
++    // SAFETY: addr is a valid sockaddr_in6 of the given size.
++    let r = unsafe { libc::connect(fd.as_raw_fd(), (&raw const addr).cast(), std::mem::size_of_val(&addr) as libc::socklen_t) };
++    match io::Error::last_os_error() {
++        err if r < 0 && err.raw_os_error() != Some(libc::EINPROGRESS) => Err(err),
++        _ => Ok(fd),
++    }
++}
++
++/// How a try to connect ended.
++fn outcome(fd: &OwnedFd) -> io::Result<()> {
++    let (mut error, mut len) = (0i32, 4 as libc::socklen_t);
++    // SAFETY: error and len are valid for getsockopt, fd an open socket.
++    let r = unsafe { libc::getsockopt(fd.as_raw_fd(), libc::SOL_SOCKET, libc::SO_ERROR, (&raw mut error).cast(), &mut len) };
++    match (r, error) {
++        (0, 0) => Ok(()),
++        (0, error) => Err(io::Error::from_raw_os_error(error)),
++        _ => Err(io::Error::last_os_error()),
++    }
++}
++
++/// Connects to `to` as soon as it can be reached, for at most `patience` and
++/// while `go_on` says so: a new try every TRY_EVERY beside those before, the
++/// first that succeeds is taken. A device that is only waking up refuses at
++/// first, that is no reason to stop.
++pub fn reach(to: &SocketAddrV6, patience: Duration, go_on: &dyn Fn() -> bool) -> io::Result<TcpStream> {
++    let end = Instant::now() + patience;
++    let mut next = Instant::now();
++    let mut tries: VecDeque<OwnedFd> = VecDeque::new();
++    let mut why = io::Error::from(io::ErrorKind::TimedOut);
++    loop {
++        let now = Instant::now();
++        if now >= end || !go_on() {
++            return Err(why);
++        }
++        if now >= next {
++            next = now + TRY_EVERY;
++            if tries.len() == TRIES {
++                tries.pop_front();
++            }
++            match knock(to) {
++                Ok(fd) => tries.push_back(fd),
++                Err(err) => why = err,
++            }
++        }
++        let mut fds: Vec<libc::pollfd> =
++            tries.iter().map(|fd| libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLOUT, revents: 0 }).collect();
++        let pause = next.min(end).saturating_duration_since(Instant::now()).as_millis() as i32 + 1;
++        // SAFETY: fds holds valid pollfd entries for descriptors that are open.
++        unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, pause) };
++        for i in (0..fds.len()).rev().filter(|i| fds[*i].revents != 0) {
++            let Some(fd) = tries.remove(i) else { continue };
++            match outcome(&fd) {
++                Ok(()) => {
++                    let tcp = TcpStream::from(fd);
++                    tcp.set_nonblocking(false)?;
++                    return Ok(tcp);
++                }
++                Err(err) => why = err,
++            }
++        }
++    }
++}
++
 +fn set(tcp: &TcpStream, level: i32, option: i32, value: i32) {
 +    // SAFETY: value is a valid int for setsockopt, tcp an open socket.
 +    unsafe { libc::setsockopt(tcp.as_raw_fd(), level, option, (&raw const value).cast(), 4) };
@@ -936,6 +1303,53 @@ See PKGBUILD. Goes on top of pr153.patch.
 +        drop((asked, upload, b));
 +    }
 +
++    fn here(port: u16) -> SocketAddrV6 {
++        SocketAddrV6::new(Ipv6Addr::LOCALHOST, port, 0, 0)
++    }
++
++    #[test]
++    fn a_lost_first_packet_costs_a_quarter_of_a_second_and_not_a_whole_one() {
++        // Linux drops the first packet of a connection while the queue of
++        // the listener is full, as the air does while the channels differ
++        let listener = std::net::TcpListener::bind("[::1]:0").unwrap();
++        // SAFETY: listener is an open listening socket.
++        assert_eq!(unsafe { libc::listen(listener.as_raw_fd(), 0) }, 0);
++        let to = here(listener.local_addr().unwrap().port());
++        let full = TcpStream::connect(to).unwrap();
++        assert!(TcpStream::connect_timeout(&to.into(), Duration::from_millis(100)).is_err());
++        let free = std::thread::spawn(move || {
++            std::thread::sleep(Duration::from_millis(400));
++            drop(listener.accept().unwrap());
++            listener
++        });
++        let began = Instant::now();
++        reach(&to, Duration::from_secs(5), &|| true).unwrap();
++        let took = began.elapsed();
++        assert!(took >= Duration::from_millis(390) && took < Duration::from_millis(900), "{took:?}");
++        drop((free.join().unwrap(), full));
++    }
++
++    #[test]
++    fn waits_for_a_device_that_only_wakes_up() {
++        let to = here(std::net::TcpListener::bind("[::1]:0").unwrap().local_addr().unwrap().port());
++        let opens = std::thread::spawn(move || {
++            std::thread::sleep(Duration::from_millis(600));
++            std::net::TcpListener::bind(to).unwrap().accept().unwrap()
++        });
++        reach(&to, Duration::from_secs(5), &|| true).unwrap();
++        opens.join().unwrap();
++    }
++
++    #[test]
++    fn says_why_nobody_was_reached_and_stops_when_told() {
++        let to = here(std::net::TcpListener::bind("[::1]:0").unwrap().local_addr().unwrap().port());
++        let err = reach(&to, Duration::from_millis(300), &|| true).unwrap_err();
++        assert_eq!(err.kind(), io::ErrorKind::ConnectionRefused);
++        let began = Instant::now();
++        reach(&to, Duration::from_secs(5), &|| began.elapsed() < Duration::from_millis(100)).unwrap_err();
++        assert!(began.elapsed() < Duration::from_secs(1));
++    }
++
 +    #[test]
 +    fn finds_the_mac_address_again() {
 +        let mac = [0x02, 0x00, 0x5e, 0x01, 0x02, 0x03];
@@ -949,6 +1363,278 @@ See PKGBUILD. Goes on top of pr153.patch.
  mod ble;
 +mod link;
  mod nl80211;
+--- a/apps/t2-drop/src/mgmt.rs
++++ b/apps/t2-drop/src/mgmt.rs
+@@ -17,2 +17,3 @@
+ const BTPROTO_HCI: libc::c_int = 1;
++const HCI_CHANNEL_RAW: u16 = 0;
+ const HCI_CHANNEL_CONTROL: u16 = 3;
+@@ -32,2 +33,3 @@
+ const MGMT_OP_READ_INFO: u16 = 0x0004;
++const MGMT_OP_READ_ADV_FEATURES: u16 = 0x003d;
+ const MGMT_OP_READ_DEF_SYSTEM_CONFIG: u16 = 0x004b;
+@@ -45,2 +47,16 @@
+ 
++/// Flags for the secondary channels, only a controller with extended
++/// advertising has them
++const MGMT_ADV_FLAG_SEC_MASK: u32 = 1 << 7 | 1 << 8 | 1 << 9;
++
++const HCI_COMMAND_PKT: u8 = 0x01;
++const HCI_EVENT_PKT: u8 = 0x04;
++const HCI_EV_CMD_COMPLETE: u8 = 0x0e;
++const HCI_EV_CMD_STATUS: u8 = 0x0f;
++const HCI_OP_LE_SET_ADV_PARAM: u16 = 0x2006;
++const HCI_OP_LE_SET_ADV_ENABLE: u16 = 0x200a;
++const LE_ADV_NONCONN_IND: u8 = 0x03;
++const ADDR_LE_DEV_RANDOM: u8 = 0x01;
++const ALL_ADV_CHANNELS: u8 = 0x07;
++
+ const BDADDR_LE_PUBLIC: u8 = 0x01;
+@@ -85,20 +101,64 @@
+ 
+-struct Mgmt(OwnedFd);
++/// A Bluetooth socket for `channel` of adapter `dev`.
++fn hci_socket(dev: u16, channel: u16) -> Result<OwnedFd> {
++    // SAFETY: plain socket call, the result is checked.
++    let fd = unsafe { libc::socket(libc::AF_BLUETOOTH, libc::SOCK_RAW | libc::SOCK_CLOEXEC, BTPROTO_HCI) };
++    if fd < 0 {
++        return Err(io::Error::last_os_error()).context("Bluetooth socket");
++    }
++    // SAFETY: fd is a new descriptor owned by nobody else.
++    let fd = unsafe { OwnedFd::from_raw_fd(fd) };
++    let addr = SockaddrHci { family: libc::AF_BLUETOOTH as _, dev, channel };
++    // SAFETY: addr is a valid sockaddr_hci of the given size.
++    let r = unsafe {
++        libc::bind(
++            fd.as_raw_fd(),
++            &addr as *const SockaddrHci as *const libc::sockaddr,
++            std::mem::size_of::<SockaddrHci>() as libc::socklen_t,
++        )
++    };
++    if r < 0 {
++        return Err(io::Error::last_os_error()).context("bind the Bluetooth socket");
++    }
++    let timeout = libc::timeval { tv_sec: 2, tv_usec: 0 };
++    // SAFETY: timeout is a valid timeval of the given size.
++    unsafe {
++        libc::setsockopt(
++            fd.as_raw_fd(),
++            libc::SOL_SOCKET,
++            libc::SO_RCVTIMEO,
++            &timeout as *const libc::timeval as *const libc::c_void,
++            std::mem::size_of::<libc::timeval>() as libc::socklen_t,
++        );
++    }
++    Ok(fd)
++}
+ 
+-impl Mgmt {
+-    fn open() -> Result<Self> {
+-        // SAFETY: plain socket call, the result is checked.
+-        let fd = unsafe { libc::socket(libc::AF_BLUETOOTH, libc::SOCK_RAW | libc::SOCK_CLOEXEC, BTPROTO_HCI) };
+-        if fd < 0 {
+-            return Err(io::Error::last_os_error()).context("Bluetooth management socket");
+-        }
+-        // SAFETY: fd is a new descriptor owned by nobody else.
+-        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+-        let addr = SockaddrHci { family: libc::AF_BLUETOOTH as _, dev: HCI_DEV_NONE, channel: HCI_CHANNEL_CONTROL };
+-        // SAFETY: addr is a valid sockaddr_hci of the given size.
++/// Commands straight to the controller, for what the kernel does not offer.
++struct Controller(OwnedFd);
++
++impl Controller {
++    fn open(index: u16) -> Result<Self> {
++        const SOL_HCI: libc::c_int = 0;
++        const HCI_FILTER: libc::c_int = 2;
++        #[repr(C)]
++        struct Filter {
++            types: u32,
++            events: [u32; 2],
++            opcode: u16,
++        }
++        let fd = hci_socket(index, HCI_CHANNEL_RAW)?;
++        let filter = Filter {
++            types: 1 << HCI_EVENT_PKT,
++            events: [1 << HCI_EV_CMD_COMPLETE | 1 << HCI_EV_CMD_STATUS, 0],
++            opcode: 0,
++        };
++        // SAFETY: filter is a valid struct hci_filter of the given size.
+         let r = unsafe {
+-            libc::bind(
++            libc::setsockopt(
+                 fd.as_raw_fd(),
+-                &addr as *const SockaddrHci as *const libc::sockaddr,
+-                std::mem::size_of::<SockaddrHci>() as libc::socklen_t,
++                SOL_HCI,
++                HCI_FILTER,
++                (&raw const filter).cast(),
++                std::mem::size_of::<Filter>() as libc::socklen_t,
+             )
+@@ -106,14 +166,3 @@
+         if r < 0 {
+-            return Err(io::Error::last_os_error()).context("bind the Bluetooth management socket");
+-        }
+-        let timeout = libc::timeval { tv_sec: 2, tv_usec: 0 };
+-        // SAFETY: timeout is a valid timeval of the given size.
+-        unsafe {
+-            libc::setsockopt(
+-                fd.as_raw_fd(),
+-                libc::SOL_SOCKET,
+-                libc::SO_RCVTIMEO,
+-                &timeout as *const libc::timeval as *const libc::c_void,
+-                std::mem::size_of::<libc::timeval>() as libc::socklen_t,
+-            );
++            return Err(io::Error::last_os_error()).context("filter of the Bluetooth socket");
+         }
+@@ -122,2 +171,82 @@
+ 
++    /// Sends `opcode` and waits until the controller has done it.
++    fn command(&self, opcode: u16, params: &[u8]) -> Result<()> {
++        let mut msg = vec![HCI_COMMAND_PKT];
++        msg.extend(opcode.to_le_bytes());
++        msg.push(params.len() as u8);
++        msg.extend(params);
++        // SAFETY: msg is a valid buffer of the given length.
++        if unsafe { libc::write(self.0.as_raw_fd(), msg.as_ptr().cast(), msg.len()) } != msg.len() as isize {
++            return Err(io::Error::last_os_error()).with_context(|| format!("Bluetooth command {opcode:#06x}"));
++        }
++        let started = std::time::Instant::now();
++        let mut buf = [0u8; 300];
++        while started.elapsed() < Duration::from_secs(2) {
++            // SAFETY: buf is a valid buffer of the given length.
++            let n = unsafe { libc::read(self.0.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
++            if n < 0 {
++                let err = io::Error::last_os_error();
++                if err.kind() == io::ErrorKind::Interrupted {
++                    continue;
++                }
++                return Err(err).with_context(|| format!("Bluetooth command {opcode:#06x}"));
++            }
++            if let Some(status) = command_status(&buf[..n as usize], opcode) {
++                ensure!(status == 0, "Bluetooth command {opcode:#06x} failed with status {status:#04x}");
++                return Ok(());
++            }
++        }
++        bail!("no reply to Bluetooth command {opcode:#06x}")
++    }
++}
++
++/// What an event packet says about the command `opcode`.
++fn command_status(packet: &[u8], opcode: u16) -> Option<u8> {
++    let (status, of) = match *packet {
++        [HCI_EVENT_PKT, HCI_EV_CMD_COMPLETE, _, _, lo, hi, status, ..] => (status, [lo, hi]),
++        [HCI_EVENT_PKT, HCI_EV_CMD_STATUS, _, status, _, lo, hi, ..] => (status, [lo, hi]),
++        _ => return None,
++    };
++    (u16::from_le_bytes(of) == opcode).then_some(status)
++}
++
++fn adv_params(timing: AdvTiming) -> Vec<u8> {
++    let mut params = timing.min.to_le_bytes().to_vec();
++    params.extend(timing.max.to_le_bytes());
++    params.extend([LE_ADV_NONCONN_IND, ADDR_LE_DEV_RANDOM]);
++    params.extend([0; 7]); // nobody in particular
++    params.extend([ALL_ADV_CHANNELS, 0]);
++    params
++}
++
++/// Lets the advertisement that is on the air go out at `timing` from now on.
++/// The kernel sends one that nobody can connect to every 100 to 150 ms and
++/// takes no other interval for it (hci_enable_advertising_sync), whatever
++/// BlueZ or the management interface asks for. With extended advertising
++/// it does take the interval, nothing is done then.
++pub fn hurry_adv(index: u16, timing: AdvTiming) -> Result<()> {
++    let features = Mgmt::open()?.command(MGMT_OP_READ_ADV_FEATURES, index, &[])?;
++    let flags = features.first_chunk().map(|b| u32::from_le_bytes(*b)).context("short reply to MGMT_OP_READ_ADV_FEATURES")?;
++    if flags & MGMT_ADV_FLAG_SEC_MASK != 0 {
++        return Ok(());
++    }
++    hurry(&Controller::open(index)?, timing)
++}
++
++fn hurry(controller: &Controller, timing: AdvTiming) -> Result<()> {
++    // The interval can only be changed while nothing goes out
++    controller.command(HCI_OP_LE_SET_ADV_ENABLE, &[0])?;
++    let changed = controller.command(HCI_OP_LE_SET_ADV_PARAM, &adv_params(timing));
++    // On again in any case
++    controller.command(HCI_OP_LE_SET_ADV_ENABLE, &[1])?;
++    changed
++}
++
++struct Mgmt(OwnedFd);
++
++impl Mgmt {
++    fn open() -> Result<Self> {
++        hci_socket(HCI_DEV_NONE, HCI_CHANNEL_CONTROL).map(Self).context("Bluetooth management")
++    }
++
+     /// Sends `opcode` for adapter `index` and returns the parameters of
+@@ -449,2 +578,65 @@
+ 
++    /// A controller that answers every command with the status of `answer`.
++    fn controller(answer: impl Fn(u16) -> u8 + Send + 'static) -> (Controller, std::sync::mpsc::Receiver<Vec<u8>>) {
++        let mut fds = [0; 2];
++        // SAFETY: fds has room for the two descriptors, owned right after.
++        let (ours, theirs) = unsafe {
++            assert_eq!(libc::socketpair(libc::AF_UNIX, libc::SOCK_SEQPACKET, 0, fds.as_mut_ptr()), 0);
++            (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1]))
++        };
++        let (tell, commands) = std::sync::mpsc::channel();
++        std::thread::spawn(move || {
++            let mut buf = [0u8; 300];
++            loop {
++                // SAFETY: buf is valid for its length, theirs is open.
++                let n = unsafe { libc::read(theirs.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
++                if n <= 0 {
++                    return;
++                }
++                let _ = tell.send(buf[..n as usize].to_vec());
++                let status = answer(u16::from_le_bytes([buf[1], buf[2]]));
++                // Somebody else's command in between
++                for reply in [vec![4, 0x0e, 4, 1, 0x0c, 0x20, 0x0c], vec![4, 0x0e, 4, 1, buf[1], buf[2], status]] {
++                    // SAFETY: reply is valid for its length.
++                    unsafe { libc::write(theirs.as_raw_fd(), reply.as_ptr().cast(), reply.len()) };
++                }
++            }
++        });
++        (Controller(ours), commands)
++    }
++
++    #[test]
++    fn the_request_goes_out_as_often_as_asked_for() {
++        let (it, commands) = controller(|_| 0);
++        hurry(&it, AdvTiming { min: 40, max: 64 }).unwrap();
++        drop(it);
++        let got: Vec<_> = commands.iter().collect();
++        assert_eq!(got, [
++            vec![1, 0x0a, 0x20, 1, 0],
++            vec![1, 0x06, 0x20, 15, 40, 0, 64, 0, 3, 1, 0, 0, 0, 0, 0, 0, 0, 7, 0],
++            vec![1, 0x0a, 0x20, 1, 1],
++        ]);
++    }
++
++    #[test]
++    fn a_controller_that_refuses_the_interval_still_sends_the_request() {
++        let (it, commands) = controller(|opcode| if opcode == HCI_OP_LE_SET_ADV_PARAM { 0x12 } else { 0 });
++        assert!(hurry(&it, AdvTiming { min: 40, max: 64 }).is_err());
++        drop(it);
++        assert_eq!(commands.iter().last().unwrap(), [1, 0x0a, 0x20, 1, 1]);
++        // One that cannot be stopped is left as it is
++        let (it, commands) = controller(|_| 0x0c);
++        assert!(hurry(&it, AdvTiming { min: 40, max: 64 }).is_err());
++        drop(it);
++        assert_eq!(commands.iter().count(), 1);
++    }
++
++    #[test]
++    fn reads_the_status_of_a_command() {
++        assert_eq!(command_status(&[4, 0x0e, 4, 1, 0x0a, 0x20, 0], 0x200a), Some(0));
++        assert_eq!(command_status(&[4, 0x0f, 4, 0x0c, 1, 0x0a, 0x20], 0x200a), Some(0x0c));
++        assert_eq!(command_status(&[4, 0x0e, 4, 1, 0x06, 0x20, 0], 0x200a), None);
++        assert_eq!(command_status(&[4, 0x3e, 2], 0x200a), None);
++    }
++
+     #[test]
 --- a/apps/t2-drop/src/nl80211.rs
 +++ b/apps/t2-drop/src/nl80211.rs
 @@ -72,2 +72,3 @@
@@ -1037,32 +1723,114 @@ See PKGBUILD. Goes on top of pr153.patch.
  }
 --- a/apps/t2-drop/src/receive.rs
 +++ b/apps/t2-drop/src/receive.rs
-@@ -25,2 +25,3 @@
+@@ -13,2 +13,3 @@
+ use std::net::{Ipv6Addr, SocketAddrV6, TcpListener, TcpStream};
++use std::os::fd::AsRawFd;
+ use std::sync::{Arc, Mutex, Weak};
+@@ -25,2 +26,3 @@
  use crate::airdrop::File;
 +use crate::link::{Stage, Talk, Talking, keep_lively, mac_of};
  
-@@ -30,3 +31,3 @@
+@@ -30,3 +32,3 @@
  /// User approval on /Ask blocks in the D-Bus call (AGENT_TIMEOUT), not on TCP I/O.
 -const IDLE: Duration = Duration::from_secs(30);
 +const IDLE: Duration = Duration::from_secs(60);
  /// Grace period to wait for the final `0\r\n\r\n` HTTP chunk once a chunked
-@@ -123,3 +124,3 @@
+@@ -39,2 +41,4 @@
+ const ACCEPTED_ASK_TTL: Duration = Duration::from_secs(60);
++/// The same once the connection of the /Ask has ended.
++const UPLOAD_ELSEWHERE: Duration = Duration::from_secs(10);
+ 
+@@ -59,2 +63,45 @@
+     fn transfer(&self, active: bool);
++    /// The sender left while the user was asked (`accepted` is false), or
++    /// what the user accepted did not arrive.
++    fn ended(&self, _ask: &Ask, _accepted: bool) {}
++}
++
++/// What the user accepted and has not got yet. The last one that lets go of
++/// it without `arrived` tells the user, who would wait for it otherwise.
++struct Owed {
++    handler: Arc<dyn Handler>,
++    ask: Ask,
++    arrived: AtomicBool,
++}
++
++impl Drop for Owed {
++    fn drop(&mut self) {
++        if !self.arrived.load(Ordering::Relaxed) {
++            warn!("AirDrop from {}: accepted, but nothing arrived", self.ask.sender_name);
++            self.handler.ended(&self.ask, true);
++        }
++    }
++}
++
++/// Runs `ask`, and `left` once when the other side closes `tcp` meanwhile.
++fn ask_while_there<T>(tcp: &TcpStream, left: impl FnOnce() + Send, ask: impl FnOnce() -> T) -> T {
++    let decided = AtomicBool::new(false);
++    std::thread::scope(|scope| {
++        scope.spawn(|| {
++            while !decided.load(Ordering::Relaxed) {
++                // Not POLLIN: the upload may be waiting already
++                let mut fd = libc::pollfd { fd: tcp.as_raw_fd(), events: libc::POLLRDHUP, revents: 0 };
++                // SAFETY: fd is a valid pollfd for one descriptor, tcp stays open.
++                if unsafe { libc::poll(&mut fd, 1, 100) } > 0 {
++                    if !decided.load(Ordering::Relaxed) {
++                        left();
++                    }
++                    return;
++                }
++            }
++        });
++        let answer = ask();
++        decided.store(true, Ordering::Relaxed);
++        answer
++    })
+ }
+@@ -93,2 +140,3 @@
+     ask: Ask,
++    owed: Arc<Owed>,
+     transfer: Weak<Mutex<Option<Transfer>>>,
+@@ -123,3 +171,3 @@
      /// connection gets its own thread.
 -    pub fn serve(self, handler: Arc<dyn Handler>, stop: &AtomicBool) {
 +    pub fn serve(self, handler: Arc<dyn Handler>, stop: &AtomicBool, talking: &Talking) {
          if let Err(err) = self.listener.set_nonblocking(true) {
-@@ -147,2 +148,3 @@
+@@ -133,3 +181,5 @@
+                 Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+-                    std::thread::sleep(Duration::from_millis(100));
++                    let mut fd = libc::pollfd { fd: self.listener.as_raw_fd(), events: libc::POLLIN, revents: 0 };
++                    // SAFETY: fd is a valid pollfd for one descriptor.
++                    unsafe { libc::poll(&mut fd, 1, 100) };
+                     continue;
+@@ -147,2 +197,3 @@
              let accepted_asks = accepted_asks.clone();
 +            let talking = talking.clone();
              std::thread::spawn(move || {
-@@ -152,4 +154,5 @@
+@@ -152,6 +203,21 @@
                  });
 +                let talk = peer_ip.and_then(|ip| mac_of(&ip)).map(|mac| talking.with(mac));
                  let peer = stream.peer_addr().map(|a| a.to_string()).unwrap_or_default();
 -                if let Err(err) = serve_connection(stream, peer_ip, config, handler, &accepted_asks) {
 +                if let Err(err) = serve_connection(stream, peer_ip, config, handler, &accepted_asks, talk.as_ref()) {
                      warn!("AirDrop connection {peer}: {err:#}");
-@@ -184,6 +187,8 @@
+                 }
++                // An upload that was accepted here may still come on another connection
++                let waits = |asks: &AcceptedAsks| peer_ip.is_some_and(|ip| asks.lock().unwrap().contains_key(&ip));
++                let ended = Instant::now();
++                while waits(&accepted_asks) && ended.elapsed() < UPLOAD_ELSEWHERE {
++                    std::thread::sleep(Duration::from_millis(200));
++                }
++                if let Some(ip) = peer_ip {
++                    let mut asks = accepted_asks.lock().unwrap();
++                    if asks.get(&ip).is_some_and(|p| p.accepted_at + UPLOAD_ELSEWHERE <= Instant::now()) {
++                        let late = asks.remove(&ip);
++                        drop(asks);
++                        drop(late);
++                    }
++                }
+             });
+@@ -184,6 +250,8 @@
      accepted_asks: &AcceptedAsks,
 +    talk: Option<&Talk>,
  ) -> Result<()> {
@@ -1072,31 +1840,82 @@ See PKGBUILD. Goes on top of pr153.patch.
 -    let _ = tcp.set_nodelay(true);
 +    keep_lively(&tcp);
      let conn = ServerConnection::new(config)?;
-@@ -200,2 +205,3 @@
+@@ -194,2 +262,3 @@
+     let mut transfer: Option<SharedTransfer> = None;
++    let mut owed: Option<Arc<Owed>> = None;
+     loop {
+@@ -200,2 +269,3 @@
          debug!("AirDrop {} {} bytes", request.path, request.body.len());
 +        talk.inspect(|t| t.step());
          let mut upload_guard = ClearOnDrop(None);
-@@ -206,3 +212,9 @@
+@@ -206,3 +276,24 @@
                  info!("AirDrop from {} ({}): {:?}", a.sender_name, a.sender_model, a.files);
+-                let accepted = handler.ask(&a);
 +                // The time that the person takes counts as part of the
 +                // transfer: the sender stops its Bluetooth advertisement
 +                // meanwhile, and AWDL would go down without it
 +                let waiting = Transfer::start(handler.clone());
 +                stage(Stage::Deciding);
-                 let accepted = handler.ask(&a);
++                let (began, left) = (Instant::now(), AtomicBool::new(false));
++                let accepted = ask_while_there(
++                    &reader.get_ref().sock,
++                    || {
++                        info!("AirDrop from {}: the sender left before the answer", a.sender_name);
++                        left.store(true, Ordering::Relaxed);
++                        handler.ended(&a, false);
++                    },
++                    || handler.ask(&a),
++                ) && !left.load(Ordering::Relaxed);
++                info!(
++                    "AirDrop from {}: {} after {:.1} s",
++                    a.sender_name,
++                    if accepted { "accepted" } else { "not accepted" },
++                    began.elapsed().as_secs_f32()
++                );
 +                stage(if accepted { Stage::Moving } else { Stage::Open });
                  if accepted {
-@@ -229,2 +241,3 @@
+@@ -213,2 +304,4 @@
+                     let shared: SharedTransfer = Arc::new(Mutex::new(Some(Transfer::start(handler.clone()))));
++                    let due = Arc::new(Owed { handler: handler.clone(), ask: a.clone(), arrived: AtomicBool::new(false) });
++                    owed = Some(due.clone());
+                     if let Some(ip) = peer_ip {
+@@ -220,2 +313,3 @@
+                                 ask: a.clone(),
++                                owed: due,
+                                 transfer: Arc::downgrade(&shared),
+@@ -229,2 +323,3 @@
                  }
 +                drop(waiting);
                  ask = Some((a, accepted));
-@@ -288,2 +301,5 @@
+@@ -246,3 +341,3 @@
+                             .unwrap_or_else(|| Arc::new(Mutex::new(Some(Transfer::start(handler.clone())))));
+-                        Some((a, shared))
++                        Some((a, shared, owed.take()))
+                     }
+@@ -258,3 +353,3 @@
+                                 .unwrap_or_else(|| Arc::new(Mutex::new(Some(Transfer::start(handler.clone())))));
+-                            (p.ask, shared)
++                            (p.ask, shared, Some(p.owed))
+                         })
+@@ -263,3 +358,3 @@
+                 match matched {
+-                    Some((a, shared)) => {
++                    Some((a, shared, owed)) => {
+                         upload_guard.0 = Some(shared);
+@@ -273,3 +368,6 @@
+                             Ok(files) => {
++                                // The agent says itself what it could not save
++                                owed.inspect(|o| o.arrived.store(true, Ordering::Relaxed));
+                                 handler.deliver(&a, files)?;
++                                info!("AirDrop from {}: delivered", a.sender_name);
+                                 (200, Vec::new())
+@@ -288,2 +386,5 @@
          write_reply(reader.get_mut(), status, &body, !request.close_after_reply)?;
 +        if request.path == "/Upload" {
 +            stage(Stage::Open);
 +        }
          if request.close_after_reply {
-@@ -1067,2 +1083,109 @@
+@@ -1067,2 +1168,192 @@
      }
 +
 +    /// A person who takes their time, on either side: while they decide
@@ -1194,6 +2013,89 @@ See PKGBUILD. Goes on top of pr153.patch.
 +        assert!(talking.everybody().is_empty());
 +    }
 +
++    /// Notes what `ended` was told.
++    struct Told {
++        wait: Duration,
++        ended: Mutex<Vec<bool>>,
++        delivered: AtomicBool,
++    }
++    impl Handler for Told {
++        fn name(&self) -> String {
++            "Test".into()
++        }
++        fn ask(&self, _: &Ask) -> bool {
++            let until = Instant::now() + self.wait;
++            while Instant::now() < until && self.ended.lock().unwrap().is_empty() {
++                std::thread::sleep(Duration::from_millis(10));
++            }
++            true
++        }
++        fn deliver(&self, _: &Ask, _: Vec<File>) -> Result<()> {
++            self.delivered.store(true, Ordering::Relaxed);
++            Ok(())
++        }
++        fn transfer(&self, _: bool) {}
++        fn ended(&self, _: &Ask, accepted: bool) {
++            self.ended.lock().unwrap().push(accepted);
++        }
++    }
++
++    /// The other side closes its connection after `stays`, the user takes
++    /// `wait` to accept: what the user is told, and how soon.
++    fn sender_leaves(stays: Duration, wait: Duration) -> (Vec<bool>, Duration) {
++        let told = Arc::new(Told { wait, ended: Mutex::default(), delivered: AtomicBool::new(false) });
++        let listener = TcpListener::bind("[::1]:0").unwrap();
++        let sender = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
++        let (tcp, _) = listener.accept().unwrap();
++        let ask = Ask { id: "1".into(), sender_name: "Phone".into(), sender_model: String::new(), files: vec!["a".into()] };
++        let leaving = std::thread::spawn(move || {
++            std::thread::sleep(stays);
++            drop(sender);
++        });
++        let began = Instant::now();
++        let accepted = ask_while_there(&tcp, || told.ended(&ask, false), || told.ask(&ask));
++        let after = began.elapsed();
++        if accepted && told.ended.lock().unwrap().is_empty() {
++            let handler: Arc<dyn Handler> = told.clone();
++            drop(Owed { handler, ask, arrived: AtomicBool::new(false) });
++        }
++        leaving.join().unwrap();
++        let ended = told.ended.lock().unwrap().clone();
++        (ended, after)
++    }
++
++    #[test]
++    fn a_question_ends_when_its_sender_gives_up() {
++        let (ended, after) = sender_leaves(Duration::from_millis(300), Duration::from_secs(30));
++        assert_eq!(ended, [false]);
++        assert!(after < Duration::from_secs(1), "{after:?}");
++    }
++
++    #[test]
++    fn the_user_hears_that_an_accepted_file_never_came() {
++        let (ended, _) = sender_leaves(Duration::from_millis(600), Duration::from_millis(100));
++        assert_eq!(ended, [true]);
++    }
++
++    #[test]
++    fn nobody_is_told_of_a_missing_file_that_arrived() {
++        let told = Arc::new(Told { wait: Duration::ZERO, ended: Mutex::default(), delivered: AtomicBool::new(false) });
++        let server = Server::bind("::1", 0, 0).unwrap();
++        let port = server.listener.local_addr().unwrap().port();
++        let handler = told.clone();
++        let serving = std::thread::spawn(move || {
++            let (tcp, _) = server.listener.accept().unwrap();
++            let from = crate::awdl::link_local(&[2, 0, 0, 0, 0, 0xa]).parse().unwrap();
++            serve_connection(tcp, Some(from), server.config, handler, &AcceptedAsks::default(), None)
++        });
++        let files = vec![File { name: "a.txt".into(), data: b"hello".to_vec() }];
++        let receiver = crate::airdrop::Receiver::new("::1", 0, port).unwrap();
++        receiver.send("Sender", files, Duration::from_secs(20), &mut |_| {}).unwrap();
++        let _ = serving.join().unwrap();
++        assert!(told.delivered.load(Ordering::Relaxed));
++        assert!(told.ended.lock().unwrap().is_empty());
++    }
++
 +    #[test]
 +    fn a_person_decides_soon() {
 +        a_person_decides_after(Duration::from_secs(2));
@@ -1208,31 +2110,144 @@ See PKGBUILD. Goes on top of pr153.patch.
  }
 --- a/apps/t2-drop/src/service.rs
 +++ b/apps/t2-drop/src/service.rs
-@@ -36,2 +36,3 @@
- use crate::airdrop::{File, SendProgress};
-+use crate::awdl::Region;
- use crate::ble::{AirDropBeacon, BeaconScanner, BluetoothOff, SENDER_LOST};
-@@ -96,3 +97,3 @@
+@@ -39,3 +39,3 @@
+ use crate::receive::{Ask, Handler};
+-use crate::session::{ReceiverInfo, SendRequest, Session};
++use crate::session::{Learnt, ReceiverInfo, SendRequest, Session};
+ 
+@@ -78,2 +78,5 @@
+     fn deliver(&self, id: &str, sender_name: &str, names: Vec<String>, fds: Vec<OwnedFd>) -> zbus::Result<()>;
++    /// The sender left before the user answered, or what was accepted did
++    /// not arrive. An agent may do without this method.
++    fn ended(&self, id: &str, sender_name: &str, accepted: bool) -> zbus::Result<()>;
+ }
+@@ -96,3 +99,5 @@
      uploading: usize,
 -    /// Accepted incoming transfers still connected
++    /// Sends for which the receiver was reached, it needs no request any more
++    reached: usize,
 +    /// Incoming transfers, from the question to the user until they end
      incoming: usize,
-@@ -141,2 +142,4 @@
+@@ -141,2 +146,6 @@
      busy: Arc<AtomicBool>,
-+    /// Country and channel of the devices around, kept between sessions
-+    region: Arc<Mutex<Region>>,
++    /// What is known about the devices around, kept between sessions
++    learnt: Learnt,
++    /// Runs the housekeeping at once: a sender turned up, or an agent
++    hurry: Arc<tokio::sync::Notify>,
  }
-@@ -156,2 +159,3 @@
+@@ -156,2 +165,4 @@
              busy: Arc::default(),
-+            region: Arc::default(),
++            learnt: Learnt::default(),
++            hurry: Arc::default(),
          }
-@@ -216,4 +220,5 @@
+@@ -216,4 +227,5 @@
          let busy = self.busy.clone();
-+        let region = self.region.clone();
++        let learnt = self.learnt.clone();
          let session = tokio::task::spawn_blocking(move || {
 -            Session::start(&primary_interface()?, handler, receiving, browsing, busy, move |list| {
-+            Session::start(&primary_interface()?, handler, receiving, browsing, busy, region, move |list| {
++            Session::start(&primary_interface()?, handler, receiving, browsing, busy, learnt, move |list| {
                  let pairs: Vec<(String, String)> = list.iter().map(|r| (r.id.clone(), r.name.clone())).collect();
+@@ -259,3 +271,3 @@
+             None if wanted => {
+-                match BeaconScanner::start().await {
++                match BeaconScanner::start(self.hurry.clone()).await {
+                     Ok(scanner) => {
+@@ -319,2 +331,9 @@
+         if want_beacon {
++            let renew = {
++                let state = self.state.lock().unwrap();
++                state.reached == 0 && state.beacon.as_ref().is_some_and(AirDropBeacon::is_old)
++            };
++            if renew {
++                self.stop_beacon().await;
++            }
+             if let Err(err) = self.ensure_beacon().await {
+@@ -455,2 +474,15 @@
+ 
++    fn ended(&self, ask: &Ask, accepted: bool) {
++        let Some(agent) = self.agent() else { return };
++        let r = self.handle.block_on(async {
++            let proxy = self.proxy(&agent).await?;
++            let call = proxy.ended(&ask.id, &ask.sender_name, accepted);
++            tokio::time::timeout(Duration::from_secs(5), call).await??;
++            Ok::<_, anyhow::Error>(())
++        });
++        if let Err(err) = r {
++            log::debug!("AirDrop agent ended: {err:#}");
++        }
++    }
++
+     fn transfer(&self, active: bool) {
+@@ -530,6 +562,11 @@
+     async fn browse(&self, #[zbus(header)] header: Header<'_>) -> Result<(), Error> {
+-        self.state.lock().unwrap().browsers.insert(sender_of(&header));
++        let caller = sender_of(&header);
++        info!("{caller} looks for AirDrop receivers");
++        self.state.lock().unwrap().browsers.insert(caller);
+         self.browsing.store(true, Ordering::Relaxed);
+-        self.ensure_beacon().await.map_err(failed)?;
+-        self.ensure_session().await.map_err(failed)
++        let started = async {
++            self.ensure_beacon().await?;
++            self.ensure_session().await
++        };
++        started.await.inspect_err(|err| warn!("cannot look for AirDrop receivers: {err:#}")).map_err(failed)
+     }
+@@ -538,3 +575,6 @@
+         let mut state = self.state.lock().unwrap();
+-        state.browsers.remove(&sender_of(&header));
++        let caller = sender_of(&header);
++        if state.browsers.remove(&caller) {
++            info!("{caller} looks no more, {} AirDrop receiver(s) found", state.receivers.len());
++        }
+         self.browsing.store(!state.browsers.is_empty() || state.sending > 0, Ordering::Relaxed);
+@@ -564,3 +604,13 @@
+             .map_err(|e| Error::Failed(e.to_string()))?
++            .inspect_err(|err| warn!("AirDrop send to {id}: {err:#}"))
+             .map_err(failed)?;
++        // The receiver may have closed its AirDrop since it was found, a new
++        // request opens it again while the connection is tried
++        let renew = self.state.lock().unwrap().beacon.as_ref().is_none_or(AirDropBeacon::is_old);
++        if renew {
++            self.stop_beacon().await;
++            if let Err(err) = self.ensure_beacon().await {
++                warn!("AirDrop advertisement: {err:#}");
++            }
++        }
+         let (reply, result) = mpsc::channel();
+@@ -574,4 +624,7 @@
+         std::thread::spawn(move || {
+-            let mut accepted = false;
++            let (mut accepted, mut reached) = (false, false);
+             while let Ok(p) = progress_rx.recv() {
++                if !std::mem::replace(&mut reached, true) {
++                    progress_state.lock().unwrap().reached += 1;
++                }
+                 let (sent, total) = match p {
+@@ -590,2 +643,5 @@
+             }
++            if reached {
++                progress_state.lock().unwrap().reached -= 1;
++            }
+             if accepted {
+@@ -598,3 +654,6 @@
+             let mut state = self.state.lock().unwrap();
+-            let session = state.session.as_ref().ok_or_else(|| Error::Failed("not browsing".into()))?;
++            let Some(session) = state.session.as_ref() else {
++                warn!("AirDrop send to {id}: nobody looks for receivers");
++                return Err(Error::Failed("not browsing".into()));
++            };
+             session.send(SendRequest { id, sender: sender_name, files, reply, progress }).map_err(failed)?;
+@@ -663,2 +722,3 @@
+         self.0.state.lock().unwrap().agent = Some(Agent { bus_name, path, name, session });
++        self.0.hurry.notify_one();
+         Ok(())
+@@ -776,2 +836,5 @@
+             }
++            _ = sender.hurry.notified() => {
++                sender.housekeeping().await;
++            }
+             Some(signal) = sleep_signals.next() => {
 --- a/apps/t2-drop/src/session.rs
 +++ b/apps/t2-drop/src/session.rs
 @@ -10,3 +10,3 @@
@@ -1246,48 +2261,132 @@ See PKGBUILD. Goes on top of pr153.patch.
 +use crate::awdl::{Awdl, MAX_FW_PEERS, Region, Service, link_local, mac_str};
 +use crate::link::{Stage, Talking};
  use crate::nl80211::Nl80211;
-@@ -70,3 +71,4 @@
+@@ -25,9 +26,13 @@
+ const REFRESH: Duration = Duration::from_millis(2500);
+-/// Attempts of /Discover, each with a 1.5 s connect timeout and a 0.25 s pause.
+-const DISCOVER_ATTEMPTS: u32 = 10;
+-/// Pause between /Discover retries.
++/// How long a receiver is asked for its name before it is left alone.
++const DISCOVER_FOR: Duration = Duration::from_secs(17);
++/// Pause after an answer that did not come through.
+ const DISCOVER_RETRY_PAUSE: Duration = Duration::from_millis(250);
+-/// Wait before retrying /Discover on an unreachable peer whose service instance
+-/// has not changed, avoiding continuous TCP SYN storms against neighbors.
++/// Wait before asking an unreachable device again, avoiding continuous TCP
++/// SYN storms against neighbors.
+ const DISCOVER_FAIL_COOLDOWN: Duration = Duration::from_secs(15);
++/// The same when it opened its AirDrop anew since.
++const DISCOVER_OPENED_COOLDOWN: Duration = Duration::from_secs(2);
++/// How long a device keeps the name it once told.
++const NAME_KEPT: Duration = Duration::from_secs(3600);
+ /// Clear cached receivers once nobody has been browsing for this long (e.g.
+@@ -52,2 +57,30 @@
+ 
++/// The names that devices told, by AWDL MAC, and when. A device that comes
++/// back is shown at once with its name, while it is asked again.
++#[derive(Default)]
++pub struct Names(HashMap<[u8; 6], (String, Instant)>);
++
++impl Names {
++    fn learn(&mut self, mac: [u8; 6], name: &str) {
++        self.0.retain(|_, (_, told)| told.elapsed() < NAME_KEPT);
++        self.0.insert(mac, (name.to_owned(), Instant::now()));
++    }
++
++    fn of(&self, mac: &[u8; 6]) -> Option<String> {
++        self.0.get(mac).filter(|(_, told)| told.elapsed() < NAME_KEPT).map(|(name, _)| name.clone())
++    }
++
++    fn forget(&mut self, mac: &[u8; 6]) {
++        self.0.remove(mac);
++    }
++}
++
++/// What outlives a session.
++#[derive(Clone, Default)]
++pub struct Learnt {
++    /// Country and channel of the devices around
++    pub region: Arc<Mutex<Region>>,
++    pub names: Arc<Mutex<Names>>,
++}
++
+ pub struct SendRequest {
+@@ -70,3 +103,4 @@
      /// it changes. `handler` takes the transfers of senders, they only find
 -    /// this device while `receiving` is set.
-+    /// this device while `receiving` is set. `region` is what earlier
-+    /// sessions learnt about the place.
++    /// this device while `receiving` is set. `learnt` is what earlier
++    /// sessions know about the place and the devices.
      pub fn start(
-@@ -77,2 +79,3 @@
+@@ -77,2 +111,3 @@
          busy: Arc<AtomicBool>,
-+        region: Arc<Mutex<Region>>,
++        learnt: Learnt,
          changed: impl Fn(Vec<ReceiverInfo>) + Send + 'static,
-@@ -82,3 +85,3 @@
+@@ -82,3 +117,3 @@
          let events = nl.events()?;
 -        let awdl = Awdl::up(nl, random_mac(), awdl_host())?;
-+        let awdl = Awdl::up(nl, random_mac(), awdl_host(), region)?;
++        let awdl = Awdl::up(nl, random_mac(), awdl_host(), learnt.region)?;
          info!("AWDL up on {} as {}", awdl.ifname, mac_str(&awdl.mac));
-@@ -86,3 +89,4 @@
+@@ -86,3 +121,4 @@
          let listening = Arc::new(AtomicBool::new(false));
 -        spawn_server(link_local(&awdl.mac), awdl.ifindex, handler, stop.clone(), listening.clone());
 +        let talking = Talking::default();
 +        spawn_server(link_local(&awdl.mac), awdl.ifindex, handler, stop.clone(), listening.clone(), talking.clone());
          let (requests, request_rx) = mpsc::channel();
-@@ -99,3 +103,3 @@
+@@ -99,5 +135,5 @@
          let thread_stop = stop.clone();
 -        let flags = SessionFlags { receiving, browsing, listening, busy };
 +        let flags = SessionFlags { receiving, browsing, listening, busy, talking };
          let thread = std::thread::spawn(move || {
-@@ -134,2 +138,3 @@
+-            run(awdl, ev_rx, request_rx, thread_stop, &flags, changed);
++            run(awdl, ev_rx, request_rx, thread_stop, &flags, &learnt.names, changed);
+         });
+@@ -127,2 +163,19 @@
+     port: u16,
++    /// Whether it told its name in this session
++    sure: bool,
++}
++
++/// A device that could not be reached: how often it had opened its AirDrop
++/// then, and when that was.
++struct Unreached {
++    openings: u32,
++    at: Instant,
++}
++
++impl Unreached {
++    /// Whether it may be asked again. One that opened its AirDrop since is
++    /// most likely ready now.
++    fn over(&self, openings: u32) -> bool {
++        self.at.elapsed() >= if openings == self.openings { DISCOVER_FAIL_COOLDOWN } else { DISCOVER_OPENED_COOLDOWN }
++    }
+ }
+@@ -134,2 +187,3 @@
      busy: Arc<AtomicBool>,
 +    talking: Talking,
  }
-@@ -151,2 +156,3 @@
+@@ -142,2 +196,3 @@
+     flags: &SessionFlags,
++    names: &Mutex<Names>,
+     changed: impl Fn(Vec<ReceiverInfo>),
+@@ -146,3 +201,3 @@
+     let mut advertised = false;
+-    let (found_tx, found_rx) = mpsc::channel::<([u8; 6], String, u16, Option<String>)>();
++    let (found_tx, found_rx) = mpsc::channel::<([u8; 6], u32, u16, Option<String>)>();
+     let (dead_tx, dead_rx) = mpsc::channel::<[u8; 6]>();
+@@ -151,3 +206,4 @@
      let mut asked: HashSet<[u8; 6]> = HashSet::new();
+-    let mut discover_cooldown: HashMap<[u8; 6], (String, Instant)> = HashMap::new();
 +    let mut held: HashSet<[u8; 6]> = HashSet::new();
-     let mut discover_cooldown: HashMap<[u8; 6], (String, Instant)> = HashMap::new();
-@@ -155,3 +161,5 @@
++    let mut unreached: HashMap<[u8; 6], Unreached> = HashMap::new();
+     let mut known: HashMap<[u8; 6], Known> = HashMap::new();
+@@ -155,3 +211,5 @@
      while !stop.load(Ordering::Relaxed) {
 -        let transfer_active = flags.busy.load(Ordering::Relaxed);
 +        // While a person decides another master may still be taken: the one
 +        // from before can leave in a minute
 +        let transfer_active = flags.busy.load(Ordering::Relaxed) && flags.talking.moving();
          if let Ok(ev) = events.recv_timeout(Duration::from_millis(50)) {
-@@ -167,3 +175,18 @@
+@@ -167,3 +225,18 @@
          awdl.retry_sync(transfer_active);
 -        if last_refresh.elapsed() >= REFRESH {
 +
@@ -1296,7 +2395,7 @@ See PKGBUILD. Goes on top of pr153.patch.
 +        let connected = flags.talking.everybody();
 +        let mut whom = flags.talking.whom();
 +        if whom.is_empty() {
-+            whom.extend(asked.iter().filter(|mac| !known.contains_key(*mac)));
++            whom.extend(asked.iter().filter(|mac| known.get(*mac).is_none_or(|k| !k.sure)));
 +            whom.sort_unstable();
 +        }
 +        awdl.follow_channels(&whom);
@@ -1307,7 +2406,7 @@ See PKGBUILD. Goes on top of pr153.patch.
 +        let due = last_refresh.elapsed() >= REFRESH;
 +        if due {
              last_refresh = Instant::now();
-@@ -192,2 +215,18 @@
+@@ -192,2 +265,18 @@
  
 +        // A device with an open connection keeps its place in the firmware
 +        for &mac in &connected {
@@ -1326,28 +2425,186 @@ See PKGBUILD. Goes on top of pr153.patch.
 +        });
 +
          // Senders connect to the own server, their replies need the
-@@ -313,3 +352,3 @@
+@@ -209,4 +298,4 @@
+         // Ask every new AirDrop receiver for its name only while a caller is
+-        // browsing/sending, and back off unreachable neighbors unless their
+-        // AirDrop service instance changes (e.g. switched to Everyone).
++        // browsing/sending, and back off unreachable neighbors unless they
++        // open their AirDrop again (e.g. switched to Everyone).
+         let is_browsing = flags.browsing.load(Ordering::Relaxed);
+@@ -214,4 +303,2 @@
+             browsing_idle_since = None;
+-            let now = Instant::now();
+-            discover_cooldown.retain(|_, (_, until)| *until > now);
+             let new: Vec<_> = awdl
+@@ -219,11 +306,7 @@
+                 .values()
+-                .filter(|p| !asked.contains(&p.mac))
+-                .filter_map(|p| p.airdrop.as_ref().map(|a| (p.mac, a.0.clone(), a.1)))
+-                .filter(|(mac, inst, _)| {
+-                    discover_cooldown
+-                        .get(mac)
+-                        .is_none_or(|(prev_inst, until)| prev_inst != inst || now >= *until)
+-                })
++                .filter(|p| p.open && !asked.contains(&p.mac))
++                .filter(|p| unreached.get(&p.mac).is_none_or(|u| u.over(p.openings)))
++                .filter_map(|p| p.airdrop.as_ref().map(|a| (p.mac, p.openings, a.1)))
+                 .collect();
+-            for (mac, inst, port) in new {
++            for (mac, openings, port) in new {
+                 match awdl.add_peer(mac, true) {
+@@ -238,3 +321,9 @@
+                 asked.insert(mac);
+-                discover_cooldown.remove(&mac);
++                unreached.remove(&mac);
++                if let Some(name) = names.lock().unwrap().of(&mac)
++                    && !known.contains_key(&mac)
++                {
++                    info!("AirDrop receiver {name} ({}), known from before", mac_str(&mac));
++                    known.insert(mac, Known { name, port, sure: false });
++                }
+                 let tx = found_tx.clone();
+@@ -242,19 +331,18 @@
+                 std::thread::spawn(move || {
+-                    // The link local address of awdl0 is unusable until its
+-                    // duplicate address detection ends, so retry for a while.
+-                    let mut name = None;
+-                    for attempt in 1..=DISCOVER_ATTEMPTS {
+-                        if thread_stop.load(Ordering::Relaxed) {
+-                            break;
+-                        }
+-                        match receiver.discover() {
+-                            Ok(n) => {
+-                                name = n;
+-                                break;
++                    let began = Instant::now();
++                    let go_on = || !thread_stop.load(Ordering::Relaxed);
++                    let name = loop {
++                        match receiver.discover(DISCOVER_FOR.saturating_sub(began.elapsed()), &go_on) {
++                            Ok(None) => {
++                                info!("{} does not tell its name", mac_str(&mac));
++                                break None;
+                             }
+-                            Err(err) if attempt == DISCOVER_ATTEMPTS => {
++                            Ok(name) => break name,
++                            Err(_) if !go_on() => break None,
++                            Err(err) if began.elapsed() >= DISCOVER_FOR => {
+                                 warn!("discover {}: {err:#}", mac_str(&mac));
++                                break None;
+                             }
+                             Err(err) => {
+-                                log::debug!("waiting for {} ({err})", mac_str(&mac));
++                                info!("asking {} again after {:.1} s: {err:#}", mac_str(&mac), began.elapsed().as_secs_f32());
+                                 std::thread::sleep(DISCOVER_RETRY_PAUSE);
+@@ -262,4 +350,4 @@
+                         }
+-                    }
+-                    let _ = tx.send((mac, inst, port, name));
++                    };
++                    let _ = tx.send((mac, openings, port, name));
+                 });
+@@ -274,7 +362,5 @@
+                 asked.clear();
+-                discover_cooldown.clear();
++                unreached.clear();
+                 browsing_idle_since = None;
+             }
+-        } else {
+-            discover_cooldown.retain(|_, (_, until)| *until > Instant::now());
+         }
+@@ -285,6 +371,6 @@
+             asked.remove(&mac);
+-            discover_cooldown.remove(&mac);
++            unreached.remove(&mac);
+             awdl.clear_airdrop(&mac);
+         }
+-        while let Ok((mac, inst, port, name)) = found_rx.try_recv() {
++        while let Ok((mac, openings, port, name)) = found_rx.try_recv() {
+             match name {
+@@ -292,3 +378,4 @@
+                     info!("AirDrop receiver {name} ({})", mac_str(&mac));
+-                    known.insert(mac, Known { name, port });
++                    names.lock().unwrap().learn(mac, &name);
++                    known.insert(mac, Known { name, port, sure: true });
+                 }
+@@ -297,3 +384,7 @@
+                     asked.remove(&mac);
+-                    discover_cooldown.insert(mac, (inst, Instant::now() + DISCOVER_FAIL_COOLDOWN));
++                    unreached.insert(mac, Unreached { openings, at: Instant::now() });
++                    if known.get(&mac).is_some_and(|k| !k.sure) {
++                        known.remove(&mac);
++                        names.lock().unwrap().forget(&mac);
++                    }
+                     if !known.contains_key(&mac) {
+@@ -313,3 +404,3 @@
          });
 -        let keep: HashSet<[u8; 6]> = known.keys().copied().collect();
 +        let keep: HashSet<[u8; 6]> = known.keys().chain(&connected).copied().collect();
          awdl.prune_peers(RECEIVER_TIMEOUT, &keep);
-@@ -342,2 +381,4 @@
+@@ -330,2 +421,3 @@
+             let Some((&mac, k)) = target else {
++                warn!("AirDrop send to {}: it is gone", request.id);
+                 let _ = request.reply.send(Err(anyhow!("receiver {} is gone", request.id)));
+@@ -342,2 +434,4 @@
                      let dead_tx = dead_tx.clone();
 +                    let talk = flags.talking.with(mac);
 +                    talk.stage(Stage::Deciding);
                      std::thread::spawn(move || {
-@@ -347,2 +388,5 @@
+@@ -346,3 +440,13 @@
+                         info!("AirDrop sending {count} file(s) to {target_name} ({target_id})");
++                        let began = Instant::now();
++                        let after = || format!("after {:.1} s", began.elapsed().as_secs_f32());
++                        let mut reached = false;
                          let r = receiver.send(&sender, files, ASK_TIMEOUT, &mut |p| {
++                            if !std::mem::replace(&mut reached, true) {
++                                info!("AirDrop: {target_name} is asked, {}", after());
++                            }
 +                            if matches!(p, SendProgress::Accepted) {
++                                info!("AirDrop: {target_name} accepted, {}", after());
 +                                talk.stage(Stage::Moving);
 +                            }
                              let _ = progress.send(p);
-@@ -381,2 +425,3 @@
+@@ -350,5 +454,5 @@
+                         match &r {
+-                            Ok(()) => info!("AirDrop sent to {target_name} ({target_id})"),
++                            Ok(()) => info!("AirDrop sent to {target_name} ({target_id}), {}", after()),
+                             Err(err) => {
+-                                warn!("AirDrop send to {target_name} ({target_id}) failed: {err:#}");
++                                warn!("AirDrop send to {target_name} ({target_id}) failed {}: {err:#}", after());
+                                 if is_receiver_gone(err) {
+@@ -381,2 +485,3 @@
      listening: Arc<AtomicBool>,
 +    talking: Talking,
  ) {
-@@ -397,3 +442,3 @@
+@@ -397,3 +502,3 @@
          info!("AirDrop server on [{address}]:{AIRDROP_PORT}");
 -        server.serve(handler, &stop);
 +        server.serve(handler, &stop, &talking);
      });
+@@ -445,2 +550,26 @@
+ 
++    #[test]
++    fn a_device_that_opens_its_airdrop_again_is_asked_soon() {
++        let ago = |secs| Unreached { openings: 1, at: Instant::now() - Duration::from_secs(secs) };
++        // The same service as before, on which nobody answered
++        assert!(!ago(5).over(1));
++        assert!(ago(15).over(1));
++        // Opened since. It used to wait for the whole 15 s all the same
++        assert!(ago(2).over(2));
++        assert!(!ago(0).over(2));
++    }
++
++    #[test]
++    fn a_name_is_kept_for_a_while_and_only_as_long_as_it_answers() {
++        let mac = [2, 0, 0, 0, 0, 0xa];
++        let mut names = Names::default();
++        names.learn(mac, "Phone");
++        assert_eq!(names.of(&mac).as_deref(), Some("Phone"));
++        names.0.get_mut(&mac).unwrap().1 -= NAME_KEPT;
++        assert_eq!(names.of(&mac), None);
++        names.learn(mac, "Phone");
++        names.forget(&mac);
++        assert_eq!(names.of(&mac), None);
++    }
++
+     #[test]

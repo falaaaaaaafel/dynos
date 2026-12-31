@@ -2,10 +2,12 @@
 # pr153.patch: its draft PR 153 (state fbb08f2, only what belongs to this service): 5 GHz channel 149, less traffic with many devices around.
 # dynos.patch: data passes only on the channels of the other device, which change all the time; country and channel are those that the
 #              devices around announce; several devices, older ones, and somebody who takes a minute to accept.
+#              And quick: the address of awdl0 at once, connections tried every quarter of a second, the Bluetooth request at its own pace
+#              and new every 5 s, a receiver that closed and opened again, known names at once; a sender that gave up is told to the agent.
 # The driver for it is in packages/wifi-awdl. Same files as the package of KaiT2en, in whose place it comes. To go when KaiT2en has both.
 _commit=fbe569a5b8b92467114ed172363be9ef3d7bc50e
 pkgname=t2-drop
-pkgver=0.1.0.r12.1f9287d.dynos1
+pkgver=0.1.0.r12.1f9287d.dynos2
 pkgrel=1
 pkgdesc='AirDrop to Apple devices over AWDL, the system service of T2 AirShare'
 arch=(x86_64)

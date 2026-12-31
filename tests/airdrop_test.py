@@ -39,7 +39,7 @@ class Bus:
         address = Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION)
         kind = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
         self.service, self.notes = (Gio.DBusConnection.new_for_address_sync(address, kind) for _ in range(2))
-        self.agent, self.log, self.shown, self.sent, self.refuse = None, [], [], [], ""
+        self.agent, self.log, self.shown, self.sent, self.refuse, self.away, self.closed = None, [], [], [], "", False, []
         for face in Gio.DBusNodeInfo.new_for_xml(SERVICE).interfaces:
             self.service.register_object("/org/t2drop", face, self.called, None, None)
         self.notes.register_object("/org/freedesktop/Notifications", Gio.DBusNodeInfo.new_for_xml(NOTES).interfaces[0], self.note, None, None)
@@ -62,9 +62,12 @@ class Bus:
         call.return_value(None)
 
     def note(self, bus, sender, path, face, method, words, call):
+        if method == "Notify" and self.away:
+            return call.return_dbus_error("org.freedesktop.DBus.Error.ServiceUnknown", "the desktop starts again")
         if method == "Notify":
             self.shown.append(words.unpack())
             return call.return_value(GLib.Variant("(u)", (len(self.shown),)))
+        self.closed += words.unpack()
         call.return_value(None)
 
     def press(self, number, key):
@@ -129,6 +132,32 @@ with tempfile.TemporaryDirectory() as home:
         answer = bus.tell(bus.service, "Ask", "(ssas)", ("k", "Anna", ["../.bashrc"]))
         check("a name that leads out of the folder is refused without a question", wait(lambda: answer) and answer[0] == (False,) and len(bus.shown) == shown, answer)
 
+        # The sender gives up while the question stands there, and one whose file never comes
+        shown = len(bus.shown)
+        answer = bus.tell(bus.service, "Ask", "(ssas)", ("gone", "Anna", ["gone.jpg"]))
+        wait(lambda: len(bus.shown) == shown + 1)
+        began = time.monotonic()
+        bus.tell(bus.service, "Ended", "(ssb)", ("gone", "Anna", False))
+        check("a question ends when its sender gives up", wait(lambda: answer) and answer[0] == (False,) and time.monotonic() - began < 1 and wait(lambda: shown + 1 in bus.closed), (answer, bus.closed))
+        check("and it is said", wait(lambda: len(bus.shown) == shown + 2) and "Anna stopped" in bus.shown[-1][3] and bus.shown[-1][4] == "gone.jpg", bus.shown[-1])
+        answer = bus.tell(bus.service, "Ask", "(ssas)", ("lost", "Anna", ["lost.jpg"]))
+        wait(lambda: len(bus.shown) == shown + 3)
+        bus.press(shown + 3, "accept")
+        wait(lambda: answer)
+        bus.tell(bus.service, "Ended", "(ssb)", ("lost", "Anna", True))
+        check("a file that was accepted and never came is said", wait(lambda: len(bus.shown) == shown + 4) and "Nothing arrived from Anna" in bus.shown[-1][3], bus.shown[-1])
+        answer = bus.tell(bus.notes, "Ended", "(ssb)", ("k", "Eve", True))
+        check("another program cannot say so", wait(lambda: answer) and "only org.t2drop" in str(answer[0]) and len(bus.shown) == shown + 4, answer)
+
+        # The desktop starts again just then: the question comes once it is back
+        bus.away = True
+        answer = bus.tell(bus.service, "Ask", "(ssas)", ("k2", "Anna", ["again.jpg"]))
+        wait(lambda: False, 1.5)
+        early, bus.away = list(answer), False
+        check("a question waits for a desktop that starts again", not early and wait(lambda: len(bus.shown) == shown + 5, 4) and bus.shown[-1][4] == "again.jpg", (early, bus.shown[-1]))
+        bus.press(shown + 5, "accept")
+        check("and is answered as any other", wait(lambda: answer) and answer[0] == (True,), answer)
+
         answer = deliver(bus, ["holiday.jpg"], [b"one"])
         check("a file comes into Downloads", wait(lambda: answer) and (down / "holiday.jpg").read_bytes() == b"one", answer)
         answer = deliver(bus, ["holiday.jpg"], [b"two"])
@@ -166,6 +195,11 @@ with tempfile.TemporaryDirectory() as home:
             wait(lambda: go.poll() is not None)
             said = go.stdout.read()
             check(f"what to do on the other side: {bus.refuse}", go.returncode == 1 and "Everyone for 10 Minutes" in said and "fe80" not in said, said)
+        bus.refuse = "not browsing"
+        go = subprocess.Popen([sys.executable, str(PROGRAM), "send", "a1", str(one)], env=env, stdout=subprocess.PIPE, text=True)
+        wait(lambda: go.poll() is not None)
+        said = go.stdout.read()
+        check("an interruption in words", "interrupted" in said and "browsing" not in said, said)
         look = subprocess.Popen([sys.executable, str(PROGRAM), "browse"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         wait(lambda: "Receivers" in bus.log)
         bus.service.emit_signal(None, "/org/t2drop", "org.t2drop.Sender1", "ReceiversChanged", GLib.Variant("(a(ss))", ([],)))

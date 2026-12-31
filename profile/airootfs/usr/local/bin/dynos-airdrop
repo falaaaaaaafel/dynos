@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import zipfile
 from pathlib import Path
 
@@ -26,9 +27,11 @@ DROP, PLACE = "org.t2drop", "/org/t2drop"
 AGENT = """<node><interface name="org.t2drop.Agent1">
   <method name="Ask"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="as" direction="in"/><arg type="b" direction="out"/></method>
   <method name="Deliver"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="as" direction="in"/><arg type="ah" direction="in"/></method>
+  <method name="Ended"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="b" direction="in"/></method>
 </interface></node>"""
 UNIT, RADIO = "dynos-airdrop.service", "dynos-wifi-driver@{}.service"
-ANSWER = 100  # seconds: the service waits 120
+ANSWER = 100   # seconds: the service waits 120
+PATIENCE = 12  # seconds that the question waits for a desktop which does not answer, as one that starts again
 WHY = {
     "BluetoothOff": "Bluetooth is off.",
     "InvalidArgs": "These files cannot be sent.",
@@ -55,6 +58,8 @@ def reason(error):
     Gio.DBusError.strip_remote_error(error)
     if any(word in error.message for word in SILENT):
         return "No answer. Set AirDrop there to Everyone for 10 Minutes, keep its screen on, and try again."
+    if any(word in error.message for word in ("not browsing", "session ended")):
+        return "AirDrop was interrupted. Try again."
     return error.message
 
 
@@ -174,7 +179,7 @@ class Receiver:
 
     def __init__(self):
         self.bus, self.notes = system_bus(), Gio.bus_get_sync(Gio.BusType.SESSION)
-        self.loop, self.open, self.shown, self.owner, self.failed = GLib.MainLoop(), {}, {}, None, 0
+        self.loop, self.open, self.shown, self.asking, self.owner, self.failed = GLib.MainLoop(), {}, {}, {}, None, 0
         self.bus.register_object(self.PATH, Gio.DBusNodeInfo.new_for_xml(AGENT).interfaces[0], self.called, None, None)
         self.notes.signal_subscribe(NOTES[0], NOTES[2], None, NOTES[1], None, Gio.DBusSignalFlags.NONE, self.pressed)
         Gio.bus_watch_name_on_connection(self.bus, DROP, Gio.BusNameWatcherFlags.NONE, self.came, self.went)
@@ -213,6 +218,9 @@ class Receiver:
             return call.return_dbus_error("org.freedesktop.DBus.Error.AccessDenied", "only org.t2drop may call this")
         if method == "Ask":
             return self.ask(call, *words.unpack())
+        if method == "Ended":
+            self.ended(*words.unpack())
+            return call.return_value(None)
         who, names, places = words.unpack()[1:]
         got = call.get_message().get_unix_fd_list()
         files = [got.get(place) for place in places] if got else []
@@ -222,13 +230,37 @@ class Receiver:
     def ask(self, call, key, who, names):
         if not all(safe(name) for name in names):
             return call.return_value(GLib.Variant("(b)", (False,)))
-        number = notify(f"{who} would like to share", things(names), (("accept", "Accept"), ("decline", "Decline")), stays=True)
-        if not number:
-            return call.return_value(GLib.Variant("(b)", (False,)))
-        self.open[number] = (call, GLib.timeout_add_seconds(int(os.environ.get("DYNOS_AIRDROP_WAIT", ANSWER)), self.late, number))
+        self.asking[key] = things(names)
+        self.show(call, key, who, time.monotonic() + PATIENCE)
+
+    def show(self, call, key, who, until):
+        if key not in self.asking:        # the sender left before the question could be shown
+            call.return_value(GLib.Variant("(b)", (False,)))
+            return False
+        number = notify(f"{who} would like to share", self.asking[key], (("accept", "Accept"), ("decline", "Decline")), stays=True)
+        if number:
+            self.open[number] = (call, GLib.timeout_add_seconds(int(os.environ.get("DYNOS_AIRDROP_WAIT", ANSWER)), self.late, number), key)
+        elif time.monotonic() < until:
+            GLib.timeout_add_seconds(1, self.show, call, key, who, until)
+        else:
+            print("nobody could be asked: declined", file=sys.stderr, flush=True)
+            self.asking.pop(key)
+            call.return_value(GLib.Variant("(b)", (False,)))
+        return False
+
+    def ended(self, key, who, accepted):
+        """The sender left before the answer, or what was accepted never came."""
+        what = self.asking.pop(key, None)
+        for number in [number for number, asked in self.open.items() if asked[2] == key]:
+            self.answer(number, False)
+        if accepted:
+            notify(f"Nothing arrived from {who}", "Ask for it once more, and keep both devices close together.")
+        elif what:
+            notify(f"{who} stopped sharing", what)
 
     def answer(self, number, yes, late=False):
-        call, timer = self.open.pop(number)
+        call, timer, key = self.open.pop(number)
+        self.asking.pop(key, None)
         if not late:
             GLib.source_remove(timer)
         call.return_value(GLib.Variant("(b)", (yes,)))
