@@ -112,9 +112,9 @@ Scope {
             { label: "View As", items: choice("downloadsView", [["Automatic", "auto"], ["Fan", "fan"], ["Grid", "grid"], ["List", "list"]]) }, line,
             { label: "Open “Downloads”", run: () => stack.openFolder() }]
         if (id.startsWith("0x")) return [{ label: "Open", run: () => compositor.raise(id) }, { label: "Close", run: () => compositor.close(id) }]
-        const entry = apps.entryOf(id), windows = apps.windowsOf(id), pinned = kept.pinned.includes(id), actions = entry ? [...entry.actions] : []
+        const entry = apps.entryOf(id), windows = apps.windowsOf(id), pinned = kept.pinned.includes(id), actions = entry ? [...entry.actions].map(a => ({ name: a.name, command: [...a.command], folder: entry.workingDirectory })) : [] // the entry may be gone before one is chosen
         return windows.map(w => ({ label: w.title || apps.nameOf(id), glyph: compositor.minimized.includes(w.address) ? "arrow-down-to-line" : undefined, checked: w.address === compositor.active || undefined, run: () => compositor.raise(w.address) }))
-            .concat(windows.length ? [line] : [], actions.map(a => ({ label: a.name, run: () => apps.run(a.command, entry.workingDirectory) })), actions.length ? [line] : [],
+            .concat(windows.length ? [line] : [], actions.map(a => ({ label: a.name, run: () => apps.run(a.command, a.folder) })), actions.length ? [line] : [],
             [{ label: "Options", items: [{ label: pinned ? "Remove from Dock" : "Keep in Dock", run: () => kept.pinned = pinned ? kept.pinned.filter(p => p !== id) : kept.pinned.concat([id]) }] }], [line],
             windows.length ? [{ label: "Show All Windows", run: () => desk.mission.open("app", id) }, { label: "Hide", run: () => apps.hide(id) }, { label: "Quit", run: () => apps.quit(id) }] : [{ label: "Open", run: () => apps.launch(id) }])
     }
