@@ -230,7 +230,7 @@ opens video 'mpv' mpv --idle --force-window
 # Photon: a real film plays in its own colours and the desktop is told where it is; the screen is recorded, and the shortcut ends that.
 # While a film plays, the bar rests with the pointer: so the pointer moves while the lights are looked for.
 as ffmpeg -v error -f lavfi -i 'testsrc2=s=1280x720:r=30:d=90,format=gbrp,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709' -f lavfi -i 'sine=330:d=90' -c:v libx264 -preset ultrafast -c:a aac -y /tmp/Film.mp4
-nudge() { local i; for i in {1..90}; do as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((1200 + i % 2 * 9)), y = 700 }))" >/dev/null; sleep 0.8; done; }; nudge & hand=$!
+nudge() { local i; for i in {1..900}; do as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((1200 + i % 2 * 9)), y = 700 }))" >/dev/null; sleep 0.8; done; }; nudge & hand=$!
 opens photon 'org.dynos.Photon' dynos-photon /tmp/Film.mp4; photo $U 17r-photon; kill $hand 2>/dev/null; wait $hand 2>/dev/null
 player() { as gdbus call --session --dest org.mpris.MediaPlayer2.photon --object-path /org/mpris/MediaPlayer2 --method org.freedesktop.DBus.Properties.Get org.mpris.MediaPlayer2.Player "$1" 2>&1; }; spot() { player Position | grep -o '[0-9]*' | tail -1; }
 say "a film plays in Photon" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Edit* ]]"
@@ -241,15 +241,17 @@ key spc; note "after Space: $(player PlaybackStatus)"; say "Space stops it for a
 read -r x y w h <<< "$(body)"; as grim -g "$x,$y ${w}x$h" /tmp/shown.png; as ffmpeg -v error -ss "$(awk "BEGIN { printf \"%.3f\", $(spot) / 1e6 - 0.005 }")" -i /tmp/Film.mp4 -frames:v 1 -vf "scale=$w:$h,format=rgb24" -y /tmp/meant.png; cp /tmp/shown.png "$r/17r-photon-shown.png"; cp /tmp/meant.png "$r/17r-photon-meant.png"
 near=$(as ffmpeg -i /tmp/shown.png -i /tmp/meant.png -lavfi '[0]crop=iw:ih/2:0:ih/5,format=gbrp[a];[1]crop=iw:ih/2:0:ih/5,format=gbrp[b];[a][b]psnr' -f null - 2>&1 | grep -o 'average:[0-9a-z.]*' | cut -d: -f2)
 say "the film has its colours in the window ($near dB)" awk "BEGIN { exit !(\"$near\" == \"inf\" || \"$near\" + 0 >= 25) }"; key meta_l-q; sleep 1
-as sh -c 'WAYLAND_DEBUG=1 dynos-photon --record screen >/dev/null 2>/tmp/photon-wayland.txt & sleep 0.1'; for _ in {1..30}; do [[ $(active .class) == org.dynos.Photon ]] && break; sleep 1; done; sleep 3; photo $U 17s-photon-record
+as sh -c 'dynos-photon --record screen >/dev/null 2>&1 & sleep 0.1'; for _ in {1..30}; do [[ $(active .class) == org.dynos.Photon ]] && break; sleep 1; done; sleep 3; photo $U 17s-photon-record
 say "the window for a recording has its size ($(active '.size|tostring'))" test "$(active '.size|tostring')" = '[640,540]'; corners photon-record
 key ret; sleep 11; photo $U 17t-photon-recording; note "recorders: $(pgrep -a wf-recorder | cut -c1-400)"; key ctrl-meta_l-esc; for _ in {1..20}; do film=$(find "$H" -name 'Screen Recording*.mp4' -size +0 2>/dev/null | head -1); [[ -n $film ]] && ! pgrep -u $U ffmpeg >/dev/null && break; sleep 1; done
 facts=$(as ffprobe -v error -select_streams v -show_entries stream=codec_name,width,height,avg_frame_rate,color_range,color_space:format=duration -of default=nw=1 "$film" 2>&1 | tr '\n' ' '); note "the recording: ${film##*/}: $facts"
 say "Photon records the screen" bash -c "[[ '$facts' == *codec_name=h264*duration=* ]] && awk 'BEGIN { exit !(\"${facts##*duration=}\" + 0 > 4) }'"; say "and no recorder stays behind" bash -c "! pgrep wf-recorder"
-for _ in {1..30}; do [[ $(active .title) == 'Screen Recording'* ]] && break; sleep 1; done; sleep 2; photo $U 17u-photon-recorded; say "what was recorded is opened" bash -c "[[ '$(active .title)' == 'Screen Recording'*Photon ]]"
-say "and has the keyboard and its three lights ($(lights photon-recorded))" grep -q ok /tmp/lights.txt; was=$(player PlaybackStatus); key spc; is=$(player PlaybackStatus); note "Space in it: from $was to $is"; say "Space reaches it" test "$was" != "$is"
-key meta_l-n; sleep 4; photo $U 17v-photon-second; note "PROBE second window: $(active '[.title,.size]|tostring') $(lights photon-second)"; key meta_l-w; sleep 3; note "PROBE after it: $(active '[.title,.size]|tostring') $(lights photon-after)"
-grep -a 'keyboard#[0-9]*\.\(enter\|leave\)\|toplevel#[0-9]*\.\(configure\|set_title\|destroy\)\|get_toplevel\|activation\|keyboard has\|Unexpected' /tmp/photon-wayland.txt | cut -c1-260 > "$r/photon-wayland.txt"
+for _ in {1..30}; do [[ $(active .title) == 'Screen Recording'* ]] && break; sleep 1; done
+for _ in {1..30}; do shape=$(active '.size|"\(.[0]) \(.[1])"'); [[ $shape == "800 500" ]] || break; sleep 1; done; sleep 2; photo $U 17u-photon-recorded; say "what was recorded is opened" bash -c "[[ '$(active .title)' == 'Screen Recording'*Photon ]]"
+say "in the shape of the screen ($shape)" awk "BEGIN { split(\"$shape\", s, \" \"); exit !(s[1] > 800 && (s[1] / s[2] - 1.6)^2 < 0.0001) }"
+# It has the keyboard: when it has come to its end, the bar is there, and only Space can make it play again.
+for _ in {1..60}; do [[ $(player PlaybackStatus) == *Paused* ]] && break; sleep 1; done; sleep 1; say "it has its three lights ($(lights photon-recorded))" grep -q ok /tmp/lights.txt
+was=$(player PlaybackStatus); key spc; for _ in {1..10}; do is=$(player PlaybackStatus); [[ $is == *Playing* ]] && break; sleep 0.5; done; say "Space plays it again (from $was to $is)" test "$was$is" = "(<'Paused'>,)(<'Playing'>,)"
 note "complaints of Photon: $(journalctl -b --no-pager -t dynos-photon 2>/dev/null | cut -d: -f4- | sort | uniq -c | sort -rn | head -5 | tr '\n' ';' | cut -c1-500)"; pkill -u $U dynos-photon; sleep 1
 # A film out of a page (Firefox and Chromium name it so): a picture without a bar, at the lower right, on every desktop.
 as sh -c 'mpv --idle --force-window --geometry=480x270 --title="Picture-in-Picture" >/dev/null 2>&1 & sleep 0.1'; film() { as hyprctl -j clients | jq -r ".[] | select(.title == \"Picture-in-Picture\") | $1"; }
