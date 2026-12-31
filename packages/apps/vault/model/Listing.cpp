@@ -14,7 +14,13 @@
 Listing::Listing(QObject* parent) : QObject(parent) {
     m_soon.setSingleShot(true);
     m_soon.setInterval(120);                                   // a program that unpacks changes a folder a thousand times
-    connect(&m_watch, &QFileSystemWatcher::directoryChanged, this, [this](const QString& folder) { m_stale << folder; m_soon.start(); });
+    connect(&m_watch, &QFileSystemWatcher::directoryChanged, this, [this](const QString& folder) {
+        if (m_stale.isEmpty())
+            m_since.start();
+        m_stale << folder;
+        if (!m_soon.isActive() || m_since.elapsed() < 500)     // one that never pauses is looked at twice a second
+            m_soon.start();
+    });
     connect(&m_soon, &QTimer::timeout, this, [this] {
         for (const auto& folder : std::exchange(m_stale, {}))
             if (m_location.startsWith('/'))
@@ -23,11 +29,19 @@ Listing::Listing(QObject* parent) : QObject(parent) {
                 look();
     });
     connect(&m_found, &QFutureWatcherBase::resultsReadyAt, this, [this](int from, int to) {
+        if (m_sought != m_turn)                                // the search was left for a folder
+            return;
         for (int i = from; i < to; ++i)
             m_read[m_location] += m_found.resultAt(i);
         arrange();
     });
-    connect(&m_found, &QFutureWatcherBase::finished, this, [this] { m_seen = true; work(false); arrange(); });
+    connect(&m_found, &QFutureWatcherBase::finished, this, [this] {
+        if (m_sought != m_turn)
+            return;
+        m_seen = true;
+        work(false);
+        arrange();
+    });
 }
 Listing::~Listing() {
     if (m_stop)
@@ -64,6 +78,8 @@ void Listing::setLocation(const QString& to) {
     m_room.clear();
     m_seen = false;
     ++m_turn;
+    if (m_stop)
+        *m_stop = true;
     if (const auto old = m_watch.directories(); !old.isEmpty())
         m_watch.removePaths(old);
     emit locationChanged();
@@ -134,7 +150,8 @@ void Listing::arrived(const Reading& r) {
 void Listing::look() {
     if (m_stop)
         *m_stop = true;
-    m_stop = std::make_shared<std::atomic<bool>>(false);
+    m_stop   = std::make_shared<std::atomic<bool>>(false);
+    m_sought = m_turn;
     if (m_location == "trash:")
         for (const auto& trash : Trash::folders())
             m_watch.addPath(Files::text(trash) + "/files");

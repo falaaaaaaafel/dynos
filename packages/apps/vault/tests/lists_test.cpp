@@ -4,6 +4,8 @@
 #include "Ground.hpp"
 
 #include <QElapsedTimer>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 
 class ListsTest : public QObject {
@@ -174,6 +176,36 @@ class ListsTest : public QObject {
         QTRY_VERIFY(!l.property("busy").toBool());
         QCOMPARE(l.count(), 0);
         QCOMPARE(l.folder(), "");
+    }
+    void leavesASearch() {                                     // for a folder: what is still found does not land in it
+        for (int i = 0; i < 4000; ++i)
+            g.write(QStringLiteral("many/%1/leaf%2").arg(i / 100).arg(i));
+        g.write("one/only.txt");
+        const auto search = "search:" + QString::fromUtf8(QJsonDocument(QJsonObject{{"root", g.path("many")}, {"text", "leaf"}}).toJson(QJsonDocument::Compact));
+        for (int wait = 0; wait < 60; wait += 5) {
+            Listing l;
+            l.setLocation(search);
+            QTest::qWait(wait);
+            l.setLocation(g.path("one"));
+            QTRY_COMPARE(names(l), QStringList{"only.txt"});
+            QTest::qWait(100);
+            QCOMPARE(names(l), QStringList{"only.txt"});
+            QVERIFY(!l.property("busy").toBool());
+        }
+    }
+    void keepsUp() {                                           // with a program that unpacks without a pause
+        g.write("fill/first");
+        Listing l;
+        l.setLocation(g.path("fill"));
+        QTRY_COMPARE(l.count(), 1);
+        int seen = 0;
+        for (int i = 0; i < 60; ++i) {
+            g.write(QStringLiteral("fill/%1").arg(i));
+            QTest::qWait(30);
+            seen = std::max(seen, l.count());
+        }
+        QVERIFY(seen > 5);
+        QTRY_COMPARE(l.count(), 61);
     }
     void recents() {
         const auto a = g.write("r/a.txt"), b = g.write("r/b.txt");
