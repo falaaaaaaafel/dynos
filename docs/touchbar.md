@@ -23,8 +23,11 @@ with it. Always in the same places: esc, then at the right what runs by itself (
 | the screen is locked | light, sound and the player; nothing of what was open |
 
 A slider opens under the finger that touched its button and follows it at once, one to one. Two fingers anywhere on the bar change
-the volume, three the brightness. The bar grows dim when nobody types, touches or moves anything, and then dark; the first touch only
-lights it up.
+the volume, three the brightness.
+
+The bar goes dark when it was not used for the time that was chosen, whatever is typed or moved elsewhere; for the last fifth of that
+time it is dim. The first touch only lights it up. What asks for an answer lights it and keeps it lit: Dynio, the screenshot bar, a
+timer that rings, Touch ID, Mission Control, fn or Command while it is held. Who comes back after a minute finds it lit.
 
 ## How it knows
 
@@ -46,9 +49,11 @@ Nothing is asked again and again. The bar sleeps until one of these says somethi
 ```
 
 `strip`: up to five buttons, by the words in `src/wish.rs` or with a command. `first`: `app` or `keys` (F1 to F12). `lit`: seconds,
-0 for always. `lamp`: `dim`, `bright`, or `keys` for as light as the keys are.
+0 for always. `lamp`: `dim`, `bright`, or `keys` for as light as the keys are: each of their sixteen steps is an equal step for the eye,
+and without any light on the keys the bar can still be read.
 
 ## Looking at it without a Touch Bar
 
 `dynos-touchbar --sheet bar.ppm` writes every state, in the real size, below one another. `tests/touchbar` runs the whole program with a
-folder in place of the devices.
+folder in place of the devices. `tests/touchbar/light_test.py PROGRAM` plays the island and a finger, and
+looks when the bar is lit, dim and dark.

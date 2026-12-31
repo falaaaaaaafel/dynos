@@ -219,6 +219,13 @@ pub struct World {
     pub own: Vec<Own>,
 }
 
+impl World {
+    /// Something waits for an answer, or a key is held that shows another row: the bar is lit for it, and for as long as it lasts.
+    pub fn asks(&self) -> bool {
+        self.fn_down || self.command || self.mission || self.capture.is_some() || !self.dynio.is_empty() || !matches!(self.touch_id.as_str(), "" | "idle") || self.timer.as_ref().is_some_and(|t| t.rings)
+    }
+}
+
 pub fn clock(seconds: f64) -> String {
     let s = seconds.max(0.0) as u64;
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }

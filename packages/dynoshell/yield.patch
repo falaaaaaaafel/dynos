@@ -3937,6 +3937,17 @@
 +    PrefToggle { win: root.win; key: "windowPillEnabled"; title: "Window in front" }
      PrefToggle { win: root.win; key: "waveformPillEnabled"; title: "Waves while music plays"; enabled: root.kept.idleMediaMiniEnabled }
  }
+--- a/components/settings/places/TouchBarPlace.qml
++++ b/components/settings/places/TouchBarPlace.qml
+@@ -53,7 +53,7 @@ PageColumn {
+     SettingsDropdown {
+         settings: root.settings
+         title: "Turn off after"
+-        description: "When nobody types, touches or moves anything. The first touch only lights it up again."
++        description: "When the Touch Bar itself is not used. The first touch only lights it up again."
+         options: TouchBar.litChoices(bar.choice.lit)
+         value: String(bar.choice.lit)
+         onValueEdited: next => bar.set({ lit: Number(next) })
 --- a/components/tray/TrayMenu.qml
 +++ b/components/tray/TrayMenu.qml
 @@ -95,12 +95,12 @@ Item {
@@ -6000,7 +6011,7 @@
      // The names of a Lua config, without Hyprland's own number.
      assert.deepEqual(plain(k.foreignBinds(binds, {})), { 'SUPER+mouse-left': 'drag', 'SUPER+wheel-up': 'toggle special', 'SUPER+2': 'focus' });
 --- a/components/data/WindowAnimations.js	2026-12-31 23:56:34.878324444 +0700
-+++ /dev/null	2027-01-01 00:08:21.639135380 +0700
++++ /dev/null	2027-01-01 04:23:25.682239053 +0700
 @@ -1,603 +0,0 @@
 -.pragma library
 -.import "WindowOptions.js" as WindowOptions
@@ -6606,7 +6617,7 @@
 -    return curves.concat(lines)
 -}
 --- a/components/data/WindowStyles.js	2026-12-31 23:56:34.880994375 +0700
-+++ /dev/null	2027-01-01 00:08:21.639135380 +0700
++++ /dev/null	2027-01-01 04:23:25.682239053 +0700
 @@ -1,341 +0,0 @@
 -.pragma library
 -.import "WindowOptions.js" as WindowOptions
@@ -6950,7 +6961,7 @@
 -    return has(look, "animations") && ["borderangle", "shadowangle", "glowangle"].some(function (id) { return has(look.animations, id) && look.animations[id].on })
 -}
 --- a/components/settings/AnimationPreview.qml	2026-12-31 23:56:34.886087524 +0700
-+++ /dev/null	2027-01-01 00:08:21.639135380 +0700
++++ /dev/null	2027-01-01 04:23:25.682239053 +0700
 @@ -1,246 +0,0 @@
 -import QtQuick
 -import QtQuick.Shapes
@@ -7199,7 +7210,7 @@
 -    Accessible.name: "Play the animation"
 -}
 --- a/components/settings/AnimationRow.qml	2026-12-31 23:56:34.886263396 +0700
-+++ /dev/null	2027-01-01 00:08:21.639135380 +0700
++++ /dev/null	2027-01-01 04:23:25.682239053 +0700
 @@ -1,117 +0,0 @@
 -import QtQuick
 -import "../data/WindowAnimations.js" as WindowAnimations
@@ -7319,7 +7330,7 @@
 -    }
 -}
 --- a/components/settings/CurveEditor.qml	2026-12-31 23:56:34.887410689 +0700
-+++ /dev/null	2027-01-01 00:08:21.639135380 +0700
++++ /dev/null	2027-01-01 04:23:25.682239053 +0700
 @@ -1,298 +0,0 @@
 -import QtQuick
 -import QtQuick.Shapes
@@ -7620,7 +7631,7 @@
 -    }
 -}
 --- a/components/settings/CurveGraph.qml	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 00:08:21.639135380 +0700
++++ /dev/null	2027-01-01 04:23:25.682239053 +0700
 @@ -1,55 +0,0 @@
 -import QtQuick
 -import QtQuick.Shapes
@@ -7678,7 +7689,7 @@
 -    }
 -}
 --- a/components/settings/CurveTiles.qml	2026-12-31 23:56:34.887520484 +0700
-+++ /dev/null	2027-01-01 00:08:21.639135380 +0700
++++ /dev/null	2027-01-01 04:23:25.682239053 +0700
 @@ -1,87 +0,0 @@
 -import QtQuick
 -import "../data/WindowAnimations.js" as WindowAnimations
@@ -7768,7 +7779,7 @@
 -    }
 -}
 --- a/components/settings/LivingColours.qml	2026-12-31 23:56:34.889139197 +0700
-+++ /dev/null	2027-01-01 00:08:21.639135380 +0700
++++ /dev/null	2027-01-01 04:23:25.682239053 +0700
 @@ -1,73 +0,0 @@
 -import QtQuick
 -import "../data/WindowAnimations.js" as WindowAnimations
@@ -7844,7 +7855,7 @@
 -    }
 -}
 --- a/components/settings/WindowStyleList.qml	2026-12-31 23:56:34.896299938 +0700
-+++ /dev/null	2027-01-01 00:08:21.639135380 +0700
++++ /dev/null	2027-01-01 04:23:25.682239053 +0700
 @@ -1,185 +0,0 @@
 -import QtQuick
 -import "../data/WindowStyles.js" as WindowStyles
@@ -8032,7 +8043,7 @@
 -    }
 -}
 --- a/components/settings/pages/WindowMotionPage.qml	2026-12-31 23:56:34.900416114 +0700
-+++ /dev/null	2027-01-01 00:08:21.639135380 +0700
++++ /dev/null	2027-01-01 04:23:25.682239053 +0700
 @@ -1,325 +0,0 @@
 -import QtQuick
 -import ".."
@@ -8360,7 +8371,7 @@
 -    }
 -}
 --- a/tests/unit/fixtures/hyprctl-animations-0.57.2.json	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 00:08:21.639135380 +0700
++++ /dev/null	2027-01-01 04:23:25.682239053 +0700
 @@ -1,331 +0,0 @@
 -[[
 -{
@@ -8694,7 +8705,7 @@
 -    "Y1": 1.00
 -}]]
 --- a/tests/unit/window-animations.test.cjs	2026-12-31 23:56:34.929469059 +0700
-+++ /dev/null	2027-01-01 00:08:21.639135380 +0700
++++ /dev/null	2027-01-01 04:23:25.682239053 +0700
 @@ -1,148 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';
@@ -8845,7 +8856,7 @@
 -
 -console.log(`ok   window-animations: ${cases} cases`);
 --- a/tests/unit/window-styles.test.cjs	2026-12-31 23:56:34.930196534 +0700
-+++ /dev/null	2027-01-01 00:08:21.639135380 +0700
++++ /dev/null	2027-01-01 04:23:25.682239053 +0700
 @@ -1,148 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';

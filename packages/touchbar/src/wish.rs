@@ -19,7 +19,7 @@ pub struct Wish {
     pub strip: Vec<Own>,
     /// F1 to F12 show, and fn brings the rest.
     pub keys_first: bool,
-    /// So many seconds after the last key, touch or movement it goes dark; 0: never.
+    /// So many seconds after the bar was used last it goes dark; 0: never.
     pub lit: f64,
     pub lamp: Lamp,
     pub click: bool,

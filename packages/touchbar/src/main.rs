@@ -32,6 +32,7 @@ use device::{Clicks, Digitizer, Events, Keys, Touch};
 use hypr::Hypr;
 use lay::{HEIGHT, width};
 use link::{Door, Line};
+use motion::Spring;
 use paint::{Frame, Signs};
 use scene::{Act, Files, Kind, Level, LevelPage, Page, Scene, Timer, World, compose};
 use stage::{Deed, Stage};
@@ -41,8 +42,14 @@ const FRAME: f64 = 1.0 / 60.0;
 /// A line that opened from the strip goes again after so long, another page after the second.
 const SLIDE_STAYS: f64 = 2.5;
 const PAGE_STAYS: f64 = 12.0;
-/// Dim comes so long before dark: a touch now keeps it.
-const DIM: f64 = 12.0;
+/// It is dim for the last part of its time and then dark: a touch now keeps it.
+const DIM: f64 = 0.2;
+/// Nobody was there when nothing was typed, touched or moved for so many seconds: who comes back finds the bar lit.
+const AWAY: u32 = 60;
+/// How light the letters are, to the eye, when the keys have no light at all: they can still be read.
+const LEAST: f64 = 0.34;
+/// The light follows as quickly as a piece of the bar of this size would.
+const LIGHT: f64 = 480.0;
 /// Command has to be held: a quick shortcut changes nothing.
 const HOLD: f64 = 0.55;
 /// The lamps get a new value at most so often, the sound (a program each time) more seldom.
@@ -138,7 +145,9 @@ struct Bar {
     sent: [f64; 3],
     set: [f64; 3],
     sounding: Option<Child>,
-    glow: f32,
+    glow: Glow,
+    /// Something asks for an answer.
+    wanted: bool,
 }
 
 fn slot(level: Level) -> usize {
@@ -156,6 +165,31 @@ fn seen(power: f64) -> f64 {
 fn power(seen: f64) -> f64 {
     let l = seen * 100.0;
     if l > 8.0 { ((l + 16.0) / 116.0).powi(3) } else { l / 903.3 }
+}
+
+/// How light the letters are to the eye beside keys whose lamps have this part of their power: every step of the keys is a step here.
+fn beside(keys: f64) -> f64 {
+    LEAST + (1.0 - LEAST) * seen(keys.clamp(0.0, 1.0))
+}
+
+/// The light of the letters on its way to where it belongs, and what the panel had last.
+struct Glow {
+    way: Spring,
+    had: f32,
+}
+
+impl Glow {
+    fn new() -> Self {
+        Self { way: Spring::at(1.0, LIGHT, 0.002), had: 1.0 }
+    }
+    /// What the colours are multiplied with.
+    fn light(&self, now: f64) -> f32 {
+        power(self.way.value(now)).powf(1.0 / 2.2) as f32
+    }
+    /// The next picture is another one. At the very moment of a new goal the light is still what it was: only the way tells.
+    fn moves(&self, now: f64) -> bool {
+        !self.way.still(now) || self.light(now) != self.had
+    }
 }
 
 fn start(program: &str, words: &[&str]) {
@@ -241,7 +275,7 @@ impl Bar {
 
     fn meet_island(&mut self) {
         self.island = Line::island();
-        self.tell_island(json!({ "idle": self.wish.lit }));
+        self.tell_island(json!({ "idle": if self.wish.lit > 0.0 { AWAY } else { 0 } }));
     }
     fn tell_island(&mut self, what: Value) {
         if let Some(line) = &mut self.island {
@@ -297,10 +331,9 @@ impl Bar {
                 self.stage.set_accent([(c >> 16) as u8, (c >> 8) as u8, c as u8]);
                 self.dirty = true;
             }
-            match said["away"].as_bool() {
-                Some(true) => self.leave(now),
-                Some(false) => self.stir(),
-                None => {}
+            // Somebody came back. That they work without the bar does not light it, nor keep it lit.
+            if said["away"] == false {
+                self.stir();
             }
         }
     }
@@ -371,13 +404,11 @@ impl Bar {
         if self.now() - self.set[2] > ECHO {
             self.world.keys = seen(part);
         }
-        // Letters as light as those on the keys, but never too dark to read.
-        let glow = if self.wish.lamp == Lamp::Keys { part.clamp(0.08, 1.0).powf(1.0 / 2.2) as f32 } else { 1.0 };
-        if glow != self.glow {
-            self.glow = glow;
-            self.shown.fill(1);
-            self.dirty = true;
-        }
+        let now = self.now();
+        self.glow.way.to(if self.wish.lamp == Lamp::Keys { beside(part) } else { 1.0 }, now);
+    }
+    fn moves(&self, now: f64) -> bool {
+        self.awake != Awake::Dark && (!self.stage.still(now) || self.glow.moves(now))
     }
 
     fn look_at_levels(&mut self) {
@@ -412,10 +443,10 @@ impl Bar {
     fn stir(&mut self) {
         let now = self.now();
         self.darkens = None;
-        // Without the island nobody tells when the person leaves: then the last touch counts, and that much longer.
-        self.dims = (self.island.is_none() && self.wish.lit > 0.0).then_some(now + self.wish.lit * 5.0);
+        self.dims = (self.wish.lit > 0.0).then_some(now + self.wish.lit * (1.0 - DIM));
         if self.awake == Awake::Dark {
             self.look_at_levels();
+            self.glow.way.put(self.glow.way.goal);
             self.world.now = now;
             self.scene = compose(&self.world);
             self.stage.show(&self.scene, now, &mut self.signs);
@@ -426,13 +457,27 @@ impl Bar {
             self.dirty = true;
         }
     }
+    /// The bar was not used for most of its time.
     fn leave(&mut self, now: f64) {
-        if self.awake == Awake::Lit && self.wish.lit > 0.0 && !self.stage.touched() {
-            self.awake = Awake::Dim;
-            self.dirty = true;
-            self.darkens = Some(now + DIM);
-        }
         self.dims = None;
+        if self.awake != Awake::Lit || self.wish.lit <= 0.0 {
+            return;
+        }
+        if self.wanted || self.stage.touched() {
+            self.dims = Some(now + self.wish.lit * (1.0 - DIM));
+            return;
+        }
+        self.awake = Awake::Dim;
+        self.dirty = true;
+        self.darkens = Some(now + self.wish.lit * DIM);
+    }
+    /// What asks for an answer lights the bar when it begins, and keeps it lit.
+    fn heed(&mut self) {
+        let wanted = self.world.asks();
+        if wanted && !self.wanted {
+            self.stir();
+        }
+        self.wanted = wanted;
     }
 
     // ---- what is done ----
@@ -626,8 +671,13 @@ impl Bar {
         } else {
             self.stage.draw(&mut self.frame, now, &mut self.signs);
         }
+        let light = self.glow.light(now);
+        if light != self.glow.had && self.awake != Awake::Dark {
+            self.shown.fill(1);
+            self.glow.had = light;
+        }
         if let Some((left, right)) = self.changed() {
-            self.out.send(&self.frame, left, right, self.glow)?;
+            self.out.send(&self.frame, left, right, self.glow.had)?;
             self.shown.copy_from_slice(&self.frame.pixels);
         }
         self.out.lamp(match self.awake {
@@ -740,7 +790,7 @@ impl Bar {
         for at in [self.dims, self.darkens, self.page_ends, self.command_since.map(|t| t + HOLD)].into_iter().flatten() {
             next = next.min(at);
         }
-        if self.awake != Awake::Dark && (self.dirty || !self.stage.still(now)) {
+        if (self.awake != Awake::Dark && self.dirty) || self.moves(now) {
             next = next.min(self.drawn + FRAME);
         }
         if self.awake != Awake::Dark && self.counts() {
@@ -807,7 +857,7 @@ fn run() -> device::Result<()> {
         frame: Frame::new(width() as usize, HEIGHT as usize), shown: vec![1; width() as usize * HEIGHT as usize],
         out, awake: Awake::Dark, only_woke: false, dims: None, darkens: None, page_ends: None, command_since: None, drawn: -1.0, dirty: true,
         address: String::new(), hypr: Hypr::open(), session: Bus::session(), system: Bus::system(), island: None, tabs: None, chosen: None,
-        screen_lamp: device::screen_lamp(), key_lamp: device::key_lamp(), waiting: [None; 3], sent: [-1.0; 3], set: [-9.0; 3], sounding: None, glow: 1.0,
+        screen_lamp: device::screen_lamp(), key_lamp: device::key_lamp(), waiting: [None; 3], sent: [-1.0; 3], set: [-9.0; 3], sounding: None, glow: Glow::new(), wanted: false,
     };
     bar.ask_compositor();
     bar.meet_island();
@@ -864,15 +914,16 @@ fn run() -> device::Result<()> {
                 (bar.world.own, bar.world.keys_first) = (new.strip.clone(), new.keys_first);
                 bar.wish = new;
                 bar.look_at_keys();
-                bar.tell_island(json!({ "idle": bar.wish.lit }));
+                bar.tell_island(json!({ "idle": if bar.wish.lit > 0.0 { AWAY } else { 0 } }));
                 bar.stir();
                 bar.dirty = true;
             }
         }
         bar.tick();
+        bar.heed();
         bar.refresh();
         let now = bar.now();
-        if (bar.dirty || (bar.awake != Awake::Dark && !bar.stage.still(now))) && now - bar.drawn >= FRAME * 0.9 {
+        if (bar.dirty || bar.moves(now)) && now - bar.drawn >= FRAME * 0.9 {
             bar.present()?;
         }
     }
@@ -901,5 +952,38 @@ fn main() {
             }
         }
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Sixteen steps of the keys, as /usr/local/lib/dynos/keylight makes them: each one is seen on the bar, and as much as the next.
+    #[test]
+    fn every_step_of_the_keys_is_a_step_of_the_bar() {
+        let all: Vec<f64> = (0..=16).map(|step| beside(power(f64::from(step) / 16.0))).collect();
+        assert!((all[0] - LEAST).abs() < 1e-9 && (all[16] - 1.0).abs() < 1e-9, "{all:?}");
+        for two in all.windows(2) {
+            assert!((two[1] - two[0] - (1.0 - LEAST) / 16.0).abs() < 1e-6, "{all:?}");
+        }
+        assert!(beside(9.0) <= 1.0 && beside(-1.0) >= LEAST);
+    }
+
+    #[test]
+    fn a_new_light_is_on_its_way_at_once_and_arrives() {
+        let mut glow = Glow::new();
+        assert!(!glow.moves(5.0));
+        for goal in [0.4, 0.45, 1.0, LEAST] {
+            glow.way.to(goal, 5.0);
+            assert!(glow.moves(5.0), "to {goal}: not a moment later, or the program sleeps until something else happens");
+            let mut now = 5.0;
+            while glow.moves(now) && now < 7.0 {
+                glow.had = glow.light(now);
+                now += FRAME;
+            }
+            assert!(now < 5.5 && glow.had == power(goal).powf(1.0 / 2.2) as f32, "to {goal}: {} after {:.2} s", glow.had, now - 5.0);
+            glow.way.put(goal);
+        }
     }
 }
