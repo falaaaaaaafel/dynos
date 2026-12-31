@@ -17,10 +17,10 @@ jobs:
       key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - id: key
         name: Which libraries they would be built with
         run: |
-          docker pull -q archlinux:latest
           libraries=$(docker run --rm archlinux:latest bash -c 'pacman -Sy >/dev/null && LC_ALL=C pacman -Si gcc hyprutils hyprlang hyprgraphics hyprcursor hyprwire aquamarine hyprwayland-scanner mesa libinput wayland lua re2 sdbus-cpp tomlplusplus muparser glslang libei lcms2 qt6-base qt6-declarative qt6-svg qt6-wayland cpptrace libpipewire quickshell | grep -E "^(Name|Version)"' | sha256sum | cut -c1-16)
           echo "key=compositor-$libraries-${{ hashFiles('packages/hyprland/**', 'packages/quickshell/**', 'profile/airootfs/usr/share/dynos/keys.conf') }}" >> "$GITHUB_OUTPUT"
       - id: ready

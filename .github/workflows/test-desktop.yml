@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - uses: actions/cache/restore@v4
         with:
           path: prebuilt

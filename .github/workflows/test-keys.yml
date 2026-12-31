@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - env:
           APPS: ${{ inputs.apps }}
         run: docker run --rm --shm-size=2g --privileged -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/keys/run.sh /dynos/keys-results "$APPS"
@@ -36,6 +37,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - env:
           FLATPAKS: ${{ inputs.flatpaks }}
         run: |
@@ -53,6 +55,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - env:
           snaps: ${{ inputs.snaps }}
         run: bash tests/keys/snap.sh "$PWD/keys-results"

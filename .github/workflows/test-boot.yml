@@ -8,6 +8,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - run: docker run --rm --privileged -v "$PWD:/dynos" archlinux:latest bash -c 'pacman-key --init && pacman-key --populate >/dev/null 2>&1; bash /dynos/tests/boot.sh /dynos/results; e=$?; chmod -R a+rX /dynos/results; exit $e'
       - if: always()
         uses: actions/upload-artifact@v4
