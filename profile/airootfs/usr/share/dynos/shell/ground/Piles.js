@@ -92,7 +92,7 @@ function share(wanted, room) {
 // and what lies behind slides to the left by just as many: nobody changes the row, so nobody crosses the way of another one. What
 // has a place of its own (`kept`: { key: { c, r } }) keeps it. More files than there is room for: a last cell stands for the rest.
 // → { places: { name: { c, r } }, names: in order, heads: { name: key } of the disks and piles, open: { key: true },
-//     inside: { file: the key of the pile it lies in }, rest: { key: files } }
+//     inside: { file: the key of the pile it lies in }, rest: { moreOf(key): files } }
 function lay(grid, disks, sections, wanted, kept) {
     const rows = grid.rows, cells = grid.columns * rows, places = {}, taken = {}, names = [], inside = {}, rest = {}, shown = {}, open = {}
     const heads = disks.map(d => ({ key: d, name: d, files: [] })).concat(sections.map(s => s.files.length > 1 ? { key: s.key, name: s.key, files: s.files } : { key: s.key, name: s.files[0], files: [] }))
@@ -116,7 +116,7 @@ function lay(grid, disks, sections, wanted, kept) {
         if (!room.length) return
         const all = h.files.length <= room.length
         h.out = all ? h.files : h.files.slice(0, room.length - 1).concat([moreOf(h.key)])
-        if (!all) rest[h.key] = h.files.slice(room.length - 1)
+        if (!all) rest[moreOf(h.key)] = h.files.slice(room.length - 1)
         open[h.key] = true
         for (const o of loose) if (o.c > h.c && o !== h) o.c += left
         h.out.forEach((name, k) => put(name, room[k]))

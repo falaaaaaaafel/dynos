@@ -283,14 +283,18 @@ Item {
             property real deep: 0
             onLiesChanged: if (!isNaN(lies)) deep = lies
             property var was: Piles.LOOSE
-            readonly property var aim: home ? Piles.pose(deep) : Piles.LOOSE
+            property bool lands: false    // what comes into a pile from elsewhere comes from above, not from the side where the turned cards go
+            readonly property var aim: home ? Piles.pose(lands ? Math.max(0, deep) : deep) : Piles.LOOSE
+            readonly property bool held: heap !== null && heap.held
+            onDeepChanged: if (deep >= 0) lands = false
+            onHeldChanged: { if (lands && deep < 0) { was = pose; flight.go(cell.x, cell.y, true) } lands = false }
             readonly property var pose: flight.part < 1 ? Piles.between(was, aim, flight.part) : aim
             property point cell
             function fly() {
                 const to = ground.laid.inside[name] || "", place = ground.laid.places[to || name]
                 if (!place) return        // it is gone from the folder, and in a moment from here
                 const p = Ground.at(ground.grid, place), anew = to !== home
-                if (anew) { was = pose; home = to }
+                if (anew) { was = pose; home = to; lands = to !== "" && !held }
                 cell = Qt.point(p.x, p.y)
                 flight.go(p.x, p.y, anew)
             }
@@ -302,7 +306,8 @@ Item {
                 fly()
                 flight.put(cell.x, cell.y)
                 if (!ground.filled) return // the first time all of them are where they are
-                if (from) { was = Piles.LOOSE; flight.put(from.x, from.y); flight.go(cell.x, cell.y, true) }
+                lands = false
+                if (from) { was = Piles.LOOSE; lands = home !== "" && !held; flight.put(from.x, from.y); flight.go(cell.x, cell.y, true) }
                 else if (lay && !home) { deep = lay.deepOf(name); was = Piles.pose(deep); flight.put(lay.x, lay.y); flight.go(cell.x, cell.y, true) }
                 else if (before === undefined && deep >= 0) { born.jump(0); born.goal = 1 }
             }
