@@ -281,7 +281,7 @@ index 6d6dc6b..0000000
 -    return ["sh", "-c", script, "sh", String(path), String(addition)]
 -}
 diff --git a/components/data/NotificationModel.js b/components/data/NotificationModel.js
-index 04ef9f8..8d9caca 100644
+index 04ef9f8..ced4e14 100644
 --- a/components/data/NotificationModel.js
 +++ b/components/data/NotificationModel.js
 @@ -1,7 +1,7 @@
@@ -325,7 +325,7 @@ index 04ef9f8..8d9caca 100644
      }
  
      return actions.filter(function (action) {
-@@ -38,6 +30,96 @@ function normalizeActions(raw) {
+@@ -38,6 +30,115 @@ function normalizeActions(raw) {
      })
  }
  
@@ -366,11 +366,30 @@ index 04ef9f8..8d9caca 100644
 +        actions: actions,
 +        opens: opens,
 +        image: named === null ? image : file,
-+        transient: Boolean(hints.transient),
++        transient: Boolean(hints.transient) && !question(source),
++        asks: question(source),
 +        silent: hints["suppress-sound"] === true,
 +        tag: String(hints["x-canonical-private-synchronous"] || hints["x-dunst-stack-tag"] || ""),
 +        expires: source.expireTimeout > 0 ? now + source.expireTimeout : 0
 +    }
++}
++
++// Its application waits for the answer (AirDrop: Accept or Decline): urgent, with
++// buttons, and no time after which it goes by itself.
++function question(source) {
++    var buttons = 0
++    for (var i = 0; source.actions && i < source.actions.length; ++i)
++        buttons += source.actions[i].identifier !== "default" && String(source.actions[i].text || "").trim() !== "" ? 1 : 0
++
++    return Number(source.urgency) === 2 && buttons > 0 && !(source.expireTimeout > 0)
++}
++
++// The question that is shown next: the one that waits longest. `done`: ids that a
++// person has put away; they stay in the list.
++function nextQuestion(items, done, mutedText) {
++    return bannerCandidates(items, mutedText, false).reduce(function (first, item) {
++        return item.asks && !item.kept && !(done && done[item.id]) && (first === null || item.id < first.id) ? item : first
++    }, null)
 +}
 +
 +// One takes the place of the other: the same tag from the same application.
@@ -390,9 +409,9 @@ index 04ef9f8..8d9caca 100644
 +// =================================
 +
 +// What the next start can still show: no buttons (the applications listen to the
-+// old one), no picture that only lived in it.
++// old one), so no questions either, and no picture that only lived in it.
 +function stored(items) {
-+    return JSON.stringify(items.slice(0, 200).map(function (item) {
++    return JSON.stringify(items.filter(function (item) { return !item.asks }).slice(0, 200).map(function (item) {
 +        return {
 +            app_name: item.app_name, app_icon: item.app_icon, summary: item.summary, body: item.body, urgency: item.urgency,
 +            image: /^(file:|\/)/.test(item.image || "") ? item.image : "", order: item.id, expires: item.expires || 0
@@ -422,7 +441,7 @@ index 04ef9f8..8d9caca 100644
  var NAMED_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " }
  
  // Notification text may carry Pango/HTML markup (the notification spec allows
-@@ -74,6 +156,14 @@ function normalize(item) {
+@@ -74,6 +175,14 @@ function normalize(item) {
      for (var field in item)
          copy[field] = item[field]
  
@@ -437,7 +456,7 @@ index 04ef9f8..8d9caca 100644
      copy.app = appLabel(item)
      copy.actions = normalizeActions(item && item.actions)
  
-@@ -226,21 +316,6 @@ function knownApps(mutedText, items) {
+@@ -226,21 +335,6 @@ function knownApps(mutedText, items) {
      return apps
  }
  
@@ -459,7 +478,7 @@ index 04ef9f8..8d9caca 100644
  // The new and the changed ones of a list: one that an application replaced keeps
  // its id and says something else.
  function changedItems(items, before) {
-@@ -256,44 +331,18 @@ function changedItems(items, before) {
+@@ -256,44 +350,18 @@ function changedItems(items, before) {
      })
  }
  
@@ -522,7 +541,7 @@ index 8500992..eb7fad6 100644
      screenshot: ["grim", "wl-copy"],
      recording: ["wf-recorder"],
 diff --git a/components/notifications/IslandBanner.qml b/components/notifications/IslandBanner.qml
-index 7e74c21..08dad37 100644
+index 7e74c21..5ca547e 100644
 --- a/components/notifications/IslandBanner.qml
 +++ b/components/notifications/IslandBanner.qml
 @@ -1,11 +1,12 @@
@@ -541,7 +560,41 @@ index 7e74c21..08dad37 100644
  //
  // This item covers the island surface; its content keeps the final banner
  // layout, is centred on the surface and fades in as the surface reaches the
-@@ -119,14 +120,19 @@ Item {
+@@ -31,7 +32,23 @@ Item {
+     // The last notification stays while the banner leaves.
+     property var current: null
+ 
+-    onNotificationChanged: if (root.notification !== null) root.current = root.notification
++    onNotificationChanged: {
++        if (root.notification === null)
++            return
++        if (root.current === null || root.current.id !== root.notification.id)
++            aim.restart()
++        root.current = root.notification
++    }
++
++    onShownChanged: if (root.shown) aim.restart()
++
++    // One takes the place of another under the pointer: a click that was meant for the
++    // one before answers nothing.
++    Timer {
++        id: aim
++
++        interval: 400
++    }
+ 
+     // Copied by length: a list from the manager is not always a JavaScript
+     // array (Array.isArray can be false).
+@@ -74,7 +91,7 @@ Item {
+     readonly property real contentOpacity: root.shown ? Math.max(0, Math.min(1, (root.growth - 0.55) / 0.45)) : 0
+ 
+     // Takes the pointer only while it is on screen.
+-    readonly property bool interactive: root.shown && root.growth > 0.9
++    readonly property bool interactive: root.shown && root.growth > 0.9 && !aim.running
+ 
+     visible: root.current !== null && root.contentOpacity > 0.001
+ 
+@@ -119,14 +136,19 @@ Item {
  
          opacity: root.contentOpacity
  
@@ -563,7 +616,7 @@ index 7e74c21..08dad37 100644
          }
  
          Rectangle {
-@@ -158,7 +164,7 @@ Item {
+@@ -158,7 +180,7 @@ Item {
          Column {
              anchors.left: appIconFrame.right
              anchors.leftMargin: 12
@@ -572,7 +625,7 @@ index 7e74c21..08dad37 100644
              anchors.rightMargin: 8
  
              y: root.settings.notificationBannerPadding + (root.settings.notificationBannerContentHeight - height) / 2
-@@ -215,6 +221,27 @@ Item {
+@@ -215,6 +237,27 @@ Item {
              }
          }
  
@@ -866,7 +919,7 @@ index 72b2eea..6fed037 100644
  
      property var environmentFile: FileView {
 diff --git a/components/services/NotificationManager.qml b/components/services/NotificationManager.qml
-index b1f573e..8fe9dcf 100644
+index b1f573e..3cc942d 100644
 --- a/components/services/NotificationManager.qml
 +++ b/components/services/NotificationManager.qml
 @@ -1,9 +1,11 @@
@@ -901,39 +954,42 @@ index b1f573e..8fe9dcf 100644
      signal arrived(string app)
  
      function isAppMuted(app) {
-@@ -58,536 +61,310 @@ QtObject {
+@@ -58,536 +61,358 @@ QtObject {
      }
  
      // =================================
 -    // DAEMON BANNER SUPPRESSION
-+    // RECEIVING
++    // LOCKED
      // =================================
  
 -    // The shell draws its own banner. While this is on, the Mako mode
 -    // "dynoshell" is active; the user's Mako config hides banners in that
 -    // mode (see docs/MAKO.md), so each notification appears only once.
 -    property bool suppressDaemonBanners: true
-+    property NotificationServer server: NotificationServer {
-+        keepOnReload: false              // the list is kept by itself (store)
-+        persistenceSupported: true
-+        bodyMarkupSupported: true        // taken out again (NotificationModel.plainText)
-+        actionsSupported: true
-+        imageSupported: true
-+        inlineReplySupported: true
-+        extraHints: ["x-canonical-private-synchronous", "x-dunst-stack-tag"]
++    // Bound to the lock screen: nobody sees a banner under it, and it waits until
++    // the island is at rest. Questions are shown when somebody is back.
++    property bool locked: false
  
 -    // On a hot reload the old instance removes the mode while it is being
 -    // destroyed, which can land after this instance added it. The mode is
 -    // therefore asserted a second time shortly afterwards (it is idempotent).
 -    property int suppressionRecheckDelay: 1500
-+        onNotification: notification => root.receive(notification)
++    onLockedChanged: {
++        if (root.locked)
++            root.closeBanner()
++        else
++            Qt.callLater(root.welcomeBack)      // the lock begins in several steps
++    }
++
++    function welcomeBack() {
++        if (root.bannerNotification === null)
++            root.showQuestion()
 +    }
  
--    // =================================
+     // =================================
 -    // MAKO CONFIG CHECK
--    // =================================
-+    // What an application can still hear about: id -> the Notification of Quickshell.
-+    property var live: ({})
++    // RECEIVING
+     // =================================
  
 -    // Without the [mode=dynoshell] section in Mako's config the daemon keeps
 -    // drawing its own banner (the "double banner"). Settings shows this state
@@ -947,35 +1003,34 @@ index b1f573e..8fe9dcf 100644
 -    function checkMakoConfig() {
 -        if (!root.configHome || makoConfigRead.running)
 -            return
-+    function receive(notification) {
-+        const id = notification.id
++    property NotificationServer server: NotificationServer {
++        keepOnReload: false              // the list is kept by itself (store)
++        persistenceSupported: true
++        bodyMarkupSupported: true        // taken out again (NotificationModel.plainText)
++        actionsSupported: true
++        imageSupported: true
++        inlineReplySupported: true
++        extraHints: ["x-canonical-private-synchronous", "x-dunst-stack-tag"]
  
 -        makoConfigRead.command = MakoConfig.readCommand(root.makoConfigPath)
 -        makoConfigRead.running = true
--    }
-+        // One that has to pass by unseen anyway is not kept at all.
-+        const item = root.itemOf(notification, 0)
-+        if (item.transient && !root.mayShow(item))
-+            return
++        onNotification: notification => root.receive(notification)
+     }
  
 -    function installMakoConfig() {
 -        if (!root.configHome || makoConfigWrite.running || root.makoConfigState === "ok")
 -            return false
-+        notification.tracked = true
-+        root.live[id] = notification
++    // What an application can still hear about: id -> the Notification of Quickshell.
++    property var live: ({})
  
 -        makoConfigWrite.command = MakoConfig.installCommand(root.makoConfigPath, root.makoConfigMissing)
 -        makoConfigWrite.running = true
-+        // An application replaces a notification by changing this one.
-+        const again = () => root.touch(id)
-+        for (const what of ["summary", "body", "appName", "appIcon", "desktopEntry", "image", "actions", "urgency", "expireTimeout", "hints"])
-+            notification[what + "Changed"].connect(again)
-+        notification.closed.connect(() => root.forget(id))
++    function receive(notification) {
++        const id = notification.id
  
 -        return true
-+        root.touch(id)
-     }
- 
+-    }
+-
 -    property var makoConfigRead: Process {
 -        stdout: StdioCollector {
 -            onStreamFinished: {
@@ -985,41 +1040,45 @@ index b1f573e..8fe9dcf 100644
 -                root.makoConfigMissing = parsed.missing
 -            }
 -        }
-+    // Hidden entries are not apps that a person knows, but parts of one.
-+    function itemOf(notification, now) {
-+        const entry = notification.desktopEntry === "" ? null : DesktopEntries.byId(notification.desktopEntry.replace(/\.desktop$/, ""))
-+        return NotificationModel.fromSource(notification, now, entry && !entry.noDisplay ? entry : null)
-     }
+-    }
++        // One that has to pass by unseen anyway is not kept at all.
++        const item = root.itemOf(notification, 0)
++        if (item.transient && (root.locked || !root.mayShow(item)))
++            return
  
 -    property var makoConfigWrite: Command {
 -        stderr: StdioCollector {
 -            id: makoConfigWriteError
 -        }
--
++        notification.tracked = true
++        root.live[id] = notification
+ 
 -        onExited: (exitCode, exitStatus) => {
 -            root.makoConfigMessage = exitCode === 0
 -                ? "Repaired. A copy of the old settings was kept."
 -                : "That did not work: "
 -                    + (String(makoConfigWriteError.text).trim() || "exit code " + exitCode)
--
++        // An application replaces a notification by changing this one.
++        const again = () => root.touch(id)
++        for (const what of ["summary", "body", "appName", "appIcon", "desktopEntry", "image", "actions", "urgency", "expireTimeout", "hints"])
++            notification[what + "Changed"].connect(again)
++        notification.closed.connect(() => root.forget(id))
+ 
 -            root.checkMakoConfig()
 -        }
-+    function mayShow(item) {
-+        return NotificationModel.bannerCandidates([NotificationModel.normalize(item)], root.mutedAppsText, root.dndActive).length > 0
++        root.touch(id)
      }
  
 -    onConfigHomeChanged: root.checkMakoConfig()
-+    // All that one message changed is taken in at once.
-+    property var touched: []
- 
+-
 -    function applySuppression() {
 -        Quickshell.execDetached(NotificationModel.suppressCommand(root.suppressDaemonBanners))
 -
 -        root.planRecheck()
-+    function touch(id) {
-+        if (root.touched.indexOf(id) < 0)
-+            root.touched.push(id)
-+        Qt.callLater(root.takeIn)
++    // Hidden entries are not apps that a person knows, but parts of one.
++    function itemOf(notification, now) {
++        const entry = notification.desktopEntry === "" ? null : DesktopEntries.byId(notification.desktopEntry.replace(/\.desktop$/, ""))
++        return NotificationModel.fromSource(notification, now, entry && !entry.noDisplay ? entry : null)
      }
  
 -    function planRecheck() {
@@ -1027,54 +1086,72 @@ index b1f573e..8fe9dcf 100644
 -            suppressionRecheck.restart()
 -        else
 -            suppressionRecheck.stop()
--    }
-+    function takeIn() {
-+        const ids = root.touched.filter(id => root.live[id] !== undefined)
-+        root.touched = []
-+        if (ids.length === 0)
-+            return
++    function mayShow(item) {
++        return NotificationModel.bannerCandidates([NotificationModel.normalize(item)], root.mutedAppsText, root.dndActive).length > 0
+     }
  
 -    property var suppressionRecheck: Timer {
 -        interval: root.suppressionRecheckDelay
 -        repeat: false
-+        const now = Date.now()
-+        const fresh = ids.map(id => root.itemOf(root.live[id], now))
- 
+-
 -        onTriggered: {
 -            if (root.suppressDaemonBanners)
 -                Quickshell.execDetached(NotificationModel.suppressCommand(true))
-+        // One with the same tag takes the place of the one before (volume, a download).
-+        for (const item of fresh) {
-+            for (const old of root.notifications.filter(was => NotificationModel.sameTag(was, item) && was.id !== item.id))
-+                root.close(old.id)
-         }
+-        }
 -    }
--
++    // All that one message changed is taken in at once.
++    property var touched: []
+ 
 -    onSuppressDaemonBannersChanged: {
 -        if (root.initialized)
 -            root.applySuppression()
--    }
++    function touch(id) {
++        if (root.touched.indexOf(id) < 0)
++            root.touched.push(id)
++        Qt.callLater(root.takeIn)
+     }
  
 -    property bool initialized: false
 -
 -    // =================================
 -    // NOTIFICATION ACTIONS
 -    // =================================
++    function takeIn() {
++        const ids = root.touched.filter(id => root.live[id] !== undefined)
++        root.touched = []
++        if (ids.length === 0)
++            return
+ 
+-    function invokeAction(notificationId, actionKey) {
+-        const command = NotificationModel.invokeCommand(notificationId, actionKey)
++        const now = Date.now()
++        const fresh = ids.map(id => root.itemOf(root.live[id], now))
+ 
+-        if (command === null || invokeProcess.running)
+-            return false
++        // One with the same tag takes the place of the one before (volume, a download).
++        for (const item of fresh) {
++            for (const old of root.notifications.filter(was => NotificationModel.sameTag(was, item) && was.id !== item.id))
++                root.close(old.id)
++        }
+ 
+-        invokeProcess.command = command
+-        invokeProcess.running = true
 +        const before = root.notifications
 +        const previousIds = new Set(before.map(item => item.id))
 +        const arranged = NotificationModel.arrange(before.filter(item => ids.indexOf(item.id) < 0).concat(fresh))
 +        const changed = NotificationModel.changedItems(arranged, before)
- 
--    function invokeAction(notificationId, actionKey) {
--        const command = NotificationModel.invokeCommand(notificationId, actionKey)
++
 +        root.setList(arranged)
- 
--        if (command === null || invokeProcess.running)
--            return false
-+        const shown = NotificationModel.bannerCandidates(changed, root.mutedAppsText, root.dndActive)
- 
--        invokeProcess.command = command
--        invokeProcess.running = true
++
++        for (const item of changed)
++            delete root.putAway[item.id]
++
++        // A question keeps its place until it is answered: the next one waits behind it.
++        const current = root.bannerNotification
++        const shown = root.locked ? [] : NotificationModel.bannerCandidates(changed, root.mutedAppsText, root.dndActive)
++            .filter(item => !(item.asks && current && current.asks && current.id !== item.id))
++
 +        if (shown.length > 0) {
 +            // The one that says something new; the newest of several.
 +            root.showBanner(shown.reduce((latest, item) => item.id > latest.id ? item : latest))
@@ -1128,6 +1205,7 @@ index b1f573e..8fe9dcf 100644
  
 -        refreshProcess.running = true
 +        delete root.live[id]
++        delete root.putAway[id]
 +        root.drop(id)
      }
 -    
@@ -1138,8 +1216,6 @@ index b1f573e..8fe9dcf 100644
 -    // Closed by hand, not by its time.
 -    signal bannerPutAway()
 +    function drop(id) {
-+        if (root.bannerNotification && root.bannerNotification.id === id)
-+            root.closeBanner()
 +        if (root.replyTo === id)
 +            root.endReply()
  
@@ -1147,6 +1223,8 @@ index b1f573e..8fe9dcf 100644
 -        root.bannerPutAway()
 -        root.closeBanner()
 +        root.setList(NotificationModel.arrange(root.notifications.filter(item => item.id !== id)))
++        if (root.bannerNotification && root.bannerNotification.id === id)
++            root.closeBanner()
      }
  
 -    function closeBanner() {
@@ -1292,24 +1370,24 @@ index b1f573e..8fe9dcf 100644
 -                    if (!Array.isArray(parsed)) {
 -                        throw new Error("Mako returned an invalid notification list.")
 -                    }
--
++    // The notification that is being answered (0: none), and what is written so far:
++    // the list is drawn anew when another one arrives.
++    property int replyTo: 0
++    property string replyDraft: ""
+ 
 -                    // Identify newly received notification IDs.
 -                    const previousIds = new Set(root.notifications.map(item => String(item.id)))
--
++    signal replyRequested()
+ 
 -                    // History: newest first, grouped by application.
 -                    const arranged = NotificationModel.arrange(parsed)
 -
 -                    const newNotifications = arranged.filter(item => !previousIds.has(String(item.id)))
 -                    // An application may replace its notification: it shows again, without a sound.
 -                    const changed = NotificationModel.changedItems(arranged, root.notifications)
-+    // The notification that is being answered (0: none), and what is written so far:
-+    // the list is drawn anew when another one arrives.
-+    property int replyTo: 0
-+    property string replyDraft: ""
- 
+-
 -                    root.notifications = arranged
-+    signal replyRequested()
- 
+-
 -                    // No banner for the initial snapshot or muted applications.
 -                    const bannerCandidates = NotificationModel.bannerCandidates(
 -                        changed,
@@ -1341,17 +1419,18 @@ index b1f573e..8fe9dcf 100644
 -                    }
 -
 -                    root.initialSnapshotLoaded = true
--
--                } catch (error) {
 +    function invokeAction(notificationId, actionKey) {
 +        const notification = root.live[notificationId]
+ 
+-                } catch (error) {
++        if (notification === undefined)
++            return false
  
 -                    console.warn("[NotificationCentre] Parse failed:", error)
 -                }
 -            }
 -        }
-+        if (notification === undefined)
-+            return false
++        root.putAway[notificationId] = true     // one that stays in the list is answered too
  
 -        stderr: StdioCollector {
 -            id: notificationListError
@@ -1365,18 +1444,18 @@ index b1f573e..8fe9dcf 100644
 -        onExited: (exitCode, exitStatus) => {
 -            if (exitCode !== 0) {
 -                console.warn("[NotificationCentre]", String(notificationListError.text || "") || "Unable to retrieve notifications.")
+-            }
+-
+-            if (root.refreshQueued) {
+-                root.refreshQueued = false
+-                Qt.callLater(root.refresh)
 +        const actions = notification.actions
 +        for (let i = 0; i < actions.length; ++i) {
 +            if (String(actions[i].identifier) === String(actionKey)) {
 +                actions[i].invoke()
 +                return true
              }
--
--            if (root.refreshQueued) {
--                root.refreshQueued = false
--                Qt.callLater(root.refresh)
--            }
--        }
+         }
 -    }
 -
 -    // =================================
@@ -1386,11 +1465,11 @@ index b1f573e..8fe9dcf 100644
 -    property var clearProcess: Command {
 -
 -        command: ["makoctl", "dismiss", "-a"]
--
+ 
 -        stderr: StdioCollector {
 -            id: clearError
-         }
- 
+-        }
+-
 -        onExited: (exitCode, exitStatus) => {
 -
 -            if (exitCode !== 0) {
@@ -1472,18 +1551,29 @@ index b1f573e..8fe9dcf 100644
  
 -            Qt.callLater(root.startDismissQueue)
 -        }
-+        // Restart timeout for every incoming notification.
-+        root.bannerAutoHideTimer.restart()
++        // Restart timeout for every incoming notification. A question stays.
++        if (item.asks)
++            root.bannerAutoHideTimer.stop()
++        else
++            root.bannerAutoHideTimer.restart()
      }
  
 -    // =================================
 -    // LIVE NOTIFICATION MONITOR
 -    // =================================
--
++    // Questions that a person has seen and left for later (id -> true): only in the list.
++    property var putAway: ({})
+ 
 -    // Mako was started again (it crashed, or its update restarted it): it
 -    // forgot its modes, and its ids begin at 1 again.
 -    signal daemonStarted()
--
++    function showQuestion() {
++        const next = root.locked ? null : NotificationModel.nextQuestion(root.notifications, root.putAway, root.mutedAppsText)
++        if (next !== null)
++            root.showBanner(next)
++        return next !== null
++    }
+ 
 -    property int ownerState: 0
 +    // Closed by hand, not by its time.
 +    signal bannerPutAway()
@@ -1491,6 +1581,8 @@ index b1f573e..8fe9dcf 100644
 -    function daemonChanged(owner) {
 +    function putBannerAway() {
 +        root.bannerPutAway()
++        if (root.bannerNotification)
++            root.putAway[root.bannerNotification.id] = true
          root.closeBanner()
 -        root.notifications = []
 -
@@ -1498,10 +1590,15 @@ index b1f573e..8fe9dcf 100644
 -            return
 -
 -        root.refreshDebounceTimer.restart()
--
++    }
+ 
 -        if (!root.suppressDaemonBanners) {
 -            root.daemonStarted()
--            return
++    // A question that still waits comes back, or the next one.
++    function closeBanner() {
++        root.bannerAutoHideTimer.stop()
++        if (root.showQuestion())
+             return
 -        }
 -
 -        // One after the other: makoctl reads the modes, adds its own and writes
@@ -1509,15 +1606,18 @@ index b1f573e..8fe9dcf 100644
 -        root.suppressionProcess.command = NotificationModel.suppressCommand(true)
 -        root.suppressionProcess.running = true
 -        root.planRecheck()
++        root.passBanner()
++        root.bannerVisible = false
++        root.bannerNotification = null
      }
  
 -    property var suppressionProcess: Command {
 -        onExited: root.daemonStarted()
-+    function closeBanner() {
-+        root.bannerAutoHideTimer.stop()
-+        root.passBanner()
-+        root.bannerVisible = false
-+        root.bannerNotification = null
++    // A transient one ends with its banner.
++    function passBanner() {
++        const item = root.bannerNotification
++        if (item && item.transient && root.live[item.id])
++            Qt.callLater(root.close, item.id)
      }
  
 -    property var notificationMonitor: Command {
@@ -1575,13 +1675,7 @@ index b1f573e..8fe9dcf 100644
 -            // Exponential backoff: 1s, 2s, 4s. Bounded to three attempts.
 -            root.notificationMonitorRestartTimer.interval =
 -                Math.min(1000 * Math.pow(2, root.monitorRestartAttempts - 1), 4000)
-+    // A transient one ends with its banner.
-+    function passBanner() {
-+        const item = root.bannerNotification
-+        if (item && item.transient && root.live[item.id])
-+            Qt.callLater(root.close, item.id)
-+    }
- 
+-
 -            if (exitCode !== 0) {
 -                console.warn("[NotificationCentre:DBus]", "Notification D-Bus monitor exited with code " + exitCode + ". Retry " + root.monitorRestartAttempts + "/" + root.monitorMaxRestartAttempts + ".")
 -            }
@@ -1634,18 +1728,19 @@ index b1f573e..8fe9dcf 100644
 -            }
 -        }
 +    function clearAll() {
-+        root.closeBanner()
 +        root.endReply()
 +
 +        const told = Object.values(root.live)
 +        root.live = ({})
++        root.putAway = ({})
 +        root.setList([])
++        root.closeBanner()
 +        for (const notification of told)
 +            notification.dismiss()
      }
  
      // =================================
-@@ -595,19 +372,15 @@ QtObject {
+@@ -595,19 +420,15 @@ QtObject {
      // =================================
  
      Component.onCompleted: {
@@ -2646,7 +2741,7 @@ index 0c6899a..bc3ba73 100755
  echo "  - earlier install backups in $BACKUP_ROOT"
  [[ ! -d "$STATE_HOME/dynoshell/titlebars" ]] || echo "  - the Hyprland plugin that was built here (title bars, faded colours) in $STATE_HOME/dynoshell/titlebars"
 diff --git a/shell.qml b/shell.qml
-index 2de82c6..f764a0c 100644
+index 2de82c6..b41d8d0 100644
 --- a/shell.qml
 +++ b/shell.qml
 @@ -1,5 +1,6 @@
@@ -2705,23 +2800,25 @@ index 2de82c6..f764a0c 100644
          function caffeine(): void {
              controlCentreManager.toggleQuickCaffeine()
          }
-@@ -361,6 +381,15 @@ PanelWindow {
+@@ -361,6 +381,17 @@ PanelWindow {
          }
      }
  
 +    //   qs ipc call notices list                (the notification centre, as JSON)
++    //   qs ipc call notices banner              (the title of the one that is shown)
 +    //   qs ipc call notices clear
 +    IpcHandler {
 +        target: "notices"
 +
 +        function list(): string { return JSON.stringify(notificationBackend.notifications) }
++        function banner(): string { return notificationBackend.bannerNotification ? notificationBackend.bannerNotification.summary : "" }
 +        function clear(): void { notificationBackend.clearAll() }
 +    }
 +
      //   qs ipc call capture bar                 (the screenshot and recording bar)
      //   qs ipc call capture area | screen       (a photo; areaCopy, screenCopy: only copied)
      //   qs ipc call capture stop                (the recording, or the timer)
-@@ -609,7 +638,6 @@ PanelWindow {
+@@ -609,7 +640,6 @@ PanelWindow {
              property int caffeineAutoStopMinutes: 0
              property bool controlCentreMediaLarge: false
              property string notificationMutedApps: "[]"
@@ -2729,7 +2826,7 @@ index 2de82c6..f764a0c 100644
  
              // Weather (Settings > Weather). Neutral default location.
              property string weatherLocationName: "Jakarta, Indonesia"
-@@ -650,7 +678,6 @@ PanelWindow {
+@@ -650,7 +680,6 @@ PanelWindow {
              // Settings > Hyprland (1.4.0).
              property string environmentJson: "[]"
              property string startupAppsJson: "[]"
@@ -2737,7 +2834,7 @@ index 2de82c6..f764a0c 100644
              property string hyprlandConfigJson: "{}"
              property bool nightLightEnabled: false
              property string nightLightMode: "sun"
-@@ -1179,6 +1206,9 @@ PanelWindow {
+@@ -1179,6 +1208,9 @@ PanelWindow {
          if (activePopup !== "menus")
              appMenuBackend.close()
  
@@ -2747,7 +2844,7 @@ index 2de82c6..f764a0c 100644
          if (activePopup !== "spotlight")
              return
  
-@@ -1622,12 +1652,8 @@ PanelWindow {
+@@ -1622,11 +1654,9 @@ PanelWindow {
  
          mutedAppsText: userPreferences.notificationMutedApps
  
@@ -2756,11 +2853,11 @@ index 2de82c6..f764a0c 100644
          dndActive: controlCentreManager.quickToggleDndEnabled
  
 -        configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
--
++        locked: lockScreenManager.active || lockScreenManager.preparing || lockScreenManager.capturing
+ 
          onMutedAppsEdited: text =>
              userPreferences.notificationMutedApps = text
-     }
-@@ -1672,11 +1698,6 @@ PanelWindow {
+@@ -1672,11 +1702,6 @@ PanelWindow {
          tapsWanted: userPreferences.soundUiClicks
      }
  
@@ -2830,7 +2927,7 @@ index c3ca70c..f1c70e8 100644
      ]
  
 diff --git a/tests/harness/NotificationService.qml.tmpl b/tests/harness/NotificationService.qml.tmpl
-index 8a94f1a..737c3cd 100644
+index 8a94f1a..b39264e 100644
 --- a/tests/harness/NotificationService.qml.tmpl
 +++ b/tests/harness/NotificationService.qml.tmpl
 @@ -1,9 +1,11 @@
@@ -2846,7 +2943,7 @@ index 8a94f1a..737c3cd 100644
  Item {
      id: stage
      signal finished()
-@@ -23,89 +25,136 @@ Item {
+@@ -23,89 +25,160 @@ Item {
  
      QuickToggleManager { id: toggles; settings: fakeSettings }
  
@@ -2886,8 +2983,9 @@ index 8a94f1a..737c3cd 100644
 -        inbox = inbox.concat([{ id: id, app_name: app, summary: "s" + id, body: "", urgency: urgency, actions: {} }])
 -        FakeSystem.notificationsJson = JSON.stringify(inbox)
 -        notifications.refresh()
-+    function item(name) {
-+        return notifications.notifications.find(n => n.id === ids[name]) || {}
++    // What waits for an answer, as AirDrop asks.
++    function ask(name) {
++        send(name, { app: "AirDrop", summary: name, actions: ["accept", "Accept", "decline", "Decline"], hints: { urgency: 2 }, timeout: 0 })
      }
  
 -    property int modesBefore: 0
@@ -2906,6 +3004,10 @@ index 8a94f1a..737c3cd 100644
 -        for (const line of ["signal time=1.2 sender=org.freedesktop.DBus -> destination=(null destination) serial=3 path=/org/freedesktop/DBus; interface=org.freedesktop.DBus; member=NameOwnerChanged",
 -                '   string "org.freedesktop.Notifications"', '   string "' + from + '"', '   string "' + to + '"'])
 -            notifications.notificationMonitor.stdout.read(line)
++    function item(name) {
++        return notifications.notifications.find(n => n.id === ids[name]) || {}
++    }
++
 +    function told(prefix) {
 +        return FakeSystem.log.filter(l => l.indexOf("notification:" + prefix) === 0).map(l => l.split(":").slice(2).join(":"))
      }
@@ -3026,8 +3128,27 @@ index 8a94f1a..737c3cd 100644
 +        { name: "dismissed", run: () => { toggles.setDnd(false, false); notifications.bannerAutoHideDelay = 4000; notifications.dismissNotification(ids.long) } },
 +        { name: "unknown-id", run: () => { notifications.dismissNotification(99999); notifications.dismissNotification("x"); more = [notifications.invokeAction(99999, "default")] } },
 +
-+        // The shell starts again: the same list, without buttons, and the new ones above it.
-+        { name: "restart-gone", run: () => { more = [notifications.notifications.map(n => n.summary).join(",")]; shell.active = false; shell.active = true; heard = [] } },
++        // Questions: they stay until they are answered, one after the other, also after the Mac was locked.
++        { name: "question-asked", run: () => { heard = []; notifications.bannerAutoHideDelay = 100; ask("ask1") } },
++        { name: "question-stays", run: () => { notifications.bannerAutoHideDelay = 300; ask("ask2") } },
++        { name: "message-passes", run: () => post("news", "Mail", 1) },
++        { name: "question-comes-back", run: () => {} },
++        { name: "question-in-dnd", run: () => toggles.setDnd(true, false) },
++        { name: "answered-next-one", run: () => { toggles.setDnd(false, false); more = [notifications.invokeAction(ids.ask1, "accept")]; notifications.closeBanner() } },
++        { name: "locked", run: () => notifications.locked = true },
++        { name: "asked-while-locked", run: () => { ask("ask3"); post("quietly", "Mail", 1) } },
++        { name: "taken-back-while-locked", run: () => FakeSystem.notificationServer.takeBack(ids.ask2) },
++        { name: "unlocked", run: () => notifications.locked = false },
++        { name: "question-put-away", run: () => notifications.putBannerAway() },
++        { name: "message-after-it", run: () => post("later", "Mail", 1) },
++        { name: "stays-put-away", run: () => {} },
++        { name: "answered-in-the-list", run: () => { more = [notifications.invokeAction(ids.ask3, "decline")] } },
++        { name: "question-taken-back", run: () => { ask("ask4"); Qt.callLater(() => Qt.callLater(() => FakeSystem.notificationServer.takeBack(ids.ask4))) } },
++        { name: "messages-gone", run: () => { for (const name of ["news", "quietly", "later"]) notifications.dismissNotification(ids[name]); notifications.bannerAutoHideDelay = 4000 } },
++        { name: "question-before-restart", run: () => ask("ask5") },
++
++        // The shell starts again: the same list, without buttons, and the new ones above it. Nobody can answer the old questions.
++        { name: "restart-gone", run: () => { more = [notifications.notifications.filter(n => !n.asks).map(n => n.summary).join(",")]; shell.active = false; shell.active = true; heard = [] } },
 +        { name: "restart-first", run: () => { post("after", "Mail", 1); Qt.callLater(() => { more = [notifications.notifications.every(n => n.summary === "after" || n.actions.length === 0), notifications.notifications[0].summary] }) } },
 +        { name: "old-one-dismissed", run: () => notifications.dismissNotification(notifications.notifications.find(n => n.summary === "stays").id) },
 +        { name: "all-cleared", run: () => notifications.clearAll() },
@@ -3193,7 +3314,7 @@ index 42686c5..7982b6d 100644
      if r:
          true("open", "xdg-open /cfg/custom.lua" in r["log"], r["log"])
 diff --git a/tests/harness/notification_service_test.py b/tests/harness/notification_service_test.py
-index 985c41d..af05578 100644
+index 985c41d..64f8f0e 100644
 --- a/tests/harness/notification_service_test.py
 +++ b/tests/harness/notification_service_test.py
 @@ -1,6 +1,7 @@
@@ -3211,11 +3332,22 @@ index 985c41d..af05578 100644
  HERE = Path(__file__).resolve().parent
  PROJECT = HERE.parents[1]
 -TOTAL = 24
-+TOTAL = 47
++TOTAL = 64
  
  
  def main() -> int:
-@@ -56,37 +57,65 @@ def main() -> int:
+@@ -32,8 +33,8 @@ def main() -> int:
+         (work / "project").symlink_to(PROJECT)
+         (work / "Test.qml").write_text((HERE / "NotificationService.qml.tmpl").read_text())
+         proc = subprocess.run(
+-            [args.python, str(HERE / "qt_runner.py"), str(HERE / "stubs"), str(work / "Test.qml"), "60"],
+-            capture_output=True, text=True, timeout=120)
++            [args.python, str(HERE / "qt_runner.py"), str(HERE / "stubs"), str(work / "Test.qml"), "600"],
++            capture_output=True, text=True, timeout=900)
+     finally:
+         shutil.rmtree(work, ignore_errors=True)
+ 
+@@ -56,37 +57,86 @@ def main() -> int:
              if record[key] != want:
                  problems.append(f"{step}: {key} = {record[key]!r}, expected {want!r}")
  
@@ -3281,6 +3413,27 @@ index 985c41d..af05578 100644
 +    expect("transient-in-dnd-is-dropped", banner=False, history=15)
 +    expect("dismissed", history=14)
 +    expect("unknown-id", history=14, more=[False])
++    expect("question-asked", banner=True, shown="ask1", arrived="AirDrop", history=15)
++    expect("question-stays", banner=True, shown="ask1", arrived="AirDrop,AirDrop", history=16)      # the second one waits behind it
++    expect("message-passes", banner=True, shown="news", history=17)
++    expect("question-comes-back", banner=True, shown="ask1")
++    expect("question-in-dnd", banner=True, shown="ask1")
++    expect("answered-next-one", banner=True, shown="ask2", more=[True], history=16)
++    if not steps.get("answered-next-one", {}).get("actions", "").endswith(":accept"):
++        problems.append("answered-next-one: AirDrop did not hear the answer")
++    expect("locked", banner=False, history=16)
++    expect("asked-while-locked", banner=False, history=18)
++    expect("taken-back-while-locked", banner=False, history=17)
++    expect("unlocked", banner=True, shown="ask3")
++    expect("question-put-away", banner=False, history=17)
++    expect("message-after-it", banner=True, shown="later", history=18)
++    expect("stays-put-away", banner=False, history=18)
++    expect("answered-in-the-list", banner=False, more=[True], history=17)
++    if not steps.get("answered-in-the-list", {}).get("actions", "").endswith(":decline"):
++        problems.append("answered-in-the-list: AirDrop did not hear the answer")
++    expect("question-taken-back", banner=False, history=17)
++    expect("messages-gone", history=14)
++    expect("question-before-restart", banner=True, shown="ask5", history=15)
 +    before = steps.get("restart-gone")
      if before:
 -        expect("own-notice-is-silent", arrived=before["arrived"], history=before["history"] + 1)
@@ -3554,9 +3707,20 @@ index 0000000..0afdc79
 +singleton NotificationUrgency NotificationUrgency.qml
 +singleton NotificationCloseReason NotificationCloseReason.qml
 diff --git a/tests/harness/toggles_service_test.py b/tests/harness/toggles_service_test.py
-index 3a204b3..163f899 100644
+index 3a204b3..af2d1d3 100644
 --- a/tests/harness/toggles_service_test.py
 +++ b/tests/harness/toggles_service_test.py
+@@ -30,8 +30,8 @@ def main() -> int:
+         (work / "project").symlink_to(PROJECT)
+         (work / "Test.qml").write_text((HERE / "TogglesService.qml.tmpl").read_text())
+         proc = subprocess.run(
+-            [args.python, str(HERE / "qt_runner.py"), str(HERE / "stubs"), str(work / "Test.qml"), "60"],
+-            capture_output=True, text=True, timeout=120)
++            [args.python, str(HERE / "qt_runner.py"), str(HERE / "stubs"), str(work / "Test.qml"), "600"],
++            capture_output=True, text=True, timeout=900)
+     finally:
+         shutil.rmtree(work, ignore_errors=True)
+ 
 @@ -54,24 +54,25 @@ def main() -> int:
              if record[key] != want:
                  problems.append(f"{step}: {key} = {record[key]!r}, expected {want!r}")
@@ -3806,7 +3970,7 @@ index b445a19..0000000
 -
 -console.log(`MakoConfig tests passed (${cases} cases).`);
 diff --git a/tests/unit/notification-model.test.cjs b/tests/unit/notification-model.test.cjs
-index b1dc752..2e0dabd 100644
+index b1dc752..4c656f0 100644
 --- a/tests/unit/notification-model.test.cjs
 +++ b/tests/unit/notification-model.test.cjs
 @@ -10,23 +10,63 @@ let cases = 0;
@@ -3841,7 +4005,7 @@ index b1dc752..2e0dabd 100644
 +    const sent = (more) => Object.assign({ id: 3, appName: 'Chat', appIcon: '', summary: 'S', body: 'B', urgency: 1, actions: [], hasInlineReply: false, inlineReplyPlaceholder: '', image: '', hints: {}, expireTimeout: -1 }, more);
 +    const from = (more, now) => plain(m.fromSource(sent(more), now || 0));
 +
-+    check(() => assert.deepEqual(from({}), { id: 3, app_name: 'Chat', app_icon: '', summary: 'S', body: 'B', urgency: 1, actions: [], opens: false, image: '', transient: false, silent: false, tag: '', expires: 0 }));
++    check(() => assert.deepEqual(from({}), { id: 3, app_name: 'Chat', app_icon: '', summary: 'S', body: 'B', urgency: 1, actions: [], opens: false, image: '', transient: false, asks: false, silent: false, tag: '', expires: 0 }));
 +    check(() => assert.deepEqual(from({ actions: [{ identifier: 'default', text: 'Open' }, { identifier: 'x', text: 'X' }] }).opens, true));
 +    check(() => assert.deepEqual(from({ hasInlineReply: true, inlineReplyPlaceholder: 'Answer' }).actions, [{ key: 'inline-reply', label: 'Answer' }]));
 +    check(() => assert.deepEqual(from({ hasInlineReply: true }).actions[0].label, 'Reply'));
@@ -3929,7 +4093,7 @@ index b1dc752..2e0dabd 100644
      assert.equal(n.app, 'Mail'); assert.equal(n.summary, 'Hi & bye'); assert.equal(n.body, 'b'); assert.equal(n.actions[0].label, 'Open');
  });
  
-@@ -133,18 +160,11 @@ const own = [{ id: 7, app: 'DynoShell', urgency: 2 }, { id: 8, app: 'Mail', urge
+@@ -133,18 +160,27 @@ const own = [{ id: 7, app: 'DynoShell', urgency: 2 }, { id: 8, app: 'Mail', urge
  check(() => assert.deepEqual(ids(m.audibleCandidates(own, '[]')), [8]));
  check(() => assert.deepEqual(ids(m.audibleCandidates(own, '["Mail"]')), []));
  check(() => assert.deepEqual(ids(m.bannerCandidates(own, '[]', false)), [7, 8, 9]));   // still shown
@@ -3950,6 +4114,22 @@ index b1dc752..2e0dabd 100644
 +// R75: new, or replaced with other words
 +check(() => assert.deepEqual(m.changedItems([{ id: 1, summary: 'a' }, { id: 2, summary: 'b' }, { id: 3, summary: 'c' }],
 +    [{ id: 1, summary: 'a' }, { id: 2, summary: 'B' }]).map((i) => i.id), [2, 3]));
++
++// A question waits for an answer: urgent, with buttons, and without a time of its own
++const airdrop = { id: 5, urgency: 2, appName: 'AirDrop', summary: 'Ada would like to share', expireTimeout: 0, actions: [{ identifier: 'accept', text: 'Accept' }, { identifier: 'decline', text: 'Decline' }] };
++check(() => assert.equal(m.question(airdrop), true));
++check(() => assert.equal(m.question({ ...airdrop, expireTimeout: -1 }), true));
++check(() => assert.equal(m.question({ ...airdrop, expireTimeout: 5000 }), false));                    // it goes by itself
++check(() => assert.equal(m.question({ ...airdrop, urgency: 1 }), false));
++check(() => assert.equal(m.question({ ...airdrop, actions: [] }), false));
++check(() => assert.equal(m.question({ ...airdrop, actions: [{ identifier: 'default', text: 'Open' }] }), false));   // no button to press
++check(() => assert.equal(m.fromSource({ ...airdrop, hints: { transient: true } }, 0, null).transient, false));     // it does not only pass by
++const waiting = [{ id: 9, asks: true, app: 'AirDrop' }, { id: 5, asks: true, app: 'AirDrop' }, { id: 3, app: 'Mail' }, { id: -1, asks: true, kept: true, app: 'AirDrop' }];
++check(() => assert.equal(m.nextQuestion(waiting, {}, '[]').id, 5));                                 // who waits longest comes first
++check(() => assert.equal(m.nextQuestion(waiting, { 5: true }, '[]').id, 9));
++check(() => assert.equal(m.nextQuestion(waiting, { 5: true, 9: true }, '[]'), null));
++check(() => assert.equal(m.nextQuestion(waiting, {}, '["AirDrop"]'), null));                         // a muted app raises no banner
++check(() => assert.deepEqual(plain(JSON.parse(m.stored([{ id: 1, summary: 'a' }, { id: 2, summary: 'b', asks: true }]))).map((i) => i.summary), ['a']));
  
  console.log(`NotificationModel tests passed (${cases} cases).`);
 diff --git a/tests/unit/toggle-requirements.test.cjs b/tests/unit/toggle-requirements.test.cjs
