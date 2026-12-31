@@ -444,6 +444,32 @@ class WindowTest : public QObject {
         s.window()->close();
         QTRY_COMPARE(s.windows().size(), 1);
         QTest::qWait(100);
+        // Between closing and going something changes, of which a part is only done later: another row, a new scale of the strip, a film.
+        for (const QByteArray what : {"currentIndex", "zoom", "opened"}) {
+            s.start({g.film("a.mp4"), g.film("b.mp4", R"({"wide": 640})")});
+            QTRY_VERIFY(player()->open());
+            s.of(s.root(), "show([])");
+            QTRY_COMPARE(s.windows().size(), 2);
+            s.run(what == "zoom" ? "edit" : "playlist");
+            QTest::qWait(300);
+            const QPointer<QQuickWindow> w    = s.window();
+            const QPointer<Player>       p    = player();
+            const QPointer<QQuickItem>   part = Stage::seek(w->contentItem(), [&](QQuickItem* i) { return i->property(what).isValid() && i->property(what == "zoom" ? "pace" : "marked").isValid(); });
+            QVERIFY(part || what == "opened");
+            w->close();
+            QCOMPARE(s.windows().size(), 1);
+            QVERIFY(w && p);
+            if (what == "opened")
+                emit p->opened();
+            else {
+                const auto was = part->property(what);
+                part->setProperty(what, what == "zoom" ? 2 : was.toInt() < 0 ? 0 : -1);
+                QVERIFY(part->property(what) != was);
+            }
+            QCoreApplication::sendPostedEvents(w, QEvent::DeferredDelete);
+            QVERIFY(!w);
+            QTest::qWait(100);
+        }
     }
 };
 

@@ -34,7 +34,8 @@ Item {
         const x = t * pace
         if (x < view.contentX || x > view.contentX + view.width - 2 * view.leftMargin) roll.glideTo(x - view.width / 3)
     }
-    onZoomChanged: Qt.callLater(() => { view.contentX = Math.max(-view.leftMargin, Math.min(view.contentWidth + view.rightMargin - view.width, player.at * pace - view.width / 2)) })
+    onZoomChanged: center.restart()
+    Timer { id: center; interval: 0; onTriggered: view.contentX = Math.max(-view.leftMargin, Math.min(view.contentWidth + view.rightMargin - view.width, strip.player.at * strip.pace - view.width / 2)) }
     Connections { target: strip.player; function onJumped(to) { strip.see(to) } }
 
     Flickable {

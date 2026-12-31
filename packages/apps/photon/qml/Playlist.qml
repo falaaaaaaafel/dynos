@@ -35,7 +35,8 @@ Item {
         model: drawer.player.list
         currentIndex: drawer.player.index
         highlightFollowsCurrentItem: false
-        onCurrentIndexChanged: Qt.callLater(() => { if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain) })
+        onCurrentIndexChanged: follow.restart()
+        Timer { id: follow; interval: 0; onTriggered: if (list.currentIndex >= 0) list.positionViewAtIndex(list.currentIndex, ListView.Contain) } // unlike Qt.callLater, it goes with the list
         activeFocusOnTab: true
         property int marked: -1           // by the keyboard
         Keys.onDownPressed: marked = Math.min(count - 1, marked + 1)

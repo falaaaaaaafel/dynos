@@ -163,11 +163,12 @@ FocusScope {
         reshape(shaped ? "keep" : "open")
         shaped = true
     }
+    Timer { id: shaper; interval: 0; onTriggered: theatre.takeShape() }
     function setFloats(on) { floats = on; win.pin(on); if (on && film && !full) { const s = Shape.grown(player.natural, Qt.size(400, 225), Qt.size(1e5, 1e5), 1); win.resize(s.width, s.height) } say(on ? "Stays on top" : "No longer on top") }
     Connections {
         target: theatre.player
-        function onOpened() { theatre.shaped = theatre.shaped && theatre.player.index > 0; Qt.callLater(theatre.takeShape); measure.restart(); if (theatre.player.resumed > 0) theatre.say("Goes on at " + theatre.app.clock(theatre.player.resumed)); if (theatre.panel === "picture" && !theatre.film || theatre.panel === "words" && !theatre.film) theatre.panel = "info" }
-        function onNaturalChanged() { if (theatre.shaped) Qt.callLater(theatre.takeShape) }
+        function onOpened() { theatre.shaped = theatre.shaped && theatre.player.index > 0; shaper.restart(); measure.restart(); if (theatre.player.resumed > 0) theatre.say("Goes on at " + theatre.app.clock(theatre.player.resumed)); if (theatre.panel === "picture" && !theatre.film || theatre.panel === "words" && !theatre.film) theatre.panel = "info" }
+        function onNaturalChanged() { if (theatre.shaped) shaper.restart() }
         function onFileChanged() { if (theatre.editing && !theatre.cutter.can) theatre.edit(false) }
         function onSaid(text) { theatre.say(text) }
         function onPlayingChanged() { theatre.stir(); if (theatre.player.ended && !theatre.player.hasNext && theatre.prefs.closes && theatre.player.loop === "" && !theatre.cutter.unsaved && !theatre.editing) theatre.win.close() }
