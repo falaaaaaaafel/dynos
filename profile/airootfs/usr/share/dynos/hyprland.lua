@@ -68,14 +68,21 @@ bind("SUPER + grave", ask("nextWindow", 1))
 bind("SUPER + SHIFT + grave", ask("nextWindow", -1))
 -- ⌘Q ends the app in front: every window of it is asked to close. The compositor does it itself, so it works at once, and even
 -- while the desktop is busy or does not know the app.
+-- An app that was asked and is still there as it was does not listen: when it is asked again, Force Quit opens.
+local asked = {}
 local function quit(class)
     local front = hl.get_active_window()
     local app = class or front and front.class
     if not app then return end
     if app == "" then return hl.dispatch(hl.dsp.window.close({ window = front })) end -- it has not said what it is: only this window
+    local windows, now = {}, os.time()
     for _, window in ipairs(hl.get_windows()) do
-        if window.class == app then hl.dispatch(hl.dsp.window.close({ window = window })) end
+        if window.class == app then windows[#windows + 1] = window end
     end
+    local before = asked[app]
+    asked[app] = { at = now, windows = #windows }
+    if before and before.windows == #windows and now - before.at >= 2 and now - before.at <= 30 then asked[app] = nil; say("forceQuit", "do") end
+    for _, window in ipairs(windows) do hl.dispatch(hl.dsp.window.close({ window = window })) end
 end
 DYNOS_QUIT = quit
 bind("SUPER + Q", function() quit() end)
