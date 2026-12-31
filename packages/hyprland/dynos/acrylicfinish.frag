@@ -41,13 +41,29 @@ vec3 lightOf(vec4 colour) {
     return toLinearRGB(colour.rgb / max(colour.a, 0.001), acrylicTransferFunction) / max(acrylicLuminanceScale, 0.001);
 }
 
+// How light it is there. Eight of these are asked for at every pixel, only to know what text has to stand out from: a polynomial
+// (at most 0.003 beside the power of 2.4) is as good and takes a fraction of the time.
+float lightThere(vec2 at) {
+    vec4 colour = texture(tex, clamp(at, vec2(0.0), vec2(1.0)));
+    if (acrylicTransferFunction != CM_TRANSFER_FUNCTION_SRGB && acrylicTransferFunction != CM_TRANSFER_FUNCTION_GAMMA22)
+        return glassLight(lightOf(colour));
+    vec3 c = colour.rgb / max(colour.a, 0.001);
+    return glassLight(c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878)) / max(acrylicLuminanceScale, 0.001);
+}
+
+// The eight places around, a wide one and a near one in turns.
+const vec2 AROUND[8] = vec2[8](vec2(1.3, 0.0), vec2(0.4949747, 0.4949747), vec2(0.0, 1.3), vec2(-0.4949747, 0.4949747), vec2(-1.3, 0.0), vec2(-0.4949747, -0.4949747), vec2(0.0, -1.3), vec2(0.4949747, -0.4949747));
+
 void main() {
     vec4 colour = texture(tex, v_texcoord);
     vec2 right = dFdx(v_texcoord), down = dFdy(v_texcoord); // one pixel of the screen
 
     if (acrylicEnabled != 0) {
         vec2  halfPane = acrylicExtent.zw * 0.5, at = gl_FragCoord.xy - acrylicExtent.xy - halfPane, outward;
-        float steeper, depth = glassDepth(at, halfPane, acrylicRadius, acrylicRoundingPower, glassMeasures.y, outward, steeper);
+        // Further from every straight edge than the slope reaches, and than a corner can come in (1 - 1/sqrt(2) of its radius).
+        vec2  edge  = halfPane - abs(at);
+        bool  level = min(edge.x, edge.y) > glassMeasures.x + 0.3 * acrylicRadius && glassPane[31].x < 0.01;
+        float steeper = 1.0, depth = level ? min(edge.x, edge.y) : glassDepth(at, halfPane, acrylicRadius, acrylicRoundingPower, glassMeasures.y, outward, steeper);
         float cover = clamp(depth + 0.5, 0.0, 1.0) * clamp(acrylicStrength, 0.0, 1.0);
 
         // Beside the pane nothing changes, so the region it is cut out of may be larger than the pane.
@@ -72,11 +88,11 @@ void main() {
             }
             vec2 worst = vec2(glassLight(soft));
             for (int k = 0; k < 8; ++k) {
-                float turn = float(k) * 0.7853982, far = glassLook.w * (k % 2 == 0 ? 1.3 : 0.7);
-                float l    = glassLight(lightOf(texture(tex, clamp(v_texcoord + far * (cos(turn) * right + sin(turn) * down), vec2(0.0), vec2(1.0)))));
-                worst      = vec2(min(worst.x, l), max(worst.y, l));
+                float l = lightThere(v_texcoord + glassLook.w * (AROUND[k].x * right + AROUND[k].y * down));
+                worst   = vec2(min(worst.x, l), max(worst.y, l));
             }
-            vec3 seen = glassShow(through, soft, around, worst, outward, slope, here.y / glassMeasures.w, acrylicTint, glassLook.x, glassLook.y, glassLook.z);
+            vec3 seen = level ? glassLevel(soft, worst, here.y / glassMeasures.w, acrylicTint, glassLook.x, glassLook.y)
+                              : glassShow(through, soft, around, worst, outward, slope, here.y / glassMeasures.w, acrylicTint, glassLook.x, glassLook.y, glassLook.z);
             seen      = min(seen, vec3(1.0)) * acrylicLuminanceScale;
             colour    = mix(beside, vec4(fromLinearRGB(seen, acrylicTransferFunction) * colour.a, colour.a), cover);
         }

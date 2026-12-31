@@ -19,14 +19,16 @@ hl.config({
     input = {
         natural_scroll = true, -- as on a Mac, with a mouse too
         follow_mouse = 2, -- the wheel goes to what is below the pointer, the keyboard to what was clicked
-        -- Three fingers hold and drag: dynos/Hand.cpp
-        touchpad = { natural_scroll = true, tap_to_click = true, clickfinger_behavior = true, disable_while_typing = true, drag_3fg = 1 },
+        -- Three fingers hold and drag (dynos/Hand.cpp), and nothing else does: a tap followed by a touch is a click and a movement. Without
+        -- that wait for a second touch, a tap is also a click at once, and not 0.2 s later.
+        touchpad = { natural_scroll = true, tap_to_click = true, tap_and_drag = false, drag_lock = 0, clickfinger_behavior = true, disable_while_typing = true, drag_3fg = 1 },
     },
     -- 500 units of the trackpad (4 cm) are a whole desktop. What a swipe does is in dynos/Spaces.hpp: where it lands, how fast it goes on.
     gestures = { workspace_swipe_distance = 500, workspace_swipe_direction_lock = false },
     -- Nothing on the screen but dynOS: no news and no questions of the compositor.
     ecosystem = { no_update_news = true, no_donation_nag = true },
     xwayland = { force_zero_scaling = true }, -- X11 apps, Windows apps among them, draw every dot of the screen (dynos.patch says how many)
+    render = { new_render_scheduling = true }, -- a picture that is late does not cost the next one its turn: three buffers, only when they are needed
     misc = { animate_manual_resizes = false, animate_mouse_windowdragging = false, focus_on_activate = true, disable_hyprland_guiutils_check = true, enable_anr_dialog = false },
     binds = { workspace_back_and_forth = false, drag_threshold = 4 }, -- less is a ⌘-click, and goes to the app (dynos/Hand.cpp)
 })
