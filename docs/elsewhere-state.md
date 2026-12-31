@@ -35,16 +35,23 @@ Next: 1. read the run of the repaired test. 2. `editor.apk`, then `nikki-arm64.a
 ## Mac
 **Proven: no downloaded Mac app.** Only TextEdit, which comes with Darling, has shown its window (after 2.3 s, started by a script).
 
-| Tried | What happened |
+Run 52890839990 opened 22 downloaded apps in Darling on a bare screen, by a script. It has no pictures (the script could not write them; repaired in ed5efc0), so what follows is what the compositor and the logs say:
+
+| App | What happened |
 |---|---|
+| Transmission, VLC, Luanti, KeePassXC, Chocolate Doom, Stella, HandBrake, Platypus, Sloth, MacPass, OBS, ScummVM | a window with a title and a size, still there after 12 s; what is drawn in it is not known |
 | Hex Fiend 2.18.1 | `Library not loaded: /System/Library/Frameworks/Tcl.framework/Versions/8.5/Tcl` |
-| ScummVM 2026.4.0 (i386) | stops with an exception, not read yet |
-| 20 others in `mac-apps.txt` | their code and libraries load up to the first window call; the screen of that test was gone, so whether a window comes is open |
-| Scion | not judged yet, for the same reason |
+| CMake, Pencil2D | `not key value coding-compliant for the key _buttonCell` (Qt draws a combo box) |
+| DB Browser for SQLite | `-[NSOpenGLContext pixelFormat]: unrecognized selector` |
+| Boop, MacDown | `Failed to decode element … in array for key NS.objects` (a class of the window's file is missing) |
+| TextMate | `cannot create data from nil url`, from its About window |
+| MacVim | `Unrecognized selector -[__NSMessageBuilder isKindOfClass:]` |
+| LocalSend, RustDesk | keep running without a window; cause unknown |
+| Scion, all apps | not judged: the table counted a window that was left over |
 
 Other people report in Darling's app list that LocalSend, Luanti, VLC, CMake, OBS and RustDesk run in it. That is their word, not our proof.
 
-Next: 1. the table of `test-mac-apps.yml`. 2. repair what stops the most apps (first a small Tcl.framework of our own). 3. open those that work by two clicks in the desktop (`tests/apps/mac.sh`).
+Next: 1. the table of `test-mac-apps.yml`. 2. repair what stops the most apps (`_buttonCell` stops two, the decoding of windows two; a small Tcl.framework of our own for Hex Fiend). 3. open those that work by two clicks in the desktop (`tests/apps/mac.sh`).
 
 macOS in a virtual machine and macOS on this disk have never been started from dynOS. Apple allows a virtual machine only on a Mac, so it cannot be tried in the cloud.
 
