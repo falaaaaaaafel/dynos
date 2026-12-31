@@ -1,6 +1,6 @@
 {
   "version": "29 December 2026",
-  "room": 2150000000,
+  "room": 2311000000,
   "nightly": "https://objectstorage.eu-frankfurt-1.oraclecloud.com/n/frkl6trjljgg/b/darlinghq/o",
   "darling": [
     {
@@ -14,6 +14,16 @@
       "sha256": "51a9d7b02e93b99e531a00f3d54b5190f16e45c66cb2c3e94c7849bd9f77485e",
       "size": 6761616,
       "strip": 3
+    },
+    {
+      "url": "https://archive.archlinux.org/packages/l/llvm21-libs/llvm21-libs-21.1.8-2-x86_64.pkg.tar.zst",
+      "sha256": "336a4e7f4c8fe920d17b6bbd326f37183e614456d7572cbe099780bedc3464cc",
+      "size": 41548311,
+      "to": "libraries",
+      "strip": 2,
+      "only": [
+        "usr/lib"
+      ]
     }
   ],
   "vm": {

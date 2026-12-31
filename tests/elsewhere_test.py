@@ -89,6 +89,8 @@ def tool(name, text): (tools / name).write_text("#!/bin/sh\n" + text); (tools / 
 tool("update-desktop-database", "")
 bundle("image/Great 2.0/Great.app", CFBundleName="Great"); bundle("image/Great 2.0/Great.app/Contents/Helper.app"); file("image/Great 2.0/Read me.txt", b"x"); picture = file("m/great.dmg", b"")
 tool("7z", f'cd "{home}/image"; case $1 in l) find . -type f | sed "s|^./|Path = |";; x) cp -R "Great 2.0" "${{4#-o}}/";; esac')
+mac.MORE = home / "more"; ok("an app starts by itself where packages/mac is not", mac.launch(b, []) == [str(mac.DARLING / "bin/darling"), "exec", str(b.program)])
+mac.MORE.mkdir(); (mac.MORE / "more.dylib").touch(); started = mac.launch(b, []); ok("with it, the app gets what Darling lacks", started[2] == "/usr/bin/env" and started[3] == f"DYLD_INSERT_LIBRARIES=/Volumes/SystemRoot{mac.MORE}/more.dylib" and started[-1] == str(b.program), started)
 desk.SAY_YES = True; at = mac.open_image(picture); ok("an app comes out of its image, without the help inside it", at == home / "Applications/Great.app" and at.exists() and os.access(at / "Contents/MacOS/run", os.X_OK) and not list(desk.CACHE.glob("image-*")), at)
 
 # Android apps

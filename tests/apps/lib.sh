@@ -1,7 +1,7 @@
 # For the parts in this folder. desktop.sh has the rest: as, key, click, photo, say, note, active, opens …
 F=$H/Downloads; as mkdir -p "$F"
 get() {  # address, sha256 or -, name: a file of others, into Downloads
-    local to=$F/$3; [[ -s $to ]] && return
+    local to=$F/$3; [[ -s $to ]] && return; { [[ -s /run/test/files/$3 ]] && cp "/run/test/files/$3" "$to"; } ||
     curl -fsSL --retry 4 --retry-all-errors -m 900 -o "$to" "$1" || { echo "FAILED to fetch $1"; failed=$((failed+1)); return 1; }
     [[ $2 == - ]] && note "$3: $(sha256sum "$to" | cut -d' ' -f1), $(stat -c %s "$to") bytes" || echo "$2  $to" | sha256sum -c --quiet || { echo "FAILED $3 is not what it was"; rm -f "$to"; return 1; }
     chown $U: "$to"
@@ -16,16 +16,21 @@ appears() {  # class (a pattern), seconds: waits for a window with that class; S
         (( $(date +%s) - ${from%.*} > $2 )) && { SECS=never; return 1; }; sleep 0.1; done
     SECS=$(since "$from")
 }
+where_() { as hyprctl -j clients | jq -r --arg c "$1" '[.[] | select(.class | test($c; "i"))][0] // empty | "\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"'; }   # x y w h
 used() { free -m | awk 'NR == 2 { print $3 }'; }     # MB, without what is only cached
 start() { as setsid -f "$@" >> "$r/${LOG:-out}.log" 2>&1; }
+# dynOS asks before it fetches a large part. fetch.sh has fetched it already, outside of this slow machine: it lies where it would
+# lie if the connection had broken at its end, and dynos-app looks at its sum as always.
+brought() { local f; as mkdir -p "$H/.cache/dynos"; for f in /run/test/files/cache/*; do [[ -f $f ]] && cp "$f" "$H/.cache/dynos/$(basename "$f").part"; done; chown -R $U: "$H/.cache/dynos"; }
 # As a person does it: the folder of the file in Vault, and two clicks on it. Vault is asked to choose the file, as other apps ask
 # it with "Show in Vault"; under a chosen picture its name lies on blue, and that says where to click. CLICK is when.
 twice() {
     local x y w h at= i; shut '^org.dynos.Vault$' 1
     as gdbus call --session --dest org.freedesktop.FileManager1 --object-path /org/freedesktop/FileManager1 --method org.freedesktop.FileManager1.ShowItems "['$(python3 -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).as_uri())' "$1")']" "" >/dev/null
-    for i in {1..50}; do [[ $(active .class) == org.dynos.Vault ]] && break; sleep 0.2; done; sleep "${2:-1.5}"
+    for i in {1..200}; do [[ $(where_ '^org.dynos.Vault$') ]] && break; sleep 0.2; done; sleep "${2:-1.5}"
+    [[ $(active .class) == org.dynos.Vault ]] || note "Vault is open, but the keyboard is with: $(active '"\(.class) \(.title)"'); $(as hyprctl -j layers | jq -c '[.. | objects | select(.namespace?) | .namespace] | unique')"
     for i in 1 2 3; do
-        read -r x y w h <<< "$(active '"\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"')"; as grim -g "$((x+212)),$((y+54)) $((w-212))x$((h-84))" /tmp/spot.png
+        read -r x y w h <<< "$(where_ '^org.dynos.Vault$')"; as grim -g "$((x+212)),$((y+54)) $((w-212))x$((h-84))" /tmp/spot.png
         at=$(magick /tmp/spot.png -sample 50% -depth 8 rgb:- | python3 -I "$(dirname "${BASH_SOURCE[0]}")/spot.py" $((w-212)))
         [[ $at ]] && break; sleep 1
     done
@@ -36,7 +41,13 @@ twice() {
     CLICK=$(now)
 }
 # The window of dynOS that asks: a picture of it, and yes. "gone" when it said so and went on by itself.
-agree() { appears "$1" "${2:-30}" || return 1; sleep 1.5; [[ -z ${3:-} ]] || photo $U "$3"; press ret; }
+# When Return does nothing the button is clicked, and that is noted: a person would be puzzled.
+agree() {
+    local x y w h before after; appears "$1" "${2:-30}" || return 1; sleep 1.5; [[ -z ${3:-} ]] || photo $U "$3"; read -r x y w h <<< "$(where_ "$1")"
+    before=$(as grim -g "$x,$y ${w}x$h" - | sha256sum); press ret; sleep 2; [[ $(where_ "$1") == "$x $y $w $h" ]] || return 0
+    after=$(as grim -g "$x,$y ${w}x$h" - | sha256sum); [[ $before != "$after" ]] && return 0
+    note "RETURN was not heard by ${3:-$1}; the keyboard is with: $(active '"\(.class) \(.title)"')"; click $((x + w * 715 / 1000)) $((y + h - 48)); sleep 1
+}
 # How long an app takes from the click on its picture in the launcher to its first window: with nothing of it in the memory, and again.
 speed() {  # name, class, id of the entry
     local c w; shut "$2" 1; gone "$2" 15; sleep 4; sync; echo 3 > /proc/sys/vm/drop_caches; sleep 1

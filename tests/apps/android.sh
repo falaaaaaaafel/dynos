@@ -24,7 +24,7 @@ chown $U: "$F"/markor.*
 for f in editor.apk markor.apks markor.xapk; do kind "$f"; done
 E=$H/.local/share/applications; A=$H/.local/share/apklayer; here() { pgrep -u $U -fc 'apklayer|app_process' || true; }
 keep() { mkdir -p "$r/apklayer-state"; for f in "$H"/.local/state/apklayer/default/*.log "$H"/.local/state/dynos/*.log; do [[ -f $f ]] && tail -c 60000 "$f" > "$r/apklayer-state/$(basename "$f")"; done; }
-note "before: $(used) MB; Android's processes: $(here)"
+brought; note "before: $(used) MB; Android's processes: $(here)"
 
 # 1. The first Android file of all: the question, the download, the app
 SHOW=a-00-vault twice "$F/editor.apk"; agree '^dynos-android$' 30 a-01-first-time; at=$(now); sleep 10; photo $U a-02-fetching

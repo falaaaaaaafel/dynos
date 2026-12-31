@@ -21,7 +21,7 @@ Item {
     }
     function idOf(window) {
         const entry = entryOf(window.class)
-        return entry ? entry.id : window.class
+        return entry ? entry.id : window.class || ""
     }
     function nameOf(id) {
         const entry = entryOf(id)
@@ -38,7 +38,7 @@ Item {
     readonly property var all: [...DesktopEntries.applications.values].filter(e => !e.noDisplay).sort((a, b) => a.name.localeCompare(b.name))
     readonly property var running: {
         const ids = []
-        for (const w of compositor.windows) { const id = idOf(w); if (!ids.includes(id)) ids.push(id) }
+        for (const w of compositor.windows) { const id = idOf(w); if (id && !ids.includes(id)) ids.push(id) }
         return ids
     }
     onRunningChanged: {

@@ -73,8 +73,8 @@ def main(argv):
         what = part.run(rest[0], [f for f in rest[1:] if f])
         if what:
             part.start(*what, entry["name"])
-    elif do == "after" and rest:
-        module(rest[0]).after(*rest[1:])
+    elif do in ("after", "late") and rest:       # what the shells call that wait for an app
+        getattr(module(rest[0]), do)(*rest[1:])
     elif do == "remove" and rest:
         entry = desk.entries().get(rest[0])
         if not entry:

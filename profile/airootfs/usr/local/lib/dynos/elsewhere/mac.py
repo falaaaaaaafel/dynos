@@ -19,6 +19,7 @@ from desk import Problem
 NAME, HANDLER = "Mac", "dynos-mac"
 PLACE = desk.OURS / "mac"
 DARLING, PREFIX = PLACE / "darling", PLACE / "prefix"
+MORE = Path("/usr/share/dynos/mac")               # packages/mac: what Darling does not have yet
 APPS = desk.HOME / "Applications"                 # where macOS keeps the apps of one person, too
 LOG = desk.STATE / "mac.log"
 PARTS = json.loads((Path("/usr/share/dynos/mac.json")).read_text()) if Path("/usr/share/dynos/mac.json").exists() else {}
@@ -120,7 +121,7 @@ def newest():
         with urllib.request.urlopen(address, timeout=30) as f:
             sums = {name.lstrip("*"): sum_ for sum_, name in (row.split() for row in f.read().decode().splitlines() if row.strip())}
         base = last.removesuffix("SHA256SUMS")
-        return [{**was, "url": address.removesuffix("SHA256SUMS") + end, "sha256": sums[base.rpartition("/")[2] + end], "size": sizes[base + end]} for was, end in zip(PARTS["darling"], ("macho.tar.xz", "host-x86_64.tar.xz"))]
+        return [{**was, "url": address.removesuffix("SHA256SUMS") + end, "sha256": sums[base.rpartition("/")[2] + end], "size": sizes[base + end]} for was, end in zip(PARTS["darling"], ("macho.tar.xz", "host-x86_64.tar.xz"))] + PARTS["darling"][2:]
     except (OSError, ValueError, KeyError) as e:
         raise Problem("Darling, which runs Mac apps, could not be reached. Connect to the internet, then try again.") from e
 
@@ -141,7 +142,7 @@ def set_up(far):
         parts = newest()
     whole, done = sum(p["size"] for p in parts), 0
     files = []
-    for part in parts:                            # Darling itself, and the libraries that Arch has only in a newer version
+    for part in parts:                            # Darling itself, and what Arch has only in a newer version: LLVM 21, without which there is no Metal
         name = Path(part["url"]).name
         files.append((desk.fetch(part["url"], desk.CACHE / urllib.request.url2pathname(name).replace("/", "-"), lambda p, w=None, d=done, s=part["size"]: far((d + (p or 0) * s) / whole * 0.8, f"{desk.size(d + (p or 0) * s)} of {desk.size(whole)}"),
                                  sha256=part["sha256"], length=part["size"], what="Darling"), part))
@@ -298,16 +299,25 @@ def open_file(file, more=()):
         raise Problem(f"“{bundle.name}” is only for Macs with an Apple processor, and this Mac has one from Intel. Look for a version called Intel, x86_64 or Universal.")
     if not set_up_first(bundle.name):
         return None
-    os.environ["DYNOS_FILE"] = str(bundle.path)   # for "after", should it not open
+    os.environ.update(DYNOS_FILE=str(bundle.path), DYNOS_PROGRAM=str(bundle.program))   # for `after` and `late`, should it not open
     enter(bundle)
     return launch(bundle, more), desk.HOME
+
+
+def more_for(bundle):
+    """What Darling lacks and dynOS has (packages/mac), for an app of 64 bits. Darling hands only some variables of Linux to an app,
+    so its own `env` sets them."""
+    if not (MORE / "more.dylib").exists() or "x86_64" not in bundle.processors:
+        return []
+    there = f"/Volumes/SystemRoot{MORE}"
+    return ["/usr/bin/env", f"DYLD_INSERT_LIBRARIES={there}/more.dylib", f"DYLD_FALLBACK_FRAMEWORK_PATH=/Library/Frameworks:/System/Library/Frameworks:{there}/Frameworks"]
 
 
 def launch(bundle, files):
     """The command that lasts as long as the app. With files it goes through macOS's own open, which hands them over and is gone at
     once: then somebody has to look now and then whether the app still runs."""
     if not files:
-        return [str(DARLING / "bin/darling"), "exec", str(bundle.program)]
+        return [str(DARLING / "bin/darling"), "exec", *more_for(bundle), str(bundle.program)]
     look = '"$1" open -a "$2" "${@:4}"; for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1; pgrep -u $UID -f "$3" >/dev/null && break; done; while pgrep -u $UID -f "$3" >/dev/null; do sleep 2; done'
     return ["bash", "-c", look, "sh", str(DARLING / "bin/darling"), str(bundle.path), r"^(\S*mldr\S* )?(/Volumes/SystemRoot)?" + re.escape(str(bundle.program)), *map(str, files)]
 
@@ -320,8 +330,23 @@ def run(app, files):
     return open_file(entry["file"], files)
 
 
+# An app that runs without ever showing a window would leave the person before nothing. So a small shell looks every two seconds, for a
+# minute, whether one of the windows is of this app, and is gone when there is one or when the app ended.
+WATCH = """i=0; while [ $i -lt 30 ]; do sleep 2; i=$((i + 1)); [ -d "/proc/$1" ] || exit 0
+for p in $(hyprctl -j clients | jq '.[].pid'); do tr '\\0' ' ' < "/proc/$p/cmdline" | grep -qF "$2" && exit 0; done; done; exec dynos-app late mac "$1" "$2" "$3"
+"""
+
+
+def late(waits, program, name):
+    """The minute is over. Stopping the app leads to `after`, which says what else can open it."""
+    if desk.window(f"“{name}” shows no window yet", "It has been running for a minute. Darling, which runs Mac apps, may not know it well enough.", "Stop It", no="Keep Waiting", icon=HANDLER, app=HANDLER) and Path(f"/proc/{waits}").exists():
+        subprocess.run(["pkill", "-KILL", "-u", str(os.getuid()), "-f", re.escape(program)], check=False)
+
+
 def start(command, folder, name):
     os.chdir(folder)
+    if program := os.environ.pop("DYNOS_PROGRAM", ""):
+        subprocess.Popen(["sh", "-c", WATCH, "dynos-watch", str(os.getpid()), program, name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     desk.become("mac", name, command, environment(), LOG, fresh=not awake())
 
 
