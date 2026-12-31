@@ -23,6 +23,9 @@ namespace Dynos {
     void                  key(uint32_t timeMs, uint32_t key, bool down);
     uint32_t              modifiers(uint32_t depressed); // in the bits of xkb
 
+    // What an X11 app reads first (XWM.cpp): the dots per inch of the sharpest screen, and a pointer of the same size on it.
+    std::string           resources();
+    float                 pointerScale(SP<CWLSurfaceResource> pointer); // (PointerManager.cpp)
     // The title of a window, with the name that the app has in dynOS (Names.hpp).
     std::string           titled(const std::string& app, const std::string& title);
 

@@ -1,0 +1,6 @@
+#!/bin/bash
+# Opens a file or an address with its standard app. The xdg-open of xdg-utils does not know this desktop, and then it tells the kinds
+# of files only by what is inside: a .dmg or an .apks went to the wrong app. GIO goes by the name as well, and asks nothing.
+[[ $# == 1 && $1 != -* ]] || exec /usr/bin/xdg-open "$@"
+[[ $1 == *.app && -d $1 ]] && exec dynos-app open "$1"   # a Mac app, not a folder
+exec gio open "$1"

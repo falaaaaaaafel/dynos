@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The work behind dynOS Hub.
+# Apps made for other systems (elsewhere/main.py says how: dynos-app help), and the phone in dynOS Hub.
 set -uo pipefail
 pause() { echo; read -rsp "Press Return to close. " _; }
 fail() { echo; echo "Failed: $*" >&2; pause; exit 1; }
@@ -32,22 +32,6 @@ phone-camera)
     phone_ready; [[ -e /dev/video10 ]] || fail "this kernel has no virtual camera."
     echo "The phone camera is on. Choose \"Phone Camera\" in the meeting app. Close this window to stop."
     scrcpy --video-source=camera --camera-facing=back --camera-size=1920x1080 --no-audio --no-window --v4l2-sink=/dev/video10 || fail "Android 12 or newer is needed." ;;
-android)
-    if [[ ! -f /var/lib/waydroid/waydroid.cfg ]]; then
-        echo "Setting up Android (only once). Needs internet, downloads about 1 GB."
-        sudo waydroid init -s GAPPS || fail "Android could not be set up. Check the internet connection and the kernel's binder support."
-        sudo systemctl enable --now waydroid-container || fail "the Android service did not start."
-        waydroid session start >/dev/null 2>&1 &
-        for _ in {1..60}; do waydroid status | grep -q 'Session:.*RUNNING' && break; sleep 1; done
-        waydroid prop set persist.waydroid.multi_windows true
-        sleep 20
-        id=$(sudo waydroid shell -- sh -c 'sqlite3 /data/data/com.google.android.gsf/databases/gservices.db "select value from main where name = \"android_id\""' 2>/dev/null | tr -d '\r')
-        echo; echo "So that the Play Store accepts this Mac, register this number on the Google page that opens:"
-        echo "  ${id:-(not there yet; open this menu again in a few minutes)}"
-        firefox --new-window https://www.google.com/android/uncertified >/dev/null 2>&1 &
-        pause
-    fi
-    setsid -f waydroid show-full-ui >/dev/null 2>&1 ;;
 check) dynos-check; pause ;;
-*) echo "Usage: dynos-app iphone | phone-screen | phone-camera | android | check"; exit 2 ;;
+*) exec python3 -B /usr/local/lib/dynos/elsewhere/main.py "$@" ;;
 esac

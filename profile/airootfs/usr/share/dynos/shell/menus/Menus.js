@@ -24,9 +24,10 @@ function system(act) {
     ]
 }
 
-// `handed`: [{ title, entry, … }] of the app itself, or null.
+// `handed`: [{ title, entry, … }] of the app itself, or null. A Mac app brings all of them, the one with its name too.
 function join(ours, handed) {
     if (!handed) return ours
+    if (handed[0].entry && handed[0].entry.mac) return handed
     const has = title => handed.some(m => m.title.toLowerCase() === title.toLowerCase())
     const help = handed.findIndex(m => /^help$/i.test(m.title)), window = ours.filter(m => m.title === "Window" && !has("Window"))
     return ours.slice(0, 1).concat(help < 0 ? handed.concat(window, ours.filter(m => m.title === "Help")) : handed.slice(0, help).concat(window, handed.slice(help)))

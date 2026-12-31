@@ -49,7 +49,7 @@ Item {
             let all
             try { all = JSON.parse(text) } catch (e) { return }
             const one = all.find(m => m.address === address)
-            if (one && one.path) return menus.take(address, { pid: window.pid, service: one.service, path: one.path, window: one.window, app: one.app, titles: [] })
+            if (one && one.path) return menus.take(address, { pid: window.pid, service: one.service, path: one.path, window: one.window, app: one.app, mac: one.mac, titles: [] })
             if (one && one.xid) return menus.call(["com.canonical.AppMenu.Registrar", "/com/canonical/AppMenu/Registrar", "com.canonical.AppMenu.Registrar", "GetMenuForWindow", "u", one.xid],
                 got => { if (got) menus.take(address, { pid: window.pid, service: got[0], path: got[1], titles: [] }) })
         })
@@ -86,7 +86,7 @@ Item {
         }
         const id = title ? title.menu : 0, face = "com.canonical.dbusmenu"
         call([entry.service, entry.path, face, "AboutToShow", "i", id], () =>
-            menus.call([entry.service, entry.path, face, "GetLayout", "iias", id, title ? -1 : 1, 0], got => finish(got ? Read.dbus(got[1]) : [])))
+            menus.call([entry.service, entry.path, face, "GetLayout", "iias", id, title ? -1 : 1, 0], got => finish(got ? Read.dbus(got[1], entry.mac) : [])))
     }
     // The actions of a window and those of its app are in two places: "win.save", "app.quit".
     function act(entry, name, what, kind, value, done) {

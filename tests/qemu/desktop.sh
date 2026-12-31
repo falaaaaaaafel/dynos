@@ -54,11 +54,19 @@ pacman -Sy --noconfirm --needed $missing libdbusmenu-glib libdbusmenu-gtk3 kitty
 . /run/test/essentials.sh; ! does essentials || essentials_come
 /usr/local/lib/dynos/sign-keys --all > "$r/fonts.log" 2>&1; /usr/local/lib/dynos/label-keys >> "$r/fonts.log" 2>&1; fc-cache -rsf; say "the fonts draw the keys of a Mac" grep -aq dyOS "$(fc-match -f '%{file}' Inter)"
 rm -rf "$H/.config/quickshell" "$H/.config/dynoshell" "$H/.config/hypr"
+[[ ! -d /run/test/apps ]] || . /run/test/apps/home.sh
 systemctl daemon-reload; began=$(date '+%F %T'); systemctl start sddm
 wait_for "pgrep -u $U Hyprland" 60; wait_for "pgrep -u $U -f dynos-installer" 90; sleep 8; pkill -u $U -f dynos-installer; sleep 6
 
 say "apps find the letters of dynOS" bash -c '[[ $(fc-match -f %{family} Inter) == Inter* && $(fc-match -f %{family} "JetBrains Mono") == JetBrains* ]]'
 say "the desktop runs" as systemctl --user is-active dynos-desktop.service
+[[ ! -d /run/test/apps ]] || { . "/run/test/apps/$PARTS.sh"; save_logs desktop; (( failed == 0 )) && touch "$r/desktop.passed"; exit; }
+# An export of video stands behind the desktop, and what it hands over was measured. How fast it is, tests/render says.
+as ffmpeg -v error -y -f lavfi -i testsrc2=s=1280x720:r=30 -t 20 -c:v libx264 -preset ultrafast -qp 4 /tmp/film.mp4
+as sh -c 'dynos-render --encode --report /tmp/render.json /tmp/film.mp4 /tmp/export.mp4 > /tmp/render.txt 2>&1 & sleep 0.1'; where=""
+for _ in {1..40}; do p=$(pgrep -u $U -nx ffmpeg) && where=$(cat "/proc/$p/cgroup" 2>/dev/null; chrt -p "$p" 2>/dev/null) && [[ $where == *render.slice* ]] && break; sleep 0.2; done
+note "an export runs in ${where//$'\n'/ }"; say "an export stands behind the desktop" bash -c "[[ '$where' == *render.slice*SCHED_IDLE* ]]"
+wait_for "test -s /tmp/render.json" 120; note "$(tail -1 /tmp/render.txt)"; say "it is as good as asked" bash -c "jq -e '.proof.vmaf >= .proof.target' /tmp/render.json >/dev/null"
 # Read again first: every `hyprctl eval` empties the list, and the desktop has used it by now.
 as hyprctl --batch "reload ; configerrors" > "$r/config-errors.txt"; say "the compositor's settings have no mistakes" bash -c "! grep -vx ok $r/config-errors.txt | grep -q '[^[:space:]]'"; sleep 2
 as hyprctl dynos state > "$r/compositor.txt" 2>&1; as hyprctl layers > "$r/layers.txt"
@@ -227,6 +235,30 @@ strip="4x$((h/2))+$((x+3))+$((y+h/4))"; was=$(magick /tmp/before.png -crop "$str
 note "the menu: $x $y $w $h; beside it $was before, $is with it"; say "the menu of an X11 app has one frame" awk "BEGIN { exit !($w > 100 && $is <= $was + 0.004) }"; key esc
 # Apps of all kinds: with a bar from us, with one of their own, and with none
 opens video 'mpv' mpv --idle --force-window
+# Photon: a real film plays in its own colours and the desktop is told where it is; the screen is recorded, and the shortcut ends that.
+# While a film plays, the bar rests with the pointer: so the pointer moves while the lights are looked for.
+as ffmpeg -v error -f lavfi -i 'testsrc2=s=1280x720:r=30:d=90,format=gbrp,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709' -f lavfi -i 'sine=330:d=90' -c:v libx264 -preset ultrafast -c:a aac -y /tmp/Film.mp4
+nudge() { local i; for i in {1..90}; do as hyprctl eval "hl.dispatch(hl.dsp.cursor.move({ x = $((1200 + i % 2 * 9)), y = 700 }))" >/dev/null; sleep 0.8; done; }; nudge & hand=$!
+opens photon 'org.dynos.Photon' dynos-photon /tmp/Film.mp4; photo $U 17r-photon; kill $hand 2>/dev/null; wait $hand 2>/dev/null
+player() { as gdbus call --session --dest org.mpris.MediaPlayer2.photon --object-path /org/mpris/MediaPlayer2 --method org.freedesktop.DBus.Properties.Get org.mpris.MediaPlayer2.Player "$1" 2>&1; }; spot() { player Position | grep -o '[0-9]*' | tail -1; }
+say "a film plays in Photon" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *Edit* ]]"
+was=$(spot); sleep 3; is=$(spot); note "Photon: from $was to $is in 3 s, $(player PlaybackStatus)"; say "and the desktop knows where it is" test "$((is - was))" -gt 2000000 -a "$((is - was))" -lt 5000000
+key spc; note "after Space: $(player PlaybackStatus)"; say "Space stops it for a while" bash -c "[[ \"$(player PlaybackStatus)\" == *Paused* ]]"; sleep 2
+# The same picture out of the file, by ffmpeg: in the window, between the bar and the controls, it is the same. 25 dB is an error of
+# 14 in 255; one picture earlier or later still has that, and colours that are added up have less than 10.
+read -r x y w h <<< "$(body)"; as grim -g "$x,$y ${w}x$h" /tmp/shown.png; as ffmpeg -v error -ss "$(awk "BEGIN { printf \"%.3f\", $(spot) / 1e6 - 0.005 }")" -i /tmp/Film.mp4 -frames:v 1 -vf "scale=$w:$h,format=rgb24" -y /tmp/meant.png; cp /tmp/shown.png "$r/17r-photon-shown.png"; cp /tmp/meant.png "$r/17r-photon-meant.png"
+near=$(as ffmpeg -i /tmp/shown.png -i /tmp/meant.png -lavfi '[0]crop=iw:ih/2:0:ih/5,format=gbrp[a];[1]crop=iw:ih/2:0:ih/5,format=gbrp[b];[a][b]psnr' -f null - 2>&1 | grep -o 'average:[0-9a-z.]*' | cut -d: -f2)
+say "the film has its colours in the window ($near dB)" awk "BEGIN { exit !(\"$near\" == \"inf\" || \"$near\" + 0 >= 25) }"; key meta_l-q; sleep 1
+as sh -c 'WAYLAND_DEBUG=1 dynos-photon --record screen >/dev/null 2>/tmp/photon-wayland.txt & sleep 0.1'; for _ in {1..30}; do [[ $(active .class) == org.dynos.Photon ]] && break; sleep 1; done; sleep 3; photo $U 17s-photon-record
+say "the window for a recording has its size ($(active '.size|tostring'))" test "$(active '.size|tostring')" = '[640,540]'; corners photon-record
+key ret; sleep 11; photo $U 17t-photon-recording; note "recorders: $(pgrep -a wf-recorder | cut -c1-400)"; key ctrl-meta_l-esc; for _ in {1..20}; do film=$(find "$H" -name 'Screen Recording*.mp4' -size +0 2>/dev/null | head -1); [[ -n $film ]] && ! pgrep -u $U ffmpeg >/dev/null && break; sleep 1; done
+facts=$(as ffprobe -v error -select_streams v -show_entries stream=codec_name,width,height,avg_frame_rate,color_range,color_space:format=duration -of default=nw=1 "$film" 2>&1 | tr '\n' ' '); note "the recording: ${film##*/}: $facts"
+say "Photon records the screen" bash -c "[[ '$facts' == *codec_name=h264*duration=* ]] && awk 'BEGIN { exit !(\"${facts##*duration=}\" + 0 > 4) }'"; say "and no recorder stays behind" bash -c "! pgrep wf-recorder"
+for _ in {1..30}; do [[ $(active .title) == 'Screen Recording'* ]] && break; sleep 1; done; sleep 2; photo $U 17u-photon-recorded; say "what was recorded is opened" bash -c "[[ '$(active .title)' == 'Screen Recording'*Photon ]]"
+say "and has the keyboard and its three lights ($(lights photon-recorded))" grep -q ok /tmp/lights.txt; was=$(player PlaybackStatus); key spc; is=$(player PlaybackStatus); note "Space in it: from $was to $is"; say "Space reaches it" test "$was" != "$is"
+key meta_l-n; sleep 4; photo $U 17v-photon-second; note "PROBE second window: $(active '[.title,.size]|tostring') $(lights photon-second)"; key meta_l-w; sleep 3; note "PROBE after it: $(active '[.title,.size]|tostring') $(lights photon-after)"
+grep -a 'keyboard#[0-9]*\.\(enter\|leave\)\|toplevel#[0-9]*\.\(configure\|set_title\|destroy\)\|get_toplevel\|activation\|keyboard has\|Unexpected' /tmp/photon-wayland.txt | cut -c1-260 > "$r/photon-wayland.txt"
+note "complaints of Photon: $(journalctl -b --no-pager -t dynos-photon 2>/dev/null | cut -d: -f4- | sort | uniq -c | sort -rn | head -5 | tr '\n' ';' | cut -c1-500)"; pkill -u $U dynos-photon; sleep 1
 # A film out of a page (Firefox and Chromium name it so): a picture without a bar, at the lower right, on every desktop.
 as sh -c 'mpv --idle --force-window --geometry=480x270 --title="Picture-in-Picture" >/dev/null 2>&1 & sleep 0.1'; film() { as hyprctl -j clients | jq -r ".[] | select(.title == \"Picture-in-Picture\") | $1"; }
 for _ in {1..20}; do [[ -n $(film .address) ]] && break; sleep 0.5; done; sleep 2; note "the film: $(film '[.at, .size, .pinned, .tags] | tostring')"; photo $U 17e-picture

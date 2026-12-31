@@ -20,7 +20,7 @@ jobs:
       - id: key
         name: What it would be built with
         run: |
-          docker pull -q archlinux:latest
+          bash build/arch-image.sh
           libraries=$(docker run --rm archlinux:latest bash -c 'pacman -Sy >/dev/null && LC_ALL=C pacman -Si gcc python cups libcups libcupsfilters libppd ghostscript avahi lcms2 jbigkit libtiff foomatic-db foomatic-db-engine foomatic-db-nonfree foomatic-db-ppds foomatic-db-nonfree-ppds | grep -E "^(Name|Version)"' | sha256sum | cut -c1-16)
           echo "key=printing-$libraries-${{ hashFiles('packages/printing/**', 'build/build-packages.sh') }}" >> "$GITHUB_OUTPUT"
       - id: ready

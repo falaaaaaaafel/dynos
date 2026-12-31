@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Files of apps from elsewhere that no one else names. dynos-app opens them. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-android-app-bundle">
+    <comment>Android app in several parts</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.apks" weight="80"/><glob pattern="*.apkm" weight="80"/><glob pattern="*.xapk" weight="80"/>
+  </mime-type>
+  <mime-type type="application/x-apple-package">
+    <comment>Mac installer</comment>
+    <glob pattern="*.pkg" weight="80"/><glob pattern="*.mpkg" weight="80"/>
+  </mime-type>
+</mime-info>

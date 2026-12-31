@@ -51,6 +51,12 @@ ICONS = {
     "settings": ("#7d828a", "#3b3f46", line("M306 392H718M306 632H718", 56) + dot(604, 392, 76, "#fff") + dot(420, 632, 76)),
     # a telephone and a computer that pull on each other
     "hub": ("#2f9e6e", "#0f5238", line("M330 330H414A34 34 0 0 1 448 364V660A34 34 0 0 1 414 694H330A34 34 0 0 1 296 660V364A34 34 0 0 1 330 330Z", 52) + line("M598 400H704A34 34 0 0 1 738 434V590A34 34 0 0 1 704 624H598", 52) + dot(546, 512, 46)),
+    # a window that came from another house
+    "windows": ("#3a86c8", "#164a78", line("M322 340H702A34 34 0 0 1 736 374V666A34 34 0 0 1 702 700H322A34 34 0 0 1 288 666V374A34 34 0 0 1 322 340Z", 52) + line("M300 452H724", 44) + dot(512, 576, 48)),
+    # an app that left its telephone
+    "android": ("#4c9a57", "#1d5229", line("M420 268H604A36 36 0 0 1 640 304V720A36 36 0 0 1 604 756H420A36 36 0 0 1 384 720V304A36 36 0 0 1 420 268Z", 52) + line("M478 676H546", 40) + dot(512, 470, 58)),
+    # what lies on the disk, ready to be taken
+    "mac": ("#7a7f88", "#3a3e46", line("M330 300H694L752 566V678A40 40 0 0 1 712 718H312A40 40 0 0 1 272 678V566Z", 52) + line("M290 566H734", 44) + dot(660, 642, 36)),
     # a drop, and the waves that carry it
     "airdrop": ("#2f8cf0", "#0c47a6", line("M330 392A258 258 0 0 1 694 392M410 486A144 144 0 0 1 614 486", 56) + f'<path d="M512 536C566 600 594 642 594 684A82 82 0 0 1 430 684C430 642 458 600 512 536Z" fill="{MARK}"/>'),
     # it falls into its place and stays there

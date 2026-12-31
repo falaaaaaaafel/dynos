@@ -52,7 +52,7 @@ TRIES = {"usr/bin/Hyprland": ["--version"], "usr/bin/qs": ["--version"], "usr/bi
 # Set up on this Mac after the copy was made, and wanted all the same.
 STAYS = ["etc/NetworkManager/system-connections", "var/lib/NetworkManager", "var/lib/iwd", "var/lib/bluetooth", "etc/cups"]
 # The few names that say something; all others are only counted.
-KNOWN = {"linux": "Linux kernel", "linux-t2": "Linux kernel", "hyprland": "Desktop", "dynos-apps": "Vault, Quantum and Sigma", "dynio": "Dynio",
+KNOWN = {"linux": "Linux kernel", "linux-t2": "Linux kernel", "hyprland": "Desktop", "dynos-system": "dynOS", "dynos-apps": "Apps of dynOS", "dynio": "Dynio",
          "firefox": "Firefox", "thunderbird": "Thunderbird", "libreoffice-fresh": "LibreOffice", "chromium": "Chromium", "mesa": "Graphics",
          "pipewire": "Sound", "networkmanager": "Network", "bluez": "Bluetooth", "cups": "Printing", "systemd": "System services",
          "wine": "Windows apps", "steam": "Steam", "waydroid": "Android apps", "glibc": "C library", "qt6-base": "Qt", "gtk4": "GTK"}

@@ -43,7 +43,7 @@ grep -q 'copytoram=n' "$p/grub/grub.cfg"
 cp -r "$root/profile/airootfs" "$p/airootfs"
 sed "s/@VARIANT@/$variant/" "$root/profile/profiledef.sh" > "$p/profiledef.sh"
 fill_conf() { awk -v r="$repo" -v l="$1" '{ if ($0 == "@REPO_T2@") print r; else if ($0 == "@REPO_LOCAL@") print l; else print }' "$root/profile/pacman.conf"; }
-fill_conf $'[dynos]\nSigLevel = Optional TrustAll\nServer = file://'"$local_repo" | sed '/^IgnorePkg/d; /^NoExtract/d' > "$p/pacman.conf" # those lines are for updates of an installed dynOS
+fill_conf $'[dynos]\nSigLevel = Optional TrustAll\nServer = file://'"$local_repo" | sed '/^NoExtract/d' > "$p/pacman.conf" # that line is for updates of an installed dynOS
 cat "$root/profile/packages-common.txt" "$root/profile/packages-$variant.txt" | grep -vE '^\s*(#|$)' | sort -u > "$p/packages.x86_64"
 
 # 3. The kernel needs binder for Android apps. If it is missing, add the module.
@@ -61,14 +61,16 @@ fi
 [[ $variant == full ]] && required_modules+=(apple-t2-bridge t2hid updates/dynos/brcmfmac updates/dynos/hci_bcm4377)
 
 r=$p/airootfs
-fill_conf "" > "$r/etc/pacman.conf"
+fill_conf $'[dynos]\nSigLevel = Optional TrustAll\nServer = https://github.com/falaaaaaaafel/dynos/releases/download/updates' > "$r/etc/pacman.conf"
 printf 'VARIANT=%s\nKERNEL=%s\nVERSION="1.0 (Newton)"\n' "$variant" "$kernel" > "$r/etc/dynos-release"
 sed -i "s/@MODULES@/$modules/" "$r/etc/mkinitcpio.conf.d/archiso.conf"
 mkdir -p "$r/etc/mkinitcpio.d"
 printf "PRESETS=('archiso')\nALL_kver='/boot/vmlinuz-%s'\narchiso_config='/etc/mkinitcpio.conf.d/archiso.conf'\narchiso_image='/boot/initramfs-%s.img'\n" "$kernel" "$kernel" > "$r/etc/mkinitcpio.d/$kernel.preset"
-bash "$root/build/desktop-parts.sh" "$work/dynoshell" "$r/usr/share/dynos"
-python3 "$root/build/make-labels.py" "$r"
-python3 "$root/build/make-extension.py" "$r"
+# What is dynOS's own goes into the package dynos-system, so that updates can bring it.
+bash "$root/build/system-package.sh" "$r" "$work/dynoshell" "$local_repo"
+repo-add -q "$local_repo/dynos.db.tar.gz" "$local_repo"/dynos-system-*.pkg.tar.zst
+echo dynos-system >> "$p/packages.x86_64"
+sed -i '/^  \["\/usr\//d' "$p/profiledef.sh"   # the package has those rights, and archiso stops at a file that is not there yet
 
 enable_unit() { mkdir -p "$r/etc/systemd/system/$2.wants"; ln -sf "$3/${4:-$1}" "$r/etc/systemd/system/$2.wants/$1"; }
 global() { mkdir -p "$r/etc/systemd/user/$2.wants"; ln -sf "/usr/lib/systemd/user/$1" "$r/etc/systemd/user/$2.wants/$1"; }

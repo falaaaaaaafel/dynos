@@ -16,6 +16,9 @@ check "Touch ID (full edition)" 'fprintd-list "$USER" | grep -qi "found 1"'
 check "Low-power sleep (deep)" 'grep -q "\[deep\]" /sys/power/mem_sleep'
 [[ -x /usr/bin/t2drop ]] && check "AirDrop (is off until you turn it on in Control Centre)" 'dynos-airdrop status | grep -qE "\"(on|off)\""'
 check "Dynio"                 'dynio status'
+check "Windows apps"          'dynos-app try windows'
+check "Android apps"          'dynos-app try android'
+check "Mac apps"              'dynos-app try mac'
 check "Battery"       'upower -e | grep -qi battery'
 echo "Failed: $n. Check by hand: play a sound, record the microphone, close the lid for 10 minutes and open it, connect a display."
 exit $((n>0))

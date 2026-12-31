@@ -32,10 +32,14 @@ wireless-regdb
 bluez
 bluez-utils
 blueman
-# Intel Iris Plus 645 graphics
+# Intel Iris Plus 645 graphics. intel-media-sdk is Quick Sync for this generation (libvpl, which ffmpeg uses, loads it; the newer
+# vpl-gpu-rt begins with Tiger Lake); gst-plugin-va gives the camera app the same encoders; vainfo is for dynos-render --measure.
 mesa
 vulkan-intel
 intel-media-driver
+intel-media-sdk
+gst-plugin-va
+libva-utils
 # DynoShell desktop
 hyprland
 quickshell
@@ -69,6 +73,8 @@ papirus-icon-theme
 noto-fonts
 noto-fonts-emoji
 ttf-liberation
+ttf-carlito
+ttf-caladea
 inter-font
 # Sound, microphone, webcam
 pipewire
@@ -171,7 +177,10 @@ kdeconnect
 scrcpy
 android-tools
 waydroid
-# Windows apps and games
+# Apps from elsewhere (dynos-app): a room without the secrets of the person, and types of files by their names too
+bubblewrap
+# Windows apps and games (packages/windows)
+dynos-windows
 wine
 wine-mono
 wine-gecko

@@ -1,0 +1,6 @@
+# Kdenlive, if it is installed: films larger than 2000 pixels are edited with a small stand-in that is made by itself. The export always
+# takes the film itself. Every one of these can be changed in its settings.
+[project]
+enableproxy=true
+generateproxy=true
+proxyminsize=2000

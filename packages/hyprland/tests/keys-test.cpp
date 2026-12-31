@@ -72,6 +72,8 @@ int main(int, char** argv) {
     b.check("com.vscodium.codium", "+ctrl +a -a -ctrl", "+ctrl [C] +a -a -ctrl []");
     b.check("kitty", "+ctrl +c -c -ctrl", "+ctrl [C] +c -c -ctrl []");
     b.check("qemu-system-x86_64", "+super +c -c -super", "+super [W] +c -c -super []");
+    b.check("mac:TextEdit", "+super +c -c -super", "+super [W] +c -c -super []");
+    b.check("mac:TextEdit", "+super +left -left -super", "+super [W] +left -left -super []");
     b.check("firefox", "+super +left -left -super", "+ctrl [C] -ctrl [] +home -home +ctrl [C] -ctrl []");
     b.check("firefox", "+super +left -super -left", "+ctrl [C] -ctrl [] +home -home");
     b.check("firefox", "+alt +left -left -alt", "+alt [A] +ctrl -alt [C] +left -left -ctrl []");

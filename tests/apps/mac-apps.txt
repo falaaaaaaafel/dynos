@@ -1,0 +1,23 @@
+# name, sum (or - while it is new), address: free Mac apps for the tests. mac-table.sh opens them all on a bare screen.
+hexfiend 837041623a21eaae59b9b6c0bb7f75533938ab96580861ee7e276bb926e0e076 https://github.com/HexFiend/HexFiend/releases/download/v2.18.1/Hex_Fiend_2.18.1.dmg
+textmate f8dba933209bd01070028892474bf0b72f36c673f7bcb8da5973f93ddc387420 https://github.com/textmate/textmate/releases/download/v2.0.23/TextMate_2.0.23.tbz
+transmission 84c012b4660c33a1b511f7e8cfce45192e7131f399ff4744de348ad922e50782 https://github.com/transmission/transmission/releases/download/4.1.5/Transmission-4.1.5.dmg
+macvim 02b70576fd6beb65267bd60856dee84692ca3a97e0d3c9d62af823673cd44240 https://github.com/macvim-dev/macvim/releases/download/release-184/MacVim_10.9.dmg
+vlc 1ef6c903e2dc026d4e58ddf7b2a9ed0eb6f8caf80a9a9f46f96490340b962707 https://get.videolan.org/vlc/3.0.24/macosx/vlc-3.0.24-intel64.dmg
+localsend 92e70bef9a521623de8e2575fe2f2092e72e72fa7c5482b8b4db3ce6a6649b8c https://github.com/localsend/localsend/releases/download/v1.19.1/LocalSend-1.19.1.dmg
+luanti f27d22eb62971e3678e7aa114b8bde799e064e4b8fd39d1634ccdc7032197292 https://github.com/luanti-org/luanti/releases/download/5.18.1/luanti_5.18.1_macos12.3_x86_64.zip
+cmake - https://github.com/Kitware/CMake/releases/download/v3.23.2/cmake-3.23.2-macos-universal.dmg
+keepassxc 28492c5535570020179150b2871b3c54abd032cbb8cdee2f1b3fa7c46cdba43e https://github.com/keepassxreboot/keepassxc/releases/download/2.8.0/KeePassXC-2.8.0-1-x86_64.dmg
+sqlite a641cfbfcc2ce609f07de44a35134dab53485ecc18e6d9afa297b514d74bd75e https://github.com/sqlitebrowser/sqlitebrowser/releases/download/v3.13.1/DB.Browser.for.SQLite-v3.13.1.dmg
+doom 483d926b0eb9adb2872218c16318ca0f62ab3a47c85f178f5168137d6afd4777 https://github.com/chocolate-doom/chocolate-doom/releases/download/chocolate-doom-3.1.1/chocolate-doom-3.1.1-x86.dmg
+stella dcd6de1baf5b2fdcf655478eb04d3fb8e65e3cdaed2e04cd6c5347b3149c1eed https://github.com/stella-emu/stella/releases/download/7.0/Stella-7.0-macos.dmg
+pencil 9d65cb23326c0b0bc9f86995e70c74d6745212c61d8f535fd340866854f64fe0 https://github.com/pencil2d/pencil/releases/download/v0.7.2/pencil2d-mac-v0.7.2.dmg
+handbrake 8d3de56b9a72146bb1804e53af56a97816509f98f478a520e8ea15499ed31309 https://github.com/HandBrake/HandBrake/releases/download/1.12.0/HandBrake-1.12.0.dmg
+boop 8c4492baf6d5b1d26d157877f53d063259e615d784e8ab4d046d3ee67fb9b345 https://github.com/IvanMathy/Boop/releases/download/1.4.0/Boop.zip
+platypus 2fad132e717e6543b41e5e7aeb357e8846baf8c9f3b3cb2919dc0f5eec3de415 https://github.com/sveinbjornt/Platypus/releases/download/v5.5.0/platypus5.5.0.zip
+sloth d3997c364c0b5f58e8676d336b78943cfcbc54e6c78cab348bd1580c29332da6 https://github.com/sveinbjornt/Sloth/releases/download/3.6/sloth-3.6.zip
+macpass 1e130f5322329ee75ed39c921ed4ea366101cd4bfb5c495d15735db90b961a73 https://github.com/MacPass/MacPass/releases/download/0.8.2/MacPass-0.8.2.zip
+macdown 57a0568354ee7af694e825f19f9f03b9844c6301c70ea04fb324b6efdf7fdcd0 https://github.com/MacDownApp/macdown/releases/download/v0.7.3/MacDown.app.zip
+rustdesk 74d06e6b2e273a128e8d36313e30d47db2063f453a4235ed4d9e5cdfdf9be538 https://github.com/rustdesk/rustdesk/releases/download/1.5.3/rustdesk-1.5.3-x86_64.dmg
+obs - https://github.com/obsproject/obs-studio/releases/download/31.0.4/OBS-Studio-31.0.4-macOS-Intel.dmg
+scummvm - https://downloads.scummvm.org/frs/scummvm/2026.4.0/scummvm-2026.4.0-macosx-i386.dmg

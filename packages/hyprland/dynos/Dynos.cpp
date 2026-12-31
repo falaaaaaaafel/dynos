@@ -31,15 +31,19 @@
 #include "../managers/fullscreen/FullscreenController.hpp"
 #include "../managers/input/InputManager.hpp"
 #include "../output/Monitor.hpp"
+#include "../protocols/core/Compositor.hpp"
 #include "../pointer/PointerManager.hpp"
 #include "../render/Renderer.hpp"
 #include "../render/transformer/TransformerList.hpp"
 #include "../state/MonitorState.hpp"
+#include "../xwayland/XWayland.hpp"
 
 #include <linux/input-event-codes.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <format>
 #include <fstream>
 #include <map>
@@ -105,6 +109,18 @@ static void readKeys() {
     }
 }
 
+// Darling loads the program of a Mac app with a loader of its own, and puts the place of the program first.
+static bool isMac(pid_t pid) {
+    std::error_code none;
+    const auto      PLACE = std::format("/proc/{}/", pid);
+    if (std::filesystem::read_symlink(PLACE + "exe", none).filename().string().starts_with("mldr"))
+        return true;
+    std::ifstream in(PLACE + "cmdline");
+    std::string   first;
+    std::getline(in, first, '\0');
+    return first.contains(".app/Contents/MacOS/");
+}
+
 // name-apps writes them whenever an app is installed or updated.
 static void readNames() {
     std::ifstream     in("/usr/local/share/dynos/names");
@@ -124,7 +140,7 @@ static std::string appOf(SP<CWLSurfaceResource> surface) {
     if (!VIEW)
         return "";
     if (const auto WINDOW = Desktop::View::CWindow::fromView(VIEW); WINDOW)
-        return WINDOW->metadata().appID();
+        return (isMac(WINDOW->backend().pid()) ? "mac:" : "") + WINDOW->metadata().appID();
     if (const auto PANEL = Desktop::View::CLayerSurface::fromView(VIEW); PANEL)
         return "layer:" + PANEL->m_namespace;
     return "";
@@ -149,6 +165,23 @@ void Dynos::key(uint32_t timeMs, uint32_t key, bool down) {
         g_state->keys.key(key, down);
     else
         g_pSeatManager->tellKey(timeMs, key, down ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
+}
+
+static float sharpest() {
+    float scale = 1;
+    for (const auto& screen : State::monitorState()->monitors())
+        scale = std::max(scale, screen->m_scale);
+    return scale;
+}
+
+std::string Dynos::resources() {
+    return std::format("Xft.dpi:\t{}\nXcursor.size:\t{}\n", std::lround(96 * sharpest()), std::lround(24 * sharpest()));
+}
+
+float Dynos::pointerScale(SP<CWLSurfaceResource> pointer) {
+    static auto DOTS = CConfigValue<Config::INTEGER>("xwayland:force_zero_scaling");
+    const bool  X11  = g_pXWayland && g_pXWayland->m_server && pointer->client() == g_pXWayland->m_server->m_xwaylandClient;
+    return X11 && *DOTS ? sharpest() : pointer->m_current.scale;
 }
 
 // The app's idea of the four modifiers, everything else (Caps Lock, AltGr, …) as it is.
@@ -343,8 +376,8 @@ static std::string onCommand(const std::string& request) {
             const auto  ID   = w->backend().clientID();
             const auto  X    = ID.type == Desktop::View::eBackendType::WINDOW_BACKEND_X11 ? ID.id : 0;
             if (MENU || X)
-                all += std::format("{}{{\"address\": \"{}\", \"service\": \"{}\", \"path\": \"{}\", \"window\": \"{}\", \"app\": \"{}\", \"xid\": {}}}", all.empty() ? "" : ", ", address(w), MENU ? MENU->service : "", MENU ? MENU->path : "",
-                                   MENU ? MENU->window : "", MENU ? MENU->app : "", X);
+                all += std::format("{}{{\"address\": \"{}\", \"service\": \"{}\", \"path\": \"{}\", \"window\": \"{}\", \"app\": \"{}\", \"xid\": {}, \"mac\": {}}}", all.empty() ? "" : ", ", address(w), MENU ? MENU->service : "", MENU ? MENU->path : "",
+                                   MENU ? MENU->window : "", MENU ? MENU->app : "", X, isMac(w->backend().pid()));
         }
         return "[" + all + "]";
     }

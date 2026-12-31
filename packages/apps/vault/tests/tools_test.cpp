@@ -214,6 +214,10 @@ class ToolsTest : public QObject {
         out = deed(::order(Order::Convert, {g.path("s.flac"), g.path("s.flac")}, {}, {}, {{"to", "opus"}}));
         QCOMPARE(out.made, QStringList{g.path("s.opus")});
         QCOMPARE(deed.watch.done.load() * 2, deed.watch.total.load()); // five of ten seconds
+        script("dynos-render", "for out in \"$@\"; do :; done\nprintf 'out_time_us=10000000\\n'; printf made > \"$out\"\n");
+        g.write("f.mkv", QByteArray::fromHex("1a45dfa3934282886d6174726f736b61"));
+        QCOMPARE(become("f.mkv", {{"to", "mp4"}, {"quality", 85}, {"size", 720}, {"metadata", false}}).made, QStringList{g.path("f.mp4")});
+        QVERIFY(g.read("said").startsWith("--progress\n--quality\n70\n--height\n720\n--no-metadata\n") && g.read("said").endsWith("out.mp4\n"));
         g.write("p.pdf", "%PDF-1.4");
         QCOMPARE(become("p.pdf", {{"to", "png"}}).made, QStringList{g.path("p")});
         QCOMPARE(QDir(g.path("p")).entryList(QDir::Files), (QStringList{"p 1.png", "p 10.png", "p 2.png"}));

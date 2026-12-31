@@ -1,0 +1,15 @@
+{
+  "version": "0.5.32",
+  "runtime": {
+    "url": "https://github.com/erfanoabdi/apklayer/releases/download/v0.5.32/apklayer-runtime-x86_64-0.5.28.tar.zst",
+    "sha256": "506c346a65d5f207aaba0eb8f2bfa9b32524b527b6d3e0978a9c7f833e527d80",
+    "size": 662547291,
+    "room": 1700000000
+  },
+  "java": {
+    "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz",
+    "sha256": "760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0",
+    "size": 141362230,
+    "room": 370000000
+  }
+}

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Mac Apps
+Comment=Opens apps made for macOS
+Exec=dynos-app open %F
+Icon=dynos-mac
+StartupWMClass=dynos-mac
+MimeType=application/x-apple-diskimage;application/x-apple-package;application/x-apple-app;
+NoDisplay=true

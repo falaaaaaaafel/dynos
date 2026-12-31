@@ -1,0 +1,53 @@
+name: Test the exports
+# dynos-render on films of every kind. guard: is the quality as asked, is every picture there, are colours and sound right?
+# table: time, size and quality beside an ordinary export. smooth: do windows and films keep their pace while a render runs?
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What is measured
+        type: choice
+        options: [guard, table, smooth, all]
+        default: guard
+permissions:
+  contents: read
+env:
+  READY: pacman -Syu --noconfirm --needed ffmpeg python ttf-liberation vulkan-swrast libplacebo procps-ng > /dev/null 2>&1; cp /dynos/profile/airootfs/usr/local/bin/dynos-render /usr/local/bin/; mkdir -p /usr/local/lib/dynos; cp -r /dynos/profile/airootfs/usr/local/lib/dynos/render /usr/local/lib/dynos/; cd /dynos/tests/render
+jobs:
+  guard:
+    if: contains(fromJSON('["guard", "all"]'), inputs.what)
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        films: [grain motion text gradient, hdr smaller, web copied uneven, turned odd sized, composed stand_in advised stopped, tools, hardware]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm --cpus 4 -v "$PWD:/dynos:ro" -e PYTHONDONTWRITEBYTECODE=1 archlinux:latest bash -c "$READY; python3 guard.py /tmp/guard ${{ matrix.films }}"
+  table:
+    if: contains(fromJSON('["table", "all"]'), inputs.what)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p results
+          docker run --rm --cpus 4 -v "$PWD:/dynos" -e PYTHONDONTWRITEBYTECODE=1 archlinux:latest bash -c "$READY; python3 table.py /tmp/table 2>&1 | tee /dynos/results/table.txt; cp /tmp/table/table.json /tmp/table/crop-*.png /dynos/results/"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: table, path: results }
+  smooth:
+    if: contains(fromJSON('["smooth", "all"]'), inputs.what)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [smooth, memory]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq sway ffmpeg mpv python3-gi gir1.2-gtk-4.0 adwaita-icon-theme bc gcc > /dev/null 2>&1
+          sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" > /dev/null 2>&1 || true
+          bash tests/render/${{ matrix.what }}.sh "$HOME/${{ matrix.what }}"

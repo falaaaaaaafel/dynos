@@ -24,6 +24,9 @@ namespace Dynos {
     // room and no lights. How round it is: like every other menu if it fills its box, and as it is if it draws its own shape.
     std::optional<double> menuOf(const Desktop::View::CWindow& window);
 
+    // An X11 app resizes its window itself. One that wants more than there is, as a Windows app that fills "the screen", gets
+    // what the island and the Dock leave free (Window.cpp).
+    void     grew(PHLWINDOW window);
     // A film out of a page that stays in sight over everything else (hyprland.lua gives it the tag). It is only a picture: no
     // bar, no room, and its corners are cut like those of a photo.
     bool     picture(PHLWINDOW window);
