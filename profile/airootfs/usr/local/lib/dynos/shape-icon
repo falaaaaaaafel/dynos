@@ -274,7 +274,7 @@ def source(icon, shares):
     stem = re.sub(r"\.(png|svgz?|xpm)$", "", icon)
     own = max((f for share in shares for f in shelf(share).get(stem, []) if f.suffix in (".svg", ".svgz", ".png", ".xpm") and f.is_file()), key=dots, default=None)
     if own and dots(own) >= 128: return own
-    themes = (f for share in shares for theme in ("Papirus/64x64", "Papirus/48x48", "Adwaita/scalable") for kind in ("apps", "devices", "categories", "mimetypes", "places", "legacy") for f in [share / "icons" / theme / kind / f"{stem}.svg"])
+    themes = (f for share in shares for theme in ("Papirus/64x64", "Papirus/48x48", "Adwaita/scalable") for kind in ("apps", "devices", "categories", "mimetypes", "places", "status", "legacy") for f in [share / "icons" / theme / kind / f"{stem}.svg"])
     return next((f for f in themes if f.is_file()), own)
 
 

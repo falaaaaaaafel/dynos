@@ -84,6 +84,7 @@ with tempfile.TemporaryDirectory() as box:
     ok("apps without a picture in our shape lie on a plate, and theirs are asked for", [world.picture("maps"), world.asked()], ["maps on a plate", "/usr/local/lib/dynos/shape-icon --mine"])
     there = json.dumps(["dynos-app-maps", "dynos-app-application-x-executable", "own-window"]); world.done(there); world.done(there)
     ok("then they have it, without a plate around it", world.picture("maps"), "dynos-app-maps")
+    ok("one whose picture nobody has gets the general one, not a gear on a plate", world.picture("notes"), "dynos-app-application-x-executable")
     ok("a window that belongs to no app has the picture for that, or its own on a plate", [world.picture("nothing"), world.picture("own-window")], ["dynos-app-application-x-executable", "own-window on a plate"])
     read("notes", "maps"); ok("nobody is asked again for the same ones", world.asked(), "")
     read("notes", "maps", "web app"); ok("but for a new one", world.asked(), "/usr/local/lib/dynos/shape-icon --mine")
