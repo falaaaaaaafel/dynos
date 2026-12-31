@@ -156,7 +156,7 @@ Mpv::Mpv(QObject* parent) : Engine(parent) {
              {"demuxer-max-bytes", "96MiB"}, {"demuxer-max-back-bytes", "32MiB"}, {"cache", "auto"}, {"hr-seek", "default"}, {"network-timeout", "20"}})
         if (const int e = mpv_set_option_string(core->mpv, name, value); e < 0) // one that this version does not know is no reason to stop
             refuse(QStringLiteral("%1=%2").arg(name, value), mpv_error_string(e));
-    mpv_request_log_messages(core->mpv, "error");
+    mpv_request_log_messages(core->mpv, tells);
     if (mpv_initialize(core->mpv) < 0)
         return;
     m_core         = std::move(core);
@@ -217,7 +217,7 @@ std::shared_ptr<Engine::Canvas> Mpv::canvas(bool gl) {
 }
 
 void Mpv::refuse(const QString& what, const char* why) {
-    if (refusals.size() >= 100)
+    if (refusals.size() >= 500)
         refusals.removeFirst();
     refusals << what.left(300) + ": " + QString::fromUtf8(why).trimmed();
 }

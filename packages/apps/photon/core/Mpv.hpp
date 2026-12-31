@@ -17,7 +17,8 @@ class Mpv : public Engine {
     void     watch(const QStringList& names) override;
     QImage   still() override;
     std::shared_ptr<Canvas> canvas(bool gl) override;
-    QStringList refusals;                                      // what mpv would not do, and why; the last hundred
+    QStringList refusals;                                      // what mpv would not do, and why, and what it says itself; the last of it
+    static inline const char* tells = "error";                 // how much it says; tests want more
 
     struct Core;                                               // the handle, shared with the canvas: it ends when both are gone
     struct Link;                                               // how the canvas finds us, while we are there

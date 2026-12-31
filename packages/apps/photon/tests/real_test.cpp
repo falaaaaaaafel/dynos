@@ -16,12 +16,16 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <atomic>
 #include <cmath>
 #include <cstring>
+#include <thread>
+#include <vector>
 
 namespace {
     // A piece of a source. A cut lies half a picture before the picture it means, so a piece from the start begins below 0:
@@ -521,6 +525,14 @@ class RealTest : public QObject {
             });
             return engine;
         };
+        const auto lost = [&](Player& p) {                     // what there is beside the film and what mpv had to say, if something of it is missing
+            QStringList is;
+            for (const auto& v : p.voices() + p.words())
+                is << QStringLiteral("%1 %2 external %3 on %4").arg(v.toMap()["id"].toInt()).arg(v.toMap()["name"].toString()).arg(v.toMap()["external"].toBool()).arg(v.toMap()["on"].toBool());
+            return "there are: " + is.join("; ") + "\n  " + static_cast<Mpv*>(engine)->refusals.join("\n  ");
+        };
+        Mpv::tells = "v";
+        const auto quiet = qScopeGuard([] { Mpv::tells = "error"; });
         const auto aim  = [&](double where) { to = where, landed = -1, clock.start(); };
         const auto seek = [&](double where, const char* how) { // ms until the picture of that time is there
             QTest::qWait(60);
@@ -592,16 +604,31 @@ class RealTest : public QObject {
             p.addWords(srt.fileName());
             p.cutter()->replaceSound(at("tone.wav"));
             const auto beside = [&](const QVariantList& all) { return !all.isEmpty() && all.last().toMap()["external"].toBool() && all.last().toMap()["on"].toBool(); };
-            QTRY_VERIFY_WITH_TIMEOUT(beside(p.words()) && beside(p.voices()), 15000);
+            QTRY_VERIFY2_WITH_TIMEOUT(beside(p.words()) && beside(p.voices()), qPrintable(lost(p)), 15000);
+            static_cast<Mpv*>(engine)->refusals.clear();
             QVERIFY(p.cutter()->removeRange(1, 3));
             p.go(8);                                           // 16 s of the source
             QTRY_VERIFY2_WITH_TIMEOUT(p.at() - 8 > 0.003 && p.at() - 8 < 1 / rate && std::abs(p.length() - 12) < 0.1, qPrintable(QStringLiteral("%1 of %2").arg(p.at()).arg(p.length())), 15000);
-            QTRY_VERIFY_WITH_TIMEOUT(beside(p.words()) && beside(p.voices()), 15000);
+            QTRY_VERIFY2_WITH_TIMEOUT(beside(p.words()) && beside(p.voices()), qPrintable(lost(p)), 15000);
             QCOMPARE(p.words().last().toMap()["file"].toString(), srt.fileName());
             engine->watch({"sub-text"});
             QTRY_COMPARE_WITH_TIMEOUT(engine->get("sub-text").toString(), QStringLiteral("Hello"), 15000);
             QCOMPARE(shows(p, at("a.mp4"), 480, rate), QString());
             QVERIFY2(p.open() && p.trouble().isEmpty(), qPrintable(p.trouble()));
+            {                                                  // again and again, while the computer has much else to do
+                std::atomic<bool>        enough = false;
+                std::vector<std::thread> others;
+                for (unsigned i = 0; i < 2 * std::max(2u, std::thread::hardware_concurrency()); ++i)
+                    others.emplace_back([&] { while (!enough) {} });
+                const auto end = qScopeGuard([&] { enough = true; for (auto& t : others) t.join(); });
+                for (int i = 0; i < 16; ++i) {
+                    static_cast<Mpv*>(engine)->refusals.clear();
+                    i % 2 ? p.cutter()->redo() : p.cutter()->undo();
+                    p.go(4 + i % 5);
+                    QTest::qWait(i * 37 % 300);
+                    QTRY_VERIFY2_WITH_TIMEOUT(p.words().size() == 1 && p.voices().size() == 2 && beside(p.words()) && beside(p.voices()), qPrintable(QStringLiteral("round %1, ").arg(i) + lost(p)), 15000);
+                }
+            }
             // The film with few pictures that stand by themselves, and how evenly it runs.
             p.load({minute()});
             QTRY_VERIFY_WITH_TIMEOUT(p.open() && std::abs(p.length() - 60) < 0.1 && p.natural() == QSize(1920, 1080), 15000);
