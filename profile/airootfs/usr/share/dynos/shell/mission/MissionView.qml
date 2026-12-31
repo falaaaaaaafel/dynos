@@ -50,7 +50,8 @@ Item {
         id: back
         anchors.fill: parent
         visible: mission.there
-        Image { anchors.fill: parent; source: mission.wallpaper; fillMode: Image.PreserveAspectCrop; sourceSize: Qt.size(mission.width, mission.height) }
+        // Without a size Qt reads the whole of it, and a closed panel has none: 16 MB for nothing.
+        Image { anchors.fill: parent; source: mission.there && mission.width > 0 && mission.height > 0 ? mission.wallpaper : ""; fillMode: Image.PreserveAspectCrop; sourceSize: Qt.size(mission.width, mission.height) }
         Rectangle { anchors.fill: parent; color: "#000000"; opacity: mission.mode === "desktop" ? 0 : 0.22 * mission.amount }
         TapHandler { onTapped: mission.close() }
         // It stays when the windows go aside, and makes way for them otherwise.
