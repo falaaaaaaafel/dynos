@@ -1,0 +1,120 @@
+diff -ru a/components/data/SystemLevels.js b/components/data/SystemLevels.js
+--- a/components/data/SystemLevels.js
++++ b/components/data/SystemLevels.js
+@@ -54,7 +54,9 @@
+ 
+ // Only real backlight devices are controlled. Without `--class=backlight`
+ // brightnessctl also lists keyboard LEDs and other classes first.
+-var BRIGHTNESS_QUERY_COMMAND = ["brightnessctl", "--class=backlight", "-m"]
++// The Touch Bar of a Mac is a backlight too (t2tb_backlight), and brightnessctl takes the first one it finds.
++var SCREEN_ONLY = "--device=[!t]*"
++var BRIGHTNESS_QUERY_COMMAND = ["brightnessctl", "--class=backlight", SCREEN_ONLY, "-m"]
+ 
+ // `brightnessctl --class=backlight -m` -> "intel_backlight,backlight,4800,50%,9600".
+ // Fields: device, class, current, percent, max. Returns the percentage (0-100)
+@@ -130,7 +132,7 @@
+ }
+ 
+ function brightnessSetCommand(percent) {
+-    return ["brightnessctl", "--class=backlight", "set", clampPercent(percent, MINIMUM_BRIGHTNESS, 100) + "%"]
++    return ["brightnessctl", "--class=backlight", SCREEN_ONLY, "set", clampPercent(percent, MINIMUM_BRIGHTNESS, 100) + "%"]
+ }
+ 
+ // =================================
+diff -ru a/components/data/SystemShortcuts.js b/components/data/SystemShortcuts.js
+--- a/components/data/SystemShortcuts.js
++++ b/components/data/SystemShortcuts.js
+@@ -27,9 +27,9 @@
+     { id: "microphone-mute", label: "Microphone off and on", group: "keys", suggested: "XF86AudioMicMute", locked: true,
+       exec: "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle" },
+     { id: "brightness-up", label: "Brighter", group: "keys", suggested: "XF86MonBrightnessUp", repeating: true, locked: true, needs: ["brightnessctl", "ddcutil"],
+-      ipc: ["brightness", "up"], exec: "brightnessctl --class=backlight set 5%+" },
++      ipc: ["brightness", "up"], exec: "brightnessctl --class=backlight --device='[!t]*' set 5%+" },
+     { id: "brightness-down", label: "Darker", group: "keys", suggested: "XF86MonBrightnessDown", repeating: true, locked: true, needs: ["brightnessctl", "ddcutil"],
+-      ipc: ["brightness", "down"], exec: "brightnessctl --class=backlight -n set 5%-" },
++      ipc: ["brightness", "down"], exec: "brightnessctl --class=backlight --device='[!t]*' -n set 5%-" },
+     { id: "media-play", label: "Play or pause", group: "keys", suggested: "XF86AudioPlay", locked: true, needs: ["playerctl"],
+       exec: "playerctl play-pause" },
+     { id: "media-next", label: "Next track", group: "keys", suggested: "XF86AudioNext", locked: true, needs: ["playerctl"],
+diff -ru a/tests/harness/LevelsService.qml.tmpl b/tests/harness/LevelsService.qml.tmpl
+--- a/tests/harness/LevelsService.qml.tmpl
++++ b/tests/harness/LevelsService.qml.tmpl
+@@ -35,12 +35,12 @@
+             panel: FakeSystem.internalPercent,
+             monitor6: FakeSystem.ddcDisplay(6) ? FakeSystem.ddcDisplay(6).value : -1,
+             monitor9: FakeSystem.ddcDisplay(9) ? FakeSystem.ddcDisplay(9).value : -1,
+-            panelSets: count("brightnessctl --class=backlight set"),
++            panelSets: count("brightnessctl --class=backlight --device=[!t]* set"),
+             ddcSets: FakeSystem.log.filter(l => l.indexOf("setvcp") >= 0).length,
+             volumeSets: count("wpctl set-volume"),
+             wpctlVolume: Math.round(FakeSystem.wpctlVolume * 100),
+             volumeReads: count("wpctl get-volume"),
+-            brightnessReads: count("brightnessctl --class=backlight -m"),
++            brightnessReads: count("brightnessctl --class=backlight --device=[!t]* -m"),
+             pactlStarts: count("pactl subscribe"),
+             pactlRunning: FakeSystem.pactlProcs().length,
+             pactlLive: mgr.pactlLive,
+diff -ru a/tests/harness/stubs/Quickshell/Io/FakeSystem.qml b/tests/harness/stubs/Quickshell/Io/FakeSystem.qml
+--- a/tests/harness/stubs/Quickshell/Io/FakeSystem.qml
++++ b/tests/harness/stubs/Quickshell/Io/FakeSystem.qml
+@@ -770,16 +770,16 @@
+                     makoModes = makoModes.filter(m => m !== cmd[i + 1]).concat(cmd[i] === "-a" ? [cmd[i + 1]] : [])
+             }
+             finish(proc, 0)
+-        } else if (cmd[0] === "brightnessctl" && cmd[1] !== "--class=backlight") {
+-            // Without the class filter a real brightnessctl would also touch LEDs.
++        } else if (cmd[0] === "brightnessctl" && (cmd[1] !== "--class=backlight" || cmd[2] !== "--device=[!t]*")) {
++            // Without the class filter a real brightnessctl would also touch LEDs, and without the name the Touch Bar.
+             finish(proc, 1, "")
+-        } else if (cmd[0] === "brightnessctl" && cmd[2] === "-m") {
++        } else if (cmd[0] === "brightnessctl" && cmd[3] === "-m") {
+             if (hasInternalPanel)
+                 finish(proc, 0, "kbd_backlight,leds,0,0%,3\nintel_backlight,backlight," + internalPercent * 10 + "," + internalPercent + "%,1000\n")
+             else
+                 finish(proc, 1, "")
+-        } else if (cmd[0] === "brightnessctl" && cmd[2] === "set") {
+-            const value = parseInt(cmd[3])
++        } else if (cmd[0] === "brightnessctl" && cmd[3] === "set") {
++            const value = parseInt(cmd[4])
+             finishSet(proc, () => { internalPercent = value })
+         } else if (cmd[0] === "wpctl" && cmd[1] === "get-volume") {
+             if (wpctlError !== "")
+diff -ru a/tests/unit/keybindings.test.cjs b/tests/unit/keybindings.test.cjs
+--- a/tests/unit/keybindings.test.cjs
++++ b/tests/unit/keybindings.test.cjs
+@@ -377,8 +377,8 @@
+ check(() => assert.equal(m.unbindLua('XF86AudioMute'), 'free({ "XF86AudioMute" }, {  })'));
+ // R78: DynoShell is asked first, because only it knows the external monitors.
+ check(() => assert.ok(m.bindLua('brightness-up', 'XF86MonBrightnessUp', { qs: ['qs', '-p', '/x/my shell'] })
+-    .includes('hl.dsp.exec_cmd("qs -p \'/x/my shell\' ipc call brightness up || brightnessctl --class=backlight set 5%+")')));
+-check(() => assert.ok(m.bindLua('brightness-down', 'XF86MonBrightnessDown', ['qs']).includes('"qs ipc call brightness down || brightnessctl --class=backlight -n set 5%-"')));
++    .includes('hl.dsp.exec_cmd("qs -p \'/x/my shell\' ipc call brightness up || brightnessctl --class=backlight --device=\'[!t]*\' set 5%+")')));
++check(() => assert.ok(m.bindLua('brightness-down', 'XF86MonBrightnessDown', ['qs']).includes('"qs ipc call brightness down || brightnessctl --class=backlight --device=\'[!t]*\' -n set 5%-"')));
+ // Play also takes Pause: some keyboards and headsets send that.
+ check(() => assert.deepEqual(m.bindLua('media-play', 'XF86AudioPlay', both).split('\n').map(l => l.slice(0, 24)), ['hl.bind("XF86AudioPlay",', 'hl.bind("XF86AudioPause"']));
+ check(() => assert.deepEqual(plain(m.eachSpec('SUPER+XF86AudioPlay')), ['SUPER+XF86AudioPlay', 'SUPER+XF86AudioPause']));
+diff -ru a/tests/unit/system-levels.test.cjs b/tests/unit/system-levels.test.cjs
+--- a/tests/unit/system-levels.test.cjs
++++ b/tests/unit/system-levels.test.cjs
+@@ -34,7 +34,7 @@
+ check(() => assert.equal(m.parseBrightness('\nx,leds,0,0%,1\ny,backlight,5,12%,40'), 12));  // other classes are ignored
+ check(() => assert.equal(m.parseBrightness('a,backlight,1,10%,10\nb,backlight,5,50%,10'), 10));  // first backlight wins
+ check(() => assert.equal(m.parseBrightness('kbd_backlight,leds,0,0%,3'), null));
+-check(() => assert.deepEqual(plain(m.BRIGHTNESS_QUERY_COMMAND), ['brightnessctl', '--class=backlight', '-m']));
++check(() => assert.deepEqual(plain(m.BRIGHTNESS_QUERY_COMMAND), ['brightnessctl', '--class=backlight', '--device=[!t]*', '-m']));
+ check(() => assert.equal(m.isVolumeEvent("Event 'change' on sink #52"), true));
+ // R53: backlight change events from `udevadm monitor --kernel`.
+ check(() => assert.equal(m.isBacklightEvent('KERNEL[5120.334812] change   /devices/pci0000:00/0000:00:02.0/drm/card1/card1-eDP-1/intel_backlight (backlight)'), true));
+@@ -61,9 +61,9 @@
+ check(() => assert.equal(m.volumeSetCommand(250)[5], '1.00'));
+ check(() => assert.equal(m.volumeSetCommand(-3)[5], '0.00'));
+ check(() => assert.equal(m.volumeSetCommand('x')[5], '0.00'));
+-check(() => assert.deepEqual(plain(m.brightnessSetCommand(60)), ['brightnessctl', '--class=backlight', 'set', '60%']));
+-check(() => assert.equal(m.brightnessSetCommand(0)[3], `${m.MINIMUM_BRIGHTNESS}%`));   // never fully dark
+-check(() => assert.equal(m.brightnessSetCommand(1000)[3], '100%'));
++check(() => assert.deepEqual(plain(m.brightnessSetCommand(60)), ['brightnessctl', '--class=backlight', '--device=[!t]*', 'set', '60%']));
++check(() => assert.equal(m.brightnessSetCommand(0)[4], `${m.MINIMUM_BRIGHTNESS}%`));   // never fully dark
++check(() => assert.equal(m.brightnessSetCommand(1000)[4], '100%'));
+ 
+ 
+ // DDC/CI external monitors
