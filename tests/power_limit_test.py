@@ -46,5 +46,7 @@ assert m.Cooling().step(None, False, None, None, True, 1) == (35, 1200)         
 assert m.asked("3c000f0b 00", 3, 11) == 2 and m.asked("00000300 00", 3, 11) == 0 and m.asked("3c000f0b 00", 0, 11) is None
 # "performance" becomes thrifty; what a person chose otherwise stays.
 assert [m.wish(v) for v in ("performance", "0", "32", "balance_performance", "balance_power", "power")] == ["32", "32", None, None, None, None]
+assert [m.wish(v, False) for v in ("performance", "0", "32", "64", "balance_performance", "power")] == ["64", "64", "64", None, None, None]
+assert m.wish("64", True) == "32", "plugged in again"
 c = bytearray(256); assert m.link_control(c) is None; c[6] = 0x10; c[0x34] = 0x80; c[0x80] = 1; c[0x81] = 0xc0; c[0xc0] = 0x10; assert m.link_control(c) == 0xd0
 print("ok")

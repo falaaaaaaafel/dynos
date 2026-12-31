@@ -8,7 +8,8 @@ macOS does: it listens. The more the SMC asks for, the faster the fan and the lo
 nothing, the CPU has all of its power, and the fan keeps the case cool to the touch and is slow otherwise.
 
 It also saves what nobody can feel. "performance" asks the CPU for 32 instead of 0 (of 255): short work takes as long, and the computer
-takes about 2 W less. And the link to a Thunderbolt controller with nothing connected may sleep (ASPM L1), which the firmware leaves to
+takes about 2 W less. On battery it asks for 64: with a page that moves the CPU takes 3.9 W instead of 4.8 W, and work of 21 ms takes 24 ms.
+From 96 on the same work takes 47 ms and more, and that is felt. And the link to a Thunderbolt controller with nothing connected may sleep (ASPM L1), which the firmware leaves to
 macOS.
 """
 import glob, os, select, signal, struct, sys, time
@@ -20,7 +21,7 @@ QUICKER, SLOWER = 500.0, 60.0  # rpm in a second
 RAPL = "/sys/class/powercap/intel-rapl:0/"
 LIMITS = [RAPL + f"constraint_{i}_power_limit_uw" for i in (0, 1)]
 WISHES = "/sys/devices/system/cpu/cpu[0-9]*/cpufreq/energy_performance_preference"
-FULL, THRIFTY = ("performance", "0"), "32"
+FULL, OURS = ("performance", "0"), {True: "32", False: "64"}  # online or on battery
 
 
 def read(path):
@@ -66,15 +67,15 @@ class Cooling:
         return watts, self.fan
 
 
-def wish(now):
+def wish(now, online=True):
     """What the CPU should be asked for, or None to leave it. Other profiles than performance are left alone."""
-    return THRIFTY if now in FULL else None
+    return OURS[online] if now in (*FULL, *OURS.values()) and now != OURS[online] else None
 
 
-def ask_cpu():
+def ask_cpu(online):
     for path in glob.glob(WISHES):
         try:
-            if value := wish(read(path)):
+            if value := wish(read(path), online):
                 with open(path, "w") as f:
                     f.write(value)
         except OSError:
@@ -172,7 +173,8 @@ def main():
                 now = time.monotonic()
             held = bool(struct.unpack("<Q", os.pread(msr, 8, 0x19C))[0] >> 2 & 1)
             degrees = [None if v is None else v / 1000 for v in (number(case), number(chip))]
-            watts, rpm = cooling.step(ask, held, *degrees, mains is None or number(mains) != 0, min(now - then, 5))
+            online = mains is None or number(mains) != 0
+            watts, rpm = cooling.step(ask, held, *degrees, online, min(now - then, 5))
             then = now
             for path in LIMITS:  # read again each time: a sleep can bring back the limit of the firmware
                 if abs((number(path) or 0) / 1e6 - watts) >= 0.3:
@@ -182,7 +184,7 @@ def main():
                     write(fan + "_target", rpm)
                 blown = rpm
             if now >= chores:
-                ask_cpu()
+                ask_cpu(online)
                 rest_thunderbolt()
                 chores = now + 10
     finally:
