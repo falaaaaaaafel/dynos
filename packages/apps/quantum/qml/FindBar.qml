@@ -1,28 +1,21 @@
 import QtQuick
 import "../../shell/kit"
 import "../../shell/look"
-import "../../shell/look/Corner.js" as Corner
-import "../../shell/physics"
-import "../../shell/physics/Newton.js" as Newton
 
 // Looks for something in all that the pane has said.
-Item {
+MorphPane {
     id: bar
     required property var room
-    required property var look
-    property bool open: false
     property bool pattern: false
     property bool exact: false
-    readonly property bool there: drop.value > 0.02
     readonly property var term: room.pane ? room.pane.term : null
     readonly property var found: term ? term.found : ({ count: 0, at: 0, wrong: "" })
 
     width: Math.min(404, room.width - 28)
     height: 44
-    visible: there
-    opacity: Math.min(1, drop.value * 1.5)
-    transform: Translate { y: (drop.value - 1) * 24 }
-    Body { id: drop; size: 60; material: bar.open ? Newton.GLASS : Newton.STEEL; fine: 0.005; goal: bar.open ? 1 : 0 }
+    corner: height / 2
+    onOpenChanged: if (open) hand.bear(bar)
+    Hand { id: hand; parent: bar.parent }
 
     function begin() {
         const chosen = term ? term.selected : ""
@@ -36,7 +29,6 @@ Item {
     function end() { open = false; if (term) term.look("", false, false); room.focusPane() }
     function step(way) { if (!open) return begin(); const to = term.step(way); room.pane.glide(to) }
 
-    Pane { anchors.fill: parent; look: bar.look; radius: height / 2 }
     MouseArea { anchors.fill: parent }
     Row {
         anchors { fill: parent; margins: 6 }
