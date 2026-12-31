@@ -2,7 +2,7 @@
 """The two small programs behind Touch ID and Keyboard Light in Constants: usr/local/lib/dynos/settings (as root, through
 pkexec) and usr/local/lib/dynos/keylight. Everything happens in a folder of this test: no file of the computer, no service and no
 lamp is touched."""
-import contextlib, importlib.machinery, importlib.util, io, os, stat, subprocess, sys, tempfile, xml.etree.ElementTree as xml
+import contextlib, importlib.machinery, importlib.util, io, os, re, stat, subprocess, sys, tempfile, xml.etree.ElementTree as xml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 AIROOTFS = os.path.join(HERE, "../profile/airootfs")
@@ -110,6 +110,12 @@ check("rules without a password get no finger", "no password" in str(ask("touch-
 
 write("/usr/lib/pam.d/polkit-1", SUDO)
 check("dialogs: from the rules of the package", ask("touch-id", "use", "dialogs", "on") == 0 and read("/etc/pam.d/polkit-1") == WITH and read("/usr/lib/pam.d/polkit-1") == SUDO)
+BOTH = SUDO.replace("auth\t\tinclude", "-auth sufficient pam_dynos_touch.so\nauth\t\tinclude", 1)
+write("/etc/pam.d/polkit-1", BOTH)
+ask("touch-id", "use", "dialogs", "off")
+check("the module that takes both at once goes too", not re.search(r"(?m)^-?auth.*pam_dynos_touch", read("/etc/pam.d/polkit-1")), read("/etc/pam.d/polkit-1"))
+ask("touch-id", "use", "dialogs", "on")
+check("... and comes back", read("/etc/pam.d/polkit-1") == BOTH, read("/etc/pam.d/polkit-1"))
 check("no half-written file is left", not [f for f in os.listdir(root + "/etc/pam.d") if f.startswith(".")], os.listdir(root + "/etc/pam.d"))
 
 # ---- a finger goes ----
