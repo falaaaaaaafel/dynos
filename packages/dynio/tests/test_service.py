@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from unittest import mock
 
 from fakes import Service
-from dynio import brain, facts
+from dynio import audio, brain, facts
 
 
 def test(coroutine):
@@ -159,6 +159,20 @@ class Turns(unittest.TestCase):
             self.assertTrue(s.daemon.talk.messages)
             await s.daemon.rest()
             self.assertEqual((s.daemon.talk.messages, s.server.stopped), ([], 1))
+
+    @test
+    async def test_rest_after_a_cancelled_call_stops_every_engine(self):
+        async with Service() as s, _model():
+            ears = s.daemon.ears = audio.Ears("", "")
+            ears.command = ("sleep", "30")       # a real child that says nothing
+            s.daemon.hold = True
+            turn = asyncio.ensure_future(s.daemon.hear())
+            while not ears.process:
+                await asyncio.sleep(0.01)
+            turn.cancel()
+            await asyncio.gather(turn, return_exceptions=True)
+            await s.daemon.rest()                # a fault here kept half a gigabyte of voice in memory
+            self.assertEqual((ears.process, s.server.stopped), (None, 1))
 
 
 class Asking(unittest.TestCase):

@@ -254,7 +254,8 @@ class Daemon:
     async def hear(self):
         """(what was said, its language), or ("", "") when nobody spoke."""
         loop = asyncio.get_running_loop()
-        self.enough, written = asyncio.Event(), loop.create_future()
+        enough, written = asyncio.Event(), loop.create_future()
+        self.enough = enough                     # None again when the recording is over, while the engines may still report
         spoken = quiet = fresh = 0.0
 
         def on_speech(chance):
@@ -265,7 +266,7 @@ class Daemon:
                 fresh = 0.0
                 self.ears.tell("p")
             if not self.hold and (quiet >= PAUSE and spoken >= SPOKEN or quiet >= NOTHING):
-                self.enough.set()
+                enough.set()
 
         def on_text(text, language, final):
             if final and not written.done():
@@ -276,7 +277,7 @@ class Daemon:
         def on_fault(text):
             if not written.done():
                 written.set_exception(OSError(text))
-                self.enough.set()
+                enough.set()
 
         def on_frame(pcm):
             self.tell("level", source="mic", level=round(audio.loudness(pcm), 3))
@@ -288,7 +289,7 @@ class Daemon:
         try:
             await self.ears.start()
             self.ears.tell("r")
-            await asyncio.wait_for(self.enough.wait(), 60)
+            await asyncio.wait_for(enough.wait(), 60)
         except asyncio.TimeoutError:
             pass
         finally:

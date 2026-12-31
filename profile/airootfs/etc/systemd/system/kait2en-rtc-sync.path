@@ -1,0 +1,10 @@
+# Sets the clock of the T2 once the time is known. The service waited for that inside the start of the system,
+# which held up everything that comes after it for half a minute, or for good without a network.
+[Unit]
+Description=Wait for the right time, then give it to the T2
+
+[Path]
+PathExists=/run/systemd/timesync/synchronized
+
+[Install]
+WantedBy=multi-user.target
