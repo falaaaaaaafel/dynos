@@ -33,9 +33,9 @@ def exe(version, needs=("KERNEL32.dll",), machine=0x8664, managed=False, screen=
     return head + b"\0" * (512 - len(head)) + body
 
 
-def lnk(target, arguments=""):
+def lnk(target, arguments="", end=""):
     info = target.encode() + b"\0"; info = struct.pack("<IIIIIII", 28 + len(info), 28, 1, 0, 28, 0, 0) + info
-    return b"L\0\0\0" + b"\0" * 16 + struct.pack("<I", 2 | 32 | 128) + b"\0" * 52 + info + struct.pack("<H", len(arguments)) + arguments.encode("utf-16-le") + b"\0" * 4
+    return b"L\0\0\0" + b"\0" * 16 + struct.pack("<I", 2 | 32 | 128) + b"\0" * 52 + info + struct.pack("<H", len(arguments + end)) + (arguments + end).encode("utf-16-le") + b"\0" * 4
 
 
 def file(name, data):
@@ -52,6 +52,7 @@ ok("an installer is one", pe.Exe(file("a/x.exe", exe({"FileDescription": "Great 
 for n, data in (("text", b"hello"), ("cut", exe({"ProductName": "x"})[:700]), ("empty", b""), ("dos", b"MZ" + b"\0" * 90)): pe.Exe(file(f"a/{n}.exe", data)).icon()
 ok("broken files do no harm", pe.Exe(home / "a/text.exe").machine == "" and pe.Exe(home / "a/dos.exe").machine == "dos")
 ok("a shortcut says where it leads", pe.shortcut(file("a/b.lnk", lnk("C:\\Program Files\\Great\\calc.exe", "-n 1")))[:2] == ("C:\\Program Files\\Great\\calc.exe", "-n 1"), pe.shortcut(home / "a/b.lnk"))
+ok("the end that Wine counts as a letter is none", pe.shortcut(file("a/c.lnk", lnk("C:\\calc.exe", "", "\0")))[1] == "" and pe.shortcut(file("a/c.lnk", lnk("C:\\calc.exe", "-n 1", "\0")))[1] == "-n 1", pe.shortcut(home / "a/c.lnk"))
 
 # The place of the Windows apps
 c = windows.C; (windows.PLACE / "dosdevices").mkdir(parents=True); c.mkdir(); (windows.PLACE / "dosdevices/c:").symlink_to("../drive_c"); (windows.PLACE / "dosdevices/z:").symlink_to("/")
@@ -68,6 +69,12 @@ file(menu + "Great Calculator.lnk", lnk("C:\\Program Files\\Great\\Calc.exe")); 
 ok("what an installer put into the Start menu is in Apps, and only the app", windows.scan() == ["Great Calculator"] and list(desk.entries()) == ["dynos-windows-great-calculator"], desk.entries())
 text = (desk.ENTRIES / "dynos-windows-great-calculator.desktop").read_text()
 ok("with its window, and a way out", "StartupWMClass=calc.exe\n" in text and "Exec=dynos-app run dynos-windows-great-calculator %F\n" in text and "Exec=dynos-app remove dynos-windows-great-calculator\n" in text, text)
+parts, asleep = windows.PARTS, windows.awake; windows.PARTS = home / "parts"; (c / "windows/system32").mkdir(parents=True); (c / "windows/syswow64").mkdir()
+file("parts/menus/x64/dynos-run.exe", b"new"); file("parts/dxvk/x64/d3d11.dll", b"new"); ours, theirs = (file(f"data/dynos/windows/drive_c/windows/system32/{n}", b"old") for n in ("dynos-run.exe", "d3d11.dll")); held = ours.open("rb")
+windows.awake = lambda: True; windows.suit(); ok("our newer parts come while an app runs, and it keeps those it has open", (ours.read_bytes(), theirs.read_bytes(), held.read()) == (b"new", b"old", b"old"), (ours.read_bytes(), theirs.read_bytes()))
+windows.awake = lambda: False; windows.suit(); ok("the rest comes when none runs", theirs.read_bytes() == b"new"); windows.PARTS, windows.awake = parts, asleep
+desk.remember("windows", {**desk.remember("windows"), "set": 1}); command = windows.open_file(file(menu + "Great Calculator.lnk", lnk("C:\\Program Files\\Great\\Calc.exe", "", "\0")))[0]
+ok("a shortcut made by Wine opens its app", command[-1] == "C:\\Program Files\\Great\\Calc.exe" and not any("\0" in word for word in command), command)
 said, notify = [], desk.notify; desk.notify = lambda title, *_: said.append(title); desk.leave("dynos-windows-great-calculator"); windows.new(); windows.new(); desk.notify = notify
 ok("a new app is said once, though the Start menu and the end of its installer both ask", said == ["Great Calculator"], said)
 ok("a second look finds nothing new", windows.scan() == []); app.unlink(); (home / menu / "Great Calculator.lnk").unlink(); windows.scan(); ok("what is gone leaves", not desk.entries(), desk.entries())

@@ -16,6 +16,7 @@ import importlib
 import json
 import os
 import sys
+import traceback
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
@@ -125,7 +126,10 @@ def main(argv):
 
 try:
     sys.exit(main(sys.argv[1:]))
-except desk.Problem as e:
+except Exception as e:                           # what nobody thought of is said as well: silence looks like an app that will not open
+    if not isinstance(e, desk.Problem):
+        traceback.print_exc()
+        e = f"dynOS made a mistake while it opened this: {e}."
     if sys.argv[1:2] in (["open"], ["run"], ["show"], ["in-macos"], ["in-vm"]) and not desk.SAY_YES:
         what = sys.argv[2].lower() if len(sys.argv) > 2 else ""
         app = next((f"dynos-{k}" for k, ends in KINDS.items() if k in what.split("-") or what == k or what.endswith(ends)), "dynos-mac" if sys.argv[1].startswith("in-") else "dynos-windows")

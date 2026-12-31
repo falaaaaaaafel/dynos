@@ -185,16 +185,17 @@ def set_up(far):
     suit()
 
 
-def brought():
+def brought(running=False):
     """What packages/windows has for C:, copied there: Direct3D 8 to 11 over Vulkan (DXVK), and the signs of the keys in menus. Again
-    when dynOS brings a newer one, which `suit` sees."""
+    when dynOS brings a newer one, which `suit` sees. While an app is `running` only what is ours: it keeps the file that it has opened."""
     for bits, folder in (("x64", "system32"), ("x32", "syswow64")):
-        for file in [PARTS / "dxvk" / bits / f"{name}.dll" for name in DIRECT3D] + sorted((PARTS / "menus" / bits).glob("*")):
+        for file in [PARTS / "dxvk" / bits / f"{name}.dll" for name in DIRECT3D if not running] + sorted((PARTS / "menus" / bits).glob("*")):
             to = C / "windows" / folder / file.name
             to.unlink(missing_ok=True)
             with contextlib.suppress(FileNotFoundError):
                 shutil.copy(file, to)
-    desk.remember("windows", {**desk.remember("windows"), "brought": stamp()})
+    if not running:
+        desk.remember("windows", {**desk.remember("windows"), "brought": stamp()})
 
 
 def stamp():
@@ -204,8 +205,8 @@ def stamp():
 def suit():
     """Sharp on this screen, light or dark as the desktop, and apps with WPF drawn by the processor where there is no card for DXVK:
     over OpenGL they stay half black. While an app runs all stays: it has read it already."""
-    if desk.remember("windows").get("brought") != stamp() and not awake():
-        brought()
+    if desk.remember("windows").get("brought") != stamp():
+        brought(running=awake())
     now, kept = {"dots": round(96 * desk.scale()), "dark": desk.dark(), "card": vulkan()}, desk.remember("windows")
     if {k: kept.get(k) for k in now} == now or awake():
         return

@@ -140,7 +140,7 @@ def shortcut(path):
         if flags & bit:
             count, = struct.unpack_from("<H", d, at)
             wide = 2 if flags & 128 else 1
-            said[name] = d[at + 2:at + 2 + count * wide].decode("utf-16-le" if wide == 2 else "cp1252", "replace")
+            said[name] = d[at + 2:at + 2 + count * wide].decode("utf-16-le" if wide == 2 else "cp1252", "replace").split("\0")[0]    # Wine counts the end of the text too
             at += 2 + count * wide
     while at + 8 <= len(d):                      # the target with a variable in it, as %ProgramFiles%\…
         length, kind = struct.unpack_from("<II", d, at)
