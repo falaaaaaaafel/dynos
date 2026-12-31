@@ -14,7 +14,7 @@ const COLUMNS = [
             ["Another desktop", "4 fingers ↔", "fingers = fingers, direction = \"horizontal\", action"], ["Mission Control, app windows", "4 fingers ↕", "follows(\"vertical\", 320"],
             ["All apps, show desktop", "4 fingers pinch", "fingers = 4, direction = \"pinch\""], ["Take the window along", "⌘ 4 fingers ↔", "fingers = fingers, direction = \"horizontal\", mods = \"SUPER\""],
             ["Control Centre, notifications", "⌘ 4 fingers ↕", "fingers = fingers, direction = \"vertical\", mods = \"SUPER\""],
-            ["Zoom the screen", "⌘ 2 fingers pinch", "fingers = 2, direction = \"pinch\""]] }
+            ["Magnify the screen", "⌘ 2 fingers pinch", "fingers = 2, direction = \"pinch\""]] }
     ],
     [
         { title: "Windows", rows: [
@@ -29,7 +29,7 @@ const COLUMNS = [
         { title: "System", rows: [
             ["Dynio", "fn⌘", ""], ["Files", "⌥⌘Space", "SUPER + ALT + space"], ["Drop-down terminal", "⌥⌘T", "SUPER + ALT + T"], ["Emoji & symbols", "⌃⌘Space", "SUPER + CTRL + space"],
             ["Picture of the screen", "⇧⌘3", "SUPER + SHIFT + 3"], ["Picture of a part", "⇧⌘4", "SUPER + SHIFT + 4"], ["Record the screen", "⇧⌘5", "SUPER + SHIFT + 5"],
-            ["Picture to the clipboard", "add ⌥", "SUPER + SHIFT + ALT + 3"], ["Lock the screen", "⌥⌘Q", "SUPER + ALT + Q"], ["Log out", "⇧⌘Q", "SUPER + SHIFT + Q"]] },
+            ["Picture to the clipboard", "add ⌥", "SUPER + SHIFT + ALT + 3"], ["Magnify the screen", "⌥⌘+ ⌥⌘−", "SUPER + ALT + equal"], ["Magnifier on and off", "⌥⌘8", "SUPER + ALT + 8"], ["Lock the screen", "⌥⌘Q", "SUPER + ALT + Q"], ["Log out", "⇧⌘Q", "SUPER + SHIFT + Q"]] },
         { title: "Text", rows: [
             ["Start, end of the line", "⌘← ⌘→", "super+left"], ["Start, end of the text", "⌘↑ ⌘↓", "super+up"], ["A word further", "⌥← ⌥→", "alt+left"],
             ["Delete the word", "⌥⌫", "alt+backspace"], ["Delete the line", "⌘⌫", "super+backspace"], ["Cancel", "⌘.", "super+period"]] }

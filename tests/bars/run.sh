@@ -8,10 +8,13 @@ set -uo pipefail
 out=$1; root=$(cd -- "$(dirname -- "$0")/../.." && pwd); mkdir -p "$out"; export LANG=C.UTF-8
 if [[ $(id -u) == 0 ]]; then
     pacman -Syu --noconfirm --needed git patch nodejs sway grim dbus python-pillow python-gobject python-numpy nautilus gnome-text-editor file-roller gtk3-demos gtk4-demos \
-        gnome-calculator firefox thunderbird libadwaita adwaita-icon-theme adwaita-icon-theme-legacy inter-font gsettings-desktop-schemas xorg-xwayland > "$out/pacman.log" 2>&1 || { tail -20 "$out/pacman.log"; exit 1; }
+        gnome-calculator firefox thunderbird libadwaita adwaita-icon-theme adwaita-icon-theme-legacy inter-font gsettings-desktop-schemas xorg-xwayland python-fonttools python-brotli > "$out/pacman.log" 2>&1 || { tail -20 "$out/pacman.log"; exit 1; }
     git clone -q --depth 1 -b "$(sed -n 's/^DYNOSHELL=//p' "$root/build/build-iso.sh")" https://github.com/falaaaaaaafel/dynoshell /tmp/dynoshell || exit 1
     bash "$root/build/desktop-parts.sh" /tmp/dynoshell /tmp/parts || exit 1
     cp -r "$root/profile/airootfs/usr/share/." /usr/share/; cp -r "$root/profile/airootfs/usr/lib/firefox" "$root/profile/airootfs/usr/lib/thunderbird" /usr/lib/
+    # The keys of a Mac, as pacman's hooks bring them (tests/keys/dress.sh)
+    cp -r "$root/profile/airootfs/usr/local/." /usr/local/; cp -r "$root/profile/airootfs/etc/fonts/." /etc/fonts/; chmod 755 /usr/local/lib/dynos/*
+    python3 "$root/build/make-labels.py" / > "$out/keys.log" 2>&1; { /usr/local/lib/dynos/sign-keys --all; /usr/local/lib/dynos/label-keys; fc-cache -r; } >> "$out/keys.log" 2>&1
     glib-compile-schemas /usr/share/glib-2.0/schemas; useradd -m tester; chmod -R a+rwX "$out" /tmp/parts
     install -d -m 700 -o tester /tmp/run-tester
     cp /usr/bin/sway /usr/local/bin/sway    # a copy has no file capabilities, with which a container refuses to start it

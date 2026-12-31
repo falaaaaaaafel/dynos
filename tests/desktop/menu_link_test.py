@@ -94,7 +94,7 @@ with tempfile.TemporaryDirectory() as folder:
         (work / "stubs" / name).parent.mkdir(parents=True, exist_ok=True); (work / "stubs" / name).write_text(text)
     subprocess.run(["cp", "-r", sys.argv[1], str(work / "dynoshell")], check=True)
     for patch in sorted((ROOT / "packages/dynoshell").glob("*.patch")):
-        subprocess.run(["patch", "-p1", "-s", "-i", str(patch)], cwd=work / "dynoshell", check=True)
+        subprocess.run(["patch", "-p1", "-E", "-s", "-i", str(patch)], cwd=work / "dynoshell", check=True)
     (work / "desk").mkdir(); (work / "island").mkdir()
     (work / "desk/MenuServer.qml").write_text((ROOT / "profile/airootfs/usr/share/dynos/shell/desktop/MenuServer.qml").read_text())
     (work / "island/AppMenuService.qml").write_text((work / "dynoshell/components/services/AppMenuService.qml").read_text())

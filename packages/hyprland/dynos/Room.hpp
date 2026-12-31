@@ -1,6 +1,7 @@
 // The room around what an app draws. A round corner takes away what an app has put there: a letter, half a button. So the app
-// gets the largest box that lies whole inside its window. Its own edge goes on outward from there to where the window ends, so
-// this room looks like a part of the app and not like a frame, and a click in it reaches what lies nearest.
+// gets the largest box that lies whole inside its window. What its edge stands on goes on outward from there to where the window
+// ends, and what the edge cuts dissolves on the way (surface.frag). So this room looks like a part of the app and not like a frame,
+// and a click in it reaches what lies nearest.
 #pragma once
 
 #include "../desktop/DesktopTypes.hpp"
@@ -26,6 +27,9 @@ namespace Dynos {
     // An X11 app resizes its window itself. One that wants more than there is, as a Windows app that fills "the screen", gets
     // what the island and the Dock leave free (Window.cpp).
     void     grew(PHLWINDOW window);
+    // A film out of a page that stays in sight over everything else (hyprland.lua gives it the tag). It is only a picture: no
+    // bar, no room, and its corners are cut like those of a photo.
+    bool     picture(PHLWINDOW window);
 
     void     startRoom();
     void     stopRoom();

@@ -194,19 +194,20 @@ index 6940696..0a25148 100644
          void                           onCommit();
          void                           onDestroy();
 diff --git a/src/desktop/view/window/Window.cpp b/src/desktop/view/window/Window.cpp
-index 0c96988..d815bf7 100644
+index 0c96988..9336491 100644
 --- a/src/desktop/view/window/Window.cpp
 +++ b/src/desktop/view/window/Window.cpp
-@@ -16,6 +16,8 @@
+@@ -16,6 +16,9 @@
  #include <fstream>
  #include <string_view>
  #include "Window.hpp"
++#include "../../../dynos/Part.hpp"
 +#include "../../../dynos/Room.hpp"
 +#include "../../../dynos/Throw.hpp"
  #include "WindowEffectsController.hpp"
  #include "WindowFullscreenPolicy.hpp"
  #include "WindowGroupMembership.hpp"
-@@ -629,7 +631,7 @@ bool CWindow::shouldBlur(const Render::SWindowRenderPr
+@@ -629,7 +632,7 @@ bool CWindow::shouldBlur() const {
  
  bool CWindow::shouldBlur(const Render::SWindowRenderPresentation& presentation) const {
      static auto PBLUR = CConfigValue<Config::INTEGER>("decoration:blur:enabled");
@@ -215,7 +216,25 @@ index 0c96988..d815bf7 100644
          return false;
  
      const bool DONT_BLUR = m_ruleApplicator->noBlur().valueOrDefault() || m_ruleApplicator->RGBX().valueOrDefault() || this->presentation().opaque(presentation);
-@@ -989,6 +991,7 @@ void CWindow::onConfigureRequest(const CBox& box) {
+@@ -897,10 +900,13 @@ void CWindow::requestClientFullscreen(const SClientFullscreenRequest& request) {
+             if (!BACKEND_REQUEST || !m_fullscreenPolicy->consumeExpectedMaximizeEcho(request.maximized.value())) {
+                 const auto WINDOW       = m_self.lock();
+                 const auto CLIENT_STATE = Fullscreen::controller()->getFullscreenModes(WINDOW).client;
+-                if (request.maximized.value() && CLIENT_STATE != Fullscreen::FSMODE_FULLSCREEN)
+-                    Fullscreen::controller()->setFullscreenMode(WINDOW, std::nullopt, Fullscreen::FSMODE_MAXIMIZED);
+-                else if (CLIENT_STATE == Fullscreen::FSMODE_MAXIMIZED)
+-                    Fullscreen::controller()->setFullscreenMode(WINDOW, std::nullopt, Fullscreen::FSMODE_NONE);
++                // all of the free screen as one size among others, not a state that keeps the window from being moved
++                if (CLIENT_STATE != Fullscreen::FSMODE_FULLSCREEN) {
++                    if (request.maximized.value())
++                        Dynos::zoomLater(WINDOW);
++                    else
++                        Dynos::placeBack(WINDOW);
++                }
+             }
+         } else if (request.maximized.value())
+             m_fullscreenPolicy->setPendingClientRequest(Fullscreen::FSMODE_MAXIMIZED);
+@@ -989,6 +995,7 @@ void CWindow::onConfigureRequest(const CBox& box) {
      m_backend->configure(box, m_monitor.lock());
      acknowledgeClientGeometry(box);
      m_presentation->updateDecorations();
@@ -223,7 +242,7 @@ index 0c96988..d815bf7 100644
  
      if (!m_workspace || !m_workspace->visible())
          return; // further things are only for visible windows
-@@ -1146,7 +1149,8 @@ static void setVector2DAnimToMove(WP<CBaseAnimatedVari
+@@ -1146,7 +1153,8 @@ static void setVector2DAnimToMove(WP<CBaseAnimatedVariable> pav) {
          return;
  
      CAnimatedVariable<Vector2D>* animvar = dc<CAnimatedVariable<Vector2D>*>(pav.get());
@@ -233,7 +252,27 @@ index 0c96988..d815bf7 100644
  
      if (animvar->m_Context.pWindow) {
          animvar->m_Context.pWindow->presentation().setAnimatingIn(false);
-@@ -1581,8 +1585,8 @@ void CWindow::mapWindow() {
+@@ -1500,7 +1508,8 @@ void CWindow::mapWindow() {
+     // check LS focus grab
+     const auto PFORCEFOCUS  = Desktop::viewState()->query().forceFocus().runWindow();
+     const auto PLSFROMFOCUS = Desktop::viewState()->query().type(VIEW_TYPE_LAYER_SURFACE).surface(Desktop::focusState()->surface()).runLayer();
+-    if (PLSFROMFOCUS && PLSFROMFOCUS->m_layerSurface->m_current.keyboardInteractivity != ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE)
++    // a new window comes before the desktop below it, not before a panel that somebody types into
++    if (PLSFROMFOCUS && PLSFROMFOCUS->m_layer > ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM && PLSFROMFOCUS->m_layerSurface->m_current.keyboardInteractivity != ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE)
+         m_state |= WINDOW_STATE_NO_INITIAL_FOCUS;
+ 
+     // emit the hook event here after basic stuff has been initialized
+@@ -1533,7 +1542,8 @@ void CWindow::mapWindow() {
+ 
+     if (requestedClientFSMode == Fullscreen::FSMODE_FULLSCREEN && m_fullscreenPolicy->requestSuppression().fullscreen)
+         requestedClientFSMode.reset();
+-    if (requestedClientFSMode == Fullscreen::FSMODE_MAXIMIZED && m_fullscreenPolicy->requestSuppression().maximize)
++    const bool OPENS_ZOOMED = requestedClientFSMode == Fullscreen::FSMODE_MAXIMIZED && !m_fullscreenPolicy->requestSuppression().maximize;
++    if (requestedClientFSMode == Fullscreen::FSMODE_MAXIMIZED)
+         requestedClientFSMode.reset();
+ 
+     if (!(m_state & WINDOW_STATE_NO_INITIAL_FOCUS) && (requestedInternalFSMode.has_value() || requestedClientFSMode.has_value() || requestedFSState.has_value())) {
+@@ -1581,14 +1591,17 @@ void CWindow::mapWindow() {
      layoutTarget()->recalc();
  
      // do animations
@@ -243,6 +282,43 @@ index 0c96988..d815bf7 100644
 +    m_realSize->setConfig(Dynos::springFor("windowsIn", m_realSize->goal()));
      m_presentation->alpha(WINDOW_ALPHA_FADE)->setConfig(Config::animationTree()->getAnimationPropertyConfig("fadeIn"));
      m_presentation->applyAnimateIn();
+ 
+     m_realPosition->setCallbackOnEnd(setVector2DAnimToMove);
+     m_realSize->setCallbackOnEnd(setVector2DAnimToMove);
+ 
++    if (OPENS_ZOOMED)
++        Dynos::zoomLater(m_self.lock());
++
+     // recalc the values for this window
+     m_presentation->refreshValues();
+     // avoid this window being visible if it's not the current covering FS window in workspace
+diff --git a/src/desktop/view/window/WindowMetadata.cpp b/src/desktop/view/window/WindowMetadata.cpp
+index a7cbe75..9007c89 100644
+--- a/src/desktop/view/window/WindowMetadata.cpp
++++ b/src/desktop/view/window/WindowMetadata.cpp
+@@ -1,5 +1,7 @@
+ #include "WindowMetadata.hpp"
+ 
++#include "../../../dynos/Dynos.hpp"
++
+ using namespace Desktop::View;
+ 
+ static uint64_t windowIDCounter = 0x18000000;
+@@ -29,12 +31,13 @@ uint64_t CWindowMetadata::stableID() const {
+ }
+ 
+ void CWindowMetadata::initializeOnFirstMap(const std::string& title, const std::string& appID) {
+-    m_title        = title;
++    m_title        = Dynos::titled(appID, title);
+     m_initialTitle = m_title;
+     m_initialAppID = appID;
+ }
+ 
+-bool CWindowMetadata::updateTitle(const std::string& title) {
++bool CWindowMetadata::updateTitle(const std::string& given) {
++    const auto title = Dynos::titled(m_appID.empty() ? m_initialAppID : m_appID, given);
+     if (m_title == title)
+         return false;
  
 diff --git a/src/desktop/view/window/WindowPresentation.cpp b/src/desktop/view/window/WindowPresentation.cpp
 index 984fb05..5ef44c7 100644
@@ -463,7 +539,7 @@ index b7a9e7e..81f1742 100644
      CKeyboardEventHandlerStack m_keyboardEventHandlers;
  
 diff --git a/src/managers/input/InputManager.cpp b/src/managers/input/InputManager.cpp
-index b39f439..c4fff1f 100644
+index b39f439..9de5c1f 100644
 --- a/src/managers/input/InputManager.cpp
 +++ b/src/managers/input/InputManager.cpp
 @@ -1,3 +1,4 @@
@@ -471,7 +547,15 @@ index b39f439..c4fff1f 100644
  #include "InputManager.hpp"
  #include "../../desktop/view/window/WindowPresentation.hpp"
  #include "../../Compositor.hpp"
-@@ -534,6 +535,8 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
+@@ -195,6 +196,7 @@ void CInputManager::onMouseWarp(IPointer::SMotionAbsoluteEvent e) {
+ void CInputManager::simulateMouseMovement() {
+     m_lastCursorPosFloored = m_lastCursorPosFloored - Vector2D(1, 1); // hack: force the mouseMoveUnified to report without making this a refocus.
+     mouseMoveUnified(Time::millis(Time::steadyNow()));
++    g_pSeatManager->sendPointerFrame(); // until then an app of Qt waits for more of the same motion
+ }
+ 
+ void CInputManager::sendMotionEventsToFocused() {
+@@ -534,6 +536,8 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
          if (pFoundWindow) {
              if (!pFoundWindow->backend().isX11()) {
                  foundSurface = Desktop::viewState()->hitTest().windowSurfaceAt(mouseCoords, pFoundWindow, surfaceCoords);
@@ -480,7 +564,7 @@ index b39f439..c4fff1f 100644
                  if (!foundSurface) {
                      foundSurface = pFoundWindow->wlSurface()->resource();
                      surfacePos   = pFoundWindow->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
-@@ -596,8 +599,10 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
+@@ -596,8 +600,10 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
  
      Vector2D surfaceLocal = surfacePos == Vector2D(-1337, -1337) ? surfaceCoords : mouseCoords - surfacePos;
  
@@ -492,7 +576,7 @@ index b39f439..c4fff1f 100644
  
      if (pointerOnly) {
          g_pSeatManager->setPointerFocus(foundSurface, surfaceLocal);
-@@ -626,7 +631,7 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
+@@ -626,7 +632,7 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
      }
  
      if (pFoundWindow && foundSurface == pFoundWindow->wlSurface()->resource() && !m_cursorImageOverridden) {
@@ -501,7 +585,7 @@ index b39f439..c4fff1f 100644
          if (VECNOTINRECT(mouseCoords, BOX.x, BOX.y, BOX.x + BOX.width, BOX.y + BOX.height))
              g_pHyprRenderer->setCursorFromName("left_ptr");
          else
-@@ -701,8 +706,11 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
+@@ -701,8 +707,11 @@ void CInputManager::mouseMoveUnified(uint32_t time, bool refocus, bool mouse, st
              Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_WINDOW_EDGE);
          }
  
@@ -515,7 +599,7 @@ index b39f439..c4fff1f 100644
              Desktop::focusState()->rawSurfaceFocus(foundSurface);
          }
  
-@@ -868,7 +876,7 @@ void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<I
+@@ -868,7 +877,7 @@ void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<I
      if (*PRESIZEONBORDER && !g_pSessionLockManager->isSessionLocked() && !m_lastFocusOnLS && e.state == WL_POINTER_BUTTON_STATE_PRESSED &&
          (!w || !w->backend().traits().overrideRedirect)) {
          if (w && !Fullscreen::controller()->isFullscreen(w)) {
@@ -524,7 +608,7 @@ index b39f439..c4fff1f 100644
              const CBox grab = {real.x - BORDER_GRAB_AREA, real.y - BORDER_GRAB_AREA, real.width + 2 * BORDER_GRAB_AREA, real.height + 2 * BORDER_GRAB_AREA};
  
              if ((grab.containsPoint(mouseCoords) && (!real.containsPoint(mouseCoords) || w->presentation().isInCurvedCorner(mouseCoords.x, mouseCoords.y))) &&
-@@ -911,6 +919,14 @@ void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<I
+@@ -911,6 +920,14 @@ void CInputManager::processMouseDownNormal(const IPointer::SButtonEvent& e, SP<I
              const auto PVIEW = HLSurf ? HLSurf->view() : nullptr;
              if (PVIEW && PVIEW->type() == Desktop::View::VIEW_TYPE_WINDOW)
                  Desktop::windowState()->raise(dynamicPointerCast<Desktop::View::CWindow>(PVIEW));
@@ -539,7 +623,7 @@ index b39f439..c4fff1f 100644
  
              break;
          }
-@@ -1454,8 +1470,8 @@ void CInputManager::setPointerConfigs() {
+@@ -1454,8 +1471,8 @@ void CInputManager::setPointerConfigs() {
              }
  
              if (libinput_device_config_3fg_drag_get_finger_count(LIBINPUTDEV) >= 3) {
@@ -550,7 +634,7 @@ index b39f439..c4fff1f 100644
              }
  
              if (libinput_device_config_dwt_is_available(LIBINPUTDEV)) {
-@@ -1856,6 +1872,11 @@ bool CInputManager::refocusLastWindow(PHLMONITOR pMonitor) {
+@@ -1856,6 +1873,11 @@ bool CInputManager::refocusLastWindow(PHLMONITOR pMonitor) {
          return false;
      }
  
@@ -562,7 +646,7 @@ index b39f439..c4fff1f 100644
      auto constraintGuard = m_pointerConstraints.suspend();
  
      if (!pMonitor) {
-@@ -2220,7 +2241,7 @@ void CInputManager::setCursorIconOnBorder(PHLWINDOW w) {
+@@ -2220,7 +2242,7 @@ void CInputManager::setCursorIconOnBorder(PHLWINDOW w) {
      // give a small leeway (10 px) for corner icon
      const auto           CORNER           = ROUNDING + BORDERSIZE + 10;
      const auto           mouseCoords      = getMouseCoordsInternal();
@@ -571,8 +655,58 @@ index b39f439..c4fff1f 100644
      eBorderIconDirection direction        = BORDERICON_NONE;
      CBox                 boxFullGrabInput = {box.x - *PEXTENDBORDERGRAB - BORDERSIZE, box.y - *PEXTENDBORDERGRAB - BORDERSIZE, box.width + 2 * (*PEXTENDBORDERGRAB + BORDERSIZE),
                                               box.height + 2 * (*PEXTENDBORDERGRAB + BORDERSIZE)};
+diff --git a/src/pointer/PointerManager.cpp b/src/pointer/PointerManager.cpp
+index 54eb8cb..5ff0d2e 100644
+--- a/src/pointer/PointerManager.cpp
++++ b/src/pointer/PointerManager.cpp
+@@ -23,6 +23,7 @@
+ #include "../helpers/Drm.hpp"
+ #include "../event/EventBus.hpp"
+ #include "../state/MonitorState.hpp"
++#include "../dynos/Dynos.hpp"
+ #include <climits>
+ #include <cstring>
+ #include <gbm.h>
+@@ -255,13 +256,16 @@ void CPointerManager::setCursorBuffers(const std::vector<SCursorImageData>& imag
+     m_events.cursorChanged.emit();
+ }
+ 
+-void CPointerManager::setCursorSurface(SP<Desktop::View::CWLSurface> surf, const Vector2D& hotspot) {
++void CPointerManager::setCursorSurface(SP<Desktop::View::CWLSurface> surf, const Vector2D& at) {
+     damageIfSoftware();
+ 
++    const auto SCALE   = surf && surf->resource() ? Dynos::pointerScale(surf->resource()) : 1.F; // dynOS: an X11 app draws it in dots of the screen
++    const auto hotspot = surf && surf->resource() ? at * surf->resource()->m_current.scale / SCALE : at;
++
+     if (m_cursorImages.empty() && !m_currentCursorImage.pBuffer && surf == m_currentCursorImage.surface) {
+-        if (hotspot != m_currentCursorImage.hotspot || (surf && surf->resource() ? surf->resource()->m_current.scale : 1.F) != m_currentCursorImage.scale) {
++        if (hotspot != m_currentCursorImage.hotspot || SCALE != m_currentCursorImage.scale) {
+             m_currentCursorImage.hotspot = hotspot;
+-            m_currentCursorImage.scale   = surf && surf->resource() ? surf->resource()->m_current.scale : 1.F;
++            m_currentCursorImage.scale   = SCALE;
+             recheckEnteredOutputs();
+             updateCursorBackend();
+             damageIfSoftware();
+@@ -275,7 +279,7 @@ void CPointerManager::setCursorSurface(SP<Desktop::View::CWLSurface> surf, const
+ 
+     if (surf) {
+         m_currentCursorImage.surface = surf;
+-        m_currentCursorImage.scale   = surf->resource()->m_current.scale;
++        m_currentCursorImage.scale   = SCALE;
+ 
+         surf->resource()->m_pending.updated.bits.cursor = true;
+ 
+@@ -285,7 +289,7 @@ void CPointerManager::setCursorSurface(SP<Desktop::View::CWLSurface> surf, const
+         m_currentCursorImage.commitSurface  = surf->resource()->m_events.commit.listen([this] {
+             damageIfSoftware();
+             m_currentCursorImage.size  = m_currentCursorImage.surface->resource()->m_current.texture ? m_currentCursorImage.surface->resource()->m_current.bufferSize : Vector2D{};
+-            m_currentCursorImage.scale = m_currentCursorImage.surface ? m_currentCursorImage.surface->resource()->m_current.scale : 1.F;
++            m_currentCursorImage.scale = m_currentCursorImage.surface ? Dynos::pointerScale(m_currentCursorImage.surface->resource()) : 1.F;
+             recheckEnteredOutputs();
+             updateCursorBackend();
+             damageIfSoftware();
 diff --git a/src/render/ElementRenderer.cpp b/src/render/ElementRenderer.cpp
-index e6ffe0f..c1e716d 100644
+index e6ffe0f..d533ed8 100644
 --- a/src/render/ElementRenderer.cpp
 +++ b/src/render/ElementRenderer.cpp
 @@ -1,3 +1,4 @@
@@ -580,15 +714,16 @@ index e6ffe0f..c1e716d 100644
  #include "ElementRenderer.hpp"
  #include "SceneResources.hpp"
  #include "Renderer.hpp"
-@@ -236,6 +237,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -236,6 +237,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
      Hyprutils::Utils::CScopeGuard x = {[&ctx]() {
          ctx.m_data.primarySurfaceUVTopLeft     = Vector2D(-1, -1);
          ctx.m_data.primarySurfaceUVBottomRight = Vector2D(-1, -1);
 +        ctx.m_data.surfaceUVEdges              = {};
++        ctx.m_data.surfaceUVRoom               = {};
      }};
  
      if (!m_data.texture) {
-@@ -292,6 +294,28 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -292,6 +295,29 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
          }
      }
  
@@ -608,6 +743,7 @@ index e6ffe0f..c1e716d 100644
 +            const auto MIDDLE = Vector2D{0.5, 0.5} / m_data.surface->m_current.bufferSize;
 +            const auto FIRST = FROM + MIDDLE, LAST = Vector2D{std::min(TO.x, 1.0), std::min(TO.y, 1.0)} - MIDDLE;
 +            m_renderData.surfaceUVEdges              = {FIRST.x, FIRST.y, std::max(LAST.x - FIRST.x, 1e-6), std::max(LAST.y - FIRST.y, 1e-6)};
++            m_renderData.surfaceUVRoom               = STEP * m_data.room.bottomRight.x * m_data.pMonitor->m_scale;
 +            m_renderData.primarySurfaceUVTopLeft     = FROM - (windowBox.pos() - drawn.pos()) * STEP;
 +            m_renderData.primarySurfaceUVBottomRight = TO + (drawn.pos() + drawn.size() - windowBox.pos() - windowBox.size()) * STEP;
 +            windowBox                                = drawn;
@@ -617,7 +753,7 @@ index e6ffe0f..c1e716d 100644
      const auto surfaceDamage = [&m_renderData, &windowBox] {
          if (m_renderData.renderingTransformedSource)
              return m_renderData.damage.copy();
-@@ -332,7 +356,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -332,7 +358,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
      // to what we do for misaligned surfaces (blur the entire thing and then render shit without blur)
      if (m_data.surfaceCounter == 0 && !m_data.popup) {
          if (BLUR) {
@@ -626,7 +762,7 @@ index e6ffe0f..c1e716d 100644
              blurPatternBox.scale(m_data.pMonitor->m_scale).round();
  
              drawElement(ctx,
-@@ -344,6 +368,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -344,6 +370,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .overallA              = OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -635,7 +771,7 @@ index e6ffe0f..c1e716d 100644
                              .blur                  = true,
                              .blurPatternBox        = blurPatternBox,
                              .blockBlurOptimization = m_data.blockBlurOptimization,
-@@ -368,6 +394,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -368,6 +396,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .a                     = ALPHA * OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -644,7 +780,7 @@ index e6ffe0f..c1e716d 100644
                              .discardActive         = false,
                              .allowCustomUV         = true,
                              .surface               = m_data.surface,
-@@ -391,6 +419,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -391,6 +421,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .overallA              = OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -653,7 +789,7 @@ index e6ffe0f..c1e716d 100644
                              .blur                  = true,
                              .blockBlurOptimization = true,
                              .allowCustomUV         = true,
-@@ -412,6 +442,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -412,6 +444,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .a                     = ALPHA * OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -662,7 +798,7 @@ index e6ffe0f..c1e716d 100644
                              .discardActive         = false,
                              .allowCustomUV         = true,
                              .surface               = m_data.surface,
-@@ -491,8 +523,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -491,8 +525,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
          const auto& surface = element->m_data.surface;
          const auto& box     = element->m_data.box;
          CRegion     inverseOpaque;
@@ -674,7 +810,7 @@ index e6ffe0f..c1e716d 100644
              pixman_box32_t surfbox = {0, 0, surface->m_current.size.x * surface->m_current.scale, surface->m_current.size.y * surface->m_current.scale};
              inverseOpaque          = surface->m_current.opaque;
              inverseOpaque.invert(&surfbox).intersect(0, 0, surface->m_current.size.x * surface->m_current.scale, surface->m_current.size.y * surface->m_current.scale);
-@@ -503,6 +536,8 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -503,6 +538,8 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
                  draw(ctx, element, damage);
                  return;
              }
@@ -683,7 +819,7 @@ index e6ffe0f..c1e716d 100644
          } else
              inverseOpaque = {0, 0, element->m_data.box.width, element->m_data.box.height};
  
-@@ -519,7 +554,7 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -519,7 +556,7 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
              m_renderData.renderModif.applyToBox(patternBox);
              std::optional<SBlurShape> shape;
              if (!element->m_data.blurShapeInvalid) {
@@ -692,7 +828,7 @@ index e6ffe0f..c1e716d 100644
                  m_renderData.renderModif.applyToBox(shapeBox);
                  if (std::abs(shapeBox.rot) < 0.0001F)
                      shape = SBlurShape{
-@@ -527,7 +562,11 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -527,7 +564,11 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
                          .radius        = std::max(sc<float>(element->m_data.round), 0.F),
                          .roundingPower = element->m_data.roundingPower,
                      };
@@ -705,7 +841,7 @@ index e6ffe0f..c1e716d 100644
                  ctx, element->m_data.a, inverseOpaque,
                  {.patternBox = patternBox, .owner = element->m_data.blurOwner, .shape = shape, .workspacePresentation = element->m_data.workspacePresentation});
 diff --git a/src/render/OpenGL.cpp b/src/render/OpenGL.cpp
-index cb2801c..a3b49e4 100644
+index cb2801c..34ba6da 100644
 --- a/src/render/OpenGL.cpp
 +++ b/src/render/OpenGL.cpp
 @@ -9,6 +9,7 @@
@@ -724,7 +860,16 @@ index cb2801c..a3b49e4 100644
  };
  
  // order matters, see ePreparedFragmentShader
-@@ -1552,7 +1554,10 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
+@@ -1499,6 +1501,8 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
+ 
+     if (data.motionBlur.enabled)
+         shaderFeatures |= SH_FEAT_MOTION_BLUR;
++    else if (data.surfaceUVRoom != Vector2D{})
++        shaderFeatures |= SH_FEAT_ROOM; // dynOS
+ 
+     if (data.discardActive)
+         shaderFeatures |= SH_FEAT_DISCARD;
+@@ -1552,7 +1556,10 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
      shader->setUniformFloat(SHADER_ALPHA, alpha);
  
      if (shaderFeatures & SH_FEAT_BLUR) {
@@ -736,7 +881,7 @@ index cb2801c..a3b49e4 100644
  
          shader->setUniformInt(SHADER_BLURRED_BG, 1);
          shader->setUniformFloat(SHADER_BLUR_ALPHA, data.blurA);
-@@ -1579,8 +1584,12 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
+@@ -1579,8 +1586,13 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
          shader->setUniformInt(SHADER_DISCARD_ALPHA, 0);
      }
  
@@ -748,19 +893,46 @@ index cb2801c..a3b49e4 100644
 +    const auto TOPLEFT  = shapeBox.pos();
 +    const auto FULLSIZE = shapeBox.size();
 +    shader->setUniformFloat4(SHADER_UV_EDGES, data.surfaceUVEdges.x, data.surfaceUVEdges.y, data.surfaceUVEdges.x + data.surfaceUVEdges.w, data.surfaceUVEdges.y + data.surfaceUVEdges.h);
++    shader->setUniformFloat2(SHADER_UV_ROOM, data.surfaceUVRoom.x, data.surfaceUVRoom.y);
      // Rounded corners
      shader->setUniformFloat2(SHADER_TOP_LEFT, TOPLEFT.x, TOPLEFT.y);
      shader->setUniformFloat2(SHADER_FULL_SIZE, FULLSIZE.x, FULLSIZE.y);
-@@ -1916,6 +1925,8 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1643,6 +1655,24 @@ void CHyprOpenGLImpl::renderTextureInternal(CRenderContext& ctx, SP<ITexture> te
+     CBox newBox = box;
+     ctx.m_data.renderModif.applyToBox(newBox);
+ 
++    // dynOS: what lies beyond the edge of the app takes many looks at the app, so only that part is drawn with that shader.
++    if (data.surfaceUVRoom != Vector2D{} && !data.aroundApp && !data.motionBlur.enabled) {
++        const auto STEP  = newBox.size() / (data.primarySurfaceUVBottomRight - data.primarySurfaceUVTopLeft);
++        const auto FIRST = (newBox.pos() + (data.surfaceUVEdges.pos() - data.primarySurfaceUVTopLeft) * STEP).floor();
++        const auto LAST  = newBox.pos() + (data.surfaceUVEdges.pos() + data.surfaceUVEdges.size() - data.primarySurfaceUVTopLeft) * STEP;
++        const CBox APP   = {FIRST, Vector2D{std::ceil(LAST.x), std::ceil(LAST.y)} - FIRST};
++        CRegion    app = data.damage->copy().intersect(APP), around = data.damage->copy().subtract(APP);
++        auto       part    = data;
++        part.damage        = &app;
++        part.surfaceUVRoom = {};
++        renderTextureInternal(ctx, tex, box, part);
++        part.damage        = &around;
++        part.surfaceUVRoom = data.surfaceUVRoom;
++        part.aroundApp     = true;
++        renderTextureInternal(ctx, tex, box, part);
++        return;
++    }
++
+     // get the needed transform for this texture
+     // wl_surface::set_buffer_transform: "The compositor applies the inverse of this transformation whenever it uses the buffer contents."
+     Hyprutils::Math::eTransform TRANSFORM = Math::invertTransform(tex->m_transform);
+@@ -1916,6 +1946,9 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
                                .currentLS                   = data.currentLS,
                                .primarySurfaceUVTopLeft     = ctx.m_data.primarySurfaceUVTopLeft,
                                .primarySurfaceUVBottomRight = ctx.m_data.primarySurfaceUVBottomRight,
 +                              .surfaceUVEdges              = ctx.m_data.surfaceUVEdges,
++                              .surfaceUVRoom               = ctx.m_data.surfaceUVRoom,
 +                              .roundBox                    = data.roundBox,
                            }); // discard opaque and alpha < discardOpacity
  
              glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-@@ -1932,9 +1943,8 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1932,9 +1965,8 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
  
          // handle ext-background-effect-v1 blur region if specified
          CRegion blurClipRegion = data.clipRegion;
@@ -772,7 +944,7 @@ index cb2801c..a3b49e4 100644
              protocolBlur.intersect(CBox{0, 0, box.width, box.height});
              protocolBlur.scale(m_renderData.pMonitor->m_scale);
              protocolBlur.translate(box.pos());
-@@ -1967,6 +1977,7 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1967,6 +1999,7 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
  
                                    .primarySurfaceUVTopLeft     = monitorSpaceBox.pos() / m_renderData.pMonitor->m_transformedSize,
                                    .primarySurfaceUVBottomRight = (monitorSpaceBox.pos() + monitorSpaceBox.size()) / m_renderData.pMonitor->m_transformedSize,
@@ -780,24 +952,27 @@ index cb2801c..a3b49e4 100644
                                });
  
          ctx.m_data.renderModif.enabled = renderModif;
-@@ -1999,6 +2010,8 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1999,6 +2032,9 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
  
                                .primarySurfaceUVTopLeft     = ctx.m_data.primarySurfaceUVTopLeft,
                                .primarySurfaceUVBottomRight = ctx.m_data.primarySurfaceUVBottomRight,
 +                              .surfaceUVEdges              = ctx.m_data.surfaceUVEdges,
++                              .surfaceUVRoom               = ctx.m_data.surfaceUVRoom,
 +                              .roundBox                    = data.roundBox,
                            });
  
      GLFB(ctx.m_data.currentFB)->invalidate({GL_DEPTH_STENCIL_ATTACHMENT});
 diff --git a/src/render/OpenGL.hpp b/src/render/OpenGL.hpp
-index ffaa353..e810862 100644
+index ffaa353..fba9710 100644
 --- a/src/render/OpenGL.hpp
 +++ b/src/render/OpenGL.hpp
-@@ -175,6 +175,8 @@ namespace Render::GL {
+@@ -175,6 +175,10 @@ namespace Render::GL {
  
              Vector2D               primarySurfaceUVTopLeft     = Vector2D(-1, -1);
              Vector2D               primarySurfaceUVBottomRight = Vector2D(-1, -1);
 +            CBox                   surfaceUVEdges              = {};
++            Vector2D               surfaceUVRoom               = {};
++            bool                   aroundApp                   = false;
 +            std::optional<CBox>    roundBox;
  
              SMotionBlurData        motionBlur;
@@ -854,18 +1029,19 @@ index a748a54..6e148e0 100644
      const auto EXTENTS = damageBox.getExtents();
  
 diff --git a/src/render/Shader.cpp b/src/render/Shader.cpp
-index 5a49d13..5ad3b58 100644
+index 5a49d13..e5a0743 100644
 --- a/src/render/Shader.cpp
 +++ b/src/render/Shader.cpp
-@@ -149,6 +149,7 @@ void CShader::getUniformLocations() {
+@@ -149,6 +149,8 @@ void CShader::getUniformLocations() {
      m_uniformLocations[SHADER_BLURRED_BG]               = getUniform("blurredBG");
      m_uniformLocations[SHADER_UV_SIZE]                  = getUniform("uvSize");
      m_uniformLocations[SHADER_UV_OFFSET]                = getUniform("uvOffset");
 +    m_uniformLocations[SHADER_UV_EDGES]                 = getUniform("uvEdges");
++    m_uniformLocations[SHADER_UV_ROOM]                  = getUniform("uvRoom");
      m_uniformLocations[SHADER_MOTION_PREV_BOX]          = getUniform("motionPrevBox");
      m_uniformLocations[SHADER_MOTION_CURR_BOX]          = getUniform("motionCurrBox");
      m_uniformLocations[SHADER_MOTION_SOURCE_BOX]        = getUniform("motionSourceBox");
-@@ -270,6 +271,9 @@ void CShader::getUniformLocations() {
+@@ -270,6 +272,9 @@ void CShader::getUniformLocations() {
      m_uniformLocations[SHADER_ACRYLIC_STRENGTH]            = getUniform("acrylicStrength");
      m_uniformLocations[SHADER_ACRYLIC_TRANSFER_FUNCTION]   = getUniform("acrylicTransferFunction");
      m_uniformLocations[SHADER_ACRYLIC_LUMINANCE_SCALE]     = getUniform("acrylicLuminanceScale");
@@ -876,18 +1052,19 @@ index 5a49d13..5ad3b58 100644
      m_uniformLocations[SHADER_AURORA_COLOR1]               = getUniform("auroraColor1");
      m_uniformLocations[SHADER_AURORA_COLOR2]               = getUniform("auroraColor2");
 diff --git a/src/render/Shader.hpp b/src/render/Shader.hpp
-index 1d8feb9..681781f 100644
+index 1d8feb9..466579e 100644
 --- a/src/render/Shader.hpp
 +++ b/src/render/Shader.hpp
-@@ -82,6 +82,7 @@ enum eShaderUniform : uint8_t {
+@@ -82,6 +82,8 @@ enum eShaderUniform : uint8_t {
      SHADER_BLURRED_BG,
      SHADER_UV_SIZE,
      SHADER_UV_OFFSET,
 +    SHADER_UV_EDGES,
++    SHADER_UV_ROOM,
      SHADER_MOTION_PREV_BOX,
      SHADER_MOTION_CURR_BOX,
      SHADER_MOTION_SOURCE_BOX,
-@@ -151,6 +152,9 @@ enum eShaderUniform : uint8_t {
+@@ -151,6 +153,9 @@ enum eShaderUniform : uint8_t {
      SHADER_ACRYLIC_STRENGTH,
      SHADER_ACRYLIC_TRANSFER_FUNCTION,
      SHADER_ACRYLIC_LUMINANCE_SCALE,
@@ -897,15 +1074,40 @@ index 1d8feb9..681781f 100644
      SHADER_AURORA_INTENSITY,
      SHADER_AURORA_COLOR1,
      SHADER_AURORA_COLOR2,
+diff --git a/src/render/ShaderLoader.cpp b/src/render/ShaderLoader.cpp
+index 713f403..fb03d00 100644
+--- a/src/render/ShaderLoader.cpp
++++ b/src/render/ShaderLoader.cpp
+@@ -81,6 +81,7 @@ std::string CShaderLoader::getDefines(const SShaderVariant& variant) {
+         {"USE_BLUR_MATTE", SH_FEAT_BLUR_MATTE},
+         {"USE_ALT_TONEMAP", SH_FEAT_ALT_TONEMAP},
+         {"USE_BLUR_PROPORTIONAL", SH_FEAT_BLUR_PROPORTIONAL},
++        {"USE_ROOM", SH_FEAT_ROOM},
+     });
+ 
+     std::string           res;
+diff --git a/src/render/ShaderLoader.hpp b/src/render/ShaderLoader.hpp
+index 744e576..78cb958 100644
+--- a/src/render/ShaderLoader.hpp
++++ b/src/render/ShaderLoader.hpp
+@@ -28,6 +28,7 @@ namespace Render {
+         SH_FEAT_BLUR_MATTE        = (1 << 12), // condition: transformed-window blur matte
+         SH_FEAT_ALT_TONEMAP       = (1 << 13), // condition: tonemapMode == 3
+         SH_FEAT_BLUR_PROPORTIONAL = (1 << 14), // condition: decoration:blur:proportional
++        SH_FEAT_ROOM              = (1 << 15), // dynOS: uniforms: uvRoom; condition: beyond the edge of the app (dynos/Room.hpp)
+ 
+         // uniforms: targetPrimariesXYZ; condition: SH_FEAT_TONEMAP || SH_FEAT_SDR_MOD
+     };
 diff --git a/src/render/gl/GLElementRenderer.cpp b/src/render/gl/GLElementRenderer.cpp
-index f07ba4a..e361017 100644
+index f07ba4a..dd5f483 100644
 --- a/src/render/gl/GLElementRenderer.cpp
 +++ b/src/render/gl/GLElementRenderer.cpp
-@@ -113,6 +113,8 @@ void CGLElementRenderer::draw(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -113,6 +113,9 @@ void CGLElementRenderer::draw(CRenderContext& ctx, WP<CTexPassElement> element,
  
                                       .primarySurfaceUVTopLeft     = ctx.m_data.primarySurfaceUVTopLeft,
                                       .primarySurfaceUVBottomRight = ctx.m_data.primarySurfaceUVBottomRight,
 +                                     .surfaceUVEdges              = ctx.m_data.surfaceUVEdges,
++                                     .surfaceUVRoom               = ctx.m_data.surfaceUVRoom,
 +                                     .roundBox                    = m_data.roundBox,
                                       .motionBlur                  = m_data.motionBlur,
                                   });
@@ -1059,6 +1261,17 @@ index 15f3946..6df9910 100644
          bool                              blur           = false;
          bool                              forceBlurBlend = false;
          std::optional<CBox>               blurPatternBox;
+diff --git a/src/render/shaders/glsl/defines.h b/src/render/shaders/glsl/defines.h
+index 64a9f97..e484953 100644
+--- a/src/render/shaders/glsl/defines.h
++++ b/src/render/shaders/glsl/defines.h
+@@ -14,5 +14,6 @@
+ #define USE_ICC         0
+ #define USE_MIRROR      0
+ #define USE_BLUR_MATTE  0
++#define USE_ROOM        1
+ #define SOURCE_TF       9 // eTransferFunction, compiled in per variant. 9 is CM_TRANSFER_FUNCTION_SRGB
+ #define TARGET_TF       9
 diff --git a/src/render/shaders/glsl/ext.frag b/src/render/shaders/glsl/ext.frag
 index 1c614bd..448d955 100644
 --- a/src/render/shaders/glsl/ext.frag
@@ -1081,18 +1294,21 @@ index 1c614bd..448d955 100644
      if (discardOpaque == 1 && pixColor[3] * alpha == 1.0)
          discard;
 diff --git a/src/render/shaders/glsl/surface.frag b/src/render/shaders/glsl/surface.frag
-index ceeab12..8446f39 100644
+index ceeab12..3f0a38c 100644
 --- a/src/render/shaders/glsl/surface.frag
 +++ b/src/render/shaders/glsl/surface.frag
-@@ -7,6 +7,7 @@
+@@ -7,6 +7,10 @@
  precision         highp float;
  in vec2           v_texcoord;
  uniform sampler2D tex;
-+uniform vec4      uvEdges; // dynOS: the first and the last pixel of the surface. Beyond them the edge goes on (dynos/Room.hpp).
++uniform vec4      uvEdges; // dynOS: the first and the last pixel of the surface. Beyond them the edge goes on (dynos/Room.hpp),
++#if USE_ROOM
++uniform vec2      uvRoom;  // as far as this.
++#endif
  #if USE_BLUR
  uniform vec2      uvSize;
  uniform vec2      uvOffset;
-@@ -67,6 +68,23 @@ layout(location = 0) out vec4 fragColor;
+@@ -67,6 +71,109 @@ layout(location = 0) out vec4 fragColor;
  #if USE_MIRROR
  layout(location = 1) out vec4 mirrorColor;
  #endif
@@ -1113,10 +1329,96 @@ index ceeab12..8446f39 100644
 +}
 +#endif
 +
++#if USE_ROOM && !USE_MOTION_BLUR
++// dynOS: what lies beyond the edge of the app. A letter that the edge cuts must not be drawn out into lines, and must not end as
++// if with a knife. So it dissolves like at every other edge of dynOS (shell/look/EdgeFade.js): it is spread the wider, and the less
++// of it comes through, the further away it is. What is left is the paper it stands on. That is the median of what the app has
++// nearby: letters are the smaller part of a page, so they fall out of it, and a line between two papers stays where it is. It is
++// found as the median of five medians of five, which needs no list and is cheap: every window is drawn with this. Where the five do
++// not agree there are words, and the gap between two lines of them is looked for. Then what is really there, straight inward, and most
++// like it is taken: a list and the page beside it are more like each other than like their letters, so each goes on below itself.
++const float BESIDE = 3.2; // times the room, to each side
++const float DEEP   = 1.8; // and this far into the app: a line of words and the gap below it
++vec4 median(vec4 a, vec4 b, vec4 c, vec4 d, vec4 e) {
++    vec4 low = max(min(a, b), min(c, d)), high = min(max(a, b), max(c, d));
++    return max(min(low, high), min(max(low, high), e));
++}
++vec4 look(vec2 at) {
++    return textureLod(tex, clamp(at, uvEdges.xy, uvEdges.zw), 0.0);
++}
++vec4 nearby(vec2 place, vec2 along, vec2 inward, float i) {
++    float s = i / 12.0 - 1.0; // closer to each other in the middle, evenly deep, and never in a row
++    return look(place + along * BESIDE * s * (0.4 + 0.6 * abs(s)) + inward * DEEP * fract(i * 0.618034));
++}
++vec4 nearbyFive(vec2 place, vec2 along, vec2 inward, float i) {
++    return median(nearby(place, along, inward, i), nearby(place, along, inward, i + 5.0), nearby(place, along, inward, i + 10.0), nearby(place, along, inward, i + 15.0), nearby(place, along, inward, i + 20.0));
++}
++vec4 paperOf(vec2 place, vec2 along, vec2 inward, float i, out bool sure) {
++    vec4 a = nearbyFive(place, along, inward, i), b = nearbyFive(place, along, inward, i + 1.0), c = nearbyFive(place, along, inward, i + 2.0), d = nearbyFive(place, along, inward, i + 3.0),
++         e = nearbyFive(place, along, inward, i + 4.0);
++    sure   = all(lessThan(max(max(max(a, b), max(c, d)), e) - min(min(min(a, b), min(c, d)), e), vec4(0.03)));
++    return median(a, b, c, d, e);
++}
++vec4 onward(vec2 place, vec4 own) {
++    vec2  gone = (v_texcoord - place) / uvRoom;
++    float u    = min(length(gone), 1.0);
++    if (u < 0.001)
++        return own;
++    bool side   = abs(gone.x) > abs(gone.y);
++    vec2 along  = side ? vec2(0.0, uvRoom.y) : vec2(uvRoom.x, 0.0);
++    vec2 inward = side ? vec2(-sign(gone.x) * uvRoom.x, 0.0) : vec2(0.0, -sign(gone.y) * uvRoom.y);
++    bool sure;
++    vec4 paper = paperOf(place, along, inward, 0.0, sure);
++    if (!sure) {
++        // Words stand in lines, so between two lines there is nothing but paper: the row whose places are most alike. Five letters
++        // are alike too, but they are not like what is there most.
++        vec4  first = paper;
++        float best  = 9.0;
++        for (int i = 0; i < 7; i++) {
++            float deep = float(i) / 6.0;
++            vec2  row  = place + (side ? along * (deep * 1.8 - 0.9) : inward * DEEP * deep), aside = side ? inward * 0.8 : along * 0.7;
++            float from = side ? 0.0 : -2.0;
++            vec4  a = look(row + aside * from), b = look(row + aside * (from + 1.1)), c = look(row + aside * (from + 2.0)), d = look(row + aside * (from + 2.9)), e = look(row + aside * (from + 4.0));
++            vec4  apart = max(max(max(a, b), max(c, d)), e) - min(min(min(a, b), min(c, d)), e);
++            vec4  mid   = median(a, b, c, d, e), other = abs(mid - first);
++            float mixed = max(max(apart.r, apart.g), max(apart.b, apart.a)) + 0.4 * max(max(other.r, other.g), max(other.b, other.a)) + 0.02 * deep;
++            if (mixed < best) {
++                best  = mixed;
++                paper = mid;
++            }
++        }
++        vec4  most  = paper;
++        float least = 0.1; // more than this apart is a letter: only letters stand straight inward
++        for (int i = 0; i < 7; i++) {
++            vec4  there = look(place + inward * DEEP * float(i) / 6.0);
++            float apart = dot(there - most, there - most);
++            if (apart < least) {
++                least = apart;
++                paper = there;
++            }
++        }
++    }
++    if (u > 0.7)
++        return paper;
++    vec4  letters = own; // a normal distribution, 0.35 of the way wide
++    float whole   = 1.0;
++    for (int i = 1; i <= 3; i++) {
++        vec2 aside = along * u * 0.35 * float(i) * 0.8;
++        for (int way = -1; way <= 1; way += 2) {
++            vec4  there  = look(place + aside * float(way));
++            float weight = exp(-0.32 * float(i * i)) * step(own.a - 0.02, there.a); // a hole in the corner of an app is no letter
++            letters += there * weight;
++            whole += weight;
++        }
++    }
++    return mix(paper, letters / whole, exp(-12.8 * u * u));
++}
++#endif
++
  void main() {
  #if USE_MOTION_BLUR
      vec4 pixColor = motionBlurSample(tex, motionPrevBox, motionCurrBox, motionSourceBox, motionSourceTexOrigin, motionSourceTexSize, motionSamples, USE_RGBA == 1);
-@@ -75,10 +93,13 @@ void main() {
+@@ -75,10 +182,16 @@ void main() {
          clamp(motionBlurSample(blurAlphaMatte, motionPrevBox, motionCurrBox, motionSourceBox, motionSourceTexOrigin, motionSourceTexSize, motionSamples, true).r, 0.0, 1.0);
  #endif
  #else
@@ -1130,6 +1432,9 @@ index ceeab12..8446f39 100644
  #else
 -    vec4 pixColor = vec4(texture(tex, v_texcoord).rgb, 1.0);
 +    vec4 pixColor = vec4(texture(tex, place).rgb, 1.0);
++#endif
++#if USE_ROOM
++    pixColor = onward(place, pixColor);
  #endif
  #if USE_BLUR_MATTE
      float blurAlphaMask = clamp(texture(blurAlphaMatte, v_texcoord).r, 0.0, 1.0);
@@ -1150,18 +1455,20 @@ index 83e2a6c..2e4d056 100644
          bool                 blocksDirectScanout() const;
          CBox                 transformedExtents(const CBox& currentBox) const;
 diff --git a/src/render/types.hpp b/src/render/types.hpp
-index 6bfef2d..ffedb28 100644
+index 6bfef2d..baec1c2 100644
 --- a/src/render/types.hpp
 +++ b/src/render/types.hpp
-@@ -109,6 +109,7 @@ namespace Render {
+@@ -109,6 +109,8 @@ namespace Render {
  
          Vector2D                  primarySurfaceUVTopLeft     = Vector2D(-1, -1);
          Vector2D                  primarySurfaceUVBottomRight = Vector2D(-1, -1);
 +        CBox                      surfaceUVEdges              = {}; // dynOS: nothing beyond it is read, its edge goes on (x, y, w, h)
++        Vector2D                  surfaceUVRoom               = {}; // dynOS: how far the edge goes on, in the texture
  
          // TODO remove and pass directly
          CBox                   clipBox = {}; // scaled coordinates
 diff --git a/src/xwayland/XWM.cpp b/src/xwayland/XWM.cpp
+index 9f081e5..69828aa 100644
 --- a/src/xwayland/XWM.cpp
 +++ b/src/xwayland/XWM.cpp
 @@ -23,6 +23,7 @@
@@ -1172,7 +1479,7 @@ diff --git a/src/xwayland/XWM.cpp b/src/xwayland/XWM.cpp
  using Hyprutils::Memory::CUniquePointer;
  
  using namespace Hyprutils::OS;
-@@ -1068,6 +1069,10 @@
+@@ -1068,6 +1069,10 @@ CXWM::CXWM() : m_connection(makeUnique<CXCBConnection>(g_pXWayland->m_server->m_
      };
      xcb_change_property(getConnection(), XCB_PROP_MODE_REPLACE, m_screen->root, HYPRATOMS["_NET_SUPPORTED"], XCB_ATOM_ATOM, 32, sizeof(supported) / sizeof(*supported), supported);
  
@@ -1183,52 +1490,3 @@ diff --git a/src/xwayland/XWM.cpp b/src/xwayland/XWM.cpp
      setActiveWindow(XCB_WINDOW_NONE);
      initSelection();
  
-diff --git a/src/pointer/PointerManager.cpp b/src/pointer/PointerManager.cpp
---- a/src/pointer/PointerManager.cpp
-+++ b/src/pointer/PointerManager.cpp
-@@ -23,6 +23,7 @@
- #include "../helpers/Drm.hpp"
- #include "../event/EventBus.hpp"
- #include "../state/MonitorState.hpp"
-+#include "../dynos/Dynos.hpp"
- #include <climits>
- #include <cstring>
- #include <gbm.h>
-@@ -255,13 +256,16 @@
-     m_events.cursorChanged.emit();
- }
- 
--void CPointerManager::setCursorSurface(SP<Desktop::View::CWLSurface> surf, const Vector2D& hotspot) {
-+void CPointerManager::setCursorSurface(SP<Desktop::View::CWLSurface> surf, const Vector2D& at) {
-     damageIfSoftware();
- 
-+    const auto SCALE   = surf && surf->resource() ? Dynos::pointerScale(surf->resource()) : 1.F; // dynOS: an X11 app draws it in dots of the screen
-+    const auto hotspot = surf && surf->resource() ? at * surf->resource()->m_current.scale / SCALE : at;
-+
-     if (m_cursorImages.empty() && !m_currentCursorImage.pBuffer && surf == m_currentCursorImage.surface) {
--        if (hotspot != m_currentCursorImage.hotspot || (surf && surf->resource() ? surf->resource()->m_current.scale : 1.F) != m_currentCursorImage.scale) {
-+        if (hotspot != m_currentCursorImage.hotspot || SCALE != m_currentCursorImage.scale) {
-             m_currentCursorImage.hotspot = hotspot;
--            m_currentCursorImage.scale   = surf && surf->resource() ? surf->resource()->m_current.scale : 1.F;
-+            m_currentCursorImage.scale   = SCALE;
-             recheckEnteredOutputs();
-             updateCursorBackend();
-             damageIfSoftware();
-@@ -275,7 +279,7 @@
- 
-     if (surf) {
-         m_currentCursorImage.surface = surf;
--        m_currentCursorImage.scale   = surf->resource()->m_current.scale;
-+        m_currentCursorImage.scale   = SCALE;
- 
-         surf->resource()->m_pending.updated.bits.cursor = true;
- 
-@@ -285,7 +289,7 @@
-         m_currentCursorImage.commitSurface  = surf->resource()->m_events.commit.listen([this] {
-             damageIfSoftware();
-             m_currentCursorImage.size  = m_currentCursorImage.surface->resource()->m_current.texture ? m_currentCursorImage.surface->resource()->m_current.bufferSize : Vector2D{};
--            m_currentCursorImage.scale = m_currentCursorImage.surface ? m_currentCursorImage.surface->resource()->m_current.scale : 1.F;
-+            m_currentCursorImage.scale = m_currentCursorImage.surface ? Dynos::pointerScale(m_currentCursorImage.surface->resource()) : 1.F;
-             recheckEnteredOutputs();
-             updateCursorBackend();
-             damageIfSoftware();

@@ -37,7 +37,10 @@ if __name__ == "__main__":
     middle, step = SIDE + LIGHT / 2 - 10 + room, LIGHT + GAP
     off = max(max(abs(x - middle - i * step), abs(y - middle)) for i, (x, y, _) in enumerate(lights))
     wide = max(abs(w - LIGHT) for *_, w in lights)
-    good = off <= 0.55 and wide <= 0.8 and (after is None or after + 10 - room >= SIDE + 3 * LIGHT + 2 * GAP + SIDE - 1.5)
+    # The compositor of dynOS repeats the first row of the app above it, so nothing may begin in the first two.
+    p = np.asarray(Image.open(picture).convert("RGB")).astype(int)
+    touched = int((np.abs(p[1:2 * scale] - p[0]).max(axis=(0, 2)) > 8).sum() / scale)
+    good = touched <= 2 and off <= 0.55 and wide <= 0.8 and (after is None or after + 10 - room >= SIDE + 3 * LIGHT + 2 * GAP + SIDE - 1.5)
     print("OK    " if good else "FAILED", f"{name} at {scale}: middles " + " ".join(f"{x + 10 - room:.1f}/{y + 10 - room:.1f}" for x, y, _ in lights)
-          + f", {lights[0][2]:.1f} wide" + (f", then something at {after + 10 - room:.0f}" if after else ""))
+          + f", {lights[0][2]:.1f} wide" + (f", then something at {after + 10 - room:.0f}" if after else "") + (f", {touched} px of something in the first two rows" if touched else ""))
     sys.exit(not good)

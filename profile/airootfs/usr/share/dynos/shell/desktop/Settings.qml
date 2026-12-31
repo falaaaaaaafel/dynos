@@ -27,6 +27,7 @@ Item {
             id: kept
             property string accent: "#0a84ff"
             property bool solid: false
+            property real clearness: 0.8           // of the glass, 0 to 1
             property real gravity: 9.80665
             property real friction: 0.35
             property real amount: 1

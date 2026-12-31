@@ -17,6 +17,7 @@ namespace Dynos {
     void                place(PHLWINDOW window, const SArea& part);
     bool                placeBack(PHLWINDOW window);   // as it was before; false when it is in no part
     void                zoom(PHLWINDOW window);        // all of the free screen, and back
+    void                zoomLater(PHLWINDOW window);   // once a new window has its bar, or a press of its bar is over
 
     void                edges(bool on);                // whether an edge of the screen asks for a part at all
 

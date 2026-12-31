@@ -5,6 +5,7 @@
 #include "Glass.hpp"
 #include "Hand.hpp"
 #include "KeyMap.hpp"
+#include "Names.hpp"
 #include "Part.hpp"
 #include "Room.hpp"
 #include "Throw.hpp"
@@ -31,6 +32,7 @@
 #include "../managers/input/InputManager.hpp"
 #include "../output/Monitor.hpp"
 #include "../protocols/core/Compositor.hpp"
+#include "../pointer/PointerManager.hpp"
 #include "../render/Renderer.hpp"
 #include "../render/transformer/TransformerList.hpp"
 #include "../state/MonitorState.hpp"
@@ -56,6 +58,7 @@ static constexpr uint32_t    OPTION_TAP = 400; // ms
 namespace {
     struct SState {
         CKeyMap                        map;
+        std::vector<SName>             names;
         std::string                    keyProblems;
         CKeyTranslator                 keys{map,
                             {.key = [](uint32_t key, bool down) { g_pSeatManager->tellKey(SState::time, key, down ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED); },
@@ -116,6 +119,19 @@ static bool isMac(pid_t pid) {
     std::string   first;
     std::getline(in, first, '\0');
     return first.contains(".app/Contents/MacOS/");
+}
+
+// name-apps writes them whenever an app is installed or updated.
+static void readNames() {
+    std::ifstream     in("/usr/local/share/dynos/names");
+    std::stringstream text;
+    if (in)
+        text << in.rdbuf();
+    g_state->names = namesOf(text.str());
+}
+
+std::string Dynos::titled(const std::string& app, const std::string& title) {
+    return g_state ? named(g_state->names, app, title) : title;
 }
 
 static std::string appOf(SP<CWLSurfaceResource> surface) {
@@ -339,6 +355,7 @@ static std::string onCommand(const std::string& request) {
     }
     if (verb == "keys" && what == "reload") {
         readKeys();
+        readNames();
         return g_state->keyProblems.empty() ? "ok" : g_state->keyProblems;
     }
     if (verb == "press") {
@@ -425,6 +442,20 @@ static std::string onCommand(const std::string& request) {
         slide(WINDOW, speed);
         return "ok";
     }
+    if (verb == "closer") { // the magnifier: where the pointer is, by a factor, or there and back
+        static float last   = 2;
+        float        factor = 0;
+        if (what != "toggle" && (!(std::istringstream(what) >> factor) || factor <= 0))
+            return "closer <factor> | toggle";
+        const auto MONITOR = State::monitorState()->query().vec(Pointer::mgr()->untransformedPosition()).run();
+        if (!MONITOR)
+            return "no such screen";
+        const float NOW = std::max(MONITOR->m_cursorZoom->goal(), 1.F), NEXT = what == "toggle" ? (NOW > 1 ? 1 : last) : std::clamp(NOW * factor, 1.F, 20.F);
+        *MONITOR->m_cursorZoom = NEXT < 1.05F ? 1.F : NEXT;
+        if (what == "toggle" && NOW > 1)
+            last = NOW;
+        return std::format("{:.2f}", MONITOR->m_cursorZoom->goal());
+    }
     if (verb == "edges") {
         if (what != "on" && what != "off")
             return "edges on | off";
@@ -470,6 +501,7 @@ static void sayCall(const std::vector<CCall::eWord>& words) {
 void Dynos::start() {
     g_state = makeUnique<SState>();
     readKeys();
+    readNames();
     auto& events = Event::bus()->m_events;
     g_state->listeners.push_back(events.tick.listen([] {
         tickGenies();

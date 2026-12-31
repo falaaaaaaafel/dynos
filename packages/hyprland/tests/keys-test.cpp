@@ -65,6 +65,11 @@ int main(int, char** argv) {
 
     b.check("firefox", "+super +c -c -super", "+ctrl [C] +c -c -ctrl []");
     b.check("kitty", "+super +c -c -super", "+ctrl +shift [CS] +c -c -ctrl -shift []");
+    b.check("kitty", "+super +period -period -super", "+ctrl +shift [CS] -shift [C] +c -c +shift [CS] -ctrl -shift []");
+    b.check("org.gnome.Ptyxis.Devel", "+super +period -period -super", "+ctrl +shift [CS] -shift [C] +c -c +shift [CS] -ctrl -shift []");
+    b.check("firefox", "+super +period -period -super", "+ctrl [C] -ctrl [] +1 -1 +ctrl [C] -ctrl []");
+    b.check("org.mozilla.firefox", "+super +y -y -super", "+ctrl [C] +35 -35 -ctrl []");
+    b.check("com.vscodium.codium", "+ctrl +a -a -ctrl", "+ctrl [C] +a -a -ctrl []");
     b.check("kitty", "+ctrl +c -c -ctrl", "+ctrl [C] +c -c -ctrl []");
     b.check("qemu-system-x86_64", "+super +c -c -super", "+super [W] +c -c -super []");
     b.check("mac:TextEdit", "+super +c -c -super", "+super [W] +c -c -super []");
@@ -118,8 +123,14 @@ int main(int, char** argv) {
     b.keys.plain(false);
 
     CKeyMap    bad;
-    const auto PROBLEMS = bad.add("super+left home\ncommand = c\nsuper+wrong = home\nsuper+c = nope\n");
-    Bench::say("mistakes are named", std::to_string(std::ranges::count(PROBLEMS, '\n')), "4");
+    const auto PROBLEMS = bad.add("super+left home\ncommand = c\nsuper+wrong = home\nsuper+c = nope\ngroup two names = x\n");
+    Bench::say("mistakes are named", std::to_string(std::ranges::count(PROBLEMS, '\n')), "5");
+    CKeyMap one;
+    one.add("group a = x y*\ngroup a = a z\na b: super+left = up\ncommand a = alt\n");
+    std::string who;
+    for (const char* app : {"x", "yes", "z", "b", "a"})
+        who += std::string(one.rule(app, *parseChord("super+left")) ? "1" : "0") + (one.command(app) == MOD_ALT ? "1 " : "0 ");
+    Bench::say("groups grow and stand for their apps", who, "11 11 11 10 00 ");
     std::cout << (failed ? std::to_string(failed) + " failed.\n" : "All passed.\n");
     return failed != 0;
 }

@@ -216,6 +216,13 @@ void Dynos::zoom(PHLWINDOW window) {
         place(window, PART_ALL);
 }
 
+void Dynos::zoomLater(PHLWINDOW window) {
+    g_pEventLoopManager->doLater([ref = PHLWINDOWREF{window}] {
+        if (const auto WINDOW = ref.lock(); WINDOW)
+            zoom(WINDOW);
+    });
+}
+
 void Dynos::edges(bool on) {
     g_edges = on;
 }

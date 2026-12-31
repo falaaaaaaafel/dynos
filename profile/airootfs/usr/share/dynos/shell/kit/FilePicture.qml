@@ -19,6 +19,7 @@ Item {
     }
     Image {
         id: small
+        antialiasing: true                // in the fan it is turned
         anchors { fill: parent; margins: picture.size * 0.05 }
         asynchronous: true
         fillMode: Image.PreserveAspectFit
@@ -29,6 +30,7 @@ Item {
             visible: picture.shows
             width: small.paintedWidth
             height: small.paintedHeight
+            antialiasing: true
             color: "transparent"
             border { width: 1; color: picture.look.dark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.18) }
         }

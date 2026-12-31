@@ -74,6 +74,7 @@ std::optional<SChord> Dynos::parseChord(std::string_view text) {
 // ---- the file ---------------------------------------------------------------
 //   command [APP…] = ctrl            what Command is; no app means every app
 //   [APP…:] CHORD = CHORD[, CHORD…]  one shortcut
+//   group NAME = APP…                a name for all of them, in the lines below it
 std::string CKeyMap::add(const std::string& text) {
     std::istringstream in(text);
     std::string        problems;
@@ -92,8 +93,26 @@ std::string CKeyMap::add(const std::string& text) {
             continue;
         }
         std::string left = line.substr(0, EQUALS), right = line.substr(EQUALS + 1);
+        const auto  apps = [&](const std::vector<std::string>& named) {
+            std::vector<std::string> all;
+            for (const auto& name : named) {
+                const auto GROUP = m_groups.find(name);
+                if (GROUP == m_groups.end())
+                    all.push_back(name);
+                else
+                    all.insert(all.end(), GROUP->second.begin(), GROUP->second.end());
+            }
+            return all;
+        };
 
         auto        first = words(left);
+        if (!first.empty() && first.front() == "group") {
+            if (first.size() != 2 || words(right).empty())
+                WRONG("a group is one name and its apps");
+            else
+                m_groups[first.back()] = apps(words(right));
+            continue;
+        }
         if (!first.empty() && first.front() == "command") {
             first.erase(first.begin());
             const auto TO = words(right);
@@ -101,13 +120,13 @@ std::string CKeyMap::add(const std::string& text) {
             if (!CHORD || CHORD->key)
                 WRONG("Command can only be modifiers");
             else
-                m_commands.push_back({.apps = first.empty() ? std::vector<std::string>{"*"} : first, .mods = CHORD->mods});
+                m_commands.push_back({.apps = first.empty() ? std::vector<std::string>{"*"} : apps(first), .mods = CHORD->mods});
             continue;
         }
 
         SRule rule;
         if (const auto COLON = left.find(':'); COLON != std::string::npos) {
-            rule.apps = words(left.substr(0, COLON));
+            rule.apps = apps(words(left.substr(0, COLON)));
             left.erase(0, COLON + 1);
         }
         if (rule.apps.empty())
@@ -138,6 +157,7 @@ std::string CKeyMap::add(const std::string& text) {
 void CKeyMap::clear() {
     m_rules.clear();
     m_commands.clear();
+    m_groups.clear();
 }
 
 // A Mac app has a Command key of its own, and knows what it does in text.

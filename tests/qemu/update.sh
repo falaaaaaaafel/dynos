@@ -42,7 +42,7 @@ update-breaks)
     work install
     is "an update that breaks an app is not kept" '.last == "back" and .restart and (.problem | contains("Sigma"))' ;;
 update-works)
-    check "after the restart everything is as before the update" 'versions | cmp - /home/update-test/first && dynos-sigma --check'
+    check "after the restart everything is as before the update" 'versions | cmp - /home/update-test/first && QT_QPA_PLATFORM=offscreen dynos-sigma --check'
     is "why it went back is still told" '(.problem | contains("Sigma")) and (.restart | not)'
     after_nano /usr/bin/true
     echo changed > /home/tester/kept

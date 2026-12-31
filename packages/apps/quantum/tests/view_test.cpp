@@ -273,12 +273,30 @@ static void boxes() {
     }
 }
 
+// The names of keys become signs, and no letter leaves its cell.
+static void names() {
+    const std::pair<std::u32string, std::u32string> all[] = {
+        {U"Ctrl+C stops", U"    ⌃C stops"},           {U"Ctrl+Shift+P", U"         ⌃⇧P"},  {U"ctrl-z x", U"    ⌃z x"},
+        {U"Ctrl alone", U" ⌃   alone"},               {U"Control+K", U"       ⌃K"},        {U"Control is a word", U"Control is a word"},
+        {U"Alt+Ctrl+X", U"       ⌃⌥X"},               {U"Alt is a word", U"Alt is a word"}, {U"ctrl_key = 1", U"ctrl_key = 1"},
+        {U"libctrl.so", U"libctrl.so"},               {U"Ctrl", U" ⌃  "},                  {U"|Ctrl+A|Ctrl+B|", U"|    ⌃A|    ⌃B|"},
+        {U"shift-left", U"shift-left"},               {U"", U""},                          {U"Ctrl+", U" ⌃  +"},
+    };
+    for (const auto& [text, wanted] : all) {
+        std::u32string seen = text;
+        Page::name(seen);
+        IS(QString::fromStdU32String(seen), QString::fromStdU32String(wanted));
+        SAME(seen.size(), text.size());
+    }
+}
+
 int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     qputenv("QT_QUICK_BACKEND", "software");
     QGuiApplication app(argc, argv);
     QTimer          tick;                 // so that waiting for events ends
     tick.start(10);
+    names();
     page();
     for (const char* name : {"zsh", "bash", "fish"})
         shell(name);

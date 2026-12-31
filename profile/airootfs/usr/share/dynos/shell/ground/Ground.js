@@ -62,6 +62,13 @@ function unused(names, wanted) {          // "New Folder", "New Folder 2", ...
     const have = names.map(n => n.toLowerCase())
     for (let i = 1; ; ++i) { const n = i > 1 ? wanted + " " + i : wanted; if (!have.includes(n.toLowerCase())) return n }
 }
+// A disk lies among the files. No file can be called "/…", so that is how the names of disks begin here.
+function nameOfDisk(label, taken) {
+    const name = "/" + label.replace(/\//g, ":")
+    for (let i = 1; ; ++i) { const n = i > 1 ? name + "/" + i : name; if (!taken.includes(n)) return n }
+}
+function isDisk(name) { return name.startsWith("/") }
+function shownAs(name) { return isDisk(name) ? name.split("/")[1] : name }
 function wrongName(name) { return !name || name === "." || name === ".." || name.includes("/") || name.length > 255 }
 // How much of a name is chosen when it is to be changed: all but the ending.
 function stem(name, folder) { const dot = name.lastIndexOf("."); return folder || dot < 1 ? name.length : dot }

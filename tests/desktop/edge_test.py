@@ -23,7 +23,7 @@ if len(sys.argv) > 2:
     with tempfile.TemporaryDirectory(prefix="dynos-edge-") as tmp:
         work = Path(tmp) / "dynoshell"; work.mkdir()
         subprocess.run(f'git -C "{sys.argv[1]}" archive HEAD | tar -xf - -C "{work}"', shell=True, check=True)
-        for p in sorted((ROOT / "packages/dynoshell").glob("*.patch")): subprocess.run(["patch", "-s", "-p1", "-i", str(p)], cwd=work, check=True)
+        for p in sorted((ROOT / "packages/dynoshell").glob("*.patch")): subprocess.run(["patch", "-E", "-s", "-p1", "-i", str(p)], cwd=work, check=True)
         theirs = [f for f in work.rglob("*.qml") if "tests" not in f.parts]
         for f in theirs: bad += views("DynoShell " + str(f.relative_to(work)), f.read_text())
         print(f"{len(theirs)} files of DynoShell read")

@@ -33,7 +33,20 @@ function sheet(group, ending, small, dark) {
         + (word ? sign(SIGNS[group] || "file", ink, 1.900, 42, 42, 44) + "<text x='64' y='109' font-family='Inter' font-size='15' font-weight='700' text-anchor='middle' fill='" + ink + "'>" + word.replace(/[^A-Z0-9]/g, "") + "</text>"
                 : sign(SIGNS[group] || "file", ink, small ? 2.600 : 1.900, small ? 32 : 38, small ? 45 : 50, small ? 64 : 52)))
 }
+// A disk in its case, seen from the front and a little from above. `kind`: usb, card, disc or disk.
+const ON_DISKS = { usb: "usb", card: "sd-card", disc: "circle-dot" }
+function disk(kind, dark) {
+    const top = dark ? ["#c9ccd3", "#a3a7b0"] : ["#f7f8fa", "#d9dce2"], front = dark ? ["#8b8f99", "#70747e"] : ["#c3c7cf", "#a4a9b3"]
+    return url("<defs><linearGradient id='a' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='" + top[0] + "'/><stop offset='1' stop-color='" + top[1] + "'/></linearGradient>"
+        + "<linearGradient id='b' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='" + front[0] + "'/><stop offset='1' stop-color='" + front[1] + "'/></linearGradient></defs>"
+        + "<path d='M31 22h66c6 0 9 3 10.500 8.500L119 80v16c0 6-4 10-10 10H19c-6 0-10-4-10-10V80l11.500-49.500C22 25 25 22 31 22z' fill='url(#b)' stroke='#000' stroke-opacity='.22' stroke-width='1.500'/>"
+        + "<path d='M31 22h66c6 0 9 3 10.500 8.500L118.500 80h-109l11-49.500C22 25 25 22 31 22z' fill='url(#a)'/>"
+        + "<path d='M9.500 80.500h109' stroke='#fff' stroke-opacity='.6' stroke-width='1.500'/>"
+        + "<circle cx='105' cy='93' r='3' fill='#34c759'/>"
+        + (ON_DISKS[kind] ? "<g transform='translate(0 8) scale(1 .86)'>" + sign(ON_DISKS[kind], dark ? "#4b4f58" : "#767b86", 1.900, 45, 27, 38) + "</g>" : ""))
+}
 function of(entry, size, home, dark) {
+    if (entry.disk) return disk(entry.disk, dark)
     if (entry.folder) return folder(size < 28 ? "" : entry.name, size >= 28 && entry.path === home, dark)
     const dot = entry.name.lastIndexOf(".")
     return sheet(entry.group, dot > 0 ? entry.name.slice(dot + 1) : "", size < 40, dark)

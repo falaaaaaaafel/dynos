@@ -44,4 +44,26 @@ names = lambda by: run(f"sorted({made},'{by}').map(f=>f.name).join()")
 check("the last one comes first, and one that is still written not at all", names("added") == "a.zip,c.pdf,b.pdf,Folder,Photo.JPG")
 check("by name and by kind", names("name") == "a.zip,b.pdf,c.pdf,Folder,Photo.JPG" and names("kind") == "a.zip,Folder,Photo.JPG,b.pdf,c.pdf")
 check("a picture shows itself, whatever the case of its ending", run(f"sorted({made},'added').filter(f=>f.picture).map(f=>f.name).join()") == "Photo.JPG")
+text = """= text/plain
+Default application for `text/plain': org.gnome.TextEditor.desktop
+Registered applications:
+\torg.gnome.TextEditor.desktop
+\tcode.desktop
+\tlibreoffice-writer.desktop
+Recommended applications:
+\torg.gnome.TextEditor.desktop
+\tcode.desktop
+= text/html
+Default application for `text/html': firefox.desktop
+Registered applications:
+\tfirefox.desktop
+\torg.gnome.TextEditor.desktop
+\tcode.desktop
+Recommended applications:
+\tfirefox.desktop
+"""
+js.globalObject().setProperty("said", text); js.globalObject().setProperty("one", text.split("= text/html")[0])
+check("which apps open a file: the one that does it by itself first", run("JSON.stringify(openers(one))") == '{"kinds":["text/plain"],"apps":["org.gnome.TextEditor","code","libreoffice-writer"],"standard":"org.gnome.TextEditor"}')
+check("for two kinds only those that open both", run("JSON.stringify(openers(said))") == '{"kinds":["text/plain","text/html"],"apps":["org.gnome.TextEditor","code"],"standard":""}')
+check("and none for what nobody knows", run("JSON.stringify([openers(''),openers(\"= x/y\\nNo default applications for `x/y'\\n\")])") == '[{"kinds":[],"apps":[],"standard":""},{"kinds":["x/y"],"apps":[],"standard":""}]')
 sys.exit(1 if failed else 0)

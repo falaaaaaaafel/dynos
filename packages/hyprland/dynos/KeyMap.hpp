@@ -55,6 +55,7 @@ namespace Dynos {
 
         std::vector<SRule>    m_rules;
         std::vector<SCommand> m_commands;
+        std::map<std::string, std::vector<std::string>> m_groups;
     };
 
     // Follows the keys that are down and tells one app at a time.

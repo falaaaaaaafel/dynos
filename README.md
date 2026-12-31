@@ -22,7 +22,7 @@ On an Arch computer: `sudo build/build-iso.sh full`. Quick check without buildin
 Prefer a USB drive? Use `mac/write-usb.command`, and also allow **booting from external media**.
 
 ## 3. Try it first
-Hold **Option** while starting up, then choose **Install dynOS** or **EFI Boot**. Open a terminal (⌘↩) and run `dynos-check`, then try the sound, the microphone, and closing the lid for 10 minutes. If something important fails, do not install; try the `safe` variant.
+Hold **Option** while starting up, then choose **Install dynOS** or **EFI Boot**. Open **Quantum**, the terminal in the Dock, and run `dynos-check`, then try the sound, the microphone, and closing the lid for 10 minutes. If something important fails, do not install; try the `safe` variant.
 
 ## 4. Install
 Open **Install dynOS**: choose a place, create an account, install. The macOS partitions, the EFI partition, and the partitions that the installer uses are never offered.
