@@ -51,6 +51,7 @@ Item {
     readonly property var things: [...pinned].map(app).concat(running.filter(id => !pinned.includes(id)).map(app), [{ id: "line2", kind: "line" }, { id: "trash", kind: "trash", name: "Trash", source: "", plate: false, progress: -1, badge: "" }])
     function heard() { const l = log; log = []; return JSON.stringify(l) }
     function spot(id) { const t = dock.tileOf(id); return JSON.stringify(t ? [t.x + t.width / 2, t.y + t.height / 2, t.width] : null) }
+    function shows(id) { const t = dock.tileOf(id); return t && t.info.name || "" }
     function busy() { return dock.busy }
     function news(same) { fresh = same ? things.map(t => Object.assign({}, t)) : null }
     property var fresh: null
@@ -125,6 +126,14 @@ p = spot("x"); QTest.mousePress(view, Qt.LeftButton, Qt.NoModifier, p)
 for i in range(1, 6): QTest.mouseMove(view, p - QPoint(8 * i, 0)); QTest.qWait(16)
 scene.setProperty("running", ["b"]); QTest.qWait(900); QTest.mouseMove(view, p - QPoint(30, 0)); QTest.mouseRelease(view, Qt.LeftButton, Qt.NoModifier, p - QPoint(30, 0)); heard()
 say("an app may end while its icon is carried: the Dock rests", rest()); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, spot("a")); seen = heard(); say("and hears clicks", seen == ["chosen a"], seen)
+# A window that was put away comes back: its tile goes out where it stands, as it looked.
+scene.setProperty("running", ["b", "y", "z"]); QTest.qWait(300); rest(); was = json.loads(scene.spot("y")); scene.setProperty("running", ["b", "z"]); way = []
+for _ in range(60):
+    now, after = json.loads(scene.spot("y")), json.loads(scene.spot("z"))
+    if not now: break
+    way.append((now[0], after[0], now[2], scene.shows("y"))); QTest.qWait(8)
+say("a tile that leaves shrinks where it stands, before the next one", len(way) > 3 and all(n < z and abs(n - was[0]) < was[2] for n, z, _, _ in way), way)
+say("and keeps its picture until it is gone", all(name == "y" for *_, name in way), way); rest()
 for edge in ("bottom", "left", "right"):
     scene.lie(edge); QTest.qWait(1500); p = json.loads(scene.places())
     say(f"at the {edge}: menu, stack, windows and a carried icon are where the Dock is", p["menu"] == p["real"][0] and p["hand"] == p["real"] and p["stack"] == p["real"] and p["fly"] == p["real"] and p["sky"] == [0, 0], p)

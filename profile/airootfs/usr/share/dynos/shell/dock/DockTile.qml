@@ -9,7 +9,9 @@ Item {
     required property string key
     required property var dock
 
-    readonly property var info: dock.info[key] || {}
+    readonly property var now: dock.info[key]
+    property var info: ({})               // what it showed last, for as long as it takes to leave
+    onNowChanged: if (now) info = now
     readonly property bool line: info.kind === "line"
     property var sim: null                // its state in the world of Newton (DockView.newSim)
     property real tall: 1                 // squash, its volume stays the same

@@ -64,15 +64,20 @@ Item {
                     rows.remove(i)
             }
         }
-        dock.items.forEach((one, i) => {
+        // What leaves keeps its place until it is gone: the others stand around it.
+        const leaves = k => k < rows.count && !info[rows.get(k).key]
+        let i = 0
+        dock.items.forEach(one => {
             let at = -1
             for (let k = 0; k < rows.count; ++k)
                 if (rows.get(k).key === one.id) at = k
+            while (leaves(i)) ++i
             if (at < 0)
                 rows.insert(Math.min(i, rows.count), { key: one.id })
             else if (at !== i && i < rows.count && !dock.carried)
                 rows.move(at, i, 1)
             const tile = tiles.itemAt(Math.min(i, rows.count - 1))
+            ++i
             if (tile && tile.sim) {
                 tile.sim.gone = false
                 if (one.starting && !tile.sim.air)
@@ -209,7 +214,8 @@ Item {
             const shape = Newton.squash(sim.flat.x)
             tile.tall = shape.tall
             tile.wide = shape.wide
-            const along = x + sim.slot.x, across = under + high
+            const small = tile.line ? 0 : (1 - Math.min(1, sim.grow.x)) * dock.base / 2 // it comes out of its middle, and goes back there
+            const along = x + sim.slot.x, across = under + high + small
             tile.width = dock.upright && tile.line ? dock.base : size
             tile.height = tile.line && !dock.upright ? dock.base : size
             tile.x = dock.edge === "left" ? across : dock.edge === "right" ? dock.width - across - tile.width : along

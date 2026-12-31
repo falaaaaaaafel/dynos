@@ -185,7 +185,7 @@ Item {
                         Rectangle { anchors { fill: parent; margins: -3 } color: "transparent"; radius: Corner.around(4, 3); border { width: 3; color: chip.now ? mission.look.accent : mission.target === chip.modelData.id ? "#ffffff" : "transparent" } }
                         TapHandler { onTapped: { mission.desktopPicked(chip.modelData.id); mission.close() } }
                     }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: chip.modelData.name; color: "#ffffff"; style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.4); font { family: mission.look.font; pixelSize: 12; weight: chip.now ? Font.DemiBold : Font.Medium } }
+                    Caption { anchors.horizontalCenter: parent.horizontalCenter; look: mission.look; text: chip.modelData.name; words.font { pixelSize: 12; weight: chip.now ? Font.DemiBold : Font.Medium } }
                 }
             }
         }
@@ -194,8 +194,8 @@ Item {
             width: 40
             height: 40
             radius: 20
-            color: Qt.rgba(1, 1, 1, plus.hovered ? 0.34 : 0.2)
-            Glyph { anchors.centerIn: parent; name: "plus"; size: 20; color: "#ffffff" }
+            color: mission.look.dark ? Qt.rgba(0.1, 0.1, 0.11, plus.hovered ? 0.85 : 0.66) : Qt.rgba(1, 1, 1, plus.hovered ? 0.95 : 0.78) // as Caption
+            Glyph { anchors.centerIn: parent; name: "plus"; size: 20; color: mission.look.text }
             HoverHandler { id: plus }
             TapHandler { onTapped: mission.desktopWanted() }
             Accessible.role: Accessible.Button
@@ -284,16 +284,12 @@ Item {
                 opacity: carry.active ? 0 : Math.max(0, win.t * 2 - 1)
                 spacing: 2
                 AppIcon { anchors.horizontalCenter: parent.horizontalCenter; width: 46; height: 46; source: win.modelData.source; plate: win.modelData.plate; dark: mission.look.dark; sharp: 92 }
-                Text {
+                Caption {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(implicitWidth, Math.max(120, win.width))
-                    elide: Text.ElideMiddle
+                    look: mission.look
+                    most: Math.max(120, win.width)
                     opacity: win.lit ? 1 : 0
                     text: win.modelData.title
-                    color: "#ffffff"
-                    style: Text.Raised
-                    styleColor: Qt.rgba(0, 0, 0, 0.45)
-                    font { family: mission.look.font; pixelSize: 13; weight: Font.Medium }
                 }
             }
             HoverHandler { enabled: win.part; onHoveredChanged: if (hovered) mission.over = win.modelData.address; else if (mission.over === win.modelData.address) mission.over = "" }
@@ -320,12 +316,12 @@ Item {
             }
         }
     }
-    Text {
+    Caption {
         anchors.centerIn: parent
         visible: mission.there && mission.mine.length === 0 && mission.mode !== "desktop"
         opacity: mission.amount
+        look: mission.look
         text: "No open windows"
-        color: "#ffffff"
-        font { family: mission.look.font; pixelSize: 20; weight: Font.DemiBold }
+        words.font { pixelSize: 20; weight: Font.DemiBold }
     }
 }
