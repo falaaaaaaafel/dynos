@@ -108,6 +108,7 @@ fresh(); put(disk / "@/usr/bin/weston.needs", "libold.so => not found\n"); work(
 ok("what was broken before is no reason to go back", version() == "2" and u.status()["last"] == "installed", u.status())
 fresh(); (box / "cut").touch(); wrong = work("install"); s = u.status()
 ok("the internet goes away: nothing was changed", "Nothing was changed. There is no connection" in s["problem"] and version() == "1" and names() == ["@"] and not s["restart"] and (disk / "@/var/lib/pacman/sync/core.db").read_text() == "old\n", (wrong, names(), s))
+(box / "cut").unlink(); u.check(False); s = u.status(); ok("  and that is over when looking works again", not s["problem"] and s["count"] == 3, s)
 fresh(); put(box / "news"); work("install"); ok("nothing new: no copy is kept", names() == ["@"] and u.status()["last"] == "nothing")
 fresh(); put(disk / "@/var/lib/pacman/db.lck"); work("install"); ok("a lock that was left over is no obstacle", version() == "2")
 fresh(); u.shutil.disk_usage = lambda _: type("free", (), {"free": 10 ** 9})(); ok("too little room is said before anything happens", "too little room" in work("install") and names() == ["@"]); u.shutil.disk_usage = lambda _: type("free", (), {"free": 10 ** 11})()

@@ -460,7 +460,8 @@ def status():
     if done.get("at", 0) > seen.get("at", 0) and done.get("result") != "back":
         parts = []                              # installed since
     restart = done.get("result") in ("installed", "back") and done.get("boot") == boot()
-    problem = done.get("problem") or seen.get("problem") or ""
+    over = seen.get("at", 0) > done.get("failed", float("inf"))    # looked again since the update could not be made
+    problem = (not over and done.get("problem")) or seen.get("problem") or ""
     with contextlib.suppress(Problem, OSError, ValueError, KeyError, IndexError):
         name = root()[2]
         if name.startswith("@before-") and not restart:
@@ -530,7 +531,7 @@ def main(words):
                 clean() if number == "clean" else install() if number == "install" else back(int(number.split("-")[1]))
             except Exception as e:
                 if number != "clean":
-                    write(ROOT / STATE, dict(read(ROOT / STATE), problem=str(e) if isinstance(e, Problem) else f"The update stopped: {e}"[:300]))
+                    write(ROOT / STATE, dict(read(ROOT / STATE), problem=str(e) if isinstance(e, Problem) else f"The update stopped: {e}"[:300], failed=time.time()))
                 raise
             return 0
         if what in ("ask", "check"):
