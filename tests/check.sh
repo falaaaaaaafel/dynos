@@ -20,6 +20,7 @@ python3 -B tests/test_space.py >"$t/space" 2>&1 && ok "disk rules: $(grep -oE 'R
 python3 -B tests/name_apps_test.py >"$t/names" 2>&1 && python3 -B tests/alarms_test.py >>"$t/names" 2>&1 && python3 -B tests/label_keys_test.py >>"$t/names" 2>&1 && ok "app names, pictures, alarms and keys" || { fail "app names"; cat "$t/names"; }
 python3 -B tests/keys_test.py >"$t/keys" 2>&1 && ok "names of keys: $(grep -c ^OK "$t/keys") tests passed$(grep "^NOT TESTED" "$t/keys" | sed 's/^/; /' | tr -d '\n')" || { fail "names of keys"; grep -v "^OK" "$t/keys"; }
 python3 -B tests/power_limit_test.py >"$t/power" 2>&1 && ok "power limit" || { fail "power limit"; cat "$t/power"; }
+python3 -B tests/settings_helper_test.py >"$t/helper" 2>&1 && ok "Touch ID and keyboard light, the parts outside the shell: $(grep -c ^OK "$t/helper") tests passed" || { fail "Touch ID and keyboard light"; grep -v "^OK" "$t/helper"; }
 python3 -B tests/elsewhere_test.py >"$t/elsewhere" 2>&1 && ok "apps from elsewhere: $(grep -c ^OK "$t/elsewhere") tests passed" || { fail "apps from elsewhere"; grep -v "^OK" "$t/elsewhere"; }
 python3 -B tests/update_test.py >"$t/update" 2>&1 && ok "updates, and taking them back: $(grep -c ^OK "$t/update") tests passed" || { fail "updates"; grep -v "^OK" "$t/update"; }
 [[ $(uname) != Linux ]] || { python3 -B tests/session_test.py >"$t/session" 2>&1 && ok "log in: $(grep -c ^OK "$t/session") tests passed" || { fail "log in"; cat "$t/session"; }; }
