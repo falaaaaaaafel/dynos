@@ -77,6 +77,8 @@ PREBUILT: the seven are built by `packages/crafts/build.sh`, not there.
 `profile/packages-common.txt`: `dynos-crafts-theorem` and so on, one line for each green app. LibreOffice stays for what the tests do not
 prove: .doc, .xls, .ppt, .odp, and .odt and .ods, which are read but whose way back is not tested.
 
+Theorem is there already in `mimeapps.list` and in the Dock (`shell/desktop/Settings.qml`); both do nothing where it is not installed.
+
 `profile/airootfs/etc/xdg/mimeapps.list`, only for kinds whose way there and back is proven:
 
     application/vnd.openxmlformats-officedocument.wordprocessingml.document=org.dynos-crafts.Theorem.desktop;libreoffice-writer.desktop

@@ -31,7 +31,7 @@ Item {
             property real gravity: 9.80665
             property real friction: 0.35
             property real amount: 1
-            property list<string> pinned: ["org.dynos.Vault", "firefox", "org.mozilla.Thunderbird", "org.dynos.Quantum", "org.gnome.TextEditor", "libreoffice-writer", "org.dynos.Sigma", "dynos-settings"]
+            property list<string> pinned: ["org.dynos.Vault", "firefox", "org.mozilla.Thunderbird", "org.dynos.Quantum", "org.gnome.TextEditor", "org.dynos-crafts.Theorem", "org.dynos.Sigma", "dynos-settings"]
             property real dockSize: 52
             property real dockMagnified: 1.55
             property string dockEdge: "bottom"
