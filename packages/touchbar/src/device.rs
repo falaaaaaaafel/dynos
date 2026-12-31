@@ -73,8 +73,8 @@ impl Panel {
         let connector = all.connectors().iter().filter_map(|c| card.get_connector(*c, true).ok()).find(|c| c.state() == connector::State::Connected).ok_or("nothing is connected")?;
         let mode = *connector.modes().first().ok_or("no mode")?;
         let (across, along) = mode.size();
-        if along / across.max(1) < 30 {
-            return Err("that is no Touch Bar".into());
+        if along / across.max(1) < 30 || across != crate::lay::HEIGHT as u16 {
+            return Err(format!("a panel of {along} x {across} is no Touch Bar that is known").into());
         }
         let crtc = card.get_crtc(*all.crtcs().first().ok_or("no CRTC")?)?;
         let plane = *card.plane_handles()?.first().ok_or("no plane")?;

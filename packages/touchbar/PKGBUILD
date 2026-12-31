@@ -12,7 +12,7 @@ options=(!debug !lto)   # Cargo.toml has its own
 
 _cargo() { ( cd "$startdir" && DYNOS_GLYPHS="$startdir/glyphs.js" CARGO_TARGET_DIR="$srcdir/target" cargo "$@" --locked ); }
 build() { _cargo build --release; }
-check() { _cargo test; }
+check() { for w in 2008 2170; do DYNOS_BAR_WIDTH=$w _cargo test; done; }   # with a key for Esc, and with Esc on the bar
 package() {
     install -Dm755 "$srcdir/target/release/dynos-touchbar" -t "$pkgdir/usr/bin"
     install -Dm644 "$startdir/dynos.conf" -t "$pkgdir/usr/lib/systemd/user/kait2en-touchbar.service.d"

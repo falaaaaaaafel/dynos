@@ -3,7 +3,7 @@
 use std::io::Write;
 
 use crate::{
-    lay::{HEIGHT, WIDTH},
+    lay::{HEIGHT, width},
     paint::{Colour, Frame, Signs, TEXT},
     scene::{Act, Face, Files, Level, LevelPage, Media, Own, Page, Timer, World, compose},
     stage::{Deed, Stage},
@@ -52,7 +52,7 @@ fn states() -> Vec<(&'static str, World, Touch)> {
 
 /// One row as it is after everything has come to rest, with a finger from the first place to the second.
 pub fn picture(world: &World, touch: Touch, signs: &mut Signs) -> Frame {
-    let (mut stage, mut frame) = (Stage::new(), Frame::new(WIDTH as usize, HEIGHT as usize));
+    let (mut stage, mut frame) = (Stage::new(), Frame::new(width() as usize, HEIGHT as usize));
     let mut world = world.clone();
     stage.show(&compose(&world), 0.0, signs);
     stage.settle();
@@ -81,7 +81,7 @@ pub fn write(path: &str, signs: &mut Signs) -> std::io::Result<()> {
     const SIDE: usize = 48;
     const ROW: usize = 128;
     let states = states();
-    let (width, height) = (WIDTH as usize + 2 * SIDE, states.len() * ROW + SIDE + 16);
+    let (width, height) = (width() as usize + 2 * SIDE, states.len() * ROW + SIDE + 16);
     let mut sheet = Frame::new(width, height);
     sheet.pixels.fill(0x1c1c1f);
     for (i, (name, world, touch)) in states.iter().enumerate() {

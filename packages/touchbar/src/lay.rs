@@ -1,8 +1,20 @@
 //! The measures of the bar. They are those of the title bars (look/Corner.js): 32 times powers of the golden ratio, as whole even
 //! numbers. A thing that can be touched is 52 high in the 60 of the bar, a sign 32, the room beside it 20: 72 wide together.
 
-pub const WIDTH: f32 = 2008.0;
+use std::sync::OnceLock;
+
 pub const HEIGHT: f32 = 60.0;
+
+static WIDTH: OnceLock<f32> = OnceLock::new();
+
+/// How wide the bar is. The panel says it: 2170 on a Mac whose Esc is on the bar, 2008 on one with a key for it.
+pub fn width() -> f32 {
+    *WIDTH.get_or_init(|| std::env::var("DYNOS_BAR_WIDTH").ok().and_then(|w| w.parse().ok()).unwrap_or(2170.0))
+}
+/// Once, before the first picture.
+pub fn is_wide(panel: usize) {
+    let _ = WIDTH.set(panel as f32);
+}
 pub const DOTS: f32 = 2.0; // of the panel for one logical pixel
 
 pub const TALL: f32 = 52.0; // golden(1)

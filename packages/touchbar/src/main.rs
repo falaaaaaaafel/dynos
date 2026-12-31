@@ -22,7 +22,7 @@ use std::{
     os::fd::RawFd,
     process::{Child, Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use serde_json::{Value, json};
@@ -30,7 +30,7 @@ use serde_json::{Value, json};
 use bus::Bus;
 use device::{Clicks, Digitizer, Events, Keys, Touch};
 use hypr::Hypr;
-use lay::{HEIGHT, WIDTH};
+use lay::{HEIGHT, width};
 use link::{Door, Line};
 use paint::{Frame, Signs};
 use scene::{Act, Files, Kind, Level, LevelPage, Page, Scene, Timer, World, compose};
@@ -662,7 +662,7 @@ impl Bar {
         self.stir();
         if was == Awake::Dark
             && let Touch::Down(_, x) = touch
-            && x * WIDTH > lay::EDGE + lay::ESC
+            && x * width() > lay::EDGE + lay::ESC
         {
             self.only_woke = true;
         }
@@ -677,8 +677,8 @@ impl Bar {
             return;
         }
         let deeds = match touch {
-            Touch::Down(finger, x) => self.stage.down(finger, x * WIDTH, now, &mut self.signs),
-            Touch::Move(finger, x) => self.stage.moved(finger, x * WIDTH, now),
+            Touch::Down(finger, x) => self.stage.down(finger, x * width(), now, &mut self.signs),
+            Touch::Move(finger, x) => self.stage.moved(finger, x * width(), now),
             Touch::Up(finger) => self.stage.up(finger, now, &mut self.signs),
         };
         self.deeds(deeds);
@@ -776,12 +776,21 @@ fn open() -> device::Result<(Out, Digitizer, Option<Events>)> {
         let log = std::fs::File::create(place.join("log"))?;
         return Ok((Out::Folder { log, place: place.clone() }, device::pretend_digitizer(&place.join("touch"))?, Some(device::pretend(&place.join("keys"))?)));
     }
-    let out = Out::Mac { panel: device::Panel::open()?, lamp: device::Lamp::open()?, keys: Keys::open()?, clicks: Clicks::open() };
+    let panel = device::Panel::open()?;
+    lay::is_wide(panel.width);
+    let out = Out::Mac { panel, lamp: device::Lamp::open()?, keys: Keys::open()?, clicks: Clicks::open() };
     Ok((out, device::digitizer()?, device::modifiers().inspect_err(|e| eprintln!("dynos-touchbar: fn: {e}")).ok()))
 }
 
 fn run() -> device::Result<()> {
-    let (out, mut digitizer, mut modifiers) = open()?;
+    // The bar has just come from its driver, and the login hands its files over a moment later.
+    let began = Instant::now();
+    let (out, mut digitizer, mut modifiers) = loop {
+        match open() {
+            Err(_) if began.elapsed() < Duration::from_secs(4) => std::thread::sleep(Duration::from_millis(100)),
+            all => break all?,
+        }
+    };
     // SAFETY: the handler only sets a flag.
     unsafe {
         libc::signal(libc::SIGINT, stop as *const () as libc::sighandler_t);
@@ -795,7 +804,7 @@ fn run() -> device::Result<()> {
         started: Instant::now(),
         world: World { own: wish.strip.clone(), keys_first: wish.keys_first, light: 0.5, sound: 0.5, desktop: 1, ..World::default() },
         wish, scene: Scene::default(), stage: Stage::new(), signs: Signs::new().ok_or("no font")?,
-        frame: Frame::new(WIDTH as usize, HEIGHT as usize), shown: vec![1; WIDTH as usize * HEIGHT as usize],
+        frame: Frame::new(width() as usize, HEIGHT as usize), shown: vec![1; width() as usize * HEIGHT as usize],
         out, awake: Awake::Dark, only_woke: false, dims: None, darkens: None, page_ends: None, command_since: None, drawn: -1.0, dirty: true,
         address: String::new(), hypr: Hypr::open(), session: Bus::session(), system: Bus::system(), island: None, tabs: None, chosen: None,
         screen_lamp: device::screen_lamp(), key_lamp: device::key_lamp(), waiting: [None; 3], sent: [-1.0; 3], set: [-9.0; 3], sounding: None, glow: 1.0,

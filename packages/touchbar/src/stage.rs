@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    lay::{APART, EDGE, ESC, GAP, HEIGHT, HELD, NEAR, SIDE, SIGN, START, TALL, WIDTH, WORDS},
+    lay::{APART, EDGE, ESC, GAP, HEIGHT, HELD, NEAR, SIDE, SIGN, START, TALL, WORDS, width},
     motion::Spring,
     paint::{ACCENT, Colour, Frame, HOVER, LINE, QUIET, RED, Signs, TEXT, WHITE},
     scene::{Act, Face, Item, Kind, Level, Scene, Tone},
@@ -114,7 +114,7 @@ pub fn lay_out(scene: &Scene, signs: &mut Signs) -> Vec<(Item, f32, f32)> {
         }
         if items.is_empty() { right } else { right + GAP - APART }
     };
-    let mut end = from_right(&scene.strip, WIDTH - EDGE, &mut all, signs);
+    let mut end = from_right(&scene.strip, width() - EDGE, &mut all, signs);
     end = from_right(&scene.chips, end, &mut all, signs);
     end = from_right(&scene.right, end, &mut all, signs);
     let mut start = START;
@@ -150,7 +150,7 @@ pub fn lay_out(scene: &Scene, signs: &mut Signs) -> Vec<(Item, f32, f32)> {
         if long > free {
             sizes.iter_mut().for_each(|s| *s *= (free - gaps) / fixed);
         } else {
-            at = ((WIDTH - long) / 2.0).clamp(start, end - long);
+            at = ((width() - long) / 2.0).clamp(start, end - long);
         }
     }
     for (one, wide) in scene.middle.iter().zip(sizes) {
