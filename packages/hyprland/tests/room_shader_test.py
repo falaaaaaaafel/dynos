@@ -3,7 +3,7 @@
 # without and with the room around it (dynos/Room.hpp). Usage: room_shader_test.py HYPRLAND/src/render/shaders/glsl [picture.png]
 # Needs PySide6 and OpenGL 3.3.
 import math, re, sys
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QOffscreenSurface, QOpenGLContext, QPainter, QPainterPath, QSurfaceFormat, QVector2D, QVector4D
 from PySide6.QtOpenGL import QOpenGLFramebufferObject, QOpenGLShader, QOpenGLShaderProgram, QOpenGLTexture, QOpenGLVertexArrayObject
 
@@ -84,6 +84,13 @@ for scale in (1, 2):
     left = [min(c.redF(), c.greenF(), c.blueF()) for y in (2 * scale, h - 1 - 2 * scale) for c in (out.pixelColor(x, y) for x in range(40 * scale, w - 40 * scale))]
     ok(f"at scale {scale}: and nothing of them is drawn out into a line", min(left) > .86, round(min(left), 2))
     if len(sys.argv) > 2: out.save(sys.argv[2].replace(".png", f"-words-{scale}.png"))
+    # Tabs that begin two dots below the edge, as in Firefox: above them goes on what is there, and not the tab. A single line at the edge is no paper.
+    for name, strip, line in (("tabs near the edge leave what is above them", 2, None), ("a hairline at the edge is not drawn out", 0, "#404040")):
+        page = QImage(w, h, QImage.Format_RGBA8888); page.fill(QColor("#ffffff")); p = QPainter(page); p.setRenderHint(QPainter.Antialiasing); p.scale(s, s)
+        if strip: p.setBrush(QColor("#dcdce0")); p.setPen(QColor("#b0b0b4")); p.drawRoundedRect(QRectF(93.5, strip + .5, 150, 25), 12, 12)
+        else: p.fillRect(0, 0, W, 1, QColor(line))
+        p.end(); out, r = draw(page, 10, scale); rows = range(0, r - s) if strip else range(0, 2 * s)
+        dark = min(out.pixelColor(x, y).red() for y in rows for x in range(50 * s, out.width() - 50 * s)); ok(f"at scale {scale}: {name}", dark > 252, dark)
 # Apps that round their own corners leave a hole there; one that is see-through all over is left as it is.
 def own_corners(round_by, see=1.0):
     im = QImage(W, H, QImage.Format_RGBA8888_Premultiplied); im.fill(Qt.transparent); p = QPainter(im); p.setRenderHint(QPainter.Antialiasing); path = QPainterPath(); path.addRoundedRect(0, 0, W, H, round_by, round_by); p.setClipPath(path)
