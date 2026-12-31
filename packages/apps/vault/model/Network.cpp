@@ -12,6 +12,17 @@ Network::Network(QObject* parent) : QObject(parent) {
     refresh();
 }
 
+Network::~Network() {                                          // `gio mount --monitor` never ends by itself
+    auto all = findChildren<QProcess*>();
+    for (auto* p : all << &m_events) {
+        p->disconnect(this);
+        if (p->state() == QProcess::NotRunning)
+            continue;
+        p->kill();
+        p->waitForFinished(200);
+    }
+}
+
 bool Network::known(const QString& uri) {
     static const QStringList schemes{"smb", "sftp", "ftp", "ftps", "dav", "davs", "nfs", "afp", "mtp", "gphoto2", "afc"};
     const QUrl url(uri);

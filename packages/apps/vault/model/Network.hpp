@@ -14,6 +14,7 @@ class Network : public QObject {
     Q_OBJECT
   public:
     explicit Network(QObject* parent = nullptr);
+    ~Network() override;
     QList<Remote>        all() const { return m_all; }
     void                 open(const QString& uri, const QString& user = {}, const QString& password = {}); // mounts it if need be
     void                 leave(const QString& uri);
