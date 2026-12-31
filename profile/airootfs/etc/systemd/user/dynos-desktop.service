@@ -10,6 +10,8 @@ ExecStartPre=-/usr/bin/rm -f %t/dynos-menus.sock
 # A folder can be watched only when it is there: without these the first change of a setting and the first app of a person would
 # wait for the next login.
 ExecStartPre=/usr/bin/mkdir -p %E/dynos %S/dynos %h/.local/share/applications
+# Which files and folders are open is nobody else's business (docs/reopen.md).
+ExecStartPre=/usr/bin/mkdir -p -m 700 %S/dynos/reopen
 # Two pools of memory instead of 32, and what is free goes back after 2 s: about 70 MB less, and nothing slower.
 Environment=MALLOC_CONF=narenas:2,dirty_decay_ms:2000,muzzy_decay_ms:0,background_thread:true
 # Hyprland hangs up after each answer, which Quickshell reports as a fault: 300 lines an hour in the journal.
