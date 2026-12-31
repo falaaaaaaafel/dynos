@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ILSpy (WPF, .NET 10) on a screen with two dots per point, drawn in each way that Wine has: which one fills its window?
 set -uo pipefail
-out=/dynos/test-results; mkdir -p "$out"; trap 'chmod -R a+rX "$out"' EXIT
+out=/dynos/test-results; mkdir -p "$out"; chmod 1777 "$out"; trap 'chmod -R a+rX "$out"' EXIT
 pacman -S --noconfirm --needed wine wine-mono xorg-server-xvfb xorg-xrdb xorg-xwininfo imagemagick vulkan-swrast mesa mesa-utils inter-font noto-fonts unzip git jq openbox python >/dev/null 2>&1; wine --version
 useradd -m win; H=/home/win; as() { runuser -u win -- env HOME=$H DISPLAY=:7 WINEDEBUG="${DEBUG:-fixme-all}" LIBGL_ALWAYS_SOFTWARE=1 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json "$@"; }
 Xvfb :7 -screen 0 2560x1600x24 +extension GLX >/dev/null 2>&1 & sleep 2; as openbox >/dev/null 2>&1 & echo 'Xft.dpi: 192' | as xrdb -merge -

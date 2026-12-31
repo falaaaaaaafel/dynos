@@ -120,7 +120,7 @@ def newest():
         with urllib.request.urlopen(address, timeout=30) as f:
             sums = {name.lstrip("*"): sum_ for sum_, name in (row.split() for row in f.read().decode().splitlines() if row.strip())}
         base = last.removesuffix("SHA256SUMS")
-        return [{**was, "url": address.removesuffix("SHA256SUMS") + end, "sha256": sums[base.rpartition("/")[2] + end], "size": sizes[base + end]} for was, end in zip(PARTS["darling"], ("macho.tar.xz", "host-x86_64.tar.xz"))]
+        return [{**was, "url": address.removesuffix("SHA256SUMS") + end, "sha256": sums[base.rpartition("/")[2] + end], "size": sizes[base + end]} for was, end in zip(PARTS["darling"], ("macho.tar.xz", "host-x86_64.tar.xz"))] + PARTS["darling"][2:]
     except (OSError, ValueError, KeyError) as e:
         raise Problem("Darling, which runs Mac apps, could not be reached. Connect to the internet, then try again.") from e
 
@@ -141,7 +141,7 @@ def set_up(far):
         parts = newest()
     whole, done = sum(p["size"] for p in parts), 0
     files = []
-    for part in parts:                            # Darling itself, and the libraries that Arch has only in a newer version
+    for part in parts:                            # Darling itself, and what Arch has only in a newer version: LLVM 21, without which there is no Metal
         name = Path(part["url"]).name
         files.append((desk.fetch(part["url"], desk.CACHE / urllib.request.url2pathname(name).replace("/", "-"), lambda p, w=None, d=done, s=part["size"]: far((d + (p or 0) * s) / whole * 0.8, f"{desk.size(d + (p or 0) * s)} of {desk.size(whole)}"),
                                  sha256=part["sha256"], length=part["size"], what="Darling"), part))

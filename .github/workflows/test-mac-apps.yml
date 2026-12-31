@@ -12,7 +12,7 @@ on:
         default: false
   push:
     branches: [other-apps]
-    paths: [tests/apps/mac-table.sh, tests/apps/mac-apps.txt, tests/apps/mac-stack.py, tests/apps/mac-cause.py, .github/workflows/test-mac-apps.yml]
+    paths: [tests/apps/mac-table.sh, tests/apps/mac-apps.txt, tests/apps/mac-stack.py, tests/apps/mac-cause.py, .github/workflows/test-mac-apps.yml, profile/airootfs/usr/share/dynos/mac.json]
 permissions:
   contents: read
 jobs:
@@ -23,12 +23,14 @@ jobs:
       fail-fast: false
       matrix:
         apps: ["localsend vlc luanti cmake", "textmate obs rustdesk keepassxc", "hexfiend transmission macvim sqlite doom", "stella pencil handbrake boop platypus", "sloth macpass macdown scummvm"]
+        scion: ['']
+        include: [{ apps: "hexfiend textmate vlc cmake boop localsend", scion: 'yes' }]
     steps:
       - uses: actions/checkout@v4
       - name: Open them
         env:
           APPS: ${{ inputs.apps || matrix.apps }}
-          SCION: ${{ inputs.scion && 'yes' || '' }}
+          SCION: ${{ inputs.scion && 'yes' || matrix.scion }}
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           docker run --rm --privileged -v /dev:/dev -v "$PWD:/dynos" -v /mnt/home:/home -e RESULTS=/dynos/test-results -e SCION -e APPS archlinux:latest \

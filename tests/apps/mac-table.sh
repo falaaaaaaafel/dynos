@@ -41,6 +41,7 @@ printf '| App | Engine | Opened | Seconds | Cause |\n|---|---|---|---|---|\n' > 
 try() {  # engine, name, app: starts it, waits for a window, and finds out why there is none
     local engine=$1 name=$2 app=$3 log=$out/$1-$2.log pic=$out/$1-$2.png at secs=never w pid code= pids cause=; rm -f /tmp/cores/* /tmp/code; at=$(now)
     alive || { echo "the screen was gone before $name" | tee -a "$out/sway.log"; pkill -u mac sway; sleep 1; screen; alive || { echo "| $name | $engine | no | - | no screen to open it on |" | tee -a "$out/table.md"; lost=$((lost+1)); return; }; }; at=$(now)
+    for _ in {1..20}; do [[ $(windows) == '[]' ]] && break; sleep 0.3; done; [[ $(windows) == '[]' ]] || { echo "| $name | $engine | no | - | a window of the app before was still there: $(windows | tr '|' ' ') |" | tee -a "$out/table.md"; pkill -u mac sway; sleep 1; screen; return; }; at=$(now)
     local program; program=$app/Contents/MacOS/$(python3 -I -c 'import plistlib, sys; print(plistlib.load(open(sys.argv[1] + "/Contents/Info.plist", "rb")).get("CFBundleExecutable", ""))' "$app" 2>/dev/null); [[ -f $program || $app == /Applications/* ]] || program=$(ls -d "$app"/Contents/MacOS/* | head -1)
     [[ $app != /Applications/* ]] || program=$app/Contents/MacOS/$(basename "$app" .app)   # one of Darling's own, in its place
     if [[ $engine == darling ]]; then (ulimit -c unlimited; T=100 D exec "$program" > "$log" 2>&1; echo $? > /tmp/code) & else (as env APPIMAGE_EXTRACT_AND_RUN=1 timeout 100 /tmp/scion "$app" > "$log" 2>&1; echo $? > /tmp/code) & fi
@@ -63,7 +64,7 @@ try() {  # engine, name, app: starts it, waits for a window, and finds out why t
     [[ $ok == no ]] || opened=$((opened+1))
     [[ $ok == yes ]] && cause=$(jq -r '[.[] | "\(.name // .app) \(.w)×\(.h)"] | unique | join(", ")' <<< "$w")
     echo "| $name | $engine | $ok | $secs | ${cause//|/ } |" | tee -a "$out/table.md"
-    [[ -z $name || $program != */Contents/MacOS/?* ]] || pkill -u mac -f "$program"; [[ $engine == scion ]] && pkill -u mac scion; T=20 D shutdown >/dev/null 2>&1; pkill -9 -u mac -f 'mldr|darlingserver'; sleep 1; tail -c 300000 "$M/prefix/private/var/log/dserver.log" > "$out/$engine-$name.dserver.log" 2>/dev/null; wait $! 2>/dev/null
+    [[ -z $name || $program != */Contents/MacOS/?* ]] || pkill -u mac -f "$program"; [[ $engine == scion ]] && { pkill -9 -u mac -f '/tmp/scion|appimage_extracted'; pkill -9 -u mac scion; }; T=20 D shutdown >/dev/null 2>&1; pkill -9 -u mac -f 'mldr|darlingserver'; sleep 1; tail -c 300000 "$M/prefix/private/var/log/dserver.log" > "$out/$engine-$name.dserver.log" 2>/dev/null; wait $! 2>/dev/null
 }
 unpack() {  # file, folder: the app in it, or nothing
     mkdir -p "$2"; case $1 in *.dmg) 7z x -y -bd -o"$2" "$1" >/dev/null 2>&1;; *.zip) bsdtar -xf "$1" -C "$2";; *) tar -xf "$1" -C "$2";; esac
