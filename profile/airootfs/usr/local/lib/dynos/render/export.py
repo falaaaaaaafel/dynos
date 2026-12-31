@@ -254,7 +254,7 @@ class Export:
             seen.append({"value": value, "short": self.target.short(score), "vmaf": score.vmaf, "worst": score.worst, "colour": score.colour, "seconds": work, "bytes": size})
             good = max((s for s in seen if s["short"] <= -judge.AIM), key=lambda s: s["value"], default=None)
             bad = min((s for s in seen if s["short"] > -judge.AIM), key=lambda s: s["value"], default=None)
-            if good and (good["short"] >= -enough or good["value"] >= way.most or bad and bad["value"] - good["value"] <= (1 if way.whole else 0.35)):
+            if good and (good["short"] >= -(0.9 if bad else enough) or good["value"] >= way.most or bad and bad["value"] - good["value"] <= (1 if way.whole else 0.35)):
                 break
             if good and bad and 0 < bad["value"] - good["value"] <= 6:      # between the two it lies on a line, near enough; the finished film is measured anyway
                 part = (-judge.AIM - 0.2 - good["short"]) / (bad["short"] - good["short"])
