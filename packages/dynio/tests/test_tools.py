@@ -20,6 +20,26 @@ RULES = [
 ]
 
 
+class Commands(unittest.TestCase):
+    def test_what_takes_too_long_ends_with_all_that_it_started(self):
+        async def go():
+            with self.assertRaisesRegex(OSError, "took too long"):
+                await tools.run("bash", "-c", "cd / && sleep 271.828; true\n", timeout=0.5)
+            await asyncio.sleep(0.2)
+        asyncio.run(go())
+        left = [p for p in os.listdir("/proc") if p.isdigit() and b"271.828" in self.words(p)]
+        for p in left:
+            os.kill(int(p), 9)
+        self.assertEqual(left, [])
+
+    def words(self, process):
+        try:
+            with open(f"/proc/{process}/cmdline", "rb") as f:
+                return f.read()
+        except OSError:
+            return b""
+
+
 class Rules(unittest.TestCase):
     def test_every_tool_has_a_rule_here(self):
         self.assertEqual({r[0] for r in RULES}, set(tools.TOOLS))
@@ -107,7 +127,8 @@ class Doing(unittest.TestCase):
         self.assertEqual(self.do("open_app", {"name": "calculator"}, hyprctl=windows), "Here is Sigma.")
         self.assertEqual(self.computer.ran[-1], ("hyprctl", "eval", 'hl.dispatch(hl.dsp.focus({ window = "address:0xabc1" }))'))
         self.assertEqual(self.do("open_app", {"name": "terminal"}, hyprctl="[]"), "Opening Quantum.")
-        self.assertEqual(self.computer.ran[-1][:2], ("gio", "launch"))
+        self.assertEqual(self.computer.ran[-1][0], "systemd-run")        # not a child of Dynio, which would wait for it and take it along when it ends
+        self.assertEqual(self.computer.ran[-1][-4:-1], ("--", "gio", "launch"))
 
     def test_a_command_that_only_names_an_app_opens_it(self):
         for command in ("terminal", "open terminal"):

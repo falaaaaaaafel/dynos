@@ -112,10 +112,15 @@ class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         begin = int((self.headers.get("Range") or "bytes=0-")[6:-1]); asked.append(begin)
         if self.path == "/none": return self.send_error(404)
-        self.send_response(206 if begin else 200); self.send_header("Content-Length", str(len(data) - begin)); self.end_headers(); self.wfile.write(data[begin:])
+        self.send_response(206 if begin else 200); self.send_header("Content-Length", str(len(data) - begin)); self.end_headers(); self.wfile.write(data[begin:begin + 1_200_000 if self.path == "/breaks" else None])
 site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site); threading.Thread(target=site.serve_forever, daemon=True).start(); url = f"http://127.0.0.1:{site.server_port}/"
 steps = []; to = home / "d/file"; to.parent.mkdir(); (home / "d/file.part").write_bytes(data[:1_000_000])
 desk.fetch(url + "x", to, lambda p, w=None: steps.append(p), sha256=right); ok("a download goes on where it stopped", to.read_bytes() == data and asked == [1_000_000] and steps[-1] == 1, (asked, steps[-1:]))
+asked.clear(); (home / "d/long.part").unlink(missing_ok=True)
+for name, sha in (("a connection that ends too early: the rest is fetched", right), ("  also when nobody knows the sum of the file", None)):
+    asked.clear()
+    try: desk.fetch(url + "breaks", home / "d/long", sha256=sha); ok(name, (home / "d/long").read_bytes() == data and asked == [0, 1_200_000, 2_400_000], ((home / "d/long").stat().st_size, asked))
+    except desk.Problem as e: ok(name, False, e)
 for name, where, sha in (("a wrong file is not used", "x", "00"), ("a lost address is said", "none", right)):
     try: desk.fetch(url + where, home / "d/other", sha256=sha); ok(name, False)
     except desk.Problem as e: ok(name, not (home / "d/other").exists() and str(e).endswith("."), e)

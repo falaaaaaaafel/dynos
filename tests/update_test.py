@@ -26,7 +26,7 @@ tool("checkupdates", '[[ -e "$TEST/offline" ]] && { echo "==> ERROR: Cannot fetc
 tool("pacman", r'''s=$TEST/running
 case "$*" in
   *--print-format\ %s*) while read -r _; do echo 1000000; done < "$TEST/news";;
-  *--print-format\ %n*) cut -d' ' -f1 "$TEST/news";;
+  *--print-format\ %n*) [[ -e $TEST/stuck ]] && { echo "error: failed to prepare transaction (could not satisfy dependencies)" >&2; exit 1; }; cut -d' ' -f1 "$TEST/news";;
   -Sy\ *) [[ -e $TEST/offline ]] && { echo "error: failed to synchronize all databases (failed to retrieve some files)"; exit 1; }; echo new > "$s/var/lib/pacman/sync/core.db";;
   -S\ --needed*) ;;
   -Suw*) while read -r n _; do echo " $n-1 downloading..."; done < "$TEST/news"; [[ ! -e $TEST/cut ]] || { echo "error: failed retrieving file 'x' from geo.mirror.pkgbuild.com : Could not resolve host"; exit 1; };;
@@ -39,7 +39,7 @@ def fresh():
     """A new, healthy dynOS."""
     global root
     for p in (disk, box / "run", box / "cache"): shutil.rmtree(p, ignore_errors=True)
-    for n in ("offline", "cut", "breaks", "mine.json"): (box / n).unlink(missing_ok=True)
+    for n in ("offline", "cut", "stuck", "breaks", "mine.json"): (box / n).unlink(missing_ok=True)
     s = disk / "@"
     for path in u.PROGRAMS: put(s / path, "#!/bin/sh\nexit 0\n", 0o755)
     put(s / "usr/lib/modules/7.1.0/pkgbase", "linux\n"); put(s / "usr/lib/modules/7.1.0/vmlinuz", "kernel"); put(s / "boot/vmlinuz-linux", "kernel")
@@ -108,9 +108,19 @@ fresh(); put(disk / "@/usr/bin/weston.needs", "libold.so => not found\n"); work(
 ok("what was broken before is no reason to go back", version() == "2" and u.status()["last"] == "installed", u.status())
 fresh(); (box / "cut").touch(); wrong = work("install"); s = u.status()
 ok("the internet goes away: nothing was changed", "Nothing was changed. There is no connection" in s["problem"] and version() == "1" and names() == ["@"] and not s["restart"] and (disk / "@/var/lib/pacman/sync/core.db").read_text() == "old\n", (wrong, names(), s))
+(box / "cut").unlink(); u.check(False); s = u.status(); ok("  and that is over when looking works again", not s["problem"] and s["count"] == 3, s)
 fresh(); put(box / "news"); work("install"); ok("nothing new: no copy is kept", names() == ["@"] and u.status()["last"] == "nothing")
 fresh(); put(disk / "@/var/lib/pacman/db.lck"); work("install"); ok("a lock that was left over is no obstacle", version() == "2")
 fresh(); u.shutil.disk_usage = lambda _: type("free", (), {"free": 10 ** 9})(); ok("too little room is said before anything happens", "too little room" in work("install") and names() == ["@"]); u.shutil.disk_usage = lambda _: type("free", (), {"free": 10 ** 11})()
+
+fresh(); (box / "stuck").touch(); wrong = work("install"); s = u.status()
+ok("pacman cannot work out what to do: that is not up to date", "could not satisfy dependencies" in wrong and s["last"] != "nothing" and version() == "1" and names() == ["@"], (wrong, s))
+fresh(); put(box / "breaks", 'cp "$s/boot/grub/custom.cfg" "$TEST/menu-then"\n'); work("install"); then = (box / "menu-then").read_text() if (box / "menu-then").exists() else ""
+ok("the boot menu has the copy before anything is installed", f"rootflags=subvol={u.copies()[0]}" in then, then)
+fresh(); put(box / "breaks", 'rm "$s/usr/lib/modules/7.1.0/vmlinuz"\n'); wrong = work("install"); s = u.status()
+ok("the look at the new system fails: the old system comes back", version() == "1" and s["last"] == "back" and s["restart"] and "The update stopped" in s["problem"], (wrong, version(), s))
+fresh(); work("install"); start("@"); work("install"); start("@"); lost = u.copies()[-1]; shutil.copytree(disk / "@", disk / f"@before-{Clock.now():%Y%m%d-%H%M%S}"); work("clean")     # the power went away in the third
+menu = (disk / "@/boot/grub/custom.cfg").read_text(); ok("the boot menu has no copy that is gone, and each that is there", lost not in u.copies() and lost not in menu and all(n in menu for n in u.copies()), (u.copies(), menu))
 
 # ---- from the boot menu
 fresh(); work("install"); copy = u.copies()[0]; start(copy); work("clean"); s = u.status()

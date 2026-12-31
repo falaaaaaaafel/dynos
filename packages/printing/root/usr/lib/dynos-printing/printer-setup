@@ -164,20 +164,24 @@ def usb():
     for uri, line in found:
         part = printers.parse_id(line)
         title = printers.shown(part)
-        serial = (re.search(r"serial=([^&]+)", uri) or [None, ""])[1]
-        if serial and serial in ipp and uri not in known and came_by_ipp(part):
-            say(f"{title}: speaks IPP over USB and needs no driver; ipp-usb brings it"); continue
-        table = table or printers.index()
-        driver, how = printers.choose(part, table)
-        lost = uri in known and driver and printers.missing(driver) and driver.nick == (there[known[uri]].get("printer-make-and-model") or [""])[0]
-        if uri in known and not lost:
-            before = printers.queue_ppd(known[uri]); text = printers.whole_lines(before)
-            if text != before:                                # a queue from the time before dynos-raster; CUPS keeps the choices that were made
-                give(text, "-p", known[uri])
-            if driver:
-                firmware(driver, part, uri, known[uri])
-            say(f"{title}: has its queue already, {known[uri]}"); continue
-        setup(uri, title, part, driver, how, known)
+        try:
+            serial = (re.search(r"serial=([^&]+)", uri) or [None, ""])[1]
+            if serial and serial in ipp and uri not in known and came_by_ipp(part):
+                say(f"{title}: speaks IPP over USB and needs no driver; ipp-usb brings it"); continue
+            table = table or printers.index()
+            driver, how = printers.choose(part, table)
+            lost = uri in known and driver and printers.missing(driver) and driver.nick == (there[known[uri]].get("printer-make-and-model") or [""])[0]
+            if uri in known and not lost:
+                before = printers.queue_ppd(known[uri]); text = printers.whole_lines(before)
+                if text != before:                                # a queue from the time before dynos-raster; CUPS keeps the choices that were made
+                    give(text, "-p", known[uri])
+                if driver:
+                    firmware(driver, part, uri, known[uri])
+                say(f"{title}: has its queue already, {known[uri]}"); continue
+            setup(uri, title, part, driver, how, known)
+        except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as error:      # the next printer does not suffer from this one
+            say(f"{title}: {error}")
+            tell(f"{title} could not be set up", "Unplug the printer, then plug it in again.", "failed-" + uri)
 
 
 def setup(uri, title, part, driver, how, known, where=""):
