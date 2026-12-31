@@ -47,6 +47,7 @@ ok("every one has the outline of our own icons, in every dot", max(worst.values(
 corner = (ROOT / "profile/airootfs/usr/share/dynos/shell/look/Corner.js").read_text()
 ok("that outline has the corner of all of dynOS", float(re.search(r"^var POWER = ([\d.]+)", corner, re.M)[1]) == shape.POWER)
 plate = (ROOT / "profile/airootfs/usr/share/dynos/shell/look/plate.svg").read_text()
+ok("the rim lies within the shape without being cut, because Qt cuts nothing", f'd="{shape.outline(shape.RIM / 2)}" fill="none" stroke="url(#rim)" stroke-width="{shape.RIM}"' in plate)
 ok("the plate of the desktop is the same", plate == shape.tile(shape.PAPER, ""))
 rims = {re.search(r'<linearGradient id="rim".*?</linearGradient>', t, re.S)[0] + re.search(r'stroke="url\(#rim\)" stroke-width="\d+"', t)[0] for t in [plate, (OWN / "dynos-nova.svg").read_text(), *(shape.shaped(d)[0] for _, d in KINDS.values())]}
 ok("and all have one rim", len(rims) == 1, rims)
@@ -61,7 +62,7 @@ ok("white stands on a dark plate, the rest on a light one", sum(at(made["white s
 
 def mark(p):
     """Where a mark stands on its plate: its hull, as parts of the body."""
-    raw, n = dots(p); inside = [(x, y) for y in range(60, n - 60) for x in range(60, n - 60) for c in [raw[4 * (y * n + x):4 * (y * n + x) + 3]] if max(c) - min(c) > 60]
+    raw, n = dots(p); inside = [(x, y) for y in range(60, n - 60) for x in range(60, n - 60) for c in [raw[4 * (y * n + x):4 * (y * n + x) + 4]] if c[3] > 250 and max(c[:3]) - min(c[:3]) > 60]    # where nearly nothing is, a colour says nothing
     line, area, centre = shape.hull(inside); body = n * shape.BODY / 1024
     return area ** .5 / body, max(max(p[i] for p in line) - min(p[i] for p in line) for i in (0, 1)) / body, [(c - n / 2) / body for c in centre]
 one, two, disc = (mark(made[n]) for n in ("star", "small star with room around it", "plain disc"))

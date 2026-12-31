@@ -21,7 +21,6 @@ import struct
 import subprocess
 import sys
 import zlib
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 # The shape: 824 of 1024 dots, corners |x|^n + |y|^n = r^n (look/Corner.js), light from above. The rim lies within
@@ -279,12 +278,15 @@ def source(icon, shares):
     return next((f for f in themes if f.is_file()), own)
 
 
-def make(file, to):
-    """The picture of one app, if it is not there yet or the app has another one now. True when it is there."""
+def stamped(file, to):
+    """What a picture made of this file says about itself, and whether the one that is there says so."""
     what = file.stat(); stamp = f"dynos\0{file}|{what.st_size}|{what.st_mtime_ns}|{RULE}".encode("utf-8", "replace")
-    if to.is_file():
-        with to.open("rb") as f:
-            if stamp in f.read(4096): return True
+    if not to.is_file(): return stamp, False
+    with to.open("rb") as f: return stamp, stamp in f.read(4096)
+
+
+def make(file, to, stamp):
+    """Makes the picture of one app. True when it is there."""
     try: png = drawn(shaped(file.read_bytes())[0], SIDE)
     except (OSError, ValueError, ArithmeticError, LookupError, zlib.error, subprocess.SubprocessError) as e:
         print(f"shape-icon: {file}: {e}", file=sys.stderr); to.unlink(missing_ok=True); return False
@@ -299,8 +301,12 @@ def make_all(wanted, share):
     if wanted: folder.mkdir(parents=True, exist_ok=True)
     for old in folder.glob(f"{PREFIX}*"):
         if old.stem not in wanted: old.unlink()
-    with ThreadPoolExecutor(4) as many: there = list(many.map(lambda name: make(wanted[name], folder / f"{name}.png"), wanted))
-    return {name for name, good in zip(wanted, there) if good}
+    said = {name: stamped(file, folder / f"{name}.png") for name, file in wanted.items()}
+    due = [name for name, (_, good) in said.items() if not good]
+    if not due: return set(wanted)                         # the usual case, after every package that brings no app: over in no time
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(4) as many: made = dict(zip(due, many.map(lambda name: make(wanted[name], folder / f"{name}.png", said[name][0]), due)))
+    return {name for name in wanted if made.get(name, True)}
 
 
 def mine():
