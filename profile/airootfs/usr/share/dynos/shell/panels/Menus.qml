@@ -40,20 +40,12 @@ Scope {
         WlrLayershell.namespace: "dynos-menu-beside"
         onClicked: menus.close()
     }
-    PanelWindow {
-        id: panel
+    Stage {
         screen: menus.screen
-        anchors { top: true; left: true }
-        margins { left: menus.area.x; top: menus.area.y }
-        implicitWidth: menus.area.width
-        implicitHeight: menus.area.height
-        visible: menus.open || sheet.there // until it is a circle again, and gone
-        color: "transparent"
-        exclusionMode: ExclusionMode.Ignore
+        area: menus.area
+        open: menus.open
+        there: sheet.there                // until it is a circle again, and gone
         WlrLayershell.namespace: "dynos-menu"
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: menus.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-        mask: Region { width: menus.open ? panel.width : 0; height: menus.open ? panel.height : 0 }
         BackgroundEffect.blurRegion: GlassArea { pane: sheet.pane }
 
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: menus.close() }

@@ -38,6 +38,7 @@ for name in ("Menus", "Mission", "Questions", "Sheet", "Stack"):
     f = stage / f"shell/panels/{name}.qml"; text = re.sub(r"^.*(WlrLayershell|BackgroundEffect|exclusionMode|mask: Region|Quickshell\.Wayland)\b.*\n", "", f.read_text(), flags=re.M)
     f.write_text(text.replace("ScreencopyView {", "Shot {").replace("    anchors { top: true; bottom: true; left: true; right: true }\n", "").replace("        anchors { top: true; left: true }\n", ""))
 (stage / "shell/panels/Beside.qml").write_text("import QtQuick\nItem { property var screen; property rect hole; signal clicked() }\n")
+(stage / "shell/panels/Stage.qml").write_text("import QtQuick\nItem { property var screen; property bool open: false; property bool there: false; property bool keys; property var area: null; property size middle; visible: open || there; anchors.fill: visible ? parent : null }\n")
 (stage / "shell/panels/Shot.qml").write_text("import QtQuick\nItem { property var captureSource; property bool live; Component.onCompleted: Count.now++; Component.onDestruction: Count.now-- }\n")
 (stage / "shell/panels/Count.qml").write_text("pragma Singleton\nimport QtQuick\nQtObject { property int now: 0 }\n"); (stage / "shell/panels/qmldir").write_text("singleton Count 1.0 Count.qml\n")
 (stage / "home/Downloads").mkdir(parents=True)

@@ -37,20 +37,14 @@ Scope {
         WlrLayershell.namespace: "dynos-apps-beside"
         onClicked: scope.close()
     }
-    PanelWindow {
+    Stage {
         id: panel
         screen: scope.desk.screen
-        anchors { top: true; left: true }
-        margins { left: scope.area.x; top: scope.area.y }
-        implicitWidth: scope.area.width
-        implicitHeight: scope.area.height
-        visible: scope.open || view.there
-        mask: Region { width: scope.open ? panel.width : 0; height: scope.open ? panel.height : 0 }
-        color: "transparent"
-        exclusionMode: ExclusionMode.Ignore
+        area: scope.area
+        open: scope.open
+        there: view.there
+        keys: scope.open && !scope.desk.menus.open
         WlrLayershell.namespace: "dynos-apps"
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: scope.open && !scope.desk.menus.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         BackgroundEffect.blurRegion: GlassArea { pane: view.pane }
 
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: scope.close() }

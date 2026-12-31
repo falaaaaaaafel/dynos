@@ -59,23 +59,16 @@ Scope {
         WlrLayershell.namespace: "dynos-stack-beside"
         onClicked: panel.close()
     }
-    PanelWindow {
-        id: small
+    Stage {
         screen: panel.desk.screen
-        anchors { top: true; left: true }
-        margins { left: panel.area.x; top: panel.area.y }
-        implicitWidth: panel.area.width
-        implicitHeight: panel.area.height
-        visible: view.there
-        color: "transparent"
-        exclusionMode: ExclusionMode.Ignore
-        mask: Region { item: view.carrying || !view.open ? null : ground }
+        area: panel.area
+        open: view.open && !view.carrying
+        there: view.there
+        keys: open && !panel.desk.menus.open
         WlrLayershell.namespace: "dynos-stack"
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: view.open && !view.carrying && !panel.desk.menus.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         BackgroundEffect.blurRegion: GlassArea { pane: view.pane }
 
-        MouseArea { id: ground; anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: panel.close() }
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: panel.close() }
         StackView {                       // the whole screen, of which the panel shows a part
             id: view
             x: -panel.area.x
