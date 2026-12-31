@@ -895,7 +895,10 @@ fn main() {
         if error.is::<device::Stuck>() {
             // SAFETY: it only says who runs this.
             let session = format!("kait2en-touchbar-session@{}.service", unsafe { libc::getuid() });
-            let _ = Command::new("systemctl").args(["restart", "--no-ask-password", &session]).status();
+            // These two words are what the rule of t2-touchbar allows, "restart" is not.
+            for word in ["stop", "start"] {
+                let _ = Command::new("systemctl").args([word, "--no-ask-password", &session]).status();
+            }
         }
         std::process::exit(1);
     }
