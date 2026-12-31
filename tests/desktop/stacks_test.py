@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Stacks on the desktop: which file belongs to which pile, where the piles and the files of an open one lie, that a pile opens, is
 turned through and closes under a hand with movements that never go back, what its menu asks of Vault, and that one Undo takes it
-back. Needs PySide6: python3 tests/desktop/stacks_test.py"""
-import datetime, json, os, pathlib, random, re, shutil, subprocess, sys, tempfile, time
+back. Needs PySide6: [VAULT=a dynos-vault that was just built] python3 tests/desktop/stacks_test.py"""
+import atexit, datetime, json, os, pathlib, random, re, shutil, subprocess, sys, tempfile, time
 os.environ["QT_QPA_PLATFORM"] = "offscreen"; os.environ["QT_QUICK_BACKEND"] = "software"
-from PySide6.QtCore import QObject, QPoint, QPointF, Qt, QUrl
+from PySide6.QtCore import QObject, QPoint, QPointF, QProcess, QProcessEnvironment, Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QWheelEvent
 from PySide6.QtQml import QJSEngine
 from PySide6.QtQuick import QQuickView
@@ -253,7 +253,7 @@ f = film(lambda: scene.take("drop me.pdf")); say("one that goes leaves the next 
 scene.add("two.mp3", 5000); film(); s = look(); say("a second song makes a pile of the first", s["one.mp3"]["home"] == s["two.mp3"]["home"] == "//kind sound" and state()["piles"].get("Music"), s["one.mp3"])
 scene.take("two.mp3"); film(); s = look(); say("and without it that is a file again", s["one.mp3"]["home"] == "" and "//kind sound" not in s and s["one.mp3"]["seen"] == 1, s.get("one.mp3"))
 was = state()["laid"]["places"]; f = film(lambda: scene.carry(PDF, -500, 100)); s = state(); say("a pile that is carried stays where it is put", heard() == ["pinned " + PDF] and s["kept"][PDF] == s["laid"]["places"][PDF] != was[PDF] and not calm(f), (s["kept"], calm(f)[:3]))
-f = film(lambda: click(at(PDF))); s = state(); say("it opens there, and stays", s["laid"]["places"][PDF] == s["kept"][PDF] and s["open"] == [PDF] and not calm(f) and not any(overlap(q) for q in f), calm(f)[:3]); pause(double)
+f = film(lambda: click(at(PDF))); s = state(); say("it opens there, and stays", s["laid"]["places"][PDF] == s["kept"][PDF] and s["open"] == [PDF] and not calm(f) and not any(overlap(q) for q in f), (s["open"], calm(f)[:3], [overlap(q) for q in f if overlap(q)][:2])); pause(double)
 click(at(PDF)); film(); scene.setProperty("kept", {}); film(); heard()
 was = state()["laid"]["places"]; scene.carry("one.mp3", -500, 100); film(); h = heard(); say("a file that is alone in its pile can have its place too", h == ["pinned //kind sound"], h); scene.setProperty("kept", {}); film()
 scene.setProperty("by", "modified"); film(); s = state(); say("other piles: nothing is left of the old ones", all(k.startswith("//modified ") for k in look() if k.startswith("//")) and set(s["laid"]["inside"]) <= set(look()) | set(s["laid"]["inside"]), list(look()))
@@ -264,4 +264,123 @@ pause(double); heard(); click(at(more)); h = heard(); say("a click there shows t
 click(at(IMG)); film(lambda: QTest.mouseMove(view, QPoint(300, 600))); say("closed: their pictures are let go again", len([n for n in look() if n.endswith(".jpg")]) == 3 and running() == 0, len(look())); say("nothing was complained about", not told, told[:3])
 view.hide()
 
-shutil.rmtree(stage); print(f"{failed} failed." if failed else "All passed."); sys.stdout.flush(); os._exit(failed > 0)
+# ---- the menu, and the real Vault -----------------------------------------------------------------------------------------
+# DesktopFiles.qml with a home folder of its own, and Vault on a bus of its own: what the menu asks for really happens, and Undo takes it back.
+vault = os.environ.get("VAULT") or shutil.which("dynos-vault") or ""; missing = [t for t in ("dbus-daemon", "gdbus", "setfattr", "getfattr") if not shutil.which(t)] + ([] if vault else ["dynos-vault"])
+class Runner(QObject):                    # what Quickshell does: it starts programs, and reads and writes files
+    ended = Signal(int, str)
+    def __init__(self): super().__init__(); self.log = []; self.all = {}; self.env = {}
+    @Slot("QVariantList")
+    def go(self, what):
+        what = [str(w) for w in what]; self.log.append(what)
+        if what[0] in ("gdbus", "gio"): subprocess.Popen(what, env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    @Slot(int, "QVariantList")
+    def start(self, number, what):
+        self.halt(number); p = QProcess(self); e = QProcessEnvironment()
+        for k, v in self.env.items(): e.insert(k, v)
+        p.setProcessEnvironment(e); self.all[number] = p; p.finished.connect(lambda *_: self.all.get(number) is p and self.ended.emit(number, bytes(p.readAllStandardOutput()).decode())); what = [str(w) for w in what]; p.start(what[0], what[1:])
+    @Slot(int)
+    def halt(self, number):
+        p = self.all.pop(number, None)
+        if p: p.kill(); p.waitForFinished(500)
+    @Slot(str, result=str)
+    def read(self, path): p = pathlib.Path(path); return p.read_text() if p.is_file() else "\0"
+    @Slot(str, str)
+    def write(self, path, text): p = pathlib.Path(path); p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text)
+    @Slot(str, result=str)
+    def name(self, key): return self.env.get(key, "")
+if missing: print("SKIPPED the menu with the real Vault: there is no " + ", ".join(missing))
+else:
+    home, desktop = stage / "home", stage / "home/Desktop"; runner = Runner()
+    for d in (desktop, home / "Documents", home / "Pictures", stage / "run", home / ".local/state/dynos"): d.mkdir(parents=True)
+    (stage / "run").chmod(0o700)
+    runner.env = {"PATH": os.environ["PATH"], "LANG": "C.UTF-8", "HOME": str(home), "XDG_RUNTIME_DIR": str(stage / "run"), "QT_QPA_PLATFORM": "offscreen", "QT_QUICK_BACKEND": "software", "GIO_USE_VFS": "local", "GIO_USE_VOLUME_MONITOR": "unix"}
+    service = stage / "run/dbus-1/services/org.dynos.Vault.service"; service.parent.mkdir(parents=True); service.write_text(f"[D-BUS Service]\nName=org.dynos.Vault\nExec={vault} --service\n") # looked for before those of the system
+    lasts = b"dynos-vault-deeds" in pathlib.Path(vault).read_bytes() # it ends after each job, so it has to write down what can be undone
+    bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address=1"], env=runner.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True); atexit.register(bus.kill); runner.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
+    month = time.time() - 40 * 86400; files = {"1.pdf": 0, "2.pdf": 0, "3.pdf": 0, "a.jpg": 0, "b.jpg": 0, "old one.txt": month, "old two.txt": month, "Übung.docx": month}
+    for i, (n, t) in enumerate(files.items()): (desktop / n).write_bytes(light.read_bytes() if n.endswith("jpg") else n.encode()); os.utime(desktop / n, (t or time.time() - i, t or time.time() - i))
+    (desktop / "Holiday").mkdir(); subprocess.run(["setfattr", "-n", "user.xdg.tags", "-v", "Red", desktop / "a.jpg"]); subprocess.run(["setfattr", "-n", "user.xdg.tags", "-v", "Red,Blue", desktop / "Übung.docx"])
+    for name, text in {
+        "Quickshell/qmldir": "module Quickshell\nsingleton Quickshell 1.0 Quickshell.qml\n", "Quickshell/Quickshell.qml": "pragma Singleton\nimport QtQuick\nQtObject { function execDetached(what) { runner.go(what) } function env(name) { return runner.name(name) } }\n",
+        "Quickshell/Io/qmldir": "module Quickshell.Io\nProcess 1.0 Process.qml\nFileView 1.0 FileView.qml\nStdioCollector 1.0 StdioCollector.qml\n", "Quickshell/Io/StdioCollector.qml": "import QtQuick\nQtObject { property string text; signal streamFinished() }\n",
+        "Quickshell/Io/FileView.qml": "import QtQuick\nItem { property string path; property bool watchChanges; property bool printErrors; property bool atomicWrites; property string said; signal loaded(); signal loadFailed(); signal fileChanged(); function text() { return said }\n    function reload() { said = runner.read(path); if (said === '\\0') loadFailed(); else loaded() } function setText(t) { runner.write(path, t) } Component.onCompleted: reload() }\n",
+        "Quickshell/Io/Process.qml": "import QtQuick\nItem { id: p; readonly property int number: Math.floor(Math.random() * 1e9); property var command; property var environment; property bool running; property var stdout\n    function exec(what) { command = what; if (running) said(''); running = true; runner.start(number, what) } onRunningChanged: if (running && command[0] === 'sh' && !environment) runner.start(number, command)\n    function said(text) { running = false; stdout.text = text; stdout.streamFinished() } Connections { target: runner; function onEnded(n, text) { if (n === p.number) p.said(text) } } }\n",
+    }.items(): (stage / "stubs" / name).parent.mkdir(parents=True, exist_ok=True); (stage / "stubs" / name).write_text(text)
+    (stage / "Whole.qml").write_text("""
+import QtQuick
+import "shell/desktop"
+import "shell/ground"
+import "shell/look"
+Item {
+    id: os
+    width: 1300; height: 760
+    property var asked: []; property string home: ""; property var question: null
+    QtObject { id: kept; property string desktopSort: ""; property bool desktopDisks: false; property bool desktopStacks: false; property string desktopStacksBy: "kind" }
+    property var settings: ({ home: os.home, state: os.home + "/.local/state/dynos", kept: kept })
+    property var apps: ({ entryOf: id => null, nameOf: id => id, run: what => os.asked = os.asked.concat([what.join(" ")]) })
+    property var act: ({ airdrop: paths => os.asked = os.asked.concat(["airdrop " + paths.length]), sure: about => os.question = about })
+    Look { id: theme }
+    Loader { id: lying; active: os.home !== ""; sourceComponent: DesktopFiles { desk: os; onNaming: name => os.asked = os.asked.concat(["naming " + name]) } }
+    GroundView {
+        id: view
+        anchors.fill: parent; look: theme; area: Qt.rect(12, 60, 1276, 620); focus: true
+        ready: lying.item !== null && lying.item.ready; files: ready ? lying.item.files : []; kept: lying.item ? lying.item.places : ({}); stacks: lying.item ? lying.item.stacks : ""; today: lying.item ? lying.item.today : 0
+        onPlaced: now => lying.item.place(now); onPinned: now => lying.item.pin(now); onWanted: (what, some) => lying.item.act(what, some); onGridChanged: if (lying.item) lying.item.grid = grid
+    }
+    function piles() { const all = {}; for (const s of view.sections) all[s.name] = s.files; return JSON.stringify([view.stacks, all, view.ready]) }
+    property var items: []
+    function menu(pile) {                 // the menu as panels/Ground.qml makes it, for a pile or beside all
+        const s = view.sections.find(s => s.name === pile), some = s ? view.files.filter(f => s.files.includes(f.name)) : [], one = s ? { key: s.key, name: s.name, open: false, fixed: view.kept[s.key] !== undefined, place: view.places[s.key] } : null
+        items = []; lying.item.withMenu(some, () => items = one ? lying.item.menuOfPile(some, one) : lying.item.menuOf(some), one)
+    }
+    function labels() { return JSON.stringify(items.map(i => i.line ? "-" : i.label)) }
+    function find(label) { let list = items, hit; for (const part of label.split(" > ")) { hit = list.find(i => i.label === part); list = hit && hit.items || [] } return hit }
+    function has(label) { return !!find(label) }
+    function checked(label) { return find(label).checked === true }
+    function use(label) { find(label).run() }
+    function say(yes) { const q = question; question = null; if (q && yes) q.run(); return q ? q.title + "|" + q.word : "" }
+    function heard() { const a = asked; asked = []; return JSON.stringify(a) }
+    function dates() { return JSON.stringify(lying.item.dates) }
+    function open(n) { lying.item.openAll(Array.from({ length: n }, (_, i) => ({ path: "/d/" + i, folder: false }))) }
+    function rows() { let n = 0; for (const c of view.children) if (c.file !== undefined && c.cell !== undefined) ++n; return n }
+}
+""")
+    subprocess.run(["cp", "-a", desktop, stage / "first"]); whole = QQuickView(); whole.rootContext().setContextProperty("runner", runner); whole.engine().addImportPath(str(stage / "stubs")); whole.engine().warnings.connect(lambda w: told.extend(x.toString() for x in w)); whole.setSource(QUrl.fromLocalFile(str(stage / "Whole.qml"))); desk = whole.rootObject()
+    if desk is None: print("FAILED", [e.toString() for e in whole.errors()]); os._exit(1)
+    whole.show(); desk.setProperty("home", str(home))
+    def until(good, seconds=10):
+        for _ in range(int(seconds * 40)):
+            if good(): return True
+            QTest.qWait(25)
+        return good()
+    piles = lambda: json.loads(desk.piles()); there = lambda d=desktop: sorted(p.name for p in d.iterdir()); everything = there(); same = lambda: {p.name: (p.stat().st_mtime, p.read_bytes() if p.is_file() else b"") for p in desktop.iterdir()}; first = same()
+    def menu(pile=""): desk.menu(pile); until(lambda: desk.labels() != "[]"); return json.loads(desk.labels())
+    def orders(): some = [w for w in runner.log if "org.dynos.Vault.Do" in w]; runner.log.clear(); return some
+    def undo(what):
+        if not lasts:
+            print("SKIPPED", what + ": this dynos-vault is from before the one that remembers what can be undone"); [shutil.rmtree(p) if p.is_dir() else p.unlink() for p in list(desktop.iterdir()) + list((home / "Documents").iterdir())]; subprocess.run(["cp", "-a", str(stage / "first") + "/.", desktop]); until(lambda: sum(len(f) for f in piles()[1].values()) == len(first)); QTest.qWait(300); runner.log.clear(); return
+        desk.menu(""); until(lambda: desk.labels() != "[]"); desk.use("Undo"); good = until(lambda: same() == first); say(f"{what}: one Undo takes all of it back", good, there()); until(lambda: sum(len(f) for f in piles()[1].values()) == len(first)); runner.log.clear()
+    until(lambda: piles()[2]); say("without anybody asking there are no stacks", piles()[0] == "" and piles()[1] == {})
+    m = menu(); say("the desktop's menu offers them", m.index("Use Stacks") + 1 == m.index("Group Stacks By") and "Sort By" in m and not desk.checked("Use Stacks") and [desk.has("Group Stacks By > " + w[1]) for w in run("Piles.WAYS")] == [True] * 5, m)
+    desk.use("Use Stacks"); until(lambda: piles()[0] == "kind"); now = piles()[1]; say("chosen, they are there", now.get("Documents") and sorted(now["PDF Documents"]) == ["1.pdf", "2.pdf", "3.pdf"] and now["Folders"] == ["Holiday"], now); m = menu(); say("Sort By makes no sense then", "Sort By" not in m and desk.checked("Use Stacks"), m)
+    m = menu("PDF Documents"); want = ["Open All", "Show in Vault", "-", "New Folder with These", "Compress", "Move To", "-", "Copy 3 Items", "Share with AirDrop…", "-", "Keep in This Place", "-", "Move to Trash"]; say("the menu of a pile", m == want or m == want[:1] + ["Open With"] + want[1:], m); say("no Control in any menu", "CTRL" not in desk.labels().upper() and "⌃" not in desk.labels())
+    say("nothing has been asked of Vault so far", orders() == []); pdf = {"1.pdf", "2.pdf", "3.pdf"}
+    desk.use("New Folder with These"); good = until(lambda: (desktop / "PDF Documents").is_dir() and set(there(desktop / "PDF Documents")) == pdf); say("New Folder with These", good and not pdf & set(there()), there()); say("is one job of Vault", len(orders()) == 1); say("and the folder gets its name next", until(lambda: "naming PDF Documents" in json.loads(desk.heard())), ""); undo("the folder")
+    m = menu("PDF Documents"); say("Move To knows the folders here and at home that are there", all(desk.has("Move To > " + n) for n in ("Holiday", "Documents", "Pictures")) and not desk.has("Move To > Music"), m); desk.use("Move To > Documents"); say("Move To", until(lambda: set(there(home / "Documents")) == pdf) and not pdf & set(there()) and len(orders()) == 1, there(home / "Documents")); undo("moved")
+    menu("PDF Documents"); desk.use("Move to Trash"); bin = home / ".local/share/Trash/files"; say("Move to Trash: they lie in the Trash, all of them", until(lambda: bin.is_dir() and set(there(bin)) == pdf) and not pdf & set(there()) and len(orders()) == 1, there()); undo("thrown away")
+    menu("Images"); desk.use("Compress"); say("Compress", until(lambda: any(n.startswith("Images.") for n in there())) and len(orders()) == 1, there()); undo("compressed")
+    menu("Images"); desk.use("Copy 2 Items"); desk.use("Share with AirDrop…"); say("Copy and AirDrop take all of them", len(runner.log[-1][3].split("\r\n")) == 3 and "airdrop 2" in json.loads(desk.heard()), runner.log[-1:]); runner.log.clear()
+    m = menu(); label = "Put Away 3 Files Older Than 30 Days"; say("old files: offered in the menu, and only there", label in m and not desk.property("question"), m); desk.use(label); d = datetime.date.today() - datetime.timedelta(days=30); name = f"Files until {d.day} {run('Piles.MONTHS')[d.month - 1]} {d.year}"
+    say("they lie in a folder that says until when", until(lambda: (desktop / name).is_dir() and there(desktop / name) == ["old one.txt", "old two.txt", "Übung.docx"]) and len(orders()) == 1, there()); m = menu(); say("then there is nothing old to offer", not [x for x in m if x.startswith("Put Away")], m); undo("put away")
+    menu("Images"); desk.use("Keep in This Place"); QTest.qWait(60); menu("Images"); kept = json.loads((home / ".local/state/dynos/desktop-files.json").read_text()); say("Keep in This Place is written down", desk.checked("Keep in This Place") and "//kind image" in kept, kept); desk.use("Keep in This Place"); QTest.qWait(60); say("and taken out again", "//kind image" not in json.loads((home / ".local/state/dynos/desktop-files.json").read_text()))
+    menu(); desk.use("Group Stacks By > Tag"); say("by tag, as Vault wrote them", until(lambda: piles()[0] == "tag" and sorted(piles()[1].get("Red", [])) == ["a.jpg", "Übung.docx"]), piles()); subprocess.run(["setfattr", "-n", "user.xdg.tags", "-v", "Green", desktop / "1.pdf"]); say("a new tag is seen", until(lambda: piles()[1].get("Green") == ["1.pdf"]), piles())
+    subprocess.run(["setfattr", "-x", "user.xdg.tags", desktop / "1.pdf"]); menu(); desk.use("Group Stacks By > Date Added"); until(lambda: piles()[0] == "added"); (desktop / "fresh.txt").write_bytes(b"new"); os.utime(desktop / "fresh.txt", (month, month)); say("by the day it came: a file from last month that came now is of today", until(lambda: "fresh.txt" in piles()[1].get("Today", [])), piles()); say("written down for the next start", until(lambda: json.loads((home / ".local/state/dynos/desktop-dates.json").read_text()).get("fresh.txt", 0) > (time.time() - 60) * 1000))
+    menu(); desk.use("Group Stacks By > Date Modified"); say("by the day it was written: it is not", until(lambda: "fresh.txt" in [n for s, f in piles()[1].items() if s != "Today" for n in f]), piles()); (desktop / "fresh.txt").unlink()
+    desk.heard(); desk.open(10); say("Open All: ten open at once", len(json.loads(desk.heard())) == 10 and desk.say(False) == ""); desk.open(11); say("over ten it asks", json.loads(desk.heard()) == [] and desk.say(True) == "Open 11 files?|Open All" and len(json.loads(desk.heard())) == 11)
+    menu(); desk.use("Use Stacks"); say("switched off: every file by itself, none is lost", until(lambda: piles()[0] == "" and desk.rows() == len(first)) and same() == first, (piles()[0], desk.rows(), there())); say("nothing was complained about here either", not told, told[:3])
+    whole.hide(); asked = subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.GetConnectionUnixProcessID", "org.dynos.Vault"], env=runner.env, capture_output=True, text=True).stdout; own = re.search(r"uint32 (\d+)", asked)
+    if own: os.kill(int(own[1]), 15)      # the Vault of this bus, no other
+    bus.terminate(); bus.wait(5)
+
+shutil.rmtree(stage, ignore_errors=True); print(f"{failed} failed." if failed else "All passed."); sys.stdout.flush(); os._exit(failed > 0)
