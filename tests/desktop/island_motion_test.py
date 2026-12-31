@@ -21,7 +21,8 @@ STEPS = [("rest", ["battery:always:71:full:charging", "pill:window"]), ("desktop
          ("centre", ["req:control-centre"]), ("click-outside", ["none", "close"]), ("spotlight", ["req:spotlight"]), ("spotlight-outside", ["none", "close"]),
          ("half-open", ["req:control-centre", ["none", 120], ["close", 0]]), ("half-closed", ["req:control-centre", ["none", 600], ["close", 0], ["req:control-centre", 90]]), ("all-at-once", ["none", "close"]), ("calendar", ["req:calendar"]), ("calendar-outside", ["none", "close"]), ("another", ["req:calendar"]), ("another-half-way", ["req:weather", ["req:control-centre", 90]]),
          ("pointer-on-it", ["row:on", ["none", 300], ["close", 0]]), ("pointer-away", ["hover:off"]), ("centre-again", ["req:control-centre"]), ("row-stays", ["row:on", ["none", 300]]), ("row-left", ["hover:off"]),
-         ("banner-comes", ["req:control-centre", ["none", 700], ["banner:on", 60]]), ("banner-leaves", ["banner:off"]), ("desktop-while-open", ["req:weather", ["none", 700], ["badge:3", 40]]), ("desktop-there", ["badge:none"]), ("twice", ["open", ["close", 60], ["open", 60], ["close", 60]])]
+         ("banner-comes", ["req:control-centre", ["none", 700], ["banner:on", 60]]), ("banner-leaves", ["banner:off"]), ("desktop-while-open", ["req:weather", ["none", 700], ["badge:3", 40]]), ("desktop-there", ["badge:none"]),
+         ("networks", ["req:control-centre", ["wifi:on", 900]]), ("networks-fold", ["wifi:off"]), ("networks-again", ["wifi:on", ["wifi:off", 120], ["wifi:on", 80]]), ("networks-outside", ["none"]), ("twice", ["open", ["close", 60], ["open", 60], ["close", 60]])]
 TWO_WAYS = "half-open half-closed another-half-way pointer-on-it row-stays banner-comes desktop-while-open twice".split()    # they turn back on purpose
 
 STEPS = [s for s in STEPS if not ONLY or s[0] in ONLY]
@@ -55,6 +56,12 @@ FRAME = """    // Every frame: where each thing is and how much of it can be see
         return [first[0], last[1], first[2]]
     }
     property var windowPill: null
+    // The Control Centre, whose parts open while it is open.
+    property var centre: null
+    function centreIn(item) {
+        for (const i of item.children) { const found = i.expandedSection !== undefined ? i : centreIn(i); if (found) return found }
+        return null
+    }
     function frame() {
         const c = island.idleContentItem, s = island.surfaceInputRegion, layer = findLayer(), popups = []
         const at = s.mapToItem(stage, 0, 0).x
@@ -63,7 +70,9 @@ FRAME = """    // Every frame: where each thing is and how much of it can be see
         const hud = c.parent.children.filter(i => i.item && i.item.hud !== undefined)[0], parts = []
         const walk = item => { for (const i of item.children) if (i.words !== undefined) parts.push(box(i)); else walk(i) }
         if (windowPill) walk(windowPill)
-        frames.push({ x: r2(at), w: r2(s.width), h: r2(s.height), r: r2(s.radius), ring: box(c.ringItem), logo: box(c.logoItem), clock: box(c.clockItem), cover: box(c.coverItem), badge: box(c.parent.badgeItem.glyph),
+        if (!centre && layer) centre = centreIn(layer)
+        const inside = centre && centre.active && seen(centre) > 0.99 ? centre.parent.height - centre.height : 0
+        frames.push({ inside: r2(inside), x: r2(at), w: r2(s.width), h: r2(s.height), r: r2(s.radius), ring: box(c.ringItem), logo: box(c.logoItem), clock: box(c.clockItem), cover: box(c.coverItem), badge: box(c.parent.badgeItem.glyph),
                       hud: hud ? box(hud) : null, banner: box(island.bannerItem.contentItem), module: ends(island.pillModuleItem), popups: popups,
                       pill: windowPill ? box(windowPill) : null, parts: parts })
     }
@@ -86,6 +95,7 @@ def run(steps):
                  ("            samples.push({ fades", "            samples.push({ at: frames.length, fades"),
                  ('        else console.warn("HARNESS unknown action", a)\n', """        else if (a === "pill:window") { windowsM.active = { address: "0x1", state: "tiled", pinned: false }; windowsM.layout = "dwindle" }
         else if (a === "pill:empty") windowsM.active = null
+        else if (a === "wifi:on" || a === "wifi:off") { if (centre) centre.expandedSection = a === "wifi:on" ? "wifi" : "" }
         else if (a === "row:on") { const r = island.surfaceInputRegion.mapToItem(stage, 0, 0); pointerRequested(stage.width / 2, r.y + 14) }
         else console.warn("HARNESS unknown action", a)
 """), ("        activePopup: stage.activePopup\n", "        activePopup: stage.activePopup\n        windowManager: windowsM\n"),
@@ -98,7 +108,7 @@ def run(steps):
 out, bad, SEEN = run(STEPS), 0, 0.03
 if len(out["results"]) != len(STEPS):
     print(f"only {len(out['results'])} of {len(STEPS)} steps", out["stderr"][-800:], out["warnings"][:6]); sys.exit(1)
-total = {"outside": 0, "cut off": 0, "over each other": 0, "leaps": 0, "past its goal": 0, "empty": 0, "another way back": 0, "pill": 0}
+total = {"outside": 0, "cut off": 0, "over each other": 0, "leaps": 0, "past its goal": 0, "empty": 0, "another way back": 0, "pill": 0, "parts": 0}
 way = {}
 
 def ones(f): return [f["clock"][2], f["badge"][2], f["hud"][2] if f["hud"] else 0, f["banner"][2], f["module"][2]]
@@ -124,6 +134,8 @@ for step in out["results"]:
         faults["cut off"] += any(p[1] > SEEN and cut(f, p[2], 0, min(p[3], 26) * min(1, (p[2][2] - p[2][0]) / max(1, f["w"]))) > 0.6 for p in f["popups"])
         if f["pill"] and f["pill"][2] > SEEN and f["parts"]:    # 5 px of air at each side; what cannot be seen yet has its room already
             faults["pill"] += not -1 < f["pill"][1] - f["pill"][0] - sum(p[1] - p[0] for p in f["parts"] if p[1] > p[0]) < 11
+    # What opens in it takes the room that is made for it, and no other.
+    faults["parts"] = sum(abs(f["inside"]) > 1.5 for f in frames)
     # What is seen moves with the edge of the surface, never faster.
     for a, b in zip(frames, frames[1:]):
         edge = max(abs(a["w"] - b["w"]) / 2, abs(a["h"] - b["h"])) * 1.25 + 1.5    # it draws in a little more than the edge, for the round corners
