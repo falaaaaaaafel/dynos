@@ -1,7 +1,7 @@
 // A driver may read the picture of a page in pieces of any length again. Since CUPS 2.4.21 libcups gives out one whole line at a
 // time and answers 0 to every other request (OpenPrinting/cups issue 1857). Gutenprint asks for parts of a line, Epson's driver
 // and the one for receipts for many lines at once: they printed black or empty pages. Drivers of the makers cannot be repaired
-// at all. So this stands between the drivers and libcups; cupsd puts it there (SetEnv in cups-files.conf).
+// at all. So this stands between a driver and libcups; the filter dynos-raster puts it there.
 #define _GNU_SOURCE
 #include <cups/raster.h>
 #include <dlfcn.h>

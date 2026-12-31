@@ -49,7 +49,7 @@ def cupsd():
     own = Path("/usr/lib/dynos-printing"); log = work / "log"; subprocess.run(["systemd-tmpfiles", "--create"], capture_output=True)
     for folder in ("/run/cups/certs", "/var/spool/cups/tmp", "/var/cache/cups"):
         Path(folder).mkdir(parents=True, exist_ok=True)
-    (work / "tmp").mkdir(exist_ok=True)
+    (work / "tmp").mkdir(exist_ok=True); (work / "tmp").chmod(0o1777)
     # The machine below this container has AppArmor rules for /usr/bin/gs, which let it write to /tmp only.
     (work / "files.conf").write_text(re.sub(r"(?m)^ErrorLog.*", f"ErrorLog {log}", (own / "cups-files.conf").read_text()) + f"TempDir {work / 'tmp'}\n")
     (work / "cupsd.conf").write_text(re.sub(r"(?m)^(LogLevel|IdleExitTimeout|MaxJobs).*\n", "", (own / "cupsd.conf").read_text()) + "\nLogLevel debug\nMaxLogSize 0\nMaxJobs 0\nListen /run/cups/cups.sock\n")
@@ -103,7 +103,7 @@ def one(numbered):
     number, (kind, drivers) = numbered; driver = drivers[len(drivers) // 2]
     if kind[4]:
         return kind, driver, len(drivers), "maker", "", 0, ""
-    queue, to = f"q{number}", Paper(); ppd = work / f"{queue}.ppd"; ppd.write_text(printers.for_this_country(printers.ppd(driver)), encoding="utf-8", errors="replace")
+    queue, to = f"q{number}", Paper(); ppd = work / f"{queue}.ppd"; ppd.write_text(printers.whole_lines(printers.for_this_country(printers.ppd(driver))), encoding="utf-8", errors="replace")
     made = subprocess.run(["lpadmin", "-p", queue, "-v", f"socket://127.0.0.1:{to.port}/?waiteof=false&snmp=false", "-P", str(ppd), "-o", "printer-error-policy=abort-job", "-E"], capture_output=True, text=True)
     if made.returncode:
         return kind, driver, len(drivers), "FAILED", "", 0, "no queue: " + made.stderr.strip()

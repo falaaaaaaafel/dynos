@@ -41,7 +41,7 @@ Some LaserJets (1018, 1020, P1005 and relatives) forget their own program when t
 
 Most drivers get the page as a picture from libcups. Since CUPS 2.4.21 it gives out one whole line at a time and nothing else, and drivers that ask
 for a part of a line or for many lines printed black or empty pages: Gutenprint, Epson's, the receipt printers, perhaps some of the makers'.
-`lines.c` stands between them and libcups and answers as before. It can go when Gutenprint and the makers' drivers ask for whole lines.
+`lines.c` stands between them and libcups and answers as before; the filter `dynos-raster` in the PPD of each queue starts the driver with it. It can go when Gutenprint and the makers' drivers ask for whole lines.
 
 ## What runs
 

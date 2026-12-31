@@ -61,7 +61,7 @@ def add(name, uri, title, driver=None, where=""):
         lpadmin(*options, "-m", "everywhere", "-E")          # CUPS asks the printer itself: AirPrint, IPP Everywhere, Mopria
         before = printers.queue_ppd(name); text = printers.for_this_country(before)
     else:
-        before, text = "", printers.for_this_country(printers.ppd(driver))
+        before, text = "", printers.whole_lines(printers.for_this_country(printers.ppd(driver)))
     if text != before:
         path = printers.STATE / "new.ppd"
         path.write_text(text, encoding="utf-8", errors="replace")

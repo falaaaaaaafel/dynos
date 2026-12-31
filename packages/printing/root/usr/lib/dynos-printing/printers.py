@@ -219,6 +219,15 @@ def for_this_country(text):
     return text
 
 
+def whole_lines(text):
+    """The driver that turns the picture of a page into the printer's language is started by dynos-raster: see lines.c."""
+    line = re.compile(r'^(\*cupsFilter2?:\s*"application/vnd\.cups-raster\s[^"\n]*?)([\w.+-]+)"', re.M); names = {m.group(2) for m in line.finditer(text)} - {"-"}
+    if len(names) != 1:
+        return text
+    name = names.pop()
+    return line.sub(lambda m: m.group(0) if m.group(2) == "-" else f'{m.group(1)}dynos-raster"', line.sub(lambda m: f"*% driver: {name}\n{m.group(0)}", text, count=1))
+
+
 # ---- CUPS, over its socket: whoever may use the socket is known by the kernel, so there is no password
 
 class Local(http.client.HTTPConnection):
