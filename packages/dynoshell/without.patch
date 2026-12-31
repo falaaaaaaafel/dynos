@@ -1,3 +1,17 @@
+--- a/components/services/AudioDevicesManager.qml
++++ b/components/services/AudioDevicesManager.qml
+@@ -276,7 +276,11 @@ QtObject {
+     // PROCESSES
+     // =================================
+ 
++    // The one that runs for the whole shell (PactlEvents), or null: its own.
++    property var soundServer: null
++
+     readonly property var events: PactlEvents {
++        shared: root.soundServer
+         wanted: root.monitoring
+         backoffScale: root.backoffScale
+ 
 --- a/components/services/FullscreenWatcher.qml
 +++ b/components/services/FullscreenWatcher.qml
 @@ -1,16 +1,18 @@
@@ -241,6 +255,175 @@
 +        }
 +    }
 +}
+--- a/components/services/ListenerWatch.qml
++++ b/components/services/ListenerWatch.qml
+@@ -6,6 +6,9 @@ import "../data/PrivacyIndicators.js" as PrivacyIndicators
+ QtObject {
+     id: root
+ 
++    // PactlEvents of the whole shell, or null: its own.
++    property var soundServer: null
++
+     property var names: []
+ 
+     function look() {
+@@ -14,6 +17,7 @@ QtObject {
+     }
+ 
+     readonly property PactlEvents events: PactlEvents {
++        shared: root.soundServer
+         wanted: true
+         onStarted: root.look()
+         onLine: text => { if (PrivacyIndicators.isRecorderEvent(text)) soon.restart() }
+--- a/components/services/PactlEvents.qml
++++ b/components/services/PactlEvents.qml
+@@ -8,18 +8,63 @@ import "../data/SystemLevels.js" as SystemLevels
+ // A pactl that stops is started again after 1, 2 and 4 seconds. After
+ // `maxFailures` quick ends in a row it is left alone (`abandoned`), so a
+ // missing or broken pactl cannot spin; `retry()` gives it a fresh chance.
++//
++// One of them serves the whole shell: the others name it as `shared`, run
++// nothing of their own and hear what it hears, while they want to.
+ QtObject {
+     id: root
+ 
+     property bool wanted: false
+ 
++    property var shared: null
++
++    // Those who want to hear this one, and whether it has to run for anybody.
++    property var ears: []
++    readonly property bool needed: root.shared === null && (root.wanted || root.ears.length > 0)
++
++    function hear(ear, on) {
++        const others = root.ears.filter(e => e !== ear)
++        root.ears = on ? others.concat([ear]) : others
++    }
++
++    property bool hearing: false
++
++    function tellShared() {
++        if (root.shared === null || root.hearing === root.wanted)
++            return
++        root.hearing = root.wanted
++
++        const already = root.shared.live
++        root.shared.hear(root, root.hearing)
++        if (!root.hearing)
++            return
++        root.shared.retry()
++        // It runs for others already: there may be something to hear about.
++        if (already)
++            root.started()
++    }
++
++    Component.onCompleted: root.tellShared()
++    Component.onDestruction: if (root.shared !== null) root.shared.hear(root, false)
++
++    readonly property var sharedEvents: Connections {
++        target: root.shared
++        // (Not `wanted`: the start would come before this knows of it.)
++        enabled: root.hearing
++
++        function onLine(text) { root.line(text) }
++        function onStarted() { root.started() }
++        function onGaveUp() { root.gaveUp() }
++    }
++
+     // Tests shorten the restart delay.
+     property real backoffScale: 1.0
+ 
+-    property bool live: false
++    property bool running: false
++    readonly property bool live: root.shared !== null ? root.wanted && root.shared.live : root.running
+     property int failures: 0
+     readonly property int maxFailures: 4
+-    readonly property bool abandoned: failures >= maxFailures
++    readonly property bool abandoned: root.shared !== null ? root.shared.abandoned : root.failures >= root.maxFailures
+     property double startedAt: 0
+ 
+     signal line(string text)
+@@ -28,16 +73,18 @@ QtObject {
+ 
+     function retry() {
+         root.failures = 0
++        if (root.shared !== null)
++            root.shared.retry()
+     }
+ 
+     // `exited` and `running` can both report the end; the first one counts.
+     function stopped() {
+-        if (!root.live)
++        if (!root.running)
+             return
+ 
+-        root.live = false
++        root.running = false
+ 
+-        if (!root.wanted)
++        if (!root.needed)
+             return
+ 
+         if (Date.now() - root.startedAt > 60000)
+@@ -54,8 +101,10 @@ QtObject {
+         root.pause.start()
+     }
+ 
+-    onWantedChanged: {
+-        if (!root.wanted)
++    onWantedChanged: root.tellShared()
++
++    onNeededChanged: {
++        if (!root.needed)
+             root.pause.stop()
+         else
+             root.retry()
+@@ -70,7 +119,7 @@ QtObject {
+         environment: ({ LC_ALL: "C" })
+ 
+         command: SystemLevels.PACTL_SUBSCRIBE_COMMAND
+-        running: root.wanted && !root.abandoned && !root.pause.running
++        running: root.needed && !root.abandoned && !root.pause.running
+ 
+         stdout: SplitParser {
+             onRead: data => root.line(data)
+@@ -78,7 +127,7 @@ QtObject {
+ 
+         onRunningChanged: {
+             if (running) {
+-                root.live = true
++                root.running = true
+                 root.startedAt = Date.now()
+                 root.started()
+             } else {
+--- a/components/services/PrivacyManager.qml
++++ b/components/services/PrivacyManager.qml
+@@ -39,7 +39,11 @@ QtObject {
+         sourcesQuery.running = true
+     }
+ 
++    // The one that runs for the whole shell (PactlEvents), or null: its own.
++    property var soundServer: null
++
+     readonly property var events: PactlEvents {
++        shared: root.soundServer
+         wanted: root.watching
+         backoffScale: root.backoffScale
+ 
+--- a/components/services/SystemLevelsManager.qml
++++ b/components/services/SystemLevelsManager.qml
+@@ -564,7 +564,11 @@ QtObject {
+ 
+     // One read follows a burst of events (a slider drag in another app emits
+     // dozens).
++    // The one that runs for the whole shell (PactlEvents), or null: its own.
++    property var soundServer: null
++
+     readonly property var volumeEvents: PactlEvents {
++        shared: root.soundServer
+         wanted: root.monitoring && root.volumeAvailable
+         backoffScale: root.backoffScale
+ 
 --- a/components/services/WindowManager.qml
 +++ b/components/services/WindowManager.qml
 @@ -1,6 +1,5 @@
@@ -509,6 +692,32 @@
  
      onOpenChanged: root.open ? root.windowOpened() : root.windowClosed()
      onVisibleChanged: root.visible ? root.windowOpened() : root.windowClosed()
+--- a/components/settings/places/PrivacyPlace.qml
++++ b/components/settings/places/PrivacyPlace.qml
+@@ -14,7 +14,7 @@ PageColumn {
+     readonly property string lockKeys: root.keys ? Keybindings.keysOf(root.keys.bindings, "desktop-lock") : ""
+ 
+     FingerManager { id: fingers }
+-    ListenerWatch { id: listeners }
++    ListenerWatch { id: listeners; soundServer: root.win.audioService && root.win.audioService.soundServer || null }
+ 
+     SettingsSection { settings: root.settings; heading: "Lock screen" }
+ 
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -137,9 +137,10 @@ program that cannot be started, so "busy" would never end. `Command` ends such a
+ | `UpdateManager` | Settings > Updates and the quiet dot on the System Dashboard's Settings button (R54). All the work is done by `scripts/dynoshell-update` (Python, also installed as `~/.local/bin/dynoshell-update`); the service only runs it with argument lists from `UpdateModel.js`: `--status` a few seconds after the shell starts (no network), then `--confirm` when an update was just installed (the shell's "started fine"), the daily `--auto` check when a day has passed (the script skips a metered connection, from NetworkManager's `Metered` property), and one timer to the next due time. **Update now** and **Go back** run detached (they restart the shell) and only when the screen is not locked and no window is full screen (`FullscreenWatcher`); **At next login** installs at the next shell start, and **Not at next login** takes that back. The script: stable releases from the GitHub API (pre-releases count; a release needs `dynoshell-<version>.tar.xz` and its `.sha256`, and the archive must match it), or the main branch from a private bare clone in `~/.local/share/dynoshell/source.git` (fast-forward only: a rewritten history is refused); downloads only from GitHub hosts over HTTPS; the new tree must pass `validate-static.py` and, with Node.js, every unit test before it is offered; settings are copied to `~/.local/state/dynoshell/backups/` first; the new version's own `install.sh` installs it (files only); after a restart the shell has 30 s to confirm or the previous version is put back with one notice, and that version is not offered again. State: `~/.local/state/dynoshell/update/` (`state.json`, `history.json` with the last 3 versions, `pending.json`). Never polls |
+ | `ReminderManager` | The Calendar popup's reminders (R55). Kept in `<config>/reminders.json`, apart from `settings.json`, so profiles, imports and Reset never touch them; written at once (atomically) on every change, and never when the file cannot be read (then reminders pause and the problem is shown). All rules live in `ReminderModel.js`: dates in local time (09:00 stays 09:00 across daylight saving), repeats (daily, weekly, monthly with month-end clamping, yearly), early alerts, snooze, done. One timer waits for the next alert only (at most a minute at a time, because a timer stands still during sleep; none without one); nothing runs while the screen is locked and unlocking checks at once (the usual way back from sleep). An alert is `notify-send --wait` with **Snooze 10 min** and **Done** buttons (the button pressed comes back on standard output); reminders that fell due more than two minutes ago (computer off or asleep) are shown once, together, in one "missed" notification. A missing or failing `notify-send` is shown on the popup. The popup side lives in `components/popup/calendar/`: `ReminderEditor` (the form, over the calendar; the shell takes the keyboard exclusively while it is open and Escape closes it first) and `AnalogClock` (a world clock drawn from plain items, so a tick only rotates three hands; one 1 s timer in `CalendarPopup`, aligned to the second, runs only while the popup is open, shows world clocks and no form covers them) |
+ | `SoundManager` | Ringtones (R63): plays the built-in tones in `assets/sounds/<pack>/<sound>.ogg` (30 packs of 17: the classic six made by `scripts/make-tones.py`, 24 more by `scripts/make-sounds.py`), the 24 long ringtones in `assets/sounds/ringtones/` and the 60 single sounds in `assets/sounds/alerts/` (R66, `scripts/make-sounds.py`: stereo 44.1 kHz with room reverb, all synthesised from maths and original), or a file of your own with `pw-play` (or `paplay` without PipeWire), from a pool of four processes; nothing runs between sounds. Previews in Settings have three players of their own and play one at a time (`preview`, `stopPreview`, `previewTone`). A long ringtone may only ring for alarms, the timer and reminders; alarms and the timer ring First Light unless you choose something else. `Ringtones.js` decides everything: which events are on, the pack, per-event and per-app tones, the volume, and the quiet rules (Do Not Disturb, quiet hours across midnight, an app in full screen). Alarms, timers and reminders ring through all of them. `ring()` repeats one tone until its owner stops it (an alarm starts at a fifth of the volume and grows), and stops by itself after the set minutes. Full screen comes from `FullscreenWatcher`; USB plugs come from `udevadm monitor` only while those sounds are on. The shell connects the events: `NotificationManager.arrived` (new, not muted), `ReminderManager.alerted`, `PowerAutomation.batteryLow`, the charger (`runningOnBattery`), `QuickToggleManager.screenshotTaken`, the lock screen's phase and failures, the volume and an update ready. Start-up reads make no sound (four seconds' grace). A missing or failing player is shown on the Ringtones page |
+-| `PactlEvents` | The sound server's events (`pactl subscribe`) for `SystemLevelsManager`, `AudioDevicesManager` and `PrivacyManager`: each has its own and decides which lines matter (R75: each had a copy of this). A pactl that stops is started again after 1, 2 and 4 seconds and left alone after four quick ends; a new look at the page, or a sound server that answers again, gives it a fresh chance |
++| `PactlEvents` | The sound server's events (`pactl subscribe`) for `SystemLevelsManager`, `AudioDevicesManager`, `PrivacyManager` and `ListenerWatch`: each decides which lines matter (R75: each had a copy of this). One of them runs `pactl` for the whole shell, and only while somebody listens; the others name it as `shared` and hear what it hears. A pactl that stops is started again after 1, 2 and 4 seconds and left alone after four quick ends; a new look at the page, or a sound server that answers again, gives it a fresh chance |
+ | `CommandQueue` | Programs that run one after the other, each with a time limit, for the services that share it: `HyprlandConfigManager`, `LanguageManager`, `TimeDateManager` and `WindowManager` (R75). The answer comes once, whatever happens: 127 for a program that is not installed, 124 for one that was stopped because it took too long |
+-| `FullscreenWatcher` | Whether the window in front is full screen, for the sounds and a waiting update (R75: each had its own copy, and only one noticed that a full-screen window closed). Hyprland's `fullscreen` event gives the answer at once; that event and every change of focus also ask `hyprctl -j activewindow`, once for a burst of events. Never polls |
++| `FullscreenWatcher` | Whether the window in front is full screen, for the sounds and a waiting update (R75: each had its own copy, and only one noticed that a full-screen window closed). Hyprland's `fullscreen` event gives the answer at once; that event and every change of focus also ask Hyprland for the active window (`HyprlandWatch`). Never polls |
++| `HyprlandWatch` | Asks Hyprland what is open for `WindowManager`, `FullscreenWatcher` and `WindowModeManager`: one question over its socket for a burst of events, no program |
+ | `SoundEvents` | Which event makes which sound: connects the services above and below with `SoundManager.play()`. The first reads after the start make none (`armed`), nor does the volume of a new output device |
+ | `AlarmManager` | Alarms, the timer and the stopwatch (R63). Alarms live in `alarmsJson` (time, days, label, tone, on); all rules are in `Alarms.js`. One timer waits for the next alarm only (at most a minute at a time, because a timer stands still during sleep; none without an alarm); a check after unlocking catches up on an alarm missed in sleep (more than ten minutes late: skipped, and a one-off turns itself off). What comes due while another rings waits its turn (`waiting`), and every snooze is kept (`snoozes`). A one-off alarm turns itself off once it rang. Alarms ring on the lock screen too, through `SoundManager.ring` (softly at first, louder over `alarmRiseSeconds`, stopping by itself after `alarmRingMinutes`). `ringing` is what the Island shows with Snooze (`alarmSnoozeMinutes`; on a timer: one more minute) and Stop. The timer has one timer to its end; the stopwatch is only numbers. Faces that tick run their own timer only while shown |
+ | `IconStyleManager` | Icon styles (R61). Every UI icon goes through `settings.iconUrl(key)` (the key is its path under `assets/icons` without `.svg`): a single-icon swap if there is one, else the chosen style's drawing, else the built-in Lucide file. The other styles are packed files, `assets/icon-styles/<id>.json` (one per style, all icons, drawn in white, made by `scripts/pack-icon-styles.py` from the open-source sets), read once each when first needed (the chosen style, styles used by swaps, and styles a Settings preview shows) and turned into SVG data URLs. A swap can also be a picture of your own (SVG or PNG), which keeps its colours unless tinted. The battery and the OS logo are not included. All rules are in `components/theme/IconStyles.js`. App icons (Spotlight, tray, notifications) come from the icon theme chosen in Settings, else the system's |
 --- a/shell.qml
 +++ b/shell.qml
 @@ -35,8 +35,20 @@ PanelWindow {
@@ -701,6 +910,11 @@
 +            HoverHandler {
 +                onHoveredChanged: settingsPlace.look()
 +            }
++
++            SettingsWindow {
++                id: settingsContent
++
++                anchors.fill: parent
  
 -            open: panel.settingsWindowOpen
 -
@@ -747,11 +961,6 @@
 -            onMenuRequested: (x, y) => {
 -                if (settingsPlace.client)
 -                    windowMenu.openAt("window", settingsPlace.address, settingsPlace.client.x + x, settingsPlace.client.y + y)
-+            SettingsWindow {
-+                id: settingsContent
-+
-+                anchors.fill: parent
-+
 +                open: panel.settingsWindowOpen
 +
 +                settings: appSettings
@@ -825,16 +1034,38 @@
          }
      }
  
-@@ -1772,7 +1813,7 @@ PanelWindow {
+@@ -1772,16 +1813,23 @@ PanelWindow {
      AudioDevicesManager {
          id: audioDevicesBackend
  
 -        monitoring: panel.settingsWindowOpen && settingsWindow.soundWanted
 +        monitoring: panel.settingsWindowOpen && settingsWindow !== null && settingsWindow.soundWanted
++        soundServer: soundServerEvents
      }
  
      // =================================
-@@ -1805,8 +1846,8 @@ PanelWindow {
+     // MICROPHONE-IN-USE DOT
+     // =================================
+ 
++    // What the sound server says, heard once for all who listen.
++    PactlEvents {
++        id: soundServerEvents
++    }
++
+     PrivacyManager {
+         id: privacyBackend
+ 
++        soundServer: soundServerEvents
+         soundServerUp: levelsBackend.volumeAvailable
+     }
+ 
+@@ -1800,13 +1848,14 @@ PanelWindow {
+     SystemLevelsManager {
+         id: levelsBackend
+ 
++        soundServer: soundServerEvents
+         // Also watched while the HUD is on, and while the Sound & Display page of
+         // Settings is open: volume by pactl events, brightness by a slow timer.
          monitoring:
              panel.activePopup === "control-centre"
              || userPreferences.idleHudEnabled
@@ -864,6 +1095,52 @@
  
          { label: "R70: DynoShell that ends takes the mode off", wait: 300,
            run: () => { stage.logMark = FakeSystem.log.length; const other = laterMaker.createObject(stage); stage.kept = other; other.modeSent = "x"; other.destroy() },
+--- a/tests/harness/PrivacyService.qml.tmpl
++++ b/tests/harness/PrivacyService.qml.tmpl
+@@ -12,6 +12,8 @@ Item {
+     Component { id: managerComponent; PrivacyManager { backoffScale: 0.01 } }
+ 
+     property var mgr: null
++    property var other: null
++    PactlEvents { id: hub; backoffScale: 0.01 }
+ 
+     readonly property string sources: "52\talsa_output.analog-stereo.monitor\tPipeWire\ts32le 2ch 48000Hz\tIDLE\n53\talsa_input.analog-stereo\tPipeWire\ts32le 2ch 48000Hz\tRUNNING\n"
+ 
+@@ -89,6 +91,34 @@ Item {
+             stage.mgr = managerComponent.createObject(stage, {})
+         }, wait: 200, check: () => {
+             stage.check("no sources listed: an unknown source counts as a microphone", mgr.microphoneInUse === true, mgr.microphoneInUse) } },
++
++        // One pactl for the whole shell (PactlEvents.shared).
++        { label: "two listeners, one pactl", run: () => {
++            stage.mgr.destroy()
++            FakeSystem.reset()
++            FakeSystem.pactlSources = stage.sources
++            stage.mgr = managerComponent.createObject(stage, { soundServer: hub })
++            stage.other = managerComponent.createObject(stage, { soundServer: hub, watching: false })
++        }, wait: 200, check: () => {
++            stage.check("one listens and one does not: one pactl, and only the first knows it is live",
++                FakeSystem.pactlProcs().length === 1 && count("pactl subscribe") === 1 && mgr.events.live && !other.events.live, FakeSystem.log.join(",")) } },
++        { label: "two listeners: both hear", run: () => {
++            stage.other.watching = true
++            FakeSystem.pactlRecorders = "Source Output #91\n\tSource: 53\n"
++            FakeSystem.emitPactl("Event 'new' on source-output #91")
++        }, wait: 400, check: () => {
++            stage.check("both hear the same pactl", mgr.microphoneInUse && other.microphoneInUse && count("pactl subscribe") === 1 && FakeSystem.pactlProcs().length === 1, FakeSystem.log.join(",")) } },
++        { label: "two listeners: pactl dies", run: () => {
++            FakeSystem.log = []
++            FakeSystem.killPactl()
++        }, wait: 300, check: () => {
++            stage.check("one that dies is started again once, for both", count("pactl subscribe") === 1 && mgr.events.live && other.events.live, FakeSystem.log.join(",")) } },
++        { label: "two listeners: one goes", run: () => { stage.mgr.destroy() }, wait: 200, check: () => {
++            stage.check("one goes: pactl stays for the other", FakeSystem.pactlProcs().length === 1 && other.events.live, FakeSystem.pactlProcs().length) } },
++        { label: "two listeners: nobody listens", run: () => { stage.other.watching = false }, wait: 200, check: () => {
++            stage.check("nobody listens: no pactl", FakeSystem.pactlProcs().length === 0 && !hub.live, FakeSystem.pactlProcs().length) } },
++        { label: "two listeners: again", run: () => { stage.other.watching = true }, wait: 300, check: () => {
++            stage.check("and again when somebody does", FakeSystem.pactlProcs().length === 1 && other.microphoneInUse, FakeSystem.log.join(",")) } }
+     ]
+ 
+     property int index: -1
 --- a/tests/harness/SettingsWindow.qml.tmpl
 +++ b/tests/harness/SettingsWindow.qml.tmpl
 @@ -157,6 +157,7 @@ PREFS_PROPS
@@ -990,6 +1267,17 @@
  
          { label: "at next login", run: () => { stage.fresh(Object.assign({ checkedAt: Date.now() / 1000 - 60 }, stage.ready)) }, wait: 400, check: () => {} },
          { label: "at next login 2", run: () => { stage.calls = []; m.installNow("login") }, wait: 300, check: () => {
+--- a/tests/harness/privacy_service_test.py
++++ b/tests/harness/privacy_service_test.py
+@@ -19,7 +19,7 @@ from pathlib import Path
+ HERE = Path(__file__).resolve().parent
+ PROJECT = HERE.parents[1]
+ 
+-EXPECTED_CHECKS = 10
++EXPECTED_CHECKS = 16
+ 
+ 
+ def main() -> int:
 --- a/tests/harness/shell_windows_test.py
 +++ b/tests/harness/shell_windows_test.py
 @@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
