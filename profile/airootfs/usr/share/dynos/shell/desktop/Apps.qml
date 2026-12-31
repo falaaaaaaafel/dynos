@@ -52,8 +52,11 @@ Item {
         const entry = entryOf(id)
         if (!entry) return
         if (!running.includes(id)) { starting = Object.assign({}, starting, { [id]: Date.now() }); giveUp.restart() }
-        if (entry.runInTerminal) Quickshell.execDetached(["dynos-quantum", "-e", ...entry.command])
-        else entry.execute()
+        run(entry.runInTerminal ? ["dynos-quantum", "-e", ...entry.command] : entry.command, entry.workingDirectory)
+    }
+    // Each app in a scope of its own: otherwise it belongs to dynos-desktop.service, counts against its memory and ends with it.
+    function run(command, folder) {
+        Quickshell.execDetached({ command: ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice=app.slice", "--", ...command], workingDirectory: folder || "" })
     }
     Timer { id: giveUp; interval: 15000; onTriggered: apps.starting = ({}) } // some apps never open a window
 

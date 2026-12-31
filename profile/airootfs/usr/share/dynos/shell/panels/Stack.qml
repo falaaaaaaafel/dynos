@@ -18,7 +18,7 @@ PanelWindow {
 
     function toggle(tile) { if (view.open) close(); else { view.from = tile; view.open = true } }
     function close() { view.open = false }
-    function start(...command) { panel.close(); Quickshell.execDetached(command) }
+    function start(...command) { panel.close(); panel.desk.apps.run(command) }
     function openFolder() { start("dynos-vault", panel.folder) }
     function menuOf(file) {
         return [{ label: "Open", run: () => panel.start("xdg-open", file.path) },

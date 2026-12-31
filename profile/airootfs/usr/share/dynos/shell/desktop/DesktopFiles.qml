@@ -66,7 +66,7 @@ Item {
     function order(verb, what, into, names) { Quickshell.execDetached(["gdbus", "call", "--session", "--dest", "org.dynos.Vault", "--object-path", "/org/dynos/Vault", "--method", "org.dynos.Vault.Do", verb, JSON.stringify(what), into, JSON.stringify(names || [])]) }
 
     function open(some) {
-        for (const f of some.slice(0, 20)) if (f.folder && !f.path.endsWith(".app")) Quickshell.execDetached(["dynos-vault", f.path]); else Quickshell.execDetached(["xdg-open", f.path])
+        for (const f of some.slice(0, 20)) if (f.folder && !f.path.endsWith(".app")) desk.apps.run(["dynos-vault", f.path]); else desk.apps.run(["xdg-open", f.path])
     }
     function rename(file, name) {
         if (places[file.name]) place(Object.assign({}, places, { [name]: places[file.name] }))
@@ -117,10 +117,10 @@ Item {
     function withs(some) {
         const paths = some.map(f => f.path), apps = able.apps.filter(id => { const entry = desk.apps.entryOf(id); return entry && !entry.noDisplay }), first = able.standard
         if (!apps.length) return [{ label: "No app is known for this", off: true }]
-        const item = id => ({ label: desk.apps.nameOf(id) + (id === first ? " (default)" : ""), run: () => Quickshell.execDetached(["gtk-launch", id].concat(paths)) })
+        const item = id => ({ label: desk.apps.nameOf(id) + (id === first ? " (default)" : ""), run: () => desk.apps.run(["gtk-launch", id].concat(paths)) })
         const rest = apps.filter(id => id !== first).sort((a, b) => desk.apps.nameOf(a).localeCompare(desk.apps.nameOf(b)))
         return (apps.includes(first) ? [item(first)].concat(rest.length ? [{ line: true }] : []) : []).concat(rest.map(item), [{ line: true },
-            { label: "Always Open With", items: apps.map(id => ({ label: desk.apps.nameOf(id), checked: id === first || undefined, run: () => { for (const kind of able.kinds) Quickshell.execDetached(["gio", "mime", kind, id + ".desktop"]); Quickshell.execDetached(["gtk-launch", id].concat(paths)) } })) }])
+            { label: "Always Open With", items: apps.map(id => ({ label: desk.apps.nameOf(id), checked: id === first || undefined, run: () => { for (const kind of able.kinds) Quickshell.execDetached(["gio", "mime", kind, id + ".desktop"]); desk.apps.run(["gtk-launch", id].concat(paths)) } })) }])
     }
 
     function menuOf(some) {
@@ -131,8 +131,8 @@ Item {
             { label: "Undo", key: "⌘Z", run: () => act("undo", []) }, { line: true },
             { label: "Sort By", items: [by("", "None"), { line: true }, by("name", "Name"), by("kind", "Kind"), by("added", "Date Added")] },
             { label: "Clean Up", off: prefs.desktopSort !== "", run: () => place(Ground.arrange(files.map(f => f.name), {}, lying.grid, false)) }, { line: true },
-            { label: "Open Desktop in Vault", run: () => Quickshell.execDetached(["dynos-vault", folder]) },
-            { label: "Open Desktop in Quantum", run: () => Quickshell.execDetached({ command: ["dynos-quantum"], workingDirectory: folder }) }, { line: true },
+            { label: "Open Desktop in Vault", run: () => desk.apps.run(["dynos-vault", folder]) },
+            { label: "Open Desktop in Quantum", run: () => desk.apps.run(["dynos-quantum"], folder) }, { line: true },
             { label: "Change Wallpaper…", run: () => desk.dynoshell("island", "settingsPage", "wallpaper") }]
         const one = some.length === 1, urls = some.map(f => f.url), out = some.filter(f => f.disk)
         if (out.length) return [{ label: "Open", key: "⌘O", run: () => open(some) }, { line: true },

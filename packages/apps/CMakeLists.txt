@@ -70,3 +70,9 @@ foreach(app vault quantum installer prism photon)
     include(${app}/app.cmake)
   endif()
 endforeach()
+
+# A test that hangs is a test that failed: without this it holds the build until the server gives up.
+get_property(tests DIRECTORY PROPERTY TESTS)
+if(tests)
+  set_tests_properties(${tests} PROPERTIES TIMEOUT 600)
+endif()

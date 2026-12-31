@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Keeps a T2 Mac below the power at which its firmware holds it back.
+
+The firmware sets a CPU limit of 100 W and leaves the rest to macOS. When the whole computer then takes too much, from the charger
+or from the battery, the SMC pulls PROCHOT: CPU at 400 MHz and GPU at 100 MHz for seconds, again and again. That protection stays
+on; this lowers the RAPL limit of the CPU package in time, so that it is not needed. How much is too much is not readable, so it is
+learned: every hold lowers the ceiling a step, until the charger is plugged in or pulled out.
+"""
+import glob, os, signal, struct, sys, time
+
+CEILINGS = (85.0, 58.0, 43.0, 28.5)  # watts for the whole computer: below chargers of 87-96, 61-67, 45 and 30 W
+MOST, LEAST, STEP = 28.0, 10.0, 0.5  # watts for the package; seconds
+RAPL = "/sys/class/powercap/intel-rapl:0/"
+LIMITS = [RAPL + f"constraint_{i}_power_limit_uw" for i in (0, 1)]
+
+
+def read(path):
+    with open(path) as f:
+        return f.read().strip()
+
+
+class Budget:
+    """The decision alone, without hardware: watts in, limit out."""
+
+    def __init__(self):
+        self.replug()
+
+    def replug(self):
+        self.ceiling, self.rest, self.seen, self.hot = CEILINGS[0], 13.0, [], False
+        self.late, self.calm = None, 0
+
+    def step(self, supply, package, hot):
+        if hot and not self.hot:
+            peak = min(max(self.seen, default=self.ceiling), self.ceiling)
+            smaller = [c for c in CEILINGS if c < peak] or [c for c in CEILINGS if c < self.ceiling]
+            if smaller:
+                self.ceiling = smaller[0]
+            elif self.calm >= 10:  # not the echo of the hold before
+                self.ceiling = max(self.ceiling - 2, 20.0)
+        self.hot, self.calm = hot, 0 if hot else self.calm + 1
+        # The supply is reported about 2 s late: compare it with a package that is as late, and not at all just after a hold.
+        self.late = package if self.late is None else self.late + (package - self.late) * 0.4
+        if not hot:
+            self.seen = (self.seen + [max(supply, package + self.rest)])[-4:]
+        if self.calm > 8:
+            other = min(max(supply - self.late, 5.0), 40.0)
+            self.rest += (other - self.rest) * (0.15 if other > self.rest else 0.03)
+        return min(max(self.ceiling - self.rest, LEAST), MOST)
+
+
+def sensor(label):
+    for name in glob.glob("/sys/class/hwmon/hwmon*/name"):
+        if read(name) == "t2smc":
+            for path in glob.glob(os.path.dirname(name) + "/power*_label"):
+                if read(path) == label:
+                    return path.replace("_label", "_input")
+    return None
+
+
+def main():
+    for _ in range(30):
+        supplies = [p for p in map(sensor, ("PDTR", "PPBR")) if p]  # from the charger, from the battery
+        if len(supplies) == 2 and os.path.exists(LIMITS[0]) and os.path.exists("/dev/cpu/0/msr"):
+            break
+        time.sleep(1)
+    else:
+        print("No T2 power sensor or no RAPL here: nothing to do.")
+        return
+    mains = next((p + "/online" for p in glob.glob("/sys/class/power_supply/*") if read(p + "/type") == "Mains"), None)
+    msr = os.open("/dev/cpu/0/msr", os.O_RDONLY)
+    energy_range = int(read(RAPL + "max_energy_range_uj"))
+    before = [read(p) for p in LIMITS]
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    budget, was_online, last, ceiling = Budget(), None, None, None
+    energy, then = int(read(RAPL + "energy_uj")), time.monotonic()
+    try:
+        while True:
+            time.sleep(STEP)
+            try:
+                online = mains is None or read(mains) == "1"
+                watts = max(int(read(p)) for p in supplies) / 1e6
+            except (OSError, ValueError):
+                continue  # the SMC is sometimes busy, and away while the Mac sleeps
+            now, joule = time.monotonic(), int(read(RAPL + "energy_uj"))
+            package = (joule - energy) % (energy_range + 1) / 1e6 / (now - then)
+            energy, then = joule, now
+            if online != was_online:
+                budget.replug()
+                was_online = online
+            hot = bool(struct.unpack("<Q", os.pread(msr, 8, 0x19C))[0] >> 2 & 1)
+            limit = budget.step(watts, package, hot)
+            if budget.ceiling != ceiling:
+                ceiling = budget.ceiling
+                print(f"Staying below {ceiling:g} W for the whole computer.", flush=True)
+            if last is None or abs(limit - last) >= 0.5:
+                for path in LIMITS:
+                    with open(path, "w") as f:
+                        f.write(str(int(limit * 1e6)))
+                last = limit
+    finally:
+        for path, value in zip(LIMITS, before):
+            with open(path, "w") as f:
+                f.write(value)
+
+
+if __name__ == "__main__":
+    main()

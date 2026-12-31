@@ -50,7 +50,7 @@ PanelWindow {
             const entry = panel.desk.apps.entryOf(id), offers = entry ? [...entry.actions] : [] // what the app itself offers, as a new window, or its removal
             panel.desk.menus.show("apps", [
                 { label: "Open", run: () => { panel.close(); panel.desk.apps.open(id) } }, { line: true },
-                ...offers.map(a => ({ label: a.name, run: () => { panel.close(); a.execute() } })), ...(offers.length ? [{ line: true }] : []),
+                ...offers.map(a => ({ label: a.name, run: () => { panel.close(); panel.desk.apps.run(a.command, entry.workingDirectory) } })), ...(offers.length ? [{ line: true }] : []),
                 { label: pinned ? "Remove from Dock" : "Keep in Dock", run: () => kept.pinned = pinned ? kept.pinned.filter(p => p !== id) : [...kept.pinned, id] }], { x: x, y: y })
         }
     }

@@ -70,7 +70,7 @@ ShellRoot {
     function island(what) { dynoshell("island", "toggle", what) }
     readonly property var act: ({
         press: shortcut => wm.press(shortcut),
-        start: (...command) => Quickshell.execDetached(command),
+        start: (...command) => catalogue.run(command),
         ask: what => questions.ask(what),
         about: () => questions.about(),
         aboutApp: id => { const e = catalogue.entryOf(id); os.dynoshell("island", "close"); Quickshell.execDetached(["notify-send", "-a", catalogue.nameOf(id), catalogue.nameOf(id), e && e.comment || ""]) },
@@ -104,7 +104,7 @@ ShellRoot {
         expose: () => overview.toggle("app"),
         desktop: () => overview.toggle("desktop"),
         shortcuts: () => questions.shortcuts(),
-        help: () => Quickshell.execDetached(["dynos-hub"])
+        help: () => catalogue.run(["dynos-hub"])
     })
 
     // A hand that is still moving would wake the screen again at once.

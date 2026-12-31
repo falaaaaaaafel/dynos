@@ -1,0 +1,12 @@
+[Unit]
+Description=Keep the Mac below the power at which its firmware holds it back, so that the CPU is not held at 400 MHz
+ConditionVirtualization=no
+ConditionPathExists=/sys/class/powercap/intel-rapl:0
+
+[Service]
+ExecStart=/usr/local/lib/dynos/power-limit
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

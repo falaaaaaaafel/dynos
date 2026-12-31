@@ -84,7 +84,7 @@ Scope {
     function chosen(id, button, modifiers) {
         const files = "dynos-vault"
         if (id === "apps") return desk.act.apps()
-        if (id === "trash") return Quickshell.execDetached([files, "trash:///"])
+        if (id === "trash") return apps.run([files, "trash:///"])
         if (id === "downloads") return modifiers & Qt.ControlModifier ? stack.openFolder() : toggleStack()
         if (id.startsWith("0x")) return compositor.raise(id)
         if (button === Qt.MiddleButton) return apps.launch(id)
@@ -114,7 +114,7 @@ Scope {
         if (id.startsWith("0x")) return [{ label: "Open", run: () => compositor.raise(id) }, { label: "Close", run: () => compositor.close(id) }]
         const entry = apps.entryOf(id), windows = apps.windowsOf(id), pinned = kept.pinned.includes(id), actions = entry ? [...entry.actions] : []
         return windows.map(w => ({ label: w.title || apps.nameOf(id), glyph: compositor.minimized.includes(w.address) ? "arrow-down-to-line" : undefined, checked: w.address === compositor.active || undefined, run: () => compositor.raise(w.address) }))
-            .concat(windows.length ? [line] : [], actions.map(a => ({ label: a.name, run: () => a.execute() })), actions.length ? [line] : [],
+            .concat(windows.length ? [line] : [], actions.map(a => ({ label: a.name, run: () => apps.run(a.command, entry.workingDirectory) })), actions.length ? [line] : [],
             [{ label: "Options", items: [{ label: pinned ? "Remove from Dock" : "Keep in Dock", run: () => kept.pinned = pinned ? kept.pinned.filter(p => p !== id) : kept.pinned.concat([id]) }] }], [line],
             windows.length ? [{ label: "Show All Windows", run: () => desk.mission.open("app", id) }, { label: "Hide", run: () => apps.hide(id) }, { label: "Quit", run: () => apps.quit(id) }] : [{ label: "Open", run: () => apps.launch(id) }])
     }
@@ -123,7 +123,7 @@ Scope {
         // Vault does it, so Command Z takes it back. A disk is not thrown away, it is ejected.
         if (id === "trash") desk.lying.act("trash", files.map(f => desk.lying.files.find(d => d.disk && d.path === f.replace(/\/$/, "")) || { path: f }))
         else if (id === "downloads") desk.lying.take(files, desk.settings.home + "/Downloads")
-        else { const entry = apps.entryOf(id); if (entry) Quickshell.execDetached(["gtk-launch", entry.id, ...files]) }
+        else { const entry = apps.entryOf(id); if (entry) apps.run(["gtk-launch", entry.id, ...files]) }
     }
 
     readonly property alias stack: stack

@@ -44,6 +44,9 @@ hl.window_rule({ name = "dynos-drop", match = { class = "org\\.dynos\\.Quantum",
 hl.window_rule({ name = "dynos-picture", match = { title = "Picture[- ]in[- ][Pp]icture" }, tag = "+dynos-picture", float = true, pin = true, keep_aspect_ratio = true,
     no_initial_focus = true, move = { "monitor_w-window_w-20", "monitor_h-window_h-96" } })
 
+-- Firefox is solid: the glass behind it cannot be seen, and took more than half of the work of an Iris Plus 645.
+hl.window_rule({ name = "dynos-solid", match = { class = "^firefox$" }, no_blur = true })
+
 DYNOS_GESTURES = nil -- Settings may say it (InputSettings.js)
 return function()
 
