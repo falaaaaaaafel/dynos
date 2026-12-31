@@ -1,0 +1,59 @@
+name: Publish updates
+# Puts dynOS's own packages into the release "updates", where every installed dynOS looks for them (/etc/pacman.conf, [dynos]).
+# Only what has passed the tests in the virtual machine goes here: people press Update and get it.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish-updates
+jobs:
+  packages:
+    uses: ./.github/workflows/build-packages.yml
+  apps:
+    uses: ./.github/workflows/build-apps.yml
+  printing:
+    uses: ./.github/workflows/build-printing.yml
+  publish:
+    needs: [packages, apps, printing]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
+      - uses: actions/cache/restore@v4
+        with:
+          path: prebuilt
+          key: ${{ needs.packages.outputs.key }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: prebuilt-apps
+          key: ${{ needs.apps.outputs.key }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: prebuilt-printing
+          key: ${{ needs.printing.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Make the repository
+        run: |
+          mv prebuilt-apps/* prebuilt-printing/* prebuilt/
+          docker run --rm -v "$PWD:/dynos" -e PREBUILT=/dynos/prebuilt archlinux:latest \
+            bash -c 'pacman-key --init && pacman-key --populate && bash /dynos/build/updates-repo.sh /dynos/updates'
+          sudo chown -R "$USER" updates
+      # The packages first and the list last: at no moment does the list name a package that is not there.
+      - name: Put it into the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd updates
+          gh release view updates --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create updates --repo "$GITHUB_REPOSITORY" --prerelease --title "Updates of dynOS" \
+            --notes "The parts of dynOS that an installed system gets with Settings > General > Software Update. Nothing to download by hand."
+          gh release upload updates --repo "$GITHUB_REPOSITORY" --clobber *.pkg.tar.zst
+          gh release upload updates --repo "$GITHUB_REPOSITORY" --clobber dynos.db dynos.files
+          gh release view updates --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | sort > /tmp/there; ls | sort > /tmp/meant
+          comm -13 /tmp/there /tmp/meant | tee /tmp/missing; [[ ! -s /tmp/missing ]]
+          # What no list names any more goes, but not before a day has passed: somebody may be downloading it now.
+          gh release view updates --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[] | select((now - (.createdAt | fromdateiso8601)) > 86400) | .name' | while read -r name; do
+            grep -qxF "$name" /tmp/meant || gh release delete-asset updates "$name" --repo "$GITHUB_REPOSITORY" --yes; done

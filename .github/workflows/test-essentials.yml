@@ -14,6 +14,7 @@ jobs:
         apps: [nova, entropy mass pendulum, epoch meridian, spectra resonance, quark tachyon lattice bitwarden]
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - run: |
           mkdir -p essentials-results
           docker run --rm --shm-size=1g --privileged -v /dev:/dev -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/essentials/run.sh /dynos/essentials-results ${{ matrix.apps }}
@@ -28,4 +29,5 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
       - run: docker run --rm -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/essentials/sizes.sh
