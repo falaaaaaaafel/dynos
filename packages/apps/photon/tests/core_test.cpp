@@ -433,6 +433,11 @@ class CoreTest : public QObject {
         w.kind = "sheet", w.to = "png", w.across = 3, w.down = 2;
         const auto sheet = Bake::plan(film, known, w);
         QCOMPARE(sheet.steps.size(), 7);
+        auto late = Film::of("/s.mp3", 60);                    // it begins with sound alone
+        QVERIFY(late.insert(1, {"/a.mp4", 0, 60}));
+        const auto mixed = Bake::plan(late, known, w);
+        QVERIFY(mixed.trouble.isEmpty());
+        QCOMPARE(mixed.steps.size(), 4);
         w.kind = "film";
         QVERIFY(!Bake::plan(Film::of("/s.mp3", 60), known, w).trouble.isEmpty()); // no picture in it
         QVERIFY(!Bake::plan(Film::of("/gone.mp4", 60), known, w).trouble.isEmpty());

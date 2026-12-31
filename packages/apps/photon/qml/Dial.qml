@@ -28,6 +28,8 @@ Item {
         name: dial.label
         onMoved: v => dial.moved(Math.abs(v - dial.first) < (to - from) * 0.015 ? dial.first : v) // it holds a little where it is neutral
     }
-    TapHandler { gesturePolicy: TapHandler.DragThreshold; onPressedChanged: if (pressed) dial.begun(); else dial.ended(); onDoubleTapped: dial.moved(dial.first) }
+    // Above the slider, so that it knows of a press before the value moves, and until the hand lets go: one pull is one step to undo.
+    Item { anchors.fill: slide; PointHandler { onActiveChanged: if (active) dial.begun(); else dial.ended() } }
+    TapHandler { gesturePolicy: TapHandler.DragThreshold; onDoubleTapped: dial.moved(dial.first) }
     Text { id: number; width: dial.shown ? 44 : 0; anchors { right: parent.right; verticalCenter: parent.verticalCenter } horizontalAlignment: Text.AlignRight; text: dial.shown; color: dial.look.quiet; font { family: dial.look.font; pixelSize: 11; features: ({ tnum: 1 }) } }
 }

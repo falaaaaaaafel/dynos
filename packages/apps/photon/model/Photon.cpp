@@ -12,6 +12,7 @@
 #include <QGuiApplication>
 #include <QMimeData>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QUrl>
 #include <algorithm>
 
@@ -54,7 +55,25 @@ Player* Photon::make() {
             const auto file = run + "/dynos-photon-" + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Md5).toHex()) + ".jpg";
             if (p && p->path() == path && !p->isPrivate && picture.save(file, "JPG", 85))
                 p->setPicturePath(file);
+            // That memory is RAM: an evening of songs must not fill it, one by one.
+            const auto old = QDir(run).entryInfoList({"dynos-photon-*.jpg"}, QDir::Files, QDir::Time);
+            for (qsizetype i = Memory::RECENT; i < old.size(); ++i)
+                QFile::remove(old[i].filePath());
         });
+    });
+    // When the computer goes off nobody closes the window first: where one is gets written down at a pause, and once a minute.
+    auto* minute = new QTimer(p);
+    minute->setObjectName("minute");
+    minute->setInterval(60'000);
+    minute->setTimerType(Qt::VeryCoarseTimer);
+    const auto note = [this, p] { p->remember(), m_memory.save(); };
+    connect(minute, &QTimer::timeout, this, note);
+    connect(p, &Player::playingChanged, this, [p, minute, note] {
+        if (p->playing() == minute->isActive())
+            return;
+        p->playing() ? minute->start() : minute->stop();
+        if (!p->playing())
+            note();
     });
     return p;
 }

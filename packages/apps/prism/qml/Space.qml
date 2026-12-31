@@ -158,6 +158,7 @@ Item {
     function keepTyped() {                // what is being written counts, also before one has left its field
         const at = Window.activeFocusItem
         if (at && typeof at.keep === "function") at.keep()
+        if (lights.item) lights.item.keep()  // and so does a slider that has not come to rest
         if (bench) bench.endTyping(true)
     }
     // One after the other is asked for; only then something is closed.
@@ -167,7 +168,14 @@ Item {
         if (!f) return then()
         const i = tabAt(f), rest_ = list.filter(x => x !== f)
         if (i >= 0) tab = i
-        ask({ title: "Save the changes to “" + f.title + "”?", text: "Your changes will be lost if you don’t save them.", buttons: [{ id: "drop", label: "Don’t Save", danger: true }, { id: "", label: "Cancel" }, { id: "save", label: "Save", accent: true }] }, b => { if (b === "drop") settled(rest_, then); else if (b === "save") save(() => space.settled(rest_, then)) })
+        toChanged(f)
+        ask({ title: "Save the changes to “" + f.title + "”?", text: "Your changes will be lost if you don’t save them.", buttons: [{ id: "drop", label: "Don’t Save", danger: true }, { id: "", label: "Cancel" }, { id: "save", label: "Save", accent: true }] }, b => { if (b === "drop") settled(rest_, then); else if (b === "save") save(() => space.settled(list, then)) })
+    }
+    // Where every picture needs a name of its own the one that is shown is saved: that must be one that was changed.
+    function toChanged(f) {
+        const changed = i => f.data(f.index(i, 0), 263)
+        if (f.kind === "pdf" || f.canSave() || changed(f.current)) return
+        for (let i = 0; i < f.count; ++i) if (changed(i)) { f.current = i; return }
     }
     function tabAt(f) { for (let i = 0; i < tabs.count; ++i) if (tabs.get(i).folio === f) return i; return -1 }
     function all() { const l = []; for (let i = 0; i < tabs.count; ++i) l.push(tabs.get(i).folio); return l }
@@ -177,6 +185,7 @@ Item {
         settled([f], () => drop(f))
     }
     function drop(f) {                    // its pages go first, then what holds them, then the document
+        if (pair.item && (pair.item.folio === f || pair.item.other === f)) pair.end()
         docs.itemAt(tabAt(f)).stage.awake = false
         Qt.callLater(() => { const at = tabAt(f), here = tab; tabs.remove(at); tab = Math.max(0, Math.min(tabs.count - 1, at < here ? here - 1 : here)); Qt.callLater(() => prism.close(f)); rest() })
     }
@@ -371,7 +380,7 @@ Item {
     ReelBar { id: reelBar; anchors { left: parent.left; bottom: parent.bottom } width: area.width; look: space.look; reel: space.reel; space: space; visible: space.reel !== null && space.reel.count > 1 && !space.table }
     Rectangle { anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: space.aside; visible: width > 0; color: space.look.dark ? "#1e1e20" : "#ffffff"; Rectangle { width: 1; height: parent.height; color: space.look.line } }
     Loader { anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: 264; active: space.panel === "info" && space.aside > 0 && space.folio !== null; sourceComponent: InfoPanel { look: space.look; space: space } }
-    Loader { anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: 264; active: space.panel === "light" && space.aside > 0 && space.folio !== null && !space.pdf; sourceComponent: LightPanel { look: space.look; space: space } }
+    Loader { id: lights; anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: 264; active: space.panel === "light" && space.aside > 0 && space.folio !== null && !space.pdf; sourceComponent: LightPanel { look: space.look; space: space } }
     Loader { id: colours; anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: 264; active: space.panel === "colour" && space.aside > 0 && space.folio !== null; sourceComponent: ColourPanel { look: space.look; space: space } }
     onPanelChanged: picking = panel === "colour"
 

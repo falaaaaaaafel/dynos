@@ -8,6 +8,10 @@
 #include <QJsonDocument>
 #include <algorithm>
 
+namespace {
+    Safe::Stamp stampOf(const QJsonObject& o) { return {o["size"].toString().toLongLong(), o["changed"].toString().toLongLong(), o["inode"].toString().toULongLong()}; }
+}
+
 Originals::Originals(QString folder, qint64 most) : m_folder(std::move(folder)), m_most(most) {}
 
 QString Originals::at(const QString& path) const {
@@ -16,6 +20,15 @@ QString Originals::at(const QString& path) const {
     return m_folder + '/' + QString::fromLatin1(QCryptographicHash::hash(real.toUtf8(), QCryptographicHash::Sha256).toHex().left(40));
 }
 bool Originals::has(const QString& path) const { return QFileInfo::exists(at(path) + ".original"); }
+bool Originals::goesOn(const QString& path) const {
+    if (!has(path))
+        return true;
+    try {
+        return stampOf(QJsonDocument::fromJson(Safe::read(at(path) + ".json", 512 << 20)).object()) == Safe::stamp(path);
+    } catch (const Trouble&) {
+        return false;
+    }
+}
 
 std::optional<Originals::Kept> Originals::of(const QString& path) const {
     const auto base = at(path);
@@ -26,7 +39,7 @@ std::optional<Originals::Kept> Originals::of(const QString& path) const {
         const auto o = QJsonDocument::fromJson(Safe::read(base + ".json", 512 << 20)).object();
         k.original   = Safe::read(base + ".original");
         k.recipe     = Recipe::read(o["recipe"].toArray());
-        k.stamp      = {o["size"].toString().toLongLong(), o["changed"].toString().toLongLong(), o["inode"].toString().toULongLong()};
+        k.stamp      = stampOf(o);
         for (const auto& v : o["marks"].toArray()) {
             auto m = Mark::read(v.toObject());
             if (const auto png = QByteArray::fromBase64(v.toObject()["image"].toString().toLatin1()); !png.isEmpty())

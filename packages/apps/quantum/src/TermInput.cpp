@@ -96,7 +96,7 @@ bool Term::programHasMouse(Qt::KeyboardModifiers with) const {
 
 Term::Spot Term::spotAt(QPointF p) const {
     const QSizeF one = cell();
-    const double x   = std::clamp((p.x() - m_pad - m_gutter) / one.width(), 0.0, double(m_grid.width()) - 0.001);
+    const double x   = std::clamp((p.x() - m_pad - m_gutter) / one.width(), 0.0, double(std::max(1, m_grid.width())) - 0.001); // no page yet: it is made under the pointer
     return {qint64(std::max(0.0, std::floor((p.y() - m_pad + m_position) / one.height()))), int(x), x - std::floor(x) > 0.5};
 }
 

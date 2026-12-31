@@ -14,16 +14,18 @@ Item {
     readonly property var set_: { if (!folio) return ({}); folio.version; return folio.leafFacts(leaf).light || ({}) }
     property var best: ({})               // what is best for its levels, as far as counting can tell
     property var hand: null               // what the sliders say while they are moved
+    property QtObject from: null          // and of which document and pictures: the next one may be there before they rest
+    property var whose: ({})
     readonly property var light: hand || set_
     readonly property var kinds: [
         ["exposure", "Exposure", -3, 3, 0], ["contrast", "Contrast", -1, 1, 0], ["highlights", "Highlights", -1, 1, 0], ["shadows", "Shadows", -1, 1, 0],
         ["saturation", "Saturation", -1, 1, 0], ["warmth", "Temperature", -1, 1, 0], ["tint", "Tint", -1, 1, 0], ["sepia", "Sepia", 0, 1, 0], ["sharpness", "Sharpness", 0, 1, 0]]
     readonly property var levels: [["black", "Black Point", 0, 0.9, 0], ["middle", "Midtones", 0.3, 3, 1], ["white", "White Point", 0.1, 1, 1]]
     function value(k) { const v = light[k[0]]; return v === undefined ? k[4] : v }
-    function put(some) { hand = Object.assign({}, light, some); folio.preview(leaf, hand); counts.restart(); rest.restart() }
-    function keep() { rest.stop(); if (!hand) return; const l = hand; hand = null; folio.preview(leaf, {}); folio.apply(space.leaves(), "light", l, "light") }
-    onLeafChanged: { rest.stop(); hand = null; counts.restart() }
-    Component.onDestruction: if (hand && folio) { folio.preview(leaf, {}); folio.apply([leaf], "light", hand, "light") }
+    function put(some) { hand = Object.assign({}, light, some); from = folio; whose = { leaf: leaf, all: space.leaves() }; folio.preview(leaf, hand); counts.restart(); rest.restart() }
+    function keep() { rest.stop(); if (!hand) return; const l = hand; hand = null; if (from) { from.preview(whose.leaf, {}); from.apply(whose.all, "light", l, "light") } }
+    onLeafChanged: { keep(); counts.restart() }
+    Component.onDestruction: keep()
     Timer { id: rest; interval: 350; onTriggered: panel.keep() }
     Timer { id: counts; interval: 30; running: true; onTriggered: if (panel.folio) panel.folio.weigh(panel.leaf, panel.hand || {}) }
     Connections { target: panel.folio; function onChanged() { counts.restart() } function onWeighed(leaf, counts_, levels) { if (leaf === panel.leaf) { hill.counts = counts_; panel.best = levels } } }

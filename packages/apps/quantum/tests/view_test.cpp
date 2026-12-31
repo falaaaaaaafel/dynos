@@ -74,6 +74,25 @@ struct Stand {
     }
 };
 
+// ⌘T makes a page under the pointer while ⌘ is still held: it is asked for a link before it was ever laid out.
+static void early() {
+#ifdef Q_OS_MACOS
+    const auto command = Qt::ControlModifier;
+#else
+    const auto command = Qt::MetaModifier;
+#endif
+    QQuickRenderControl control;
+    QQuickWindow        window(&control);
+    Session             session({"/bin/sh", "-c", "sleep 60"}, "/", {});
+    Term                term;
+    term.setParentItem(window.contentItem());
+    term.setSession(&session);
+    term.QQuickItem::setSize({100, 100});
+    QHoverEvent e(QEvent::HoverMove, QPointF(50, 50), QPointF(50, 50), QPointF(20, 20), command);
+    QCoreApplication::sendEvent(&term, &e);
+    SAME(term.grid(), QSize(0, 0));
+}
+
 static void page() {
     Stand s(30, 5);
     SAME(s.term.grid(), QSize(30, 5));
@@ -317,6 +336,7 @@ int main(int argc, char** argv) {
     QTimer          tick;                 // so that waiting for events ends
     tick.start(10);
     names();
+    early();
     page();
     for (const char* name : {"zsh", "bash", "fish"})
         shell(name);

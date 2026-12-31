@@ -3,6 +3,9 @@
 #include "core/Printer.hpp"
 #include "core/Reader.hpp"
 #include "core/Seals.hpp"
+#ifdef __linux__
+#include <sys/xattr.h>
+#endif
 
 class KeepTest : public QObject {
     Q_OBJECT
@@ -66,6 +69,20 @@ class KeepTest : public QObject {
         QCOMPARE(Safe::read(file), was);
         QVERIFY(!keyOfTheKeyring() || true);                   // without a bus it only says no
     }
+#ifdef __linux__
+    void tagsStay() {                                          // what Vault wrote beside the content
+        QTemporaryDir dir;
+        const auto    path = dir.filePath("a.png");
+        Safe::write(path, "one");
+        if (::setxattr(path.toUtf8(), "user.xdg.tags", "Red,Work", 8, 0) != 0)
+            QSKIP("this disk holds no attributes");
+        Safe::write(path, "two");
+        QByteArray tags(64, 0);
+        tags.resize(std::max<ssize_t>(0, ::getxattr(path.toUtf8(), "user.xdg.tags", tags.data(), size_t(tags.size()))));
+        QCOMPARE(tags, QByteArray("Red,Work"));
+        QCOMPARE(Safe::read(path), QByteArray("two"));
+    }
+#endif
     void originals() {
         QTemporaryDir dir;
         Originals     store(dir.filePath("store"), 100000);

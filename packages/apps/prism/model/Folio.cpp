@@ -599,9 +599,9 @@ void Folio::apply(const QVariantList& leaves, const QString& what, const QVarian
     const Step step{what, how};
     Recipe     name;
     name.steps << step;
-    const auto work = [=, this](const QHash<int, QSizeF>& cut) {
+    const auto work = [=, this](const QHash<quint64, QSizeF>& cut) { // by the pictures themselves: while one is cut others may have gone, and places with them
         change(name.title(), [&](State& s) {
-            for (const int i : all) {
+            for (const int i : rows(leaves)) {
                 auto&      l  = s.leaves[i];
                 Step       t  = step;
                 if (what == "scale" && how.contains("part")) { // for many: a part of each one's own size
@@ -635,10 +635,10 @@ void Folio::apply(const QVariantList& leaves, const QString& what, const QVarian
                 const auto was = l.size;
                 const auto way = Recipe::way(was, t);
                 l.recipe.add(t);
-                l.size = cut.contains(i) ? cut[i] : Recipe::size(was, t);
+                l.size = cut.contains(l.id) ? cut[l.id] : Recipe::size(was, t);
                 if (!way.isIdentity())
                     for (auto& m : l.marks) m = m.mapped(way);
-                if (cut.contains(i))
+                if (cut.contains(l.id))
                     l.marks.clear();
                 touch(l);
             }
@@ -655,14 +655,14 @@ void Folio::apply(const QVariantList& leaves, const QString& what, const QVarian
             l.recipe.add(step);
             const auto i = Press::the().picture(l, w.stop());
             if (i.isNull()) throw Trouble("Nothing is selected.");
-            sizes[QString::number(all[k])] = QSizeF(i.size());
+            sizes[QString::number(l.id)] = QSizeF(i.size());
         }
         return QVariant(sizes);
-    }, [=](const QVariant& v) {
-        QHash<int, QSizeF> cut;
+    }, [=, this](const QVariant& v) {
+        QHash<quint64, QSizeF> cut;
         const auto h = v.toHash();
-        for (auto it = h.begin(); it != h.end(); ++it) cut[it.key().toInt()] = it.value().toSizeF();
-        work(cut);
+        for (auto it = h.begin(); it != h.end(); ++it) cut[it.key().toULongLong()] = it.value().toSizeF();
+        if (!rows(leaves).isEmpty()) work(cut);
     }, [this](const QString& t) { if (!t.isEmpty()) emit said("The selection could not be cropped.", t); });
 }
 void Folio::forget(const QVariantList& leaves, int what) {
