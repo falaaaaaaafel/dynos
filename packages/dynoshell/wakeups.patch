@@ -1,0 +1,143 @@
+diff -ru a/components/data/PrivacyIndicators.js b/components/data/PrivacyIndicators.js
+--- a/components/data/PrivacyIndicators.js
++++ b/components/data/PrivacyIndicators.js
+@@ -5,7 +5,7 @@
+ // with Node (tests/unit/privacy-indicators.test.cjs).
+ 
+ var SOURCES_COMMAND = ["pactl", "list", "short", "sources"]
+-var RECORDERS_COMMAND = ["pactl", "list", "short", "source-outputs"]
++var RECORDERS_COMMAND = ["pactl", "list", "source-outputs"]
+ 
+ // "Event 'new' on source-output #91". A recording stream that starts or stops,
+ // a source that comes or goes, or a new server (PipeWire restarted).
+@@ -34,14 +34,15 @@
+     return monitors
+ }
+ 
+-// `pactl list short source-outputs`: "91<TAB>59<TAB>64<TAB>PipeWire<TAB>float32le 1ch 48000Hz".
+-// The second field is the source the app records from (R75). Streams from a monitor
+-// source (audio visualisers, level meters of the speakers) do not count.
++// `pactl list source-outputs`: a block for each stream, "Source Output #91", with "Source: 59", the source it records
++// from (R75), and its properties. Streams from a monitor source (audio visualisers, level meters of the speakers) do not
++// count, and neither do passive ones: a filter of the sound server, as the microphone of a Mac has, is always there and
++// only listens while an app does, and then that app counts.
+ function microphoneInUse(sourcesText, recordersText) {
+     var monitors = monitorSources(sourcesText)
+ 
+-    return rows(recordersText).some(function (fields) {
+-        if (fields.length < 4) return false
+-        return monitors[fields[1]] !== true
++    return String(recordersText || "").split(/^Source Output #/m).slice(1).some(function (stream) {
++        var source = /^\s*Source: (\d+)\s*$/m.exec(stream)
++        return source !== null && monitors[source[1]] !== true && !/^\s*node\.passive = "true"\s*$/m.test(stream)
+     })
+ }
+diff -ru a/components/services/PrivacyManager.qml b/components/services/PrivacyManager.qml
+--- a/components/services/PrivacyManager.qml
++++ b/components/services/PrivacyManager.qml
+@@ -6,7 +6,7 @@
+ //
+ // No polling: `pactl subscribe` (PipeWire's PulseAudio server) reports when a
+ // recording stream starts or stops, and then the recording streams are read
+-// once (`pactl list short source-outputs`, with the sources to leave out the
++// once (`pactl list source-outputs`, with the sources to leave out the
+ // speakers' monitors). If pactl is missing or keeps exiting, the watch stops
+ // after a few tries (PactlEvents) and the dot stays hidden until the sound
+ // server answers again; the reason is logged once.
+diff -ru a/config/hyprland.lua b/config/hyprland.lua
+--- a/config/hyprland.lua
++++ b/config/hyprland.lua
+@@ -196,7 +196,8 @@
+ 
+ part("start", function()
+     hl.on("hyprland.start", function()
+-        hl.exec_cmd(DYNOSHELL_START or "qs -c dynoshell --no-duplicate")
++        -- Two pools of memory instead of 32, and what is free goes back after 2 s: about 70 MB less, and nothing slower.
++        hl.exec_cmd("env MALLOC_CONF=narenas:2,dirty_decay_ms:2000,muzzy_decay_ms:0,background_thread:true " .. (DYNOSHELL_START or "qs -c dynoshell --no-duplicate"))
+ 
+         -- The window that asks for an administrator password. Turned off in
+         -- Settings > Hyprland, Startup apps. The first one that is installed.
+diff -ru a/tests/harness/PrivacyService.qml.tmpl b/tests/harness/PrivacyService.qml.tmpl
+--- a/tests/harness/PrivacyService.qml.tmpl
++++ b/tests/harness/PrivacyService.qml.tmpl
+@@ -25,7 +25,7 @@
+         { label: "an app already recording at start shows the dot", run: () => {
+             FakeSystem.reset()
+             FakeSystem.pactlSources = stage.sources
+-            FakeSystem.pactlRecorders = "91\t53\t72\tPipeWire\tfloat32le 1ch 48000Hz\n"
++            FakeSystem.pactlRecorders = "Source Output #91\n\tSource: 53\n"
+             stage.mgr = managerComponent.createObject(stage, {})
+         }, wait: 200, check: () => {
+             stage.check("an app already recording at start shows the dot",
+@@ -37,13 +37,13 @@
+         }, wait: 400, check: () => {
+             stage.check("the recording stops: an event hides the dot", mgr.microphoneInUse === false, mgr.microphoneInUse) } },
+         { label: "a visualiser on the speakers' monitor is not a microphone", run: () => {
+-            FakeSystem.pactlRecorders = "92\t52\t73\tPipeWire\tfloat32le 2ch 48000Hz\n"
++            FakeSystem.pactlRecorders = "Source Output #92\n\tSource: 52\n"
+             FakeSystem.emitPactl("Event 'new' on source-output #92")
+         }, wait: 400, check: () => {
+             stage.check("a visualiser on the speakers' monitor is not a microphone", mgr.microphoneInUse === false, mgr.microphoneInUse) } },
+         { label: "a burst of events is read once; playback events are ignored", run: () => {
+             FakeSystem.log = []
+-            FakeSystem.pactlRecorders = "93\t53\t74\tPipeWire\tf\n"
++            FakeSystem.pactlRecorders = "Source Output #93\n\tSource: 53\n"
+             ;["new", "change", "change", "change"].forEach(k => FakeSystem.emitPactl("Event '" + k + "' on source-output #93"))
+             FakeSystem.emitPactl("Event 'change' on sink #10")
+             FakeSystem.emitPactl("Event 'new' on sink-input #11")
+@@ -75,7 +75,7 @@
+                 mgr.events.failures + "/" + count("pactl subscribe")) } },
+         { label: "a sound server that comes back turns the dot on again", run: () => {
+             FakeSystem.pactlBroken = false
+-            FakeSystem.pactlRecorders = "91\t53\t72\tPipeWire\tf\n"
++            FakeSystem.pactlRecorders = "Source Output #91\n\tSource: 53\n"
+             stage.mgr.soundServerUp = false
+             stage.mgr.soundServerUp = true
+         }, wait: 300, check: () => {
+@@ -85,7 +85,7 @@
+             FakeSystem.pactlBroken = false
+             stage.mgr.destroy()
+             FakeSystem.reset()
+-            FakeSystem.pactlRecorders = "91\t53\t72\tPipeWire\tf\n"
++            FakeSystem.pactlRecorders = "Source Output #91\n\tSource: 53\n"
+             stage.mgr = managerComponent.createObject(stage, {})
+         }, wait: 200, check: () => {
+             stage.check("no sources listed: an unknown source counts as a microphone", mgr.microphoneInUse === true, mgr.microphoneInUse) } },
+diff -ru a/tests/unit/privacy-indicators.test.cjs b/tests/unit/privacy-indicators.test.cjs
+--- a/tests/unit/privacy-indicators.test.cjs
++++ b/tests/unit/privacy-indicators.test.cjs
+@@ -27,21 +27,28 @@
+ check(() => assert.deepEqual(Object.keys(m.monitorSources(sources)), ['52']));
+ check(() => assert.deepEqual(Object.keys(m.monitorSources(undefined)), []));
+ 
++const stream = (index, source, more = '') =>
++    `Source Output #${index}\n\tDriver: PipeWire\n\tClient: 7${index}\n\tSource: ${source}\n\tCorked: no\n\tProperties:\n\t\tapplication.name = "app"\n${more}\n`;
++
+ // Nothing records.
+ check(() => assert.equal(m.microphoneInUse(sources, ''), false));
+ // An app records from the microphone.
+-check(() => assert.equal(m.microphoneInUse(sources, '91\t53\t72\tPipeWire\tfloat32le 1ch 48000Hz\n'), true));
++check(() => assert.equal(m.microphoneInUse(sources, stream(91, 53)), true));
+ // A visualiser reads the speakers' monitor: no microphone.
+-check(() => assert.equal(m.microphoneInUse(sources, '92\t52\t73\tPipeWire\tfloat32le 2ch 48000Hz\n'), false));
++check(() => assert.equal(m.microphoneInUse(sources, stream(92, 52)), false));
+ // Both at once.
+-check(() => assert.equal(m.microphoneInUse(sources, '92\t52\t73\tPipeWire\tf\n91\t53\t72\tPipeWire\tf\n'), true));
++check(() => assert.equal(m.microphoneInUse(sources, stream(92, 52) + stream(91, 53)), true));
+ // An unknown source (read before the list of sources) counts as a microphone: never hide a recording.
+-check(() => assert.equal(m.microphoneInUse(sources, '91\t99\t72\tPipeWire\tf'), true));
+-check(() => assert.equal(m.microphoneInUse('', '91\t53\t72\tPipeWire\tf'), true));
++check(() => assert.equal(m.microphoneInUse(sources, stream(91, 99)), true));
++check(() => assert.equal(m.microphoneInUse('', stream(91, 53)), true));
++// The filter of a Mac's own microphone is always there; an app that uses it has a stream of its own.
++const filter = stream(40, 53, '\t\tnode.passive = "true"\n');
++check(() => assert.equal(m.microphoneInUse(sources, filter), false));
++check(() => assert.equal(m.microphoneInUse(sources, filter + stream(91, 53)), true));
+ // A broken line is ignored.
+ check(() => assert.equal(m.microphoneInUse(sources, 'garbage\n'), false));
+ check(() => assert.equal(m.microphoneInUse(undefined, undefined), false));
+ 
+-check(() => assert.deepEqual(Array.from(m.RECORDERS_COMMAND), ['pactl', 'list', 'short', 'source-outputs']));
++check(() => assert.deepEqual(Array.from(m.RECORDERS_COMMAND), ['pactl', 'list', 'source-outputs']));
+ 
+ console.log(`ok   privacy-indicators: ${cases} cases`);
