@@ -20,6 +20,9 @@ on:
         description: Also measure the speed, against the projects' own packages of the same version (about an hour per app)
         type: boolean
         default: false
+      built_by:
+        description: Build nothing and test the packages of this run (its number), for work on the tests
+        default: ""
   workflow_call:
     inputs:
       apps:
@@ -34,6 +37,9 @@ on:
       bench:
         type: boolean
         default: false
+      built_by:
+        type: string
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -77,6 +83,7 @@ jobs:
 
   build:
     needs: [which, sources]
+    if: ${{ !inputs.built_by }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
@@ -158,6 +165,8 @@ jobs:
         with:
           name: crafts-${{ matrix.app }}
           path: built
+          run-id: ${{ inputs.built_by || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Work with it
         run: |
           mkdir -p results

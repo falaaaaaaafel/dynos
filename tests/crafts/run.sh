@@ -24,6 +24,10 @@ for app in "$@"; do
     echo "== $app: files"
     sudo -u tester python -B "$here/roundtrip.py" "$app" "$to/files" 2>&1 | tee "$to/files.log" || failed+=("$app files")
     file=$to/files/${sample[$app]}; [[ -f $file ]] || file=
+    if [[ -n $file ]]; then
+        echo "== $app: work in the window"
+        sudo -u tester env WGPU_BACKEND=vulkan dbus-run-session -- python -B "$here/work_test.py" "$app" "$to/work" "$file" 2>&1 | tee "$to/work.log" || failed+=("$app work in the window")
+    fi
     # Both ways of drawing: a machine whose Vulkan driver hangs can be told to use OpenGL.
     for backend in vulkan gl; do
         echo "== $app: window with $backend"
