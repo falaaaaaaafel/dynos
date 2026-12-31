@@ -10,6 +10,7 @@ Item {
     property bool beside: false           // the facts to the right of the picture, not below it
     readonly property var details: vault.details()
     readonly property var entry: details.entry || {}
+    Component.onDestruction: details.close() // else a large folder is measured to the end for nobody
     readonly property var facts: !entry.path ? [] : [{ label: "Kind", value: entry.kindText }, { label: "Size", value: details.sizeText || "–" }].concat(details.facts || [], [{ label: "Created", value: entry.createdText }, { label: "Modified", value: entry.dateText }])
 
     // Not for each file that the arrow keys run past.

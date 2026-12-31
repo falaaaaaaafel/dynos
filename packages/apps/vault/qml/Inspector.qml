@@ -11,6 +11,7 @@ Item {
     readonly property var list: space.pane ? space.pane.list : null
     readonly property var details: space.vault.details()
     readonly property var entry: details.entry || {}
+    Component.onDestruction: details.close() // else a large folder is measured to the end for nobody
     readonly property string path: { space.turn; return !list ? "" : list.picks === 1 && list.current >= 0 ? list.get(list.current).path || "" : list.picks ? "" : list.folder }
     readonly property var bits: [["Owner", 6], ["Group", 3], ["Others", 0]]
     readonly property var rights: [["Read", 4], ["Write", 2], [entry.folder ? "Enter" : "Run", 1]]

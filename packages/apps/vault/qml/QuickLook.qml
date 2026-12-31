@@ -16,6 +16,7 @@ Item {
     readonly property var details: space.vault.details()
     readonly property var list: space.pane ? space.pane.list : null
     readonly property var entry: details.entry || {}
+    Component.onDestruction: details.close() // else a large folder is measured to the end for nobody
     readonly property bool there: grow.value > 0.01
 
     anchors.fill: parent
