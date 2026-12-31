@@ -1,5 +1,6 @@
 // What is around the files in a window: menus, headings, the sidebar, questions, running jobs, and files that come from
 // other programs.
+#include "../../common/tests/Again.hpp"
 #include "Stage.hpp"
 
 #include <QMimeData>
@@ -252,6 +253,44 @@ class WindowTest : public QObject {
         QVERIFY(!s.ask("frame.sideShown").toBool());
         s.key(Qt::Key_S, cmd | option);
         QTRY_VERIFY(s.ask("frame.sideShown").toBool());
+    }
+    void backAfterARestart() {
+        const Again again(g.path("../again"));
+        const auto  one = s.set("r1", {"in/", "a.txt"}), two = s.set("r2", {"b.txt"});
+        s.start({one});
+        QVERIFY(s.desk().before().isEmpty());
+        s.ask("space.newTab('" + two + "')");
+        s.ask("space.newTab('" + one + "/in')");
+        s.ask("space.page.part('" + one + "')");
+        s.ask("space.tab = 1");
+        s.ask("window.newWindow('" + two + "')");
+        const QByteArray holds = QJsonDocument(QJsonArray{QJsonObject{{"tab", 1}, {"tabs", QJsonArray{QJsonArray{one}, QJsonArray{two}, QJsonArray{one + "/in", one}}}}, QJsonObject{{"tab", 0}, {"tabs", QJsonArray{QJsonArray{two}}}}}).toJson(QJsonDocument::Compact);
+        QTRY_COMPARE_WITH_TIMEOUT(QJsonDocument(again.kept()).toJson(QJsonDocument::Compact), holds, 5000);
+        QCOMPARE(QFile::permissions(QFileInfo(again.file()).path()) & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions());
+        QVERIFY(again.begins());
+        s.stop();
+        QVERIFY(!QFile::exists(again.file()));                 // quit while the session goes on: nothing is left of it
+        s.start({});
+        QVERIFY(!qEnvironmentVariableIsSet("DYNOS_REOPEN"));   // what is started from here is not opened again
+        QCOMPARE(s.windows().size(), 2);
+        QCOMPARE(s.ask("space.tabs.count").toInt(), 3);
+        QCOMPARE(s.ask("space.tab").toInt(), 1);
+        QCOMPARE(s.ask("space.location").toString(), two);
+        QCOMPARE(s.ask("space.location", s.windows()[1]).toString(), two);
+        QTRY_COMPARE_WITH_TIMEOUT(QJsonDocument(again.kept()).toJson(QJsonDocument::Compact), holds, 5000);
+        again.ends(true);                                      // windows that close now say nothing about what the user wants
+        s.ask("space.closeTab(0)");
+        QTest::qWait(1300);
+        QCOMPARE(QJsonDocument(again.kept()).toJson(QJsonDocument::Compact), holds);
+        s.stop();
+        QVERIFY(QFile::exists(again.file()));
+    }
+    void searchIsOverAfterARestart() {
+        const Again again(g.path("../again2"));
+        s.open(s.set("s1", {"a.txt", "b.txt"}), 2);
+        s.ask("space.pane.go('search:x')");
+        QTRY_COMPARE_WITH_TIMEOUT(again.kept().size(), 1, 5000);
+        QCOMPARE(again.kept()[0].toObject()["tabs"].toArray()[0].toArray()[0].toString(), g.path("s1"));
     }
     void calm() {                                              // nothing swings, and everything still works
         const auto folder = s.set("j", {"Box/", "a.txt", "b.txt"});

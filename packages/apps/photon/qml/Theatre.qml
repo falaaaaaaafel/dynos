@@ -158,7 +158,12 @@ FocusScope {
         win.resize(s.width + side, s.height)
     }
     property bool shaped: false           // the window has the shape of this film
+    // What there is to come back to after a restart: the list, and where it was. The film stands still then, in the window as it was.
+    readonly property var held: ({ list: app.isPrivate ? [] : player.list.map(f => f.path), index: player.index })
+    property bool asLeft: false
+    function resume(state) { if (!state.list || !state.list.length) return; asLeft = true; player.load(state.list, false, Math.max(0, state.index)) }
     function takeShape() {
+        if (asLeft && film) { asLeft = false; shaped = true; return }
         if (!prefs.shapes || !film || full || editing || !(player.natural.width > 0)) return
         reshape(shaped ? "keep" : "open")
         shaped = true

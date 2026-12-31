@@ -1,4 +1,5 @@
 // The window: what menus, keys and the mouse do with real documents.
+#include "../../common/tests/Again.hpp"
 #include "Stage.hpp"
 
 #include <QClipboard>
@@ -538,6 +539,28 @@ class WindowTest : public QObject {
         s.key(Qt::Key_Escape);
         QTest::qWait(100);
         QVERIFY(s.window()->visibility() == QWindow::Windowed);
+    }
+    void backAfterARestart() {
+        const Again again(home().path() + "/again");
+        const auto  other = s.put("again.png", encoded(plain(50, 40, Qt::red), "png"));
+        s.open({red, blue});                                   // two pictures in one tab
+        QTRY_COMPARE(s.folio()->count(), 2);
+        s.folio()->setCurrent(1);
+        s.ask("space.open(['" + pdf + "'])");
+        QTRY_COMPARE(s.ask("space.tabs.count").toInt(), 2);
+        s.ask("space.open(['" + other + "'])");
+        QTRY_COMPARE(s.ask("space.tabs.count").toInt(), 3);
+        s.ask("space.tab = 1");
+        QTRY_VERIFY_WITH_TIMEOUT(again.kept().size() == 1 && again.kept()[0].toArray().size() == 3 && again.kept()[0].toArray()[1].toObject()["here"].toBool(), 5000);
+        QVERIFY(again.begins());
+        s.start({});
+        QTRY_COMPARE_WITH_TIMEOUT(s.ask("space.tabs.count").toInt(), 3, 10000);
+        QTRY_COMPARE(s.ask("space.tab").toInt(), 1);
+        QCOMPARE(s.windows().size(), 1);
+        QCOMPARE(s.folio()->path(), pdf);
+        s.ask("space.tab = 0");
+        QCOMPARE(s.folio()->count(), 2);
+        QCOMPARE(s.folio()->path(), blue);
     }
     void outsideChanges() {
         const auto mine = s.put("other.png", encoded(plain(50, 40, Qt::red), "png"));

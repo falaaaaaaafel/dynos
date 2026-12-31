@@ -8,6 +8,7 @@
 #include <QVariant>
 #include <functional>
 
+class Held;
 class Menus;
 class QJSValue;
 class QQmlApplicationEngine;
@@ -20,6 +21,7 @@ class Desk : public QObject {
     Q_PROPERTY(double gravity MEMBER m_gravity NOTIFY changed) // the same three as in Newton.js
     Q_PROPERTY(double friction MEMBER m_friction NOTIFY changed)
     Q_PROPERTY(double amount MEMBER m_amount NOTIFY changed)
+    Q_PROPERTY(QVariantList before READ before CONSTANT)       // what each window held when the session ended, if this app is opened again
 
   public:
     explicit Desk(QString file = {}, QObject* parent = nullptr);
@@ -36,6 +38,9 @@ class Desk : public QObject {
     Q_INVOKABLE QVariant remembered(const QString& name, const QVariant& otherwise = {}) const; // settings of this app
     Q_INVOKABLE void    remember(const QString& name, const QVariant& value);
 
+    Q_INVOKABLE void    keep(const QString& windows);         // the same list in JSON, whenever it is another one. See Held.hpp
+    QVariantList        before() const;
+
   signals:
     void changed();
 
@@ -43,6 +48,7 @@ class Desk : public QObject {
     void               read();
     QString            m_file;
     Menus*             m_menus = nullptr;
+    Held*              m_held;
     QFileSystemWatcher m_watch;
     bool               m_dark = false, m_solid = false;
     QColor             m_accent{"#0a84ff"};

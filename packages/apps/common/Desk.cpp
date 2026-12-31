@@ -1,4 +1,5 @@
 #include "Desk.hpp"
+#include "Held.hpp"
 #include "Menus.hpp"
 
 #include <QClipboard>
@@ -19,7 +20,7 @@
 #include <QStandardPaths>
 #include <QTimer>
 
-Desk::Desk(QString file, QObject* parent) : QObject(parent), m_file(std::move(file)) {
+Desk::Desk(QString file, QObject* parent) : QObject(parent), m_file(std::move(file)), m_held(new Held(this)) {
     if (m_file.isEmpty())
         m_file = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/dynos/look.json";
     // The folder too: a file that is replaced by a new one is no longer watched.
@@ -96,6 +97,14 @@ void Desk::sound(const QString& name) {
 
 void Desk::remember(const QString& name, const QVariant& value) {
     QSettings().setValue(name, value);
+}
+
+void Desk::keep(const QString& windows) {
+    m_held->keep(windows);
+}
+
+QVariantList Desk::before() const {
+    return m_held->before();
 }
 
 int Dynos::run(int argc, char** argv, const QString& name, const std::function<void(QQmlApplicationEngine&, Desk&)>& prepare) {

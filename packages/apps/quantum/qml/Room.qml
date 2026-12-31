@@ -31,6 +31,7 @@ Item {
 
     property list<Tab> tabs
     property int current: 0
+    onCurrentChanged: app.save()
     readonly property Tab tab: tabs[current] ?? null
     readonly property TermPane pane: tab ? tab.active : null
     readonly property string title: tab ? tab.title : "Quantum"

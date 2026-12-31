@@ -14,6 +14,10 @@ Item {
     readonly property var pane: split && second && other.item ? other.item : first
     readonly property real half: Math.round(width / 2)
 
+    // What there is to come back to after a restart. A search is over then: the folder it began in.
+    function held() { return (split && other.item ? [first, other.item] : [first]).map(p => p.location.startsWith("search:") ? p.back[p.back.length - 1] || "" : p.location) }
+    function part(location) { split = true; other.item.go(location) }
+
     function pick() { if (visible && pane) pane.forceActiveFocus() }
     onPaneChanged: pick()
     onVisibleChanged: pick()

@@ -110,6 +110,21 @@ Item {
         if (at) wantedPath = at
         if (rest.length) { const t = prism.open(rest); tickets = Object.assign({}, tickets, { [t]: true }) }
     }
+    readonly property var held: { const all = []; for (let i = 0; i < docs.count; ++i) if (docs.itemAt(i)) all.push(docs.itemAt(i).held); return all.filter(d => d.files.length) }
+    // One document after the other, so that the tabs are in their old order.
+    property var toCome: []
+    property int awaited: -1
+    property int wantedTab: -1
+    function resume(all) { wantedTab = all.findIndex(d => d.here); toCome = all; next() }
+    function next() {
+        const d = toCome[0]
+        if (!d) { if (wantedTab >= 0) tab = Math.max(0, Math.min(tabs.count - 1, wantedTab)); return }
+        toCome = toCome.slice(1)
+        if (d.pdf && prism.place(d.at).index !== d.index) prism.keepPlace(d.at, { index: d.index, y: 0 })
+        if (!d.pdf) wantedPath = d.at
+        awaited = prism.open(d.files)
+        tickets = Object.assign({}, tickets, { [awaited]: true })
+    }
     function shown(path) {                // already here: that tab comes forward
         const plain = path.startsWith("file://") ? decodeURIComponent(path.slice(7)) : path
         for (let i = 0; i < tabs.count; ++i) { const f = tabs.get(i).folio; if (f.kind === "pdf" && f.path === plain) { tab = i; return true } }
@@ -129,6 +144,7 @@ Item {
     Connections {
         target: space.prism
         function onOpened(ticket, folio) { if (space.tickets[ticket]) space.add(folio) }
+        function onFinished(ticket) { if (ticket === space.awaited) space.next() }
         function onFailed(ticket, name, why) { if (space.tickets[ticket] || ticket === 0 && space.front) space.tell(name, why) }
         function onLocked(ticket, path, wrong) {
             if (!space.tickets[ticket]) return
