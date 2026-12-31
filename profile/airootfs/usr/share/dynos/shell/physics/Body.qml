@@ -18,6 +18,7 @@ QtObject {
     property var start: ({ x: 0, v: 0, t: 0 })
 
     function jump(to) {
+        body.ready = true                  // whoever made it may say where it begins before it is complete itself, and that counts
         clock.stop()
         body.goal = to
         clock.stop()
@@ -43,7 +44,8 @@ QtObject {
 
     onGoalChanged: if (body.ready) body.go(); else body.value = body.goal
     Component.onCompleted: {
-        body.value = body.goal
+        if (!body.ready)
+            body.value = body.goal
         body.ready = true
     }
 

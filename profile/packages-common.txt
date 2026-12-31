@@ -36,6 +36,7 @@ blueman
 # vpl-gpu-rt begins with Tiger Lake); gst-plugin-va gives the camera app the same encoders; vainfo is for dynos-render --measure.
 mesa
 vulkan-intel
+opencl-mesa
 intel-media-driver
 intel-media-sdk
 gst-plugin-va

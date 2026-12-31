@@ -24,7 +24,7 @@ Item {
     function shut() { open = false; room.focusPane() }
 
     onOpenChanged: if (open) hand.bear(plate)
-    Hand { id: hand; parent: sheet.parent }
+    Press { id: hand; parent: sheet.parent }
     Rectangle { anchors.fill: parent; color: "#000000"; opacity: sheet.dim * plate.morph.value }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onPressed: sheet.cancelled(); onWheel: e => e.accepted = true }
     MorphPane {

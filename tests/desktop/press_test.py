@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What an app asks comes out of the pointer that was pressed, and out of its own middle after a key (kit/Hand.qml, kit/MorphPane.qml).
+"""What an app asks comes out of the pointer that was pressed, and out of its own middle after a key (kit/Press.qml, kit/MorphPane.qml).
 Whoever is pressed still gets the press. Needs PySide6."""
 import os, pathlib, shutil, sys, tempfile
 os.environ["QT_QPA_PLATFORM"] = "offscreen"; os.environ.pop("QT_QPA_GENERIC_PLUGINS", None)
