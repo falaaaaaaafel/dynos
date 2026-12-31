@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 
 // Apps: which window belongs to which, what lies in the Dock, and starting them.
 Item {
@@ -31,12 +32,28 @@ Item {
         const entry = entryOf(id)
         return entry ? entry.name : id.replace(/^.*\./, "").replace(/^./, c => c.toUpperCase())
     }
+    // Every picture has the shape of dynOS: it was drawn for the app, or shape-icon made it of the app's own. One that has none (yet) gets a plate.
+    function shaped(id) {
+        void made
+        const entry = entryOf(id), own = entry && entry.icon || id, there = name => Quickshell.iconPath(name, true) !== ""
+        if (drawnHere.test(own)) return own
+        const name = "dynos-app-" + (entry ? entry.id.replace(/[^A-Za-z0-9._+-]/g, "_") : "application-x-executable")
+        return there(name) && (entry || !there(own)) ? name : ""
+    }
     function iconOf(id) {
         const entry = entryOf(id)
-        return Quickshell.iconPath(entry && entry.icon || id, "application-x-executable")
+        return Quickshell.iconPath(shaped(id) || entry && entry.icon || id, "application-x-executable")
     }
-    // Its picture has the shape of dynOS. What counts is the picture: many apps of others have one that was made for dynOS (apps.conf).
-    function ours(id) { const entry = entryOf(id); return /(^|\/)(org\.dynos\.|dynos-)[^\/]*$/.test(entry && entry.icon || id) }
+    function ours(id) { return shaped(id) !== "" }
+    readonly property var drawnHere: /(^|\/)(org\.dynos[.-]|dynos-)[^\/]*$/
+    // name-apps gives the apps of the computer their pictures when they are installed. Those of this user alone, from Flathub and from
+    // the web, get theirs here: when one comes or goes.
+    readonly property string mine: all.filter(e => !drawnHere.test(e.icon)).map(e => e.id).join("\n")
+    property string asked: ""
+    property int made: 0
+    function shape() { if (!shaping.running && asked !== mine) { asked = mine; shaping.running = true } }
+    onMineChanged: shape()
+    Process { id: shaping; command: ["/usr/local/lib/dynos/shape-icon", "--mine"]; onExited: { apps.made++; apps.shape() } }
     function windowsOf(id) { return compositor.windows.filter(w => idOf(w) === id) }
 
     readonly property string active: compositor.window ? idOf(compositor.window) : "org.dynos.Vault"

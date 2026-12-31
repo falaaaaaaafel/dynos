@@ -14,7 +14,9 @@ said, failed = [], 0
 qInstallMessageHandler(lambda kind, context, text: said.append(text))
 STUBS = {
     "Quickshell/qmldir": "module Quickshell\nsingleton Quickshell 1.0 Quickshell.qml\nsingleton DesktopEntries 1.0 DesktopEntries.qml\nEntry 1.0 Entry.qml\n",
-    "Quickshell/Quickshell.qml": 'pragma Singleton\nimport QtQuick\nQtObject { property var started: []; function iconPath(name, other) { return name || other } function execDetached(what) { started = started.concat([what.command.slice(what.command.indexOf("--") + 1).join(" ")]) } }\n',
+    "Quickshell/Quickshell.qml": 'pragma Singleton\nimport QtQuick\nQtObject { property var started: []; property var there: []; function iconPath(name, other) { return other === true ? (there.includes(name) ? name : "") : name || other } function execDetached(what) { started = started.concat([what.command.slice(what.command.indexOf("--") + 1).join(" ")]) } }\n',
+    "Quickshell/Io/qmldir": "module Quickshell.Io\nProcess 1.0 Process.qml\n",
+    "Quickshell/Io/Process.qml": "import QtQuick\nQtObject { property var command; property bool running; signal exited(int code) }\n",
     "Quickshell/Entry.qml": "import QtQuick\nQtObject { property string id; property string name; property string icon; property bool noDisplay; property bool runInTerminal; property string workingDirectory; property list<string> command; property var actions: [] }\n",
     "Quickshell/DesktopEntries.qml": """pragma Singleton
 import QtQuick
@@ -35,6 +37,10 @@ WORLD = """import QtQuick
 import Quickshell
 import "desktop"
 Item {
+    function picture(id) { return apps.iconOf(id) + (apps.ours(id) ? "" : " on a plate") }
+    function shaping() { return apps.data.concat([...apps.resources]).find(o => o.command && o.command[0].endsWith("/shape-icon")) }
+    function asked() { return shaping().running ? shaping().command.join(" ") : "" }
+    function done(there) { Quickshell.there = JSON.parse(there); shaping().running = false; shaping().exited(0) }
     id: world
     Item { id: wm; property var windows: []; property var window: null; property var minimized: []; property string active: "" }
     Item { id: prefs; property QtObject kept: QtObject { property list<string> pinned: ["notes", "maps"]; property bool dockRecents: true } }
@@ -69,6 +75,15 @@ with tempfile.TemporaryDirectory() as box:
     read("notes"); ok("one that was removed leaves the Dock", world.dock(), '["NOTES"]')
     read("notes", "maps"); ok("and is back when it is installed again", world.dock(), '["NOTES","MAPS"]')
     ok("and starts", world.start("maps"), "maps --run")
+    # Their pictures: shape-icon is asked once for what has none, and again only when an app comes or goes
+    ok("apps without a picture in our shape lie on a plate, and theirs are asked for", [world.picture("maps"), world.asked()], ["maps on a plate", "/usr/local/lib/dynos/shape-icon --mine"])
+    there = json.dumps(["dynos-app-maps", "dynos-app-application-x-executable", "own-window"]); world.done(there); world.done(there)
+    ok("then they have it, without a plate around it", world.picture("maps"), "dynos-app-maps")
+    ok("a window that belongs to no app has the picture for that, or its own on a plate", [world.picture("nothing"), world.picture("own-window")], ["dynos-app-application-x-executable", "own-window on a plate"])
+    read("notes", "maps"); ok("nobody is asked again for the same ones", world.asked(), "")
+    read("notes", "maps", "web app"); ok("but for a new one", world.asked(), "/usr/local/lib/dynos/shape-icon --mine")
+    world.done("[]"); read("org.dynos.Vault", "dynos-settings", "org.dynos-crafts.Vector"); world.done("[]"); read("org.dynos.Vault", "dynos-settings", "org.dynos-crafts.Vector")
+    ok("what was drawn for dynOS needs none of this", [world.picture(i) for i in ("org.dynos.Vault", "dynos-settings", "org.dynos-crafts.Vector")] + [world.asked()], ["org.dynos.Vault", "dynos-settings", "org.dynos-crafts.Vector", ""])
 for line in said:
     if "Error" in line: failed += 1; print("FAILED", line)
 print("All passed." if not failed else f"{failed} failed."); sys.exit(bool(failed))

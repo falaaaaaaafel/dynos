@@ -1,30 +1,23 @@
 import QtQuick
-import "../dynoshell/components/theme" as DynoShell
 
-// An app's icon in the shape all icons of dynOS have. Icons made for dynOS fill it; any other is put on a
-// plate of that shape, so the Dock stays even.
+// An app's icon in the shape all icons of dynOS have. Every picture brings that shape with it (shape-icon); one that does not is put
+// on the plate that shape-icon would have given it, so the Dock stays even.
 Item {
     id: icon
 
     property url source: ""
     property bool plate: true
-    property bool dark: false
+    property bool dark: false             // where it lies; the plate is the same in both, as every other icon is
     property int sharp: 128               // pixels to load the picture with
 
-    // As in Apple's grid the shape leaves a little room around it for its shadow.
-    readonly property real body: width * 0.82
+    readonly property real body: width * 824 / 1024     // of the shape: the rest is the room around it, as in Apple's grid
 
-    DynoShell.SmoothRectangle {
+    Image {
         visible: icon.plate
-        anchors.centerIn: parent
-        width: icon.body
-        height: icon.body
-        radius: icon.body * 0.235
-        smoothness: 0.6
-        color: icon.dark ? "#3a3a3d" : "#ffffff"
-        endColor: icon.dark ? "#232325" : "#e9e9ec"
-        glass: 0.35
-        shade: ({ enabled: true, blur: icon.width * 0.09, spread: 0, offsetX: 0, offsetY: icon.width * 0.03, glassColor: Qt.rgba(0, 0, 0, 0.28) })
+        anchors.fill: parent
+        source: icon.plate ? "plate.svg" : ""
+        sourceSize: Qt.size(icon.sharp, icon.sharp)
+        mipmap: true
     }
 
     Image {
