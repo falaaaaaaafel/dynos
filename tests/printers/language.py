@@ -8,7 +8,7 @@ SIGNS = [
     ("PWG raster", rb"\ARaS2"), ("Apple raster (URF)", rb"\AUNIRAST"), ("CUPS raster", rb"\A(3SaR|2SaR|tSaR|RaS3|RaSt)"), ("PCLm", rb"\A%PDF[^\n]*\n%PCLm"), ("JPEG", rb"\A\xff\xd8\xff"),
     ("PDF", rb"\A%PDF|LANGUAGE ?= ?PDF"), ("ESC/P-R (Epson)", rb"ESCPR"), ("HBPL (Dell, Fuji Xerox)", rb"LANGUAGE ?= ?HBPL"), ("Brother raster", rb"\x1b\*b1030m"), ("QPDL/SPL2 (Samsung)", rb"LANGUAGE ?= ?(QPDL|SPL)"),
     ("ZjStream (HP)", rb"JZJZ|ZJZJ"), ("XQX (HP)", rb",XQX"), ("LAVA (Konica)", rb"LAVAFLOW|LANGUAGE ?= ?LAVA|\x01\xa5\xa5"), ("HIPERC (Oki)", rb"LANGUAGE ?= ?HIPERC"), ("SLX (Lexmark)", rb"\A.{0,80}\xa5SLX"),
-    ("OAKTECH (HP)", rb"OAKT"), ("DDST (Ricoh)", rb"LANGUAGE ?= ?DDST|DDST|GJET"), ("CAPT (Canon)", rb"\A\xa1\xa1|\A.{0,8}\xa0\xa1"), ("CARPS (Canon)", rb"\A\xcd\xca"), ("KPSL (Kyocera)", rb"KPSL|!R! ?"),
+    ("OAKTECH (HP)", rb"OAKT"), ("DDST (Ricoh)", rb"LANGUAGE ?= ?DDST|DDST|GJET"), ("CAPT (Canon)", rb"\A\xa1\xa1|\A.{0,8}\xa0\xa1"), ("CARPS (Canon)", rb"\A\xcd\xca"), ("KPSL (Kyocera)", rb"LSPK\x1b\$0J"), ("DYMO", rb"\A\x1b{20,}"),
     ("PCL 3 GUI (HP inkjet)", rb"LANGUAGE ?= ?PCL3GUI"), ("PCL XL", rb"\) HP-PCL XL|LANGUAGE ?= ?PCL ?XL"), ("LIDIL (HP)", rb"\A\$|LIDIL"), ("PostScript", rb"%!PS|LANGUAGE ?= ?POSTSCRIPT"),
     ("Canon BJ raster", rb"BJLSTART|\x1b\[K\x02\x00|\A\x1b\[K|<ivec:"), ("Kodak ESP", rb"LockPrinter|Event=StartOfJob|MediaTypeStatus|OJSQ"), ("ESC/POS (receipts)", rb"\x1dv0"),
     ("P-touch (Brother)", rb"\x1bi[aGRzSM]|\A\x00{60,}\x1b@"), ("ZPL (Zebra)", rb"\^XA|~DG"), ("EPL (Zebra)", rb"\A\s*N?\r?\nq|\nGW|\AI8"), ("CPCL (Zebra)", rb"\A! \d"),
@@ -65,6 +65,27 @@ def pages(data):
             depth, _space = data[at], data[at + 1]; width, height, dpi = struct.unpack(">III", data[at + 12:at + 24]); at += 32
             raw, at = lines(data, at, height, width * depth // 8, depth // 8, b"\xff"); found.append((width, height, dpi, depth // 8, raw))
     return found
+
+
+def escpr(data):
+    """The first page in Epson's ESC/P-R, as pages() gives it: lines of RGB at a place on the paper, in runs like those of TIFF."""
+    page = re.search(rb"\x1bj\x16\0\0\0setj(.{4})(.{4})(..)(..)(.{4})(.{4})(.)", data, re.S); width, height = (int.from_bytes(page[n], "big") for n in (5, 6))
+    dpi = {0: 360, 1: 720, 2: 300, 3: 600}.get(page[7][0], 0); out = bytearray(b"\xff" * (width * height * 3)); at = page.end()
+    while (at := data.find(b"\x1bd", at)) >= 0:
+        size = int.from_bytes(data[at + 2:at + 6], "little"); body = data[at + 10:at + 10 + size]
+        if data[at + 6:at + 10] != b"dsnd":
+            at += 2; continue
+        at += 10 + size; x, y, packed, count = struct.unpack(">HHBH", body[:7]); body = body[7:7 + count]; line = bytearray(); k = 0
+        while packed and k < len(body):
+            n = body[k]; k += 1
+            if n < 128:
+                line += body[k:k + 3 * (n + 1)]; k += 3 * (n + 1)
+            else:
+                line += body[k:k + 3] * (257 - n); k += 3
+        line = line if packed else body
+        if y < height and x + len(line) // 3 <= width:
+            out[(y * width + x) * 3:(y * width + x) * 3 + len(line)] = line
+    return width, height, dpi, 3, bytes(out)
 
 
 def picture(page):

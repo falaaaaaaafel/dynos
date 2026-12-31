@@ -10,6 +10,7 @@ grep -A3 'Listing the printers' "$out/pacman.log"
 cp /var/lib/dynos-printers/index.tsv /usr/share/dynos-printing/ppds.bin "$out/"; xz -9f "$out/index.tsv"
 /usr/lib/dynos-printing/printer-index --why | sort > "$out/left-out.tsv"; cut -f2,3 "$out/left-out.tsv" | sort | uniq -c | sort -rn | head -40
 # Is every file of ours what its place wants it to be?
+grep -qx '#escl' /etc/sane.d/dll.conf || { echo 'FAILED: a scanner would be listed twice'; failed=1; }
 for u in cups.service dynos-printer-{usb@1-1,gone,network,again,finder}.service dynos-printer-get@hp.service dynos-printer-network.path; do systemd-analyze verify "$u" 2>&1; done | grep -i dynos | tee "$out/units.txt"
 udevadm verify /usr/lib/udev/rules.d/71-dynos-printers.rules /etc/udev/rules.d/56-hpmud.rules || failed=1
 /usr/bin/cupsd -t -c /usr/lib/dynos-printing/cupsd.conf -s /usr/lib/dynos-printing/cups-files.conf || failed=1

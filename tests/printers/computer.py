@@ -74,12 +74,16 @@ def picture(name):
     time.sleep(1); sh(["grim", f"/tmp/{name}.png"], "tester"); sh(["cp", f"/tmp/{name}.png", str(OUT / f"{name}.png")])
 
 
-def same(got, page=PAGE, dpi=50):
-    """How far what a printer printed is from the page, 0 is the same and 255 the opposite."""
+def same(got, page=PAGE, dpi=100):
+    """How far what a printer printed is from the page, 0 is the same and 255 the opposite. Each printer has edges that it cannot reach, and
+    the page is made that much smaller, by 4 %. So both are cut to the frame that is drawn around the page; all four sides of it have to be there."""
     from PIL import Image, ImageChops, ImageStat
     sh(["pdftoppm", "-r", str(dpi), "-png", "-singlefile", page, "/tmp/wanted"])
-    wanted = Image.open("/tmp/wanted.png").convert("RGB"); got = got.convert("RGB").resize(wanted.size)
-    return sum(ImageStat.Stat(ImageChops.difference(wanted, got)).mean) / 3
+    both = []
+    for image in (Image.open("/tmp/wanted.png").convert("RGB"), got.convert("RGB")):
+        box = image.convert("L").point(lambda v: 255 if v < 150 else 0).getbbox() or (0, 0, 1, 1); both.append((image.crop(box).resize((446, 652), Image.BOX), (box[2] - box[0]) / (box[3] - box[1])))
+    (wanted, shape), (image, other) = both
+    return sum(ImageStat.Stat(ImageChops.difference(wanted, image)).mean) / 3 if abs(shape / other - 1) < 0.03 else 255
 
 
 # ---- the parts of the test
@@ -131,6 +135,10 @@ def usb():
             check(f"{name}: a page arrives in its language, and is not empty", got and re.search(speaks, got) and len(data) > 3000, f"{got}, {len(data)} bytes")
             if n == 1:
                 picture("note-ready")
+            if got.startswith("ESC/P-R") and len(data) > 3000:                  # this language can be turned back into a picture
+                image = language.picture(language.escpr(data)); far = same(image); check(f"{name}: it is the page", far < 12, f"{image.width} x {image.height}, {far:.1f} of 255 away")
+                if n == 1:
+                    image.resize((1240, 1754)).save(OUT / "printed-l3110.png")
         else:
             tell(f"{name}: no page was sent, its driver waits for answers that only the real printer gives")
         rows.append((name, queue, line.split('driver "')[-1].split('"')[0], f"{took:.1f} s", got, "F4" if "F4" in options or "215" in page else ""))
@@ -217,8 +225,8 @@ class Office:
     """A network with printers in it: a namespace with a wire to this computer, and an Avahi of its own."""
 
     def __init__(self):
-        for line in ("ip netns add office", "ip link add home0 type veth peer name office0", "ip link set office0 netns office", "ip addr add 192.168.77.1/24 dev home0", "ip link set home0 up",
-                     "ip addr add fd77::1/64 dev home0 nodad", "ip netns exec office ip addr add 192.168.77.2/24 dev office0", "ip netns exec office ip addr add fd77::2/64 dev office0 nodad", "ip netns exec office ip link set office0 up", "ip netns exec office ip link set lo up", "ip netns exec office ip route add default via 192.168.77.1"):
+        for line in ("ip netns add office", "ip link add home0 type veth peer name office0", "ip link set office0 netns office", "ip addr add 192.168.77.1/24 brd + dev home0", "ip link set home0 up",
+                     "ip addr add fd77::1/64 dev home0 nodad", "ip netns exec office ip addr add 192.168.77.2/24 brd + dev office0", "ip netns exec office ip addr add fd77::2/64 dev office0 nodad", "ip netns exec office ip link set office0 up", "ip netns exec office ip link set lo up", "ip netns exec office ip route add default via 192.168.77.1"):
             code, text = sh(line); assert code == 0, (line, text)
         Path("/tmp/office.hosts").write_text("127.0.0.1 localhost\n::1 localhost\n192.168.77.2 office.local office\nfd77::2 office.local office\n")      # ippeveprinter wants an address of both kinds
         self.keep = subprocess.Popen(["ip", "netns", "exec", "office", "unshare", "-m", "-u", "--propagation", "private", "sh", "-c",
@@ -328,6 +336,7 @@ def scanner(office):
     sh(["cp", str(HERE / "scanner.py"), "/tmp/office/"]); office.run(sys.executable, "/tmp/office/scanner.py", "8090", "/tmp/office/glass.jpg")      # it has a /run of its own
     office.run("avahi-publish", "-s", "Kantor Warna", "_uscan._tcp", "8090", "txtvers=1", "rs=eSCL", "ty=Epson ET-4850", "pdl=image/jpeg", "cs=color", "is=platen", "duplex=F", "UUID=0b6fd1a4-1111-4222-8333-944455566677")
     time.sleep(3); found = wait(lambda: next((l for l in sh("scanimage -L", "tester", 60)[1].splitlines() if "airscan" in l), None), 60)
+    listed = [l for l in sh("scanimage -L", "tester", 60)[1].splitlines() if "192.168.77.2" in l or "Kantor" in l or "fe80" in l]; check("and it is listed once", len(listed) == 1, " / ".join(listed))
     if check("a scanner in the network is found by itself", found, found or sh("scanimage -L", "tester", 60)[1][-300:]):
         device = re.search(r"`([^']+)'", found).group(1)
         code, text = sh(["scanimage", "-d", device, "--format=png", "-o", "/tmp/scan.png"], "tester", 90)
@@ -369,7 +378,7 @@ def rights():
 
 def desktop():
     """The session of the person at the computer, without a screen."""
-    Path("/tmp/sway.conf").write_text("output HEADLESS-1 resolution 1440x900\ndefault_border none\nexec mako --default-timeout 0 --font 'Inter 12' --width 420 --max-history 200\noutput * bg #26415e solid_color\n")
+    Path("/tmp/sway.conf").write_text("output HEADLESS-1 resolution 1440x900\ndefault_border none\nexec mako --default-timeout 0 --font 'Inter 12' --width 420 --max-history 200\noutput * bg #26415e solid_color\nexec dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP\n")
     person = pwd.getpwnam("tester"); wait(lambda: Path(f"/run/user/{person.pw_uid}/bus").exists(), 60)
     env = {"HOME": person.pw_dir, "USER": "tester", "PATH": "/usr/bin", "LANG": "C.UTF-8", "XDG_RUNTIME_DIR": f"/run/user/{person.pw_uid}", "DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{person.pw_uid}/bus",
            "WLR_BACKENDS": "headless", "WLR_LIBINPUT_NO_DEVICES": "1", "WLR_RENDERER": "pixman", "XDG_CURRENT_DESKTOP": "sway"}
@@ -424,12 +433,12 @@ def apps():
         sh("pkill -9 -u tester 'firefox|chromium|soffice|python'"); time.sleep(1)
     sh("makoctl dismiss -a", "tester")
     control = "wtype -M ctrl -k p -m ctrl"
-    for name, command, key, before, after in (("dialog-gtk3", "python /tmp/gtk.py dialog", None, 7, 0), ("dialog-gtk4", "GSK_RENDERER=cairo python /tmp/gtk4.py dialog", None, 14, 0), ("dialog-qt6", "python /tmp/qt.py dialog", None, 6, 0),
+    for name, command, key, before, after in (("dialog-gtk3", "python -u /tmp/gtk.py dialog", None, 7, 0), ("dialog-gtk4", "GSK_RENDERER=cairo python -u /tmp/gtk4.py dialog", None, 14, 0), ("dialog-qt6", "python -u /tmp/qt.py dialog", None, 6, 0),
                                               ("dialog-firefox", "firefox --no-remote --profile /home/tester/fox file:///tmp/b.html", None, 28, 0), ("dialog-chromium", chromium % ("", ""), None, 20, 0),
                                               ("dialog-libreoffice", "soffice --norestore --nologo /tmp/a.txt", control, 22, 8), ("scatter", "simple-scan", None, 10, 0)):
         close(look(name, command, key, before, after))
     names = (OUT / "app-dialog-qt6.txt").read_text(); check("Qt 6 knows both printers, the default and A4", "Kantor_Warna" in names and "Brother_HL_L2375DW_series" in names and "A4" in names, names.splitlines()[-1] if names else "")
-    for name, do in (("GTK 3", lambda: close(look("x", "python /tmp/gtk.py print", None, 6))), ("GTK 4", lambda: close(look("x", "GSK_RENDERER=cairo python /tmp/gtk4.py print", None, 10))), ("Qt 6", lambda: close(look("x", "python /tmp/qt.py print", None, 5))),
+    for name, do in (("GTK 3", lambda: close(look("x", "python -u /tmp/gtk.py print", None, 6))), ("GTK 4", lambda: close(look("x", "GSK_RENDERER=cairo python -u /tmp/gtk4.py dialog", "wtype -k Return", 10, 6))), ("Qt 6", lambda: close(look("x", "python -u /tmp/qt.py print", None, 5))),
                      ("LibreOffice", lambda: sh("soffice --headless --norestore -p /tmp/a.txt", "tester", 90)), ("Chromium", lambda: close(look("x", chromium % ("2", "--kiosk-printing"), None, 20, 0))),
                      ("Firefox", lambda: ((profile / "user.js").open("a").write('user_pref("print.always_print_silent",true);\n'), close(look("x", "firefox --no-remote --profile /home/tester/fox file:///tmp/b.html", None, 25, 0)))),
                      ("dynos-printers print (what Vault calls), a text,", lambda: sh(["dynos-printers", "print", "/tmp/a.txt"], "tester")),
@@ -465,7 +474,7 @@ def sleep():
         return tell("sleep could not be tried here: " + text[-160:])
     printer.data = b""; sh(["lp", "-d", queue, PAGE], "tester"); data = printer.got(60)
     check("the computer slept and woke: the printer on USB prints", len(data) > 3000, f"{len(data)} bytes")
-    clean(8001); sh(["lp", "-d", "Kantor_Warna", PAGE], "tester"); check("and the one in the network", printed(8001))
+    clean(8001); sh(["lp", "-d", "Kantor_Warna", PAGE], "tester"); path = printed(8001, 90); check("and the one in the network", path, path.name if path else sh("lpstat -p Kantor_Warna -o; ip -br addr; avahi-browse -rtp _ipps._tcp; journalctl -u cups -u avahi-daemon -n 25 --no-pager -o cat")[1][-2500:])
 
 
 def main():
