@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""The panels of the desktop with a stand-in for Quickshell: a closed Mission Control keeps no pictures, Force Quit ends the app that
+was chosen and no other, Return closes a sheet that only tells something, menus leave nothing behind, and a window that says no
+name can be taken out of the Dock again. Needs PySide6: python3 tests/desktop/panels_test.py"""
+import json, os, pathlib, re, shutil, sys, tempfile
+os.environ["QT_QPA_PLATFORM"] = "offscreen"; os.environ["QT_QUICK_BACKEND"] = "software"
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickView
+from PySide6.QtTest import QTest
+
+root = pathlib.Path(__file__).resolve().parents[2]; failed = 0
+stage = pathlib.Path(tempfile.mkdtemp(prefix="dynos-panels-"))
+shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell", ignore=shutil.ignore_patterns("dynoshell"))
+shutil.copy(root / "profile/airootfs/usr/share/backgrounds/dynos/newton-prism-light.jpg", stage / "light.jpg")
+for name, text in {
+    "shell/dynoshell/components/theme/SmoothRectangle.qml": "import QtQuick\nRectangle { property real smoothness; property color endColor; property real glass; property var shade }\n",
+    "stubs/Quickshell/qmldir": "module Quickshell\nsingleton Quickshell 1.0 Quickshell.qml\nPanelWindow 1.0 PanelWindow.qml\nScope 1.0 Scope.qml\n",
+    "stubs/Quickshell/Quickshell.qml": "pragma Singleton\nimport QtQuick\nQtObject { function execDetached(what) {} function iconPath(name, other) { return '' } function env(name) { return '/tmp' } }\n",
+    "stubs/Quickshell/Scope.qml": "import QtQuick\nItem { anchors.fill: parent }\n",
+    "stubs/Quickshell/PanelWindow.qml": "import QtQuick\nItem { property var screen; property color color; anchors.fill: visible ? parent : null }\n",
+    "stubs/Quickshell/Io/qmldir": "module Quickshell.Io\nProcess 1.0 Process.qml\nStdioCollector 1.0 StdioCollector.qml\nSocket 1.0 Socket.qml\nSplitParser 1.0 SplitParser.qml\n",
+    "stubs/Quickshell/Io/Process.qml": "import QtQuick\nItem { property var command; property bool running; property var stdout }\n",
+    "stubs/Quickshell/Io/StdioCollector.qml": "import QtQuick\nQtObject { property string text; signal streamFinished() }\n",
+    "stubs/Quickshell/Io/SplitParser.qml": "import QtQuick\nQtObject { property string splitMarker; signal read(string data) }\n",
+    "stubs/Quickshell/Io/Socket.qml": "import QtQuick\nimport Quickshell.Hyprland\nItem { id: s; property string path; property bool connected; property var parser; property string asked; signal error(); Component.onCompleted: { connected = false; Qt.callLater(() => connected = true) } function write(t) { asked = t } function flush() { Qt.callLater(() => { parser.read(asked === 'j/clients' ? Hyprland.clients : 'ok'); connected = false }) } }\n",
+    "stubs/Quickshell/Hyprland/qmldir": "module Quickshell.Hyprland\nsingleton Hyprland 1.0 Hyprland.qml\n",
+    "stubs/Quickshell/Hyprland/Hyprland.qml": "pragma Singleton\nimport QtQuick\nQtObject { property string clients: '[]'; property string requestSocketPath: '/s'; property var focusedWorkspace: ({ id: 1 }); property var focusedMonitor: ({ id: 0 }); signal rawEvent(var event); property var toplevels: ({ values: [] }); property var workspaces: ({ values: [] }); function refreshMonitors() {} function refreshWorkspaces() {} }\n",
+}.items():
+    (stage / name).parent.mkdir(parents=True, exist_ok=True); (stage / name).write_text(text)
+# As they are, but for the lines that only a compositor understands.
+for name in ("Mission", "Questions", "Sheet"):
+    f = stage / f"shell/panels/{name}.qml"; text = re.sub(r"^.*(WlrLayershell|BackgroundEffect|exclusionMode|Quickshell\.Wayland)\b.*\n", "", f.read_text(), flags=re.M)
+    f.write_text(text.replace("ScreencopyView {", "Shot {").replace("    anchors { top: true; bottom: true; left: true; right: true }\n", ""))
+(stage / "shell/panels/Shot.qml").write_text("import QtQuick\nItem { property var captureSource; property bool live; Component.onCompleted: Count.now++; Component.onDestruction: Count.now-- }\n")
+(stage / "shell/panels/Count.qml").write_text("pragma Singleton\nimport QtQuick\nQtObject { property int now: 0 }\n"); (stage / "shell/panels/qmldir").write_text("singleton Count 1.0 Count.qml\n")
+(stage / "Scene.qml").write_text('''
+import QtQuick
+import Quickshell.Hyprland
+import "shell/desktop"
+import "shell/kit"
+import "shell/look"
+import "shell/panels"
+Item {
+    id: desk
+    width: 1200; height: 800
+    property var screen: ({ x: 0, y: 0, width: 1200, height: 800, name: "one" })
+    property var log: []
+    function heard() { const l = log; log = []; return JSON.stringify(l) }
+    property alias look: theme; property alias plain: theme; property alias compositor: wm; property alias apps: apps; property alias menus: menus
+    property var act: ({ sound: () => {} })
+    property var lying: ({ ready: true, places: ({}) }); property var ground: ({ area: Qt.rect(0, 0, 1200, 800), files: [], ordered: false })
+    property var settings: ({ wallpaper: Qt.resolvedUrl("light.jpg"), kept: ({}) })
+    Look { id: theme }
+    Item { id: menus; property string owner: ""; property var screen }
+    Compositor { id: wm; function kill(address) { desk.log = desk.log.concat(["kill " + address]) } }
+    QtObject {
+        id: apps
+        property string active: "a"
+        readonly property var running: { const ids = []; for (const w of wm.windows) if (w.class && !ids.includes(w.class)) ids.push(w.class); return ids }
+        function windowsOf(id) { return wm.windows.filter(w => w.class === id) }
+        function idOf(w) { return w.class } function nameOf(id) { return id } function iconOf(id) { return "" } function ours(id) { return false }
+    }
+    // [class, desktop], the one used last first
+    function opened(list) {
+        Hyprland.clients = JSON.stringify(list.map((w, i) => ({ address: "0x" + w[0] + "1", class: w[0], title: "Window of " + w[0], mapped: true, monitor: 0, focusHistoryID: i, fullscreen: 0, tags: [], at: [40 * i, 90], size: [600, 400], workspace: { id: w[1] === "hidden" ? -98 : 1, name: w[1] === "hidden" ? "special:hidden" : "1" } })))
+        wm.refresh()
+    }
+    function windows() { return JSON.stringify(wm.windows.map(w => w.title)) }
+    function away() { return JSON.stringify(wm.minimized) }
+
+    Mission { id: overview; desk: desk }
+    readonly property Item view: overview.children.find(c => c.places !== undefined) || overview.data[0]
+    function mission(what, amount) { if (what === "open") overview.open("all"); else if (what === "close") view.close(); else overview.gesture("vertical", what, amount) }
+    function kept() {
+        const seen = []
+        const look = o => { if (o.sourceSize !== undefined && String(o.source).endsWith("light.jpg") && o.implicitWidth > 400) seen.push(o.implicitWidth); for (const c of o.children || []) look(c) }
+        look(view); return JSON.stringify([Count.now, seen.length, view.there])
+    }
+    function most() { return view.windows.length }
+
+    Questions { id: questions; desk: desk }
+    function ask(what) { questions[what]() }
+    function button(word) { let hit = null; const look = o => { if (o.text === word && o.clicked && o.visible) hit = o; for (const c of o.children || []) look(c) }; look(questions); if (hit) hit.clicked(0); return !!hit }
+    function choose(name) { let hit = null; const look = o => { if (o.modelData === name && o.chosen !== undefined && o.visible) hit = o; for (const c of o.children || []) look(c) }; look(questions); if (hit) hit.clicked(1); return !!hit }
+
+    Item {
+        id: board
+        anchors.fill: parent
+        MenuSheet { id: menu; look: theme; width: implicitWidth; height: implicitHeight; items: [{ label: "More", items: [{ label: "Still more", items: [{ label: "End" }] }] }] }
+    }
+    function unroll() { menu.open = true; menu.current = 0; menu.unfold(); menu.sub.current = 0; menu.sub.unfold(); return sheets() }
+    function roll() { menu.open = false }
+    function sheets() { return board.children.filter(c => c.unfold).length }
+}
+''')
+app = QGuiApplication(sys.argv[:1]); view = QQuickView(); told = []
+view.engine().addImportPath(str(stage / "stubs")); view.engine().warnings.connect(lambda all: told.extend(w.toString() for w in all))
+view.setSource(QUrl.fromLocalFile(str(stage / "Scene.qml"))); scene = view.rootObject()
+if scene is None: print("FAILED", [e.toString() for e in view.errors()]); sys.exit(1)
+view.show(); view.requestActivate(); QTest.qWait(300)
+def say(what, good, seen=""):
+    global failed; failed += not good; print("OK    " if good else "FAILED", what, "" if good else seen)
+def until(good, seconds=8):
+    for _ in range(int(seconds * 25)):
+        if good(): return True
+        QTest.qWait(40)
+    return good()
+def opened(*all): scene.opened([list(w) if isinstance(w, tuple) else [w, "1"] for w in all]); QTest.qWait(150)
+kept = lambda: json.loads(scene.kept())
+
+opened("a", "b", "c")
+say("Mission Control that was never open holds nothing", kept() == [0, 0, False], kept())
+scene.mission("open", 0); say("open, it shows the windows and the wallpaper", until(lambda: kept() == [3, 1, True]), kept())
+scene.mission("close", 0); say("closed, it holds nothing again", until(lambda: kept() == [0, 0, False]), kept())
+scene.mission("start", 0); scene.mission("update", 0.4); QTest.qWait(60); scene.mission("update", 0.0); QTest.qWait(200); scene.mission("update", 0.5); QTest.qWait(60)
+say("fingers that went back and on again find the windows", scene.most() == 3, scene.most())
+scene.mission("update", 0.0); scene.mission("end", 0); until(lambda: not kept()[2])
+
+scene.ask("forceQuit"); QTest.qWait(200); say("an app is chosen to be ended", scene.choose("b"))
+opened("new", "a", "b", "c"); say("while it is chosen another app opens a window", scene.button("Force Quit")); seen = json.loads(scene.heard()); say("the chosen one ends and no other", seen == ["kill 0xb1"], seen)
+scene.ask("shortcuts"); QTest.qWait(200); QTest.keyClick(view, Qt.Key_Return); QTest.qWait(100); say("Return closes a sheet that only tells something", not told, told); told.clear()
+
+say("a menu of a menu of a menu", scene.unroll() == 3, scene.sheets()); QTest.qWait(300); scene.roll()
+say("nothing of it is left when it is closed", until(lambda: scene.sheets() == 1, 3), scene.sheets())
+
+opened("a", ("", "hidden"), ""); say("a window without a name that was put away is in the list, a menu of an old app is not", json.loads(scene.windows()) == ["Window of a", "Window of "] and json.loads(scene.away()) == ["0x1"], [scene.windows(), scene.away()])
+for line in told: print("FAILED", line); failed += 1
+shutil.rmtree(stage, ignore_errors=True)
+print("All passed." if not failed else f"{failed} failed."); sys.stdout.flush(); os._exit(bool(failed))

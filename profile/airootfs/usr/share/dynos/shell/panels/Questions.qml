@@ -49,11 +49,11 @@ Scope {
     }
 
     // ---- Force Quit ------------------------------------------------------------------------------
-    function forceQuit() { list.current = 0; force.show() }
+    function forceQuit() { list.current = desk.apps.running[0] || ""; force.show() }
     Sheet {
         id: force
         desk: scope.desk
-        buttons: [{ text: "Cancel" }, { text: "Force Quit", accent: true, run: () => { const id = scope.desk.apps.running[list.current]; if (id) for (const w of scope.desk.apps.windowsOf(id)) scope.desk.compositor.kill(w.address) } }]
+        buttons: [{ text: "Cancel" }, { text: "Force Quit", accent: true, run: () => { const id = list.current; if (id) for (const w of scope.desk.apps.windowsOf(id)) scope.desk.compositor.kill(w.address) } }]
         Column {
             width: 360
             padding: 20
@@ -62,11 +62,11 @@ Scope {
             Text { width: 320; text: "An app that no longer answers ends at once. What was not saved is lost."; color: scope.desk.look.text; wrapMode: Text.Wrap; font { family: scope.desk.look.font; pixelSize: 13 } }
             Column {
                 id: list
-                property int current: 0
+                property string current: "" // its id: the last used app comes first, so their places change while this is open
                 width: 320
                 Repeater {
                     model: scope.desk.apps.running
-                    SideRow { required property string modelData; required property int index; width: 320; look: scope.desk.look; text: scope.desk.apps.nameOf(modelData); picture: scope.desk.apps.iconOf(modelData); plate: !scope.desk.apps.ours(modelData); chosen: list.current === index; onClicked: list.current = index }
+                    SideRow { required property string modelData; width: 320; look: scope.desk.look; text: scope.desk.apps.nameOf(modelData); picture: scope.desk.apps.iconOf(modelData); plate: !scope.desk.apps.ours(modelData); chosen: list.current === modelData; onClicked: list.current = modelData }
                 }
             }
         }

@@ -45,7 +45,7 @@ PanelWindow {
             height: childrenRect.height
             focus: true
             Keys.onEscapePressed: { sheet.close(); sheet.cancelled() }
-            Keys.onReturnPressed: { const b = sheet.buttons.find(one => one.accent); if (b) { sheet.close(); b.run() } }
+            Keys.onReturnPressed: { const b = sheet.buttons.find(one => one.accent); if (b) { sheet.close(); if (b.run) b.run() } }
         }
         Row {
             id: row
