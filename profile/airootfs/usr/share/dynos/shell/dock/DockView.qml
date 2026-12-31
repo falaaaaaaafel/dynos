@@ -13,6 +13,7 @@ Item {
     property var items: []
     property real base: 52                // size of an icon
     property real magnified: 1.55         // how much larger under the pointer, 1: not at all
+    property int sharp: Math.ceil(base * magnified / 32) * 64 // dots of the pictures: in steps, for each other size reads them all again
     property string edge: "bottom"        // or left, right
     property bool shown: true
     property real margin: 6               // between the Dock and the edge of the screen
@@ -21,7 +22,7 @@ Item {
     required property var look
 
     signal chosen(string id, int button, int modifiers)
-    signal menuWanted(string id, rect place)
+    signal menuWanted(string id, rect place, point hand)
     signal ordered(var ids)
     signal takenOut(string id)
     signal pointed(string id, rect place) // "" when the pointer has left
@@ -400,13 +401,13 @@ Item {
                 return
             if (dock.info[id].kind === "line") {
                 if (m.button === Qt.LeftButton) sizing = dock.base
-                else dock.menuWanted(id, Qt.rect(m.x + x, glass.y, 1, glass.height))
+                else dock.menuWanted(id, Qt.rect(m.x + x, glass.y, 1, glass.height), Qt.point(m.x + x, m.y + y))
                 return
             }
             dock.pressed = m.button === Qt.LeftButton ? id : ""
             if (m.button === Qt.RightButton) {
                 const t = dock.tileOf(id)
-                dock.menuWanted(id, Qt.rect(t.x, t.y, t.width, t.height))
+                dock.menuWanted(id, Qt.rect(t.x, t.y, t.width, t.height), Qt.point(m.x + x, m.y + y))
             }
         }
         onReleased: m => {

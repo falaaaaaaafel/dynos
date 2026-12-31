@@ -29,6 +29,7 @@ Item {
     }
     function start(id, on) { list = list.map(o => o.id === id ? Object.assign({}, o, { starting: on }) : o) }
     function land(id) { dock.land(id) }
+    function dots(base, magnified) { dock.base = base; dock.magnified = magnified; return dock.sharp }
 }
 """)
 app = QGuiApplication(sys.argv); view = QQuickView(); view.setSource(QUrl.fromLocalFile(str(stage / "Still.qml"))); scene = view.rootObject()
@@ -69,4 +70,8 @@ scene.start("a4", False); down = [frame()["icons"][4][2] for _ in range(60)]; st
 fall = (2 * 9.80665 * 140 * 52 * 0.85) ** 0.5 / 60 + 1
 say("it ends its jump in the air it is in", down[-1] == rest["icons"][4][2] and max(steps) <= fall, (max(steps), fall))
 scene.land("downloads"); hit = [frame() for _ in range(60)]; say("a window that lands does not move the Dock", all(f["y"] == rest["y"] and f["a"] == rest["a"] for f in hit) and not hit[-1]["alive"])
+# While its size is chosen, the pictures are not read again for each step, and they have all the dots that they need.
+sizes = [28 + k / 4 for k in range(273)]; dots = [scene.dots(s, 1.5) for s in sizes]
+say("the pictures of the icons change in few steps", len(set(dots)) <= 5 and all(d >= 2 * s * 1.5 for d, s in zip(dots, sizes)), sorted(set(dots)))
+tile = (root / "profile/airootfs/usr/share/dynos/shell/look/AppIcon.qml").read_text(); say("and the old one stays until the new one is there", "retainWhileLoading: true" in tile)
 shutil.rmtree(stage, ignore_errors=True); print("All passed." if not failed else f"{failed} failed."); sys.stdout.flush(); os._exit(bool(failed))

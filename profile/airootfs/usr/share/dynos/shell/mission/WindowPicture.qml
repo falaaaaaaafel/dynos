@@ -18,7 +18,9 @@ Item {
     property string title: ""
     property bool active: false           // it had the keyboard
     property bool full: false             // it fills the screen, and has no corners
-    property bool chosen: false
+    property real chosen: 0               // 1: with a frame around it
+    readonly property bool loaded: !handle || inner.item !== null && inner.item.hasContent !== false // there is something to see
+    function renew() { if (inner.item && inner.item.captureFrame) inner.item.captureFrame() }
 
     readonly property real part: width / Math.max(1, wide)
     readonly property bool own: edge.side <= 0 && !full // the app reaches into the corners
@@ -53,7 +55,7 @@ Item {
         readonly property real capillary: Optics.capillary() * shown.part
         readonly property real bar: shown.edge.bar * shown.part
         readonly property color paper: shown.look.paper
-        readonly property real ring: shown.chosen ? 3 : 0
+        readonly property real ring: 3 * shown.chosen
         readonly property color accent: shown.look.accent
         readonly property real drop: 9 * shown.part
         readonly property real soft: 9 * shown.part

@@ -58,7 +58,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         entry: cell.entry.path ? cell.entry : null
         size: cell.size
-        dark: cell.look ? cell.look.dark : false
+        look: cell.look
         home: cell.home
         pale: cell.pale
         readonly property var form: Newton.squash(squash.value)

@@ -15,10 +15,12 @@ shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell"
 shutil.copy(root / "profile/airootfs/usr/share/backgrounds/dynos/newton-prism-light.jpg", stage / "light.jpg")
 for name, text in {
     "shell/dynoshell/components/theme/SmoothRectangle.qml": "import QtQuick\nRectangle { property real smoothness; property color endColor; property real glass; property var shade }\n",
-    "stubs/Quickshell/qmldir": "module Quickshell\nsingleton Quickshell 1.0 Quickshell.qml\nPanelWindow 1.0 PanelWindow.qml\nScope 1.0 Scope.qml\n",
+    "stubs/Quickshell/qmldir": "module Quickshell\nsingleton Quickshell 1.0 Quickshell.qml\nPanelWindow 1.0 PanelWindow.qml\nScope 1.0 Scope.qml\nRegion 1.0 Region.qml\nIntersection 1.0 Intersection.qml\n",
+    "stubs/Quickshell/Region.qml": "import QtQuick\nQtObject { default property list<QtObject> regions; property int intersection; property Item item; property real x; property real y; property real width; property real height }\n",
+    "stubs/Quickshell/Intersection.qml": "import QtQuick\nQtObject { enum Kind { Combine, Subtract } }\n",
     "stubs/Quickshell/Quickshell.qml": "pragma Singleton\nimport QtQuick\nQtObject { function execDetached(what) {} function iconPath(name, other) { return '' } function env(name) { return '/tmp' } }\n",
     "stubs/Quickshell/Scope.qml": "import QtQuick\nItem { anchors.fill: parent }\n",
-    "stubs/Quickshell/PanelWindow.qml": "import QtQuick\nItem { property var screen; property color color; anchors.fill: visible ? parent : null; component Edges: QtObject { property real left; property real top } readonly property Edges margins: Edges {} }\n",
+    "stubs/Quickshell/PanelWindow.qml": "import QtQuick\nItem { property var screen; property color color; property var mask; readonly property bool backingWindowVisible: visible; anchors.fill: visible ? parent : null; component Edges: QtObject { property real left; property real top } readonly property Edges margins: Edges {} }\n",
     "stubs/Quickshell/Io/qmldir": "module Quickshell.Io\nProcess 1.0 Process.qml\nFileView 1.0 FileView.qml\nStdioCollector 1.0 StdioCollector.qml\nSocket 1.0 Socket.qml\nSplitParser 1.0 SplitParser.qml\n",
     "stubs/Quickshell/Io/Process.qml": "import QtQuick\nItem { property var command; property var environment; property bool running; property var stdout; property var next\n"
         "    function exec(what) { if (running) next = what; else { command = what; running = true } }\n" # as Quickshell: what runs is ended, says what it has, and then the next starts
@@ -55,7 +57,7 @@ Item {
     function heard() { const l = log; log = []; return JSON.stringify(l) }
     property alias look: theme; property alias plain: theme; property alias compositor: wm; property alias apps: apps; property alias menus: menus
     property var act: ({ sound: () => {} })
-    property var lying: ({ ready: true, places: ({}) }); property var ground: ({ area: Qt.rect(0, 0, 1200, 800), files: [], ordered: false })
+    property rect dockAt: Qt.rect(300, 740, 600, 50); property var lying: ({ ready: true, places: ({}) }); property var ground: ({ area: Qt.rect(0, 0, 1200, 800), files: [], ordered: false })
     property var settings: ({ wallpaper: Qt.resolvedUrl("light.jpg"), home: String(Qt.resolvedUrl("home")).slice(7), kept: order })
     Look { id: theme }
     Item { id: menus; property string owner: ""; property var screen }
@@ -97,6 +99,13 @@ Item {
     }
     function unroll() { menu.open = true; menu.current = 0; menu.unfold(); menu.sub.current = 0; menu.sub.unfold(); return sheets() }
     function roll() { menu.open = false }
+    // How a menu looks at this moment: its width, height and place, how much of what is on it is seen, and how far
+    // the glass that the compositor is told of lies from it.
+    GlassArea { id: glass; pane: menu.pane }
+    function grows() { menu.open = true; return stands() }
+    function stands() { const p = menu.pane, b = p.box(); return JSON.stringify([p.width, p.height, p.x, p.y, menu.morph.ink, Math.max(Math.abs(glass.box.x - b.x), Math.abs(glass.box.y - b.y), Math.abs(glass.box.width - b.width), Math.abs(glass.box.height - b.height))]) }
+    function goes() { menu.current = 0; menu.open = false; return stands() }
+    function marked() { return menu.current }
     QtObject { id: order; property string desktopSort: ""; property string downloadsSort: "name"; property string downloadsView: "grid"; property string dockEdge: "bottom" }
     Stack { id: loads; desk: desk }
     readonly property Item pile: { let hit = null; const find = o => { if (o.wanted !== undefined && o.carrying !== undefined) hit = o; for (const c of o.children || []) if (!hit) find(c) }; find(loads); return hit }
@@ -148,7 +157,7 @@ kept = lambda: json.loads(scene.kept())
 
 opened("a", "b", "c")
 say("Mission Control that was never open holds nothing", kept() == [0, 0, False], kept())
-scene.mission("open", 0); say("open, it shows the windows and the wallpaper", until(lambda: kept() == [3, 1, True]), kept())
+scene.mission("open", 0); say("open, it shows the windows, and the wallpaper stays the one behind it", until(lambda: kept() == [3, 0, True]), kept())
 scene.mission("close", 0); say("closed, it holds nothing again", until(lambda: kept() == [0, 0, False]), kept())
 scene.mission("start", 0); scene.mission("update", 0.4); QTest.qWait(60); scene.mission("update", 0.0); QTest.qWait(200); scene.mission("update", 0.5); QTest.qWait(60)
 say("fingers that went back and on again find the windows", scene.most() == 3, scene.most())
@@ -157,6 +166,15 @@ scene.mission("update", 0.0); scene.mission("end", 0); until(lambda: not kept()[
 scene.ask("forceQuit"); QTest.qWait(200); say("an app is chosen to be ended", scene.choose("b"))
 opened("new", "a", "b", "c"); say("while it is chosen another app opens a window", scene.button("Force Quit")); seen = json.loads(scene.heard()); say("the chosen one ends and no other", seen == ["kill 0xb1"], seen)
 scene.ask("shortcuts"); QTest.qWait(200); QTest.keyClick(view, Qt.Key_Return); QTest.qWait(100); say("Return closes a sheet that only tells something", not told, told); told.clear()
+
+seen = [json.loads(scene.grows())]
+for _ in range(40): QTest.qWait(8); seen.append(json.loads(scene.stands()))
+say("a menu is born where it was clicked, as a circle of 32 px", all(abs(a - b) < 0.01 for a, b in zip(seen[0], [32, 32, -16, -16, 0])), seen[0])
+say("it becomes a rounded rectangle: no edge turns back, and it never goes past its size", all(sorted(s[k] for s in seen) == [s[k] for s in seen] for k in range(5)) and seen[-1][2:5] == [0, 0, 1], seen)
+say("its glass is where it is, in the same picture", all(s[5] == 0 for s in seen), [s[5] for s in seen])
+seen = [json.loads(scene.goes())]
+for _ in range(40): QTest.qWait(8); seen.append(json.loads(scene.stands()))
+say("it goes back the same way, with what was chosen marked", all(sorted((s[k] for s in seen), reverse=True) == [s[k] for s in seen] for k in (0, 1, 4)) and seen[-1][0] < 1 and scene.marked() == 0, seen); until(lambda: scene.sheets() == 1, 3)
 
 say("a menu of a menu of a menu", scene.unroll() == 3, scene.sheets()); QTest.qWait(300); scene.roll()
 say("nothing of it is left when it is closed", until(lambda: scene.sheets() == 1, 3), scene.sheets())

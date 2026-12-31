@@ -87,7 +87,7 @@ index b9774d0..27bc366 100644
      // NOTIFICATION CENTRE
      // =================================
 diff --git a/components/data/ConfigSchema.js b/components/data/ConfigSchema.js
-index edc0328..2b9a963 100644
+index 509958b..09ec672 100644
 --- a/components/data/ConfigSchema.js
 +++ b/components/data/ConfigSchema.js
 @@ -119,7 +119,6 @@ var SCHEMA = [
@@ -1987,10 +1987,10 @@ index 71136ad..e1d126a 100644
      general: "Values that apps read when they start, your own additions"
  }
 diff --git a/components/settings/SettingsCatalog.js b/components/settings/SettingsCatalog.js
-index 0febe45..8e7e12f 100644
+index 82be519..ef0a271 100644
 --- a/components/settings/SettingsCatalog.js
 +++ b/components/settings/SettingsCatalog.js
-@@ -325,9 +325,6 @@ var ENTRIES = [
+@@ -324,9 +324,6 @@ var ENTRIES = [
      { page: "display", title: "Variable refresh rate", keywords: "vrr adaptive sync freesync gsync tearing games" },
      { page: "display", title: "10-bit color", keywords: "bit depth color hdr gradient banding" },
  
@@ -2746,7 +2746,7 @@ index 0c6899a..bc3ba73 100755
  echo "  - earlier install backups in $BACKUP_ROOT"
  [[ ! -d "$STATE_HOME/dynoshell/titlebars" ]] || echo "  - the Hyprland plugin that was built here (title bars, faded colours) in $STATE_HOME/dynoshell/titlebars"
 diff --git a/shell.qml b/shell.qml
-index deede0f..f5e7c3e 100644
+index b057b67..9e7b877 100644
 --- a/shell.qml
 +++ b/shell.qml
 @@ -1,5 +1,6 @@
@@ -2839,7 +2839,7 @@ index deede0f..f5e7c3e 100644
              property string hyprlandConfigJson: "{}"
              property bool nightLightEnabled: false
              property string nightLightMode: "sun"
-@@ -1180,6 +1209,9 @@ PanelWindow {
+@@ -1178,6 +1207,9 @@ PanelWindow {
          if (activePopup !== "dynio")
              dynioBackend.stop()
  
@@ -2849,7 +2849,7 @@ index deede0f..f5e7c3e 100644
          if (activePopup !== "spotlight")
              return
  
-@@ -1623,11 +1655,9 @@ PanelWindow {
+@@ -1621,11 +1653,9 @@ PanelWindow {
  
          mutedAppsText: userPreferences.notificationMutedApps
  
@@ -2862,7 +2862,7 @@ index deede0f..f5e7c3e 100644
  
          onMutedAppsEdited: text =>
              userPreferences.notificationMutedApps = text
-@@ -1673,11 +1703,6 @@ PanelWindow {
+@@ -1671,11 +1701,6 @@ PanelWindow {
          tapsWanted: userPreferences.soundUiClicks
      }
  

@@ -50,7 +50,7 @@ FocusScope {
             width: 72
             height: 84
             Rectangle { anchors { fill: parent; margins: 3; bottomMargin: 9 } radius: Corner.free(height); color: one.picked ? (view.pane.active ? view.pane.look.accent : view.pane.look.hover) : "transparent" }
-            FileIcon { anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 10 } size: 58; entry: one.entry.path ? one.entry : null; dark: view.pane.look.dark; home: view.pane.vault.home; pale: view.pane.vault.cut.indexOf(one.entry.path) >= 0 }
+            FileIcon { anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 10 } size: 58; entry: one.entry.path ? one.entry : null; look: view.pane.look; home: view.pane.vault.home; pale: view.pane.vault.cut.indexOf(one.entry.path) >= 0 }
             TapHandler {
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onTapped: (p, button) => {

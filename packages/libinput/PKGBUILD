@@ -1,0 +1,34 @@
+# The trackpad. The recipe is Arch's (libinput 1.33.1-1), without the tools. What dynOS adds, fingers.patch, is about fingers
+# that do not land and leave all at once, which real ones never do:
+#   - one that lands up to 0.25 s after the other three of a swipe of four makes it that swipe. Before, the three were a drag
+#     already, or the last one, often the little finger and so the lowest, was taken for a thumb, and the swipe was lost;
+#   - those that leave last neither drag nor scroll;
+#   - a quick movement of three fingers is a drag, too. Before, it was a swipe that nobody waits for.
+# tests/trackpad/libinput_test.py tries it with a trackpad that is not there.
+pkgname=libinput
+pkgver=1.33.1
+pkgrel=1.1
+pkgdesc='Input device management and event handling library, for fingers that land one after the other'
+arch=(x86_64)
+url=https://wayland.freedesktop.org/libinput/doc/latest/
+license=(MIT)
+depends=(glibc libevdev libgcc libwacom mtdev systemd-libs)
+makedepends=(git meson)
+options=(!debug)
+source=(git+https://gitlab.freedesktop.org/libinput/libinput.git#commit=74f1325624e7437df548821a3754b58c5e9d243d fingers.patch)
+sha256sums=(SKIP SKIP)   # the commit is its own sum, and the patch lies here
+
+prepare() {
+    patch -d libinput -Np1 -i "$srcdir/fingers.patch"
+}
+
+build() {
+    arch-meson libinput build -D documentation=false -D tests=false -D debug-gui=false -D lua-plugins=disabled
+    meson compile -C build
+}
+
+package() {
+    meson install -C build --destdir "$pkgdir"
+    rm -rf "${pkgdir:?}/usr/bin" "$pkgdir/usr/lib/libinput" "$pkgdir/usr/share/man" "$pkgdir/usr/share/zsh"   # libinput-tools
+    install -Dm644 -t "$pkgdir/usr/share/licenses/libinput/" libinput/COPYING
+}

@@ -1,0 +1,272 @@
+diff -ru a/components/data/ConfigSchema.js b/components/data/ConfigSchema.js
+--- a/components/data/ConfigSchema.js	2026-12-31 16:10:33.845072674 +0700
++++ b/components/data/ConfigSchema.js	2026-12-31 16:11:08.337877836 +0700
+@@ -221,9 +221,8 @@
+     { k: "wallpaperSlideshowMinutes", t: "int", d: 0, min: 0, max: 1440 },
+     { k: "wallpaperDim", t: "real", d: 0, min: 0, max: 0.6 },
+     { k: "wallpaperPerMonitorJson", t: "string", d: "{}", maxLength: 4096 },
+-    { k: "wallpaperParallax", t: "bool", d: false },
+-    { k: "wallpaperParallaxAmount", t: "int", d: 10, min: 2, max: 30 },
+-    { k: "wallpaperParallaxWorkspaces", t: "int", d: 10, min: 2, max: 20 },
++    { k: "wallpaperParallax", t: "bool", d: true },
++    { k: "wallpaperParallaxAmount", t: "int", d: 12, min: 2, max: 30 },
+     { k: "wallpaperParallaxDirection", t: "string", d: "horizontal", oneOf: ["horizontal", "vertical"] },
+     { k: "profilesJson", t: "string", d: "{}", maxLength: 65536 }
+ ]
+diff -ru a/components/data/Wallpaper.js b/components/data/Wallpaper.js
+--- a/components/data/Wallpaper.js	2026-12-31 16:10:33.856026949 +0700
++++ b/components/data/Wallpaper.js	2026-12-31 16:10:50.887360533 +0700
+@@ -351,25 +351,10 @@
+ }
+ 
+ // ---------------------------------------------------------------------------
+-// Parallax: the picture is a little larger than the screen and slides as the
+-// screen's workspace changes (workspace 1 at one end, the last at the other).
++// Parallax: the picture is a little larger than the screen, and slides as the
++// screen's desktop changes.
+ // ---------------------------------------------------------------------------
+ 
+-var PARALLAX_DEFAULT_WORKSPACES = 10
+-
+-// Where workspace `id` sits on the slide, 0..1; -1 for a special workspace
+-// (a scratchpad, id <= 0) or no workspace: the picture then stays put.
+-// Workspaces past `count` sit at the far end.
+-function parallaxPosition(id, count) {
+-    var n = Math.round(Number(count))
+-    var w = Number(id)
+-    if (!isFinite(w) || w <= 0)
+-        return -1
+-    if (!(n >= 2))
+-        n = PARALLAX_DEFAULT_WORKSPACES
+-    return Math.max(0, Math.min(1, (Math.min(Math.round(w), n) - 1) / (n - 1)))
+-}
+-
+ // The picture's box for a screen of width x height: `amount` is how much
+ // larger it is, in percent of the screen (0 = no parallax), `position` 0..1.
+ function parallaxBox(width, height, amount, direction, position) {
+diff -ru a/components/settings/pages/WallpaperPage.qml b/components/settings/pages/WallpaperPage.qml
+--- a/components/settings/pages/WallpaperPage.qml	2026-12-31 16:10:33.902081202 +0700
++++ b/components/settings/pages/WallpaperPage.qml	2026-12-31 16:11:08.342976769 +0700
+@@ -372,7 +372,7 @@
+         SettingsTabIntro {
+             settings: root.settings
+             visible: root.usable
+-            text: "The picture is a little larger than the screen and slides when you switch desktop: desktop 1 shows one end, the last desktop the other. Each display follows its own desktop."
++            text: "The picture is a little larger than the screen and slides with your fingers when you go to another desktop, more slowly than the windows, as if it lay far behind them. Each display follows its own desktop."
+         }
+ 
+         SettingsToggle {
+@@ -380,7 +380,7 @@
+             visible: root.usable
+ 
+             title: "Slide on desktop switch"
+-            description: "Moves only when the desktop changes; nothing runs in between."
++            description: "It moves together with the windows, and rests when they rest."
+ 
+             value: root.usable && root.preferences.wallpaperParallax
+ 
+@@ -395,7 +395,7 @@
+             title: "Slide distance"
+             description: "How much larger than the screen the picture is. More means a longer slide and a closer crop."
+ 
+-            value: root.usable ? root.preferences.wallpaperParallaxAmount : 10
++            value: root.usable ? root.preferences.wallpaperParallaxAmount : 12
+             minimum: 2
+             maximum: 30
+             stepSize: 1
+@@ -404,22 +404,6 @@
+             onValueEdited: value => root.preferences.wallpaperParallaxAmount = Math.round(value)
+         }
+ 
+-        SettingsSlider {
+-            settings: root.settings
+-            visible: root.usable
+-            enabled: root.usable && root.preferences.wallpaperParallax
+-
+-            title: "Desktops across the picture"
+-            description: "The desktop at the far end. Higher desktops stay there."
+-
+-            value: root.usable ? root.preferences.wallpaperParallaxWorkspaces : 10
+-            minimum: 2
+-            maximum: 20
+-            stepSize: 1
+-
+-            onValueEdited: value => root.preferences.wallpaperParallaxWorkspaces = Math.round(value)
+-        }
+-
+         SettingsChoice {
+             settings: root.settings
+             visible: root.usable
+diff -ru a/components/settings/SettingsCatalog.js b/components/settings/SettingsCatalog.js
+--- a/components/settings/SettingsCatalog.js	2026-12-31 16:10:33.878345522 +0700
++++ b/components/settings/SettingsCatalog.js	2026-12-31 16:11:08.340972130 +0700
+@@ -288,7 +288,6 @@
+     { page: "wallpaper", title: "Change the picture", keywords: "slideshow rotate cycle every minutes wallpaper random" },
+     { page: "wallpaper", title: "Slide on desktop switch", keywords: "parallax wallpaper move slide workspace switch effect" },
+     { page: "wallpaper", title: "Slide distance", keywords: "parallax wallpaper amount strength distance zoom" },
+-    { page: "wallpaper", title: "Desktops across the picture", keywords: "parallax wallpaper workspaces count number" },
+     { page: "wallpaper", title: "Slide direction", keywords: "parallax wallpaper horizontal vertical direction sideways" },
+     { page: "wallpaper", title: "Shuffle", keywords: "random slideshow order wallpaper" },
+     { page: "wallpaper", title: "Pause on battery", keywords: "slideshow battery power save wallpaper" },
+diff -ru a/components/wallpaper/WallpaperLayer.qml b/components/wallpaper/WallpaperLayer.qml
+--- a/components/wallpaper/WallpaperLayer.qml	2026-12-29 02:21:21.000000000 +0700
++++ b/components/wallpaper/WallpaperLayer.qml	2026-12-31 16:10:50.885634401 +0700
+@@ -2,7 +2,6 @@
+ import QtQml
+ import Quickshell
+ import Quickshell.Wayland
+-import Quickshell.Hyprland
+ import "../data/Wallpaper.js" as Wallpaper
+ 
+ // One background-layer window per screen with that screen's wallpaper.
+@@ -17,11 +16,10 @@
+     property real dim: 0
+     property bool animate: true
+ 
+-    // Parallax: each screen's picture slides with that screen's workspace
+-    // (Hyprland's own events through Quickshell; nothing is polled).
++    // Parallax: the picture is wider (or higher) than the screen, and so is its window. dynOS's compositor moves it with the
++    // desktops, in the frame in which their windows move (packages/hyprland, Parallax.hpp), so nothing here follows them.
+     property bool parallax: false
+-    property int parallaxAmount: 10
+-    property int parallaxWorkspaces: 10
++    property int parallaxAmount: 12
+     property string parallaxDirection: "horizontal"
+     // How many wallpaper windows exist now (0 while off). Counted from the
+     // add/remove signals: Instantiator does not announce `count` going to 0.
+@@ -50,16 +48,7 @@
+ 
+             screen: modelData
+ 
+-            // This screen's workspace, only while parallax is on.
+-            readonly property var hyprMonitor: root.parallax ? Hyprland.monitorFor(modelData) : null
+-            readonly property int workspaceId: hyprMonitor && hyprMonitor.activeWorkspace ? hyprMonitor.activeWorkspace.id : 0
+-            // A special workspace (scratchpad) keeps the last place.
+-            property real lastPosition: 0
+-            readonly property real position: {
+-                const p = Wallpaper.parallaxPosition(wallpaperWindow.workspaceId, root.parallaxWorkspaces)
+-                return p >= 0 ? p : wallpaperWindow.lastPosition
+-            }
+-            onPositionChanged: wallpaperWindow.lastPosition = wallpaperWindow.position
++            readonly property var box: Wallpaper.parallaxBox(modelData.width, modelData.height, root.parallax ? root.parallaxAmount : 0, root.parallaxDirection, 0)
+ 
+             anchors {
+                 top: true
+@@ -67,6 +56,10 @@
+                 left: true
+                 right: true
+             }
++            margins {
++                right: modelData.width - wallpaperWindow.box.width
++                bottom: modelData.height - wallpaperWindow.box.height
++            }
+ 
+             exclusionMode: ExclusionMode.Ignore
+             color: root.backgroundColor
+@@ -84,9 +77,6 @@
+                 dim: root.dim
+                 pixelRatio: modelData.devicePixelRatio || 1
+                 animate: root.animate
+-                parallaxAmount: root.parallax ? root.parallaxAmount : 0
+-                parallaxDirection: root.parallaxDirection
+-                parallaxPosition: wallpaperWindow.position
+             }
+         }
+     }
+diff -ru a/components/wallpaper/WallpaperView.qml b/components/wallpaper/WallpaperView.qml
+--- a/components/wallpaper/WallpaperView.qml	2026-12-29 02:21:21.000000000 +0700
++++ b/components/wallpaper/WallpaperView.qml	2026-12-31 16:10:50.886659172 +0700
+@@ -17,27 +17,9 @@
+     property real pixelRatio: 1
+     property bool animate: true
+ 
+-    // Parallax (Settings > Wallpaper > Parallax): the picture is `parallaxAmount`
+-    // percent larger than the screen and shows the part at `parallaxPosition`
+-    // (0..1). It slides there in one animation; nothing runs in between.
+-    property real parallaxAmount: 0
+-    property string parallaxDirection: "horizontal"
+-    property real parallaxPosition: 0
+-
+-    // Follows parallaxPosition with an animation; a new size applies at once.
+-    property real shownPosition: root.parallaxPosition
+-
+-    Behavior on shownPosition {
+-        enabled: root.animate
+-        NumberAnimation { duration: 700; easing.type: Easing.OutCubic }
+-    }
+-
+-    readonly property var box: Wallpaper.parallaxBox(root.width, root.height, root.parallaxAmount,
+-                                                     root.parallaxDirection, root.shownPosition)
+-
+     readonly property var mode: Wallpaper.fill(root.fillName)
+     readonly property size decodeSize: root.mode.screenSized
+-        ? Qt.size(Math.round(root.box.width * root.pixelRatio), Math.round(root.box.height * root.pixelRatio))
++        ? Qt.size(Math.round(root.width * root.pixelRatio), Math.round(root.height * root.pixelRatio))
+         : Qt.size(-1, -1)
+     // At its own size, one pixel of the picture is one pixel of the screen.
+     readonly property real ownPixels: root.mode.screenSized ? 1 : root.pixelRatio
+@@ -77,19 +59,10 @@
+         color: root.backgroundColor
+     }
+ 
+-    clip: root.parallaxAmount > 0
+-
+-    // For tests.
+-    readonly property Item slideItem: slide
+-
+-    // Both pictures, in the (possibly larger) parallax box.
+     Item {
+         id: slide
+ 
+-        x: root.box.x
+-        y: root.box.y
+-        width: root.box.width
+-        height: root.box.height
++        anchors.fill: parent
+ 
+         Image {
+             id: imageA
+diff -ru a/shell.qml b/shell.qml
+--- a/shell.qml	2026-12-31 16:10:33.926168426 +0700
++++ b/shell.qml	2026-12-31 16:11:08.333677041 +0700
+@@ -679,10 +679,9 @@
+             property int wallpaperSlideshowMinutes: 0
+             property real wallpaperDim: 0
+             property string wallpaperPerMonitorJson: "{}"
+-            // Settings > Wallpaper > Parallax (off by default).
+-            property bool wallpaperParallax: false
+-            property int wallpaperParallaxAmount: 10
+-            property int wallpaperParallaxWorkspaces: 10
++            // Settings > Wallpaper > Parallax (on by default).
++            property bool wallpaperParallax: true
++            property int wallpaperParallaxAmount: 12
+             property string wallpaperParallaxDirection: "horizontal"
+ 
+             property bool idleHudEnabled: true
+@@ -897,7 +896,6 @@
+         animate: appSettings.motion.global.motionEnabled
+         parallax: userPreferences.wallpaperParallax
+         parallaxAmount: userPreferences.wallpaperParallaxAmount
+-        parallaxWorkspaces: userPreferences.wallpaperParallaxWorkspaces
+         parallaxDirection: userPreferences.wallpaperParallaxDirection
+     }
+ 
+diff -ru a/tests/unit/wallpaper.test.cjs b/tests/unit/wallpaper.test.cjs
+--- a/tests/unit/wallpaper.test.cjs	2026-12-29 02:21:21.000000000 +0700
++++ b/tests/unit/wallpaper.test.cjs	2026-12-31 16:17:32.872840487 +0700
+@@ -120,15 +120,6 @@
+ check(() => assert.deepEqual(plain(m.stopCommand('Hyprland')), []));
+ 
+ // parallax
+-check(() => assert.equal(m.parallaxPosition(1, 10), 0));
+-check(() => assert.equal(m.parallaxPosition(10, 10), 1));
+-check(() => assert.equal(m.parallaxPosition(4, 10), 1 / 3));
+-check(() => assert.equal(m.parallaxPosition(15, 10), 1, 'past the last stays at the end'));
+-check(() => assert.equal(m.parallaxPosition(2, 2), 1));
+-check(() => assert.equal(m.parallaxPosition(-98, 10), -1, 'special workspace keeps the place'));
+-check(() => assert.equal(m.parallaxPosition(0, 10), -1));
+-check(() => assert.equal(m.parallaxPosition(undefined, 10), -1));
+-check(() => assert.equal(m.parallaxPosition(6, 1), 5 / 9, 'a bad count falls back to 10'));
+ check(() => assert.deepEqual(plain(m.parallaxBox(1920, 1080, 10, 'horizontal', 0)), { x: 0, y: 0, width: 2112, height: 1080 }));
+ check(() => assert.deepEqual(plain(m.parallaxBox(1920, 1080, 10, 'horizontal', 1)), { x: -192, y: 0, width: 2112, height: 1080 }));
+ check(() => assert.deepEqual(plain(m.parallaxBox(1920, 1080, 10, 'horizontal', 0.5)), { x: -96, y: 0, width: 2112, height: 1080 }));

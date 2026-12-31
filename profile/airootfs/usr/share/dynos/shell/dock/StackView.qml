@@ -83,7 +83,7 @@ Item {
             Drag.dragType: Drag.Automatic
             Drag.supportedActions: Qt.CopyAction | Qt.MoveAction | Qt.LinkAction
             Drag.mimeData: hold.file ? { "text/uri-list": hold.file.url + "\r\n", "text/plain": hold.file.path } : ({})
-            Drag.imageSource: hold.file ? FileIcons.of(hold.file, 64, "", hold.of.look.dark) : ""
+            Drag.imageSource: hold.file ? FileIcons.of(hold.file, 64, "", hold.of.look.dark, hold.of.look.accent) : ""
             Drag.imageSourceSize: Qt.size(64, 64)
             Drag.hotSpot: Qt.point(32, 32)
             Drag.onDragStarted: hold.of.carrying = true

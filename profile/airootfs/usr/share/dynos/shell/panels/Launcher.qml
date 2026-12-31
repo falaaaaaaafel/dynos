@@ -45,7 +45,7 @@ Scope {
         WlrLayershell.namespace: "dynos-apps"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: scope.open && !scope.desk.menus.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-        BackgroundEffect.blurRegion: GlassArea { pane: view.pane; there: scope.open; follow: view.y }
+        BackgroundEffect.blurRegion: GlassArea { pane: view.pane }
 
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onPressed: scope.close() }
         AppsView {

@@ -18,6 +18,7 @@ n=0; while read -r f; do python3 -c 'import ast,sys; ast.parse(open(sys.argv[1],
 ruby -ryaml -e 'ARGV.each { |f| YAML.load(File.read(f)) or exit 1 }' .github/workflows/*.yml && jq -e . profile/airootfs/etc/firefox/policies/policies.json >/dev/null && ok "YAML and JSON are valid" || fail "YAML/JSON"
 python3 -B tests/test_space.py >"$t/space" 2>&1 && ok "disk rules: $(grep -oE 'Ran [0-9]+' "$t/space" | cut -d' ' -f2) tests passed" || { fail "disk rules"; cat "$t/space"; }
 python3 -B tests/name_apps_test.py >"$t/names" 2>&1 && python3 -B tests/alarms_test.py >>"$t/names" 2>&1 && python3 -B tests/label_keys_test.py >>"$t/names" 2>&1 && ok "app names, pictures, alarms and keys" || { fail "app names"; cat "$t/names"; }
+python3 -B tests/shape_icon_test.py >"$t/shape" 2>&1 && ok "one shape for every icon: $(grep -c ^OK "$t/shape") tests passed$(grep "^NOT TESTED" "$t/shape" | sed 's/^/; /' | tr -d '\n')" || { fail "the shape of icons"; grep -v "^OK" "$t/shape"; }
 python3 -B tests/keys_test.py >"$t/keys" 2>&1 && ok "names of keys: $(grep -c ^OK "$t/keys") tests passed$(grep "^NOT TESTED" "$t/keys" | sed 's/^/; /' | tr -d '\n')" || { fail "names of keys"; grep -v "^OK" "$t/keys"; }
 # The finger and the password at once: only our own line changes, once, and only where the module is.
 for f in ours theirs; do printf '#%%PAM-1.0\nauth sufficient pam_fprintd.so max-tries=%s timeout=10\nauth include system-auth\n' "$([[ $f == ours ]] && echo 2 || echo 5)" >"$t/$f"; cp "$t/$f" "$t/$f.old"; done

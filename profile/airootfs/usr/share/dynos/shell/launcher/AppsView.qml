@@ -144,7 +144,7 @@ Item {
             Body { id: fall; size: 90; material: Newton.GEL }
             HoverHandler { id: over }
             TapHandler { id: press; acceptedButtons: Qt.LeftButton; onTapped: view.chosen(cell.modelData.id) }
-            TapHandler { acceptedButtons: Qt.RightButton; onTapped: { const p = cell.mapToItem(null, cell.width / 2, cell.height / 2); view.menuWanted(cell.modelData.id, p.x, p.y) } }
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: at => { const p = cell.mapToItem(null, at.position.x, at.position.y); view.menuWanted(cell.modelData.id, p.x, p.y) } }
         }
     }
     Scroller { id: roller; anchors.fill: grid; view: grid }
