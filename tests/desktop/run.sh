@@ -21,6 +21,7 @@ name=glass one show.py scenes/GlassProof.qml "$out/GlassProof" 0.6 && [[ ! -e $o
 [[ -n ${DYNOSHELL:-} ]] && name=menu-link one menu_link_test.py "$DYNOSHELL" &
 [[ -n ${DYNOSHELL:-} ]] && name=dynio one dynio_test.py "$DYNOSHELL" &
 [[ -n ${DYNOSHELL:-} ]] && name=types one types_test.py "$DYNOSHELL" &
+[[ -n ${DYNOSHELL:-} ]] && name=scale one scale_test.py "$DYNOSHELL" &
 [[ -n ${DYNOSHELL:-} ]] && name=name one name_test.py "$DYNOSHELL" &
 [[ -n ${HYPRLAND:-} ]] && name=room one ../../packages/hyprland/tests/room_shader_test.py "$HYPRLAND/src/render/shaders/glsl" "$out/room.png" &
 [[ -n ${HYPRLAND:-} ]] && name=compositor-glass one ../../packages/hyprland/tests/glass_shader_test.py "$HYPRLAND/src/render/shaders/glsl" "$out/compositor-glass.png" &
