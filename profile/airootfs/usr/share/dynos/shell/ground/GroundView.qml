@@ -1,16 +1,16 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Effects
 import "../kit"
 import "../look"
 import "../look/Corner.js" as Corner
-import "../look/FileIcons.js" as FileIcons
 import "../physics"
 import "../physics/Newton.js" as Newton
 import "Ground.js" as Ground
+import "Piles.js" as Piles
 
 // The files on the desktop. It only shows them and says what somebody wants; panels/Ground.qml does it. Each file moves to
-// its place on a spring, and nothing here runs while nothing moves.
+// its place on a spring, and nothing here runs while nothing moves. With stacks they lie in piles (Piles.js): a file is the same
+// picture in a pile, on its way and in its own place, so nothing is ever put in the place of something else.
 Item {
     id: ground
     required property var look
@@ -19,6 +19,8 @@ Item {
     property var files: []                // of Stack.fileOf, in order
     property var kept: ({})               // { name: { c, r } }, where they were
     property bool ordered: false          // their order alone says where they are
+    property string stacks: ""            // in piles by their kind, added, modified, size or tag; "": each by itself
+    property real today: Piles.dayOf(Date.now()) // when this day began, for piles by date
     property rect area: Qt.rect(0, 0, width, height) // without the island and the Dock
     property var chosen: []               // names
     property string at: ""                // the one the arrow keys start from
@@ -27,57 +29,133 @@ Item {
     property bool awake: true             // it is there to be used, not only to be seen
 
     signal opened(var files)
-    signal menuWanted(var files, real x, real y)
-    signal wanted(string what, var files) // copy, paste, duplicate, trash, eject, info, folder, look, undo, redo
+    signal menuWanted(var files, real x, real y, var pile) // pile: { key, name, open, fixed } if it is about all of one
+    signal wanted(string what, var files) // copy, paste, duplicate, trash, eject, info, folder, look, show, undo, redo
     signal placed(var places)             // everything that is there has a place
     signal carried(var places)            // by hand
+    signal pinned(var places)             // piles and disks: { key: { c, r } }, only those that were carried
     signal renamed(var file, string name)
     signal dropped(var urls, string into) // into: a folder that lies here, or ""
     signal emptied()                      // a click beside all of them
 
     readonly property var grid: Ground.gridOf({ x: area.x, y: area.y, w: area.width, h: area.height })
-    readonly property var names: files.map(f => f.name)
-    readonly property var places: Ground.arrange(names, kept, grid, ordered)
-    readonly property var picked: files.filter(f => chosen.includes(f.name))
-    function fileNamed(name) { return files.find(f => f.name === name) || null }
+    readonly property var byName: { const all = {}; for (const f of files) all[f.name] = f; return all }
+    function fileNamed(name) { return byName[name] || null }
+    // What lies there by itself, and what lies in a pile: see Piles.lay.
+    readonly property var sections: stacks ? Piles.sectionsOf(files.filter(f => !f.disk), stacks, today) : []
+    property var openPiles: []            // keys, the last opened at the end
+    readonly property var laid: {
+        if (stacks) return Piles.lay(grid, files.filter(f => f.disk).map(f => f.name), sections, openPiles, ordered ? pins : kept)
+        const all = files.map(f => f.name)
+        return { places: Ground.arrange(all, kept, grid, ordered), names: all, heads: {}, open: {}, inside: {}, rest: {} }
+    }
+    readonly property var pins: { const own = {}; for (const n in kept) if (Piles.isPile(n)) own[n] = kept[n]; return own }
+    readonly property var names: laid.names
+    readonly property var places: laid.places
+    // The files that are meant: a pile means all of its own, and while it is turned through the one on top.
+    readonly property var picked: {
+        const all = {}
+        for (const n of chosen) if (!Piles.isPile(n)) all[n] = true; else for (const f of heaps[n] && heaps[n].showing ? [heaps[n].showing] : laid.rest[n] || (sectionNamed(n) || { files: [] }).files) all[f] = true
+        return files.filter(f => all[f.name])
+    }
+    // What moves at once goes the same part of its way at the same time: two that lie apart before and after are apart all the way.
+    // The one that goes furthest says how long it takes, as in the Dock's fan.
+    property var gone: null               // the places of which `reach` is
+    property real reach: 130
+    function reachOf() {
+        if (gone === laid) return reach
+        const spot = (l, n) => l.places[n] || l.places[l.inside[n]]
+        let far = 0
+        if (gone) for (const n of names.concat(Object.keys(laid.inside), Object.keys(gone.inside))) {
+            const a = spot(gone, n), b = spot(laid, n)
+            if (a && b) { const p = Ground.at(grid, a), q = Ground.at(grid, b); far = Math.max(far, Math.hypot(p.x - q.x, p.y - q.y)) }
+        }
+        gone = laid
+        return reach = 130 + far
+    }
+    function sectionNamed(key) { return sections.find(s => s.key === key && s.files.length > 1) || null }
+    function toggle(key) { openPiles = openPiles.includes(key) ? openPiles.filter(k => k !== key) : openPiles.concat([key]) }
+    function use(name) {                  // a click on a pile, or Return
+        const heap = heaps[name]
+        if (heap && heap.showing) opened([fileNamed(heap.showing)])
+        else if (Piles.isMore(name)) wanted("show", (laid.rest[name] || []).map(fileNamed))
+        else {
+            toggle(name)
+            if (openPiles.includes(name) && !laid.open[name]) { toggle(name); wanted("show", sectionNamed(name).files.map(fileNamed)) } // no room for a single one
+        }
+    }
+    onStacksChanged: openPiles = []
     function pick(name, more) {
         if (more) chosen = chosen.includes(name) ? chosen.filter(n => n !== name) : chosen.concat([name])
         else chosen = [name]
         at = name
     }
-    function rename(name) { if (fileNamed(name) && !Ground.isDisk(name)) { pick(name); naming = name } }
+    function rename(name) {
+        const key = laid.inside[name]
+        if (key && !openPiles.includes(key)) toggle(key)
+        if (fileNamed(name) && !Ground.isDisk(name) && places[name]) { pick(name); naming = name }
+    }
+    function press(name, m, spot) {       // a hand on something: whether it takes one more, or this one alone
+        const more = m.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)
+        forceActiveFocus()
+        naming = ""
+        if (more && m.button === Qt.LeftButton) pick(name, true); else if (!chosen.includes(name)) pick(name)
+        at = name
+        if (m.button === Qt.RightButton) {
+            const s = chosen.length === 1 && !(heaps[name] && heaps[name].showing) ? sectionNamed(name) : null
+            menuWanted(picked, spot.x, spot.y, s ? { key: s.key, name: s.name, open: laid.open[s.key] === true, fixed: kept[s.key] !== undefined, place: places[name] } : null)
+        }
+        return !!more
+    }
 
     // ---- which of them there are ---------------------------------------------------------------
     ListModel { id: rows }
+    ListModel { id: heads }
+    property var heaps: ({})              // { key: Pile }
+    function meet(key, heap) { const all = Object.assign({}, heaps); if (heap) all[key] = heap; else delete all[key]; heaps = all }
+    property var known: ({})              // what was there the last time: { file: the pile it lay in, or "" }
     property bool filled: false
-    onNamesChanged: Qt.callLater(fill)   // the places first
+    onLaidChanged: Qt.callLater(fill)    // the places first
     onReadyChanged: Qt.callLater(fill)
     onWidthChanged: Qt.callLater(fill)
     onCarryingChanged: Qt.callLater(fill)
     function fill() {
         if (!ready || width <= 0 || height <= 0 || carrying) return // the end of a drag is told to the file it began with, so that one stays until then
-        for (let i = rows.count - 1; i >= 0; --i) if (!names.includes(rows.get(i).name)) rows.remove(i)
-        const have = []
-        for (let i = 0; i < rows.count; ++i) have.push(rows.get(i).name)
-        for (const name of names) if (!have.includes(name)) rows.append({ name: name })
+        const listed = model => { const all = {}; for (let i = 0; i < model.count; ++i) all[model.get(i).name] = true; return all }
+        for (let i = heads.count - 1; i >= 0; --i) if (piles.itemAt(i).faded) heads.remove(i)
+        let have = listed(heads)
+        for (const name of names) if (Piles.isPile(name) && !have[name]) heads.append({ name: name })
+        // Of a closed pile only the cards that are seen are there, and those on their way to it.
+        const there = {}
+        for (const name of names) if (!Piles.isPile(name)) there[name] = true
+        for (const key in heaps) for (const name of heaps[key].cards()) there[name] = true
+        for (const name in landing) if (byName[name] && known[name] === undefined) there[name] = true
+        for (let i = rows.count - 1; i >= 0; --i) { const name = rows.get(i).name; if (!byName[name] || !there[name] && !ones.itemAt(i).moving) rows.remove(i) }
+        have = listed(rows)
+        for (const name in there) if (!have[name]) rows.append({ name: name })
+        const now = {}
+        for (const f of files) now[f.name] = laid.inside[f.name] || ""
+        known = now
+        for (const name in landing) if (known[name] !== undefined) delete landing[name]
         filled = true
-        const left = chosen.filter(n => names.includes(n))
+        const left = chosen.filter(n => places[n])
         if (left.length !== chosen.length) chosen = left
-        if (naming && !names.includes(naming)) naming = ""
+        if (naming && !places[naming]) naming = ""
         tell()
     }
-    onPlacesChanged: Qt.callLater(tell)
-    function tell() { if (filled && !ordered && names.some(n => !kept[n] || kept[n].c !== places[n].c || kept[n].r !== places[n].r)) placed(places) }
+    function tell() { if (filled && !ordered && !stacks && names.some(n => !kept[n] || kept[n].c !== places[n].c || kept[n].r !== places[n].r)) placed(places) }
 
     // ---- keys -----------------------------------------------------------------------------------
     property string typed: ""
     Timer { id: typing; interval: 900; onTriggered: ground.typed = "" }
     Keys.onPressed: e => {
         const command = e.modifiers & Qt.ControlModifier, shift = e.modifiers & Qt.ShiftModifier, some = picked
+        const heap = chosen.length === 1 && heaps[chosen[0]] || null, turned = Object.values(heaps).find(h => h.showing)
         const arrow = { [Qt.Key_Left]: [-1, 0], [Qt.Key_Right]: [1, 0], [Qt.Key_Up]: [0, -1], [Qt.Key_Down]: [0, 1] }[e.key]
         e.accepted = true
-        if (command && (e.key === Qt.Key_O || e.key === Qt.Key_Down)) { if (some.length) opened(some) }
-        else if (command && e.key === Qt.Key_A) chosen = names.slice()
+        if (heap && (command ? e.key === Qt.Key_O || e.key === Qt.Key_Down : e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space && !typed && !turned)) use(heap.name)
+        else if (command && (e.key === Qt.Key_O || e.key === Qt.Key_Down)) { if (some.length) opened(some) }
+        else if (command && e.key === Qt.Key_A) chosen = names.filter(n => !Piles.isMore(n))
         else if (command && e.key === Qt.Key_C) { if (some.length) wanted("copy", some) }
         else if (command && e.key === Qt.Key_V) wanted("paste", [])
         else if (command && e.key === Qt.Key_Z) wanted(shift ? "redo" : "undo", [])
@@ -92,12 +170,14 @@ Item {
             if (next && shift && chosen.length) { if (!chosen.includes(next)) chosen = chosen.concat([next]); at = next } else if (next) pick(next)
         }
         else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { if (some.length === 1) rename(some[0].name) }
-        else if (e.key === Qt.Key_Space && !typed) { if (some.length) wanted("look", some) }
+        else if (e.key === Qt.Key_Space && !typed) { if (turned) wanted("look", [fileNamed(turned.showing)]); else if (some.length) wanted("look", some) }
+        else if (e.key === Qt.Key_Escape && openPiles.length) { const last = openPiles[openPiles.length - 1]; toggle(last); pick(last) }
         else if (e.key === Qt.Key_Escape && chosen.length) chosen = []
         else if (e.text && e.text >= " " && e.key !== Qt.Key_Delete && e.key !== Qt.Key_Backspace) {
             typed += e.text.toLowerCase()
             typing.restart()
-            const hit = names.slice().sort((a, b) => a.localeCompare(b)).find(n => Ground.shownAs(n).toLowerCase().startsWith(typed))
+            const said = n => (sectionNamed(n) || { name: Piles.isPile(n) ? "" : Ground.shownAs(n) }).name
+            const hit = names.slice().sort((a, b) => said(a).localeCompare(said(b))).find(n => said(n).toLowerCase().startsWith(typed))
             if (hit) pick(hit)
         }
         else e.accepted = false
@@ -177,7 +257,7 @@ Item {
             before = more ? ground.chosen : []
             if (!more) ground.chosen = []
             from = Qt.point(m.x, m.y)
-            if (m.button === Qt.RightButton) ground.menuWanted([], m.x, m.y)
+            if (m.button === Qt.RightButton) ground.menuWanted([], m.x, m.y, null)
         }
         onPositionChanged: m => {
             if (!(pressedButtons & Qt.LeftButton)) return
@@ -189,39 +269,81 @@ Item {
             const hit = Ground.touched(ground.places, ground.grid, { x: frame.x, y: frame.y, w: frame.width, h: frame.height })
             ground.chosen = before.filter(n => !hit.includes(n)).concat(hit.filter(n => !before.includes(n)))
         }
-        onReleased: m => { if (!frame.visible && m.button === Qt.LeftButton && !before.length) ground.emptied(); frame.visible = false }
+        onReleased: m => {                // it closes what is open, and only then it is one for Mission Control
+            if (!frame.visible && m.button === Qt.LeftButton && !before.length) { if (ground.openPiles.length) ground.openPiles = []; else ground.emptied() }
+            frame.visible = false
+        }
         onCanceled: frame.visible = false
     }
 
     // ---- the files -----------------------------------------------------------------------------------
     property string under: ""             // the folder that would take what is carried
+    Repeater { id: piles; model: heads; Pile { ground: ground } }
     Repeater {
+        id: ones
         model: rows
         Item {
             id: one
             required property string name
             required property int index
             readonly property var file: ground.fileNamed(name)
-            readonly property var cell: Ground.at(ground.grid, ground.places[name] || { c: 0, r: 0 })
             readonly property bool on: ground.chosen.includes(name)
             readonly property bool named: ground.naming === name
+            readonly property bool moving: flight.moving
+
+            // By itself, or in a pile and so deep below its top. From one to the other all of its looks go together.
+            property string home: ""      // the key of the pile
+            readonly property var heap: home ? ground.heaps[home] || null : null
+            readonly property real lies: heap ? heap.deepOf(name) : NaN
+            property real deep: 0
+            onLiesChanged: if (!isNaN(lies)) deep = lies
+            property var was: Piles.LOOSE
+            property bool lands: false    // what comes into a pile from elsewhere comes from above, not from the side where the turned cards go
+            readonly property var aim: home ? Piles.pose(lands ? Math.max(0, deep) : deep) : Piles.LOOSE
+            readonly property bool held: heap !== null && heap.held
+            onDeepChanged: if (deep >= 0) lands = false
+            onHeldChanged: { if (lands && deep < 0) { was = pose; flight.go(cell.x, cell.y, ground.reach, true) } lands = false }
+            readonly property var pose: flight.part < 1 ? Piles.between(was, aim, flight.part) : aim
+            property point cell
+            function fly() {
+                const to = ground.laid.inside[name] || "", place = ground.laid.places[to || name]
+                if (!place) return        // it is gone from the folder, and in a moment from here
+                const p = Ground.at(ground.grid, place), anew = to !== home
+                if (anew) { was = pose; home = to; lands = to !== "" && !held }
+                cell = Qt.point(p.x, p.y)
+                flight.go(p.x, p.y, ground.reachOf(), anew)
+            }
+            Connections { target: ground; function onLaidChanged() { one.fly() } }
+            onMovingChanged: if (!moving && home) Qt.callLater(ground.fill)
+            Component.onCompleted: {
+                const from = ground.landing[name], before = ground.known[name], lay = before ? ground.heaps[before] : null
+                home = ground.laid.inside[name] || ""
+                fly()
+                flight.put(cell.x, cell.y)
+                if (!ground.filled) return // the first time all of them are where they are
+                lands = false
+                if (from) { was = Piles.LOOSE; lands = home !== "" && !held; flight.put(from.x, from.y); flight.go(cell.x, cell.y, Math.max(ground.reach, 130 + Math.hypot(cell.x - from.x, cell.y - from.y)), true) }
+                else if (lay && !home) { deep = lay.deepOf(name); was = Piles.pose(deep); flight.put(lay.x, lay.y); flight.go(cell.x, cell.y, ground.reach, true) }
+                else if (before === undefined && deep >= 0) { born.jump(0); born.goal = 1 }
+            }
+
             width: Ground.WIDE
             height: Ground.HIGH
-            x: toX.value
-            y: toY.value
-            z: named ? 2 : on ? 1 : 0
-            opacity: ground.carrying && on ? 0.35 : 1
+            x: flight.x
+            y: flight.y
+            z: named ? 3 : home || moving ? 1 + 1 / (2 + Math.max(-1, deep)) : on ? 1 : 0 // the upper cards of a pile over the lower ones
+            opacity: pose.seen * (ground.carrying && (home ? ground.chosen.includes(home) && (!heap || !heap.showing || heap.showing === name) : on) ? 0.35 : 1)
+            visible: opacity > 0
             scale: born.value * (1 + grows.value)
             transformOrigin: Item.Center
-            Body { id: toX; size: 130; goal: one.cell.x }
-            Body { id: toY; size: 130; goal: one.cell.y }
+            Flight { id: flight }
             Body { id: born; size: 90; material: Newton.GEL; fine: 0.002; goal: 1 }
             Body { id: grows; size: 70; material: Newton.RUBBER; fine: 0.001; goal: ground.under === one.name ? 0.09 : 0 }
-            Component.onCompleted: if (ground.filled) { born.jump(0); born.goal = 1 }
 
             Accessible.role: Accessible.ListItem
             Accessible.name: Ground.shownAs(name)
             Accessible.selected: on
+            Accessible.ignored: home !== ""
 
             Rectangle {
                 x: (parent.width - width) / 2
@@ -232,57 +354,8 @@ Item {
                 radius: Corner.free(width)
                 color: words.dark ? Qt.rgba(0, 0, 0, 0.16) : Qt.rgba(1, 1, 1, 0.22)
             }
-            FilePicture { id: face; x: (parent.width - width) / 2; y: 7; size: Ground.ICON; look: ground.look; file: one.file }
-            Rectangle {
-                visible: one.on && !one.named
-                anchors.centerIn: words
-                width: words.contentWidth + 10
-                height: words.contentHeight + 2
-                radius: Corner.free(18)
-                color: ground.look.accent
-            }
-            component Words: Text {
-                width: Ground.WIDE - 6
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                maximumLineCount: 2
-                elide: Text.ElideRight
-                lineHeight: 0.95
-                text: Ground.shownAs(one.name)
-                font { family: ground.look.font; pixelSize: 12; weight: Font.Medium }
-            }
-            // A glow of the other shade around the letters, and where a bright line of the wallpaper crosses them as much of it as
-            // they need there.
-            Repeater {
-                model: one.on || one.named || words.veil ? 0 : [[0, 1], [0, -0.5], [0.8, 0.3], [-0.8, 0.3]]
-                Words { required property var modelData; x: words.x + modelData[0]; y: words.y + modelData[1]; color: words.dark ? Qt.rgba(1, 1, 1, 0.3) : Qt.rgba(0, 0, 0, 0.34) }
-            }
-            Loader {
-                active: words.veil > 0 && !one.on && !one.named
-                x: words.x
-                y: words.y
-                sourceComponent: Item {
-                    width: words.width
-                    height: words.height
-                    opacity: Math.min(1, words.veil * 1.15)     // the blur below takes a little of it
-                    layer.enabled: true
-                    layer.effect: MultiEffect { blurEnabled: true; blurMax: 6; blur: 1 }
-                    Repeater {
-                        model: 12                               // the letters, 2.5 px thicker all around
-                        Words { required property int index; x: 2.5 * Math.cos(index * Math.PI / 6); y: 2.5 * Math.sin(index * Math.PI / 6); color: words.dark ? "#ffffff" : "#000000" }
-                    }
-                }
-            }
-            Words {
-                id: words
-                readonly property var fit: ground.letters(one.cell.x + (one.width - contentWidth) / 2, one.cell.y + y, contentWidth, contentHeight)
-                readonly property bool dark: fit.dark
-                readonly property real veil: fit.veil
-                x: 3
-                y: Ground.ICON + 13
-                visible: !one.named
-                color: one.on ? "#ffffff" : dark ? "#101012" : "#ffffff"
-            }
+            FilePicture { id: face; x: (parent.width - width) / 2 + one.pose.x; y: 7; size: Ground.ICON; rotation: one.pose.turn; look: ground.look; file: one.file }
+            Label { id: words; ground: ground; text: Ground.shownAs(one.name); on: one.on; spot: one.cell; opacity: Math.max(0, 4 * one.pose.words - 3); visible: opacity > 0 && !one.named }
 
             MouseArea {
                 id: hand
@@ -291,42 +364,24 @@ Item {
                 x: 14
                 y: 0
                 width: parent.width - 28
-                height: words.y + words.contentHeight + 4
-                enabled: ground.awake && !one.named
+                height: words.y + words.high + 4
+                enabled: ground.awake && !one.named && !one.home
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onPressed: m => {
-                    ground.forceActiveFocus()
-                    ground.naming = ""
                     slow.stop()
                     alone = ground.chosen.length === 1 && one.on
-                    more = m.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)
-                    if (more && m.button === Qt.LeftButton) ground.pick(one.name, true); else if (!one.on) ground.pick(one.name)
-                    ground.at = one.name
-                    from = mapToItem(ground, m.x, m.y)
-                    if (m.button === Qt.RightButton) { const p = mapToItem(ground, m.x, m.y); ground.menuWanted(ground.picked, p.x, p.y) }
+                    bundle.from = mapToItem(ground, m.x, m.y)
+                    more = ground.press(one.name, m, bundle.from)
                 }
-                property point from
                 onClicked: m => {
                     if (m.button !== Qt.LeftButton || more) return
                     if (alone && m.y > words.y - hand.y) slow.restart(); else ground.chosen = [one.name]
                 }
                 onDoubleClicked: m => { slow.stop(); if (m.button === Qt.LeftButton) ground.opened(ground.picked) }
                 Timer { id: slow; interval: Qt.styleHints.mouseDoubleClickInterval + 100; onTriggered: if (one.on && !hand.drag.active) ground.rename(one.name) }
-                drag.target: ghost
+                drag.target: bundle
                 drag.threshold: 6
-                Item {
-                    id: ghost
-                    readonly property var all: ground.picked.length ? ground.picked : one.file ? [one.file] : []
-                    Drag.active: hand.drag.active
-                    Drag.dragType: Drag.Automatic
-                    Drag.supportedActions: Qt.CopyAction | Qt.MoveAction | Qt.LinkAction
-                    Drag.mimeData: ({ "text/uri-list": all.map(f => f.url + "\r\n").join(""), "text/plain": all.map(f => f.path).join("\n") })
-                    Drag.imageSource: all.length ? FileIcons.pile(all, ground.look.dark, ground.look.accent) : ""
-                    Drag.imageSourceSize: Qt.size(64, 64)
-                    Drag.hotSpot: Qt.point(32, 32)
-                    Drag.onDragStarted: { slow.stop(); ground.carriedFrom = hand.from; ground.carrying = true }
-                    Drag.onDragFinished: ground.carrying = false
-                }
+                Bundle { id: bundle; ground: ground; files: ground.picked.length ? ground.picked : one.file ? [one.file] : []; Drag.active: hand.drag.active; onBegun: slow.stop() }
             }
 
             Loader {
@@ -377,6 +432,14 @@ Item {
 
     // ---- what is dropped here ----------------------------------------------------------------------------
     property point carriedFrom
+    // What was dropped comes into the folder a moment later, and then goes from the hand to its place: { name: where it was let go }.
+    property var landing: ({})
+    function land(urls, x, y) {
+        const now = Date.now(), next = {}
+        for (const n in landing) if (now - landing[n].at < 10000) next[n] = landing[n]
+        for (const u of urls) { let name = u.replace(/\/+$/, "").replace(/^.*\//, ""); try { name = decodeURIComponent(name) } catch (e) {} next[name] = { x: x - Ground.WIDE / 2, y: y - 7 - Ground.ICON / 2, at: now } }
+        landing = next
+    }
     function folderAt(x, y) {
         return names.find(n => { const p = Ground.at(grid, places[n]), f = fileNamed(n); return f && f.folder && !(carrying && chosen.includes(n)) && x > p.x + 14 && x < p.x + Ground.WIDE - 14 && y > p.y && y < p.y + Ground.HIGH - 10 }) || ""
     }
@@ -384,8 +447,12 @@ Item {
         const into = folderAt(x, y)
         under = ""
         if (into) dropped(urls, fileNamed(into).path)
+        else if (carrying && stacks) {    // a pile stays where it is put; a file goes back to its pile
+            const now = Piles.pin(chosen.filter(n => !heaps[n] || !heaps[n].showing), laid.heads, places, ordered ? pins : kept, grid, x - carriedFrom.x, y - carriedFrom.y)
+            if (Object.keys(now).length) pinned(now)
+        }
         else if (carrying) carried(Ground.carry(chosen, places, grid, x - carriedFrom.x, y - carriedFrom.y))
-        else dropped(urls, "")
+        else { land(urls, x, y); dropped(urls, "") }
     }
     DropArea {
         anchors.fill: parent

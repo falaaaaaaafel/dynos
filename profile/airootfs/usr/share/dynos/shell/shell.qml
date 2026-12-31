@@ -75,6 +75,7 @@ ShellRoot {
         press: shortcut => wm.press(shortcut),
         start: (...command) => catalogue.run(command),
         ask: what => questions.ask(what),
+        sure: about => questions.sure(about),
         about: () => questions.about(),
         aboutApp: id => { const e = catalogue.entryOf(id); os.dynoshell("island", "close"); Quickshell.execDetached(["notify-send", "-a", catalogue.nameOf(id), catalogue.nameOf(id), e && e.comment || ""]) },
         settings: page => page ? os.dynoshell("island", "settingsPage", page) : os.dynoshell("island", "settings"),

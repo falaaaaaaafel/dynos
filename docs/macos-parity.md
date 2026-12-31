@@ -22,6 +22,7 @@ Four words say how far each thing is:
 | Spotlight | Command + Space: apps, files, sums, settings | proven |
 | Hot corners | Four of them, in Constants | proven |
 | Files on the desktop, Clean Up, Sort By, Quick Look, new names | the same | proven |
+| Stacks: Use Stacks, Group Stacks By, turning through a pile | the same; also by size, a pile keeps its place, one Undo for all of it, old files are put away | written |
 | Disks on the desktop, Eject | the same, also by dropping one on the Trash | proven, on the Trash: written |
 | Open With, Undo on the desktop | the same; Undo works after Vault has ended | written |
 | Zoom, halves and quarters at the edges of the screen | the same, with the glass that shows the place first | proven |

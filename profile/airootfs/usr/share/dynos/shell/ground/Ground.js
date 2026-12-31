@@ -67,7 +67,7 @@ function nameOfDisk(label, taken) {
     const name = "/" + label.replace(/\//g, ":")
     for (let i = 1; ; ++i) { const n = i > 1 ? name + "/" + i : name; if (!taken.includes(n)) return n }
 }
-function isDisk(name) { return name.startsWith("/") }
+function isDisk(name) { return name.startsWith("/") && !name.startsWith("//") } // two of them: a pile (Piles.js)
 function shownAs(name) { return isDisk(name) ? name.split("/")[1] : name }
 function wrongName(name) { return !name || name === "." || name === ".." || name.includes("/") || name.length > 255 }
 // How much of a name is chosen when it is to be changed: all but the ending.

@@ -78,7 +78,7 @@ check("and nothing is where nothing is needed", plain == [{"dark": False, "veil"
 # The menu and the keys ask for nothing that Vault does not know, and Vault takes nothing that cannot be taken back.
 lying = (root / "profile/airootfs/usr/share/dynos/shell/desktop/DesktopFiles.qml").read_text(); view = (root / "profile/airootfs/usr/share/dynos/shell/ground/GroundView.qml").read_text()
 bus = (root / "packages/apps/vault/model/Bus.cpp").read_text(); known = set(re.findall(r'"(\w+)"', re.search(r"known\{([^}]*)\}", bus)[1]))
-own = {"paste", "info", "look", "copy", "eject"}
+own = {"paste", "info", "look", "show", "copy", "eject"}
 asked = (set(re.findall(r'\bact\("(\w+)"', lying)) | set(re.findall(r'wanted\("(\w+)"', view))) - own | set(re.findall(r'\border\("(\w+)"', lying))
 check(f"Vault knows all of it: {' '.join(sorted(asked))}", asked <= known and not known & {"delete", "empty"})
 sys.exit(failed > 0)

@@ -32,6 +32,8 @@ PanelWindow {
         files: panel.desk.settings.kept.desktopFiles ? panel.lying.files : []
         kept: panel.lying.places
         ordered: panel.desk.settings.kept.desktopSort !== ""
+        stacks: panel.lying.stacks
+        today: panel.lying.today
         focus: true
         onGridChanged: panel.lying.grid = grid
         onOpened: some => { panel.lying.open(some); panel.desk.mission.leave("desktop") }
@@ -39,9 +41,10 @@ PanelWindow {
         onWanted: (what, some) => panel.lying.act(what, some)
         onPlaced: now => panel.lying.place(now)
         onCarried: now => panel.lying.carry(now)
+        onPinned: now => panel.lying.pin(now)
         onRenamed: (file, name) => panel.lying.rename(file, name)
         onDropped: (urls, into) => panel.lying.take(urls, into)
-        onMenuWanted: (some, x, y) => panel.lying.withMenu(some, () => { panel.desk.menus.screen = panel.screen; panel.desk.menus.show("ground", panel.lying.menuOf(some), { x: x, y: y }) })
+        onMenuWanted: (some, x, y, pile) => panel.lying.withMenu(some, () => { panel.desk.menus.screen = panel.screen; panel.desk.menus.show("ground", pile ? panel.lying.menuOfPile(some, pile) : panel.lying.menuOf(some), { x: x, y: y }) }, pile)
     }
     Connections { target: panel.lying; function onNaming(name) { view.rename(name) } }
 }

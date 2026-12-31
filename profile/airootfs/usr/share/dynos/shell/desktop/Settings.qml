@@ -47,6 +47,8 @@ Item {
             property bool desktopFiles: true       // what is in the folder Desktop lies on the screen
             property bool desktopDisks: false      // the disks inside this Mac lie there too; what is plugged in always does
             property string desktopSort: ""        // by hand, or name, kind, added
+            property bool desktopStacks: false     // they lie in piles
+            property string desktopStacksBy: "kind" // or added, modified, size, tag (ground/Piles.js)
             // What a corner of the screen does when the pointer is pushed into it (panels/Corners.qml); "": nothing.
             property string cornerTopLeft: ""
             property string cornerTopRight: ""
