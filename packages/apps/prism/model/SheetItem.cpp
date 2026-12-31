@@ -239,7 +239,7 @@ void SheetItem::ask() {
                 if (const auto now = self->m_folio ? self->m_folio->order(self->m_leaf) : Press::Order(); now.live) self->m_light = Develop::Light::read(now.live->how);
             self->update();
             emit self->readyChanged();
-            if (!self->m_rest.isActive()) self->ask();         // else its size still changes
+            if (!image.isNull() && !self->m_rest.isActive()) self->ask(); // else its size still changes, or there is nothing to be had: asked again at once, that would go on for ever
         });
         if (ahead && o.leaf.source && o.leaf.source->pdf && !stop()) // a hand that comes to this page finds its words, links and fields read already
             o.leaf.source->pdf->ahead(o.leaf.page);
@@ -329,6 +329,8 @@ void Reel::setPlaying(bool on) {
 void Reel::timerEvent(QTimerEvent* e) {
     if (e->timerId() != m_timer.timerId())
         return QQuickItem::timerEvent(e);
+    if (!window() || !window()->isExposed())                   // on another desktop: nothing moves until it is seen again
+        return m_timer.start(250, Qt::CoarseTimer, this);
     setIndex(m_index + 1);
     m_timer.start(ms(), Qt::PreciseTimer, this);
 }

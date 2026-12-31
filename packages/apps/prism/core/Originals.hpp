@@ -17,6 +17,7 @@ class Originals {
     };
     explicit Originals(QString folder, qint64 most = 2LL << 30);
     bool                has(const QString& path) const;
+    bool                goesOn(const QString& path) const;     // false: another program's file is there now, and what is kept is not where it came from
     std::optional<Kept> of(const QString& path) const;
     void keep(const QString& path, const QByteArray& original, const Recipe& recipe = {}, const QList<Mark>& marks = {}); // an original that is there already stays the first one
     void forget(const QString& path);                          // after a redaction, above all

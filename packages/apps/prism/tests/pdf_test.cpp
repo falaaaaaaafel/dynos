@@ -4,6 +4,8 @@
 #include "core/Picture.hpp"
 
 #include <QRandomGenerator>
+#include <atomic>
+#include <thread>
 
 namespace {
     PdfPtr open(const QByteArray& b, const QByteArray& password = {}) { return Pdf::open(b, password, nullptr); }
@@ -296,6 +298,18 @@ class PdfTest : public QObject {
         QVERIFY(!Binder::holds(none, {}, "XENON"));
         QVERIFY(open(none)->fields(2).isEmpty());
         source->restore({});
+    }
+    void typesWhileOthersRead() {                              // a search and the pages that are drawn ahead ask for words while a form is filled in
+        const auto        p  = open(Paper::usual());
+        const int         id = p->fields(2)[0].id;
+        std::atomic<bool> stop = false;
+        std::vector<std::thread> others;
+        for (int n = 0; n < 3; ++n) others.emplace_back([&] { while (!stop) for (int i = 0; i < 3; ++i) { p->text(i); p->ahead(i); } });
+        for (int k = 0; k < 3000; ++k) p->set(2, id, QString::number(k));
+        stop = true;
+        for (auto& t : others) t.join();
+        QCOMPARE(p->fields(2)[0].value.toString(), "2999");
+        QVERIFY(!p->text(2).isEmpty());
     }
     void locks() {
         auto o         = all(usual);

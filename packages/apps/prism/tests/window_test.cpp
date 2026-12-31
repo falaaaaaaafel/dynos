@@ -284,6 +284,40 @@ class WindowTest : public QObject {
         const auto again = Folio::load(mine, {}, nullptr);
         QCOMPARE(again.leaves[0].size.width(), 842.);          // turned, and saved before the window went
     }
+    void asksForEveryPicture() {                               // several in one window that cannot be saved where they are
+        const auto one = s.put("one.ico", encoded(plain(32, 32, Qt::red), "ICO")), two = s.put("two.ico", encoded(plain(48, 48, Qt::blue), "ICO"));
+        s.open({one, two});
+        QCOMPARE(s.folio()->count(), 2);
+        s.folio()->turn({s.folio()->leafAt(1)}, 1);
+        s.folio()->turn({s.folio()->leafAt(0)}, 1);
+        s.folio()->setCurrent(0);
+        QVERIFY(!s.folio()->canSave());
+        int asked = 0;
+        s.prism().chooser()->pretend = [&](const QString&, const QString&) { return QStringList{QUrl::fromLocalFile(s.path("kept %1.png").arg(++asked)).toString()}; };
+        s.ask("space.leave()");
+        for (int i = 1; i <= 2; ++i) {
+            QTRY_VERIFY(s.sheet());
+            QTest::qWait(300);
+            s.click("Save");
+            QTRY_COMPARE(asked, i);
+            QTRY_VERIFY(QFile::exists(s.path("kept %1.png").arg(i)));
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(s.windows().size(), 0, 5000);
+        QCOMPARE(QImage(s.path("kept 1.png")).size(), QSize(32, 32));
+        QCOMPARE(QImage(s.path("kept 2.png")).size(), QSize(48, 48));
+    }
+    void closesWhatIsCompared() {                              // a comparison cannot outlive one of its two
+        s.open({pdf, red});
+        QTRY_COMPARE(s.ask("space.tabs.count").toInt(), 2);
+        s.ask("space.tab = 0");
+        s.ask("space.folio.kind !== 'pdf' || (space.tab = 1)");
+        s.run("compare");
+        QTRY_VERIFY(inside("pair.item !== null").toBool());
+        s.key(Qt::Key_W, cmd);
+        QTRY_COMPARE(s.ask("space.tabs.count").toInt(), 1);
+        QTest::qWait(200);
+        QVERIFY(inside("pair.item === null").toBool());
+    }
     void editsAPicture() {
         const auto mine = s.put("edit.png", encoded(plain(400, 300, QColor("#336699")), "png"));
         s.open({mine});
@@ -538,6 +572,61 @@ class WindowTest : public QObject {
         s.key(Qt::Key_Escape);
         QTest::qWait(100);
         QVERIFY(s.window()->visibility() == QWindow::Windowed);
+    }
+    void staysPaused() {                                       // the next one by hand does not set a paused show going again
+        s.open({pdf});
+        s.ask("space.prefer({ seconds: 1 })");
+        s.run("slides");
+        QTRY_COMPARE_WITH_TIMEOUT(s.folio()->current(), 1, 6000); // by itself
+        s.key(Qt::Key_Space);
+        const int at = s.folio()->current();
+        s.key(Qt::Key_Right);
+        const int next = (at + 1) % s.folio()->count();
+        QCOMPARE(s.folio()->current(), next);
+        QTest::qWait(1500);
+        QCOMPARE(s.folio()->current(), next);
+        s.key(Qt::Key_Space);                                  // and it goes on when it is asked to
+        QTRY_VERIFY_WITH_TIMEOUT(s.folio()->current() != next, 6000);
+        s.key(Qt::Key_Escape);
+        s.ask("space.prefer({ seconds: 5 })");
+    }
+    void keepsTheLight() {                                     // the next picture comes before the slider rests: what it did stays
+        s.open({s.put("dim.png", encoded(plain(60, 40, Qt::gray), "png")), s.put("next.png", encoded(plain(50, 40, Qt::red), "png"))});
+        QTRY_COMPARE(s.folio()->count(), 2);
+        const auto first = s.folio()->currentLeaf();
+        s.key(Qt::Key_C, cmd | Qt::ShiftModifier);
+        QTest::qWait(400);
+        auto* const slide = s.seek([](QQuickItem* i) { return i->property("name").toString() == "Exposure" && i->property("rest").isValid(); });
+        QVERIFY(slide);
+        QTest::mouseClick(s.window(), Qt::LeftButton, {}, slide->mapToScene({slide->width() * 0.8, slide->height() / 2}).toPoint());
+        s.ask("space.folio.current = 1");
+        QTest::qWait(500);
+        QVERIFY(s.folio()->currentLeaf() != first);
+        QVERIFY(s.folio()->leafFacts(first)["light"].toMap()["exposure"].toDouble() > 0.5);
+        QVERIFY(s.folio()->leafFacts(s.folio()->currentLeaf())["light"].toMap().isEmpty());
+        QTest::mouseClick(s.window(), Qt::LeftButton, {}, slide->mapToScene({slide->width() * 0.8, slide->height() / 2}).toPoint());
+        s.ask("space.keepTyped()");                            // what happens first when it is saved or closed
+        QVERIFY(s.folio()->leafFacts(s.folio()->currentLeaf())["light"].toMap()["exposure"].toDouble() > 0.5);
+        s.key(Qt::Key_C, cmd | Qt::ShiftModifier);
+    }
+    void wantsThePassword() {                                  // it was asked for: without one, nothing is written
+        s.open({pdf});
+        const auto to = s.path("locked.pdf");
+        int        asked = 0;
+        s.prism().chooser()->pretend = [&](const QString&, const QString&) { ++asked; return QStringList{QUrl::fromLocalFile(to).toString()}; };
+        s.ask("space.sheet('export', { format: 'pdf' })");
+        QTest::qWait(500);
+        s.click("Require Password to Open");
+        s.click("Export…");
+        s.still();
+        QCOMPARE(asked, 0);
+        QVERIFY(s.sheet());
+        s.type("moon");
+        s.click("Export…");
+        s.still();
+        QTRY_VERIFY(QFile::exists(to));
+        QFile f(to);
+        QVERIFY(f.open(QIODevice::ReadOnly) && f.readAll().contains("/Encrypt"));
     }
     void outsideChanges() {
         const auto mine = s.put("other.png", encoded(plain(50, 40, Qt::red), "png"));
