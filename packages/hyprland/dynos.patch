@@ -1294,7 +1294,7 @@ index 1c614bd..448d955 100644
      if (discardOpaque == 1 && pixColor[3] * alpha == 1.0)
          discard;
 diff --git a/src/render/shaders/glsl/surface.frag b/src/render/shaders/glsl/surface.frag
-index ceeab12..3f0a38c 100644
+index ceeab12..18f43ce 100644
 --- a/src/render/shaders/glsl/surface.frag
 +++ b/src/render/shaders/glsl/surface.frag
 @@ -7,6 +7,10 @@
@@ -1308,7 +1308,7 @@ index ceeab12..3f0a38c 100644
  #if USE_BLUR
  uniform vec2      uvSize;
  uniform vec2      uvOffset;
-@@ -67,6 +71,109 @@ layout(location = 0) out vec4 fragColor;
+@@ -67,6 +71,119 @@ layout(location = 0) out vec4 fragColor;
  #if USE_MIRROR
  layout(location = 1) out vec4 mirrorColor;
  #endif
@@ -1359,6 +1359,14 @@ index ceeab12..3f0a38c 100644
 +    sure   = all(lessThan(max(max(max(a, b), max(c, d)), e) - min(min(min(a, b), min(c, d)), e), vec4(0.03)));
 +    return median(a, b, c, d, e);
 +}
++// Where the edge itself is of one colour, that colour goes on, whatever stands a little further in: above the tabs of a browser is
++// the bar. Two rows are asked, for a single line at the edge is no paper.
++bool calm(vec2 place, vec2 along, vec2 inward, vec4 own) {
++    vec4 a = look(place - along * 3.0), b = look(place - along * 1.2 + inward * 0.1), c = look(place - along * 0.35), d = look(place + inward * 0.1), e = look(place + along * 0.35), f = look(place + along * 1.2 + inward * 0.1),
++         g = look(place + along * 3.0);
++    vec4 apart = max(max(max(a, b), max(c, d)), max(max(e, f), max(g, own))) - min(min(min(a, b), min(c, d)), min(min(e, f), min(g, own)));
++    return max(max(apart.r, apart.g), max(apart.b, apart.a)) < 0.03;
++}
 +vec4 onward(vec2 place, vec4 own) {
 +    vec2  gone = (v_texcoord - place) / uvRoom;
 +    float u    = min(length(gone), 1.0);
@@ -1367,8 +1375,10 @@ index ceeab12..3f0a38c 100644
 +    bool side   = abs(gone.x) > abs(gone.y);
 +    vec2 along  = side ? vec2(0.0, uvRoom.y) : vec2(uvRoom.x, 0.0);
 +    vec2 inward = side ? vec2(-sign(gone.x) * uvRoom.x, 0.0) : vec2(0.0, -sign(gone.y) * uvRoom.y);
-+    bool sure;
-+    vec4 paper = paperOf(place, along, inward, 0.0, sure);
++    bool sure  = calm(place, along, inward, own);
++    vec4 paper = own;
++    if (!sure)
++        paper = paperOf(place, along, inward, 0.0, sure);
 +    if (!sure) {
 +        // Words stand in lines, so between two lines there is nothing but paper: the row whose places are most alike. Five letters
 +        // are alike too, but they are not like what is there most.
@@ -1418,7 +1428,7 @@ index ceeab12..3f0a38c 100644
  void main() {
  #if USE_MOTION_BLUR
      vec4 pixColor = motionBlurSample(tex, motionPrevBox, motionCurrBox, motionSourceBox, motionSourceTexOrigin, motionSourceTexSize, motionSamples, USE_RGBA == 1);
-@@ -75,10 +182,16 @@ void main() {
+@@ -75,10 +192,16 @@ void main() {
          clamp(motionBlurSample(blurAlphaMatte, motionPrevBox, motionCurrBox, motionSourceBox, motionSourceTexOrigin, motionSourceTexSize, motionSamples, true).r, 0.0, 1.0);
  #endif
  #else

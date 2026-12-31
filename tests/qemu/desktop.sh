@@ -235,6 +235,26 @@ for _ in {1..20}; do [[ -n $(film .address) ]] && break; sleep 0.5; done; sleep 
 say "a film out of a page is a picture that stays" bash -c "[[ '$(film '.pinned and (.tags | any(startswith("dynos-picture"))) and (.tags | any(startswith("dynos-room")) | not) and .at[0] + .size[0] > 1200')' == true ]]"; as sh -c 'pkill -f "title=Picture-in-Picture"'; sleep 1
 opens archive 'oller' file-roller
 opens calculator 'peed[Cc]runch' speedcrunch
+# Prism: a PDF of a few pages that is turned and saved, the sheet to print, and a picture in a second window of the same program
+as python3 - /tmp/Optics.pdf <<'PY'
+import sys
+words = ["When a ray of light passes from one medium into another it changes", "its direction. The sine of the angle of incidence stands in a fixed", "ratio to the sine of the angle of refraction, and this ratio depends", "on nothing but the two media and the color of the light.", ""]
+def page(n): return ("BT /B 28 Tf 72 740 Td (Optics, Part %d) Tj ET BT /F 13 Tf 72 700 Td 20 TL %sET 0.86 0.2 0.18 RG 3 w 110 150 m 300 250 l 500 190 l S 0.1 0.35 0.75 RG 110 250 m 500 250 l S" % (n, "".join("(%s) Tj T* " % w for w in words * 4))).encode()
+all = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Count 3 /Kids [5 0 R 7 0 R 9 0 R] >>", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"]
+for n in 1, 2, 3: all += [b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F 3 0 R /B 4 0 R >> >> /Contents %d 0 R >>" % (4 + 2 * n), b"<< /Length %d >>\nstream\n%s\nendstream" % (len(page(n)), page(n))]
+out, at = b"%PDF-1.4\n", []
+for i, o in enumerate(all, 1): at.append(len(out)); out += b"%d 0 obj\n%s\nendobj\n" % (i, o)
+end = len(out); out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(all) + 1) + b"".join(b"%010d 00000 n \n" % a for a in at) + b"trailer << /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(all) + 1, end)
+open(sys.argv[1], "wb").write(out)
+PY
+as magick -size 2400x1600 gradient:'#f4c987-#6d8fb5' -fill '#48607a' -draw 'polygon 0,1050 500,760 1000,1020 1600,700 2400,1000 2400,1600 0,1600' -fill '#26384a' -draw 'polygon 0,1300 700,1080 1500,1340 2400,1150 2400,1600 0,1600' -quality 92 /tmp/Hills.jpg
+opens prism-pdf 'org.dynos.Prism' dynos-prism /tmp/Optics.pdf; photo $U 17f-prism-pdf; note "Prism: $(active .title), $(menus)"
+say "Prism hands over its menus" bash -c "[[ '$(desk state | jq -r '.menus|join(",")')' == *,Go,* ]]"
+key meta_l-p; sleep 3; photo $U 17f-prism-print; key esc
+key meta_l-r; key meta_l-s; sleep 2; say "a page that is turned is saved" bash -c "pdfinfo -f 1 -l 1 /tmp/Optics.pdf | grep -q 'rot: *90'"
+opens prism-picture 'org.dynos.Prism' dynos-prism /tmp/Hills.jpg; photo $U 17g-prism-picture
+say "one Prism has both windows" test "$(active .title | cut -d' ' -f1), $(pgrep -u $U -xc dynos-prism)" = "Hills.jpg, 1"
+as grim -g "1560,560 220x500" /tmp/before.png; key shift-meta_l-c; sleep 2; photo $U 17g-prism-light; as grim -g "1560,560 220x500" /tmp/after.png; say "Shift Command C brings the light and the colors" bash -c "! cmp -s /tmp/before.png /tmp/after.png"; key meta_l-q; sleep 1; say "Command Q closes them" bash -c "! pgrep -u $U -x dynos-prism"
 mkdir -p /tmp/electron; echo '{"name":"probe","version":"1.0.0","main":"main.js"}' > /tmp/electron/package.json
 cat > /tmp/electron/main.js <<'JS'
 const { app, BrowserWindow } = require("electron")

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Prism
+GenericName=Image and PDF Viewer
+Comment=View, annotate and edit images and PDFs
+Exec=dynos-prism %F
+Icon=org.dynos.Prism
+Categories=Qt;Graphics;2DGraphics;Viewer;Office;
+MimeType=application/pdf;image/png;image/jpeg;image/gif;image/webp;image/avif;image/heif;image/heic;image/jxl;image/tiff;image/bmp;image/svg+xml;image/svg+xml-compressed;image/vnd.microsoft.icon;image/x-tga;image/x-portable-pixmap;image/x-portable-graymap;image/x-portable-bitmap;
+Keywords=preview;picture;photo;image;pdf;viewer;annotate;sign;crop;scan;ocr;compress;
+StartupNotify=true

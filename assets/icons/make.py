@@ -12,9 +12,7 @@ ICONS = {
     # what follows from what: lines of text, and where the next word goes
     "axiom": ("#6b7280", "#343a44", line("M318 366H706M318 512H706M318 658H500") + line("M606 604V712", 60, MARK)),
     # white light in, its colours out: red is bent least
-    "prism": ("#343a46", "#0f1116", line("M176 566L396 506", 40) + line("M628 506L848 560", 30, "#ff453a") + line("M640 530L842 612", 30, MARK) + line("M652 554L828 662", 30, "#0a84ff") + line("M512 318L722 690H302Z", 56)),
     # a page that is lit
-    "lumen": ("#e5484d", "#96202a", line("M566 296H376A40 40 0 0 0 336 336V688A40 40 0 0 0 376 728H648A40 40 0 0 0 688 688V418Z", 56) + dot(512, 560, 64)),
     # one particle of light on its way
     "photon": ("#1f9d8b", "#0a514b", line("M446 352L706 512 446 672Z", 60) + dot(318, 512)),
     # where a lens brings the light together
