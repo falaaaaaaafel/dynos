@@ -4763,6 +4763,24 @@ index 815ab87..dc95991 100644
          color: root.settings.popupColors.common.secondaryText
          font.family: root.settings.fontFamily
          font.pixelSize: root.settings.textSize(10)
+diff --git a/components/theme/Oklch.js b/components/theme/Oklch.js
+index c7f8f75..aaafe06 100644
+--- a/components/theme/Oklch.js
++++ b/components/theme/Oklch.js
+@@ -247,11 +247,11 @@ function wash(surface, accent, dark, lift) {
+ // every accent gets a warm light and a cool shade.
+ var HERO_CONTRAST = 4.6
+ var HERO_L = [0.58, 0.47]
+-var HERO_SHIFT = 16
++var HERO_SHIFT = 0   // dynOS: one hue. A blue that runs into violet is on every page that a machine has drawn.
+ var LIGHT_HUE = 85
+ var SHADE_HUE = 285
+ var GLOW_HUE = 300
+-var GLOW_SHIFT = 45
++var GLOW_SHIFT = 0
+ 
+ // h moved towards `target` by at most `amount` degrees, the shorter way.
+ function towards(h, target, amount) {
 diff --git a/components/tray/TrayMenu.qml b/components/tray/TrayMenu.qml
 index bf2fdfe..af14398 100644
 --- a/components/tray/TrayMenu.qml
