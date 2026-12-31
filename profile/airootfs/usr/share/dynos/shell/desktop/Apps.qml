@@ -36,16 +36,30 @@ Item {
     // Every picture has the shape of dynOS: it was drawn for the app, or shape-icon made it of the app's own. One that has none (yet) gets a plate.
     function shaped(id) {
         void made
-        const entry = entryOf(id), own = entry && entry.icon || id, there = name => name[0] === "/" || Quickshell.iconPath(name, true) !== ""
+        const entry = entryOf(id), own = entry && entry.icon || id, there = name => fileOf(name) !== "" || Quickshell.iconPath(name, true) !== ""
         if (drawnHere.test(own)) return own
         const name = entry ? "dynos-app-" + entry.id.replace(/[^A-Za-z0-9._+-]/g, "_") : "", none = "dynos-app-application-x-executable"
         return name && there(name) ? name : !there(own) && there(none) ? none : ""     // `none`: it names a picture that nobody has
     }
     function iconOf(id) {
         const entry = entryOf(id)
-        return Quickshell.iconPath(shaped(id) || entry && entry.icon || id, "application-x-executable")
+        const name = shaped(id) || entry && entry.icon || id
+        return Quickshell.iconPath(Quickshell.iconPath(name, true) === "" && fileOf(name) || name, "application-x-executable")
     }
     function ours(id) { return shaped(id) !== "" }
+    // The icon theme is read once: it does not know the picture of an app that was installed after the start. These folders say when they change.
+    property var pictures: ["/usr/share/icons/hicolor/scalable/apps", "/usr/local/share/icons/hicolor/scalable/apps", share + "/icons/hicolor/512x512/apps"]
+    readonly property var files: {
+        const found = {}
+        for (const folder of [packaged, renamed, homely]) for (let i = 0; i < folder.count; i++) found[folder.get(i, "fileName").replace(/\.[^.]*$/, "")] = folder.get(i, "filePath")
+        return found
+    }
+    function fileOf(name) { return name[0] === "/" ? name : files[name] || "" }
+    component Pictures: FolderListModel { showDirs: false; sortField: FolderListModel.Unsorted; nameFilters: ["*.svg", "*.png"] }
+    Pictures { id: packaged; folder: apps.urlOf(apps.pictures[0]) }
+    Pictures { id: renamed; folder: apps.urlOf(apps.pictures[1]) }
+    Pictures { id: homely }                  // made first, below: a folder that is not there is not watched
+    function urlOf(path) { return "file://" + path.split("/").map(encodeURIComponent).join("/") }
     readonly property var drawnHere: /(^|\/)(org\.dynos[.-]|dynos-)[^\/]*$/
     // name-apps gives the apps of the computer their pictures when they are installed. Those of this user alone, from Flathub and from
     // the web, get theirs here: when one comes or goes.
@@ -112,9 +126,10 @@ Item {
     function quit(id) { for (const w of windowsOf(id)) compositor.close(w.address) }
 
     // What lies in the Trash: its picture shows whether there is anything. A folder that is not there yet cannot be watched.
-    readonly property string bin: (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/Trash"
+    readonly property string share: Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share"
+    readonly property string bin: share + "/Trash"
     FolderListModel { id: trash; showHidden: true; sortField: FolderListModel.Unsorted }
-    Process { command: ["mkdir", "-p", "-m", "700", apps.bin, apps.bin + "/files", apps.bin + "/info"]; running: true; onExited: trash.folder = "file://" + (apps.bin + "/files").split("/").map(encodeURIComponent).join("/") }
+    Process { command: ["mkdir", "-p", "-m", "700", apps.bin, apps.bin + "/files", apps.bin + "/info", apps.pictures[2]]; running: true; onExited: { trash.folder = apps.urlOf(apps.bin + "/files"); homely.folder = apps.urlOf(apps.pictures[2]) } }
 
     readonly property var dock: {
         const line = n => ({ id: "line" + n, kind: "line" })

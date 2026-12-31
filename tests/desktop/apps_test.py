@@ -55,7 +55,7 @@ Item {
     function tiles() { return apps.dock.filter(d => d.kind === "window").map(d => d.id).join(" ") }
     function into(on) { prefs.kept.minimizeIntoApp = on }
     Item { id: prefs; property QtObject kept: QtObject { property list<string> pinned: ["notes", "maps"]; property bool dockRecents: true; property bool minimizeIntoApp: true } }
-    Apps { id: apps; compositor: wm; settings: prefs }
+    Apps { id: apps; compositor: wm; settings: prefs; pictures: [home + "/packaged", home + "/renamed", home + "/own"] }
     function read(ids) { DesktopEntries.read(JSON.parse(ids)) }
     function start(id) { try { apps.launch(id) } catch (e) { return String(e) } return Quickshell.started[Quickshell.started.length - 1] || "" }
     function dock() { return JSON.stringify(apps.dock.filter(d => d.kind === "app" && d.id !== "apps").map(d => d.name)) }
@@ -105,7 +105,15 @@ with tempfile.TemporaryDirectory() as box:
     read("notes", "maps", "web app"); ok("but for a new one", world.asked(), "/usr/local/lib/dynos/shape-icon --mine")
     world.done("[]"); read("org.dynos.Vault", "dynos-settings", "org.dynos-crafts.Vector"); world.done("[]"); read("org.dynos.Vault", "dynos-settings", "org.dynos-crafts.Vector")
     ok("what was drawn for dynOS needs none of this", [world.picture(i) for i in ("org.dynos.Vault", "dynos-settings", "org.dynos-crafts.Vector")] + [world.asked()], ["org.dynos.Vault", "dynos-settings", "org.dynos-crafts.Vector", ""])
-    files = box / "a home/.local/share/Trash/files"; files.mkdir(parents=True); world.binReady(); rest(); seen = [world.bin()]
+    # An app that is installed while the desktop runs: the theme was read before, so it does not know its picture
+    files = box / "a home/.local/share/Trash/files"
+    for folder in (files, *(box / "a home" / name for name in ("packaged", "renamed", "own"))): folder.mkdir(parents=True)
+    world.setProperty("home", ""); world.setProperty("home", str(box / "a home")); world.binReady(); rest()
+    read("org.dynos-crafts.Theorem", "gimp", "web"); world.done("[]"); before = [world.picture(i) for i in ("gimp", "web")]
+    for file in ("packaged/org.dynos-crafts.Theorem.svg", "renamed/dynos-app-gimp.svg", "own/dynos-app-web.png"): (box / "a home" / file).write_text("x")
+    [rest() for _ in range(20)]
+    ok("an app that came after the start shows its own picture, not a gear", [before] + [world.picture(i) for i in ("org.dynos-crafts.Theorem", "gimp", "web")], [["gimp on a plate", "web on a plate"]] + [str(box / "a home" / f) for f in ("packaged/org.dynos-crafts.Theorem.svg", "renamed/dynos-app-gimp.svg", "own/dynos-app-web.png")])
+    seen = [world.bin()]
     (files / ".old").write_text("x"); [rest() for _ in range(10)]; seen.append(world.bin()); (files / ".old").unlink(); [rest() for _ in range(10)]; seen.append(world.bin())
     ok("the Trash shows whether something lies in it", seen, ["dynos-trash dynos-downloads", "dynos-trash-full dynos-downloads", "dynos-trash dynos-downloads"])
 for line in said:
