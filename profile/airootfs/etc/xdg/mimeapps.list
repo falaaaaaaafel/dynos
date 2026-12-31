@@ -13,8 +13,11 @@ application/x-android-app-bundle=dynos-android.desktop
 application/x-apple-diskimage=dynos-mac.desktop
 application/x-apple-package=dynos-mac.desktop
 application/x-apple-app=dynos-mac.desktop
-# Theorem opens what its tests prove, there and back; LibreOffice keeps .doc and .odt, and .docx where Theorem is not installed
+# The office apps open what their tests prove, there and back; LibreOffice keeps the older kinds and .odt, .ods and .odp, and all where they are not installed
 application/vnd.openxmlformats-officedocument.wordprocessingml.document=org.dynos-crafts.Theorem.desktop;libreoffice-writer.desktop
+application/vnd.openxmlformats-officedocument.spreadsheetml.sheet=org.dynos-crafts.Tensor.desktop;libreoffice-calc.desktop
+text/csv=org.dynos-crafts.Tensor.desktop;libreoffice-calc.desktop
+application/vnd.openxmlformats-officedocument.presentationml.presentation=org.dynos-crafts.Parallax.desktop;libreoffice-impress.desktop
 # A picture, a song: the app that shows or plays one file. The libraries (Spectra, Resonance) claim them too.
 application/pdf=org.dynos.Prism.desktop
 image/jpeg=org.dynos.Prism.desktop
