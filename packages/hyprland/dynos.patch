@@ -413,16 +413,17 @@ index 5d64764..641cf4b 100644
      Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
      m_target.reset();
      m_wasDraggingWindow = true;
-@@ -325,6 +342,8 @@ bool CDragStateController::dragEnd() {
+@@ -325,6 +342,9 @@ bool CDragStateController::dragEnd() {
      m_wasDraggingWindow = false;
      if (isResizeMode(m_dragMode))
          setClientResizingState(draggingTarget, false);
 +    else if (m_dragMode == MBIND_MOVE)
 +        Dynos::windowReleased(draggingTarget->window());
++    Dynos::windowPlaced(draggingTarget->window());
  
      m_dragMode            = MBIND_INVALID;
      m_exclusiveDeviceGrab = false;
-@@ -382,7 +401,7 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
+@@ -382,7 +402,7 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
          canSkipUpdate = std::clamp(MSMONITOR - TIMERDELTA, 0.0, MSMONITOR) > totalMs * 1.0 / m_mouseMoveEventCount;
      }
  
@@ -431,7 +432,7 @@ index 5d64764..641cf4b 100644
          return;
  
      TIMER = std::chrono::high_resolution_clock::now();
-@@ -409,7 +428,8 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
+@@ -409,7 +429,8 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
          newPos = newPos.round();
  
          DRAGGINGTARGET->setPositionGlobal({newPos, newSize});

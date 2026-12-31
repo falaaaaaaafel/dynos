@@ -215,6 +215,11 @@ static void tell(const std::string& what, PHLWINDOW window) {
     IPC::Socket2::sock()->postEvent({.event = "dynos", .data = what + "," + address(window)});
 }
 
+void Dynos::windowPlaced(PHLWINDOW window) {
+    if (g_state && window)
+        tell("placed", window);
+}
+
 static CGenieTransformer* genieOf(PHLWINDOW window) {
     return window->effects().transformers()->get<CGenieTransformer>();
 }
