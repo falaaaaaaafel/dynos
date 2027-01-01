@@ -1,0 +1,31 @@
+# What the compositor of dynOS talks to the displays with. The recipe is Arch's (aquamarine 0.16.0-2). What dynOS adds, ports.patch:
+# at its start and at each switch of a display it no longer asks the empty ports again. On a Mac with an Intel chip that took
+# 0.28 s each time, three times at each start, and nothing moved meanwhile. What is plugged in is still found at once: that comes
+# from the kernel, and then every port is asked.
+pkgname=aquamarine
+pkgver=0.16.0
+pkgrel=2.1
+pkgdesc='A very light linux rendering backend library, which does not ask empty ports again'
+arch=(x86_64)
+url=https://github.com/hyprwm/aquamarine
+license=(BSD-3-Clause)
+depends=(glibc hyprutils libdisplay-info libdrm libgcc libglvnd libinput 'libstdc++' mesa opengl-driver pixman seatd systemd-libs wayland wayland-protocols)
+makedepends=(cmake hwdata hyprwayland-scanner ninja)
+provides=(libaquamarine.so)
+options=(!debug)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz" ports.patch)
+sha256sums=(42339c3096c9de6582c0d71bc86b7e63334a3faf6a2b917d385ad093caf66c3c SKIP)   # the patch lies here
+
+prepare() {
+    patch -d "$pkgname-$pkgver" -Np1 -i "$srcdir/ports.patch"
+}
+
+build() {
+    cmake -S "$pkgname-$pkgver" -B build -G Ninja -D CMAKE_BUILD_TYPE=None -D CMAKE_INSTALL_PREFIX=/usr -D CMAKE_SKIP_RPATH=ON
+    cmake --build build
+}
+
+package() {
+    DESTDIR=$pkgdir cmake --install build
+    install -Dm644 "$pkgname-$pkgver/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

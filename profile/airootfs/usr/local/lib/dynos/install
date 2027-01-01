@@ -57,6 +57,7 @@ unsquashfs -f -quiet -percentage -d "$t" "$sfs" 2>>"$log" | while read -r n; do
 for m in "$t"/usr/lib/modules/*/; do
     [[ -f $m/vmlinuz && -f $m/pkgbase ]] && install -m 644 "$m/vmlinuz" "$t/boot/vmlinuz-$(<"$m/pkgbase")"; done
 genfstab -U "$t" | grep -v zram | sed -E 's/subvolid=[0-9]+,//' > "$t/etc/fstab"     # by name: after an update is taken back, @ is another one
+bash "$t/usr/local/lib/dynos/efi-when-used" "$t/etc/fstab"
 mkdir -p "$t/var/lib/dynos"; cp /run/dynos/gpt-before.bin "$t/var/lib/dynos/"
 
 step 72 "Taking over Wi-Fi and firmware"

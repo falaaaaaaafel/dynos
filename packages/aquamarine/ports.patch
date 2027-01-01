@@ -1,0 +1,50 @@
+--- a/src/backend/drm/DRM.cpp
++++ b/src/backend/drm/DRM.cpp
+@@ -96,6 +96,19 @@
+     return enumerate;
+ }
+ 
++// Asking an empty HDMI port takes the kernel 130 ms, and everything stands still meanwhile. The kernel asked every port when it
++// started, and does it again at each plug or unplug, so what it already knows is enough, unless a display is connected (its modes
++// may be old) or the kernel does not know yet.
++static bool              askPorts = false;
++static drmModeConnector* connectorAsKnown(int fd, uint32_t id) {
++    auto known = drmModeGetConnectorCurrent(fd, id);
++    if (known && known->connection == DRM_MODE_DISCONNECTED)
++        return known;
++    if (known)
++        drmModeFreeConnector(known);
++    return drmModeGetConnector(fd, id);
++}
++
+ static int gpuNumBuiltinPanels(const SP<CSessionDevice> gpu) {
+     auto resources = drmModeGetResources(gpu->fd);
+     if (!resources)
+@@ -103,7 +116,7 @@
+ 
+     int num = 0;
+     for (int i = 0; i < resources->count_connectors; ++i) {
+-        auto drmConn = drmModeGetConnector(gpu->fd, resources->connectors[i]);
++        auto drmConn = connectorAsKnown(gpu->fd, resources->connectors[i]);
+         if (!drmConn)
+             continue;
+ 
+@@ -1137,7 +1150,9 @@
+     listeners.gpuChange = gpu->events.change.listen([this](const CSessionDevice::SChangeEvent& E) {
+         if (E.type == CSessionDevice::AQ_SESSION_EVENT_CHANGE_HOTPLUG) {
+             backend->log(AQ_LOG_DEBUG, std::format("drm: Got a hotplug event for {}", gpuName));
++            askPorts = true;
+             recheckOutputs();
++            askPorts = false;
+         } else if (E.type == CSessionDevice::AQ_SESSION_EVENT_CHANGE_LEASE) {
+             backend->log(AQ_LOG_DEBUG, std::format("drm: Got a lease event for {}", gpuName));
+             scanLeases();
+@@ -1263,7 +1278,7 @@
+         uint32_t          connectorID = resources->connectors[i];
+ 
+         SP<SDRMConnector> conn;
+-        auto              drmConn = drmModeGetConnector(gpu->fd, connectorID);
++        auto              drmConn = askPorts ? drmModeGetConnector(gpu->fd, connectorID) : connectorAsKnown(gpu->fd, connectorID);
+ 
+         backend->log(AQ_LOG_DEBUG, std::format("drm: Scanning connector id {}", connectorID));
+ 

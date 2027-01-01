@@ -58,10 +58,11 @@ P
 pacman -Rns --noconfirm mkinitcpio-archiso || true
 mkinitcpio -P
 
-sed -i -e 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="dynOS"/' -e 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=2/' -e 's/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=hidden/' \
+sed -i -e 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="dynOS"/' -e 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=1/' -e 's/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=hidden/' \
     -e 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 vt.global_cursor_default=0 intel_iommu=on iommu=pt pcie_ports=compat pm_async=off mem_sleep_default=deep"/' /etc/default/grub
 grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=dynOS --removable --no-nvram
 grub-mkconfig -o /boot/grub/grub.cfg
+systemctl disable systemd-boot-update.service     # looks for a boot loader that dynOS does not use, and would mount /boot/efi at each start
 # The name in the Mac's Option menu. If this fails, the name is just "EFI Boot".
 grub-render-label -f /usr/share/grub/unicode.pf2 -t dynOS -o /boot/efi/EFI/BOOT/.disk_label || true
 printf dynOS > /boot/efi/EFI/BOOT/.disk_label.contentDetails

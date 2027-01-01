@@ -43,7 +43,7 @@ def fresh():
     s = disk / "@"
     for path in u.PROGRAMS: put(s / path, "#!/bin/sh\nexit 0\n", 0o755)
     put(s / "usr/lib/modules/7.1.0/pkgbase", "linux\n"); put(s / "usr/lib/modules/7.1.0/vmlinuz", "kernel"); put(s / "boot/vmlinuz-linux", "kernel")
-    put(s / "boot/initramfs-linux.img", "usr/lib/modules/7.1.0/kernel\n"); put(s / "boot/grub/grub.cfg"); put(s / "etc/default/grub", 'GRUB_TIMEOUT=2\nGRUB_CMDLINE_LINUX_DEFAULT="quiet intel_iommu=on"\n')
+    put(s / "boot/initramfs-linux.img", "usr/lib/modules/7.1.0/kernel\n"); put(s / "boot/grub/grub.cfg"); put(s / "etc/default/grub", 'GRUB_TIMEOUT=1\nGRUB_CMDLINE_LINUX_DEFAULT="quiet intel_iommu=on"\n')
     put(s / "etc/os-release", 'NAME="dynOS"\nVERSION="1.0 (Newton)"\n'); put(s / "var/lib/pacman/sync/core.db", "old\n"); (s / "var/log").mkdir()
     put(s / "etc/passwd", "root:x:0:0::/root:/bin/sh\nme:x:1000:1000::/home/me:/bin/sh\nold:x:1001:1001::/:/bin/sh\n"); put(s / "etc/shadow", "root:!:1::::::\nme:first:1::::::\n")
     put(s / "etc/NetworkManager/system-connections/home", "wifi"); put(s / "parts/firefox", "1\n"); put(s / "parts/mesa", "1\n")

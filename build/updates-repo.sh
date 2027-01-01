@@ -8,7 +8,7 @@ bash "$root/build/build-packages.sh" "$to"
 work=$(mktemp -d); git clone -q --depth 1 -b "$(sed -n 's/^DYNOSHELL=//p' "$root/build/build-iso.sh")" https://github.com/falaaaaaaafel/dynoshell "$work/dynoshell"
 cp -r "$root/profile/airootfs" "$work/airootfs"; bash "$root/build/system-package.sh" "$work/airootfs" "$work/dynoshell" "$to"
 chmod 755 "$work"; mkdir "$work/got"; chmod 777 "$work/got"
-pacman -Swdd --noconfirm --cachedir "$work/got" aquamarine hyprcursor hyprgraphics hyprland-guiutils hyprlang hyprtoolkit hyprutils hyprwire
+pacman -Swdd --noconfirm --cachedir "$work/got" hyprcursor hyprgraphics hyprland-guiutils hyprlang hyprtoolkit hyprutils hyprwire
 cp "$work"/got/*.pkg.tar.zst "$to/"
 bad=$(cd "$to" && ls | grep -vE '^[A-Za-z0-9._+-]+$' || true); [[ -z $bad ]] || { echo "GitHub would change these names: $bad" >&2; exit 1; }
 repo-add -q "$to/dynos.db.tar.gz" "$to"/*.pkg.tar.zst
