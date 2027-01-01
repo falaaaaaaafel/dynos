@@ -1465,8 +1465,62 @@ index 9d4637f..e743917 100644
          std::array<CRegion, DAMAGE_RING_PREVIOUS_LEN> m_previous;
          size_t                                        m_previousIdx = 0;
      };
+diff --git a/src/output/MonitorResources.cpp b/src/output/MonitorResources.cpp
+index 4cc4d1b..0d600bb 100644
+--- a/src/output/MonitorResources.cpp
++++ b/src/output/MonitorResources.cpp
+@@ -28,13 +28,35 @@ CMonitorResources::CMonitorResources(WP<CMonitor> monitor, DRMFormat format, Vec
+                 buffer->addStencil(m_stencilTex);
+             return buffer;
+         },
+-        prepareWorkBufferRelease, std::numeric_limits<uint64_t>::max()),
+-    m_sizedWorkBuffers([this] { return g_pHyprRenderer->createFB(std::format("Monitor {} sized workbuffer", m_monitor->m_name)); }, prepareWorkBufferRelease) {
+-    initFB(m_blurFB);
++        prepareWorkBufferRelease, std::numeric_limits<uint64_t>::max(), [this] { drawALittle(); }, 1),
++    m_sizedWorkBuffers([this] { return g_pHyprRenderer->createFB(std::format("Monitor {} sized workbuffer", m_monitor->m_name)); }, prepareWorkBufferRelease,
++                       CWorkBufferPool::BYTE_LIMIT, [this] { drawALittle(); }) {
+     monitor->m_blurFBDirty = true;
+     m_sceneResources       = makeShared<Render::CSceneResources>(monitor);
+ }
+ 
++// dynOS: see WorkBufferPool.hpp
++void CMonitorResources::drawALittle() {
++    if (m_monitor && m_monitor->m_enabled && m_monitor->m_dpmsStatus)
++        g_pHyprRenderer->damageBox(CBox{m_monitor->m_position, {1, 1}});
++
++    // Mesa looks through what it has kept whenever a buffer of some size goes: so one comes and goes.
++    prepareWorkBufferRelease();
++    GLuint texture = 0;
++    glGenTextures(1, &texture);
++    glBindTexture(GL_TEXTURE_2D, texture);
++    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1024, 512, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
++    glBindTexture(GL_TEXTURE_2D, 0);
++    glDeleteTextures(1, &texture);
++}
++
++// dynOS: as large as the screen, and the glass does without it. So it is made when something asks for it.
++const SP<Render::IFramebuffer>& CMonitorResources::blurFB() {
++    if (!m_blurFB->isAllocated())
++        initFB(m_blurFB);
++    return m_blurFB;
++}
++
+ const SP<Render::CSceneResources>& CMonitorResources::sceneResources() const {
+     return m_sceneResources;
+ }
+@@ -190,8 +212,6 @@ void CMonitorResources::refreshBlurFB() {
+     if (!*PBLURENABLED) {
+         m_blurFB->addStencil(nullptr);
+         m_blurFB->alloc(1, 1, m_drmFormat);
+-    } else {
+-        m_blurFB->addStencil(m_stencilTex);
+-        m_blurFB->alloc(m_size.x, m_size.y, m_drmFormat);
+-    }
++    } else if (m_blurFB->isAllocated())
++        initFB(m_blurFB);
+ }
 diff --git a/src/output/MonitorResources.hpp b/src/output/MonitorResources.hpp
-index 9a63811..29a0b5f 100644
+index 9a63811..fb538af 100644
 --- a/src/output/MonitorResources.hpp
 +++ b/src/output/MonitorResources.hpp
 @@ -9,6 +9,9 @@
@@ -1479,14 +1533,100 @@ index 9a63811..29a0b5f 100644
  
  namespace Monitor {
      class CMonitorResources {
-@@ -38,6 +41,7 @@ namespace Monitor {
+@@ -37,7 +40,8 @@ namespace Monitor {
+         SP<Render::ITexture>               m_mirrorTex;
  
          SP<Render::ITexture>               m_stencilTex; // TODO fix blur ignore alpha and remove
-         SP<Render::IFramebuffer>           m_blurFB;
+-        SP<Render::IFramebuffer>           m_blurFB;
++        const SP<Render::IFramebuffer>&    blurFB();
 +        SP<Dynos::SGlassScreen>            m_glass; // dynOS
  
        private:
          void                                initFB(SP<Render::IFramebuffer> fb);
+@@ -45,6 +49,9 @@ namespace Monitor {
+         NColorManagement::PImageDescription getMirrorTexImageDescription();
+         Vector2D                            mirrorFBDamageSize() const;
+ 
++        void                                drawALittle();
++
++        SP<Render::IFramebuffer>            m_blurFB;
+         SP<Render::IFramebuffer>            m_monitorMirrorFB;
+         CRegion                             m_mirrorFBStaleDamage;
+         WP<CMonitor>                        m_monitor;
+diff --git a/src/output/WorkBufferPool.cpp b/src/output/WorkBufferPool.cpp
+index b4ab204..de5aa1f 100644
+--- a/src/output/WorkBufferPool.cpp
++++ b/src/output/WorkBufferPool.cpp
+@@ -30,8 +30,9 @@ static std::optional<uint64_t> bufferBytes(const Vector2D& size, DRMFormat forma
+     return PIXELS * FORMAT->bytesPerBlock;
+ }
+ 
+-CWorkBufferPool::CWorkBufferPool(std::function<SP<Render::IFramebuffer>()> createBuffer, std::function<void()> prepareRelease, uint64_t byteLimit) :
+-    m_createBuffer(std::move(createBuffer)), m_prepareRelease(std::move(prepareRelease)), m_byteLimit(byteLimit) {
++CWorkBufferPool::CWorkBufferPool(std::function<SP<Render::IFramebuffer>()> createBuffer, std::function<void()> prepareRelease, uint64_t byteLimit,
++                                 std::function<void()> drawALittle, size_t perFrame) :
++    m_createBuffer(std::move(createBuffer)), m_prepareRelease(std::move(prepareRelease)), m_byteLimit(byteLimit), m_drawALittle(std::move(drawALittle)), m_perFrame(perFrame) {
+     ;
+ }
+ 
+@@ -57,7 +58,7 @@ void CWorkBufferPool::armTimer() {
+ void CWorkBufferPool::expire() {
+     const auto NOW      = Time::steadyNow();
+     bool       prepared = false;
+-    std::erase_if(m_resources, [&](auto& resource) {
++    m_released += std::erase_if(m_resources, [&](auto& resource) {
+         if (resource.buffer.strongRef() > 1) {
+             resource.idleSince.reset();
+             return false;
+@@ -77,8 +78,19 @@ void CWorkBufferPool::expire() {
+         return true;
+     });
+ 
++    if (m_drawALittle && m_released > m_perFrame) {
++        m_released = 0;
++        m_toDraw   = 5; // one takes the buffers out of use, one returns them, and after more than a second the memory goes
++    }
++    if (m_resources.empty())
++        m_released = 0;
++    if (m_toDraw > 0) {
++        --m_toDraw;
++        m_drawALittle();
++    }
++
+     // No periodic wakeups once the pool is empty. acquire() rearms it.
+-    if (!m_resources.empty())
++    if (!m_resources.empty() || m_toDraw > 0)
+         armTimer();
+ }
+ 
+diff --git a/src/output/WorkBufferPool.hpp b/src/output/WorkBufferPool.hpp
+index 820ace4..5d839fb 100644
+--- a/src/output/WorkBufferPool.hpp
++++ b/src/output/WorkBufferPool.hpp
+@@ -18,7 +18,8 @@ namespace Monitor {
+       public:
+         static constexpr uint64_t BYTE_LIMIT = 256ULL * 1024ULL * 1024ULL;
+ 
+-        CWorkBufferPool(std::function<SP<Render::IFramebuffer>()> createBuffer, std::function<void()> prepareRelease, uint64_t byteLimit = BYTE_LIMIT);
++        CWorkBufferPool(std::function<SP<Render::IFramebuffer>()> createBuffer, std::function<void()> prepareRelease, uint64_t byteLimit = BYTE_LIMIT,
++                        std::function<void()> drawALittle = {}, size_t perFrame = 0);
+         ~CWorkBufferPool();
+ 
+         CWorkBufferPool(const CWorkBufferPool&)               = delete;
+@@ -44,6 +45,13 @@ namespace Monitor {
+         std::function<void()>                     m_prepareRelease;
+         uint64_t                                  m_byteLimit = BYTE_LIMIT;
+         std::vector<SResource>                    m_resources;
++
++        // dynOS: the driver lets go of a deleted buffer only while it draws, and keeps the memory a second longer for the next one.
++        // A screen at rest draws nothing, so without these few frames of one pixel it all stays for hours.
++        std::function<void()>                     m_drawALittle;
++        size_t                                    m_perFrame = 0; // that every frame takes: one that only takes these is no reason for another
++        size_t                                    m_released = 0;
++        int                                       m_toDraw   = 0;
+         SP<CEventLoopTimer>                       m_expiryTimer;
+ 
+         friend class CWorkBufferPoolTest;
 diff --git a/src/pointer/PointerManager.cpp b/src/pointer/PointerManager.cpp
 index 54eb8cb..e4c5327 100644
 --- a/src/pointer/PointerManager.cpp
@@ -1859,6 +1999,19 @@ index e6ffe0f..d8904db 100644
              blurredFB = g_pHyprRenderer->blurMainFramebuffer(
                  ctx, element->m_data.a, inverseOpaque,
                  {.patternBox = patternBox, .owner = element->m_data.blurOwner, .shape = shape, .workspacePresentation = element->m_data.workspacePresentation});
+diff --git a/src/render/GLRenderer.cpp b/src/render/GLRenderer.cpp
+index 17d8c38..fd8029c 100644
+--- a/src/render/GLRenderer.cpp
++++ b/src/render/GLRenderer.cpp
+@@ -465,7 +465,7 @@ bool CHyprGLRenderer::reloadShaders(const std::string& path) {
+ }
+ 
+ SP<ITexture> CHyprGLRenderer::getBlurTexture(PHLMONITORREF pMonitor) {
+-    return pMonitor->resources()->m_blurFB->getTexture();
++    return pMonitor->resources()->blurFB()->getTexture();
+ }
+ 
+ void CHyprGLRenderer::unsetEGL() {
 diff --git a/src/render/OpenGL.cpp b/src/render/OpenGL.cpp
 index cb2801c..a0c9f44 100644
 --- a/src/render/OpenGL.cpp
@@ -2047,7 +2200,7 @@ index ffaa353..8d24d7b 100644
              SMotionBlurData        motionBlur;
          };
 diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
-index a748a54..0ed2fe5 100644
+index a748a54..d84a9d4 100644
 --- a/src/render/Renderer.cpp
 +++ b/src/render/Renderer.cpp
 @@ -1,3 +1,6 @@
@@ -2124,6 +2277,48 @@ index a748a54..0ed2fe5 100644
                  renderdata.surfaceCounter++;
              },
              &renderdata);
+@@ -1615,7 +1630,7 @@ SP<ITexture> IHyprRenderer::loadAsset(const std::string& filename) {
+ }
+ 
+ SP<ITexture> IHyprRenderer::getBlurTexture(PHLMONITORREF pMonitor) {
+-    return pMonitor->resources()->m_blurFB->getTexture();
++    return pMonitor->resources()->blurFB()->getTexture();
+ }
+ 
+ SP<ITexture> IHyprRenderer::getBlurTexture(CRenderContext& ctx) {
+@@ -1639,8 +1654,8 @@ bool IHyprRenderer::shouldUseNewBlurOptimizations(CRenderContext& ctx, PHLLS pLa
+     static auto PBLURNEWOPTIMIZE = CConfigValue<Config::INTEGER>("decoration:blur:new_optimizations");
+     static auto PBLURXRAY        = CConfigValue<Config::INTEGER>("decoration:blur:xray");
+ 
+-    if (ctx.readOnlyEffects() ? !ctx.sceneResources()->canPrecomputeBlur() : !getBlurTexture(ctx))
+-        return false;
++    // dynOS: asked last, because asking for the blurred screen makes it (MonitorResources.cpp).
++    const auto THERE = [&] { return ctx.readOnlyEffects() ? ctx.sceneResources()->canPrecomputeBlur() : !!getBlurTexture(ctx); };
+ 
+     if (blurProviderRequiresLiveBlur())
+         return false;
+@@ -1652,10 +1667,10 @@ bool IHyprRenderer::shouldUseNewBlurOptimizations(CRenderContext& ctx, PHLLS pLa
+         return false;
+ 
+     if ((*PBLURNEWOPTIMIZE && pWindow && !pWindow->isFloating() && !pWindow->onSpecialWorkspace()) || *PBLURXRAY)
+-        return true;
++        return THERE();
+ 
+     if ((pLayer && pLayer->m_ruleApplicator->xray().valueOrDefault() == 1) || (pWindow && pWindow->m_ruleApplicator->xray().valueOrDefault()))
+-        return true;
++        return THERE();
+ 
+     return false;
+ }
+@@ -2027,7 +2042,7 @@ SP<IFramebuffer> IHyprRenderer::blurMainFramebuffer(CRenderContext& ctx, float s
+         LOG(Log::ERR, "BUG THIS: null fb texture while attempting to blur main fb?! (introspection off?!)");
+         if (ctx.sceneResources())
+             return ctx.sceneResources()->blurTexture() ? ctx.sceneResources()->blurFramebuffer() : nullptr;
+-        return ctx.m_data.pMonitor->resources()->m_blurFB;
++        return ctx.m_data.pMonitor->resources()->blurFB();
+     }
+ 
+     auto guard = bindTempFB(ctx, renderTarget); // blurFramebuffer messes with FB bindings
 @@ -2038,7 +2053,7 @@ void IHyprRenderer::beginBackdropScope(CRenderContext& ctx, SP<SBackdropScope> s
      RASSERT(scope, "Cannot begin a null backdrop scope");
  
@@ -2144,6 +2339,15 @@ index a748a54..0ed2fe5 100644
              copyDamage.intersect(CBox{{}, ctx.m_data.pMonitor->m_transformedSize});
  
              ctx.m_data.damage             = copyDamage;
+@@ -2091,7 +2108,7 @@ void IHyprRenderer::preBlurForCurrentMonitor(CRenderContext& ctx, const CRegion&
+     const auto blurredFB   = blurMainFramebuffer(ctx, 1, fakeDamage);
+     const auto blurredTex  = blurredFB ? blurredFB->getTexture() : nullptr;
+     const auto resources   = ctx.sceneResources();
+-    const auto destination = resources ? resources->blurFramebuffer() : ctx.m_data.pMonitor->resources()->m_blurFB;
++    const auto destination = resources ? resources->blurFramebuffer() : ctx.m_data.pMonitor->resources()->blurFB();
+     if (!blurredTex || !destination || !destination->isAllocated())
+         return;
+ 
 @@ -3015,6 +3032,8 @@ void IHyprRenderer::damageSurface(SP<CWLSurfaceResource> pSurface, double x, dou
          damageBox.scale(scale);
  
@@ -2170,6 +2374,19 @@ index a748a54..0ed2fe5 100644
          addPassElement(ctx, makeUnique<CTexPassElement>(std::move(data)));
      }
  }
+diff --git a/src/render/SceneResources.cpp b/src/render/SceneResources.cpp
+index d6c5f11..547c384 100644
+--- a/src/render/SceneResources.cpp
++++ b/src/render/SceneResources.cpp
+@@ -62,7 +62,7 @@ bool CSceneResources::prepare(const Vector2D& size, DRMFormat format, NColorMana
+ SP<IFramebuffer> CSceneResources::blurFramebuffer() const {
+     if (m_isolated)
+         return m_blurFramebuffer;
+-    return m_monitor ? m_monitor->resources()->m_blurFB : nullptr;
++    return m_monitor ? m_monitor->resources()->blurFB() : nullptr;
+ }
+ 
+ SP<ITexture> CSceneResources::blurTexture() const {
 diff --git a/src/render/Shader.cpp b/src/render/Shader.cpp
 index 5a49d13..838ba3d 100644
 --- a/src/render/Shader.cpp

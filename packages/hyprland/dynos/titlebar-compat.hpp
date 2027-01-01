@@ -633,7 +633,7 @@ namespace Compat {
     // screen, right where the damage meets `box`. It ends a stencil test.
     inline SP<ITexture> blurred(Frame frame, PHLWINDOW w, float strength, const CBox& box, int, float) {
         if (blurIsKept(frame, w))
-            return monitorOf(frame)->resources()->m_blurFB->getTexture();
+            return monitorOf(frame)->resources()->blurFB()->getTexture();
         CRegion damage = renderData(frame).damage.copy().intersect(box);
         return g_pHyprRenderer->blurMainFramebuffer(strength, &damage);
     }
