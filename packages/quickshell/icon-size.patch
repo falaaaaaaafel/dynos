@@ -1,0 +1,13 @@
+diff --git a/src/core/iconimageprovider.cpp b/src/core/iconimageprovider.cpp
+--- a/src/core/iconimageprovider.cpp
++++ b/src/core/iconimageprovider.cpp
+@@ -36,7 +36,8 @@ IconImageProvider::requestPixmap(const QString& id, QSize* size, const QSize& re
+ 
+ 	auto targetSize = requestedSize.isValid() ? requestedSize : QSize(100, 100);
+ 	if (targetSize.width() == 0 || targetSize.height() == 0) targetSize = QSize(2, 2);
+-	auto pixmap = icon.pixmap(targetSize.width(), targetSize.height());
++	// The size that is asked for is already in pixels of the screen: the scale must not be applied a second time.
++	auto pixmap = icon.pixmap(targetSize, 1.0);
+ 
+ 	if (pixmap.isNull()) {
+ 		qWarning() << "Could not load icon" << id << "at size" << targetSize << "from request";
