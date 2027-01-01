@@ -2,13 +2,15 @@
 import asyncio
 import json
 import os
+import socket
 import stat
 import unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
-from fakes import Service
-from dynio import audio, brain, facts
+import fakes
+from fakes import HOME, Service
+from dynio import audio, brain, daemon, facts
 
 
 def test(coroutine):
@@ -56,6 +58,68 @@ class Socket(unittest.TestCase):
             s.send(do="models")
             for m in (await s.until("models"))[-1]["models"]:
                 self.assertTrue(m["from"].startswith("https://huggingface.co/") and m["licence"] and m["bytes"] > 10 ** 8 and not m["here"])
+
+
+class Sleeping(unittest.TestCase):
+    """With the socket of systemd it goes when nobody needs it, and the socket stays."""
+
+    def served(self, test):
+        async def run():
+            path = os.path.join(HOME.name, "held.sock")
+            given = socket.socket(socket.AF_UNIX)
+            given.bind(path)
+            given.listen()
+            service = daemon.Daemon(ears=fakes.Ears(), mouth=fakes.Mouth(), server=fakes.Server(), play=fakes.silent, listen=fakes.microphone,
+                                    run=fakes.Computer().run)
+            task = asyncio.ensure_future(service.serve(path, given))
+            await asyncio.sleep(0.05)
+            try:
+                await test(service, task, path)
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                os.remove(path)
+        with mock.patch.object(daemon, "IDLE", 0.2):
+            asyncio.run(run())
+
+    def test_it_goes_when_nobody_calls(self):
+        async def test(service, task, path):
+            self.assertTrue(os.path.exists(path[:-5] + ".awake"))
+            await asyncio.wait_for(asyncio.shield(task), 2)
+            self.assertFalse(os.path.exists(path[:-5] + ".awake"))
+            self.assertTrue(os.path.exists(path))
+        self.served(test)
+
+    def test_the_island_does_not_keep_it_awake(self):
+        async def test(service, task, path):
+            reader, writer = await asyncio.open_unix_connection(path)
+            writer.write(b'{"do":"state","follow":true}\n')
+            self.assertEqual(json.loads(await reader.readline())["event"], "state")
+            await asyncio.wait_for(asyncio.shield(task), 2)
+            self.assertEqual(await asyncio.wait_for(reader.read(), 1), b"")     # and it knows at once
+            writer.close()
+        self.served(test)
+
+    def test_somebody_who_uses_it_does(self):
+        async def test(service, task, path):
+            reader, writer = await asyncio.open_unix_connection(path)
+            writer.write(b'{"do":"state"}\n')
+            await asyncio.sleep(0.6)
+            self.assertFalse(task.done())
+            writer.close()
+            await asyncio.wait_for(asyncio.shield(task), 2)
+        self.served(test)
+
+    def test_a_reminder_keeps_it_awake(self):
+        async def test(service, task, path):
+            service.reminders.add("tea", datetime.now() + timedelta(hours=1))
+            self.assertTrue(os.path.exists(service.reminders.path))
+            await asyncio.sleep(0.6)
+            self.assertFalse(task.done())
+            service.reminders.cancel()
+            self.assertFalse(os.path.exists(service.reminders.path))            # so that it does not start with the desktop
+            await asyncio.wait_for(asyncio.shield(task), 2)
+        self.served(test)
 
 
 class Turns(unittest.TestCase):

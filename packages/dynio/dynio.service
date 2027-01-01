@@ -1,7 +1,9 @@
+# Started by dynio.socket when somebody calls, and ends by itself when nobody has needed it for five minutes.
 [Unit]
 Description=Dynio, the voice assistant of dynOS
 PartOf=dynos-session.target
-After=dynos-session.target pipewire.service
+Requires=dynio.socket
+After=dynos-session.target dynio.socket pipewire.service
 
 [Service]
 ExecStart=/usr/bin/dynio daemon
@@ -11,6 +13,3 @@ RestartSec=2
 OOMScoreAdjust=300
 OOMPolicy=continue
 UMask=0077
-
-[Install]
-WantedBy=dynos-session.target

@@ -113,8 +113,14 @@ A model this size is a quick helper, not an expert.
 
 ## For the desktop: the socket
 
-User service `dynio.service`, socket `$XDG_RUNTIME_DIR/dynio.sock` (only the user can open it). One JSON object per line,
-both ways. Every connected program gets every event.
+Socket `$XDG_RUNTIME_DIR/dynio.sock` (`dynio.socket`, only the user can open it). One JSON object per line, both ways. Every
+connected program gets every event.
+
+Dynio sleeps until somebody connects: then `dynio.service` starts, in about 0.15 s. It ends by itself when nobody has needed
+it for five minutes, no reminder waits and no program is connected. A program that only looks on, as the island, says so with
+`{"do":"state","follow":true}`, and is cut off when Dynio goes. While Dynio is awake there is a file `dynio.awake` beside the
+socket: whoever wants to hear what Dynio says by itself, a reminder for instance, connects when it appears. With a reminder
+to keep, Dynio starts with the desktop (`dynio-reminders.service`).
 
 **To Dynio**
 

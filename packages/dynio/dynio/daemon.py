@@ -1,4 +1,4 @@
-"""The Dynio service: one socket, one turn at a time.
+"""The Dynio service: one socket, one turn at a time. It starts when somebody calls (dynio.socket) and goes when nobody needs it.
 
 A turn is a task that listens, thinks and speaks. Everything that interrupts it (a new call, stop, the
 end of the service) cancels that task, and each step cleans up after itself.
@@ -7,6 +7,7 @@ import asyncio
 import json
 import os
 import signal
+import socket
 import sys
 import time
 import traceback
@@ -16,7 +17,7 @@ from . import VERSION, audio, brain, commands, facts, socket_path, speech, state
 
 MODELS = "/usr/share/dynio"
 PROMPT = "Dynio, dynOS, Vault, Quantum, Sigma, Wi-Fi, Bluetooth."      # spelling hints for the speech model
-IDLE = 300                           # seconds until the voice, the language model and the conversation are dropped
+IDLE = 300                           # seconds until the voice, the language model and the conversation are dropped, and then the service itself
 NOTHING, PAUSE, SPOKEN = 7.0, 0.8, 0.22      # seconds: give up, end of a sentence, least speech that counts
 TAP = 0.3                            # seconds: a key that was down for less was tapped, not held
 FRAME = audio.FRAME / audio.HEAR
@@ -68,6 +69,7 @@ class Daemon:
         self.tools = tools.Tools(self.confirm, self.reminders, self.settings, self._doing, run)
         self.talk = brain.Conversation(self.server, self.tools)
         self.state, self.clients = "idle", set()
+        self.followers, self.used = set(), time.monotonic()      # clients that only look on; when it was last needed
         self.turn = self.download = self.idle = None
         self.by_voice = False
         self.enough = None                   # set while listening: ends the recording
@@ -105,6 +107,8 @@ class Daemon:
             pass
         finally:
             self.clients.discard(writer)
+            self.followers.discard(writer)
+            self.used = time.monotonic()
             writer.close()
 
     @staticmethod
@@ -112,7 +116,7 @@ class Daemon:
         writer.write(json.dumps({"event": event, **data}, ensure_ascii=False).encode() + b"\n")
 
     async def message(self, m, writer):
-        do = m["do"]
+        do, self.used = m["do"], time.monotonic()
         if do == "listen":
             self.listen(bool(m.get("hold")))
         elif do == "key":
@@ -147,6 +151,8 @@ class Daemon:
         elif do == "say":
             self.begin(self.say(str(m["text"])[:4000]))
         elif do == "state":
+            if m.get("follow") is True:
+                self.followers.add(writer)
             self._reply(writer, "state", state=self.state, version=VERSION, **{k: v for k, v in self.settings.values.items()})
         elif do == "models":
             self._reply(writer, "models", models=[{"name": n, "about": k.about, "bytes": k.bytes, "licence": k.licence, "from": k.url.split("/resolve/")[0],
@@ -215,7 +221,7 @@ class Daemon:
     def _over(self, task, work):
         work.close()                             # for a turn that was cancelled before it began
         if self.turn is task:
-            self.turn = None
+            self.turn, self.used = None, time.monotonic()
             self.show("idle")
             self.idle = asyncio.get_running_loop().call_later(IDLE, lambda: asyncio.ensure_future(self.rest()))
             self.alarm.set()                     # a reminder may have waited for the end
@@ -511,29 +517,57 @@ class Daemon:
 
     # ---- The service
 
-    async def serve(self, path):
-        if os.path.exists(path):
-            os.remove(path)
-        old = os.umask(0o177)                    # for the user alone
-        try:
-            server = await asyncio.start_unix_server(self.client, path, limit=1 << 16)
-        finally:
-            os.umask(old)
-        reminders, end = asyncio.ensure_future(self.watch_reminders()), asyncio.Event()
+    async def unneeded(self):
+        """Returns when nobody has needed Dynio for a while. Whoever calls after that starts it again within a blink."""
+        while True:
+            left = self.used + IDLE - time.monotonic()
+            if self.turn or self.download or self.asking or self.reminders.items or self.clients - self.followers:
+                left = max(left, IDLE / 10)
+            if left <= 0:
+                return
+            await asyncio.sleep(left)
+
+    async def serve(self, path, given=None):
+        """`given` is the socket when systemd holds it: then it stays when Dynio goes, and keeps who calls in the meantime."""
+        if given:
+            server = await asyncio.start_unix_server(self.client, sock=given, limit=1 << 16, cleanup_socket=False)
+        else:
+            if os.path.exists(path):
+                os.remove(path)
+            old = os.umask(0o177)                # for the user alone
+            try:
+                server = await asyncio.start_unix_server(self.client, path, limit=1 << 16)
+            finally:
+                os.umask(old)
+        awake = os.path.splitext(path)[0] + ".awake"     # tells the island that there is somebody to listen to
+        with open(awake, "w", encoding="utf-8") as f:
+            f.write(f"{os.getpid()}\n")
+        end = asyncio.Event()
+        tasks = [asyncio.ensure_future(self.watch_reminders())]
+        if given:
+            tasks.append(asyncio.ensure_future(self.unneeded()))
+            tasks[-1].add_done_callback(lambda _: end.set())
         for sign in (signal.SIGTERM, signal.SIGINT):
             asyncio.get_running_loop().add_signal_handler(sign, end.set)
         try:
             await end.wait()
         finally:
-            reminders.cancel()
+            for task in tasks:
+                task.cancel()
             server.close()
+            for left in [awake] if given else [awake, path]:
+                if os.path.exists(left):
+                    os.remove(left)
+            for client in list(self.clients):    # at once: nobody should talk to a service that is going
+                client.close()
             self.cancel()
             await self.rest()
-            if os.path.exists(path):
-                os.remove(path)
 
 
 def main():
     async def start():                           # asyncio.Event wants a running loop on old Pythons
-        await Daemon().serve(socket_path())
+        given = None
+        if os.environ.pop("LISTEN_PID", "") == str(os.getpid()) and os.environ.pop("LISTEN_FDS", "") == "1":
+            given = socket.socket(fileno=3)
+        await Daemon().serve(socket_path(), given)
     asyncio.run(start())

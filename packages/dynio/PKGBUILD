@@ -5,7 +5,7 @@
 pkgbase=dynio
 pkgname=(dynio dynio-models)
 pkgver=1.0
-pkgrel=1
+pkgrel=2
 arch=(x86_64)
 url='https://github.com/falaaaaaaafel/dynos'
 makedepends=(espeak-ng ggml pkgconf python-numpy python-onnx python-onnxruntime-cpu whisper-cpp)
@@ -63,8 +63,8 @@ package_dynio() {
     install -Dm644 -t "$pkgdir/usr/lib/dynio/dynio" "$startdir"/dynio/*.py
     python -m compileall -q -d /usr/lib/dynio/dynio "$pkgdir/usr/lib/dynio/dynio"
     install -Dm755 "$startdir/dynio.sh" "$pkgdir/usr/bin/dynio"
-    install -Dm644 -t "$pkgdir/usr/lib/systemd/user" "$startdir/dynio.service"
-    ln -s ../dynio.service "$pkgdir/usr/lib/systemd/user/dynos-session.target.wants/dynio.service"
+    install -Dm644 -t "$pkgdir/usr/lib/systemd/user" "$startdir"/dynio{,-reminders}.service "$startdir/dynio.socket"
+    ln -s -t "$pkgdir/usr/lib/systemd/user/dynos-session.target.wants" ../dynio.socket ../dynio-reminders.service
     install -Dm644 "$startdir/NOTICE" "$pkgdir/usr/share/licenses/dynio/NOTICE"
 }
 

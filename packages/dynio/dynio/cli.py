@@ -88,7 +88,7 @@ def main(args=None):
     try:
         line = Line(socket_path())
     except OSError:
-        sys.exit("Dynio is not running. Start it with: systemctl --user start dynio")
+        sys.exit("Dynio is not running. Start it with: systemctl --user start dynio.socket")
     if do in ("listen", "stop"):
         line.send(do=do)
         line.send(do="state")                    # its answer shows that the first message has been read

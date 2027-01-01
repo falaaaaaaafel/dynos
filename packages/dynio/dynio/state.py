@@ -92,7 +92,10 @@ class Reminders:
 
     def _save(self):
         self.items.sort(key=lambda r: r["at"])
-        save(self.path, self.items)
+        if self.items:
+            save(self.path, self.items)
+        elif os.path.exists(self.path):           # with the file there, Dynio starts with the desktop (dynio-reminders.service)
+            os.remove(self.path)
         self.changed()
 
     def add(self, text, at, now=None):

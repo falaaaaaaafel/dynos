@@ -1,0 +1,11 @@
+[Unit]
+Description=Dynio, the voice assistant of dynOS, starts when it is called
+PartOf=dynos-session.target
+
+[Socket]
+ListenStream=%t/dynio.sock
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=dynos-session.target
