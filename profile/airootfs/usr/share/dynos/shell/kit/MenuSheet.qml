@@ -185,7 +185,8 @@ Item {
             if (!items[i].line && !items[i].off && !items[i].heading) { current = i; break }
         }
     }
-    function press(e) { if (sub && sub.open) sub.press(e); else keys.hear(e) } // the menu that opened last has the keys
+    // The menu that opened last has the keys. But Escape is for all of them: one may have opened only because the pointer rests there.
+    function press(e) { if (sub && sub.open && e.key !== Qt.Key_Escape) sub.press(e); else keys.hear(e) }
     Item {
         id: keys
         property string typed: ""

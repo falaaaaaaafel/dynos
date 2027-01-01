@@ -1,6 +1,7 @@
 #include "Desk.hpp"
 #include "Held.hpp"
 #include "Menus.hpp"
+#include "Solid.hpp"
 
 #include <QClipboard>
 #include <QCommandLineParser>
@@ -16,6 +17,7 @@
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickWindow>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTimer>
@@ -57,6 +59,11 @@ void Desk::read() {
 
 void Desk::minimize() {
     QProcess::startDetached("hyprctl", {"dynos", "minimize", "active"});
+}
+
+void Desk::covers(QObject* window, const QRectF& part) {
+    if (auto* w = qobject_cast<QQuickWindow*>(window))
+        Solid::of(w)->set(part);
 }
 
 void Desk::open(const QUrl& what) {

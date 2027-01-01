@@ -32,6 +32,9 @@ vec3 toLight(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4))
 vec3 toScreen(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 float entry(mat4 a, mat4 b, int i) { return i < 16 ? a[i / 4][i % 4] : b[(i - 16) / 4][i % 4]; }
 
+// Where the window itself is see-through, only the compositor knows what is behind: there the glass shows its own colour.
+vec3 filled(vec4 c) { return c.rgb + body.rgb * (1.0 - c.a); }
+
 void main() {
     vec2  at = qt_TexCoord0 * size - size * 0.5, halfPane = size * 0.5 - room, outward;
     float capillary = wide * 0.89415, steeper; // 1 / (2 sin 34°)
@@ -51,14 +54,14 @@ void main() {
         vec3  inwards = glassWithin(glassBend(slope, thick, gap), 22.0);
         vec2  px = part.zw / size, here = part.xy + qt_TexCoord0 * part.zw;
         vec2  r = here - outward * inwards.r * px, g = here - outward * inwards.g * px, b = here - outward * inwards.b * px;
-        vec3  through = toLight(vec3(texture(behind, r).r, texture(behind, g).g, texture(behind, b).b));
+        vec3  through = toLight(vec3(filled(texture(behind, r)).r, filled(texture(behind, g)).g, filled(texture(behind, b)).b));
         float aside = (thick + gap) * tan(max(3.14159265 - 2.0 * slope, 0.0) * 0.5); // where the edge mirrors from
-        vec3  around = toLight(texture(soft, clamp(here + outward * min(aside, 22.0) * px, 0.0, 1.0)).rgb);
-        vec3  below = toLight(texture(soft, g).rgb);
+        vec3  around = toLight(filled(texture(soft, clamp(here + outward * min(aside, 22.0) * px, 0.0, 1.0))));
+        vec3  below = toLight(filled(texture(soft, g)));
         vec2  worst = vec2(glassLight(below));
         for (int k = 0; k < 8; ++k) {
             float turn = float(k) * 0.7853982, far = k % 2 == 0 ? 28.0 : 15.0;
-            float l = glassLight(toLight(texture(soft, clamp(here + far * vec2(cos(turn), sin(turn)) * px, 0.0, 1.0)).rgb));
+            float l = glassLight(toLight(filled(texture(soft, clamp(here + far * vec2(cos(turn), sin(turn)) * px, 0.0, 1.0)))));
             worst = vec2(min(worst.x, l), max(worst.y, l));
         }
         vec3  seen = glassShow(through, below, around, worst, outward, slope, thick / wide, vec4(toLight(body.rgb), body.a), inkLight, contrast, shine, polished);

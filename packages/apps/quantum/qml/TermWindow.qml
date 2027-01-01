@@ -19,8 +19,11 @@ Window {
 
     function learn() { Newton.world.gravity = desk.gravity; Newton.world.friction = desk.friction; Newton.world.amount = desk.amount }
     Connections { target: desk; function onChanged() { window.learn() } }
+    readonly property rect solidPart: room.solidPart // the compositor makes no glass behind it
+    onSolidPartChanged: desk.covers(window, solidPart)
     Component.onCompleted: {
         learn()
+        desk.covers(window, solidPart)
         desk.offer(window, () => { room.servers = host.servers(); return JSON.stringify(room.menus) }, (id, value) => room.run(id, value))
         const s = desk.remembered("window", null)
         if (!drop && s && s.width >= minimumWidth && s.height >= minimumHeight) { width = s.width; height = s.height }
@@ -46,6 +49,7 @@ Window {
         active: window.active
         full: window.visibility === Window.FullScreen
         drop: window.drop
+        glass: !desk.solid && !full
         onEmpty: { window.sure = true; window.close() }
         onCloseWanted: sure => { window.sure = sure; window.close() }
         onZoom: all => window.visibility = window.visibility === Window.Windowed ? (all ? Window.FullScreen : Window.Maximized) : Window.Windowed

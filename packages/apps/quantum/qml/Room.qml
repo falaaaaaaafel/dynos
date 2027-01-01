@@ -29,6 +29,11 @@ Item {
     readonly property real pad: Math.max(8, Math.ceil(Corner.inset(corner, 9)))
     readonly property real barHeight: Corner.BAR
 
+    // The bar is of glass, unless the colours are dark on a light desktop or the other way round: the glass has the desktop's.
+    property bool glass: false
+    readonly property real veil: !glass ? 1 - settings.clear : dark === desk.dark ? 0.4 : 1
+    readonly property rect solidPart: settings.clear > 0 ? Qt.rect(0, 0, 0, 0) : glass ? Qt.rect(0, barHeight, width, height - barHeight - Math.ceil(corner) - 2) : Qt.rect(0, 0, width, height)
+
     property list<Tab> tabs
     property int current: 0
     readonly property Tab tab: tabs[current] ?? null
@@ -181,7 +186,8 @@ Item {
     Item {
         id: back
         anchors.fill: parent
-        Rectangle { anchors.fill: parent; color: Qt.alpha(room.theme.ground, 1 - room.settings.clear) }
+        Rectangle { width: parent.width; height: room.barHeight; color: Qt.alpha(room.theme.ground, room.veil) }
+        Rectangle { anchors { fill: parent; topMargin: room.barHeight } color: Qt.alpha(room.theme.ground, 1 - room.settings.clear) }
         Item { id: body; clip: true; anchors { fill: parent; topMargin: room.barHeight; bottomMargin: strip.visible ? strip.height : 0 } }
         StatusStrip {
             id: strip

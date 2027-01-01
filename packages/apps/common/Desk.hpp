@@ -4,6 +4,7 @@
 #include <QColor>
 #include <QFileSystemWatcher>
 #include <QObject>
+#include <QRectF>
 #include <QUrl>
 #include <QVariant>
 #include <functional>
@@ -27,6 +28,8 @@ class Desk : public QObject {
   public:
     explicit Desk(QString file = {}, QObject* parent = nullptr);
     Q_INVOKABLE void    minimize();                            // the active window falls into the Dock
+    // Where a window lets nothing through: the compositor makes no glass behind it. Told with the picture that it is true of.
+    Q_INVOKABLE void    covers(QObject* window, const QRectF& part);
     Q_INVOKABLE void    open(const QUrl& what);                // with the app that is set for it
     Q_INVOKABLE void    copy(const QString& text);
     Q_INVOKABLE QString pasted() const;

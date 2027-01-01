@@ -9,6 +9,7 @@ Window {
     id: window
     property Look look: Look { dark: desk.dark; accent: desk.accent; solid: desk.solid }
     property alias frame: frame
+    property bool glass: !look.solid && visibility !== Window.FullScreen // the sidebar and the bar
     property alias tools: frame.tools
     property alias leading: frame.leading
     property alias sidebar: frame.sidebar
@@ -23,8 +24,12 @@ Window {
 
     function learn() { Newton.world.gravity = desk.gravity; Newton.world.friction = desk.friction; Newton.world.amount = desk.amount; if (desk.tempo) Newton.world.tempo = desk.tempo } // an app from before the tempo has none
     Connections { target: desk; function onChanged() { window.learn() } }
+    // The compositor makes no glass behind what is solid. An app from before the glass cannot say it.
+    readonly property rect solidPart: frame.solidPart
+    onSolidPartChanged: if (desk.covers) desk.covers(window, solidPart)
     Component.onCompleted: {
         learn()
+        if (desk.covers) desk.covers(window, solidPart)
         const s = desk.remembered("window", null)
         if (s && s.width >= minimumWidth && s.height >= minimumHeight) { width = s.width; height = s.height }
     }
@@ -34,6 +39,7 @@ Window {
         id: frame
         anchors.fill: parent
         look: window.look
+        glass: window.glass
         active: window.active
         full: window.visibility === Window.FullScreen
         onClose: window.close()

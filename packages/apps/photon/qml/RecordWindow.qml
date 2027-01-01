@@ -19,6 +19,7 @@ AppWindow {
     height: sizes.screen[1]
     minimumWidth: aside ? 260 : 480
     minimumHeight: aside ? Corner.BAR : 340
+    glass: recorder.kind !== "film" && !look.solid && visibility !== Window.FullScreen
     look: Look { dark: desk.dark || window.recorder.kind === "film"; accent: desk.accent; solid: desk.solid }
     title: heading + " – Photon"
     frame.sideShown: false

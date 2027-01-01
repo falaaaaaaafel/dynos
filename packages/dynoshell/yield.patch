@@ -630,7 +630,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  }
  
  // ---------------------------------------------------------------------------
-@@ -341,42 +336,40 @@ function isEmpty(value) {
+@@ -341,42 +336,39 @@ function isEmpty(value) {
  function withBlock(values, key, raw) {
      var next = withoutValue(values, key)
      var block = BLOCKS.filter(function (b) { return b.key === key })[0]
@@ -652,14 +652,13 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -// panels, which win. `laid`: the running Hyprland has the rule.
 -function glassLua(on, laid, xray) {
 -    return on || laid ? [Glass.rule(on, xray)] : []
-+// The one liquid glass of dynOS, for the windows: how see-through those are that are not in front. `glass`: DeskSettings.glassOf.
-+// The glass itself, of windows, panels and the Island, is the compositor's (liquidglass.glsl).
++// Windows are as solid behind as in front: what is glass in one (its sidebar, its bar) the app says itself, and the compositor
++// makes it (liquidglass.glsl). `glass`: DeskSettings.glassOf, null until it is read.
 +function glassLua(glass) {
 +    if (!glass)
 +        return ""
 +
-+    var behind = glass.solid ? 1 : Number((1 - 0.56 * Math.max(0, Math.min(1, glass.clearness))).toFixed(2))
-+    return "hl.config({ decoration = { active_opacity = 1, inactive_opacity = " + behind + ", fullscreen_opacity = 1 } })"
++    return "hl.config({ decoration = { active_opacity = 1, inactive_opacity = 1, fullscreen_opacity = 1 } })"
  }
  
 -// The Lua lines beside hl.config: animations, then rules for panels, workspaces and
@@ -688,7 +687,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          .concat(WindowPlaces.traces(values.places))
          .concat(NewWindows.traces(values.opening))
          .concat(windows)
-@@ -523,7 +516,7 @@ function needsReload(before, after) {
+@@ -523,7 +515,7 @@ function needsReload(before, after) {
      if (Object.keys(a).some(function (k) { return !has(b, k) && optionFor(k) !== null && optionFor(k).hypr !== undefined }))
          return true
  
@@ -697,7 +696,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      var left = traces(b)
  
      if (traces(a).some(function (thing) { return left.indexOf(thing) < 0 }))
-@@ -782,7 +775,7 @@ function cursorLua(values) {
+@@ -782,7 +774,7 @@ function cursorLua(values) {
  }
  
  // The file loaded from hyprland.lua.
@@ -706,11 +705,11 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  // (ThemeTints.js), the colour filter and what the running Hyprland supports
  // (all optional).
  var MARK = "DYNOSHELL_OPTIONS"
-@@ -803,11 +796,11 @@ function fileText(values, currentKbOptions, ipcPrefix, extras) {
+@@ -803,11 +795,11 @@ function fileText(values, currentKbOptions, ipcPrefix, extras) {
      if (lua !== "")
          body.push(lua)
  
-+    section("-- Glass (Appearance): of windows that are not in front", glassLua(more.glass) === "" ? [] : [glassLua(more.glass)])
++    section("-- Windows that are not in front are as solid as the one that is", glassLua(more.glass) === "" ? [] : [glassLua(more.glass)])
      section("-- Mice and touchpads with their own settings", devices)
      section("-- Touchpad gestures that are not as dynOS has them (it reads this: /usr/share/dynos/hyprland.lua)", gestures)
      section("-- Cursor theme and size (used from the next login)", cursor)
@@ -3468,7 +3467,51 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      Binding {
          target: root.inputOptionsManager
          when: root.inputOptionsManager !== null
-@@ -964,6 +963,7 @@ Item {
+@@ -150,6 +149,10 @@ Item {
+ 
+     // Inner margin of the cards behind the page rows.
+     readonly property real boxedPadding: 14
++    // The sidebar and the bar let the compositor's glass through, and have only a breath of their own colour (AppFrame.qml of dynOS).
++    property bool glass: false
++    readonly property real veil: 0.4
++
+     readonly property alias searchBox: sidebar.searchBox
+     readonly property alias way: sidebar
+     readonly property alias pageView: pageFlick
+@@ -703,7 +706,22 @@ Item {
+ 
+         anchors.fill: parent
+ 
+-        color: root.settings.windowColors.surface
++        color: root.glass ? "transparent" : root.settings.windowColors.surface
++
++        Rectangle {
++            objectName: "paper"
++            visible: root.glass
++            anchors { fill: parent; leftMargin: root.sideWidth; topMargin: root.barHeight }
++            color: root.settings.windowColors.surface
++        }
++
++        Rectangle {
++            visible: root.glass
++            x: root.sideWidth
++            width: parent.width - x
++            height: root.barHeight
++            color: Qt.alpha(root.settings.windowColors.surface, root.veil)
++        }
+ 
+         MouseArea {
+             anchors.fill: parent
+@@ -714,7 +732,7 @@ Item {
+         Rectangle {
+             width: root.sideWidth
+             height: parent.height
+-            color: root.settings.windowColors.sidebar
++            color: Qt.alpha(root.settings.windowColors.sidebar, root.glass ? root.veil : 1)
+         }
+ 
+         Rectangle {
+@@ -964,6 +982,7 @@ Item {
          touchbar: touchBarPlace,
          dynio: dynioPlace,
          general: generalPlace,
@@ -3476,7 +3519,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          island: islandStep,
          defaultapps: defaultappsStep,
          printers: printersStep,
-@@ -982,8 +982,6 @@ Item {
+@@ -982,8 +1001,6 @@ Item {
          islandmore: islandPage,
          windows: windowsPage,
          windowlook: windowLookPage,
@@ -3485,7 +3528,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          workspaces: workspacesPage,
          windowrules: windowRulesPage,
          soundmore: soundPage,
-@@ -1026,6 +1024,7 @@ Item {
+@@ -1026,6 +1043,7 @@ Item {
      Component { id: keyLightStep; KeyLightStep { settings: root.settings; win: root } }
      Component { id: dynioPlace; DynioPlace { settings: root.settings; win: root } }
      Component { id: generalPlace; GeneralPlace { settings: root.settings; win: root } }
@@ -3493,7 +3536,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      Component { id: islandStep; IslandStep { settings: root.settings; win: root } }
      Component { id: defaultappsStep; DefaultAppsStep { settings: root.settings; win: root } }
      Component { id: printersStep; PrintersStep { settings: root.settings; win: root } }
-@@ -1127,26 +1126,6 @@ Item {
+@@ -1127,26 +1145,6 @@ Item {
          }
      }
  
@@ -5559,8 +5602,8 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -  is nothing to put back. Its rest (`LiquidGlass.overrides`) joins the overrides of Gaming and Power saver: one layer in
 -  Hyprland (`dynoshell_mode`), one way back. A test walks through every order of the five events that can meet.
 +* There is one liquid glass, that of dynOS: for windows, panels, menus and the Island. Its one setting (clearness, bend of the
-+  edge, solid) is in `~/.config/dynos/desktop.json` (`DeskSettings.glassOf`), on Settings > Appearance. `InputSettings.glassLua`
-+  turns it into the opacity of windows that are not in front; the rows of Hyprland's blur belong to dynOS (`Owned.js`).
++  edge, solid) is in `~/.config/dynos/desktop.json` (`DeskSettings.glassOf`), on Settings > Appearance. Of a window
++  the sidebar and the bar are glass, the page is paper (`SettingsWindow.glass`), in front and behind alike; the rows of Hyprland's blur belong to dynOS (`Owned.js`).
  * A window and its title bar on one pane of HyprGlass (R79, `plugins/titlebars`, Hyprland 0.57): HyprGlass works out its
    pane from the place and size of the window each time it draws. When a window has been listed for drawing, `onePane()` looks
    for its pane, its shadow and its glow, and wraps them in elements that draw them while the window is said to be higher
@@ -5839,6 +5882,27 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      AppWindowPlace {
          id: settingsPlace
  
+@@ -1515,7 +1490,11 @@ PanelWindow {
+         implicitHeight: settingsPlace.normal.height
+         minimumSize: settingsPlace.smallest
+ 
+-        color: appSettings.windowColors.surface
++        // Its sidebar and its bar are of the compositor's glass, as in every window of dynOS.
++        readonly property bool glass: deskBackend.read && !DeskSettings.glassOf(deskBackend.values, appSettings.highContrast || userPreferences.lowResourceMode).solid
++
++        surfaceFormat.opaque: false
++        color: glass ? "transparent" : appSettings.windowColors.surface
+ 
+         // Closed by Hyprland (a shortcut, a rule, its title bar).
+         onClosed: panel.settingsWindowOpen = false
+@@ -1538,6 +1517,7 @@ PanelWindow {
+             id: settingsWindow
+ 
+             anchors.fill: parent
++            glass: settingsFrame.glass
+ 
+             open: panel.settingsWindowOpen
+ 
 --- a/tests/harness/ConfigService.qml.tmpl
 +++ b/tests/harness/ConfigService.qml.tmpl
 @@ -28,7 +28,7 @@ Item {
@@ -6050,7 +6114,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -          check: () => ({ ok: stage.since().filter(l => l.indexOf('name = "dynoshell-glass", enabled = true') > 0).length === 1
 -                  && stage.file().indexOf('name = "dynoshell-glass", enabled = true') > 0,
 -              detail: stage.since().join("|") }) },
-+        // The one glass of dynOS (DeskSettings.glassOf): how see-through the windows are that are not in front.
++        // The one glass of dynOS (DeskSettings.glassOf): windows that are not in front are as solid as the one that is.
 +        { label: "glass: before it is known nothing is said about it", wait: 500,
 +          run: () => { modes.onBattery = false },
 +          check: () => ({ ok: stage.file().indexOf("inactive_opacity") < 0, detail: stage.file() }) },
@@ -6062,7 +6126,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -              detail: stage.since().join("|") + "/" + (FakeSystem.hyprReloads - stage.reloadMark) }) },
 +        { label: "glass: it is sent once and written for the next login", wait: 700,
 +          run: () => { stage.marks = stage.evals().length; mgr.glass = { clearness: 0.5, solid: false } },
-+          check: () => ({ ok: stage.since().filter(l => l.indexOf("inactive_opacity = 0.72") > 0).length === 1 && stage.file().indexOf("inactive_opacity = 0.72") > 0, detail: stage.since().join("|") }) },
++          check: () => ({ ok: stage.since().filter(l => l.indexOf("inactive_opacity = 1,") > 0).length === 1 && stage.file().indexOf("inactive_opacity = 1,") > 0, detail: stage.since().join("|") }) },
  
 -        { label: "R76: ... and is not named again", wait: 700,
 +        { label: "glass: another option does not touch it", wait: 700,
@@ -6093,7 +6157,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -                  && FakeSystem.fileWrites === stage.writeMark && FakeSystem.hyprReloads === stage.reloadMark, detail: stage.since().join(" | ") }) },
 -
 -        { label: "R79: ... Gaming meanwhile: the one layer is taken off and laid again in one text", wait: 700,
-+          check: () => ({ ok: stage.since().length > 0 && stage.file().indexOf("inactive_opacity = 0.72") > 0 && stage.file().indexOf("repeat_rate = 44") > 0, detail: stage.since().join("|") }) },
++          check: () => ({ ok: stage.since().length > 0 && stage.file().indexOf("inactive_opacity = 1,") > 0 && stage.file().indexOf("repeat_rate = 44") > 0, detail: stage.since().join("|") }) },
 +
 +        { label: "glass: a solid app is opaque", wait: 900,
 +          run: () => { stage.marks = stage.evals().length; mgr.setBlock("windowRules", [{ match: { app: "mpv" }, set: { noGlass: true } }]) },
@@ -6133,9 +6197,9 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -          run: () => { stage.kept.modeSent = ""; stage.kept.destroy(); stage.kept = false; stage.marks = stage.evals().length; FakeSystem.saveSilent = true; mgr.setOption("repeatRate", 47); modes.toggle("gaming") },
 +          check: () => ({ ok: stage.lastEval().indexOf("dynoshell_mode = nil") > 0 && stage.lastEval().indexOf("dynoshell_mode = {}") < 0 && mgr.modeSent === "", detail: stage.since().join(" | ") }) },
 +
-+        { label: "glass: solid is no glass at all, without a reload", wait: 700,
++        { label: "glass: another clearness does not touch the windows", wait: 700,
 +          run: () => { stage.marks = stage.evals().length; stage.reloadMark = FakeSystem.hyprReloads; mgr.glass = { clearness: 0.5, solid: true } },
-+          check: () => ({ ok: stage.since().join("|").indexOf("inactive_opacity = 1,") > 0 && stage.file().indexOf("inactive_opacity = 1,") > 0 && FakeSystem.hyprReloads === stage.reloadMark, detail: stage.since().join("|") }) },
++          check: () => ({ ok: stage.since().length === 0 && stage.file().indexOf("inactive_opacity = 1,") > 0 && FakeSystem.hyprReloads === stage.reloadMark, detail: stage.since().join("|") }) },
 +
 +        { label: "a mode that was never sent, because the file did not get written, is not forgotten", wait: 1200,
 +          run: () => { stage.marks = stage.evals().length; FakeSystem.saveSilent = true; mgr.setOption("repeatRate", 47); modes.toggle("gaming") },
@@ -7316,10 +7380,10 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -check(() => assert.deepEqual(offLeaves({ windowAnimation: 'off', workspaceAnimation: 'off' }), ['windows', 'windowsIn', 'windowsOut', 'windowsMove',
 -    'fade', 'fadeIn', 'fadeOut', 'workspaces', 'workspacesIn', 'workspacesOut']));
 -
-+// The one glass of dynOS: windows that are not in front are as see-through as it is clear.
++// Windows that are not in front are as solid as the one that is, however clear the glass is.
 +check(() => assert.equal(m.glassLua(null), '', 'not read yet: as Hyprland has it'));
-+check(() => assert.match(m.glassLua({ clearness: 0.5, solid: false }), /active_opacity = 1, inactive_opacity = 0\.72, fullscreen_opacity = 1/));
-+check(() => assert.match(m.glassLua({ clearness: 9, solid: false }), /inactive_opacity = 0\.44,/));
++check(() => assert.match(m.glassLua({ clearness: 0.5, solid: false }), /active_opacity = 1, inactive_opacity = 1, fullscreen_opacity = 1/));
++check(() => assert.match(m.glassLua({ clearness: 9, solid: false }), /inactive_opacity = 1,/));
 +check(() => assert.match(m.glassLua({ clearness: 0.5, solid: true }), /inactive_opacity = 1,/));
  // Border colour: only when turned on and the accent is readable.
  // R70: the accent colour border is a colour of its own now; the old switch becomes it.
@@ -8127,7 +8191,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      // The names of a Lua config, without Hyprland's own number.
      assert.deepEqual(plain(k.foreignBinds(binds, {})), { 'SUPER+mouse-left': 'drag', 'SUPER+wheel-up': 'toggle special', 'SUPER+2': 'focus' });
 --- a/components/data/HyprGlass.js	2026-12-31 23:56:34.874410093 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,415 +0,0 @@
 -.pragma library
 -.import "../theme/ThemeTints.js" as ThemeTints
@@ -8545,7 +8609,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    })
 -}
 --- a/components/data/LiquidGlass.js	2026-12-31 23:56:34.875906188 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,471 +0,0 @@
 -.pragma library
 -.import "HyprGlass.js" as HyprGlass
@@ -9019,7 +9083,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    return next
 -}
 --- a/components/data/WindowAnimations.js	2026-12-31 23:56:34.878324444 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,603 +0,0 @@
 -.pragma library
 -.import "WindowOptions.js" as WindowOptions
@@ -9625,7 +9689,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    return curves.concat(lines)
 -}
 --- a/components/data/WindowStyles.js	2026-12-31 23:56:34.880994375 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,341 +0,0 @@
 -.pragma library
 -.import "WindowOptions.js" as WindowOptions
@@ -9969,7 +10033,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    return has(look, "animations") && ["borderangle", "shadowangle", "glowangle"].some(function (id) { return has(look.animations, id) && look.animations[id].on })
 -}
 --- a/components/settings/AnimationPreview.qml	2026-12-31 23:56:34.886087524 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,246 +0,0 @@
 -import QtQuick
 -import QtQuick.Shapes
@@ -10218,7 +10282,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    Accessible.name: "Play the animation"
 -}
 --- a/components/settings/AnimationRow.qml	2026-12-31 23:56:34.886263396 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,117 +0,0 @@
 -import QtQuick
 -import "../data/WindowAnimations.js" as WindowAnimations
@@ -10338,7 +10402,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/CurveEditor.qml	2026-12-31 23:56:34.887410689 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,298 +0,0 @@
 -import QtQuick
 -import QtQuick.Shapes
@@ -10639,7 +10703,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/CurveGraph.qml	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,55 +0,0 @@
 -import QtQuick
 -import QtQuick.Shapes
@@ -10697,7 +10761,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/CurveTiles.qml	2026-12-31 23:56:34.887520484 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,87 +0,0 @@
 -import QtQuick
 -import "../data/WindowAnimations.js" as WindowAnimations
@@ -10787,7 +10851,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/GlassLook.qml	2026-12-31 23:56:34.887699217 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,48 +0,0 @@
 -import QtQuick
 -import "../data/InputSettings.js" as InputSettings
@@ -10838,7 +10902,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    function setBlock(key, value) { root.store(LiquidGlass.withTurning(root.stored, value)) }
 -}
 --- a/components/settings/GlassOptions.qml	2026-12-31 23:56:34.887833870 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,360 +0,0 @@
 -import QtQuick
 -import "../theme/Glass.js" as Glass
@@ -11201,7 +11265,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/GlassPicture.qml	2026-12-31 23:56:34.887983751 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,287 +0,0 @@
 -import QtQuick
 -import QtQuick.Effects
@@ -11491,7 +11555,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/LivingColours.qml	2026-12-31 23:56:34.889139197 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,73 +0,0 @@
 -import QtQuick
 -import "../data/WindowAnimations.js" as WindowAnimations
@@ -11567,7 +11631,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/PictureTile.qml	2026-12-31 23:56:34.890002999 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,87 +0,0 @@
 -import QtQuick
 -
@@ -11657,7 +11721,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/StyleTile.qml	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,180 +0,0 @@
 -import QtQuick
 -import QtQuick.Effects
@@ -11840,7 +11904,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/WindowStyleList.qml	2026-12-31 23:56:34.896299938 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,185 +0,0 @@
 -import QtQuick
 -import "../data/WindowStyles.js" as WindowStyles
@@ -12028,7 +12092,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/pages/LiquidGlassPage.qml	2026-12-31 23:56:34.898519992 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,145 +0,0 @@
 -import QtQuick
 -import ".."
@@ -12176,7 +12240,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/pages/WindowMotionPage.qml	2026-12-31 23:56:34.900416114 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,325 +0,0 @@
 -import QtQuick
 -import ".."
@@ -12504,7 +12568,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/tests/unit/fixtures/hyprctl-animations-0.57.2.json	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,331 +0,0 @@
 -[[
 -{
@@ -12838,7 +12902,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    "Y1": 1.00
 -}]]
 --- a/tests/unit/hyprglass.test.cjs	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,148 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';
@@ -12989,7 +13053,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -
 -console.log(`ok   hyprglass: ${cases} cases`);
 --- a/tests/unit/liquid-glass.test.cjs	2026-12-31 23:56:34.927857046 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,260 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';
@@ -13252,7 +13316,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -
 -console.log(`ok   liquid-glass: ${cases} cases`);
 --- a/tests/unit/window-animations.test.cjs	2026-12-31 23:56:34.929469059 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,148 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';
@@ -13403,7 +13467,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -
 -console.log(`ok   window-animations: ${cases} cases`);
 --- a/tests/unit/window-styles.test.cjs	2026-12-31 23:56:34.930196534 +0700
-+++ /dev/null	2027-01-01 09:07:54.472970988 +0700
++++ /dev/null	2027-01-01 11:33:12.519806331 +0700
 @@ -1,148 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';

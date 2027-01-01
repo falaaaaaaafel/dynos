@@ -21,8 +21,15 @@ if(NOT DYNOS_SHELL)
   message(WARNING "The shell of dynOS is not here: the windows are not tested")
 endif()
 
-add_library(common STATIC common/Desk.cpp common/Desk.hpp common/Held.cpp common/Held.hpp common/Menus.cpp common/Menus.hpp)
+add_library(common STATIC common/Desk.cpp common/Desk.hpp common/Held.cpp common/Held.hpp common/Menus.cpp common/Menus.hpp common/Solid.cpp common/Solid.hpp)
 target_link_libraries(common PUBLIC Qt6::Core Qt6::DBus Qt6::Gui Qt6::Qml Qt6::Quick)
+if(NOT APPLE)                  # the compositor is told what part of a window is solid
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(WAYLAND REQUIRED IMPORTED_TARGET wayland-client)
+  set(QT_NO_PRIVATE_MODULE_WARNING ON)                          # Solid.cpp asks which Qt it runs with
+  find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
+  target_link_libraries(common PUBLIC PkgConfig::WAYLAND Qt6::GuiPrivate)
+endif()
 target_compile_options(common PUBLIC -Wall -Wextra)
 
 # dynos_app(Sigma [SOURCES more.cpp ...] [LIBRARIES ...]): sigma/main.cpp, sigma/qml, sigma/org.dynos.Sigma.{desktop,svg}

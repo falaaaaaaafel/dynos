@@ -17,6 +17,7 @@ AppWindow {
     height: 500
     minimumWidth: 340
     minimumHeight: 192
+    glass: !theatre.dim && !look.solid && visibility !== Window.FullScreen // a film goes on below the bar
     look: Look { dark: desk.dark || theatre.dim; accent: desk.accent; solid: desk.solid }
     title: heading ? heading + " – Photon" : "Photon"
     heading: player.title + (theatre.cutter.unsaved ? " — Edited" : "")
