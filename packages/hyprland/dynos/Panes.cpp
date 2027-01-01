@@ -251,7 +251,8 @@ struct SWanted {
     SKey    key;
     float   alpha = 1;
     bool    cut   = false; // only where the surface is not empty
-    std::vector<SKey> more; // of its other panes
+    float   there = 1;     // of the pane alone: it fades (SPanel)
+    std::vector<std::pair<SKey, float>> more; // its other panes
 };
 
 enum class eGlass : uint8_t {
@@ -318,14 +319,18 @@ static eGlass wanted(CRenderContext& ctx, CSurfacePassElement& element, const SR
         if (const auto REGION = glassRegion(DATA.surface); !REGION.empty()) {
             const auto  OWN = DATA.pLS ? panesIn(REGION) : std::vector<CRegion>{REGION};
             std::vector<SBlurShape> shapes;
+            std::vector<float>      there;
             for (const auto& ONE : OWN)
-                if (const auto PANEL = glassOf(ONE, pane, SCALE); PANEL && PANEL->box.w >= 1 && PANEL->box.h >= 1)
+                if (const auto PANEL = glassOf(ONE, pane, SCALE); PANEL && PANEL->box.w >= 1 && PANEL->box.h >= 1) {
                     shapes.push_back(*PANEL);
+                    there.push_back(panelIn(ONE)->there);
+                }
             if (shapes.empty())
                 return eGlass::NONE;
-            shape = shapes[0];
+            shape     = shapes[0];
+            out.there = there[0];
             for (size_t i = 1; i < shapes.size(); ++i)
-                out.more.push_back(keyOf(shapes[i], DATA.pLS->m_namespace, SCALE));
+                out.more.emplace_back(keyOf(shapes[i], DATA.pLS->m_namespace, SCALE), there[i]);
         }
     if (shape.box.w < 1 || shape.box.h < 1)
         return eGlass::NONE;
@@ -392,7 +397,8 @@ static eGlass wanted(CRenderContext& ctx, CTexPassElement& element, const SRende
     if (keys.empty())
         return eGlass::NONE;
     out.key = keys[0];
-    out.more.assign(keys.begin() + 1, keys.end());
+    for (size_t i = 1; i < keys.size(); ++i)
+        out.more.emplace_back(keys[i], 1.F);
     return eGlass::PANE;
 }
 
@@ -496,7 +502,7 @@ SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement
         }
 
         // A surface with several panes: all of them are worked out before the first is drawn, so none shows another.
-        const auto planFor = [&](const SKey& KEY) {
+        const auto planFor = [&](const SKey& KEY, float there) {
             const int NTH = times[NAME]++;
             auto      it  = std::ranges::find_if(screen->panes, [&](const auto& pane) { return pane->nth == NTH && pane->of == NAME; });
             if (it == screen->panes.end()) {
@@ -519,13 +525,14 @@ SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement
 
             auto plan   = makeShared<SPanePlan>();
             plan->pane  = *it;
+            plan->there = there;
             plan->fresh = pane.stale.copy().intersect(SCREEN).intersect(want.box).subtract(covered[i]).subtract(want.hidden);
             simplify(plan->fresh, 12);
             if (!plan->fresh.empty())
                 plan->needs = plan->fresh.copy().expand(std::ceil(reachOf(pane.key))).intersect(surroundings(pane.key, MONITOR->m_transformedSize));
 
             // The pane, but for its round corners and its outermost pixels.
-            if (want.alpha >= 1.F && !want.cut) {
+            if (want.alpha * there >= 1.F && !want.cut) {
                 const double IN = std::ceil(pane.key.radius) + 1;
                 const auto&  P  = pane.whole;
                 if (P.w > 2 * IN && P.h > 2 * IN)
@@ -538,11 +545,11 @@ SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement
             all.needs.add(plan->needs);
             return plan;
         };
-        const auto plan  = planFor(want.key);
+        const auto plan  = planFor(want.key, want.there);
         CRegion    fresh = plan->fresh;
         auto       last  = plan;
-        for (const auto& KEY : want.more) {
-            last->next = planFor(KEY);
+        for (const auto& [KEY, THERE] : want.more) {
+            last->next = planFor(KEY, THERE);
             last       = last->next;
             plan->needs.add(last->needs);
             plan->solid.add(last->solid);
@@ -756,6 +763,9 @@ void Dynos::paintGlass(CRenderContext& ctx, const SP<SPanePlan>& plan, float alp
     if (!plan || alpha <= 0)
         return;
     paintGlass(ctx, plan->next, alpha, where);
+    alpha *= plan->there;
+    if (alpha <= 0)
+        return;
     if (!fits(*plan->pane))
         return;
     auto&      gl     = *g_pHyprOpenGL;

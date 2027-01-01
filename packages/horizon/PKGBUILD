@@ -1,0 +1,17 @@
+# The thinking part of Horizon. The desktop (shell/panels/Horizon.qml) draws it and starts this program only while it is needed.
+pkgname=dynos-horizon
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='What Horizon of dynOS thinks with: search, sums, units, times, files'
+arch=(x86_64)
+url='https://github.com/falaaaaaaafel/dynos'
+license=(GPL-3.0-or-later)
+depends=(gcc-libs tzdata)
+optdepends=('cliphist: what was copied before' 'wl-clipboard: to copy it again')
+makedepends=(cargo)
+options=(!debug !lto)   # Cargo.toml has its own
+
+_cargo() { ( cd "$startdir" && CARGO_TARGET_DIR="$srcdir/target" cargo "$@" --locked ); }
+build() { _cargo build --release; }
+check() { _cargo test; }
+package() { install -Dm755 "$srcdir/target/release/dynos-horizon" -t "$pkgdir/usr/bin"; }

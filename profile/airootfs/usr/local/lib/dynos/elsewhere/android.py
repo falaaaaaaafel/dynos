@@ -153,7 +153,7 @@ def open_file(file, more=()):
         code, said = tool("install", file, far=lambda row: far(min(0.95, 0.05 + next(steps, 90) * 0.01), "Installing"))
         if code:
             raise Problem(next((words for key, words in REASONS if key in said.lower()), f"“{name}” could not be installed. What happened is in {LOG}."))
-    if not desk.window(f"{'Update' if old else 'Add'} “{name}”{'' if old else ' to dynOS'}?", f"Version {facts.get('versionName') or facts.get('version', '?')}, for Android. It goes into Apps.", "Update and Open" if old else "Add and Open",
+    if not desk.window(f"{'Update' if old else 'Add'} “{name}”{'' if old else ' to dynOS'}?", f"Version {facts.get('versionName') or facts.get('version', '?')}, for Android. It goes into Horizon.", "Update and Open" if old else "Add and Open",
                        install, icon=icon, app=HANDLER):
         return None
     enter(package, name, facts["icon"])
@@ -179,7 +179,7 @@ def after(code, seconds, begin, name):
     for package, label in here.items():           # a store may have brought others, or taken some away
         if package not in known:
             enter(package, label)
-            desk.notify(label, "It is in Apps now.", HANDLER)
+            desk.notify(label, "It is in Horizon now.", HANDLER)
     for package, app in known.items():
         if here and package not in here:
             desk.leave(app)

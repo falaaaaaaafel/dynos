@@ -5,14 +5,14 @@
 const COLUMNS = [
     [
         { title: "Apps", rows: [
-            ["Search", "⌘Space", "SUPER + space"], ["All apps", "F4", "F4"], ["Menus of the app", "⌥", ""],
+            ["Horizon", "⌘Space F4", "SUPER + space"], ["Menus of the app", "⌥", ""],
             ["Next app", "⌘Tab", "SUPER + Tab"], ["Next window of the app", "⌘`", "SUPER + grave"],
             ["Settings of the app", "⌘,", ""], ["Hide", "⌘H", "SUPER + H"], ["Hide the others", "⌥⌘H", "SUPER + ALT + H"],
             ["Quit", "⌘Q", "SUPER + Q"], ["Force quit", "⌥⌘⎋", "SUPER + ALT + Escape"]] },
         { title: "Trackpad", rows: [
             ["Drag, select text", "3 fingers", "drag_3fg = 1"], ["Move, resize a window", "⌘, ⌥⌘ 3 fingers", "SUPER + ALT + mouse:272"],
             ["Another desktop", "4 fingers ↔", "fingers = fingers, direction = \"horizontal\", action"], ["Mission Control, app windows", "4 fingers ↕", "follows(\"vertical\", 640"],
-            ["All apps, show desktop", "4 fingers pinch", "fingers = 4, direction = \"pinch\""], ["Take the window along", "⌘ 4 fingers ↔", "fingers = fingers, direction = \"horizontal\", mods = \"SUPER\""],
+            ["Horizon, show desktop", "4 fingers pinch", "fingers = 4, direction = \"pinch\""], ["Take the window along", "⌘ 4 fingers ↔", "fingers = fingers, direction = \"horizontal\", mods = \"SUPER\""],
             ["Control Center, notifications", "⌘ 4 fingers ↕", "fingers = fingers, direction = \"vertical\", mods = \"SUPER\""],
             ["Magnify the screen", "⌘ 2 fingers pinch", "fingers = 2, direction = \"pinch\""]] }
     ],

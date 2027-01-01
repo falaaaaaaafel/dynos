@@ -1,4 +1,5 @@
 #include "Desk.hpp"
+#include "Cut.hpp"
 #include "Held.hpp"
 #include "Menus.hpp"
 #include "Solid.hpp"
@@ -64,6 +65,11 @@ void Desk::minimize() {
 void Desk::covers(QObject* window, const QRectF& part) {
     if (auto* w = qobject_cast<QQuickWindow*>(window))
         Solid::of(w)->set(part);
+}
+
+void Desk::cut(QObject* page, double radius) {
+    if (auto* item = qobject_cast<QQuickItem*>(page))
+        Cut::of(item)->setRadius(radius);
 }
 
 void Desk::open(const QUrl& what) {

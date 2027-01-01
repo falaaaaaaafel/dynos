@@ -4,8 +4,9 @@
 use std::collections::BTreeMap;
 
 use crate::{
+    emoji::{CELL, Row},
     lay::{APART, EDGE, ESC, GAP, HEIGHT, HELD, NEAR, SIDE, SIGN, START, TALL, WORDS, width},
-    motion::Spring,
+    motion::{Roll, Spring},
     paint::{ACCENT, Colour, Frame, HOVER, LINE, QUIET, RED, Signs, TEXT, WHITE},
     scene::{Act, Face, Item, Kind, Level, Scene, Tone},
 };
@@ -56,6 +57,8 @@ enum Grip {
     Button(String),
     Line { id: String, level: Option<Level>, from: f64, start: f32, long: f32, since: f64, moved: bool, end: bool },
     Pick { id: String, start: f32, moved: bool, over: usize },
+    /// The row of emoji, and the one that is meant as long as the finger has not moved.
+    Row { id: String, start: f32, one: Option<usize> },
     /// The rest of this touch means nothing.
     Over,
 }
@@ -65,6 +68,8 @@ pub struct Stage {
     grip: Grip,
     fingers: BTreeMap<u32, f32>,
     accent: Colour,
+    /// How far the row of emoji is moved.
+    roll: Roll,
 }
 
 fn face_wide(face: &Face, signs: &mut Signs) -> f32 {
@@ -87,6 +92,7 @@ fn tail_wide(text: &str, signs: &mut Signs) -> f32 {
 fn natural(item: &Item, signs: &mut Signs) -> f32 {
     match &item.kind {
         Kind::Button => 2.0 * SIDE + face_wide(&item.face, signs),
+        Kind::Emoji(_) => SLIDE,
         Kind::Pick { cells, .. } => cells.len() as f32 * (cells.iter().map(|c| face_wide(c, signs)).fold(0.0, f32::max) + 2.0 * SIDE).clamp(TALL + SIDE, CELL_MOST),
         Kind::Line { head, tail, .. } => {
             let (head, tail) = (tail_wide(head, signs), tail_wide(tail, signs));
@@ -162,7 +168,7 @@ pub fn lay_out(scene: &Scene, signs: &mut Signs) -> Vec<(Item, f32, f32)> {
 
 impl Stage {
     pub fn new() -> Self {
-        Self { live: vec![], grip: Grip::Free, fingers: BTreeMap::new(), accent: ACCENT }
+        Self { live: vec![], grip: Grip::Free, fingers: BTreeMap::new(), accent: ACCENT, roll: Roll::new(0.0) }
     }
 
     pub fn set_accent(&mut self, accent: Colour) {
@@ -171,7 +177,7 @@ impl Stage {
 
     /// Nothing is on its way.
     pub fn still(&self, now: f64) -> bool {
-        self.live.iter().all(|l| [&l.left, &l.right, &l.there, &l.light, &l.held, &l.value, &l.chosen, &l.turned].iter().all(|s| s.still(now)))
+        self.roll.still(now) && self.live.iter().all(|l| [&l.left, &l.right, &l.there, &l.light, &l.held, &l.value, &l.chosen, &l.turned].iter().all(|s| s.still(now)))
     }
 
     pub fn touched(&self) -> bool {
@@ -184,6 +190,10 @@ impl Stage {
         for (new, left, right) in lay_out(scene, signs) {
             let value = if let Kind::Line { value, .. } = new.kind { value } else { 0.0 };
             let chosen = if let Kind::Pick { at, .. } = new.kind { at.unwrap_or(0) as f64 } else { 0.0 };
+            if let Kind::Emoji(row) = &new.kind {
+                let most = f64::from(row.long() - (right - left));
+                if self.live.iter().any(|l| l.item.id == new.id && l.there.goal > 0.0) { self.roll.most = most.max(0.0) } else { self.roll = Roll::new(most) }
+            }
             let Some(old) = self.live.iter_mut().find(|l| l.item.id == new.id) else {
                 let (wide, far) = (f64::from(right - left), 480.0);
                 let mut there = Spring::at(0.0, far, 0.004);
@@ -223,7 +233,7 @@ impl Stage {
         }
         // Its button went away under the finger.
         let lost = match &self.grip {
-            Grip::Button(id) | Grip::Line { id, .. } | Grip::Pick { id, .. } => !self.live.iter().any(|l| l.stays && l.item.id == *id),
+            Grip::Button(id) | Grip::Line { id, .. } | Grip::Pick { id, .. } | Grip::Row { id, .. } => !self.live.iter().any(|l| l.stays && l.item.id == *id),
             _ => false,
         };
         if lost {
@@ -292,6 +302,16 @@ impl Stage {
                 self.grip = Grip::Line { id, level, from: l.value.value(now), start: x, long: to - from, since: now, moved: false, end: false };
                 vec![Deed::Click]
             }
+            Kind::Emoji(row) => {
+                let still = self.roll.hold(f64::from(x), now);
+                let one = row.at(x - l.left.goal as f32 + self.roll.value(now) as f32).filter(|_| still);
+                if let Some(one) = one {
+                    l.chosen.put(one as f64);
+                    l.light.put(1.0);
+                }
+                self.grip = Grip::Row { id, start: x, one };
+                if one.is_some() { vec![Deed::Click] } else { vec![] }
+            }
             Kind::Pick { cells, .. } => {
                 let over = cell_at(l.left.goal as f32, l.right.goal as f32, cells.len(), x);
                 l.chosen.to(over as f64, now);
@@ -354,6 +374,12 @@ impl Stage {
                 {
                     l.chosen.to(at.unwrap_or(0) as f64, now);
                 }
+                vec![]
+            }
+            Grip::Row { id, .. } => {
+                self.light(&id, false, now);
+                self.roll.hold(0.0, now);
+                self.roll.let_go(now);
                 vec![]
             }
             _ => vec![],
@@ -430,6 +456,16 @@ impl Stage {
                 self.grip = Grip::Pick { id, start, moved, over: now_over };
                 if now_over == over { vec![] } else { vec![Deed::Click] }
             }
+            Grip::Row { id, start, one } => {
+                if one.is_none() || (x - start).abs() > TAP {
+                    if one.is_some() {
+                        self.light(&id, false, now);
+                        self.grip = Grip::Row { id, start, one: None };
+                    }
+                    self.roll.follow(f64::from(x), now);
+                }
+                vec![]
+            }
             _ => vec![],
         }
     }
@@ -489,8 +525,25 @@ impl Stage {
                 let Kind::Pick { does, .. } = l.item.kind else { return vec![] };
                 vec![Deed::Cell(does, over), Deed::Release]
             }
+            Grip::Row { id, one, .. } => {
+                self.light(&id, false, now);
+                self.roll.let_go(now);
+                one.map_or(vec![], |one| vec![Deed::Cell("emoji", one), Deed::Release])
+            }
             _ => vec![],
         }
+    }
+
+    pub fn shows_emoji(&self) -> bool {
+        self.live.iter().any(|l| matches!(l.item.kind, Kind::Emoji(_)))
+    }
+
+    /// To the beginning of the next group of emoji; after the last one to the first.
+    pub fn next_group(&mut self, now: f64) {
+        let Some((row, room)) = self.live.iter().find_map(|l| if let (true, Kind::Emoji(row)) = (l.stays, &l.item.kind) { Some((row.clone(), l.right.goal - l.left.goal)) } else { None }) else { return };
+        let at = self.roll.value(now);
+        let next = row.starts.iter().map(|s| f64::from(row.place(*s))).find(|p| *p > at + 1.0 && at + 1.0 < self.roll.most).unwrap_or(0.0);
+        self.roll.go(next, room, now);
     }
 
     /// The bar goes dark, or something takes it over.
@@ -504,9 +557,14 @@ impl Stage {
 
     pub fn draw(&mut self, frame: &mut Frame, now: f64, signs: &mut Signs) {
         frame.clear();
+        self.roll.tick(now);
         self.live.retain(|l| l.stays || !l.there.still(now));
         for l in &self.live {
-            draw(l, frame, now, signs, self.accent);
+            if let Kind::Emoji(row) = &l.item.kind {
+                draw_row(l, row, &self.roll, frame, now, signs);
+            } else {
+                draw(l, frame, now, signs, self.accent);
+            }
         }
     }
 }
@@ -523,7 +581,7 @@ fn level_of(item: &Item) -> Option<Level> {
 fn answers(item: &Item) -> bool {
     match item.kind {
         Kind::Button => item.act != Act::None,
-        Kind::Pick { .. } => true,
+        Kind::Pick { .. } | Kind::Emoji(_) => true,
         Kind::Line { .. } => level_of(item).is_some() || item.act == Act::Seek,
     }
 }
@@ -557,6 +615,39 @@ fn base() -> f32 {
     HEIGHT / 2.0 + WORDS * 0.727 / 2.0
 }
 
+/// What is in sight of the row; where it goes on, its light goes as at every edge of dynOS (look/EdgeFade.js).
+fn draw_row(l: &Live, row: &Row, roll: &Roll, frame: &mut Frame, now: f64, signs: &mut Signs) {
+    let (left, right, there) = (l.left.value(now) as f32, l.right.value(now) as f32, l.there.value(now) as f32);
+    let at = roll.value(now) as f32;
+    let edge = ((right - left) / 6.0).clamp(1.0, 2.0 * 36.0);
+    let (before, after) = ((at / edge).clamp(0.0, 1.0), ((roll.most as f32 - at) / edge).clamp(0.0, 1.0));
+    let ink = |x: f32| {
+        let of = |far: f32, much: f32| { let u = (1.0 - far / edge).clamp(0.0, 1.0); 1.0 - 0.96 * much * (1.0 - (-3.2 * u * u).exp()) / (1.0 - (-3.2f32).exp()) };
+        there * of(x - left, before) * of(right - x, after)
+    };
+    let light = l.light.value(now) as f32;
+    for i in row.from(at)..row.all.len() {
+        let x = left + row.place(i) - at;
+        if x >= right {
+            break;
+        }
+        if light > 0.0 && l.chosen.goal as usize == i && x >= left && x + CELL <= right {
+            frame.capsule(x + 2.0, x + CELL - 2.0, TALL, WHITE, TOUCHED * light * ink(x + CELL / 2.0));
+        }
+        if i > 0 && row.starts.contains(&i) && x - APART / 2.0 - 1.0 > left {
+            let middle = x - APART / 2.0;
+            frame.capsule(middle - 1.0, middle + 1.0, SIGN, WHITE, LINE * ink(middle));
+        }
+        if let Some(one) = signs.pictures().and_then(|p| p.picture(row.all[i].0)) {
+            frame.picture(&one, x + (CELL - one.width as f32) / 2.0, (left, right), ink);
+        }
+    }
+    // The line after the last one in sight.
+    if let Some(next) = row.starts.iter().map(|s| left + row.place(*s) - at - APART / 2.0).find(|m| *m + APART / 2.0 >= right && *m + 1.0 < right) {
+        frame.capsule(next - 1.0, next + 1.0, SIGN, WHITE, LINE * ink(next));
+    }
+}
+
 fn draw(l: &Live, frame: &mut Frame, now: f64, signs: &mut Signs, accent: Colour) {
     let there = l.there.value(now) as f32;
     let (left, right) = (l.left.value(now) as f32, l.right.value(now) as f32);
@@ -579,6 +670,7 @@ fn draw(l: &Live, frame: &mut Frame, now: f64, signs: &mut Signs, accent: Colour
             }
             put_face(&one.face, left, right, TEXT, ink * turned, frame, signs);
         }
+        Kind::Emoji(_) => {}
         Kind::Pick { cells, at, .. } => {
             let wide = (right - left) / cells.len().max(1) as f32;
             frame.capsule(left, right, TALL, WHITE, HOVER * there);
@@ -619,3 +711,121 @@ fn draw(l: &Live, frame: &mut Frame, now: f64, signs: &mut Signs, accent: Colour
 }
 
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::{Page, World, compose};
+
+    /// The page with its row, open and at rest. None: no font for emoji here.
+    fn open() -> Option<(Stage, Signs, World, f32, f32)> {
+        let mut signs = Signs::new().expect("Inter");
+        let row = signs.pictures()?.row(&["🎉", "👍"]);
+        let world = World { page: Page::Emoji, emoji: row.into(), own: crate::sheet::own(), ..World::default() };
+        let mut stage = Stage::new();
+        stage.show(&compose(&world), 0.0, &mut signs);
+        stage.settle();
+        let l = stage.live.iter().find(|l| matches!(l.item.kind, Kind::Emoji(_)))?;
+        let (left, right) = (l.left.goal as f32, l.right.goal as f32);
+        Some((stage, signs, world, left, right))
+    }
+    fn picture(stage: &mut Stage, signs: &mut Signs, now: f64) -> Frame {
+        let mut frame = Frame::new(width() as usize, HEIGHT as usize);
+        stage.draw(&mut frame, now, signs);
+        frame
+    }
+
+    #[test]
+    fn a_tap_types_one_and_the_row_stays() {
+        let Some((mut stage, mut signs, world, left, right)) = open() else { return };
+        assert!(right - left > 10.0 * CELL, "room for more than ten: {}", right - left);
+        for (i, name) in [(0, "🎉"), (1, "👍"), (2, "😀"), (4, "😄")] {
+            let x = left + world.emoji.place(i) + CELL / 2.0;
+            assert_eq!(stage.down(1, x, 1.0, &mut signs), [Deed::Click]);
+            assert!(stage.moved(1, x + TAP - 1.0, 1.05).is_empty());
+            assert_eq!(stage.up(1, 1.1, &mut signs), [Deed::Cell("emoji", i), Deed::Release]);
+            assert_eq!(world.emoji.all[i].1, name);
+        }
+        assert_eq!(stage.roll.value(2.0), 0.0);
+        // Between the last used and the first group there is nothing.
+        assert!(stage.down(1, left + 2.0 * CELL + APART / 2.0, 3.0, &mut signs).is_empty() && stage.up(1, 3.1, &mut signs).is_empty());
+    }
+
+    #[test]
+    fn a_swipe_moves_it_types_nothing_and_comes_to_rest() {
+        let Some((mut stage, mut signs, _, left, _)) = open() else { return };
+        let first = picture(&mut stage, &mut signs, 0.9);
+        stage.down(1, left + 600.0, 1.0, &mut signs);
+        for i in 1..=6 {
+            assert!(stage.moved(1, left + 600.0 - 60.0 * i as f32, 1.0 + f64::from(i) * 0.016).is_empty());
+        }
+        assert!(stage.up(1, 1.096, &mut signs).is_empty());
+        assert!(!stage.still(1.1));
+        // A finger that stops it types nothing either.
+        stage.down(1, left + 100.0, 1.2, &mut signs);
+        assert!(stage.up(1, 1.25, &mut signs).is_empty());
+        let mut now = 1.25;
+        while !stage.still(now) && now < 9.0 {
+            now += 1.0 / 60.0;
+            picture(&mut stage, &mut signs, now);
+        }
+        assert!(now < 4.0 && stage.roll.value(now) > 300.0);
+        let (a, b) = (picture(&mut stage, &mut signs, now), picture(&mut stage, &mut signs, now + 5.0));
+        assert!(a.pixels == b.pixels && a.pixels != first.pixels);
+    }
+
+    #[test]
+    fn from_group_to_group_and_round() {
+        let Some((mut stage, mut signs, world, left, right)) = open() else { return };
+        let row = world.emoji.clone();
+        let mut now = 1.0;
+        for start in row.starts.iter().skip(1) {
+            stage.next_group(now);
+            now += 3.0;
+            picture(&mut stage, &mut signs, now);
+            assert!(stage.still(now));
+            assert_eq!(stage.roll.value(now), f64::from(row.place(*start)).min(f64::from(row.long() - (right - left))));
+        }
+        stage.next_group(now);
+        // At most one more: the last group begins before the end of the row.
+        if stage.roll.value(now + 3.0) != 0.0 {
+            stage.next_group(now + 3.0);
+        }
+        assert_eq!(stage.roll.value(now + 9.0), 0.0);
+    }
+
+    #[test]
+    fn it_stays_between_its_neighbours_and_goes_when_locked() {
+        let Some((mut stage, mut signs, mut world, left, right)) = open() else { return };
+        stage.roll.go(500.0, f64::from(right - left), 0.5);
+        let frame = picture(&mut stage, &mut signs, 9.0);
+        // Colour is only in the row: everything else here is grey.
+        for (i, p) in frame.pixels.iter().enumerate() {
+            let (x, c) = ((i % frame.width) as f32, [(p >> 16) & 255, (p >> 8) & 255, p & 255]);
+            if x < left || x >= right {
+                assert!(c.iter().max().unwrap() - c.iter().min().unwrap() < 8 || x > right + 2.0 * TALL, "{x}: {c:?}");
+            }
+        }
+        assert!(stage.shows_emoji());
+        world.locked = true;
+        stage.show(&compose(&world), 10.0, &mut signs);
+        assert!(stage.down(1, left + 200.0, 10.1, &mut signs).is_empty());
+        picture(&mut stage, &mut signs, 12.0);
+        assert!(!stage.shows_emoji());
+    }
+
+    /// What a second of sliding costs; for a look: cargo test -- --nocapture costs
+    #[test]
+    fn costs() {
+        let Some((mut stage, mut signs, _, left, _)) = open() else { return };
+        stage.down(1, left + 900.0, 1.0, &mut signs);
+        (1..=6).for_each(|i| { stage.moved(1, left + 900.0 - 130.0 * i as f32, 1.0 + f64::from(i) * 0.016); });
+        stage.up(1, 1.096, &mut signs);
+        let (began, mut all, mut now) = (std::time::Instant::now(), 0, 1.1);
+        while !stage.still(now) {
+            picture(&mut stage, &mut signs, now);
+            (all, now) = (all + 1, now + 1.0 / 60.0);
+        }
+        eprintln!("{all} pictures, {:.2} ms each, {:.0} px far", began.elapsed().as_secs_f64() * 1000.0 / f64::from(all), stage.roll.value(now));
+    }
+}

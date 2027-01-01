@@ -30,6 +30,7 @@ class Desk : public QObject {
     Q_INVOKABLE void    minimize();                            // the active window falls into the Dock
     // Where a window lets nothing through: the compositor makes no glass behind it. Told with the picture that it is true of.
     Q_INVOKABLE void    covers(QObject* window, const QRectF& part);
+    Q_INVOKABLE void    cut(QObject* page, double radius);     // round corners for an item of a window of glass: see Cut.hpp
     Q_INVOKABLE void    open(const QUrl& what);                // with the app that is set for it
     Q_INVOKABLE void    copy(const QString& text);
     Q_INVOKABLE QString pasted() const;

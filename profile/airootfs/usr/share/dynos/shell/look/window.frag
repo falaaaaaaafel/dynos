@@ -3,7 +3,7 @@
 
 // A window as one sees it, made from the picture that its app draws (mission/WindowPicture.qml): the round corner, the room
 // around the app, where its own edge goes on outward as in the compositor (packages/hyprland/dynos/Room.cpp), the bar on top,
-// the shadow, and a ring when it is chosen. All lengths are those of the picture, so it looks the same at every size.
+// the shadow, and a ring when it is chosen. Where the app lets its glass through there is its paper instead: nothing is blurred for a picture. All lengths are those of the picture, so it looks the same at every size.
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform buf {
@@ -33,6 +33,10 @@ void main() {
     float under = glassDepth(at - vec2(0.0, drop), halfBox, radius, power, capillary, unused, none);
     float cover = clamp(over + 0.5, 0.0, 1.0), rim = clamp(over + ring + 0.5, 0.0, 1.0);
     vec4  body = place.y < bar ? paper : texture(source, clamp((place - app.xy) / app.zw, 0.0, 1.0)); // past the edge: the edge
+    vec2  into = place - app.xy;
+    // An app that does not reach into the corners is shown itself, on top of this.
+    if (app.x > 0.0 && into.x > 0.0 && into.y > 0.0 && into.x < app.z && into.y < app.w) body = paper;
+    else body += paper * (1.0 - body.a);
     vec4  lit = ring > 0.0 ? accent * rim : vec4(0.0);
     vec4  sum = vec4(0.0, 0.0, 0.0, shadow / (1.0 + exp(-under / soft)));
     sum = lit + sum * (1.0 - lit.a);

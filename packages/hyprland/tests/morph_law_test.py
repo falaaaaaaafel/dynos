@@ -10,7 +10,7 @@ def text(p): return open(p, encoding="utf-8").read()
 def ok(what, good, seen=""):
     global failed; failed += not good; print("OK    " if good else "FAILED", what, seen)
 def load(p, names): r = js.evaluate("var %s=(function(){%s; return {%s}})()" % (p[0], re.sub(r"^\.(pragma|import).*$", "", text(shell + p[1]), flags=re.M), ", ".join(f"{n}: {n}" for n in names.split()))); assert not r.isError(), r.toString()
-load(("Newton", "physics/Newton.js"), "GEL springOf"); load(("Optics", "physics/Optics.js"), "capillary"); load(("Corner", "look/Corner.js"), "powerOf POWER"); load(("Law", "physics/Morph.js"), "at ink fits part BORN SEED")
+load(("Newton", "physics/Newton.js"), "GEL springOf"); load(("Optics", "physics/Optics.js"), "capillary"); load(("Corner", "look/Corner.js"), "powerOf POWER"); load(("Law", "physics/Morph.js"), "at ink glass fits part BORN SEED")
 v = lambda e: js.evaluate(e).toNumber()
 
 with tempfile.TemporaryDirectory() as d:
@@ -22,8 +22,8 @@ with tempfile.TemporaryDirectory() as d:
 menus = ((224, 176, 12, 0, 0), (200, 116, 12, 100, 116), (224, 400, 12, 230, 250), (150, 82, 12, 12, 12), (90, 28, 12, 40, -14), (560, 420, 12, 300, 470)); worst = 0
 for n, row in enumerate(lines):
     w, h, c, x, y = menus[n // 1001]; p = row[0] / 1000
-    s = js.evaluate(f"(function(){{ var s = Law.at({p!r}, {{ width: {w}, height: {h} }}, {c}, {{ x: {x}, y: {y}, size: Law.SEED }}); return [s.x, s.y, s.width, s.height, s.radius, Law.ink({p!r}), Law.part(s, {{ width: {w}, height: {h} }}, {c})] }})()")
-    worst = max(worst, max(abs(s.property(i).toNumber() - row[1 + i]) for i in range(7)))
+    s = js.evaluate(f"(function(){{ var s = Law.at({p!r}, {{ width: {w}, height: {h} }}, {c}, {{ x: {x}, y: {y}, size: Law.SEED }}); return [s.x, s.y, s.width, s.height, s.radius, Law.ink({p!r}), Law.part(s, {{ width: {w}, height: {h} }}, {c}), Law.glass({p!r})] }})()")
+    worst = max(worst, max(abs(s.property(i).toNumber() - row[1 + i]) for i in range(8)))
 ok("the same shape at 1001 moments of six menus", len(lines) == 6 * 1001 and worst < 1e-6, f"{worst:.2g} px")
 worst = max(abs(v(f"Corner.powerOf({r}, {s})") - p) for s, r, p in corners[:-2]); ok("the same corner at every size", worst < 1e-9, f"{worst:.2g}")
 qml = text(shell + "physics/Morph.qml"); sizes = re.search(r"Math\.max\((\d+), Math\.min\((\d+), Math\.max\(morph\.width, morph\.height\)\)\); material: Newton\.(\w+); fine: ([\d.]+)", qml); hpp = text(own + "Morph.hpp")

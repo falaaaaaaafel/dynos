@@ -8,7 +8,7 @@ import importlib.util, json, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 SHELL, PYTHON, HERE = Path(sys.argv[1]).resolve(), sys.argv[2], Path(__file__).resolve().parent
-BACK = {"click-outside": "centre", "spotlight-outside": "spotlight", "calendar-outside": "calendar", "closed": "open", "popup-gone": "weather", "banner-gone": "banner", "volume-gone": "volume"}
+BACK = {"click-outside": "centre", "calendar-outside": "calendar", "closed": "open", "popup-gone": "weather", "banner-gone": "banner", "volume-gone": "volume"}
 def named(option):
     rest = sys.argv[sys.argv.index(option) + 1:] if option in sys.argv else []
     return rest[:next((i for i, a in enumerate(rest) if a.startswith("--")), len(rest))]
@@ -18,7 +18,7 @@ STEPS = [("rest", ["battery:always:71:full:charging", "pill:window"]), ("desktop
          ("volume", ["live:hud"]), ("volume-gone", ["live:none"]), ("music", ["live:media", "media:playing"]), ("music-desktop", ["badge:12"]), ("music-desktop-gone", ["badge:none"]), ("music-volume", ["live:hud"]), ("music-gone", ["live:none"]),
          ("banner", ["banner:on"]), ("banner-gone", ["banner:off"]), ("hover", ["hover:on"]), ("hover-gone", ["hover:off"]), ("open", ["open"]), ("closed", ["close"]), ("dashboard", ["req:dashboard"]), ("weather", ["req:weather"]), ("popup-gone", ["none"]),
          # Whatever closes a popup: a click outside it and Escape (popup and row in one), the island itself, its key while it still opens, another popup, and the pointer that is still there.
-         ("centre", ["req:control-centre"]), ("click-outside", ["none", "close"]), ("spotlight", ["req:spotlight"]), ("spotlight-outside", ["none", "close"]),
+         ("centre", ["req:control-centre"]), ("click-outside", ["none", "close"]), 
          ("half-open", ["req:control-centre", ["none", 120], ["close", 0]]), ("half-closed", ["req:control-centre", ["none", 600], ["close", 0], ["req:control-centre", 90]]), ("all-at-once", ["none", "close"]), ("calendar", ["req:calendar"]), ("calendar-outside", ["none", "close"]), ("another", ["req:calendar"]), ("another-half-way", ["req:weather", ["req:control-centre", 90]]),
          ("pointer-on-it", ["row:on", ["none", 300], ["close", 0]]), ("pointer-away", ["hover:off"]), ("centre-again", ["req:control-centre"]), ("row-stays", ["row:on", ["none", 300]]), ("row-left", ["hover:off"]),
          ("banner-comes", ["req:control-centre", ["none", 700], ["banner:on", 60]]), ("banner-leaves", ["banner:off"]), ("desktop-while-open", ["req:weather", ["none", 700], ["badge:3", 40]]), ("desktop-there", ["badge:none"]),

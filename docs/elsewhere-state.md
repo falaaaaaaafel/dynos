@@ -3,7 +3,7 @@
 31 December 2026, branch `other-apps`. "Proven" means: a photo of the app's own main window, taken in the virtual machine with the desktop of dynOS. Everything else is listed as not proven, also when it looks likely.
 
 ## How it is built
-- `dynos-app` (`profile/airootfs/usr/local/bin`, its parts in `usr/local/lib/dynos/elsewhere`): opens a file, asks before it fetches anything, makes the entry in Apps, removes the app. `windows.py`, `android.py`, `mac.py`; `restart.py` (macOS on this disk) and `vm.py` (a virtual machine) are only ways out for Mac apps.
+- `dynos-app` (`profile/airootfs/usr/local/bin`, its parts in `usr/local/lib/dynos/elsewhere`): opens a file, asks before it fetches anything, makes the entry in Horizon, removes the app. `windows.py`, `android.py`, `mac.py`; `restart.py` (macOS on this disk) and `vm.py` (a virtual machine) are only ways out for Mac apps.
 - Windows: Wine, with DXVK and our `packages/windows` (names of keys in menus). Android: APKLayer (`packages/apklayer`), fetched parts pinned in `usr/share/dynos/android.json`. Mac: Darling, pinned in `usr/share/dynos/mac.json`. Its makers keep a nightly build for about a week only; `mac.py` then takes the newest one.
 - Nothing of the three runs or is loaded while no such app is open.
 
@@ -15,7 +15,7 @@
 ## Windows
 | App | State | Proof |
 |---|---|---|
-| 7-Zip 26.07 (`.msi`) | installs through its wizard, is entered in Apps | run 52862247587, `w-02` to `w-05`; its main window was not photographed yet |
+| 7-Zip 26.07 (`.msi`) | installs through its wizard, is entered in Horizon | run 52862247587, `w-02` to `w-05`; its main window was not photographed yet |
 | Notepad++ 8.9.9.1 | main window opens, text can be typed | `w-08`, `w-09` |
 | LibreOffice 26.8.4 (`.msi`, 376 MB) | installs, Writer opens with a document window | `w-22`, `w-24` |
 | Dear ImGui example (Direct3D 11) | draws with DXVK and with Wine's own way, 24 to 27 frames a second on a processor | `w-17`, `w-18` |

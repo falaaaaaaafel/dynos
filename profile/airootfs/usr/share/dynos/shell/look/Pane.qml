@@ -4,7 +4,7 @@ import "Corner.js" as Corner
 
 // A pane of glass that something lies on. In a panel of the desktop the compositor draws the glass, at the place that
 // `box` tells (panels/GlassArea.qml), and this draws its shadow. Inside a window, or in a test picture, look.ground is what
-// lies behind, and the glass is drawn here. With look.solid there is no glass at all.
+// lies behind, and the glass is drawn here. With look.inlaid it lies on such a pane already. With look.solid there is no glass at all.
 Item {
     id: pane
     required property var look
@@ -16,7 +16,8 @@ Item {
     property color body: look.glassBody
     property bool extra: false            // not the first on its panel: the compositor draws one pane for each
     readonly property real corner: Math.min(radius, width / 2, height / 2)
-    readonly property bool plain: look.solid || extra && !look.ground
+    readonly property bool inlaid: look.inlaid && !look.solid
+    readonly property bool plain: look.solid || inlaid || extra && !look.ground
     readonly property bool byCompositor: !plain && !look.ground
 
     // Whole pixels of the panel, as the compositor wants them.
@@ -36,8 +37,8 @@ Item {
         anchors.fill: parent
         visible: pane.plain
         radius: pane.corner
-        color: pane.look.solid ? pane.body : Qt.alpha(pane.body, 0.94)
-        border { width: 1; color: pane.look.line }
+        color: pane.look.solid ? pane.body : pane.inlaid && Qt.colorEqual(pane.body, pane.look.glassBody) ? pane.look.inlay : Qt.alpha(pane.body, 0.94)
+        border { width: pane.inlaid ? 0 : 1; color: pane.look.line }
     }
     ShaderEffect {
         id: around

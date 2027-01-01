@@ -25,7 +25,8 @@ PanelWindow {
     WlrLayershell.keyboardFocus: !view.shown ? WlrKeyboardFocus.None : view.mode === "desktop" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive
 
     // The bar and the Dock take their clicks themselves; with the windows aside, the desktop too.
-    mask: view.mode === "desktop" && view.shown ? rims : whole
+    mask: view.melting ? none : view.mode === "desktop" && view.shown ? rims : whole
+    Region { id: none }
     Region {
         id: whole
         width: panel.width

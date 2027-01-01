@@ -30,6 +30,10 @@ std::optional<SPanel> Dynos::panelIn(const CRegion& region) {
     double       radius = 0;
     if (INSET > 0 && ROWS[0].x2 < ALL.x + ALL.w) {
         const bool ALONE = ROWS[0].y2 == ALL.y + 1 && ROWS.size() == 2 && ROWS[1].x1 == ALL.x && ROWS[1].x2 == ALL.x + ALL.w;
+        // A circle of that radius has more rows than three.
+        const auto END   = ROWS.size() == 3 && INSET >= 4 && ROWS[0].y2 == ALL.y + 1 && ROWS[1].x1 == ALL.x && ROWS[1].x2 == ALL.x + ALL.w && ROWS[2].y2 - ROWS[2].y1 == 1 ? ROWS[2].x1 - ALL.x : 0;
+        if (END > 0)
+            return SPanel{.box = ALL, .radius = std::min<double>(INSET, std::min(ALL.w, ALL.h) / 2), .there = std::clamp(1 - END / static_cast<double>(FADES), 0.0, 1.0)};
         radius           = ALONE ? INSET : std::pow(std::sqrt(INSET) + 0.5, 2) + 0.25;
     }
     return SPanel{.box = ALL, .radius = std::min(radius, std::min(ALL.w, ALL.h) / 2)};
@@ -151,7 +155,7 @@ void Dynos::bindGlass(Render::CRenderContext& ctx, WP<CShader> shader, const Ren
     }
     const float BODY = linear(LOOK.dark ? 0x18 / 255.F : 0xfb / 255.F), TEXT = linear(LOOK.dark ? 0xf5 / 255.F : 0x1d / 255.F);
     shader->setUniform2fv(SHADER_GLASS_PANE, Newton::SPane::N, at);
-    shader->setUniformFloat4(SHADER_GLASS_MEASURES, PANE.reach * SCALE, Newton::capillary(GRAVITY) * SCALE, (5.F + 23.F * LOOK.bend) * SCALE, 0.8F - 0.36F * LOOK.bend);
+    shader->setUniformFloat4(SHADER_GLASS_MEASURES, PANE.reach * SCALE, Newton::capillary(GRAVITY) * SCALE, (LOOK.bend > 0 ? 5.F + 23.F * LOOK.bend : 0.F) * SCALE, LOOK.bend > 0 ? 0.8F - 0.36F * LOOK.bend : 100.F);
     shader->setUniformFloat4(SHADER_GLASS_LOOK, TEXT, LOOK.contrast, LOOK.shine, (GLASS_REACH - 2) * SCALE);
     shader->setUniformFloat4(SHADER_ACRYLIC_TINT, BODY, BODY, BODY, 0.55F - 0.5F * LOOK.clear);
 }

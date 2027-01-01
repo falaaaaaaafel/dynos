@@ -21,9 +21,12 @@ Window {
     Connections { target: desk; function onChanged() { window.learn() } }
     readonly property rect solidPart: room.solidPart // the compositor makes no glass behind it
     onSolidPartChanged: desk.covers(window, solidPart)
+    readonly property real pageCorner: room.inGlass ? room.corner : 0
+    onPageCornerChanged: desk.cut(room.page, pageCorner)
     Component.onCompleted: {
         learn()
         desk.covers(window, solidPart)
+        desk.cut(room.page, pageCorner)
         desk.offer(window, () => { room.servers = host.servers(); return JSON.stringify(room.menus) }, (id, value) => room.run(id, value))
         const s = desk.remembered("window", null)
         if (!drop && s && s.width >= minimumWidth && s.height >= minimumHeight) { width = s.width; height = s.height }

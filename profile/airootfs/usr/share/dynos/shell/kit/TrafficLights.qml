@@ -30,8 +30,7 @@ Row {
             // The thin darker edge lies on top. As the light's own border it would take the colour below it away, and the
             // light would look 1 px smaller than in other apps.
             Rectangle { anchors.fill: parent; radius: parent.radius; color: "transparent"; visible: lights.lit; border { width: 0.5; pixelAligned: false; color: Qt.rgba(0, 0, 0, 0.18) } }
-            scale: 1 + press.value
-            Body { id: press; size: 24; material: Newton.RUBBER; fine: 0.002; goal: touch.pressed ? -0.14 : 0 }
+            opacity: touch.pressed ? 0.7 : 1
             Glyph {
                 anchors.centerIn: parent
                 size: 8

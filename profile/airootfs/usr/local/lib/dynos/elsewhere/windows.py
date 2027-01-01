@@ -459,7 +459,7 @@ def new():
     if fresh:
         kept = desk.entries("windows")
         icon = next((e["icon"] for e in kept.values() if e["name"] == fresh[0]), HANDLER)
-        desk.notify(fresh[0] if len(fresh) == 1 else f"{len(fresh)} new apps", "It is in Apps now." if len(fresh) == 1 else ", ".join(fresh) + " are in Apps now.", icon)
+        desk.notify(fresh[0] if len(fresh) == 1 else f"{len(fresh)} new apps", "It is in Horizon now." if len(fresh) == 1 else ", ".join(fresh) + " are in Horizon now.", icon)
     return fresh
 
 

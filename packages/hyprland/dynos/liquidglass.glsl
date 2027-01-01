@@ -112,6 +112,7 @@ vec3 glassLit(vec3 colour, float now, float light, float vivid) {
 //   body       colour of the glass; its a: how much of it is seen in a wide pane
 //   clear      from this slope on the glass is quite clear: what is bent there can be seen (Glass.hpp)
 const float GLASS_VIVID = 1.6; // blurring mixes colours and makes them dull: so much of them comes back
+const float GLASS_HAZE  = 0.55; // how much of the blurred picture is left where the edge is as clear as it gets
 const float GLASS_LEVEL = 0.30; // what is less steep than that is frosted throughout: a small picture of it is enough
 
 vec3 glassShow(vec3 through, vec3 soft, vec3 around, vec2 worst, vec2 outward, float slope, float thickness, vec4 body, float text, float contrast, float shine, float clear) {
@@ -119,8 +120,8 @@ vec3 glassShow(vec3 through, vec3 soft, vec3 around, vec2 worst, vec2 outward, f
     float depth  = thickness / max(cos(slope - asin(sin(slope) / GLASS_INDEX.y)), 0.2);
     float veiled = 1.0 - pow(max(1.0 - body.a, 0.001), depth), own = glassLight(body.rgb);
 
-    // The edge is polished and shows things sharply; further in it is frosted.
-    float level = 1.0 - smoothstep(GLASS_LEVEL, clear, slope);
+    // The edge is polished, and further in it is frosted. But never so clear that a thin line behind it breaks into splinters there.
+    float level = mix(1.0, GLASS_HAZE, smoothstep(GLASS_LEVEL, clear, slope));
     vec3  seen  = mix(mix(through, soft, level), body.rgb, veiled);
 
     // The lamp stands at the top left. The edge that turns to it is lit, and so is the one across: there the light leaves again.

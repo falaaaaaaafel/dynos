@@ -1,0 +1,48 @@
+.pragma library
+
+// What the desktop can do, as Horizon offers it: [id, title, glyph, words to find it by, what]. `what` is asked of `act` (shell.qml), or:
+//   ask:QUESTION   Questions.qml asks first        island:WORDS   the island does it        run:COMMAND
+const ALL = [
+    ["lock", "Lock Screen", "lock", "kunci layar away", "lock"],
+    ["sleep", "Sleep", "moon", "suspend tidur rest", "run:systemctl suspend"],
+    ["screen-off", "Turn Screen Off", "monitor", "display dark layar mati", "screenOff"],
+    ["restart", "Restart…", "rotate-cw", "reboot mulai ulang", "ask:restart"],
+    ["shut-down", "Shut Down…", "power", "power off matikan poweroff halt", "ask:shut down"],
+    ["log-out", "Log Out…", "log-out", "sign out keluar", "ask:log out"],
+    ["force-quit", "Force Quit…", "circle-x", "kill not responding hang paksa", "forceQuit"],
+    ["empty-trash", "Empty Trash…", "trash", "bin sampah kosongkan delete", "ask:empty the Trash"],
+    ["dark", "Dark Mode On or Off", "sun-moon", "light theme appearance night gelap terang", "island:toggles darkmode"],
+    ["quiet", "Do Not Disturb On or Off", "bell-off", "dnd focus notifications silent jangan ganggu", "island:toggles dnd"],
+    ["awake", "Keep Awake On or Off", "eye", "caffeine no sleep presentation", "island:toggles caffeine"],
+    ["capture", "Take a Screenshot", "camera", "capture picture tangkapan layar print", "island:capture bar"],
+    ["capture-screen", "Screenshot of the Screen", "monitor", "capture whole full", "island:capture screen"],
+    ["capture-area", "Screenshot of a Selection", "crop", "capture area region part", "island:capture area"],
+    ["capture-copy", "Copy a Selection of the Screen", "copy", "screenshot clipboard area", "island:capture areaCopy"],
+    ["record", "Record the Screen, or Stop", "video", "recording film rekam capture", "island:toggles recording"],
+    ["play", "Play or Pause", "play", "music song media putar jeda", "run:playerctl play-pause"],
+    ["next", "Next Song", "skip-forward", "music track skip lagu berikutnya", "run:playerctl next"],
+    ["previous", "Previous Song", "skip-back", "music track back lagu sebelumnya", "run:playerctl previous"],
+    ["mute", "Mute or Unmute Sound", "volume-x", "silent audio bisukan suara", "run:wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"],
+    ["mute-mic", "Mute or Unmute Microphone", "mic-off", "mic audio input mikrofon", "run:wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"],
+    ["mission", "Mission Control", "layout-grid", "overview all windows desktops", "mission"],
+    ["expose", "Windows of This App", "layers", "expose overview", "expose"],
+    ["desktop", "Show Desktop", "monitor", "hide all windows", "desktop"],
+    ["minimize", "Minimize Window", "minimize", "dock small kecilkan", "minimize"],
+    ["zoom", "Zoom Window", "maximize", "maximize fill large besarkan", "zoom"],
+    ["full", "Full Screen On or Off", "maximize", "fullscreen penuh", "fullScreen"],
+    ["center", "Center Window", "crop", "middle tengah", "center"],
+    ["left", "Window to the Left Half", "panel-left", "tile snap split kiri", "place:0,0,0.5,1"],
+    ["right", "Window to the Right Half", "panel-right", "tile snap split kanan", "place:0.5,0,0.5,1"],
+    ["back", "Window Back to Its Size", "minimize", "restore previous tile", "placeBack"],
+    ["hide-others", "Hide Others", "eye-off", "windows apps sembunyikan", "hideOthers"],
+    ["show-all", "Show All Windows", "eye", "unhide restore tampilkan", "showAll"],
+    ["control", "Control Center", "sliders-horizontal", "quick settings toggles wifi bluetooth", "controlCentre"],
+    ["notices", "Notifications", "bell", "notification center messages", "notifications"],
+    ["emoji", "Emoji and Clipboard", "clipboard", "smiley history picker", "emoji"],
+    ["airdrop", "AirDrop", "share", "send file phone kirim", "airdrop"],
+    ["pointer", "Find the Pointer", "mouse-pointer", "cursor mouse lost where", "island:pointer find"],
+    ["update", "Software Update", "refresh-cw", "upgrade version perbarui", "update"],
+    ["shortcuts", "Keyboard Shortcuts", "keyboard", "keys help pintasan", "shortcuts"],
+    ["about", "About This Mac", "info", "version memory processor tentang", "about"]
+]
+function find(id) { return ALL.find(a => a[0] === id) }

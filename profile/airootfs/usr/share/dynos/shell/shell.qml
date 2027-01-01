@@ -11,7 +11,7 @@ import "panels"
 import "physics/Newton.js" as Newton
 
 // The desktop of dynOS: Dock, Mission Control, ⌘Tab, the menus of apps and its questions. DynoShell runs beside it and brings
-// the island, which shows those menus too, Spotlight, Control Center, notifications, the wallpaper and the settings.
+// the island, which shows those menus too, Control Center, notifications, the wallpaper and the settings.
 ShellRoot {
     id: os
     readonly property alias compositor: wm
@@ -41,7 +41,7 @@ ShellRoot {
     Menus { id: sheets; look: theme; screen: os.screen; onAgain: (x, y) => os.menuAt(x, y) }
     // To what is open, or else the Dock, or else the desktop where no window and nothing of the island is over it.
     function menuAt(x, y) {
-        if (launcher.open) launcher.menuAt(x, y)
+        if (horizon.open) horizon.menuAt(x, y)
         else if (dock.stack.showing) dock.stack.menuAt(x, y)
         else if (!dock.menuAt(x, y) && ["", "desktop"].includes(overview.showing) && y >= below.taken[1])
             wm.bare(x + screen.x, y + screen.y, () => below.menuAt(x, y))
@@ -58,7 +58,7 @@ ShellRoot {
     Mission { id: overview; desk: os }
     readonly property rect dockAt: dock.glassAt
     Switcher { id: switcher; desk: os }
-    Launcher { id: launcher; desk: os }
+    Horizon { id: horizon; desk: os }
     Corners { desk: os }
     Questions { id: questions; desk: os }
     AirDrop { id: airdrop; desk: os; name: "dynos-airdrop" }
@@ -70,14 +70,15 @@ ShellRoot {
     onWorldlyChanged: inform()
     Component.onCompleted: { Quickshell.watchFiles = false; inform() }     // an update changes these files: it is for the next login
     function inform() {
-        const k = prefs.kept, shade = theme.dark ? "dark" : "light", clear = Math.max(0, Math.min(1, k.clearness)), edge = " 1 " + Math.max(0, Math.min(1, k.bend))
+        const k = prefs.kept, shade = theme.dark ? "dark" : "light", clear = Math.max(0, Math.min(1, k.clearness)), edge = " 1 " + Math.max(0.01, Math.min(1, k.bend)) // at 0 there would be no edge at all
         Object.assign(Newton.world, { gravity: k.gravity, friction: k.friction, amount: k.amount, tempo: k.tempo })
         for (const what of ["gravity", "friction", "amount", "tempo"]) wm.tell("physics " + what + " " + k[what])
         hurry(k.tempo)
         wm.tell("effect " + k.minimizeEffect + " 0")
         wm.tell("edges " + (k.edgeTiling ? "on" : "off"))
         wm.tell("glass default " + shade + " " + clear + " 7" + edge)
-        wm.tell("glass dynos-dock " + shade + " " + Math.min(1, clear + 0.05) + " 1" + edge)
+        // Nothing is read on the Dock itself, so in the light it may be clear. In the dark it is dark, whatever picture is below.
+        wm.tell("glass dynos-dock " + shade + " " + (theme.dark ? 0.6 * clear + " 9.5" : Math.min(1, clear + 0.05) + " 1") + edge)
         wm.tell("glass dynos-switcher " + shade + " " + clear + " 4.5" + edge)
     }
 
@@ -124,7 +125,7 @@ ShellRoot {
         center: () => wm.dispatch("hl.dsp.window.center()"),
         place: (x, y, w, h) => wm.place(wm.active, x, y, w, h),
         fullScreen: () => wm.dispatch("hl.dsp.window.fullscreen({ mode = \"fullscreen\" })"),
-        apps: () => launcher.toggle(),
+        apps: () => horizon.toggle(),
         mission: () => overview.toggle("all"),
         expose: () => overview.toggle("app"),
         desktop: () => overview.toggle("desktop"),
@@ -149,6 +150,7 @@ ShellRoot {
             else if (os.act[name]) os.act[name]()
         }
     }
+    function search(words) { horizon.toggle(); if (horizon.open && words) horizon.find(words) }
     function options() {                  // Option on its own: the menus, and away again
         handed.again()
         if (sheets.open) return sheets.close()
@@ -158,7 +160,8 @@ ShellRoot {
     IpcHandler {
         target: "desktop"
         function mission(what: string): void { overview.toggle(what || "all") }
-        function apps(find: string): void { launcher.toggle(); launcher.find(find) }
+        function horizon(find: string): void { os.search(find) }
+        function apps(find: string): void { os.search(find) } // its name before
         function menu(which: int): void { served.show(which) }
         function systemMenu(): void { served.show(-1) }
         function about(): void { questions.about() }

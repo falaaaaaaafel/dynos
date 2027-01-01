@@ -3,7 +3,9 @@
 //! Every row reads the same way. On the left is what goes back, in the middle what you are working on, on the right what can be
 //! done with it. Beside them, always in the same places: esc, what runs by itself (music, a timer), and the light and the sound.
 
-use crate::apps;
+use std::rc::Rc;
+
+use crate::{apps, emoji::Row};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Level {
@@ -19,7 +21,7 @@ pub enum Act {
     Press(String),
     /// A key of the bar itself (esc, F1): down as long as the finger is.
     Key(u16),
-    /// "mission", "desktop", "apps", "emoji": the desktop listens to these names already, for the gestures.
+    /// "mission", "desktop", "apps", "emoji" (where the bar has no pictures of its own): the desktop listens to these names already, for the gestures.
     Desk(&'static str),
     /// Words for the island.
     Island(&'static str),
@@ -43,6 +45,7 @@ pub enum Page {
     More,
     Media,
     Timer,
+    Emoji,
     Slide(LevelPage),
 }
 
@@ -74,6 +77,8 @@ pub enum Kind {
     Pick { cells: Vec<Face>, at: Option<usize>, does: &'static str },
     /// A line for a value, 0 to 1. `whole` seconds long if it is time.
     Line { value: f64, head: String, tail: String, runs: bool },
+    /// Emoji beside one another, longer than there is room: a finger moves it.
+    Emoji(Rc<Row>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -216,6 +221,8 @@ pub struct World {
     /// The way of the row when fn is not held: F1 to F12 first.
     pub keys_first: bool,
     pub page: Page,
+    /// Filled when its page opens.
+    pub emoji: Rc<Row>,
     pub own: Vec<Own>,
 }
 
@@ -335,6 +342,12 @@ pub fn compose(world: &World) -> Scene {
             scene.middle = vec![slide(Level::Light, world), slide(Level::Keys, world), slide(Level::Sound, world)];
             return scene;
         }
+        Page::Emoji if !world.emoji.all.is_empty() => {
+            scene.left = vec![sign("emoji close", "x", Act::Page(Page::App))];
+            scene.middle = vec![Item { kind: Kind::Emoji(world.emoji.clone()), ..item("emoji row", Face::default(), Act::None) }.wide()];
+            scene.right = vec![sign("emoji next", "chevron-right", Act::Cell("emoji next"))];
+            return scene;
+        }
         Page::Media if world.media.is_some() => {
             player(world.media.as_ref().unwrap(), now, &mut scene);
             return scene;
@@ -425,6 +438,10 @@ fn strip(world: &World) -> Vec<Item> {
         }).collect()
     };
     for one in &mut all {
+        if one.act == Act::Page(Page::Emoji) && world.page == Page::Emoji {
+            (one.on, one.act) = (true, Act::Page(Page::App));
+            continue;
+        }
         one.on = matches!((&one.act, open), (Act::Slide(level), Some(o)) if *level == o);
     }
     if !world.locked {
@@ -474,4 +491,23 @@ fn named(scene: &mut Scene) {
 
 pub fn tabs(names: &[String], at: usize) -> Item {
     pick("tab", names.iter().map(|n| cell(n)).collect(), Some(at))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_page_of_emoji_only_when_it_has_some_and_never_locked() {
+        let own = vec![Own { face: Face { sign: "emoji".into(), ..Face::default() }, act: Act::Page(Page::Emoji) }];
+        let full = World { page: Page::Emoji, emoji: Row { all: vec![(1, "😀")], starts: vec![0] }.into(), own, class: "firefox".into(), ..World::default() };
+        let has = |w: &World| compose(w).middle.iter().any(|i| matches!(i.kind, Kind::Emoji(_)));
+        assert!(has(&full));
+        let s = compose(&full);
+        assert_eq!((s.left[0].act.clone(), s.strip[0].on, s.strip[0].act.clone()), (Act::Page(Page::App), true, Act::Page(Page::App)), "both close it");
+        assert!(!has(&World { emoji: Rc::default(), ..full.clone() }));
+        assert!(!has(&World { locked: true, ..full.clone() }));
+        let closed = compose(&World { page: Page::App, ..full });
+        assert_eq!((closed.strip[0].on, closed.strip[0].act.clone()), (false, Act::Page(Page::Emoji)));
+    }
 }

@@ -66,7 +66,7 @@ windows.write("user.reg", {"Control Panel\\Desktop": {"FontSmoothing": "2", "Log
 ok("and is read back", windows.read("user.reg", "software\\new") == {"Software\\New\\Key": {'A "b"': "C:\\x"}}, windows.read("user.reg", "software"))
 menu = "data/dynos/windows/drive_c/ProgramData/Microsoft/Windows/Start Menu/Programs/Great/"
 file(menu + "Great Calculator.lnk", lnk("C:\\Program Files\\Great\\Calc.exe")); file(menu + "Uninstall Great.lnk", lnk("C:\\Program Files\\Great\\Calc.exe")); file(menu + "Manual.lnk", lnk("C:\\gone.exe"))
-ok("what an installer put into the Start menu is in Apps, and only the app", windows.scan() == ["Great Calculator"] and list(desk.entries()) == ["dynos-windows-great-calculator"], desk.entries())
+ok("what an installer put into the Start menu is in Horizon, and only the app", windows.scan() == ["Great Calculator"] and list(desk.entries()) == ["dynos-windows-great-calculator"], desk.entries())
 text = (desk.ENTRIES / "dynos-windows-great-calculator.desktop").read_text()
 ok("with its window, and a way out", "StartupWMClass=calc.exe\n" in text and "Exec=dynos-app run dynos-windows-great-calculator %F\n" in text and "Exec=dynos-app remove dynos-windows-great-calculator\n" in text, text)
 parts, asleep = windows.PARTS, windows.awake; windows.PARTS = home / "parts"; (c / "windows/system32").mkdir(parents=True); (c / "windows/syswow64").mkdir()

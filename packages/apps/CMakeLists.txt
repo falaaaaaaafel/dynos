@@ -21,7 +21,7 @@ if(NOT DYNOS_SHELL)
   message(WARNING "The shell of dynOS is not here: the windows are not tested")
 endif()
 
-add_library(common STATIC common/Desk.cpp common/Desk.hpp common/Held.cpp common/Held.hpp common/Menus.cpp common/Menus.hpp common/Solid.cpp common/Solid.hpp)
+add_library(common STATIC common/Cut.cpp common/Cut.hpp common/Desk.cpp common/Desk.hpp common/Held.cpp common/Held.hpp common/Menus.cpp common/Menus.hpp common/Solid.cpp common/Solid.hpp)
 target_link_libraries(common PUBLIC Qt6::Core Qt6::DBus Qt6::Gui Qt6::Qml Qt6::Quick)
 if(NOT APPLE)                  # the compositor is told what part of a window is solid
   find_package(PkgConfig REQUIRED)
@@ -31,6 +31,7 @@ if(NOT APPLE)                  # the compositor is told what part of a window is
   target_link_libraries(common PUBLIC PkgConfig::WAYLAND Qt6::GuiPrivate)
 endif()
 target_compile_options(common PUBLIC -Wall -Wextra)
+qt_add_resources(common dynos-cut PREFIX /dynos BASE common FILES common/cut.vert.qsb common/cut.frag.qsb) # made by build/make-shaders.sh
 
 # dynos_app(Sigma [SOURCES more.cpp ...] [LIBRARIES ...]): sigma/main.cpp, sigma/qml, sigma/org.dynos.Sigma.{desktop,svg}
 function(dynos_app name)

@@ -82,7 +82,7 @@ void CMorph::measure(SP<CWLSurfaceResource> surface) {
 SMorphed CMorph::at(double t, const Vector2D& surface) const {
     const double P     = std::clamp(m_way.at(std::clamp(t, 0.0, 1.0) * m_lasts).x, 0.0, 1.0);
     const auto   SHAPE = Morph::at(P, m_full.w, m_full.h, m_corner, m_from.x, m_from.y);
-    const auto   LAST  = Morph::smooth((P - Morph::UNTIL) / (1 - Morph::UNTIL));
+    const auto   LAST  = Morph::smooth((P - Morph::WHOLE) / (1 - Morph::WHOLE));
 
     SMorphed     now;
     now.full   = m_full.copy().translate(surface);
@@ -96,7 +96,7 @@ SMorphed CMorph::at(double t, const Vector2D& surface) const {
     now.clipRadius    = now.radius + ROOM;
     now.part          = Morph::part(SHAPE, m_full.w, m_full.h, m_corner);
     now.ink           = Morph::ink(P);
-    now.glass         = m_glassStays ? 1 : 1 - LAST; // what covers it is there by then
+    now.glass         = Morph::glass(P) * (m_glassStays ? 1 : 1 - LAST); // what covers it is there by then
     now.paneOf        = m_paneOf;
     return now;
 }

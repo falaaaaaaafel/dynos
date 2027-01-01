@@ -7,6 +7,7 @@
 mod apps;
 mod bus;
 mod device;
+mod emoji;
 mod hypr;
 mod lay;
 mod link;
@@ -42,6 +43,8 @@ const FRAME: f64 = 1.0 / 60.0;
 /// A line that opened from the strip goes again after so long, another page after the second.
 const SLIDE_STAYS: f64 = 2.5;
 const PAGE_STAYS: f64 = 12.0;
+/// Who writes looks for the next one a while later.
+const EMOJI_STAYS: f64 = 60.0;
 /// It is dim for the last part of its time and then dark: a touch now keeps it.
 const DIM: f64 = 0.2;
 /// Nobody was there when nothing was typed, touched or moved for so many seconds: who comes back finds the bar lit.
@@ -145,6 +148,9 @@ struct Bar {
     sent: [f64; 3],
     set: [f64; 3],
     sounding: Option<Child>,
+    /// Emoji that still have to be typed, and who is typing. One after the other, or they would come in any order.
+    to_type: String,
+    typing: Option<Child>,
     glow: Glow,
     /// Something asks for an answer.
     wanted: bool,
@@ -556,9 +562,16 @@ impl Bar {
                 if page == Page::More {
                     self.look_at_levels();
                 }
+                if page == Page::Emoji {
+                    self.world.emoji = self.signs.pictures().map(|p| p.row(&emoji::recent(&emoji::file()))).unwrap_or_default().into();
+                    if self.world.emoji.all.is_empty() {
+                        return self.act(Act::Desk("emoji"));
+                    }
+                }
                 self.world.page = page;
             }
             Act::Cell("desktop new") => self.cell("desktop new", 0),
+            Act::Cell("emoji next") => self.stage.next_group(self.now()),
             Act::None | Act::Key(_) | Act::Cell(_) | Act::Seek => {}
         }
     }
@@ -580,6 +593,16 @@ impl Bar {
                     line.say(&json!({ "tab": at }));
                 }
             }
+            // The row stays as it is: what was used last stands in front when it is opened again.
+            "emoji" => {
+                if let Some((_, one)) = self.world.emoji.all.get(at).filter(|_| !self.world.locked) {
+                    if let Err(e) = emoji::used(&emoji::file(), one) {
+                        eprintln!("dynos-touchbar: the last emoji: {e}");
+                    }
+                    self.to_type.push_str(one);
+                    self.type_on();
+                }
+            }
             "desktop" => {
                 if let (Some(h), Some((id, _))) = (&self.hypr, self.world.desktops.get(at)) {
                     self.world.desktop = *id;
@@ -599,6 +622,20 @@ impl Bar {
                 self.tell_island(json!({ "capture": way }));
             }
             _ => {}
+        }
+    }
+
+    /// As Dynio types: the clipboard is left alone.
+    fn type_on(&mut self) {
+        if self.typing.as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None))) {
+            self.typing = None;
+        }
+        if self.world.locked {
+            self.to_type.clear();
+        }
+        if self.typing.is_none() && !self.to_type.is_empty() {
+            let text = std::mem::take(&mut self.to_type);
+            self.typing = Command::new("systemd-run").args(["--user", "--quiet", "--collect", "--wait", "--", "wtype", "--", &text]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok();
         }
     }
 
@@ -645,8 +682,16 @@ impl Bar {
         let scene = compose(&self.world);
         if scene != self.scene {
             self.scene = scene;
+            self.forget_emoji();
             self.stage.show(&self.scene, self.world.now, &mut self.signs);
             self.dirty = true;
+        }
+    }
+
+    /// Their page is closed: the list goes. The pictures go when the last of them is out of sight (present).
+    fn forget_emoji(&mut self) {
+        if self.world.page != Page::Emoji && !self.world.emoji.all.is_empty() {
+            self.world.emoji = Default::default();
         }
     }
 
@@ -670,6 +715,9 @@ impl Bar {
             self.frame.clear();
         } else {
             self.stage.draw(&mut self.frame, now, &mut self.signs);
+        }
+        if self.awake == Awake::Dark || !self.stage.shows_emoji() {
+            self.signs.forget_pictures();
         }
         let light = self.glow.light(now);
         if light != self.glow.had && self.awake != Awake::Dark {
@@ -736,6 +784,7 @@ impl Bar {
         self.page_ends = match self.world.page {
             Page::App => None,
             Page::Slide(_) => Some(now + SLIDE_STAYS),
+            Page::Emoji => Some(now + EMOJI_STAYS),
             _ => Some(now + PAGE_STAYS),
         };
     }
@@ -782,6 +831,9 @@ impl Bar {
         if self.waiting.iter().any(Option::is_some) || self.sounding.is_some() {
             self.flush();
         }
+        if self.typing.is_some() {
+            self.type_on();
+        }
     }
 
     fn wait(&self) -> i32 {
@@ -796,7 +848,7 @@ impl Bar {
         if self.awake != Awake::Dark && self.counts() {
             next = next.min(self.next_second());
         }
-        if self.waiting.iter().any(Option::is_some) || self.sounding.is_some() {
+        if self.waiting.iter().any(Option::is_some) || self.sounding.is_some() || self.typing.is_some() {
             next = next.min(now + 0.012);
         }
         if next.is_infinite() { -1 } else { ((next - now) * 1000.0).ceil().clamp(0.0, 3.6e6) as i32 }
@@ -857,7 +909,7 @@ fn run() -> device::Result<()> {
         frame: Frame::new(width() as usize, HEIGHT as usize), shown: vec![1; width() as usize * HEIGHT as usize],
         out, awake: Awake::Dark, only_woke: false, dims: None, darkens: None, page_ends: None, command_since: None, drawn: -1.0, dirty: true,
         address: String::new(), hypr: Hypr::open(), session: Bus::session(), system: Bus::system(), island: None, tabs: None, chosen: None,
-        screen_lamp: device::screen_lamp(), key_lamp: device::key_lamp(), waiting: [None; 3], sent: [-1.0; 3], set: [-9.0; 3], sounding: None, glow: Glow::new(), wanted: false,
+        screen_lamp: device::screen_lamp(), key_lamp: device::key_lamp(), waiting: [None; 3], sent: [-1.0; 3], set: [-9.0; 3], sounding: None, to_type: String::new(), typing: None, glow: Glow::new(), wanted: false,
     };
     bar.ask_compositor();
     bar.meet_island();

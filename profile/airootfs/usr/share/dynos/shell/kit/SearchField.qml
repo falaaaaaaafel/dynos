@@ -8,6 +8,8 @@ Item {
     property alias text: input.text
     property string hint: "Search"
     property string glyph: "search"
+    property bool keeps: false            // Esc is only told: what was typed stays
+    property Item before: null            // its keys are asked first, also for those that the text would take
     readonly property alias input: input
     signal submitted(string text)
     signal cancelled()
@@ -27,8 +29,9 @@ Item {
         selectionColor: field.look.accent
         selectedTextColor: "#ffffff"
         font { family: field.look.font; pixelSize: 13 }
+        Keys.forwardTo: field.before ? [field.before] : []
         onAccepted: field.submitted(text)
-        Keys.onEscapePressed: { text = ""; field.cancelled() }
+        Keys.onEscapePressed: { if (!field.keeps) text = ""; field.cancelled() }
         Text { visible: input.text === ""; text: field.hint; color: field.look.quiet; font: input.font }
     }
     Glyph {

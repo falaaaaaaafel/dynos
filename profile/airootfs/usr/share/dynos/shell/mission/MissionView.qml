@@ -12,7 +12,7 @@ import "Spread.js" as Spread
 //
 // Nobody may see where the windows end and the pictures begin. So nothing is shown before every picture is there; then they
 // cover the windows (`covering`), the windows step out of sight below them (`away`), and only then anything moves. Back the
-// same way. What is not a window stays what it is: the wallpaper, the Dock and the bar are never drawn here.
+// same way; but a picture is solid where the window has glass, so there it fades into the window below it (`melt`). What is not a window stays what it is: the wallpaper, the Dock and the bar are never drawn here.
 Item {
     id: mission
     required property var look
@@ -53,10 +53,11 @@ Item {
     function begin() { there = true }
     function hold(amount) {
         begin()
+        freeze()
         if (held < 0) { grab(); lead.jump(0); lead.goal = revealed ? 1 : 0 }
         held = Math.max(0, Math.min(1.06, amount))
     }
-    function open(speed) { begin(); shown = true; let_(1, speed || 0) }
+    function open(speed) { begin(); freeze(); shown = true; let_(1, speed || 0) }
     function close(speed) { shown = false; let_(0, speed || 0) }
     function let_(goal, speed) {
         if (revealed) go(goal, speed)
@@ -77,6 +78,8 @@ Item {
     readonly property bool ready: there && width > 0 && lacking === 0
     onThereChanged: {
         if (there) return void lead.jump(revealed ? lead.value : 0)
+        melt.stop()
+        solid = 1
         covering = revealed = false
         waiting = null
         gone = ({})
@@ -105,7 +108,7 @@ Item {
     onStillChanged: settle()
     function settle() { Qt.callLater(land) }
     function land() {
-        if (!there || !still || shown || waiting && covering || landing) return
+        if (!there || !still || shown || waiting && covering || landing || melting) return
         if (!covering) return void (there = false)
         landing = true
         if (!away) return end()
@@ -118,8 +121,13 @@ Item {
         lost.stop()
         landing = false
         if (shown || held >= 0) return void (away ? 0 : cover(true)) // opened again in that moment
-        there = false
+        if (away) there = false // nobody brought the windows back
+        else melt.start()
     }
+    readonly property alias melting: melt.running
+    property real solid: 1
+    NumberAnimation { id: melt; target: mission; property: "solid"; from: 1; to: 0; duration: 150; easing.type: Easing.InOutSine; onFinished: mission.there = false }
+    function freeze() { if (!melt.running) return; melt.stop(); solid = 1; cover(true) } // opened again while it fades
 
     // Let go, a thing takes the speed of the fingers along, but never so much that it would go past its place.
     function let_go(body, at, goal, speed) {
@@ -245,7 +253,6 @@ Item {
             // Let go anywhere, it flies back on a spring with the speed of the hand; carried, it hangs from the pointer.
             Body { id: backX; size: 220; material: Newton.GEL }
             Body { id: backY; size: 220; material: Newton.GEL }
-            Body { id: hang; size: 260; material: Newton.RUBBER; fine: 0.02; goal: carry.active ? Math.max(-14, Math.min(14, carry.centroid.velocity.x * 0.008)) : 0 }
             Body { id: lessen; size: 200; fine: 0.002; goal: carry.active ? Math.min(1, 190 / width) : 1; readonly property real width: win.place.w }
             readonly property real dx: carry.active ? carry.activeTranslation.x : backX.value
             readonly property real dy: carry.active ? carry.activeTranslation.y : backY.value
@@ -259,13 +266,15 @@ Item {
             width: modelData.w + (toW.value - modelData.w) * t
             height: width * modelData.h / modelData.w
             scale: lessen.value * (1 + 0.012 * light.value)
-            rotation: hang.value
             transformOrigin: Item.Center
             Body { id: light; size: 100; fine: 0.01; goal: win.lit ? 1 : 0 }
 
             WindowPicture {
                 id: live
                 anchors.fill: parent
+                opacity: mission.solid
+                layer.enabled: mission.melting // as one picture, or the paper below it would be seen through its letters
+                alone: !mission.melting
                 onLoadedChanged: win.come()
                 look: mission.look
                 picture: mission.picture

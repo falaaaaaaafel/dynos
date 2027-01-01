@@ -1,4 +1,4 @@
-// The menus, lists and hints of all apps (xdg popups) open like those of the desktop: out of a circle at the pointer, and back into it.
+// The menus, lists and hints of all apps (xdg popups) open like those of the desktop: they fade in on the last part of their way out of the pointer, and go back so.
 // The app draws its menu as always. What is seen of it, how large and how strong, is decided here for each frame, and below it is a pane
 // of glass that has exactly the shape of that moment. The law is in Morph.hpp.
 #pragma once

@@ -42,6 +42,7 @@ namespace Dynos {
         CRegion   fresh; // has to be worked out anew
         CRegion   needs; // what of the screen that takes: it has to be there when the pane is drawn, whatever lies on top of it
         CRegion   solid; // nothing behind it is seen through the pane other than by its picture
+        float     there = 1; // less: a panel that fades (SPanel)
         SP<SPanePlan> next; // another pane of the same surface; `needs` and `solid` of the first are those of all
     };
 

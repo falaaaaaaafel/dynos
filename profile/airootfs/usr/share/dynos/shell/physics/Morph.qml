@@ -3,8 +3,8 @@ import "Beat.js" as Beats
 import "Morph.js" as Law
 import "Newton.js" as Newton
 
-// Opens a thing out of a circle and closes it into one (Morph.js). Lay the thing out as it is when it is open; give its Pane the
-// `shape`, and what lies on it `opacity: ink` and `transform: morph.lay`.
+// Opens a thing out of a point and closes it into that (Morph.js). Lay the thing out as it is when it is open; give its Pane the
+// `shape` and `opacity: glass`, and what lies on it `opacity: ink` and `transform: morph.lay`.
 QtObject {
     id: morph
 
@@ -19,11 +19,12 @@ QtObject {
     readonly property bool moving: way.moving || birth.running
     readonly property real value: way.value
     readonly property var shape: Law.at(way.value, { width: width, height: height }, corner, { x: from.x, y: from.y, size: size })
+    readonly property real glass: there ? Law.glass(way.value) : 0
+    readonly property bool near: open && way.value > 0.6 // what is on it lies almost where it will be, and can be pressed
     readonly property real ink: there ? Math.max(0.002, Law.ink(way.value)) : 0
 
-    // The first picture is the circle, and not nothing. In that picture everything that lies on the thing is drawn too, too faint to be
-    // seen (`ink`): the letters and icons are ready then, and the way is not held up in its middle. It sets off as soon as that picture is
-    // out: the next one is being drawn (Beat.js), or three ticks went by where no window says so. A circle that lies there longer looks stuck.
+    // In the first picture all of it is there, but faint: the letters and icons are ready then, and the way is not held up in its middle. It
+    // sets off as soon as that picture is out: the next one is being drawn (Beat.js), or three ticks went by where no window says so.
     onOpenChanged: {
         birth.stop()
         if (!open) way.goal = 0

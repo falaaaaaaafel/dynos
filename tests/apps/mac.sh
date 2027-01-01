@@ -43,6 +43,6 @@ for _ in 1 2 3; do note "Linux: $(7z b 2 -mmt4 -md25 | grep -E '^Tot|^Avr' | tr 
 
 # 3. From the launcher, how fast, and what stays when all is closed
 as dynos-app list; hex=$(as dynos-app list --json | jq -r '.[] | select(.name | test("Hex")) | .id'); speed "Hex Fiend (Mac)" 'Hex Fiend' "$hex"; speed "Text Editor (Linux)" 'TextEditor' org.gnome.TextEditor
-shut .; PAUSE=0.4 key meta_l-spc; sleep 2; typed "hex"; sleep 2; photo $U m-80-spotlight; press esc; start dynos-app show mac; sleep 4; photo $U m-81-show; press esc
+shut .; PAUSE=0.4 key meta_l-spc; sleep 2; typed "hex"; sleep 2; photo $U m-80-horizon; press esc; start dynos-app show mac; sleep 4; photo $U m-81-show; press esc
 start dynos-app remove "$hex"; sleep 4; photo $U m-82-remove; press ret; sleep 6; say "Hex Fiend is gone, with its entry" bash -c "[[ ! -e '$H/Applications/Hex Fiend.app' && ! -e $E/$hex.desktop ]]"
 as dynos-app status --json; shut .; sleep 10; note "all closed: $(used) MB, Darling's processes: $(here)"; say "nothing of the Mac apps stays in the memory" test "$(here)" = 0; du -sm "$M" "$M"/*; keep

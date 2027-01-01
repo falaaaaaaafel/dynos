@@ -38,7 +38,7 @@ Open **Constants**, the settings app in the Dock. Phones and printers are under 
 - Trackpad gestures: Constants > Keyboard & Trackpad
 
 ## Apps for Windows, Android and macOS
-Double-click the file. The first app of a kind says what that kind needs and how large it is; from then on the app has its place in Apps and in the Dock, a window like every other, and leaves with **Remove from dynOS…** in its menu in the Dock.
+Double-click the file. The first app of a kind says what that kind needs and how large it is; from then on the app has its place in Horizon and in the Dock, a window like every other, and leaves with **Remove from dynOS…** in its menu in the Dock.
 
 | | Files | What runs them | Fetched once |
 |---|---|---|---|

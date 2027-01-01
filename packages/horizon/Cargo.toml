@@ -1,0 +1,22 @@
+[package]
+name = "dynos-horizon"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "What Horizon of dynOS thinks with: finds apps, windows, settings, files and signs, and answers sums, units, times and dates"
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev]
+opt-level = 1
+debug = false
+incremental = true

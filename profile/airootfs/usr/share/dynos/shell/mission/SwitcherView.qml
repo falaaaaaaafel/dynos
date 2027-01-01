@@ -6,7 +6,7 @@ import "../physics"
 import "../physics/Newton.js" as Newton
 import "../look/Corner.js" as Corner
 
-// ⌘Tab: the open apps in a row, the last used first. The light slides on a spring and the icon it reaches is pushed.
+// ⌘Tab: the open apps in a row, the last used first. The light slides on a spring.
 MorphPane {
     id: switcher
     property var apps: []                 // [{ id, name, source, plate, windows }]
@@ -30,7 +30,7 @@ MorphPane {
         height: switcher.side
         radius: Corner.free(switcher.side)
         color: switcher.look.hover
-        Body { id: slide; size: switcher.side; material: Newton.GEL; goal: switcher.current * switcher.side }
+        Body { id: slide; size: switcher.side; material: Newton.STEEL; goal: switcher.current * switcher.side }
     }
     Repeater {
         model: switcher.apps
@@ -43,9 +43,7 @@ MorphPane {
             y: 14
             width: switcher.side
             height: switcher.side
-            onLitChanged: if (lit) push.kick(slide.speed > 0 ? 60 : -60)
-            Body { id: push; size: 60; material: Newton.RUBBER }
-            AppIcon { anchors { fill: parent; margins: 6 } transform: Translate { x: push.value } source: one.modelData.source; plate: one.modelData.plate; dark: switcher.look.dark; sharp: 192 }
+            AppIcon { anchors { fill: parent; margins: 6 } source: one.modelData.source; plate: one.modelData.plate; dark: switcher.look.dark; sharp: 192 }
             HoverHandler { onPointChanged: if (hovered && point.velocity.x !== 0) switcher.current = one.index }
             TapHandler { onTapped: switcher.chosen(one.index) }
         }

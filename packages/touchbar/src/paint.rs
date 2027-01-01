@@ -5,7 +5,10 @@ use std::{collections::HashMap, rc::Rc};
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, VariableFont, point};
 use tiny_skia::{FillRule, LineCap, LineJoin, Mask as Cover, Paint, Pixmap, Stroke, Transform};
 
-use crate::{lay, svg};
+use crate::{
+    emoji::{Picture, Pictures},
+    lay, svg,
+};
 
 pub type Colour = [u8; 3];
 /// Those of the desktop when it is dark (look/Look.qml).
@@ -91,6 +94,26 @@ impl Frame {
     }
 }
 
+impl Frame {
+    /// A picture with its left edge at `x`, in the middle of the height. `ink` says how light each column is.
+    pub fn picture(&mut self, one: &Picture, x: f32, clip: (f32, f32), ink: impl Fn(f32) -> f32) {
+        let (x, y) = (x.round() as i32, (self.height as i32 - one.height as i32) / 2);
+        let (low, high) = (clip.0.max(0.0) as i32, clip.1.min(self.width as f32) as i32);
+        for column in (low - x).max(0)..(high - x).min(one.width as i32) {
+            let light = (ink((x + column) as f32 + 0.5).clamp(0.0, 1.0) * 256.0) as u32;
+            for row in (-y).max(0)..(self.height as i32 - y).min(one.height as i32) {
+                let [r, g, b, a] = one.pixels[row as usize * one.width + column as usize];
+                if a > 0 && light > 0 {
+                    let at = &mut self.pixels[(y + row) as usize * self.width + (x + column) as usize];
+                    let (old, rest) = (*at, 255 * 256 - u32::from(a) * light);
+                    let mix = |shift: u32, new: u8| ((((old >> shift) & 0xff) * rest / 255 + u32::from(new) * light) >> 8).min(255) << shift;
+                    *at = mix(16, r) | mix(8, g) | mix(0, b);
+                }
+            }
+        }
+    }
+}
+
 /// How much of each pixel something covers.
 pub struct Mask {
     pub width: usize,
@@ -107,6 +130,8 @@ pub struct Signs {
     other: Option<FontRef<'static>>,
     asked: bool,
     known: HashMap<String, Rc<Mask>>,
+    /// Opened when they are wanted for the first time. None in it: there is no such font.
+    pictures: Option<Option<Pictures>>,
 }
 
 /// The file stays mapped as long as the program runs: its pages are shared with every other program that has it open.
@@ -133,9 +158,27 @@ fn open(path: &str, index: u32) -> Option<FontRef<'static>> {
 
 const FONTS: [&str; 3] = ["/usr/share/fonts/inter/InterVariable.ttf", "/usr/share/fonts/TTF/InterVariable.ttf", "/usr/share/fonts/Adwaita/AdwaitaSans-Regular.ttf"];
 
+const EMOJI: &str = "/usr/share/fonts/noto/NotoColorEmoji.ttf";
+
 impl Signs {
     pub fn new() -> Option<Self> {
-        Some(Self { font: FONTS.iter().find_map(|path| open(path, 0))?, other: None, asked: false, known: HashMap::new() })
+        Some(Self { font: FONTS.iter().find_map(|path| open(path, 0))?, other: None, asked: false, known: HashMap::new(), pictures: None })
+    }
+
+    pub fn forget_pictures(&mut self) {
+        if let Some(Some(all)) = &mut self.pictures {
+            all.forget();
+        }
+    }
+
+    /// The emoji, if there is a font with pictures of them.
+    pub fn pictures(&mut self) -> Option<&mut Pictures> {
+        self.pictures.get_or_insert_with(|| {
+            map(EMOJI).and_then(Pictures::new).or_else(|| {
+                let said = std::process::Command::new("fc-match").args(["-f", "%{file}", "emoji"]).output().ok()?;
+                Pictures::new(map(&String::from_utf8_lossy(&said.stdout))?)
+            })
+        }).as_mut()
     }
 
     /// A line icon of the desktop; `filled` for one whose inside counts (play).

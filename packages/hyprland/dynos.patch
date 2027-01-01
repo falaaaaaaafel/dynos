@@ -1760,16 +1760,17 @@ index 0707871..bff0d01 100644
      // create a frame
      const auto FRAME = PROTO::toplevelExport->m_frames.emplace_back(
 diff --git a/src/render/ElementRenderer.cpp b/src/render/ElementRenderer.cpp
-index e6ffe0f..d8904db 100644
+index e6ffe0f..3069d54 100644
 --- a/src/render/ElementRenderer.cpp
 +++ b/src/render/ElementRenderer.cpp
-@@ -1,3 +1,5 @@
+@@ -1,3 +1,6 @@
 +#include "../dynos/Glass.hpp"
 +#include "../dynos/Panes.hpp"
++#include "../dynos/Genie.hpp"
  #include "ElementRenderer.hpp"
  #include "SceneResources.hpp"
  #include "Renderer.hpp"
-@@ -236,6 +238,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -236,6 +239,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
      Hyprutils::Utils::CScopeGuard x = {[&ctx]() {
          ctx.m_data.primarySurfaceUVTopLeft     = Vector2D(-1, -1);
          ctx.m_data.primarySurfaceUVBottomRight = Vector2D(-1, -1);
@@ -1778,7 +1779,7 @@ index e6ffe0f..d8904db 100644
      }};
  
      if (!m_data.texture) {
-@@ -257,9 +261,22 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -257,9 +262,22 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
  
      auto        PSURFACE = Desktop::View::CWLSurface::fromResource(m_data.surface);
  
@@ -1803,7 +1804,7 @@ index e6ffe0f..d8904db 100644
  
      auto        windowBox = element->getTexBox();
  
-@@ -273,13 +290,16 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -273,13 +291,16 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
          return;
      }
  
@@ -1822,7 +1823,7 @@ index e6ffe0f..d8904db 100644
  
      auto    cancelRender = false;
      CRegion clipRegion;
-@@ -292,6 +312,29 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -292,6 +313,29 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
          }
      }
  
@@ -1852,7 +1853,7 @@ index e6ffe0f..d8904db 100644
      const auto surfaceDamage = [&m_renderData, &windowBox] {
          if (m_renderData.renderingTransformedSource)
              return m_renderData.damage.copy();
-@@ -318,6 +361,12 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -318,6 +362,12 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
          roundingPower = 2.0f;
      }
  
@@ -1865,7 +1866,7 @@ index e6ffe0f..d8904db 100644
      const bool WINDOWOPAQUE =
          m_data.pWindow && m_data.pWindow->wlSurface()->resource() == m_data.surface ? m_data.pWindow->presentation().opaque(m_data.workspacePresentation) : false;
      const bool CANDISABLEBLEND = ALPHA >= 1.f && OVERALL_ALPHA >= 1.f && rounding <= 0 && WINDOWOPAQUE;
-@@ -332,7 +381,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -332,7 +382,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
      // to what we do for misaligned surfaces (blur the entire thing and then render shit without blur)
      if (m_data.surfaceCounter == 0 && !m_data.popup) {
          if (BLUR) {
@@ -1874,7 +1875,7 @@ index e6ffe0f..d8904db 100644
              blurPatternBox.scale(m_data.pMonitor->m_scale).round();
  
              drawElement(ctx,
-@@ -344,6 +393,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -344,6 +394,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .overallA              = OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -1883,7 +1884,7 @@ index e6ffe0f..d8904db 100644
                              .blur                  = true,
                              .blurPatternBox        = blurPatternBox,
                              .blockBlurOptimization = m_data.blockBlurOptimization,
-@@ -356,6 +407,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -356,6 +408,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .clipRegion            = clipRegion,
                              .currentLS             = m_data.pLS,
                              .blurOwner             = m_data.pWindow,
@@ -1891,7 +1892,7 @@ index e6ffe0f..d8904db 100644
                              .workspacePresentation = m_data.workspacePresentation,
                          }),
  
-@@ -368,6 +420,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -368,6 +421,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .a                     = ALPHA * OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -1900,7 +1901,7 @@ index e6ffe0f..d8904db 100644
                              .discardActive         = false,
                              .allowCustomUV         = true,
                              .surface               = m_data.surface,
-@@ -391,6 +445,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -391,6 +446,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .overallA              = OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -1909,7 +1910,7 @@ index e6ffe0f..d8904db 100644
                              .blur                  = true,
                              .blockBlurOptimization = true,
                              .allowCustomUV         = true,
-@@ -401,6 +457,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -401,6 +458,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .discardOpacity        = m_data.discardOpacity,
                              .clipRegion            = clipRegion,
                              .currentLS             = m_data.pLS,
@@ -1917,7 +1918,7 @@ index e6ffe0f..d8904db 100644
                              .workspacePresentation = m_data.workspacePresentation,
                          }),
                          surfaceDamage());
-@@ -412,6 +469,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -412,6 +470,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .a                     = ALPHA * OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -1926,7 +1927,7 @@ index e6ffe0f..d8904db 100644
                              .discardActive         = false,
                              .allowCustomUV         = true,
                              .surface               = m_data.surface,
-@@ -457,6 +516,19 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -457,6 +517,19 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
  
      m_renderData.surface = element->m_data.surface;
  
@@ -1946,7 +1947,7 @@ index e6ffe0f..d8904db 100644
      const auto transformClipRegion = [&element, &m_renderData] {
          CRegion clipRegion = element->m_data.clipRegion.copy();
          m_renderData.renderModif.applyToRegion(clipRegion);
-@@ -491,8 +563,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -491,8 +564,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
          const auto& surface = element->m_data.surface;
          const auto& box     = element->m_data.box;
          CRegion     inverseOpaque;
@@ -1958,7 +1959,7 @@ index e6ffe0f..d8904db 100644
              pixman_box32_t surfbox = {0, 0, surface->m_current.size.x * surface->m_current.scale, surface->m_current.size.y * surface->m_current.scale};
              inverseOpaque          = surface->m_current.opaque;
              inverseOpaque.invert(&surfbox).intersect(0, 0, surface->m_current.size.x * surface->m_current.scale, surface->m_current.size.y * surface->m_current.scale);
-@@ -503,6 +576,8 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -503,6 +577,8 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
                  draw(ctx, element, damage);
                  return;
              }
@@ -1967,7 +1968,7 @@ index e6ffe0f..d8904db 100644
          } else
              inverseOpaque = {0, 0, element->m_data.box.width, element->m_data.box.height};
  
-@@ -511,7 +586,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -511,7 +587,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
  
          //   vvv TODO: layered blur fbs?
          SP<IFramebuffer> blurredFB;
@@ -1978,7 +1979,7 @@ index e6ffe0f..d8904db 100644
              inverseOpaque.translate(box.pos());
              m_renderData.renderModif.applyToRegion(inverseOpaque);
              inverseOpaque.intersect(element->m_data.damage);
-@@ -519,7 +596,7 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -519,7 +597,7 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
              m_renderData.renderModif.applyToBox(patternBox);
              std::optional<SBlurShape> shape;
              if (!element->m_data.blurShapeInvalid) {
@@ -1987,7 +1988,7 @@ index e6ffe0f..d8904db 100644
                  m_renderData.renderModif.applyToBox(shapeBox);
                  if (std::abs(shapeBox.rot) < 0.0001F)
                      shape = SBlurShape{
-@@ -527,7 +604,11 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -527,7 +605,11 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
                          .radius        = std::max(sc<float>(element->m_data.round), 0.F),
                          .roundingPower = element->m_data.roundingPower,
                      };
@@ -1999,6 +2000,15 @@ index e6ffe0f..d8904db 100644
              blurredFB = g_pHyprRenderer->blurMainFramebuffer(
                  ctx, element->m_data.a, inverseOpaque,
                  {.patternBox = patternBox, .owner = element->m_data.blurOwner, .shape = shape, .workspacePresentation = element->m_data.workspacePresentation});
+@@ -645,6 +727,8 @@ void IElementRenderer::drawTransformedWindow(CRenderContext& ctx, WP<CTransforme
+ 
+     const auto      PWINDOW           = element->m_data.window.lock();
+     bool            applyTransformers = PWINDOW && !element->m_data.standalone && !element->m_data.renderingSnapshot;
++    if (applyTransformers && Dynos::drawPicture(ctx, PWINDOW, element->m_data.currentBox, damage)) // dynOS
++        return;
+     const CBox      MONITORBOX        = CBox{{}, pMonitor->m_size};
+ 
+     SMotionBlurData motionBlur         = applyTransformers ? element->m_data.motionBlur : SMotionBlurData{};
 diff --git a/src/render/GLRenderer.cpp b/src/render/GLRenderer.cpp
 index 17d8c38..fd8029c 100644
 --- a/src/render/GLRenderer.cpp
@@ -2200,17 +2210,18 @@ index ffaa353..8d24d7b 100644
              SMotionBlurData        motionBlur;
          };
 diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
-index a748a54..d84a9d4 100644
+index a748a54..3ffa222 100644
 --- a/src/render/Renderer.cpp
 +++ b/src/render/Renderer.cpp
-@@ -1,3 +1,6 @@
+@@ -1,3 +1,7 @@
 +#include "../dynos/Room.hpp"
 +#include "../dynos/Panes.hpp"
 +#include "../dynos/Part.hpp"
++#include "../dynos/Genie.hpp"
  #include "Renderer.hpp"
  #include "../Compositor.hpp"
  #include "../helpers/math/Math.hpp"
-@@ -662,6 +665,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -662,6 +666,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
      renderdata.roundingPower = standalone || renderdata.dontRound ? 2.0f : pWindow->presentation().roundingPower();
      renderdata.blur          = !standalone && !ctx.m_renderingSnapshot && pWindow->shouldBlur(presentation);
      renderdata.pWindow       = pWindow;
@@ -2218,7 +2229,7 @@ index a748a54..d84a9d4 100644
  
      if (standalone) {
          renderdata.alpha     = 1.f;
-@@ -700,6 +704,8 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -700,11 +705,22 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
  
      // render window decorations first, if not fullscreen full
      if (mode == RENDER_PASS_ALL || mode == RENDER_PASS_MAIN) {
@@ -2227,7 +2238,31 @@ index a748a54..d84a9d4 100644
  
          const bool      TRANSFORMEDWINDOW = pWindow->effects().hasActiveTransformers();
          UP<CRenderPass> transformedPass;
-@@ -740,6 +746,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+         UP<CScopeGuard> passRedirect;
+-        const bool      windowBlur         = renderdata.blur;
++        const auto      WAY                = standalone || ctx.m_renderingSnapshot ? Dynos::HERE : Dynos::onItsWay(pWindow); // dynOS (dynos/Genie.hpp)
++        const bool      windowBlur         = renderdata.blur && WAY != Dynos::GOES && WAY != Dynos::PICTURED;
++        Dynos::SBody    body;
++        if (WAY != Dynos::HERE) {
++            body.box = {renderdata.pos.x - pMonitor->m_position.x, renderdata.pos.y - pMonitor->m_position.y, renderdata.w, renderdata.h};
++            body.box.addExtents(renderdata.room);
++            body.box.scale(pMonitor->m_scale).round();
++            body.round = renderdata.dontRound ? 0 : std::max(renderdata.rounding, 0);
++            body.power = renderdata.roundingPower;
++        }
+         const bool      windowBlurUsesLive = windowBlur && !shouldUseNewBlurOptimizations(ctx, nullptr, pWindow);
+         const auto      backdropScope      = makeShared<SBackdropScope>();
+ 
+@@ -718,7 +734,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+             pWindow->effects().preWindowRender(ctx, &renderdata);
+         }
+ 
+-        if (renderdata.decorate) {
++        if (renderdata.decorate && WAY != Dynos::PICTURED) {
+             for (auto const& wd : pWindow->presentation().decorations()) {
+                 if (wd->getDecorationLayer() != DECORATION_LAYER_BOTTOM)
+                     continue;
+@@ -740,6 +756,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
  
          if (!TRANSFORMEDWINDOW && pWindow->wlSurface()->small() && !pWindow->wlSurface()->m_fillIgnoreSmall && renderdata.blur) {
              CBox wb = {renderdata.pos.x - pMonitor->m_position.x, renderdata.pos.y - pMonitor->m_position.y, renderdata.w, renderdata.h};
@@ -2235,7 +2270,37 @@ index a748a54..d84a9d4 100644
              wb.scale(pMonitor->m_scale).round();
              CRectPassElement::SRectData data;
              data.color                 = CHyprColor(0, 0, 0, 0);
-@@ -797,6 +804,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -757,8 +774,8 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+ 
+         renderdata.surfaceCounter = 0;
+         pWindow->wlSurface()->resource()->breadthfirst(
+-            [this, &ctx, &renderdata, &pWindow](SP<CWLSurfaceResource> s, const Vector2D& offset, void* data) {
+-                if (!s->m_current.texture)
++            [this, &ctx, &renderdata, &pWindow, WAY](SP<CWLSurfaceResource> s, const Vector2D& offset, void* data) {
++                if (!s->m_current.texture || WAY == Dynos::PICTURED)
+                     return;
+ 
+                 if (s->m_current.size.x < 1 || s->m_current.size.y < 1)
+@@ -775,7 +792,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+ 
+         renderdata.useNearestNeighbor = false;
+ 
+-        if (renderdata.decorate) {
++        if (renderdata.decorate && WAY != Dynos::PICTURED) {
+             for (auto const& wd : pWindow->presentation().decorations()) {
+                 if (wd->getDecorationLayer() != DECORATION_LAYER_OVER)
+                     continue;
+@@ -784,6 +801,9 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+             }
+         }
+ 
++        if (WAY == Dynos::GOES || WAY == Dynos::LEAVES)
++            Dynos::photograph(ctx, pWindow, body);
++
+         if (TRANSFORMEDWINDOW) {
+             passRedirect.reset();
+ 
+@@ -797,6 +817,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
              }
  
              CBox blurBox = {renderdata.pos.x - pMonitor->m_position.x, renderdata.pos.y - pMonitor->m_position.y, renderdata.w, renderdata.h};
@@ -2243,7 +2308,7 @@ index a748a54..d84a9d4 100644
              blurBox.scale(pMonitor->m_scale).round();
  
              addPassElement(ctx,
-@@ -858,7 +866,9 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -858,7 +879,9 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
                      const auto     pos    = popup->coordsRelativeToParent();
                      const Vector2D oldPos = renderdata.pos;
                      renderdata.pos += pos;
@@ -2254,7 +2319,7 @@ index a748a54..d84a9d4 100644
  
                      popup->wlSurface()->resource()->breadthfirst(
                          [this, &ctx, &renderdata](SP<CWLSurfaceResource> s, const Vector2D& offset, void* data) {
-@@ -874,9 +884,12 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -874,9 +897,12 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
                              renderdata.mainSurface = false;
                              addPassElement(ctx, makeUnique<CSurfacePassElement>(renderdata));
                              renderdata.surfaceCounter++;
@@ -2267,7 +2332,7 @@ index a748a54..d84a9d4 100644
                      renderdata.pos = oldPos;
                  },
                  &renderdata);
-@@ -1106,7 +1119,9 @@ void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pM
+@@ -1106,7 +1132,9 @@ void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pM
                  renderdata.texture     = SURF->m_current.texture;
                  renderdata.surface     = SURF;
                  renderdata.mainSurface = false;
@@ -2277,7 +2342,7 @@ index a748a54..d84a9d4 100644
                  renderdata.surfaceCounter++;
              },
              &renderdata);
-@@ -1615,7 +1630,7 @@ SP<ITexture> IHyprRenderer::loadAsset(const std::string& filename) {
+@@ -1615,7 +1643,7 @@ SP<ITexture> IHyprRenderer::loadAsset(const std::string& filename) {
  }
  
  SP<ITexture> IHyprRenderer::getBlurTexture(PHLMONITORREF pMonitor) {
@@ -2286,7 +2351,7 @@ index a748a54..d84a9d4 100644
  }
  
  SP<ITexture> IHyprRenderer::getBlurTexture(CRenderContext& ctx) {
-@@ -1639,8 +1654,8 @@ bool IHyprRenderer::shouldUseNewBlurOptimizations(CRenderContext& ctx, PHLLS pLa
+@@ -1639,8 +1667,8 @@ bool IHyprRenderer::shouldUseNewBlurOptimizations(CRenderContext& ctx, PHLLS pLa
      static auto PBLURNEWOPTIMIZE = CConfigValue<Config::INTEGER>("decoration:blur:new_optimizations");
      static auto PBLURXRAY        = CConfigValue<Config::INTEGER>("decoration:blur:xray");
  
@@ -2297,7 +2362,7 @@ index a748a54..d84a9d4 100644
  
      if (blurProviderRequiresLiveBlur())
          return false;
-@@ -1652,10 +1667,10 @@ bool IHyprRenderer::shouldUseNewBlurOptimizations(CRenderContext& ctx, PHLLS pLa
+@@ -1652,10 +1680,10 @@ bool IHyprRenderer::shouldUseNewBlurOptimizations(CRenderContext& ctx, PHLLS pLa
          return false;
  
      if ((*PBLURNEWOPTIMIZE && pWindow && !pWindow->isFloating() && !pWindow->onSpecialWorkspace()) || *PBLURXRAY)
@@ -2310,7 +2375,7 @@ index a748a54..d84a9d4 100644
  
      return false;
  }
-@@ -2027,7 +2042,7 @@ SP<IFramebuffer> IHyprRenderer::blurMainFramebuffer(CRenderContext& ctx, float s
+@@ -2027,7 +2055,7 @@ SP<IFramebuffer> IHyprRenderer::blurMainFramebuffer(CRenderContext& ctx, float s
          LOG(Log::ERR, "BUG THIS: null fb texture while attempting to blur main fb?! (introspection off?!)");
          if (ctx.sceneResources())
              return ctx.sceneResources()->blurTexture() ? ctx.sceneResources()->blurFramebuffer() : nullptr;
@@ -2319,7 +2384,7 @@ index a748a54..d84a9d4 100644
      }
  
      auto guard = bindTempFB(ctx, renderTarget); // blurFramebuffer messes with FB bindings
-@@ -2038,7 +2053,7 @@ void IHyprRenderer::beginBackdropScope(CRenderContext& ctx, SP<SBackdropScope> s
+@@ -2038,7 +2066,7 @@ void IHyprRenderer::beginBackdropScope(CRenderContext& ctx, SP<SBackdropScope> s
      RASSERT(scope, "Cannot begin a null backdrop scope");
  
      SP<IFramebuffer> backdrop;
@@ -2328,7 +2393,7 @@ index a748a54..d84a9d4 100644
          backdrop = getWorkBuffer(ctx);
          if (backdrop) {
              const auto                   renderTarget = ctx.m_data.currentFB;
-@@ -2051,7 +2066,9 @@ void IHyprRenderer::beginBackdropScope(CRenderContext& ctx, SP<SBackdropScope> s
+@@ -2051,7 +2079,9 @@ void IHyprRenderer::beginBackdropScope(CRenderContext& ctx, SP<SBackdropScope> s
              bindFB(ctx, backdrop);
  
              CRegion copyDamage = scope->damage.copy();
@@ -2339,7 +2404,7 @@ index a748a54..d84a9d4 100644
              copyDamage.intersect(CBox{{}, ctx.m_data.pMonitor->m_transformedSize});
  
              ctx.m_data.damage             = copyDamage;
-@@ -2091,7 +2108,7 @@ void IHyprRenderer::preBlurForCurrentMonitor(CRenderContext& ctx, const CRegion&
+@@ -2091,7 +2121,7 @@ void IHyprRenderer::preBlurForCurrentMonitor(CRenderContext& ctx, const CRegion&
      const auto blurredFB   = blurMainFramebuffer(ctx, 1, fakeDamage);
      const auto blurredTex  = blurredFB ? blurredFB->getTexture() : nullptr;
      const auto resources   = ctx.sceneResources();
@@ -2348,7 +2413,7 @@ index a748a54..d84a9d4 100644
      if (!blurredTex || !destination || !destination->isAllocated())
          return;
  
-@@ -3015,6 +3032,8 @@ void IHyprRenderer::damageSurface(SP<CWLSurfaceResource> pSurface, double x, dou
+@@ -3015,6 +3045,8 @@ void IHyprRenderer::damageSurface(SP<CWLSurfaceResource> pSurface, double x, dou
          damageBox.scale(scale);
  
      damageBox.translate({x, y});
@@ -2357,7 +2422,7 @@ index a748a54..d84a9d4 100644
  
      const auto EXTENTS = damageBox.getExtents();
  
-@@ -3653,6 +3672,16 @@ void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desk
+@@ -3653,6 +3685,16 @@ void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desk
          data.ignoreAlpha           = EFFECTS.textureBlur.ignoreAlpha;
          data.blockBlurOptimization = EFFECTS.textureBlur.blockBlurOptimization;
  

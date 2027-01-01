@@ -81,8 +81,8 @@ Item {
             ++i
             if (tile && tile.sim) {
                 tile.sim.gone = false
-                if (one.starting && !tile.sim.air)
-                    dock.jump(one.id)
+                if (!one.starting) delete dock.leapt[one.id]
+                else if (!dock.leapt[one.id]) dock.jump(one.id)
             }
         })
         dock.wake()
@@ -106,12 +106,14 @@ Item {
     }
 
     // ---- forces from outside --------------------------------------------------------------
-    // An app starts: its icon jumps until the first window is there, and then ends the jump it is in.
+    // An app starts: its icon jumps, once. Until its first window is there the computer has better things to do than to draw more of them.
+    property var leapt: ({})              // those that start and have jumped
     function jump(id) {
         const tile = dock.tileOf(id)
         if (!tile || !tile.sim || tile.sim.air)
             return
-        tile.sim.air = { t: 0, speed: Newton.jumpTo(dock.base * 0.85) }
+        dock.leapt[id] = true
+        tile.sim.air = { t: 0, speed: Newton.jumpTo(dock.base * 0.7) }
         dock.wake()
     }
 
@@ -206,7 +208,7 @@ Item {
                 sim.air.t += dt
                 const whole = 2 * sim.air.speed / Newton.g()
                 if (sim.air.t >= whole)
-                    sim.air = one.starting === true ? { t: sim.air.t % whole, speed: Newton.jumpTo(dock.base * 0.85) } : null
+                    sim.air = null
                 if (sim.air)
                     high = Math.max(0, sim.air.speed * sim.air.t - Newton.g() * sim.air.t * sim.air.t / 2)
                 alive = true

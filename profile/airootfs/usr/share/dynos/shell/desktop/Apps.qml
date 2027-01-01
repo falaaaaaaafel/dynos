@@ -140,7 +140,7 @@ Item {
         const pinned = settings.kept.pinned.filter(id => entryOf(id)), extra = running.filter(id => !pinned.includes(id)).reverse()
         const late = settings.kept.dockRecents ? recents.filter(id => !running.includes(id) && !pinned.includes(id) && entryOf(id)).slice(0, 3) : []
         const away = settings.kept.minimizeIntoApp ? [] : compositor.windows.filter(w => compositor.minimized.includes(w.address))
-        const grid = { id: "apps", kind: "app", name: "Apps", source: Qt.resolvedUrl("../look/apps.svg"), plate: false, running: false, starting: false, progress: -1, badge: "" }
+        const grid = { id: "apps", kind: "app", name: "Horizon", source: Qt.resolvedUrl(settings.dark ? "../look/apps-dark.svg" : "../look/apps.svg"), plate: false, running: false, starting: false, progress: -1, badge: "" }
         const first = pinned.map(app)
         first.splice(1, 0, grid)          // beside the files, as on a Mac
         return first.concat(extra.length + late.length ? [line(1)] : [], extra.map(app), late.map(app), [line(2)],

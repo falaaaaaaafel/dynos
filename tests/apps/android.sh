@@ -56,7 +56,7 @@ as sh -c 'printf "from Linux" | wl-copy'; sleep 1; as apklayer ui dump net.gsant
 start dynos-app run dynos-android-org-billthefarmer-editor; appears '^org.billthefarmer.editor$' 90; sleep 6; press meta_l-v; sleep 2; photo $U a-14-paste; press meta_l-a; press meta_l-c; sleep 1; note "the clipboard says: $(as wl-paste 2>/dev/null | head -c 200)"; shut .
 
 # 6. From the launcher, and how fast; what stays when all is closed
-sleep 5; PAUSE=0.4 key meta_l-spc; sleep 2; typed "tower"; sleep 2; photo $U a-15-spotlight; press esc
+sleep 5; PAUSE=0.4 key meta_l-spc; sleep 2; typed "tower"; sleep 2; photo $U a-15-horizon; press esc
 speed "Editor (Android)" '^org.billthefarmer.editor$' dynos-android-org-billthefarmer-editor; speed "Text Editor (Linux)" 'TextEditor' org.gnome.TextEditor
 start dynos-app show android; sleep 4; photo $U a-16-show; press esc
 start dynos-app remove dynos-android-stack-tower3d; sleep 4; photo $U a-17-remove; press ret; sleep 8; say "the game is gone, with its entry" bash -c "[[ ! -e $E/dynos-android-stack-tower3d.desktop ]]"

@@ -19,5 +19,7 @@ QtObject {
     // Glass: the light of its body, and what is behind it where the compositor cannot know (see Pane.qml).
     readonly property color glassBody: dark ? "#18181b" : "#fbfbfd"
     property var ground: null
+    property bool inlaid: false           // it lies on the glass of the compositor: no glass on glass, only a breath of light
+    readonly property color inlay: dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.55)
     property real bend: 0.6               // how much the edge of the glass bends what is behind it
 }

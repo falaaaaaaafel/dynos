@@ -24,15 +24,17 @@ Item {
     readonly property bool dark: Themes.isDark(theme)
     readonly property Look look: Look { dark: room.dark; accent: desk.accent; solid: desk.solid }
     readonly property Look sheetLook: Look { dark: room.dark; accent: desk.accent; solid: desk.solid; ground: whole }
-    readonly property real corner: full ? 0 : Corner.ofWindow(Math.min(width, height))
+    readonly property real rim: inGlass ? Corner.GAP : 0 // as in every window of dynOS (AppFrame)
+    readonly property real corner: full ? 0 : Corner.inside(Corner.ofWindow(Math.min(width, height)), rim)
     // The nearest that a letter comes to both edges without the corner of the window cutting it.
     readonly property real pad: Math.max(8, Math.ceil(Corner.inset(corner, 9)))
     readonly property real barHeight: Corner.BAR
 
-    // The bar is of glass, unless the colours are dark on a light desktop or the other way round: the glass has the desktop's.
+    // The window is of glass and the terminal a sheet in it, unless the colours are dark on a light desktop or the other way round: the glass has the desktop's.
     property bool glass: false
-    readonly property real veil: !glass ? 1 - settings.clear : dark === desk.dark ? 0.4 : 1
-    readonly property rect solidPart: settings.clear > 0 ? Qt.rect(0, 0, 0, 0) : glass ? Qt.rect(0, barHeight, width, height - barHeight - Math.ceil(corner) - 2) : Qt.rect(0, 0, width, height)
+    readonly property bool inGlass: glass && dark === desk.dark
+    readonly property Item page: paper
+    readonly property rect solidPart: settings.clear > 0 ? Qt.rect(0, 0, 0, 0) : inGlass ? Qt.rect(paper.x, paper.y + Math.ceil(corner), paper.width, Math.max(0, paper.height - 2 * Math.ceil(corner))) : Qt.rect(0, 0, width, height)
 
     property list<Tab> tabs
     property int current: 0
@@ -186,18 +188,25 @@ Item {
     Item {
         id: back
         anchors.fill: parent
-        Rectangle { width: parent.width; height: room.barHeight; color: Qt.alpha(room.theme.ground, room.veil) }
-        Rectangle { anchors { fill: parent; topMargin: room.barHeight } color: Qt.alpha(room.theme.ground, 1 - room.settings.clear) }
-        Item { id: body; clip: true; anchors { fill: parent; topMargin: room.barHeight; bottomMargin: strip.visible ? strip.height : 0 } }
-        StatusStrip {
-            id: strip
-            visible: room.settings.strip && room.height > 230
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: 30
-            look: room.look
-            pane: room.pane
-            together: room.tab ? room.tab.together : false
-            inset: Math.max(18, Math.ceil(Corner.inset(room.corner, 9)) + 4)
+        Rectangle { visible: !room.inGlass; width: parent.width; height: room.barHeight; color: Qt.alpha(room.theme.ground, room.glass ? 1 : 1 - room.settings.clear) }
+        Item {
+            id: paper
+            x: room.rim
+            y: room.barHeight
+            width: Math.max(0, parent.width - 2 * room.rim)
+            height: Math.max(0, parent.height - y - room.rim)
+            Rectangle { anchors.fill: parent; color: Qt.alpha(room.theme.ground, 1 - room.settings.clear) }
+            Item { id: body; clip: true; anchors { fill: parent; bottomMargin: strip.visible ? strip.height : 0 } }
+            StatusStrip {
+                id: strip
+                visible: room.settings.strip && room.height > 230
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: 30
+                look: room.look
+                pane: room.pane
+                together: room.tab ? room.tab.together : false
+                inset: Math.max(18, Math.ceil(Corner.inset(room.corner, 9)) + 4)
+            }
         }
     }
     GlassGround { id: whole; of: back; live: menu.there || find.there || palette.there || ask.there || sheet.there }

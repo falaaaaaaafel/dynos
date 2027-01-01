@@ -22,7 +22,7 @@ MENUS = {"file": (FIREFOX, 1, FILE), "view": (FIREFOX, 3, VIEW), "vault": (["Vau
 DYNIO = {"listens": {"state": "listening", "level": 0.8, "heard": "Do I need a coat in Leeds on"},
          "answers": {"state": "idle", "heard": "Do I need a coat in Leeds on Friday?", "answer": "Yes. Open-Meteo expects light rain in Leeds on Friday, and at most 6 degrees.", "sources": ["Open-Meteo"]},
          "asks": {"state": "thinking", "heard": "Throw away the old installers in Downloads", "question": {"id": 1, "title": "Run this command?", "detail": "gio trash ~/Downloads/installer-1.pkg ~/Downloads/installer-2.pkg"}}}
-POPUPS = ["dashboard", "spotlight", "calendar-clock", "weather", "power-management", "input-keyboard", "control-centre", "notifications"]
+POPUPS = ["dashboard", "calendar-clock", "weather", "power-management", "input-keyboard", "control-centre", "notifications"]
 STEPS = [("rest", []), ("volume", ["live:hud"]), ("volume-gone", ["live:none"]), ("music", ["live:media"]), ("music-gone", ["live:none"]), ("no-app", ["open"]), ("bar", ["menus:none"]), ("file", ["menus:file"]), ("down-right", ["press:down", "press:down", "press:right"]),
          ("view", ["menus:view"]), ("toolbars", ["menus:toolbars"]), ("view-back", ["menus:view"]), ("zoom", ["menus:zoom"]), ("deep", ["menus:deep"]), ("vault", ["menus:vault"]), ("bookmarks", ["menus:bookmarks"]), ("help", ["menus:help"]), ("office", ["menus:office"]), ("listens", ["dynio:listens"]), ("answers", ["dynio:answers"]), ("asks", ["dynio:asks"]), ] + [(p, [f"req:{p}"]) for p in POPUPS] + [("popup-gone", ["none"]), ("bar-again", ["open"]), ("closed", ["close"])]
 
@@ -107,7 +107,7 @@ def run(patched, steps):
         spec = importlib.util.spec_from_file_location("harness", work / "tests/harness/run.py")
         harness = importlib.util.module_from_spec(spec); spec.loader.exec_module(harness)
         out = harness.run_scenario(PYTHON, work, "dynos")
-        out["faults"] = {s["label"]: [f for f in harness.invariant_violations(s) if "of 8 popup viewports" not in f] for s in out["results"]}
+        out["faults"] = {s["label"]: [f for f in harness.invariant_violations(s) if "popup viewports found" not in f] for s in out["results"]}
         return out
 
 got = run(True, STEPS)

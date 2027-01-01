@@ -49,7 +49,7 @@ Item {
     id: panel
     property string activePopup: ""
     property alias dynio: dynioBackend
-    QtObject { id: island; property bool moduleOpen: false; function openModules() { moduleOpen = true } function closeModules() { moduleOpen = false } function requestSpotlightFocus() {} }
+    QtObject { id: island; property bool moduleOpen: false; function openModules() { moduleOpen = true } function closeModules() { moduleOpen = false } }
     QtObject { id: appMenuBackend; function close() {} }
     DynioService { id: dynioBackend; onShowRequested: panel.activePopup = "dynio" }
     %s
@@ -101,9 +101,9 @@ with tempfile.TemporaryDirectory() as folder:
     ok("it is there as soon as it wakes by itself", do("dynio.there"), True)
     hear(event="state", state="listening")
     ok("it shows itself when it listens", do("activePopup"), "dynio")
-    do('togglePopup("spotlight")')
+    do('togglePopup("dashboard")')
     ok("another popup ends the listening", Wire.told, "cancel,")
-    hear(event="state", state="idle"); hear(event="confirm", id=1, title="Run it?"); do('togglePopup("spotlight")')
+    hear(event="state", state="idle"); hear(event="confirm", id=1, title="Run it?"); do('togglePopup("dashboard")')
     ok("and answers its question with no", Wire.told, "confirm no,")
     hear(event="state", state="speaking"); do("closePopup()")
     ok("a click elsewhere ends it once", Wire.told, "cancel,")

@@ -14,9 +14,16 @@ pub fn own() -> Vec<Own> {
     vec![one("sun", Act::Slide(Level::Light)), one("volume-2", Act::Slide(Level::Sound)), one("dynio", Act::Run("dynio listen".into()))]
 }
 
+fn own_emoji() -> Vec<Own> {
+    let mut all = own();
+    all.insert(0, Own { face: Face { sign: "emoji".into(), words: String::new() }, act: Act::Page(Page::Emoji) });
+    all
+}
+
 type Touch = Option<(f32, f32)>;
 
-fn states() -> Vec<(&'static str, World, Touch)> {
+fn states(signs: &mut Signs) -> Vec<(&'static str, World, Touch)> {
+    let emoji: std::rc::Rc<_> = signs.pictures().map(|p| p.row(&["❤️", "😂", "👍", "🎉"])).unwrap_or_default().into();
     let base = World { light: 0.62, sound: 0.44, keys: 0.3, own: own(), now: 1000.0, ..World::default() };
     let song = Media { title: "Clair de Lune".into(), artist: "Claude Debussy".into(), length: 301.0, place: 118.0, since: 1000.0, playing: true, seeks: true, next: true, previous: true };
     let app = |class: &str, title: &str| World { class: class.into(), title: title.into(), ..base.clone() };
@@ -41,6 +48,8 @@ fn states() -> Vec<(&'static str, World, Touch)> {
         ("Brightness: touch the sun and slide in one go", World { page: Page::Slide(LevelPage(Level::Light)), ..app("firefox", "") }, Some((1758.0, 1640.0))),
         ("Volume (also: two fingers anywhere on the bar)", World { page: Page::Slide(LevelPage(Level::Sound)), ..app("firefox", "") }, None),
         ("Everything else: the last button of the strip", World { page: Page::More, quiet: true, ..app("firefox", "") }, None),
+        ("Emoji: the ones used last, then all", World { page: Page::Emoji, emoji: emoji.clone(), own: own_emoji(), ..app("firefox", "") }, None),
+        ("... moved by a finger", World { page: Page::Emoji, emoji, own: own_emoji(), ..app("firefox", "") }, Some((1150.0, 500.0))),
         ("Taking a picture of the screen", World { capture: Some("photo-area".into()), ..base.clone() }, None),
         ("Mission Control: the desktops", World { mission: true, desktops: vec![(1, "Firefox".into()), (2, "Theorem".into()), (3, "Desktop 3".into())], desktop: 2, ..base.clone() }, None),
         ("fn is held", World { fn_down: true, ..app("firefox", "") }, None),
@@ -80,7 +89,7 @@ pub fn picture(world: &World, touch: Touch, signs: &mut Signs) -> Frame {
 pub fn write(path: &str, signs: &mut Signs) -> std::io::Result<()> {
     const SIDE: usize = 48;
     const ROW: usize = 128;
-    let states = states();
+    let states = states(signs);
     let (width, height) = (width() as usize + 2 * SIDE, states.len() * ROW + SIDE + 16);
     let mut sheet = Frame::new(width, height);
     sheet.pixels.fill(0x1c1c1f);

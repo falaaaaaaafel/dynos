@@ -101,7 +101,7 @@ def main(argv):
         if not part.ready():
             return 0 if part.set_up_first(part.NAME + " apps") else 1
         now = part.status()
-        if desk.window(f"{part.NAME} apps are ready", f"{now['apps'] or 'No'} app{'s' * (now['apps'] != 1)}, {desk.size(now['disk'])} on the disk. Open one by a double click on its file, or from Apps.",
+        if desk.window(f"{part.NAME} apps are ready", f"{now['apps'] or 'No'} app{'s' * (now['apps'] != 1)}, {desk.size(now['disk'])} on the disk. Open one by a double click on its file, or from Horizon.",
                        "Remove All…", no="OK", icon=part.HANDLER, app=part.HANDLER) and not desk.SAY_YES:
             desk.window(f"Remove all {part.NAME} apps?", "The apps and everything they keep for themselves are deleted for good. Files that you saved in your own folders stay.",
                         "Remove All", lambda far: part.clear(), icon=part.HANDLER, app=part.HANDLER)

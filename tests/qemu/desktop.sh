@@ -126,7 +126,7 @@ as sh -c 'nautilus & kitty & gnome-text-editor & sleep 0.1' >/dev/null 2>&1; sle
 note "windows: $(as hyprctl -j clients | jq -c '[.[]|{class,floating,at,size}]')"
 say "windows float" bash -c "[[ \$(echo '$(as hyprctl -j clients | jq -c '[.[]|.floating]|all')') == true ]]"
 photo $U 02-windows
-PAUSE=0.4 key meta_l-spc; sleep 3; photo $U 03-spotlight; key esc
+PAUSE=0.4 key meta_l-spc; sleep 3; photo $U 03-horizon; key esc
 desk apps ""; sleep 2; photo $U 03b-apps; desk apps ""
 desk systemMenu; sleep 1.5; photo $U 04-system-menu; key esc
 desk menu 3; sleep 1.5; photo $U 05-app-menu; say "the island shows the menus" has .open "bar View"; key right; note "beside it: $(desk state | jq -r .open)"; key esc; say "Escape closes them" has .open ""

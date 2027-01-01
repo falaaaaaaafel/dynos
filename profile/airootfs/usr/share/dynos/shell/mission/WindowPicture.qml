@@ -19,6 +19,7 @@ Item {
     property bool active: false           // it had the keyboard
     property bool full: false             // it fills the screen, and has no corners
     property real chosen: 0               // 1: with a frame around it
+    property bool alone: true             // false: the window itself lies below it, with a shadow of its own
     readonly property bool loaded: !handle || inner.item !== null && inner.item.hasContent !== false // there is something to see
     function renew() { if (inner.item && inner.item.captureFrame) inner.item.captureFrame() }
 
@@ -59,7 +60,7 @@ Item {
         readonly property color accent: shown.look.accent
         readonly property real drop: 9 * shown.part
         readonly property real soft: 9 * shown.part
-        readonly property real shadow: shown.full ? 0 : shown.active ? 0.44 : 0.3
+        readonly property real shadow: shown.full || !shown.alone ? 0 : shown.active ? 0.44 : 0.3
 
         x: -air
         y: -air

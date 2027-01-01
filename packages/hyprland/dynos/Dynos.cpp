@@ -85,6 +85,18 @@ namespace {
         CCall                          call;
         SP<CEventLoopTimer>            callWaits;
         std::vector<PHLWINDOWREF>      moving;
+        struct SLeaving {
+            PHLWINDOWREF          window;
+            CBox                  dock;
+            std::function<void()> then;
+            bool                  seen = false; // the photograph is being taken
+        };
+        std::vector<SLeaving>          leaving;
+        struct SMemory {
+            PHLWINDOWREF window;
+            Picture      glass;
+        };
+        std::vector<SMemory>           memories; // of the windows in the Dock
         std::vector<CHyprSignalListener> listeners;
         SP<IPC::Socket1::SCommand>     command;
 
@@ -262,11 +274,19 @@ static bool inSlowMotion() {
     return KEYBOARD && (KEYBOARD->m_modifiersState.depressed & (1 << 0));
 }
 
-static void send(PHLWINDOW window, const CBox& dock, bool into, std::function<void()> then) {
+static void send(PHLWINDOW window, const CBox& dock, bool into, std::function<void()> then, Picture seen = nullptr) {
     if (auto* genie = genieOf(window); genie)
         genie->turn(dock, into, std::move(then));
-    else
-        window->effects().transformers()->emplace<CGenieTransformer>(PHLWINDOWREF{window}, dock, into, g_state->effect, g_state->seconds, inSlowMotion() ? 8.F : 1.F, std::move(then));
+    else {
+        window->effects().transformers()->emplace<CGenieTransformer>(PHLWINDOWREF{window}, dock, into, g_state->effect, g_state->seconds, inSlowMotion() ? 8.F : 1.F, std::move(then),
+                                                                     std::move(seen));
+        std::erase_if(g_state->memories, [&](const auto& memory) {
+            const bool ITS = memory.window.lock() == window;
+            if (ITS && genieOf(window))
+                genieOf(window)->remember(memory.glass);
+            return ITS || memory.window.expired();
+        });
+    }
     if (!std::ranges::contains(g_state->moving, PHLWINDOWREF{window}))
         g_state->moving.emplace_back(window);
     g_pHyprRenderer->damageWindow(window);
@@ -274,6 +294,67 @@ static void send(PHLWINDOW window, const CBox& dock, bool into, std::function<vo
         window->m_monitor->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_ANIMATION);
     if (Animation::mgr())
         Animation::mgr()->requestTick();
+}
+
+static auto leavingOf(PHLWINDOW window) {
+    return std::ranges::find_if(g_state->leaving, [&](const auto& one) { return one.window.lock() == window; });
+}
+
+// It goes with the next picture of the screen: that one is what it is photographed from.
+static void leave(PHLWINDOW window, const CBox& dock, std::function<void()> then) {
+    if (genieOf(window)) {
+        send(window, dock, true, std::move(then));
+        return;
+    }
+    if (const auto AT = leavingOf(window); AT != g_state->leaving.end())
+        return;
+    std::erase_if(g_state->leaving, [](const auto& one) { return one.window.expired(); });
+    g_state->leaving.emplace_back(window, dock, std::move(then));
+    g_pHyprRenderer->damageWindow(window);
+    if (window->m_monitor)
+        window->m_monitor->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_ANIMATION);
+}
+
+eOnItsWay Dynos::onItsWay(PHLWINDOW window) {
+    if (!g_state || !window)
+        return HERE;
+    if (const auto* GENIE = genieOf(window); GENIE)
+        return GENIE->ready() ? PICTURED : GOES;
+    const auto AT = leavingOf(window);
+    return AT != g_state->leaving.end() && !AT->seen ? LEAVES : HERE;
+}
+
+void Dynos::photograph(Render::CRenderContext& ctx, PHLWINDOW window, const SBody& body) {
+    if (auto* genie = genieOf(window); genie) {
+        genie->setBody(body);
+        return;
+    }
+    const auto AT = leavingOf(window);
+    if (AT == g_state->leaving.end() || AT->seen)
+        return;
+    AT->seen = true;
+    g_pHyprRenderer->addPassElement(ctx, makeUnique<CPhotograph>(body, [ref = PHLWINDOWREF{window}](Picture picture) {
+        // Not in the middle of a picture of the screen.
+        g_pEventLoopManager->doLater([ref, picture] {
+            const auto WINDOW = ref.lock();
+            if (!g_state || !WINDOW)
+                return;
+            const auto AT = leavingOf(WINDOW);
+            if (AT == g_state->leaving.end())
+                return; // it was called back
+            const auto ONE = *AT;
+            g_state->leaving.erase(AT);
+            if (validMapped(WINDOW))
+                send(WINDOW, ONE.dock, true, ONE.then, picture);
+        });
+    }));
+}
+
+bool Dynos::drawPicture(Render::CRenderContext& ctx, PHLWINDOW window, const CBox& where, const CRegion& damage) {
+    if (onItsWay(window) != PICTURED)
+        return false;
+    genieOf(window)->draw(ctx, where, damage);
+    return true;
 }
 
 static bool animates() {
@@ -300,6 +381,8 @@ void Dynos::minimize(PHLWINDOW window, std::optional<CBox> dock) {
         // It is in the Dock already: Hyprland would fade it out once more where it was.
         WINDOW->presentation().alpha(Desktop::View::WINDOW_ALPHA_MOVE_TO_WORKSPACE)->setValueAndWarp(1.F);
         WINDOW->presentation().resetMonitorMovedFrom();
+        if (auto* genie = genieOf(WINDOW); genie && genie->memory())
+            g_state->memories.emplace_back(WINDOW, genie->memory());
         takeGenieOff(WINDOW);
         tell("minimized", WINDOW);
     };
@@ -308,13 +391,14 @@ void Dynos::minimize(PHLWINDOW window, std::optional<CBox> dock) {
         MOVE();
     else {
         tell("minimizing", window);
-        send(window, placeOf(window, dock), true, MOVE);
+        leave(window, placeOf(window, dock), MOVE);
     }
 }
 
 void Dynos::restore(PHLWINDOW window, std::optional<CBox> dock) {
     if (!g_state || !validMapped(window))
         return;
+    std::erase_if(g_state->leaving, [&](const auto& one) { return one.window.lock() == window; }); // it has not gone yet
     const bool ON_ITS_WAY = genieOf(window) != nullptr;
     const bool WAS        = minimized(window);
     if (WAS) {
@@ -324,6 +408,8 @@ void Dynos::restore(PHLWINDOW window, std::optional<CBox> dock) {
         if (animates()) // before it is seen for the first time
             send(window, placeOf(window, dock), false, nullptr);
         Config::Actions::moveToWorkspace(MONITOR->m_activeWorkspace, true, window);
+        // Hyprland would fade it in as well. It is photographed in its first picture, and would be next to nothing in it.
+        window->presentation().alpha(Desktop::View::WINDOW_ALPHA_MOVE_FROM_WORKSPACE)->setValueAndWarp(1.F);
     }
     if ((WAS || ON_ITS_WAY) && animates())
         send(window, placeOf(window, dock), false, [ref = PHLWINDOWREF{window}] {

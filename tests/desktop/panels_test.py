@@ -194,14 +194,14 @@ seen = [json.loads(scene.grows())]
 for _ in range(200): # as long as it takes on a busy computer
     QTest.qWait(8); seen.append(json.loads(scene.stands()))
     if seen[-1][2:5] == [0, 0, 1]: break
-say("a menu is born where it was clicked, as a circle of 32 px", all(abs(a - b) < 0.01 for a, b in zip(seen[0], [32, 32, -16, -16, 0])), seen[0])
+say("a menu comes out of where it was clicked: most of its size from the first picture on, and hardly there", 0.7 * seen[-1][0] <= seen[0][0] < 0.9 * seen[-1][0] and seen[0][2] == seen[0][3] < 0 and seen[0][4] < 0.1, seen[0])
 say("it becomes a rounded rectangle: no edge turns back, and it never goes past its size", all(sorted(s[k] for s in seen) == [s[k] for s in seen] for k in range(5)) and seen[-1][2:5] == [0, 0, 1], seen)
 say("its glass is where it is, in the same picture", all(s[5] == 0 for s in seen), [s[5] for s in seen])
 seen = [json.loads(scene.goes())]
 for _ in range(200):
     QTest.qWait(8); seen.append(json.loads(scene.stands()))
-    if seen[-1][0] < 1: break
-say("it goes back the same way, with what was chosen marked", all(sorted((s[k] for s in seen), reverse=True) == [s[k] for s in seen] for k in (0, 1, 4)) and seen[-1][0] < 1 and scene.marked() == 0, seen); until(lambda: scene.sheets() == 1, 3)
+    if seen[-1][4] == 0: break
+say("it goes back the same way, with what was chosen marked", all(sorted((s[k] for s in seen), reverse=True) == [s[k] for s in seen] for k in (0, 1, 4)) and seen[-1][4] == 0 and seen[-1][0] < 0.9 * seen[0][0] and scene.marked() == 0, seen); until(lambda: scene.sheets() == 1, 3)
 
 say("a menu of a menu of a menu", scene.unroll() == 3, scene.sheets()); QTest.qWait(300); scene.roll()
 seen = json.loads(scene.rests()); say("a submenu stays open while the pointer trembles on its row", seen[0] is True, seen)

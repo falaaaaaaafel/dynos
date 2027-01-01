@@ -3,7 +3,7 @@ import "../look"
 import "../look/Corner.js" as Corner
 import "../physics"
 
-// A pane of glass with what lies on it, that comes out of a point as a circle and goes back there (physics/Morph.qml). Lay it out as
+// A pane of glass with what lies on it, that fades in on its way out of a point and goes back there (physics/Morph.qml). Lay it out as
 // it is when it is open: its place, its size and its content never change on the way, only what is seen of them.
 Item {
     id: thing
@@ -19,7 +19,7 @@ Item {
     property alias morph: morph
     default property alias content: inner.data
     readonly property bool there: morph.there
-    readonly property bool settled: open && morph.ink > 0.99
+    readonly property bool settled: morph.near
 
     // A point of the same parent, the pointer (Press.qml), or its middle if there is none.
     function outOfPoint(at) { from = Qt.binding(() => at ? Qt.point(at.x - thing.x, at.y - thing.y) : Qt.point(thing.width / 2, thing.height / 2)) }
@@ -32,6 +32,6 @@ Item {
 
     visible: there
     Morph { id: morph; open: thing.open; width: thing.width; height: thing.height; corner: thing.corner }
-    Pane { id: pane; look: thing.look; x: morph.shape.x; y: morph.shape.y; width: morph.shape.width; height: morph.shape.height; radius: morph.shape.radius }
+    Pane { id: pane; look: thing.look; x: morph.shape.x; y: morph.shape.y; width: morph.shape.width; height: morph.shape.height; radius: morph.shape.radius; opacity: morph.glass }
     Item { id: inner; width: thing.width; height: thing.height; opacity: morph.ink; transform: morph.lay }
 }

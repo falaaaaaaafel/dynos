@@ -23,8 +23,8 @@ note "$(clients)"; press alt-n; press alt-a spc; photo $U w-03-msi-licence; pres
 gone '^msiexec' 60 || as dynos-app stop windows; sleep 4; photo $U w-05-msi-notice; note "entries: $(ls "$H/.local/share/applications")"; kept dynos-windows-7-zip-file-manager
 note "C: takes $(du -sm "$P" | cut -f1) MB"; cp "$P/user.reg" "$r/user.reg"; cp "$H/.local/state/dynos/windows.log" "$r/windows-1.log"
 
-# 2. It is in the launcher: from Spotlight, by its name
-PAUSE=0.4 key meta_l-spc; sleep 2; typed "7-zip"; sleep 2; photo $U w-06-spotlight; at=$(now); press ret; appears '7zfm' 60; note "7-Zip after $SECS s"; sleep 4; photo $U w-07-7zip
+# 2. It is in the launcher: from Horizon, by its name
+PAUSE=0.4 key meta_l-spc; sleep 2; typed "7-zip"; sleep 2; photo $U w-06-horizon; at=$(now); press ret; appears '7zfm' 60; note "7-Zip after $SECS s"; sleep 4; photo $U w-07-7zip
 press alt-f; photo $U w-07b-menu; press esc
 say "7-Zip from an .msi opens from the launcher" test "$SECS" != never; note "$(clients)"; note "7-Zip: $(weight 'wine|\.exe|winedevice') MB with all of Wine, system $(used) MB"
 shut .; gone 7zfm 10; sleep 8; note "closed: Wine's processes: $(pgrep -u $U -fa 'wineserver|\.exe' | wc -l), system $(used) MB"
@@ -32,7 +32,7 @@ shut .; gone 7zfm 10; sleep 8; note "closed: Wine's processes: $(pgrep -u $U -fa
 # 3. Notepad++ from its installer: a line of text, saved with ⌘S, closed, and opened again from its file
 twice "$F/npp.8.9.9.1.Installer.x64.exe"; appears 'installer.x64' 60; note "its installer after $SECS s"; sleep 3; press ret; sleep 2; photo $U w-07c-npp-installer
 for k in alt-n alt-a alt-n alt-n alt-i; do press $k; sleep 1.5; done; sleep 15; photo $U w-07d-npp-installed; press alt-f; gone 'installer.x64' 30 || as dynos-app stop windows; shut 'notepad\+\+'; gone 'notepad\+\+' 10; sleep 4
-npp=$(basename "$(ls "$H"/.local/share/applications/dynos-windows-notepad*.desktop | head -1)" .desktop); kept "$npp"; say "the installer of Notepad++ gave it a place in Apps" test -n "$npp"
+npp=$(basename "$(ls "$H"/.local/share/applications/dynos-windows-notepad*.desktop | head -1)" .desktop); kept "$npp"; say "the installer of Notepad++ gave it a place in Horizon" test -n "$npp"
 start gtk-launch "$npp"; appears '^notepad\+\+' 60; note "Notepad++ after $SECS s (cold)"; sleep 5; photo $U w-08-notepadpp
 press meta_l-n; typed "Force equals mass times acceleration."; photo $U w-09-typed; press meta_l-s; sleep 3; photo $U w-10-save; note "$(clients)"
 press meta_l-a; typed 'Z:\home\liveuser\Downloads\law.txt'; photo $U w-10b-name; press ret; sleep 3; photo $U w-11-saved

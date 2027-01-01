@@ -29,6 +29,10 @@ SHere glassHere(vec2 place) {
     vec2  at = mix(glassPane[i], glassPane[i + 1], t - float(i));
     here.slope = atan(tan(at.x) * steeper);
     here.thick = at.y;
+    if (glassMeasures.z <= 0.0) { // a part of a window: level up to its end, as what is solid beside it
+        here.slope = 0.0;
+        here.thick = glassPane[31].y;
+    }
     return here;
 }
 

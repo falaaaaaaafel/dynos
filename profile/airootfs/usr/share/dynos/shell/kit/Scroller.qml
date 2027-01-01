@@ -112,7 +112,7 @@ Item {
         radius: 3
         color: Qt.rgba(0.5, 0.5, 0.5, 0.55)
         opacity: scroller.most > 0 && (scroller.moving || scroller.marks.length > 0) ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 300 } }
+        Behavior on opacity { NumberAnimation { duration: 150 } }
     }
     readonly property real at: (sideways ? view.contentX : view.contentY) - origin
     readonly property real seen: sideways ? view.width : view.height

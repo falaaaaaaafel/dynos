@@ -43,7 +43,7 @@ hl.animation({ leaf = "windowsOut", enabled = true, speed = 1, bezier = "light",
 hl.animation({ leaf = "fade", enabled = true, speed = 1, bezier = "light" })
 hl.animation({ leaf = "workspaces", enabled = true, speed = 4, spring = "spaces", style = "slide" })
 hl.animation({ leaf = "layers", enabled = false }) -- the desktop moves its panels itself
-hl.layer_rule({ name = "dynos-panels", match = { namespace = "dynos-.*" }, no_anim = true }) -- nor fade: a menu, a sheet, the apps become what they are out of a circle (shell/physics/Morph.js)
+hl.layer_rule({ name = "dynos-panels", match = { namespace = "dynos-.*" }, no_anim = true }) -- nor fade: a menu, a sheet, Horizon fade by themselves (shell/physics/Morph.js)
 
 -- Mission Control ------------------------------------------------------------------------------------------------
 -- It moves pictures of the windows (shell/panels/Mission.qml). The windows themselves are out of sight for as long as
@@ -124,7 +124,7 @@ bind("SUPER + ALT + Q", ask("lock"))
 mac("SUPER + CTRL + Q", ask("lock"))
 bind("SUPER + CTRL + F", ask("fullScreen"))
 bind("SUPER + CTRL + space", ask("emoji"))
-bind("SUPER + space", dynoshell("island toggle spotlight"))
+bind("SUPER + space", ask("apps")) -- Horizon
 bind("SUPER + ALT + space", hl.dsp.exec_cmd("dynos-vault"))
 bind("SUPER + ALT + T", hl.dsp.exec_cmd("dynos-quantum --drop")) -- a terminal that comes and goes
 bind("SUPER + SHIFT + 3", dynoshell("capture screen"))
@@ -141,7 +141,7 @@ bind("CTRL + right", hl.dsp.focus({ workspace = "r+1" }))
 for i = 1, 9 do bind("CTRL + " .. i, hl.dsp.focus({ workspace = i })) end
 bind("F11", ask("desktop"))
 bind("F3", ask("mission"))
-bind("F4", ask("apps"))
+bind("F4", ask("apps")) -- Horizon
 
 -- Tiling: ⌃⌘ and an arrow for halves, with ⇧ for quarters, ⌥⌘ and a key for the rest
 local places = { left = "0,0,0.5,1", right = "0.5,0,0.5,1", up = "0,0,1,0.5", down = "0,0.5,1,0.5" }
@@ -182,7 +182,8 @@ local function toggles(popup) return function() hl.dispatch(dynoshell("island to
 local function takes(where) return function() hl.dispatch(hl.dsp.window.move({ workspace = where })) end end
 
 local does = { fullscreen = "fullscreen", float = "float", scratchpad = "special" }
-for _, popup in ipairs({ "control-centre", "spotlight", "dashboard", "notifications" }) do does[popup] = toggles(popup) end
+does.spotlight = ask("apps") -- Horizon, as it is called in the settings of before
+for _, popup in ipairs({ "control-centre", "dashboard", "notifications" }) do does[popup] = toggles(popup) end
 local function swipe(direction, what, own)
     if what == "off" then return end
     hl.gesture({ fingers = fingers, direction = direction, action = what and does[what] or own })

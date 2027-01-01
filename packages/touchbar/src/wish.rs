@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use crate::scene::{Act, Face, Level, Own};
+use crate::scene::{Act, Face, Level, Own, Page};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Lamp {
@@ -33,8 +33,8 @@ pub const KNOWN: &[(&str, &str, Act)] = &[
     ("mission", "mission", Act::Desk("mission")),
     ("desktop", "monitor", Act::Desk("desktop")),
     ("apps", "layout-grid", Act::Desk("apps")),
-    ("emoji", "emoji", Act::Desk("emoji")),
-    ("search", "search", Act::Island("island toggle spotlight")),
+    ("emoji", "emoji", Act::Page(Page::Emoji)),
+    ("search", "search", Act::Desk("apps")),
     ("control", "settings-2", Act::Island("island toggle control-centre")),
     ("notifications", "inbox", Act::Island("island toggle notifications")),
     ("dnd", "bell-off", Act::Island("toggles dnd")),
@@ -107,6 +107,12 @@ mod tests {
         assert_eq!((w.keys_first, w.lit, w.lamp, w.click), (true, 0.0, Lamp::Dim, false));
         assert!(Wish::read(r#"{"strip":[]}"#).strip.is_empty(), "none is a choice too");
         assert_eq!(Wish::read(r#"{"lit":2}"#).lit, 60.0);
+    }
+
+    #[test]
+    fn old_names_still_count() {
+        let w = Wish::read(r#"{"strip":["search","emoji"]}"#);
+        assert_eq!(w.strip.iter().map(|o| o.act.clone()).collect::<Vec<_>>(), [Act::Desk("apps"), Act::Page(Page::Emoji)]);
     }
 
     #[test]

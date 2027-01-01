@@ -5,8 +5,8 @@ import "../physics"
 import "../physics/Morph.js" as Law
 import "../look/Corner.js" as Corner
 
-// A menu, for the desktop, the Dock and all apps. It is born as a circle at the place that was clicked, becomes a rounded
-// rectangle and goes back the same way (physics/Morph.qml). `items`: [{ label, key: "⌘N", glyph, checked, off: true, danger: true, line: true,
+// A menu, for the desktop, the Dock and all apps. It fades in on its way out of the place that was clicked
+// and goes back the same way (physics/Morph.qml). `items`: [{ label, key: "⌘N", glyph, checked, off: true, danger: true, line: true,
 // heading: true, items: [...submenu], id }]. The one that is chosen comes back through `chosen`.
 Item {
     id: sheet
@@ -34,7 +34,7 @@ Item {
     readonly property bool glyphs: items.some(i => i.glyph)
     readonly property real wanted: Math.min(most, column.implicitHeight + 10)
     readonly property bool there: morph.there
-    readonly property bool settled: open && morph.ink > 0.99 // before that a row is not yet where it will be
+    readonly property bool settled: morph.near // before that a row is not yet where it will be
     function drop() { open = false; morph.drop() } // gone at once
 
     implicitWidth: Math.max(150, Math.min(420, column.wide + 24))
@@ -61,7 +61,7 @@ Item {
     function layOut() { column.fit(); column.forceLayout() }
 
     property alias pane: pane
-    Pane { id: pane; x: morph.shape.x; y: morph.shape.y; width: morph.shape.width; height: morph.shape.height; look: sheet.look; extra: sheet.extra; radius: morph.shape.radius }
+    Pane { id: pane; x: morph.shape.x; y: morph.shape.y; width: morph.shape.width; height: morph.shape.height; look: sheet.look; extra: sheet.extra; radius: morph.shape.radius; opacity: morph.glass }
 
     Item {                                // what is on it
         id: inner
@@ -137,7 +137,7 @@ Item {
         }
     }
 
-    Timer { id: wait; interval: 130; onTriggered: if (sheet.open) sheet.unfold() }
+    Timer { id: wait; interval: 60; onTriggered: if (sheet.open) sheet.unfold() }
     function unfold() {
         if (sub && sub.open && unrolled === current) return // it is open already: a pointer that trembles does not begin it anew
         const it = items[current]

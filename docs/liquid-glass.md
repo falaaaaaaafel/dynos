@@ -12,7 +12,7 @@ edge mirrors by Fresnel's formulas (`dynos/liquidglass.glsl`). There are two pla
 |---|---|---|
 | Panels, menus, the Dock, windows, the Island and its pills | the compositor, in place of Hyprland's "acrylic" blur | `packages/hyprland/dynos/Glass.*`, `Panes.*`, `glass*.frag` |
 | The same where a finished pane cannot be kept: turned windows, screens with other colours, pictures of a window | the compositor, all of it for each frame | `acrylicfinish.frag` |
-| Controls inside a window | the app, over a picture of its own content | `look/LiquidGlass.qml`, `look/GlassGround.qml` |
+| Menus and controls over the page of a window | the app, over a picture of its own content | `look/LiquidGlass.qml`, `look/GlassGround.qml` |
 
 There is no plug-in: the code is part of our compositor and of our apps.
 
@@ -55,9 +55,20 @@ For one pane of 1400 × 1040 pixels on an Intel Iris Plus 645, in milliseconds a
 |---|---|---|---|
 | in each frame | 8.0 | 1.15 | 0.18 |
 
+## A window
+
+A window of our apps is one pane of glass from edge to edge, so its bright, bent edge goes all the way round it. The sidebar and the
+bar are that glass and nothing else. The page is a sheet of paper in it: 8 pixels of glass stay free beside and below it, and its round
+corners share their centre with those of the window (`kit/AppFrame.qml`). Glass that ended where the page begins looked broken there.
+
+Three things keep that light. The app says where the paper is, and no glass is made behind it (`common/Solid.cpp`). The corners of the
+page are cut by four small squares that take away what was drawn below them, where Qt would need a picture of the whole page
+(`common/Cut.cpp`). And what lies on the glass, as the buttons in the bar, is no glass again but a breath of light (`Look.inlay`), so
+nothing is blurred inside the app.
+
 ## A menu of an app
 
-Menus, lists and hints of all apps come out of a circle at the pointer and go back into it, as those of the desktop do
+Menus, lists and hints of all apps fade in on the last part of their way out of the pointer and go back so, as those of the desktop do
 (`physics/Morph.js`). `Morph.hpp` is the same law, `Morphing.cpp` decides for each frame what is seen of the app's menu, and the pane
 below it has exactly that shape in the same frame.
 

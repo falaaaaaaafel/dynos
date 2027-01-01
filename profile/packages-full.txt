@@ -6,6 +6,7 @@ kait2en-audio-meta
 t2-touchid
 t2-touchbar
 dynos-touchbar
+dynos-horizon
 t2-dfr-creator
 t2-force-click
 t2-fan-control

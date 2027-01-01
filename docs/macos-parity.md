@@ -18,8 +18,8 @@ Four words say how far each thing is:
 | Dock: magnify, hide, badges, progress, minimize into it, folders as fan or grid | the same, and `Dock` in Constants | proven |
 | Mission Control, windows of one app, Show Desktop | F3, Control + Down, F11, four fingers | proven |
 | Spaces | Desktops; four fingers, Control + number | proven |
-| Launchpad / Apps | All apps, with search | proven |
-| Spotlight | Command + Space: apps, files, sums, settings | proven |
+| Launchpad | Horizon: all apps | proven |
+| Spotlight | Horizon, Command + Space: apps, files, settings, emoji, sums, units, times, commands | written |
 | Hot corners | Four of them, in Constants | proven |
 | Files on the desktop, Clean Up, Sort By, Quick Look, new names | the same | proven |
 | Stacks: Use Stacks, Group Stacks By, turning through a pile | the same; also by size, a pile keeps its place, one Undo for all of it, old files are put away | written |

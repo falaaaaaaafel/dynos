@@ -1,7 +1,7 @@
 //! What each app gets. A row holds only what the app really does: its own shortcuts, the ones of keys.conf included.
 //! An app that is not here gets none; it has the light, the sound and what runs, and that is calm.
 
-use crate::scene::{Act, Scene, Tone, World, press, sign, words};
+use crate::scene::{Act, Page, Scene, Tone, World, press, sign, words};
 
 fn fits(class: &str, names: &[&str]) -> bool {
     names.iter().any(|name| match name.strip_suffix('*') {
@@ -35,7 +35,7 @@ pub fn row(world: &World, scene: &mut Scene) {
     let title = |act: Act, glyph: &str, name| crate::scene::Item { name, ..words("title", subject(&world.title), act).with(glyph) };
 
     if class.is_empty() {
-        scene.left = vec![sign("mission", "mission", Act::Desk("mission")), sign("apps", "layout-grid", Act::Desk("apps")), sign("search", "search", Act::Island("island toggle spotlight"))];
+        scene.left = vec![sign("mission", "mission", Act::Desk("mission")), sign("apps", "layout-grid", Act::Desk("apps"))];
         return;
     }
     if fits(class, TERMINALS) {
@@ -55,7 +55,7 @@ pub fn row(world: &World, scene: &mut Scene) {
         if rich {
             scene.middle = vec![press("bold", "Bold", "super+b"), press("italic", "Italic", "super+i"), press("underline", "Underline", "super+u")];
         }
-        scene.right = vec![sign("emoji", "emoji", Act::Desk("emoji")), press("search", "Find", "super+f")];
+        scene.right = vec![sign("emoji", "emoji", Act::Page(Page::Emoji)), press("search", "Find", "super+f")];
         return;
     }
     if fits(class, BROWSERS) {

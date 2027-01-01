@@ -27,9 +27,12 @@ Window {
     // The compositor makes no glass behind what is solid. An app from before the glass cannot say it.
     readonly property rect solidPart: frame.solidPart
     onSolidPartChanged: if (desk.covers) desk.covers(window, solidPart)
+    readonly property real pageCorner: frame.pageCorner
+    onPageCornerChanged: if (desk.cut) desk.cut(frame.page, pageCorner)
     Component.onCompleted: {
         learn()
         if (desk.covers) desk.covers(window, solidPart)
+        if (desk.cut) desk.cut(frame.page, pageCorner)
         const s = desk.remembered("window", null)
         if (s && s.width >= minimumWidth && s.height >= minimumHeight) { width = s.width; height = s.height }
     }

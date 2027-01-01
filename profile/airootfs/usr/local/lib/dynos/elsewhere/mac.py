@@ -217,7 +217,7 @@ def place(bundle):
     """Asks, then puts an app into Applications. Gives where it is now."""
     to = APPS / bundle.path.name
     icon = desk.picture(entry_of(bundle.id), bundle.icon()) or HANDLER
-    words = "It replaces the one that is there." if to.exists() else "It goes into Applications in your home folder, and into Apps."
+    words = "It replaces the one that is there." if to.exists() else "It goes into Applications in your home folder, and into Horizon."
     if not desk.window(f"Add “{bundle.name}” to dynOS?", words, "Add and Open", lambda far: (far(None, "Copying"), move(bundle.path, to)), icon=icon, app=HANDLER):
         return None
     return to
