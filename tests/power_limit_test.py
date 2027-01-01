@@ -44,9 +44,42 @@ assert c.step(0, True, 40, 60, True, 1)[0] == 7                                 
 assert m.Cooling(turning=4000).step(0, False, 30, 40, True, 1)[1] == 3940         # it calms down slowly
 assert m.Cooling().step(None, False, None, None, True, 1) == (35, 1200)           # a Mac without these sensors
 assert m.asked("3c000f0b 00", 3, 11) == 2 and m.asked("00000300 00", 3, 11) == 0 and m.asked("3c000f0b 00", 0, 11) is None
+# A processor and graphics that are both busy: all of the power for some seconds, then less, before the SMC asks (after 12 s at 35 W).
+def run(parts, online=True, ask=0, case=42):
+    """parts: (seconds, watts the work wants, watts of the graphics in it). Returns the limit at every second."""
+    c, limits, limit = m.Cooling(), [], 35.0
+    for seconds, want, graphics in parts:
+        for _ in range(seconds):
+            package = min(want, limit)
+            limit = c.step(ask, False, case, 80, online, 1.0, package, graphics)[0]
+            limits.append(limit)
+    return limits
+r = run([(240, 36, 13)])
+assert all(w == 35 for w in r[:6]) and all(w == m.BOTH for w in r[10:]), r[:14]   # some seconds free, then steady to the end
+assert set(run([(240, 36, 0.1)])) == {35}, "the processor alone is left to the SMC"
+assert set(run([(240, 29, 24)])) == {35}, "graphics alone stay below what the SMC minds"
+assert set(run([(5, 36, 20), (10, 3, 0.5)] * 8)) == {35}, "short work is never slowed"
+assert run([(20, 36, 13), (2, 3, 0.5), (3, 36, 13)])[-1] == m.BOTH, "a short pause is no rest"
+assert set(run([(20, 36, 13), (11, 3, 0.5), (5, 36, 13)])[-5:]) == {35}, "a rest gives all of the power back"
+assert run([(20, 36, 13), (15, 36, 0.1)])[-1] == 35, "the graphics are done: the processor has all of it again"
+assert run([(2, 36, 13)], ask=1 / 11)[-1] == m.BOTH, "it asks already: no need to wait"
+assert run([(2, 36, 0.1)], ask=1 / 11)[-1] > 30 and run([(2, 36, 13)], ask=1)[-1] < 15, "what the SMC asks for comes first"
+assert run([(60, 36, 13)], case=48)[-1] == m.WARM_BOTH < run([(60, 36, 13)], case=46.3)[-1] < m.BOTH, "a warm case: less, before the SMC asks for that too"
+assert set(run([(60, 36, 0.1)], case=47)) == {35}, "but only while both are busy"
+assert set(run([(60, 36, 13)], online=False)) == {25}
+assert set(run([(60, 36, None)])) == {35}, "a computer that does not say what it uses"
 # "performance" becomes thrifty; what a person chose otherwise stays.
 assert [m.wish(v) for v in ("performance", "0", "32", "balance_performance", "balance_power", "power")] == ["32", "32", None, None, None, None]
 assert [m.wish(v, False) for v in ("performance", "0", "32", "64", "balance_performance", "power")] == ["64", "64", "64", None, None, None]
 assert m.wish("64", True) == "32", "plugged in again"
 c = bytearray(256); assert m.link_control(c) is None; c[6] = 0x10; c[0x34] = 0x80; c[0x80] = 1; c[0x81] = 0xc0; c[0xc0] = 0x10; assert m.link_control(c) == 0xd0
+# thermald would write the same limit: it stays away from a Mac with a T2 chip, and only from that.
+import shlex, subprocess, tempfile
+conf = (pathlib.Path(__file__).resolve().parent.parent / "profile/airootfs/etc/systemd/system/thermald.service.d/dynos.conf").read_text()
+condition = shlex.split(next(line for line in conf.splitlines() if line.startswith("ExecCondition=")).partition("=")[2])
+for ids, starts in ((["8086:3E34", "106B:1801"], False), (["8086:3E34", "106B:2005"], True), ([], True)):
+    with tempfile.TemporaryDirectory() as d:
+        for i, name in enumerate(ids):
+            at = pathlib.Path(d, "bus/pci/devices", str(i)); at.mkdir(parents=True); (at / "uevent").write_text(f"DRIVER=x\nPCI_ID={name}\n")
+        assert (subprocess.run([a.replace("/sys", d) for a in condition]).returncode == 0) == starts, ids
 print("ok")

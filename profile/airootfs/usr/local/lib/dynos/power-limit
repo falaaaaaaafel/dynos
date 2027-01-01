@@ -7,6 +7,11 @@ the SMC pulls PROCHOT, CPU at 400 MHz and GPU at 100 MHz for 7 s and longer, aga
 macOS does: it listens. The more the SMC asks for, the faster the fan and the lower the RAPL limit of the CPU package. While it asks for
 nothing, the CPU has all of its power, and the fan keeps the case cool to the touch and is slow otherwise.
 
+When the CPU and the GPU are both busy, it does not wait to be asked. The SMC puts up with 35 W for 12 s, whatever the heat or the charger,
+and then slows the GPU by itself, 50 MHz for each step: the GPU falls to 550 MHz and stays at 600 to 650, and the CPU takes what is left.
+With 26.5 W after 7 s, and less as the case gets warm, it asks for nothing: in four minutes the GPU stays above 720 MHz and draws 12 % more
+pictures. The CPU pays for that: 1.5 instead of 2.0 GHz where all of it is busy too. With 28 W the SMC asks for more and more.
+
 It also saves what nobody can feel. "performance" asks the CPU for 32 instead of 0 (of 255): short work takes as long, and the computer
 takes about 2 W less. On battery it asks for 64: with a page that moves the CPU takes 3.9 W instead of 4.8 W, and work of 21 ms takes 24 ms.
 From 96 on the same work takes 47 ms and more, and that is felt. And the link to a Thunderbolt controller with nothing connected may sleep (ASPM L1), which the firmware leaves to
@@ -16,6 +21,10 @@ import glob, os, select, signal, struct, sys, time
 
 MOST, MOST_BATTERY, ASKED, LEAST = 35.0, 25.0, 11.0, 7.0  # watts for the package: free, when most CPU steps are used up, before a hold
 REST = 60  # % of forced rest at which the SMC stops the CPU
+BOTH, WARM_BOTH = 26.5, 22.0  # watts for the package while the CPU and the GPU are both busy for long: with a cool and with a warm case
+WARM = (45.8, 47.3)  # degrees of the case: from there on less, and all of that less
+MINDS, SPENT, PAUSE = 30.0, 34.0, 4.0  # watts from where it counts, joules above that until BOTH (7 s at 35 W), watts at which they are forgotten
+DRAWS, PRESSES = 5.0, 22.0  # watts: a busy GPU, and a package that still has the same work
 CASE, CHIP = (40.0, 46.5), (68.0, 95.0)  # degrees: slowest fan, fastest fan; the SMC starts to ask at a case of 46.5
 QUICKER, SLOWER = 500.0, 60.0  # rpm in a second
 RAPL = "/sys/class/powercap/intel-rapl:0/"
@@ -54,12 +63,25 @@ class Cooling:
     def __init__(self, slowest=1200, fastest=7200, turning=None):
         self.slowest, self.fastest = slowest, fastest
         self.fan = turning if turning is not None else slowest
+        self.spent, self.both = 0.0, False
 
-    def step(self, ask, held, case, chip, online, dt):
+    def share(self, ask, package, graphics, dt):
+        """Whether the GPU needs the CPU to take less. `package` and `graphics` are the watts they use now, or None."""
+        if package is None or graphics is None:
+            return False
+        draws = graphics >= DRAWS
+        if not (self.both and draws and package >= PRESSES):  # the same work goes on: nothing is forgotten
+            self.spent = min(max(self.spent + max(package - MINDS, -PAUSE) * dt, 0.0), SPENT)
+            self.both = draws and (self.spent >= SPENT or ask > 0) or self.both and self.spent > 0
+        return self.both
+
+    def step(self, ask, held, case, chip, online, dt, package=None, graphics=None):
         """Returns watts for the package and rpm. `case` and `chip` are degrees or None."""
         ask = 2.0 if held else ask or 0.0
         most = MOST if online else MOST_BATTERY
         watts = most + (ASKED - most) * between(ask, 0, 0.75) + (LEAST - ASKED) * between(ask, 0.75, 1.25)  # the SMC answers 2 s late
+        if self.share(ask, package, graphics, dt):
+            watts = min(watts, BOTH + (WARM_BOTH - BOTH) * between(case, *WARM))
         wind = 0.2 + 0.45 * min(ask, 1) + 0.35 * max(ask - 1, 0) if ask else 0.0
         wind = max(wind, between(case, *CASE), between(chip, *CHIP))
         goal = self.slowest + wind * (self.fastest - self.slowest)
@@ -123,6 +145,22 @@ def smc():
     return None, {}
 
 
+class Meter:
+    """The watts that the package and the GPU use, from what they have used since the last look."""
+
+    def __init__(self):
+        gpu = next((os.path.dirname(p) for p in glob.glob(RAPL + "intel-rapl:0:*/name") if read(p) == "uncore"), None)
+        self.counters = [RAPL + "energy_uj", gpu and gpu + "/energy_uj"]
+        self.before = None
+
+    def read(self, now):
+        used = [path and number(path) for path in self.counters]
+        before, self.before = self.before, (now, used)
+        if not before or None in used or None in before[1] or now <= before[0] or any(u < b for u, b in zip(used, before[1])):
+            return None, None  # the first look, a counter that began again, or none
+        return tuple((u - b) / 1e6 / (now - before[0]) for u, b in zip(used, before[1]))
+
+
 def write(path, value):
     try:
         with open(path, "w") as f:
@@ -157,10 +195,11 @@ def main():
     if version == 3:
         request = open(home + "smc_plimit_raw")
         news.register(request, select.POLLPRI)  # the driver wakes us when the SMC asks for something else
+    meter = Meter()
     then, chores, blown, ask, held = time.monotonic(), 0.0, None, 0.0, False
     try:
         while True:
-            news.poll(1000 if ask or held else 2000)
+            news.poll(1000 if ask or held or cooling.spent else 2000)  # soon again while it counts: the SMC asks 3 s after that
             now = time.monotonic()
             try:
                 if request:
@@ -174,7 +213,7 @@ def main():
             held = bool(struct.unpack("<Q", os.pread(msr, 8, 0x19C))[0] >> 2 & 1)
             degrees = [None if v is None else v / 1000 for v in (number(case), number(chip))]
             online = mains is None or number(mains) != 0
-            watts, rpm = cooling.step(ask, held, *degrees, online, min(now - then, 5))
+            watts, rpm = cooling.step(ask, held, *degrees, online, min(now - then, 5), *meter.read(now))
             then = now
             for path in LIMITS:  # read again each time: a sleep can bring back the limit of the firmware
                 if abs((number(path) or 0) / 1e6 - watts) >= 0.3:
