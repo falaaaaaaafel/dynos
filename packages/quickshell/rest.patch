@@ -1,0 +1,155 @@
+diff --git a/src/launch/CMakeLists.txt b/src/launch/CMakeLists.txt
+--- a/src/launch/CMakeLists.txt
++++ b/src/launch/CMakeLists.txt
+@@ -4,6 +4,7 @@ qt_add_library(quickshell-launch STATIC
+ 	parsecommand.cpp
+ 	command.cpp
+ 	launch.cpp
++	rest.cpp
+ 	main.cpp
+ )
+ 
+diff --git a/src/launch/launch.cpp b/src/launch/launch.cpp
+--- a/src/launch/launch.cpp
++++ b/src/launch/launch.cpp
+@@ -27,6 +27,7 @@
+ #include "../ipc/ipc.hpp"
+ #include "build.hpp"
+ #include "launch_p.hpp"
++#include "rest.hpp"
+ 
+ #if CRASH_HANDLER
+ #include "../crash/handler.hpp"
+@@ -321,6 +322,7 @@ int launch(const LaunchArgs& args, char** argv) {
+ 	QGuiApplication::setQuitOnLastWindowClosed(false);
+ 
+ 	exitDaemon(0);
++	restWhenIdle();
+ 
+ 	auto code = QGuiApplication::exec();
+ 	delete app;
+diff --git a/src/launch/rest.cpp b/src/launch/rest.cpp
+new file mode 100644
+--- /dev/null
++++ b/src/launch/rest.cpp
+@@ -0,0 +1,106 @@
++#include "rest.hpp"
++#include <algorithm>
++#include <cstdint>
++#include <fstream>
++#include <string>
++
++#include <qcoreapplication.h>
++#include <qlogging.h>
++#include <qqmlengine.h>
++#include <qthread.h>
++#include <qtimer.h>
++#include <sys/mman.h>
++#include <sys/resource.h>
++
++#include "../core/generation.hpp"
++
++namespace qs::launch {
++
++namespace {
++
++// Only into memory: from a disk it would come back too slowly.
++bool swapIsMemory() {
++	auto file = std::ifstream("/proc/swaps");
++	auto line = std::string();
++	auto any = false;
++	std::getline(file, line);
++	while (std::getline(file, line)) {
++		if (!line.starts_with("/dev/zram")) return false;
++		any = true;
++	}
++	return any;
++}
++
++// What the process holds itself: not its files, and not the buffers of the graphics, which are shared.
++void compressOwn() {
++	auto file = std::ifstream("/proc/self/smaps");
++	auto line = std::string();
++	uintptr_t begin = 0;
++	uintptr_t end = 0;
++	auto own = false;
++
++	while (std::getline(file, line)) {
++		unsigned long long from = 0;
++		unsigned long long to = 0;
++		char mode[5] = {};
++		if (sscanf(line.c_str(), "%llx-%llx %4s", &from, &to, mode) == 3) {
++			begin = from;
++			end = to;
++			own = mode[3] == 'p';
++		} else if (own && line.starts_with("Anonymous:") && std::stoul(line.substr(10)) > 0) {
++			// In pieces, so that nobody waits for long. An area that is gone by now is an error and nothing more.
++			constexpr uintptr_t PIECE = 2UL << 20;
++			for (auto at = begin; at < end; at += PIECE) {
++				madvise(reinterpret_cast<void*>(at), std::min(PIECE, end - at), MADV_PAGEOUT); // NOLINT
++			}
++		}
++	}
++}
++
++qint64 cpuMs() {
++	auto use = rusage();
++	getrusage(RUSAGE_SELF, &use);
++	return (use.ru_utime.tv_sec + use.ru_stime.tv_sec) * 1000LL
++	     + (use.ru_utime.tv_usec + use.ru_stime.tv_usec) / 1000;
++}
++
++} // namespace
++
++void restWhenIdle() {
++	auto valid = false;
++	auto after = qEnvironmentVariableIntValue("QS_REST_AFTER", &valid); // seconds, 0: never
++	if (!valid) after = 60;
++	if (after <= 0 || !swapIsMemory()) return;
++
++	constexpr auto LOOK = 4000;
++	constexpr auto IDLE = 40; // ms of work in that time
++
++	auto* app = QCoreApplication::instance();
++	auto* timer = new QTimer(app);
++	timer->setInterval(LOOK);
++
++	QObject::connect(timer, &QTimer::timeout, app, [timer, last = qint64(-IDLE - 1)]() mutable {
++		auto now = cpuMs();
++		auto idle = last >= 0 && now - last < IDLE;
++		last = now;
++		if (!idle) return;
++
++		timer->stop();
++		timer->deleteLater();
++
++		auto* thread = QThread::create(compressOwn);
++		QObject::connect(thread, &QThread::finished, QCoreApplication::instance(), [thread]() {
++			thread->deleteLater();
++			// It goes through everything QML holds, so that is back before anybody clicks.
++			if (auto* generation = EngineGeneration::currentGeneration()) {
++				if (generation->engine) generation->engine->collectGarbage();
++			}
++			qInfo() << "At rest: what was only needed to start is compressed.";
++		});
++		thread->start(QThread::LowPriority);
++	});
++
++	QTimer::singleShot(after * 1000, Qt::VeryCoarseTimer, timer, [timer]() { timer->start(); });
++}
++
++} // namespace qs::launch
+diff --git a/src/launch/rest.hpp b/src/launch/rest.hpp
+new file mode 100644
+--- /dev/null
++++ b/src/launch/rest.hpp
+@@ -0,0 +1,9 @@
++#pragma once
++
++namespace qs::launch {
++
++// dynOS: a shell needs most of what it holds only to start. Once, when it has been up for a while and does nothing, that is
++// kept compressed (zram); what it needs for its next answer is fetched back right away.
++void restWhenIdle();
++
++} // namespace qs::launch
