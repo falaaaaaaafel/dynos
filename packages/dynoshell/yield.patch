@@ -803,7 +803,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 +      hypr: ["misc:enable_swallow", "misc:swallow_regex", "misc:swallow_exception_regex"],
 +      shortcuts: ["win-swallow"] },
 +
-+    // Everything moves by one physics: Appearance > Physics (Calm, Newton, Strong), or not at all: Reduce motion. Curves,
++    // Everything moves by one physics: Appearance > Movement (Calm, Newton, Strong), or not at all: Reduce motion. Curves,
 +    // wobble and turning colors of their own would lie over it, and Spaces.hpp of dynOS knows by itself how fast a flick is.
 +    { id: "movement",
 +      hypr: ["decoration:wobble:", "misc:animate_manual_resizes", "gestures:workspace_swipe_min_speed_to_force"],
@@ -3086,7 +3086,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
              value: root.opening.size || ""
 --- a/components/settings/PlaceEntries.js
 +++ b/components/settings/PlaceEntries.js
-@@ -20,9 +20,12 @@ var ENTRIES = [
+@@ -20,25 +20,30 @@ var ENTRIES = [
      { page: "appearance", title: "Automatic", keywords: "auto dark light sunset sunrise day evening switch" },
      { page: "appearance", title: "Color", keywords: "accent color highlight tint theme blue purple pink red orange yellow green graphite" },
      { page: "appearance", title: "Wallpaper", keywords: "background desktop picture image" },
@@ -3096,12 +3096,14 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 +    { page: "appearance", title: "Solid", keywords: "reduce transparency no glass opaque plain" },
      { page: "appearance", title: "Text size", keywords: "font size larger text bigger letters zoom accessibility" },
 -    { page: "appearance", title: "Physics", keywords: "animation bounce spring gravity friction newton calm strong movement" },
-+    { page: "appearance", title: "Physics", keywords: "animation bounce spring gravity friction newton calm strong movement windows open close curve" },
-+    { page: "appearance", title: "Speed", keywords: "animation faster slower quick snappy instant slow relaxed duration motion" },
-     { page: "appearance", title: "Reduce motion", keywords: "animation off still movement accessibility sick" },
+-    { page: "appearance", title: "Reduce motion", keywords: "animation off still movement accessibility sick" },
++    { page: "appearance", title: "Movement", keywords: "animation speed physics reduce motion" },
++    { page: "movement", title: "Physics", keywords: "animation bounce spring gravity friction newton calm strong movement windows open close curve" },
++    { page: "movement", title: "Speed", keywords: "animation faster slower quick snappy instant slow relaxed duration motion" },
++    { page: "movement", title: "Reduce motion", keywords: "animation off still movement accessibility sick" },
  
      // ---- Desktop & Dock ----
-@@ -30,15 +33,16 @@ var ENTRIES = [
+     { page: "desktop", title: "Dock size", keywords: "bigger smaller icons" },
      { page: "desktop", title: "Magnification", keywords: "dock zoom hover grow icons" },
      { page: "desktop", title: "Position on screen", keywords: "dock side of the screen left right bottom edge place" },
      { page: "desktop", title: "Minimize windows using", keywords: "minimise genie scale effect dock" },
@@ -3120,7 +3122,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      { page: "desktop", title: "Island", keywords: "dynamic island menu bar notch top" },
      { page: "desktop", title: "Default Apps", keywords: "browser mail email pdf viewer open with" },
      { page: "defaultapps", title: "Web browser", keywords: "default safari chrome firefox chromium internet" },
-@@ -54,7 +58,7 @@ var ENTRIES = [
+@@ -54,7 +59,7 @@ var ENTRIES = [
      { page: "island", title: "Number of the desktop", keywords: "island space workspace" },
      { page: "island", title: "Apps in the background", keywords: "island tray menu bar icons" },
      { page: "island", title: "Desktops", keywords: "island dots spaces workspaces" },
@@ -3131,7 +3133,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      // ---- Wi-Fi & Internet ----
 --- a/components/settings/Places.js
 +++ b/components/settings/Places.js
-@@ -45,19 +45,13 @@ var PLACES = [
+@@ -45,27 +45,22 @@ var PLACES = [
  // The pages behind them. `of` is their place, `under` the page of it they are behind; `note` is what the row that leads there says.
  var STEPS = [
      { id: "wallpaper", of: "appearance", label: "Wallpaper", component: "WallpaperPage" },
@@ -3152,9 +3154,10 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -      tables: ["WindowAnimations"], parts: ["CurveTiles"],
 -      note: "How windows open, close and change place" },
  
++    { id: "movement", of: "appearance", label: "Movement", component: "MovementStep" },
      { id: "island", of: "desktop", label: "Island", component: "IslandStep" },
      { id: "defaultapps", of: "desktop", label: "Default Apps", component: "DefaultAppsStep" },
-@@ -65,7 +59,7 @@ var STEPS = [
+     { id: "islandmore", of: "desktop", behind: "advanced", label: "Island in detail", component: "IslandPage",
        note: "Sizes, distances, corners, the rest of what it shows" },
      { id: "windows", of: "desktop", behind: "advanced", label: "Windows", component: "WindowsPage",
        tables: ["WindowOptions", "WindowModes", "WindowShortcuts"], parts: ["NewWindowSettings"],
@@ -3163,7 +3166,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      { id: "workspaces", of: "desktop", behind: "advanced", label: "Desktops", component: "WorkspacesPage",
        tables: ["WindowOptions", "WindowPlaces"], parts: ["WindowPlaceList"],
        note: "One desktop or display at a time, switching" },
-@@ -126,7 +120,7 @@ var STEPS = [
+@@ -126,7 +121,7 @@ var STEPS = [
  
  // What the row "Advanced" of a place says.
  var ADVANCED = {
@@ -3465,7 +3468,15 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      Binding {
          target: root.inputOptionsManager
          when: root.inputOptionsManager !== null
-@@ -982,8 +981,6 @@ Item {
+@@ -964,6 +963,7 @@ Item {
+         touchbar: touchBarPlace,
+         dynio: dynioPlace,
+         general: generalPlace,
++        movement: movementStep,
+         island: islandStep,
+         defaultapps: defaultappsStep,
+         printers: printersStep,
+@@ -982,8 +982,6 @@ Item {
          islandmore: islandPage,
          windows: windowsPage,
          windowlook: windowLookPage,
@@ -3474,7 +3485,15 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          workspaces: workspacesPage,
          windowrules: windowRulesPage,
          soundmore: soundPage,
-@@ -1127,26 +1124,6 @@ Item {
+@@ -1026,6 +1024,7 @@ Item {
+     Component { id: keyLightStep; KeyLightStep { settings: root.settings; win: root } }
+     Component { id: dynioPlace; DynioPlace { settings: root.settings; win: root } }
+     Component { id: generalPlace; GeneralPlace { settings: root.settings; win: root } }
++    Component { id: movementStep; MovementStep { settings: root.settings; win: root } }
+     Component { id: islandStep; IslandStep { settings: root.settings; win: root } }
+     Component { id: defaultappsStep; DefaultAppsStep { settings: root.settings; win: root } }
+     Component { id: printersStep; PrintersStep { settings: root.settings; win: root } }
+@@ -1127,26 +1126,6 @@ Item {
          }
      }
  
@@ -4417,7 +4436,15 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      // =================================
 --- a/components/settings/places/AppearancePlace.qml
 +++ b/components/settings/places/AppearancePlace.qml
-@@ -20,19 +20,46 @@ PageColumn {
+@@ -1,7 +1,6 @@
+ import QtQuick
+ import ".."
+ import "../rows"
+-import "../../data/DeskSettings.js" as Desk
+ 
+ PageColumn {
+     id: root
+@@ -20,19 +19,46 @@ PageColumn {
  
      WallpaperRow { win: root.win }
  
@@ -4433,9 +4460,11 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 +        enabled: root.desk !== null && !root.desk.values.solid
 +        low: "Milky"
 +        high: "Clear"
-+        minimum: 0
-+        maximum: 1
-+        stepSize: 0.05
+         minimum: 0
+         maximum: 1
+         stepSize: 0.05
+-        value: root.desk ? root.desk.solidness : 0
+-        onValueEdited: next => root.desk.setSolidness(next)
 +        value: root.desk ? root.desk.values.clearness : 0
 +        onValueEdited: next => root.desk.setClearness(next)
 +    }
@@ -4447,11 +4476,9 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 +        enabled: root.desk !== null && !root.desk.values.solid
 +        low: "Flat"
 +        high: "Curved"
-         minimum: 0
-         maximum: 1
-         stepSize: 0.05
--        value: root.desk ? root.desk.solidness : 0
--        onValueEdited: next => root.desk.setSolidness(next)
++        minimum: 0
++        maximum: 1
++        stepSize: 0.05
 +        value: root.desk ? root.desk.values.bend : 0
 +        onValueEdited: next => root.desk.setBend(next)
 +    }
@@ -4469,23 +4496,35 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      SettingsSlider {
          settings: root.settings
          title: "Text size"
-@@ -57,6 +84,16 @@ PageColumn {
-         onValueEdited: next => root.desk.setPhysics(next)
+@@ -45,27 +71,6 @@ PageColumn {
+         onValueEdited: next => root.kept.textScale = next
      }
  
-+    SettingsChoice {
-+        settings: root.settings
-+        title: "Speed"
-+        description: "How quickly windows, desktops, menus and the island move"
-+        enabled: root.desk !== null && !root.desk.still
-+        options: Desk.SPEEDS
-+        value: root.desk ? root.desk.speed : ""
-+        onValueEdited: next => root.desk.setSpeed(next)
-+    }
-+
-     SettingsToggle {
-         settings: root.settings
-         title: "Reduce motion"
+-    SettingsGap {}
+-
+-    SettingsChoice {
+-        settings: root.settings
+-        title: "Physics"
+-        description: "Weight and bounce of windows, menus and the Dock"
+-        enabled: root.desk !== null && !root.desk.still
+-        options: Desk.PHYSICS
+-        value: root.desk ? root.desk.physics : ""
+-        onValueEdited: next => root.desk.setPhysics(next)
+-    }
+-
+-    SettingsToggle {
+-        settings: root.settings
+-        title: "Reduce motion"
+-        description: "Things appear in place instead of sliding and swinging"
+-        value: root.desk !== null && root.desk.still
+-        onValueEdited: on => root.desk.setStill(on)
+-    }
+-
+-    SettingsGap {}
+-
++    StepRow { win: root.win; page: "movement"; description: "Physics, speed, and less of it" }
+     AdvancedRow { win: root.win; place: "appearance" }
+ }
 --- a/components/settings/places/DesktopPlace.qml
 +++ b/components/settings/places/DesktopPlace.qml
 @@ -54,6 +54,14 @@ PageColumn {
@@ -4513,6 +4552,50 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 +    PrefToggle { win: root.win; key: "windowPillEnabled"; title: "Window in front" }
      PrefToggle { win: root.win; key: "waveformPillEnabled"; title: "Waves while music plays"; enabled: root.kept.idleMediaMiniEnabled }
  }
+--- /dev/null
++++ b/components/settings/places/MovementStep.qml
+@@ -0,0 +1,41 @@
++import QtQuick
++import ".."
++import "../rows"
++import "../../data/DeskSettings.js" as Desk
++
++// How everything moves.
++PageColumn {
++    id: root
++
++    required property var settings
++    required property var win
++    readonly property var desk: root.win.deskManager
++
++    SettingsChoice {
++        settings: root.settings
++        title: "Physics"
++        description: "Weight and bounce of windows, menus and the Dock"
++        enabled: root.desk !== null && !root.desk.still
++        options: Desk.PHYSICS
++        value: root.desk ? root.desk.physics : ""
++        onValueEdited: next => root.desk.setPhysics(next)
++    }
++
++    SettingsChoice {
++        settings: root.settings
++        title: "Speed"
++        description: "How quickly windows, desktops, menus and the island move"
++        enabled: root.desk !== null && !root.desk.still
++        options: Desk.SPEEDS
++        value: root.desk ? root.desk.speed : ""
++        onValueEdited: next => root.desk.setSpeed(next)
++    }
++
++    SettingsToggle {
++        settings: root.settings
++        title: "Reduce motion"
++        description: "Things appear in place instead of sliding and swinging"
++        value: root.desk !== null && root.desk.still
++        onValueEdited: on => root.desk.setStill(on)
++    }
++}
 --- a/components/settings/places/TouchBarPlace.qml
 +++ b/components/settings/places/TouchBarPlace.qml
 @@ -53,7 +53,7 @@ PageColumn {
@@ -6713,7 +6796,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  ]
 --- a/tests/harness/settings_places_checks.js
 +++ b/tests/harness/settings_places_checks.js
-@@ -46,8 +46,10 @@
+@@ -46,13 +46,15 @@
          ["Dark", "appearance", () => stage.tap(stage.row("Dark")), () => prefs.appearanceMode === "dark" || prefs.appearanceMode],
          ["Color", "appearance", () => stage.tap(stage.collect(win.pageItem, o => o.objectName === "colour-Green")[0]), () => stage.desktop().accent === "#34c759" && prefs.customAccentColor === "#34c759" || JSON.stringify(stage.desktop())],
          ["a theme chosen behind Advanced is the desktop's colour too", "", () => prefs.accentThemeId = "rose", () => /^#[0-9a-f]{6}$/.test(stage.desktop().accent) && stage.desktop().accent !== "#34c759" || stage.desktop().accent],
@@ -6725,7 +6808,15 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 +        ["Solid: glass again", "appearance", () => stage.flip("Solid"), () => stage.desktop().solid === false || JSON.stringify(stage.desktop())],
          ["Text size", "appearance", () => stage.slide("Text size", 1), () => prefs.textScale === 1.3 && FakeSystem.log.some(l => l === "exec:gsettings set org.gnome.desktop.interface text-scaling-factor 1.3") || prefs.textScale],
          ["Text size back", "appearance", () => stage.slide("Text size", 0), () => prefs.textScale === 1 || prefs.textScale],
-         ["Physics: calm", "appearance", () => stage.choose("Physics", "Calm"), () => stage.desktop().friction === 0.6 && stage.desktop().amount === 0.5 || JSON.stringify(stage.desktop())],
+-        ["Physics: calm", "appearance", () => stage.choose("Physics", "Calm"), () => stage.desktop().friction === 0.6 && stage.desktop().amount === 0.5 || JSON.stringify(stage.desktop())],
+-        ["Reduce motion: both files", "appearance", () => stage.flip("Reduce motion"), () => stage.desktop().amount === 0 && prefs.reducedMotion === true || JSON.stringify(stage.desktop())],
+-        ["Reduce motion off: as it was", "appearance", () => stage.flip("Reduce motion"), () => stage.desktop().amount === 0.5 && prefs.reducedMotion === false || JSON.stringify(stage.desktop())],
++        ["Physics: calm", "movement", () => stage.choose("Physics", "Calm"), () => stage.desktop().friction === 0.6 && stage.desktop().amount === 0.5 || JSON.stringify(stage.desktop())],
++        ["Reduce motion: both files", "movement", () => stage.flip("Reduce motion"), () => stage.desktop().amount === 0 && prefs.reducedMotion === true || JSON.stringify(stage.desktop())],
++        ["Reduce motion off: as it was", "movement", () => stage.flip("Reduce motion"), () => stage.desktop().amount === 0.5 && prefs.reducedMotion === false || JSON.stringify(stage.desktop())],
+         ["reduced motion chosen elsewhere is the desktop's too", "", () => prefs.reducedMotion = true, () => stage.desktop().amount === 0 || JSON.stringify(stage.desktop())],
+         ["... and off again", "", () => prefs.reducedMotion = false, () => stage.desktop().amount === 0.5 || JSON.stringify(stage.desktop())],
+         ["what the Dock keeps in the file stays", "", () => { FakeSystem.files["/cfg/dynos/desktop.json"] = '{"pinned":["a","b"],"dockSize":60}'; desk.text = FakeSystem.files["/cfg/dynos/desktop.json"]; desk.setAccent("#0a84ff") }, () => stage.desktop().pinned.join() === "a,b" && stage.desktop().dockSize === 60 || JSON.stringify(stage.desktop())],
 @@ -64,6 +66,7 @@
          ["Magnification", "desktop", () => stage.slide("Magnification", 0), () => stage.desktop().dockMagnified === 1 || JSON.stringify(stage.desktop())],
          ["Position on screen", "desktop", () => stage.choose("Position on screen", "Left"), () => stage.desktop().dockEdge === "left" || JSON.stringify(stage.desktop())],
