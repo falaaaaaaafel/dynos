@@ -6,6 +6,8 @@ mkdir -p "$conf/dynoshell" "$conf/hypr" "$log" "${XDG_DATA_HOME:-$HOME/.local/sh
 export DYNOS_MENUS=$XDG_RUNTIME_DIR/dynos-menus.sock     # the menus of apps, for the island (packages/dynoshell, shell/desktop/MenuServer.qml)
 export QT_QPA_GENERIC_PLUGINS=dynos-keys                 # Qt apps show the keys of a Mac (packages/apps/keys)
 export DYNOS_DYNIO=$XDG_RUNTIME_DIR/dynio.sock          # Dynio, for its panel in the island
+export QSG_ATLAS_WIDTH=1024 QSG_ATLAS_HEIGHT=1024      # small pictures of a Qt window share one of 4 MB: Qt makes one of 32 MB for each large window
+[[ -x /usr/lib/dynos/wallpaper ]] && export DYNOS_WALLPAPER=/usr/lib/dynos/wallpaper      # lays the wallpaper there for the island and keeps nothing
 export RUSTICL_ENABLE=iris,radeonsi                     # OpenCL on the graphics chip: Mesa offers it only when asked
 if [[ ! -d $conf/quickshell/dynoshell ]]; then
     ( cd /usr/share/dynos/dynoshell && bash scripts/install.sh --yes --hyprland-config --no-autostart ) >"$log/dynoshell.log" 2>&1
@@ -30,9 +32,9 @@ fi
 # Background apps, started once Hyprland is ready.
 touch "$log/started"                                     # before anybody asks what is newer: a crash leaves the socket of the last session behind
 (
-    for _ in {1..120}; do
+    for _ in {1..600}; do
         s=$(find "$XDG_RUNTIME_DIR/hypr" -maxdepth 2 -name .socket.sock -newer "$log/started" 2>/dev/null | head -1)
-        [[ -n $s ]] && break; sleep 0.5
+        [[ -n $s ]] && break; sleep 0.1
     done
     [[ -n ${s:-} ]] || exit 0
     HYPRLAND_INSTANCE_SIGNATURE=$(basename "$(dirname "$s")"); export HYPRLAND_INSTANCE_SIGNATURE

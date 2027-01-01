@@ -869,6 +869,22 @@
          ["line", v.line ? 1 : 0], ["title", v.title ? 1 : 0], ["align", v.align], ["font", extra.font || "Sans"], ["size", Math.round(v.size * (extra.scale || 1))],
          ["weight", v.weight], ["look", v.look], ["double", v.double], ["doubletime", extra.doubleTime || 400], ["hidden", WindowActions.HIDDEN], ["fade", fade]
      ].concat(Object.keys(colours).map(function (look) { return [look, colours[look].join(",")] }))
+--- a/components/data/Wallpaper.js
++++ b/components/data/Wallpaper.js
+@@ -329,6 +329,13 @@ function fill(mode) {
+     }
+ }
+ 
++// What dynOS's own program is told: size, how long it blends, how it fills, colour, how dark, and the picture (packages/hyprland, wallpaper.c).
++function wish(box, fade, fillName, colour, dim, path) {
++    var hex = /^#(?:[0-9a-f]{2})?([0-9a-f]{6})$/i.exec(String(colour || ""))
++    return [Math.round(box.width), Math.round(box.height), Math.round(fade), /^[a-z]+$/.test(String(fillName)) ? fillName : "fill",
++        "#" + (hex ? hex[1] : "101014"), Math.max(0, Math.min(1, Number(dim) || 0)).toFixed(3), String(path || "").split("\n")[0]].join(" ")
++}
++
+ // `pgrep -l -x 'a|b'` prints "1234 name" lines -> the names, once each.
+ function parseRunning(output) {
+     var out = []
 --- a/components/data/WindowActions.js
 +++ b/components/data/WindowActions.js
 @@ -44,11 +44,11 @@ function barHeight(tags) {
@@ -3965,6 +3981,102 @@
      }
  
      ShellSurface {
+--- a/components/wallpaper/WallpaperLayer.qml
++++ b/components/wallpaper/WallpaperLayer.qml
+@@ -1,11 +1,14 @@
+ import QtQuick
+ import QtQml
+ import Quickshell
++import Quickshell.Io
+ import Quickshell.Wayland
+ import "../data/Wallpaper.js" as Wallpaper
+ 
+ // One background-layer window per screen with that screen's wallpaper.
+ // No window exists while the wallpaper is off.
++// dynOS has a program that lays the finished picture there (packages/hyprland, wallpaper.c) and keeps nothing: a window of the island
++// for a picture that stands still held 130 MB. Without the program, or when it fails, the island's own window is there.
+ Item {
+     id: root
+ 
+@@ -25,6 +28,10 @@ Item {
+     // add/remove signals: Instantiator does not announce `count` going to 0.
+     property int windowCount: 0
+ 
++    property string program: Quickshell.env("DYNOS_WALLPAPER") || ""
++    property int failures: 0
++    readonly property bool byProgram: root.program !== "" && root.failures < 3
++
+     width: 0
+     height: 0
+     visible: false
+@@ -34,12 +41,66 @@ Item {
+         return windows.objectAt(index)
+     }
+ 
++    Instantiator {
++        model: root.turnedOn && root.manager !== null && root.byProgram ? Quickshell.screens : []
++
++        delegate: Scope {
++            id: painter
++
++            required property var modelData
++            readonly property var box: Wallpaper.parallaxBox(modelData.width, modelData.height, root.parallax ? root.parallaxAmount : 0, root.parallaxDirection, 0)
++            readonly property string wish: Wallpaper.wish(painter.box, root.animate ? 450 : 0, root.fillName, String(root.backgroundColor), root.dim, root.manager.pathFor(modelData.name))
++            property string said: ""
++
++            function say() {
++                if (!worker.running || painter.said === painter.wish)
++                    return
++                painter.said = painter.wish
++                worker.write(painter.wish + "\n")
++            }
++
++            onWishChanged: Qt.callLater(painter.say)
++
++            Process {
++                id: worker
++
++                command: [root.program, painter.modelData.name]
++                stdinEnabled: true
++                running: true
++                stdout: SplitParser {
++                    onRead: line => {
++                        if (line === "shown")
++                            root.failures = 0
++                        else
++                            console.warn("[Wallpaper]", line)
++                    }
++                }
++                onStarted: painter.say()
++                // It ends when its screen goes, or when it cannot do it here.
++                onRunningChanged: if (!worker.running) {
++                    painter.said = ""
++                    again.start()
++                }
++            }
++
++            Timer {
++                id: again
++
++                interval: 500
++                onTriggered: {
++                    root.failures++
++                    worker.running = true
++                }
++            }
++        }
++    }
++
+     Instantiator {
+         id: windows
+ 
+         onObjectAdded: root.windowCount++
+         onObjectRemoved: root.windowCount--
+-        model: root.turnedOn && root.manager !== null ? Quickshell.screens : []
++        model: root.turnedOn && root.manager !== null && !root.byProgram ? Quickshell.screens : []
+ 
+         delegate: PanelWindow {
+             required property var modelData
 --- a/components/windows/BarStrips.qml
 +++ b/components/windows/BarStrips.qml
 @@ -3,6 +3,7 @@ import QtQuick.Effects
@@ -4189,6 +4301,18 @@
 +            NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
          }
      }
+ 
+--- a/config/hyprland.lua
++++ b/config/hyprland.lua
+@@ -197,7 +197,8 @@ end
+ part("start", function()
+     hl.on("hyprland.start", function()
+         -- Two pools of memory instead of 32, and what is free goes back after 2 s: about 70 MB less, and nothing slower.
+-        hl.exec_cmd("env MALLOC_CONF=narenas:2,dirty_decay_ms:2000,muzzy_decay_ms:0,background_thread:true " .. (DYNOSHELL_START or "qs -c dynoshell --no-duplicate"))
++        -- No depth and no stencil for each window (nothing turned cuts anything), and 4 MB for its small pictures instead of 32.
++        hl.exec_cmd("env MALLOC_CONF=narenas:2,dirty_decay_ms:2000,muzzy_decay_ms:0,background_thread:true QSG_NO_DEPTH_BUFFER=1 QSG_NO_STENCIL_BUFFER=1 QSG_ATLAS_WIDTH=1024 QSG_ATLAS_HEIGHT=1024 " .. (DYNOSHELL_START or "qs -c dynoshell --no-duplicate"))
+     end)
+ end)
  
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
@@ -5511,6 +5635,20 @@
  check(() => assert.deepEqual(read(both).filter(p => p[0] === 'app').map(p => p[1]), ['Code|never', 'code|never', 'org.quickshell|never'], 'each name'));
  // Every key is one the plugin reads.
  for (const key of new Set(said.map(p => p[0])))
+--- a/tests/unit/wallpaper.test.cjs
++++ b/tests/unit/wallpaper.test.cjs
+@@ -127,6 +127,11 @@ check(() => assert.deepEqual(plain(m.parallaxBox(1920, 1080, 20, 'vertical', 1))
+ check(() => assert.deepEqual(plain(m.parallaxBox(1920, 1080, 0, 'horizontal', 1)), { x: 0, y: 0, width: 1920, height: 1080 }, 'off: the screen'));
+ check(() => assert.deepEqual(plain(m.parallaxBox(100, 100, 500, 'horizontal', 9)), { x: -50, y: 0, width: 150, height: 100 }, 'amount and position are clamped'));
+ 
++// what dynOS's program is told
++check(() => assert.equal(m.wish({ width: 1720, height: 960 }, 450, 'fill', '#101014', 0, '/a b/c.jpg'), '1720 960 450 fill #101014 0.000 /a b/c.jpg'));
++check(() => assert.equal(m.wish({ width: 1536.4, height: 960 }, 0, 'fit', '#ff8020ff', 3, ''), '1536 960 0 fit #8020ff 1.000 '));
++check(() => assert.equal(m.wish({ width: 1, height: 1 }, 0, 'x y', 'red', 'a', '/a\n9 9 0'), '1 1 0 fill #101014 0.000 /a', 'one line, whatever comes'));
++
+ // R75: where a slideshow starts depends on the time only.
+ {
+     const list = ['/a', '/b', '/c', '/d', '/e'];
 --- a/tests/unit/window-actions.test.cjs
 +++ b/tests/unit/window-actions.test.cjs
 @@ -38,7 +38,7 @@ const list = plain(a.windows(JSON.stringify([
