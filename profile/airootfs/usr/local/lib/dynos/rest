@@ -1,7 +1,7 @@
 #!/bin/sh
 # rest SLICE: what the services of a control group have not touched since they started is kept compressed (zram). Once, when everything
 # has started: most of it is never needed again (the effects of the speakers alone hold 60 MB, and play without it), and what is
-# needed comes back in a few microseconds. Not for the apps: they have to answer at once.
+# needed comes back in a few microseconds. Not for the apps: they have their own turn (rest-app).
 # The desktop and the island do it themselves (packages/quickshell/rest.patch), because they have to fetch back what the next click needs.
 for service in "/sys/fs/cgroup$1"/*.service; do
     case ${service##*/} in dynos-desktop.service | user@*) continue ;; esac

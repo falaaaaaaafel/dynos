@@ -5,3 +5,4 @@ ConditionPathExists=/sys/block/zram0
 [Service]
 Type=oneshot
 ExecStart=/usr/local/lib/dynos/rest /system.slice
+ExecStart=/usr/local/lib/dynos/rest-compositor

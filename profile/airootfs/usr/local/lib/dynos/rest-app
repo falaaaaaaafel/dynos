@@ -1,0 +1,17 @@
+#!/bin/bash
+# rest-app PID [USED...]: an app whose windows nobody has touched for a while (desktop/Rest.qml) is kept compressed (zram) until it is
+# used again. 0: done, 1: it cannot be, 3: it works at the moment, or shares its group with one that is USED: later.
+of() { sed -n 's/^0:://p' "/proc/$1/cgroup" 2>/dev/null; }
+group=$(of "$1"); shift
+[[ $group == */app.slice/*.@(scope|service) ]] || exit 1      # only an app that has a group of its own
+at=/sys/fs/cgroup$group; [[ -w $at/memory.reclaim ]] || exit 1
+for other; do [[ $(of "$other") == "$group" ]] && exit 3; done
+{ read -r _; any=; while read -r swap _; do [[ $swap == /dev/zram* ]] || exit 1; any=1; done; } < /proc/swaps; [[ $any ]] || exit 1
+
+work() { awk '$1 == "usage_usec" { print $2 }' "$at/cpu.stat"; }
+before=$(work); sleep 3; (( $(work) - before < 90000 )) || exit 3      # 3 % of a core: music, a film, a download, a build
+
+# In pieces: when somebody comes back to it, this is stopped between two of them.
+pieces=$(awk '$1 == "anon" || $1 == "shmem" { s += $2 } END { print int(s / 33554432) + 1 }' "$at/memory.stat")
+for (( i = 0; i < pieces; i++ )); do echo '32M swappiness=max' 2>/dev/null > "$at/memory.reclaim" || break; done 2>/dev/null
+exit 0

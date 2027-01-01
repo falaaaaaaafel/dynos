@@ -1,0 +1,40 @@
+#!/usr/bin/python3 -I
+"""What the compositor only needed to start is kept compressed (zram), once, a minute after the login: 80 MB, of which 71 never came
+back in minutes of drawing. It has no group of its own (`rest` takes those), so its own memory is named here piece by piece; its
+files and the buffers of the graphics, which are shared, stay. As root: only that may ask it of another process."""
+import ctypes, os, re, sys, time
+from pathlib import Path
+
+PIDFD_OPEN, PROCESS_MADVISE, PAGEOUT, PIECE = 434, 440, 21, 2 << 20      # the numbers of x86_64
+libc = ctypes.CDLL(None, use_errno=True)
+class Part(ctypes.Structure): _fields_ = [("start", ctypes.c_void_p), ("size", ctypes.c_size_t)]
+
+def own(text):
+    """The areas that only this process has and that hold something which is in no file."""
+    area = None
+    for line in text.splitlines():
+        if m := re.match(r"([0-9a-f]+)-([0-9a-f]+) (\S{4}) ", line): area = int(m[1], 16), int(m[2], 16), m[3]
+        elif area and line.startswith("Anonymous:") and int(line.split()[1]) and area[2][3] == "p": yield area[:2]
+
+def compress(pid):
+    there = libc.syscall(PIDFD_OPEN, pid, 0)
+    if there < 0: return
+    for start, end in own(Path(f"/proc/{pid}/smaps").read_text()):
+        for at in range(start, end, PIECE):
+            libc.syscall(PROCESS_MADVISE, there, ctypes.byref(Part(at, min(PIECE, end - at))), ctypes.c_size_t(1), PAGEOUT, 0)
+    os.close(there)
+
+def ready():
+    """A compositor that has been up for a minute."""
+    up = float(Path("/proc/uptime").read_text().split()[0])
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try: text = stat.read_text()
+        except OSError: continue
+        if "(Hyprland)" in text and up - int(text.rpartition(")")[2].split()[19]) / os.sysconf("SC_CLK_TCK") >= 60: return int(stat.parent.name)
+
+if __name__ == "__main__":
+    swaps = Path("/proc/swaps").read_text().splitlines()[1:]
+    if not swaps or any(not s.startswith("/dev/zram") for s in swaps): sys.exit()
+    for _ in range(120):                                    # an hour for the login
+        if pid := ready(): compress(pid); break
+        time.sleep(30)

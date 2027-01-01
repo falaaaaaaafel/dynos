@@ -29,7 +29,7 @@ hl.config({
     ecosystem = { no_update_news = true, no_donation_nag = true },
     xwayland = { force_zero_scaling = true }, -- X11 apps, Windows apps among them, draw every dot of the screen (dynos.patch says how many)
     render = { new_render_scheduling = true }, -- a picture that is late does not cost the next one its turn: three buffers, only when they are needed
-    misc = { animate_manual_resizes = false, animate_mouse_windowdragging = false, focus_on_activate = true, disable_hyprland_guiutils_check = true, enable_anr_dialog = false },
+    misc = { key_press_enables_dpms = true, mouse_move_enables_dpms = true, animate_manual_resizes = false, animate_mouse_windowdragging = false, focus_on_activate = true, disable_hyprland_guiutils_check = true, enable_anr_dialog = false },
     binds = { workspace_back_and_forth = false, drag_threshold = 4 }, -- less is a ⌘-click, and goes to the app (dynos/Hand.cpp)
 })
 

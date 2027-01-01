@@ -34,6 +34,7 @@ ShellRoot {
     Badges { id: said; onUrgent: id => dock.view.jump(id) }
     AppMenus { id: handed; compositor: wm }
     Reopen { id: back; desk: os }
+    Rest { compositor: wm }
     Look { id: theme; dark: prefs.dark; accent: prefs.kept.accent; solid: prefs.kept.solid; bend: prefs.kept.bend }
     Look { id: flat; dark: theme.dark; accent: theme.accent; solid: true }
 
