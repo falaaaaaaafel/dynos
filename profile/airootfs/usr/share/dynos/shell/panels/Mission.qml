@@ -18,7 +18,8 @@ PanelWindow {
     anchors { top: true; bottom: true; left: true; right: true }
     visible: view.covering // from its first frame on it shows the windows where they are: the compositor hides them in that frame
     color: "transparent"
-    Pulse {}
+    property bool stood: false            // it was still there when it opened: the windows do not go by its first picture then, they are told
+    Pulse { onLastChanged: if (!panel.stood) view.laid() }
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "dynos-mission"
     WlrLayershell.layer: WlrLayer.Overlay
@@ -118,7 +119,7 @@ PanelWindow {
         wallpaper: panel.desk.settings.wallpaper
         bar: panel.taken[1]
         away: panel.compositor.away
-        onCover: yes => { if (!yes || panel.backingWindowVisible) panel.compositor.hideWindows(yes, panel.screen.name) }
+        onCover: yes => { panel.stood = yes && panel.backingWindowVisible; if (!yes || panel.stood) panel.compositor.hideWindows(yes, panel.screen.name) }
         focus: true
         picture: ScreencopyView { property var handle: null; captureSource: handle }
         onFinished: { if (panel.compositor.away) panel.compositor.hideWindows(false, panel.screen.name); Qt.callLater(panel.rest) }

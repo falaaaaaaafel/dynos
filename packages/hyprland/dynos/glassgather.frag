@@ -8,6 +8,7 @@
 
 uniform sampler2D tex;
 uniform int glassShare; // how many pixels wide such a square is: 1, 2, 4, 8, 16
+uniform vec4 glassFrom; // z > 0: squares of two pixels, and hardly any blur
 uniform float contrast;
 uniform float brightness;
 
@@ -21,6 +22,12 @@ void main() {
         for (int x = 0; x < n; ++x)
             sum += glassDecode(textureLod(tex, clamp(from + 2.0 * vec2(x, y), glassLimit.xy + 0.5, glassLimit.zw - 0.5) * px, 0.0).rgb);
     vec3 light = sum / float(n * n);
+    if (glassFrom.z > 0.0) { // each pixel for itself, for the sake of thin lines
+        ivec2 at = ivec2(gl_FragCoord.xy) * 2, low = ivec2(glassLimit.xy), high = ivec2(glassLimit.zw) - 1;
+        light = vec3(0.0);
+        for (int i = 0; i < 4; ++i)
+            light += 0.25 * glassDecode(texelFetch(tex, clamp(at + ivec2(i & 1, i >> 1), low, high), 0).rgb);
+    }
     if (contrast != 1.0 || brightness > 1.0)
         light = glassDecode(clamp(gain(glassEncode(light), contrast) * max(brightness, 1.0), 0.0, 1.0));
     fragColor = vec4(sqrt(light), 1.0);

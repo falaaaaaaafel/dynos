@@ -23,8 +23,8 @@ QtObject {
     readonly property bool near: open && way.value > 0.6 // what is on it lies almost where it will be, and can be pressed
     readonly property real ink: there ? Math.max(0.002, Law.ink(way.value)) : 0
 
-    // In the first picture all of it is there, but faint: the letters and icons are ready then, and the way is not held up in its middle. It
-    // sets off as soon as that picture is out: the next one is being drawn (Beat.js), or three ticks went by where no window says so.
+    // In the first picture all of it is there, but faint: the letters and icons are ready then, and the way is not held up in its middle. The
+    // next one is the first step of the way already: as soon as a window drew (Beat.js), or after three ticks where no window says so.
     onOpenChanged: {
         birth.stop()
         if (!open) way.goal = 0
@@ -36,7 +36,7 @@ QtObject {
         property int seen: 0
         property int since: 0
         onRunningChanged: { seen = 0; since = Beats.shows() }
-        onTriggered: if (++seen > 2 || Beats.shows() - since > 1) { stop(); way.goal = 1 }
+        onTriggered: if (++seen > 2 || Beats.shows() !== since) { stop(); way.goal = 1; way.step(Beats.one()) }
     }
 
     // It closes as it opened, by the same spring: one that is faster takes a large thing away in two pictures, and that is a leap and no way

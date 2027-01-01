@@ -1,0 +1,93 @@
+--- a/src/launch/CMakeLists.txt
++++ b/src/launch/CMakeLists.txt
+@@ -5,11 +5,12 @@
+ 	command.cpp
+ 	launch.cpp
+ 	rest.cpp
++	wake.cpp
+ 	main.cpp
+ )
+ 
+ target_link_libraries(quickshell-launch PRIVATE
+-	Qt::Quick Qt::Widgets CLI11::CLI11 quickshell-build
++	Qt::Quick Qt6::QuickPrivate Qt::Widgets CLI11::CLI11 quickshell-build
+ )
+ 
+ qs_add_pchset(launch
+--- a/src/launch/launch.cpp
++++ b/src/launch/launch.cpp
+@@ -28,6 +28,7 @@
+ #include "build.hpp"
+ #include "launch_p.hpp"
+ #include "rest.hpp"
++#include "wake.hpp"
+ 
+ #if CRASH_HANDLER
+ #include "../crash/handler.hpp"
+@@ -323,6 +324,7 @@
+ 
+ 	exitDaemon(0);
+ 	restWhenIdle();
++	wakeOnlyWhatMoves();
+ 
+ 	auto code = QGuiApplication::exec();
+ 	delete app;
+--- /dev/null
++++ b/src/launch/wake.cpp
+@@ -0,0 +1,43 @@
++#include "wake.hpp"
++
++#include <private/qsgrenderloop_p.h>
++#include <qabstractanimation.h>
++#include <qguiapplication.h>
++#include <qmetaobject.h>
++#include <qobject.h>
++#include <qquickwindow.h>
++
++namespace qs::launch {
++
++void wakeOnlyWhatMoves() {
++	auto* loop = QSGRenderLoop::instance();
++	auto* driver = loop ? loop->animationDriver() : nullptr;
++	if (!driver) return;
++
++	// The threaded loop: animationStarted() starts its timer and asks for a picture of every window, animationStopped() looks after
++	// the timer alone, whether it has to go or to come. Another loop has neither, and stays as it is.
++	if (!QObject::disconnect(driver, SIGNAL(started()), loop, SLOT(animationStarted()))) return;
++	QObject::connect(driver, SIGNAL(started()), loop, SLOT(animationStopped()));
++
++	QObject::connect(driver, &QAnimationDriver::started, loop, [driver]() {
++		auto exposed = QList<QWindow*>();
++		for (auto* window: QGuiApplication::topLevelWindows()) {
++			if (qobject_cast<QQuickWindow*>(window) && window->isVisible() && window->isExposed()) {
++				exposed.append(window);
++			}
++		}
++
++		// The pictures of a single window are what moves things in it, so the first one has to be asked for.
++		if (exposed.size() == 1) return exposed.first()->requestUpdate();
++
++		QMetaObject::invokeMethod(
++		    driver,
++		    [driver]() {
++			    if (driver->isRunning()) driver->advance();
++		    },
++		    Qt::QueuedConnection
++		);
++	});
++}
++
++} // namespace qs::launch
+--- /dev/null
++++ b/src/launch/wake.hpp
+@@ -0,0 +1,10 @@
++#pragma once
++
++namespace qs::launch {
++
++// dynOS: when anything begins to move, Qt draws every window of the program once, and only 16 ms later comes the first step. A shell
++// is ten windows, some as large as the screen: that was the work of ten for one, at the moment at which it has to be quick. Here only
++// what changes is drawn, and the first step comes at once.
++void wakeOnlyWhatMoves();
++
++} // namespace qs::launch

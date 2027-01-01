@@ -2121,7 +2121,14 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  // Where only one end has what it belongs to, it does not change on the way.
 --- a/components/island/IslandMorphController.qml
 +++ b/components/island/IslandMorphController.qml
-@@ -28,7 +28,7 @@ Item {
+@@ -1,5 +1,6 @@
+ import QtQuick
+ import "../layout"
++import "../layout/Beat.js" as Beats
+ import "../layout/Newton.js" as Newton
+ import "IslandMorph.js" as Morph
+ 
+@@ -28,7 +29,7 @@ Item {
      readonly property real p: Morph.clamp(way.value)
      readonly property bool morphing: way.moving || birth.running
  
@@ -2130,7 +2137,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      readonly property real pace: root.island.settings.motion.global.resolvedSpeed / 1.15
  
      Body {
-@@ -36,7 +36,7 @@ Item {
+@@ -36,25 +37,30 @@ Item {
  
          goal: 1
          size: Math.max(160, Math.min(420, Math.max(root.small.width, root.small.height, root.large.width, root.large.height))) / (root.pace * root.pace)
@@ -2139,7 +2146,33 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          fine: 0.0004
  
          onMovingChanged: if (!moving) Qt.callLater(root.settle)
-@@ -86,6 +86,13 @@ Item {
+     }
+ 
+     // What opens is drawn once, too faint to be seen (IslandMorph.share), before the way begins: it takes its time there, and not in
+-    // the middle.
++    // the middle. The next picture is the first step of the way already (layout/Morph.qml).
+     FrameAnimation {
+         id: birth
+ 
+         property int seen: 0
++        property int since: 0
+ 
+-        onRunningChanged: seen = 0
++        onRunningChanged: {
++            seen = 0
++            since = Beats.shows()
++        }
+         onTriggered: {
+-            if (++seen > 2) {
++            if (++seen > 2 || Beats.shows() !== since) {
+                 stop()
+                 way.goal = root.goal
+                 way.go()
++                way.step(Beats.one())
+             }
+         }
+     }
+@@ -86,6 +92,13 @@ Item {
          return { share: 0, part: 1, top: 0, width: popup.viewportWidth + 2 * popup.outerInset, height: popup.surfaceHeight, corner: 0, fit: popup.fit }
      }
  
@@ -10143,7 +10176,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      // The names of a Lua config, without Hyprland's own number.
      assert.deepEqual(plain(k.foreignBinds(binds, {})), { 'SUPER+mouse-left': 'drag', 'SUPER+wheel-up': 'toggle special', 'SUPER+2': 'focus' });
 --- a/components/data/Calculator.js	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,181 +0,0 @@
 -.pragma library
 -
@@ -10328,7 +10361,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -}
 \ No newline at end of file
 --- a/components/data/HyprGlass.js	2026-12-31 23:56:34.874410093 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,415 +0,0 @@
 -.pragma library
 -.import "../theme/ThemeTints.js" as ThemeTints
@@ -10746,7 +10779,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    })
 -}
 --- a/components/data/LiquidGlass.js	2026-12-31 23:56:34.875906188 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,471 +0,0 @@
 -.pragma library
 -.import "HyprGlass.js" as HyprGlass
@@ -11220,7 +11253,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    return next
 -}
 --- a/components/data/SpotlightSelection.js	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,46 +0,0 @@
 -.pragma library
 -
@@ -11269,7 +11302,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    return index >= 0 && index < total ? index : 0
 -}
 --- a/components/data/WindowAnimations.js	2026-12-31 23:56:34.878324444 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,603 +0,0 @@
 -.pragma library
 -.import "WindowOptions.js" as WindowOptions
@@ -11875,7 +11908,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    return curves.concat(lines)
 -}
 --- a/components/data/WindowStyles.js	2026-12-31 23:56:34.880994375 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,341 +0,0 @@
 -.pragma library
 -.import "WindowOptions.js" as WindowOptions
@@ -12219,7 +12252,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    return has(look, "animations") && ["borderangle", "shadowangle", "glowangle"].some(function (id) { return has(look.animations, id) && look.animations[id].on })
 -}
 --- a/components/popup/SpotlightPopup.qml	2026-12-31 23:56:35.000339583 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,1115 +0,0 @@
 -import QtQuick
 -import Quickshell
@@ -13337,7 +13370,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/services/ApplicationManager.qml	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,16 +0,0 @@
 -import QtQuick
 -
@@ -13356,7 +13389,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/services/CommandManager.qml	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,140 +0,0 @@
 -import QtQuick
 -import Quickshell.Io
@@ -13499,7 +13532,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -
 -}
 --- a/components/settings/AnimationPreview.qml	2026-12-31 23:56:34.886087524 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,246 +0,0 @@
 -import QtQuick
 -import QtQuick.Shapes
@@ -13748,7 +13781,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    Accessible.name: "Play the animation"
 -}
 --- a/components/settings/AnimationRow.qml	2026-12-31 23:56:34.886263396 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,117 +0,0 @@
 -import QtQuick
 -import "../data/WindowAnimations.js" as WindowAnimations
@@ -13868,7 +13901,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/CurveEditor.qml	2026-12-31 23:56:34.887410689 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,298 +0,0 @@
 -import QtQuick
 -import QtQuick.Shapes
@@ -14169,7 +14202,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/CurveGraph.qml	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,55 +0,0 @@
 -import QtQuick
 -import QtQuick.Shapes
@@ -14227,7 +14260,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/CurveTiles.qml	2026-12-31 23:56:34.887520484 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,87 +0,0 @@
 -import QtQuick
 -import "../data/WindowAnimations.js" as WindowAnimations
@@ -14317,7 +14350,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/GlassLook.qml	2026-12-31 23:56:34.887699217 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,48 +0,0 @@
 -import QtQuick
 -import "../data/InputSettings.js" as InputSettings
@@ -14368,7 +14401,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    function setBlock(key, value) { root.store(LiquidGlass.withTurning(root.stored, value)) }
 -}
 --- a/components/settings/GlassOptions.qml	2026-12-31 23:56:34.887833870 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,360 +0,0 @@
 -import QtQuick
 -import "../theme/Glass.js" as Glass
@@ -14731,7 +14764,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/GlassPicture.qml	2026-12-31 23:56:34.887983751 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,287 +0,0 @@
 -import QtQuick
 -import QtQuick.Effects
@@ -15021,7 +15054,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/LivingColours.qml	2026-12-31 23:56:34.889139197 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,73 +0,0 @@
 -import QtQuick
 -import "../data/WindowAnimations.js" as WindowAnimations
@@ -15097,7 +15130,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/PictureTile.qml	2026-12-31 23:56:34.890002999 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,87 +0,0 @@
 -import QtQuick
 -
@@ -15187,7 +15220,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/StyleTile.qml	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,180 +0,0 @@
 -import QtQuick
 -import QtQuick.Effects
@@ -15370,7 +15403,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/WindowStyleList.qml	2026-12-31 23:56:34.896299938 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,185 +0,0 @@
 -import QtQuick
 -import "../data/WindowStyles.js" as WindowStyles
@@ -15558,7 +15591,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/pages/LiquidGlassPage.qml	2026-12-31 23:56:34.898519992 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,145 +0,0 @@
 -import QtQuick
 -import ".."
@@ -15706,7 +15739,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/pages/WindowMotionPage.qml	2026-12-31 23:56:34.900416114 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,325 +0,0 @@
 -import QtQuick
 -import ".."
@@ -16034,7 +16067,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/tests/unit/calculator.test.cjs	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,43 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';
@@ -16080,7 +16113,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -assert.equal(context.evaluate('2/0').error, 'Division by zero');
 -console.log(`Calculator tests passed (${cases.length} valid, 6 invalid).`);
 --- a/tests/unit/fixtures/hyprctl-animations-0.57.2.json	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,331 +0,0 @@
 -[[
 -{
@@ -16414,7 +16447,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    "Y1": 1.00
 -}]]
 --- a/tests/unit/hyprglass.test.cjs	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,148 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';
@@ -16565,7 +16598,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -
 -console.log(`ok   hyprglass: ${cases} cases`);
 --- a/tests/unit/liquid-glass.test.cjs	2026-12-31 23:56:34.927857046 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,260 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';
@@ -16828,7 +16861,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -
 -console.log(`ok   liquid-glass: ${cases} cases`);
 --- a/tests/unit/spotlight-selection.test.cjs	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,44 +0,0 @@
 -'use strict';
 -const assert = require('node:assert/strict');
@@ -16875,7 +16908,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -
 -console.log(`SpotlightSelection tests passed (${cases} cases).`);
 --- a/tests/unit/window-animations.test.cjs	2026-12-31 23:56:34.929469059 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,148 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';
@@ -17026,7 +17059,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -
 -console.log(`ok   window-animations: ${cases} cases`);
 --- a/tests/unit/window-styles.test.cjs	2026-12-31 23:56:34.930196534 +0700
-+++ /dev/null	2027-01-01 20:20:10.507893856 +0700
++++ /dev/null	2027-01-01 21:33:53.431622823 +0700
 @@ -1,148 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';

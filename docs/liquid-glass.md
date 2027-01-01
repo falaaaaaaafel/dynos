@@ -44,10 +44,11 @@ what is bright behind the glass would be a flat disc with an edge and not a soft
 
 A pane keeps its finished picture (`Panes.cpp`), and only what has changed behind it is worked out again:
 
-1. *gather*: what is behind, put together as small as its blur hides: to a quarter of the width and height with the blur it comes with, and
-   not at all without blur.
+1. *gather*: what is behind, put together as small as its blur hides: to a quarter of the width and height with the blur it comes with, to
+   a half with hardly any (each pixel is turned into light for itself then, so that thin lines keep their weight), and not at all without.
 2. *blur*: a Gaussian in two directions at that size, 9 looks for 17 pixels at most.
-3. *level*: the middle of the pane, where its surface is level and bends nothing, at half the width and height; pixel for pixel without blur.
+3. *level*: the middle of the pane, where its surface is level and bends nothing, at half the width and height; pixel for pixel with little
+   blur or none.
 4. *edge*: the rim pixel for pixel, with all of the optics.
 5. Onto the screen: one look per pixel.
 

@@ -4,7 +4,7 @@
 
 uniform sampler2D tex;             // blurred
 uniform int glassShare;            // how much smaller that is than the screen
-uniform vec4 glassFrom;            // which place on the screen the first pixel of this picture shows
+uniform vec4 glassFrom;            // which place on the screen the first pixel of this picture shows; for the edge, whether there is hardly any blur
 uniform vec4 acrylicExtent;        // of the pane
 uniform float acrylicRadius;
 uniform float acrylicRoundingPower;
@@ -18,6 +18,13 @@ struct SHere {
     float depth, slope, thick;
     vec2  outward;
 };
+
+// Further from every straight edge than the slope reaches, and than a corner can come in (1 - 1/sqrt(2) of its radius): nothing is bent
+// there and the edge has no part in it, so glassLevel gives the same light for a fraction of the work. That is most of a window.
+bool glassFlat(vec2 place) {
+    vec2 edge = acrylicExtent.zw * 0.5 - abs(place - acrylicExtent.xy - acrylicExtent.zw * 0.5);
+    return min(edge.x, edge.y) > glassMeasures.x + 0.3 * acrylicRadius && glassPane[31].x < 0.01;
+}
 
 SHere glassHere(vec2 place) {
     vec2  halfPane = acrylicExtent.zw * 0.5;
@@ -49,7 +56,13 @@ vec3 glassSoft(vec2 place) {
     vec2 size = vec2(textureSize(tex, 0)), at = glassPlace(place) - 0.5, whole = floor(at), f = at - whole, g = 1.0 - f;
     vec2 w0 = g * g * g / 6.0, w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f), w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3;
     vec2 a = w0 + w1, b = w2 + w3, from = (whole - 0.5 + w1 / a) / size, to = (whole + 1.5 + w3 / b) / size;
-    vec3 c = (textureLod(tex, from, 0.0).rgb * a.x + textureLod(tex, vec2(to.x, from.y), 0.0).rgb * b.x) * a.y +
-             (textureLod(tex, vec2(from.x, to.y), 0.0).rgb * a.x + textureLod(tex, to, 0.0).rgb * b.x) * b.y;
+    vec3 c = textureLod(tex, from, 0.0).rgb, d = textureLod(tex, vec2(to.x, from.y), 0.0).rgb, e = textureLod(tex, vec2(from.x, to.y), 0.0).rgb, h = textureLod(tex, to, 0.0).rgb;
+    if (glassFrom.z > 0.0) // hardly blurred: a thin line would be too faint if it were not light that is put together
+        return (c * c * a.x + d * d * b.x) * a.y + (e * e * a.x + h * h * b.x) * b.y;
+    c = (c * a.x + d * b.x) * a.y + (e * a.x + h * b.x) * b.y;
     return c * c;
+}
+
+vec3 glassMiddle(vec2 place) { // the light where it is flat
+    return glassEncode(glassLevel(glassSoft(place), glassPane[31].y / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y));
 }

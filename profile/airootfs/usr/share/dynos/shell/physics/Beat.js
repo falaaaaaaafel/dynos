@@ -10,15 +10,22 @@
 const RATES = [48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 240]
 const LATE = 0.7                          // so much of a picture has to be missing before it counts as one that was left out
 const DEAF = 3                            // ticks without a picture: nobody tells us, then the ticks themselves are counted
+const REST = 100                          // ms without a tick: everything stood still
 
 let picture = 0, step = 1 / 60, period = 1 / 60, behind = 0, owed = 0, seen = []
-let shown = 0, counted = 0, unheard = DEAF, at = 0, whole = 1
+let shown = 0, counted = 0, unheard = DEAF, at = 0, whole = 1, ticked = 0
 
 // A thing that moves asks once in every tick, with the number that it got the last time and the seconds since then (0 = it has only
 // just set off). It gets the number of this tick. The first to come a second time opens the next one.
 function next(last, seconds) {
     if (last !== picture) return picture
-    if (shown !== counted) {
+    const time = Date.now(), first = time - ticked > REST
+    ticked = time
+    if (first) {                          // no window has drawn since, for nothing moved: it is this step that makes one draw
+        counted = shown
+        if (unheard < DEAF) unheard = 0
+        step = period
+    } else if (shown !== counted) {
         counted = shown; unheard = 0
         step = whole * period
     } else if (unheard < DEAF && ++unheard < DEAF)
@@ -30,6 +37,7 @@ function next(last, seconds) {
 function now() { return picture }         // for what sets off
 function shows() { return shown }         // how many pictures were drawn so far
 function seconds() { return step }        // how much time this tick is after the last
+function one() { return period }          // and how much one picture is after the last
 
 // A window draws, at this time in milliseconds, with the number that it got the last time. Several draw for the same picture: the
 // first to draw a second time opens the next one.

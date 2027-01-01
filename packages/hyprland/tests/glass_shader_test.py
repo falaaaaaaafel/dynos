@@ -85,8 +85,9 @@ class Picture:
 def look(unit, texture): gl.glActiveTexture(0x84C0 + unit); gl.glBindTexture(0x0DE1, texture)
 
 BLUR = 0.25 # of SGlassLook
+UNASKED = 1 / 12 + 1 / 3
 def kernel(s, share):
-    s = max(s, 0.05) if share == 1 else math.sqrt(max(s * s - 1 / 12 - 1 / 3, 0.2)); g = lambda i: math.exp(-i * i / (2 * s * s)); out = [[0, 1.0]]
+    s = max(s if share == 1 else math.sqrt(max(s * s - UNASKED, 0)), 0.05); g = lambda i: math.exp(-i * i / (2 * s * s)); out = [[0, 1.0]]
     for i in range(1, KERNEL, 2): w = g(i) + g(i + 1); out.append([(i * g(i) + (i + 1) * g(i + 1)) / w if w else i, w])
     total = 1 + 2 * sum(w for _, w in out[1:]); return [(o, w / total) for o, w in out]
 
@@ -94,12 +95,12 @@ class Pane:
     """A pane over `desk` (a QImage). fresh(part) draws a part of it anew, on(picture) puts it on a picture of the screen."""
     def __init__(self, box, dark, radius=13, power=3.022, contrast=7, clear=1.0, shine=1.0, scale=2, blur=BLUR, bend=0.5, share=None):
         self.box, self.scale, self.args = box, scale, (box, radius, power, dark, contrast, clear, shine, scale, bend); self.sigma = 8 * blur * scale
-        self.share = share or 1
+        self.share = share or (2 if self.sigma ** 2 >= 4 * UNASKED else 1); self.fine = self.sigma <= 1.6
         while not share and self.sigma / self.share > 1.6 and self.share < 16: self.share *= 2
         self.x, self.y = math.floor(box[0]), math.floor(box[1]); self.w, self.h = math.ceil(box[0] + box[2]) - self.x, math.ceil(box[1] + box[3]) - self.y
         self.wide = wide_of(radius, power); reach, at = pane(max(1, round(min(box[2], box[3]) / 2 / scale)), self.wide); steep = next((reach * (i / 31) ** 2 for i, (s, _) in enumerate(at) if s < 0.30), None)
         self.from_ = (self.x // 2 - 1, self.y // 2 - 1); self.level = []; self.rim = Picture(self.w, self.h, RGBA8); self.small = Picture(math.ceil(self.w / 2) + 3, math.ceil(self.h / 2) + 3, RGB10_A2)
-        if steep is not None and self.share > 1:
+        if steep is not None and not self.fine:
             side, deep = math.ceil(steep * scale) + 1, math.ceil(steep * scale + 0.3 * radius * scale) + 1; corner = max(deep, math.ceil(radius * scale) + 1)
             if min(self.w, self.h) >= 2 * corner + 8:
                 self.level = [(side, corner), (corner, side), (deep, deep)]
@@ -115,12 +116,12 @@ class Pane:
         grow = lambda p, n: (p[0] - n, p[1] - n, p[2] + 2 * n, p[3] + 2 * n)
         blurred = cut(squares(grow(part, math.ceil(22 * self.wide * self.scale) + 2), s, 3), *size)
         def use(name): pr = program(name); pr.bind(); give(pr, tex=0, glassLimit=limit, glassShare=s, contrast=1.0, brightness=1.0); return pr
-        gl.glDisable(0x0BE2); look(0, t.textureId()); use("glassgather.frag"); soft.draw(cut(grow(blurred, 2 * KERNEL + 2), *size))
-        pr = use("glassblur.frag"); [pr.setUniformValue(f"glassKernel[{i}]", QVector2D(*k)) for i, k in enumerate(kernel(self.sigma / s, s))]
-        look(0, soft.fb.texture()); give(pr, glassStep=(1.0, 0.0)); half.draw(cut(grow(blurred, KERNEL + 1), *size)); look(0, half.fb.texture()); give(pr, glassStep=(0.0, 1.0)); soft.draw(blurred)
+        gl.glDisable(0x0BE2); look(0, t.textureId()); give(use("glassgather.frag"), glassFrom=(0.0, 0.0, float(self.fine and s == 2), 0.0)); soft.draw(cut(grow(blurred, 2 * KERNEL + 2), *size))
+        weights = kernel(self.sigma / s, s)
+        if weights[1][1] > 0.0002: pr = use("glassblur.frag"); [pr.setUniformValue(f"glassKernel[{i}]", QVector2D(*k)) for i, k in enumerate(weights)]; look(0, soft.fb.texture()); give(pr, glassStep=(1.0, 0.0)); half.draw(cut(grow(blurred, KERNEL + 1), *size)); look(0, half.fb.texture()); give(pr, glassStep=(0.0, 1.0)); soft.draw(blurred)
         look(0, soft.fb.texture())
         pr = use("glasslevel.frag"); give(pr, glassFrom=(*map(float, self.from_), 0.0, 0.0)); body(pr, *self.args); p = squares(part, 2, 1); self.small.draw(cut((p[0] - self.from_[0], p[1] - self.from_[1], p[2], p[3]), self.small.w, self.small.h))
-        pr = use("glassrim.frag"); give(pr, glassFrom=(float(self.x), float(self.y), 0.0, 0.0)); body(pr, *self.args); self.rim.draw(cut((part[0] - self.x, part[1] - self.y, part[2], part[3]), self.w, self.h))
+        pr = use("glassrim.frag"); give(pr, glassFrom=(float(self.x), float(self.y), float(self.fine), 0.0)); body(pr, *self.args); self.rim.draw(cut((part[0] - self.x, part[1] - self.y, part[2], part[3]), self.w, self.h))
         return self
     def on(self, desk, level=True, noise=0.0):
         out = Picture(desk.width(), desk.height(), RGBA8); t = texture(desk); pr = program("glasspaint.frag"); pr.bind(); give(pr, tex=0, alpha=1.0, noise=0.0, brightness=1.0, glassFrom=(0.0, 0.0, 1 / desk.width(), 1 / desk.height()))
@@ -163,7 +164,7 @@ def test():
     # As soft as was asked. An edge from black to white, where the pane is level: how far apart are 16 and 84 percent of the light? Twice the blur.
     flat = lambda blur, x: LIGHT(Pane((130, 20, 300, 260), True, contrast=1, blur=blur).fresh(desk).on(desk), x)
     def LIGHT(im, xs): s = Seen(im); return [s.light(x, 150) for x in xs]
-    for blur in (0.0, 0.05, 0.15, BLUR, 0.5, 1.0):
+    for blur in (0.0, 0.05, 0.08, 0.1, 0.15, BLUR, 0.5, 1.0):
         line = flat(blur, range(190, 311)); low, high = line[0], line[-1]; part = [(v - low) / (high - low) for v in line]
         def cross(v): i = next(i for i, x in enumerate(part) if x >= v); return i - (part[i] - v) / max(part[i] - part[i - 1], 1e-6)
         wide, want = (cross(0.84) - cross(0.16)) / 2, 8 * blur * 2; ok(f"a blur of {blur} is as soft as that", abs(wide - want) <= max(0.7, 0.2 * want), f"{wide:.1f} pixels, {want:.1f} wanted")

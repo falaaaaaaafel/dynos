@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../look"
 import "../physics"
+import "../physics/Beat.js" as Beats
 import "../physics/Newton.js" as Newton
 import "../look/Corner.js" as Corner
 import "Spread.js" as Spread
@@ -11,7 +12,8 @@ import "Spread.js" as Spread
 // While fingers are on the trackpad they lead (`hold`), and when they leave, the windows go on with their speed.
 //
 // Nobody may see where the windows end and the pictures begin. So nothing is shown before every picture is there; then they
-// cover the windows (`covering`), the windows step out of sight below them (`away`), and only then anything moves. Back the
+// cover the windows (`covering`), and the windows step out of sight below them in that same picture (`laid`, hyprland.lua). The next
+// one is the first step of the way. Where the panel was there already, the windows have to say first that they are `away`. Back the
 // same way; but a picture is solid where the window has glass, so there it fades into the window below it (`melt`). What is not a window stays what it is: the wallpaper, the Dock and the bar are never drawn here.
 Item {
     id: mission
@@ -39,6 +41,7 @@ Item {
     signal finished()                     // everything is back in its place
     signal grab()
     signal go(real goal, real speed)
+    signal step(real dt)
     signal renew()
 
     readonly property var drawn: windows.filter(w => w.desktop === desktop).sort((a, b) => (a.depth || 0) - (b.depth || 0)) // the highest lies on top
@@ -91,6 +94,14 @@ Item {
     onCoveringChanged: if (covering) { cover(true); late.restart(); reveal() }
     Timer { id: late; interval: 600; onTriggered: mission.reveal(true) } // nobody answered
     onAwayChanged: if (away) reveal(); else if (landing) Qt.callLater(end)
+    // The panel draws its first picture. What moves takes its first step right after that, and not a tick later.
+    function laid() {
+        if (!covering || revealed || !there) return
+        reveal(true)
+        Qt.callLater(first)
+    }
+    function first() { step(Beats.one()) }
+    onStep: dt => { for (const body of [lead, veil]) if (body.moving) body.step(dt) }
     function reveal(anyway) {
         if (revealed || !covering || !there || !(away || anyway)) return
         late.stop()
@@ -247,6 +258,7 @@ Item {
                 target: mission
                 function onGrab() { win.from = move.value }
                 function onGo(goal, speed) { if (mission.held >= 0) mission.let_go(move, win.t, goal, speed); else move.goal = goal }
+                function onStep(dt) { if (move.moving) move.step(dt) }
                 function onRenew() { live.renew() }
             }
 

@@ -49,20 +49,19 @@ QtObject {
         body.ready = true
     }
 
-    property Beat clock: Beat {
-        id: clock
-        onTick: dt => {
-            body.start.t += dt
-            const spring = Newton.springOf(body.size, body.material)
-            const now = Newton.springAt(spring, body.start.x, body.start.v, body.start.t)
-            if (Math.abs(now.x) < body.fine && Math.abs(now.v) < body.fine * spring.omega) {
-                clock.stop()
-                body.value = body.goal
-                body.speed = 0
-            } else {
-                body.value = body.goal + now.x
-                body.speed = now.v
-            }
+    function step(dt) {
+        body.start.t += dt
+        const spring = Newton.springOf(body.size, body.material)
+        const now = Newton.springAt(spring, body.start.x, body.start.v, body.start.t)
+        if (Math.abs(now.x) < body.fine && Math.abs(now.v) < body.fine * spring.omega) {
+            clock.stop()
+            body.value = body.goal
+            body.speed = 0
+        } else {
+            body.value = body.goal + now.x
+            body.speed = now.v
         }
     }
+
+    property Beat clock: Beat { id: clock; onTick: dt => body.step(dt) }
 }

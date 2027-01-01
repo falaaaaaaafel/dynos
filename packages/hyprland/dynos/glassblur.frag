@@ -2,7 +2,7 @@
 #define ALLOW_INCLUDES
 #extension GL_ARB_shading_language_include : enable
 
-// One direction of a Gaussian: seventeen pixels, two at a time.
+// One direction of a Gaussian: seventeen pixels, two at a time. With little blur the outer ones have no part in it and are not looked at.
 #include "glasspane.glsl"
 
 uniform sampler2D tex;
@@ -19,7 +19,7 @@ vec3 at(vec2 place) {
 
 void main() {
     vec3 sum = at(gl_FragCoord.xy) * glassKernel[0].y;
-    for (int i = 1; i < 5; ++i) {
+    for (int i = 1; i < 5 && glassKernel[i].y > 0.0002; ++i) {
         vec2 far = glassStep * glassKernel[i].x;
         sum += (at(gl_FragCoord.xy + far) + at(gl_FragCoord.xy - far)) * glassKernel[i].y;
     }

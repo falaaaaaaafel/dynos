@@ -134,10 +134,18 @@ SP<SGlassScreen> Dynos::makeGlassScreen() {
     return makeShared<SGlassScreen>();
 }
 
-// How many pixels of the screen are one in the blurred picture: the blur is then about one of those wide, which is enough to be smooth. 1:
-// so little blur, or none, that every pixel counts.
+// So little blur, or none, that every pixel counts: a picture of the level part that is half as wide would be too coarse.
+static bool fine(float sigma) {
+    return sigma <= 1.6F;
+}
+
+// What putting a square of pixels together and enlarging it softly again blur by themselves, as sigma^2 and in such squares.
+static constexpr double UNASKED = 1.0 / 12 + 1.0 / 3;
+
+// How many pixels of the screen are one in the blurred picture: the blur is then about one of those wide, which is enough to be smooth.
+// The least that can be had from half the size is already done by making it smaller and larger again.
 static int shareOf(float sigma) {
-    int share = 1;
+    int share = sigma * sigma >= 4 * UNASKED ? 2 : 1;
     while (sigma / share > 1.6F && share < 16)
         share *= 2;
     return share;
@@ -171,7 +179,7 @@ static void divide(SPane& pane) {
 
     // At a corner the edge comes in by up to 1 - sqrt(1/2) of its radius.
     const double SIDE = STEEP ? std::ceil(*STEEP * KEY.scale) + 1 : 0, DEEP = STEEP ? std::ceil(*STEEP * KEY.scale + 0.3 * KEY.radius) + 1 : 0, CORNER = std::max(DEEP, std::ceil(KEY.radius) + 1.0);
-    if (!STEEP || std::min(W, H) < 2 * CORNER + 8 || shareOf(KEY.sigma) == 1) {
+    if (!STEEP || std::min(W, H) < 2 * CORNER + 8 || fine(KEY.sigma)) {
         pane.strips = {{.box = pane.whole, .picture = 1}};
         pane.sizes  = {Vector2D{}, roomy(W, H, 32), Vector2D{}};
         return;
@@ -608,7 +616,7 @@ static Vector2D withRoom(const SP<CGLFramebuffer>& before, const Vector2D& need)
 // The blur as weights for pairs of pixels: the graphics card mixes two in one look. The square that was put together before and the soft
 // enlarging after it blur as well, so that is taken off.
 static std::vector<float> kernelOf(double sigma, int share) {
-    const double       S = share == 1 ? std::max(sigma, 0.05) : std::sqrt(std::max(sigma * sigma - 1.0 / 12 - 1.0 / 3, 0.2));
+    const double       S = std::max(share == 1 ? sigma : std::sqrt(std::max(sigma * sigma - UNASKED, 0.0)), 0.05);
     const auto         G = [&](int i) { return std::exp(-i * i / (2 * S * S)); };
     std::vector<float> out{0.F, 1.F};
     double             sum = 1;
@@ -684,11 +692,12 @@ void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
         auto shader = USE(SH_FRAG_GLASSGATHER);
         shader->setUniformFloat(SHADER_CONTRAST, KEY.contrast);
         shader->setUniformFloat(SHADER_BRIGHTNESS, KEY.brightness);
+        shader->setUniformFloat4(SHADER_GLASS_FROM, 0, 0, fine(KEY.sigma) && SHARE == 2, 0);
         fill(ctx, shader, gathered);
     }
-    {
+    if (const auto KERNELS = kernelOf(KEY.sigma / SHARE, SHARE); KERNELS[3] > 0.0002F) { // else each pixel would only be itself again
         auto shader = USE(SH_FRAG_GLASSBLUR);
-        shader->setUniform2fv(SHADER_GLASS_KERNEL, 5, kernelOf(KEY.sigma / SHARE, SHARE));
+        shader->setUniform2fv(SHADER_GLASS_KERNEL, 5, KERNELS);
         look(0, soft->getTexture());
         half->bind();
         shader->setUniformFloat2(SHADER_GLASS_STEP, 1, 0);
@@ -724,7 +733,7 @@ void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
                 continue;
             const auto FROM = STRIP.box.pos() - STRIP.in;
             pane.pictures[STRIP.picture]->bind();
-            shader->setUniformFloat4(SHADER_GLASS_FROM, FROM.x, FROM.y, 0, 0);
+            shader->setUniformFloat4(SHADER_GLASS_FROM, FROM.x, FROM.y, fine(KEY.sigma), 0);
             fill(ctx, shader, part.translate(-FROM));
         }
     }

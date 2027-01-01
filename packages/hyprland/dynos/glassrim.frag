@@ -12,7 +12,11 @@ float hash(vec2 p) {
 }
 
 void main() {
-    vec2  place = gl_FragCoord.xy + glassFrom.xy;
+    vec2 place = gl_FragCoord.xy + glassFrom.xy;
+    if (glassFlat(place)) { // with so little blur that there is no small picture of the middle (dynos/Panes.cpp), all of it is drawn here
+        fragColor = vec4(glassMiddle(place) + (hash(place) - 0.5) / 255.0, 1.0);
+        return;
+    }
     SHere here  = glassHere(place);
     float cover = clamp(here.depth + 0.5, 0.0, 1.0);
     if (cover <= 0.0) {
@@ -21,8 +25,8 @@ void main() {
     }
     vec2 from = place - here.outward * glassWithin(glassBend(here.slope, here.thick, glassMeasures.z), glassLook.w).g;
     vec3 soft = glassSoft(from);
-    // Without any blur a steep edge draws thin lines behind it out into splinters. There, and only there, they are laid over each other.
-    if (glassShare == 1 && here.slope > GLASS_LEVEL) {
+    // With hardly any blur a steep edge draws thin lines behind it out into splinters. There, and only there, they are laid over each other.
+    if (glassFrom.z > 0.0 && here.slope > GLASS_LEVEL) {
         vec2 aside = vec2(-here.outward.y, here.outward.x) * 0.06 * glassLook.w * smoothstep(GLASS_LEVEL, 0.9, here.slope);
         soft = 0.28 * soft + 0.22 * (glassSoft(from + aside) + glassSoft(from - aside)) + 0.14 * (glassSoft(from + 2.0 * aside) + glassSoft(from - 2.0 * aside));
     }
