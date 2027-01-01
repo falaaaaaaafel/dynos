@@ -1,0 +1,7 @@
+[Unit]
+Description=Compresses what the services only needed to start, a minute after the desktop is there
+PartOf=dynos-session.target
+
+[Timer]
+OnActiveSec=1min
+AccuracySec=10s

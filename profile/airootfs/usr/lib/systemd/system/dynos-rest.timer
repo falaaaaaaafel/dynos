@@ -1,0 +1,6 @@
+[Unit]
+Description=Compresses what the services only needed to start, two minutes after the start
+
+[Timer]
+OnBootSec=2min
+AccuracySec=10s

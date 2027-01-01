@@ -1,0 +1,10 @@
+#!/bin/sh
+# rest SLICE: what the services of a control group have not touched since they started is kept compressed (zram). Once, when everything
+# has started: most of it is never needed again (the effects of the speakers alone hold 60 MB, and play without it), and what is
+# needed comes back in a few microseconds. Not for the desktop, the island and the apps: they have to answer at once.
+for service in "/sys/fs/cgroup$1"/*.service; do
+    case ${service##*/} in dynos-desktop.service | user@*) continue ;; esac
+    # "max": only what the programs hold themselves. Files that were read stay as they are. An error only says that it was less than 1 GB.
+    echo '1G swappiness=max' 2>/dev/null > "$service/memory.reclaim"
+done 2>/dev/null
+exit 0

@@ -1,0 +1,7 @@
+[Unit]
+Description=Compresses what the services only needed to start
+ConditionPathExists=/sys/block/zram0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/dynos/rest /system.slice
