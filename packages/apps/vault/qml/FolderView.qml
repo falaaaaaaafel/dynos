@@ -101,7 +101,7 @@ FocusScope {
                 active: pane.active
                 lines: true
                 size: 18
-                above: heads.y + heads.height + 2
+                above: heads.y + heads.height
                 home: pane.vault.home
                 cut: pane.vault.cut
                 face: LineCell { columns: sheet.shown; unfolds: pane.main.folder !== "" }

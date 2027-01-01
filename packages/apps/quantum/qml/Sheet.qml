@@ -1,6 +1,7 @@
 import QtQuick
 import "../../shell/kit"
 import "../../shell/look"
+import "../../shell/look/Corner.js" as Corner
 
 // A pane of glass over the window that has the keyboard until it is gone. It comes out of the pointer, or out of its middle.
 Item {
@@ -10,7 +11,7 @@ Item {
     property bool open: false
     property real wide: 380
     property real tall: 200
-    readonly property real edge: 22       // beyond the rim, in which the glass bends what is behind it
+    readonly property real edge: Corner.PAD       // beyond the rim, in which the glass bends what is behind it
     property real dim: 0                  // how much darker the window gets behind it
     // What lies on this glass is not of glass itself: one would see the window twice.
     readonly property Look inner: Look { dark: sheet.look.dark; accent: sheet.look.accent; solid: true }

@@ -68,7 +68,7 @@ FocusScope {
     // ---- only sound
     Item {
         visible: studio.kind === "sound"
-        anchors { fill: parent; topMargin: Corner.BAR; bottomMargin: pane.height + 26; leftMargin: 28; rightMargin: 28 }
+        anchors { fill: parent; topMargin: Corner.BAR; bottomMargin: pane.height + 26; leftMargin: Corner.PAD; rightMargin: Corner.PAD }
         Text { id: big; anchors.horizontalCenter: parent.horizontalCenter; y: 4; text: studio.timer; color: studio.look.text; font { family: studio.look.font; pixelSize: 44; weight: Font.Light; features: ({ tnum: 1 }) } }
         PastLevels { anchors { left: parent.left; right: parent.right; top: big.bottom; topMargin: 10; bottom: level.top; bottomMargin: 14 } recorder: studio.recorder; colour: studio.recorder.state === "recording" ? studio.look.red : studio.look.quiet }
         Meter { id: level; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } look: studio.look; recorder: studio.recorder }
@@ -80,13 +80,13 @@ FocusScope {
         visible: studio.kind === "screen" && !studio.small
         anchors { fill: parent; bottomMargin: pane.height + 14 }
         topMargin: Corner.BAR
-        contentHeight: choices.height + 10
+        contentHeight: choices.height + Corner.PAD
         clip: true
         Column {
             id: choices
-            x: 24
-            width: page.width - 48
-            topPadding: 2
+            x: Corner.PAD
+            width: page.width - 2 * Corner.PAD
+            topPadding: Corner.PAD
             spacing: 16
             Row {
                 id: areas

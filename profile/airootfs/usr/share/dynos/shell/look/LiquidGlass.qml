@@ -11,13 +11,14 @@ Item {
     property real radius: Corner.free(Math.min(width, height))
     property real power: Corner.powerOf(radius, Math.min(width, height)) // 2: round, more: squarer
     property real clear: 0.8              // 0..1
-    property real bend: look.bend         // 0..1: how high it floats, and how far in from its edge it is quite clear (Glass.cpp)
+    property real bend: ground ? ground.bend : look.bend // 0..1: how high it floats (Glass.cpp)
     property real shine: 1
     property real shadow: 0.2
     property color body: look.glassBody
     property real contrast: 7             // of the text on it, at least
     readonly property real room: shadow > 0 ? 26 : 1
-    readonly property var drop: Optics.paneOf(Math.min(width, height) / 2)
+    readonly property real broad: Optics.wideOf(Math.min(radius, width / 2, height / 2) / Corner.reach(power))
+    readonly property var drop: Optics.paneOf(Math.min(width, height) / 2, broad)
 
     function light(c) {
         const l = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
@@ -52,7 +53,6 @@ Item {
         y: -glass.room
         width: glass.width + 2 * glass.room
         height: glass.height + 2 * glass.room
-        readonly property var behind: glass.ground ? glass.ground.sharp : null
         readonly property var soft: glass.ground ? glass.ground.soft : null
         readonly property rect area: glass.ground ? glass.ground.area : Qt.rect(0, 0, 1, 1)
         readonly property vector4d part: Qt.vector4d((glass.at.x - glass.room - area.x) / area.width, (glass.at.y - glass.room - area.y) / area.height, width / area.width, height / area.height)
@@ -67,8 +67,8 @@ Item {
         readonly property size size: Qt.size(width, height)
         readonly property real room: glass.room
         readonly property real gap: 5 + 23 * glass.bend
-        readonly property real polished: 0.8 - 0.36 * glass.bend
-        readonly property real wide: 2 * Optics.capillary() * Math.sin(Optics.ANGLE / 2)
+        readonly property real broad: glass.broad
+        readonly property real wide: 2 * Optics.capillary() * glass.broad * Math.sin(Optics.ANGLE / 2)
         readonly property real inkLight: glass.light(glass.look.text)
         readonly property real contrast: glass.contrast
         readonly property real shine: glass.shine

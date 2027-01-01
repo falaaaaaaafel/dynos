@@ -41,7 +41,7 @@ Item {
     property string side: store.remembered("side", "pages")
     property bool marking: false
     property string panel: ""             // right: "", "info", "light", "colour"
-    readonly property real aside: panel && width > 420 ? 264 : 0
+    readonly property real aside: panel && width > 420 ? 276 : 0
     readonly property bool table: doc !== null && doc.table
     function setTable(on) { if (doc) { doc.table = on; if (on && cropping) crop = null; if (!on) rest() } }
     property real cell: Number(store.remembered("cell", "180")) // of the contact sheet
@@ -379,9 +379,9 @@ Item {
     MarkBar { id: marks; y: space.frame.barHeight + (strip.visible ? strip.height : 0); width: area.width; visible: (space.marking || space.cropping) && space.folio !== null; look: space.look; space: space }
     ReelBar { id: reelBar; anchors { left: parent.left; bottom: parent.bottom } width: area.width; look: space.look; reel: space.reel; space: space; visible: space.reel !== null && space.reel.count > 1 && !space.table }
     Rectangle { anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: space.aside; visible: width > 0; color: space.look.dark ? "#1e1e20" : "#ffffff"; Rectangle { width: 1; height: parent.height; color: space.look.line } }
-    Loader { anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: 264; active: space.panel === "info" && space.aside > 0 && space.folio !== null; sourceComponent: InfoPanel { look: space.look; space: space } }
-    Loader { id: lights; anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: 264; active: space.panel === "light" && space.aside > 0 && space.folio !== null && !space.pdf; sourceComponent: LightPanel { look: space.look; space: space } }
-    Loader { id: colours; anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: 264; active: space.panel === "colour" && space.aside > 0 && space.folio !== null; sourceComponent: ColourPanel { look: space.look; space: space } }
+    Loader { anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: 276; active: space.panel === "info" && space.aside > 0 && space.folio !== null; sourceComponent: InfoPanel { look: space.look; space: space } }
+    Loader { id: lights; anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: 276; active: space.panel === "light" && space.aside > 0 && space.folio !== null && !space.pdf; sourceComponent: LightPanel { look: space.look; space: space } }
+    Loader { id: colours; anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: 276; active: space.panel === "colour" && space.aside > 0 && space.folio !== null; sourceComponent: ColourPanel { look: space.look; space: space } }
     onPanelChanged: picking = panel === "colour"
 
     Item {

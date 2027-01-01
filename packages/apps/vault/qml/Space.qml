@@ -35,7 +35,7 @@ Item {
     readonly property real above: frame.barHeight + (strip.visible ? strip.height : 0) + (filters.visible ? filters.height : 0)
     property bool sidebar: store.remembered("sidebar", "true") === "true"
     property bool inspector: wantsInfo
-    readonly property real aside: inspector ? 250 : 0
+    readonly property real aside: inspector ? 264 : 0
     readonly property bool narrow: width < 420 + aside
     property var usual: Object.assign({ view: "icons", size: 64, sort: "name", backwards: false, grouping: "", foldersFirst: true, hidden: false, columns: ["modified", "size", "kind"].map(c => ({ id: c, width: Menus.COLUMNS[c] })) }, JSON.parse(store.remembered("options", "{}")))
     // What the settings say. Vault has one mind: Main.qml gives a change to the other windows as well.
@@ -227,7 +227,7 @@ Item {
     Tabs { id: strip; y: space.frame.barHeight; width: area.width; visible: tabs.count > 1; look: space.look; space: space }
     FilterBar { id: filters; y: space.frame.barHeight + (strip.visible ? strip.height : 0); width: area.width; visible: space.bar !== null && space.bar.open; look: space.look; space: space; query: space.query }
     FootBar { id: foot; anchors { left: parent.left; right: area.right; bottom: parent.bottom } look: space.look; space: space; atLeft: !space.frame.sideShown; atRight: area.width === space.width }
-    Loader { anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: 250; active: space.inspector; sourceComponent: Inspector { look: space.look; space: space } }
+    Loader { anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: 264; active: space.inspector; sourceComponent: Inspector { look: space.look; space: space } }
 
     // The hand asks what is below it, from the top down.
     property var sidebarItem: null

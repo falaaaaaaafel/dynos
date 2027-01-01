@@ -66,11 +66,11 @@ ShellRoot {
     Share { id: sharing; desk: os }
 
     // The compositor draws the glass and moves the windows: it gets the same look and the same physics.
-    readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.clearness, prefs.kept.bend, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.tempo, prefs.kept.minimizeEffect, prefs.kept.edgeTiling])
+    readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.clearness, prefs.kept.bend, prefs.kept.blur, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.tempo, prefs.kept.minimizeEffect, prefs.kept.edgeTiling])
     onWorldlyChanged: inform()
     Component.onCompleted: { Quickshell.watchFiles = false; inform() }     // an update changes these files: it is for the next login
     function inform() {
-        const k = prefs.kept, shade = theme.dark ? "dark" : "light", clear = Math.max(0, Math.min(1, k.clearness)), edge = " 1 " + Math.max(0.01, Math.min(1, k.bend)) // at 0 there would be no edge at all
+        const k = prefs.kept, shade = theme.dark ? "dark" : "light", clear = Math.max(0, Math.min(1, k.clearness)), edge = " 1 " + Math.max(0.01, Math.min(1, k.bend)) + " " + Math.max(0, Math.min(1, k.blur)) // at a bend of 0 there would be no edge at all
         Object.assign(Newton.world, { gravity: k.gravity, friction: k.friction, amount: k.amount, tempo: k.tempo })
         for (const what of ["gravity", "friction", "amount", "tempo"]) wm.tell("physics " + what + " " + k[what])
         hurry(k.tempo)

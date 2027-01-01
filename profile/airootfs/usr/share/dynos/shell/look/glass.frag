@@ -16,15 +16,14 @@ layout(std140, binding = 0) uniform buf {
     vec2 size;                            // of the pane, with `room` around it
     float room;
     float gap;
-    float polished;                       // from this slope on it is quite clear
     float wide;                           // thickness of a wide pane
     float inkLight;                       // light of the text on it
     float contrast;
     float shine;
     float shadow;
+    float broad;                          // how much wider than usual the bent edge is
 };
-layout(binding = 1) uniform sampler2D behind;
-layout(binding = 2) uniform sampler2D soft; // the same, blurred
+layout(binding = 1) uniform sampler2D soft; // what is behind, blurred
 
 #include "liquidglass.glsl"
 
@@ -51,20 +50,12 @@ void main() {
         int   i = int(min(t, 30.999));
         float slope = mix(entry(slopeA, slopeB, i), entry(slopeA, slopeB, i + 1), f), thick = mix(entry(riseA, riseB, i), entry(riseA, riseB, i + 1), f);
         slope = atan(tan(slope) * steeper);
-        vec3  inwards = glassWithin(glassBend(slope, thick, gap), 22.0);
+        float inwards = glassWithin(glassBend(slope, thick, gap), 22.0 * broad).g;
         vec2  px = part.zw / size, here = part.xy + qt_TexCoord0 * part.zw;
-        vec2  r = here - outward * inwards.r * px, g = here - outward * inwards.g * px, b = here - outward * inwards.b * px;
-        vec3  through = toLight(vec3(filled(texture(behind, r)).r, filled(texture(behind, g)).g, filled(texture(behind, b)).b));
         float aside = (thick + gap) * tan(max(3.14159265 - 2.0 * slope, 0.0) * 0.5); // where the edge mirrors from
-        vec3  around = toLight(filled(texture(soft, clamp(here + outward * min(aside, 22.0) * px, 0.0, 1.0))));
-        vec3  below = toLight(filled(texture(soft, g)));
-        vec2  worst = vec2(glassLight(below));
-        for (int k = 0; k < 8; ++k) {
-            float turn = float(k) * 0.7853982, far = k % 2 == 0 ? 28.0 : 15.0;
-            float l = glassLight(toLight(filled(texture(soft, clamp(here + far * vec2(cos(turn), sin(turn)) * px, 0.0, 1.0)))));
-            worst = vec2(min(worst.x, l), max(worst.y, l));
-        }
-        vec3  seen = glassShow(through, below, around, worst, outward, slope, thick / wide, vec4(toLight(body.rgb), body.a), inkLight, contrast, shine, polished);
+        vec3  around = toLight(filled(texture(soft, clamp(here + outward * min(aside, 22.0 * broad) * px, 0.0, 1.0))));
+        vec3  below = toLight(filled(texture(soft, here - outward * inwards * px)));
+        vec3  seen = glassShow(below, around, outward, slope, thick / wide, vec4(toLight(body.rgb), body.a), inkLight, contrast, shine, broad);
         colour = vec4(toScreen(seen), 1.0) * cover;
     }
     colour += vec4(0.0, 0.0, 0.0, dark) * (1.0 - cover);

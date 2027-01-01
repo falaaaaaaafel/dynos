@@ -40,6 +40,10 @@ ok("in the compositor (it checks them when it is built)", {k: int(v) for k, v in
 patch = (ROOT / "packages/dynoshell/island.patch").read_text()
 hit = re.search(r"^\+var LAW = \{ height: (\d+), side: \"left\", button: (\d+), gap: (\d+) \}", patch, re.M)
 ok("in DynoShell, for GTK apps and its own window", hit and [int(v) for v in hit.groups()] == [BAR, LIGHT, GAP], hit and hit.groups())
+paper = {k: int(js.evaluate(k).toNumber()) for k in ("RIM", "PLATE", "PAD")}
+ok("the glass beside a sheet is the same in the compositor", re.search(r"RIM = GAP;", hpp) and paper["RIM"] == GAP, paper)
+more = (ROOT / "packages/dynoshell/yield.patch").read_text()
+ok("and with the margins on it in DynoShell", "+var RIM = LAW.gap " in more and "+var PLATE = LAW.button, PAD = EDGE" in more and (paper["PLATE"], paper["PAD"]) == (LIGHT, SIDE))
 ok("the room of the compositor too", re.search(r"^\+var ROOM = (\d+)", patch, re.M).group(1) == str(room))
 css = (SHARE / "dynos/firefox/lights.css").read_text()
 pads = lambda name: int(re.search(name, css).group(1))

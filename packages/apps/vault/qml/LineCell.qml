@@ -24,7 +24,7 @@ Item {
 
     readonly property color ink: picked && active ? "#ffffff" : look ? look.text : "black"
     readonly property color faint: picked && active ? Qt.rgba(1, 1, 1, 0.85) : look ? look.quiet : "grey"
-    readonly property real indent: (entry.depth || 0) * 16 + (unfolds ? 18 : 6)
+    readonly property real indent: (entry.depth || 0) * 16 + (unfolds ? 24 : Corner.PAD - Corner.PLATE)
     readonly property real others: columns.reduce((a, c) => a + c.width, 0)
 
     function zone(x, y) {
@@ -79,7 +79,7 @@ Item {
         whole: cell.entry.folder === true
         onNamed: n => cell.named(n)
     }
-    Glyph { visible: cell.leads && cell.entry.folder === true; anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } name: "chevron-right"; size: 12; line: 2.4; color: cell.faint }
+    Glyph { visible: cell.leads && cell.entry.folder === true; anchors { right: parent.right; rightMargin: Corner.PAD - Corner.PLATE; verticalCenter: parent.verticalCenter } name: "chevron-right"; size: 12; line: 2.4; color: cell.faint }
     Row {
         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
         Repeater {

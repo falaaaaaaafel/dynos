@@ -94,7 +94,6 @@ Item {
             theme: pane.theme
             shape: pane.set.shape
             blinking: pane.set.blink
-            gutter: 9
             pad: pane.room.pad
             onActiveFocusChanged: if (activeFocus) pane.tab.active = pane
             onTyped: bytes => pane.tab.typed(pane, bytes)

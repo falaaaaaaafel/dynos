@@ -2023,7 +2023,7 @@ index 17d8c38..fd8029c 100644
  
  void CHyprGLRenderer::unsetEGL() {
 diff --git a/src/render/OpenGL.cpp b/src/render/OpenGL.cpp
-index cb2801c..a0c9f44 100644
+index cb2801c..7c725cf 100644
 --- a/src/render/OpenGL.cpp
 +++ b/src/render/OpenGL.cpp
 @@ -9,6 +9,8 @@
@@ -2043,20 +2043,19 @@ index cb2801c..a0c9f44 100644
  };
  
  // order matters, see ePreparedFragmentShader
-@@ -983,6 +986,12 @@ const std::array<std::string, SH_FRAG_LAST> FRAG_SHADERS = {
+@@ -983,6 +986,11 @@ const std::array<std::string, SH_FRAG_LAST> FRAG_SHADERS = {
      "acrylicfinish.frag",
      "aurorafinish.frag",
      "hazefinish.frag",
 +    "glassgather.frag",
 +    "glassblur.frag",
-+    "glassaround.frag",
 +    "glasslevel.frag",
 +    "glassrim.frag",
 +    "glasspaint.frag",
  };
  
  bool CHyprOpenGLImpl::initShaders(const std::string& path) {
-@@ -1499,6 +1508,8 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
+@@ -1499,6 +1507,8 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
  
      if (data.motionBlur.enabled)
          shaderFeatures |= SH_FEAT_MOTION_BLUR;
@@ -2065,7 +2064,7 @@ index cb2801c..a0c9f44 100644
  
      if (data.discardActive)
          shaderFeatures |= SH_FEAT_DISCARD;
-@@ -1552,7 +1563,10 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
+@@ -1552,7 +1562,10 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
      shader->setUniformFloat(SHADER_ALPHA, alpha);
  
      if (shaderFeatures & SH_FEAT_BLUR) {
@@ -2077,7 +2076,7 @@ index cb2801c..a0c9f44 100644
  
          shader->setUniformInt(SHADER_BLURRED_BG, 1);
          shader->setUniformFloat(SHADER_BLUR_ALPHA, data.blurA);
-@@ -1579,8 +1593,13 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
+@@ -1579,8 +1592,13 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
          shader->setUniformInt(SHADER_DISCARD_ALPHA, 0);
      }
  
@@ -2093,7 +2092,7 @@ index cb2801c..a0c9f44 100644
      // Rounded corners
      shader->setUniformFloat2(SHADER_TOP_LEFT, TOPLEFT.x, TOPLEFT.y);
      shader->setUniformFloat2(SHADER_FULL_SIZE, FULLSIZE.x, FULLSIZE.y);
-@@ -1643,6 +1662,24 @@ void CHyprOpenGLImpl::renderTextureInternal(CRenderContext& ctx, SP<ITexture> te
+@@ -1643,6 +1661,24 @@ void CHyprOpenGLImpl::renderTextureInternal(CRenderContext& ctx, SP<ITexture> te
      CBox newBox = box;
      ctx.m_data.renderModif.applyToBox(newBox);
  
@@ -2118,7 +2117,7 @@ index cb2801c..a0c9f44 100644
      // get the needed transform for this texture
      // wl_surface::set_buffer_transform: "The compositor applies the inverse of this transformation whenever it uses the buffer contents."
      Hyprutils::Math::eTransform TRANSFORM = Math::invertTransform(tex->m_transform);
-@@ -1885,7 +1922,7 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1885,7 +1921,7 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
      static auto PBLEND        = CConfigValue<Config::INTEGER>("render:use_shader_blur_blend");
      const auto  NEEDS_STENCIL = data.discardMode != 0 && (!data.blockBlurOptimization || (data.discardMode & DISCARD_ALPHA));
      const bool  SHADERBLEND   = *PBLEND || data.forceBlurBlend;
@@ -2127,7 +2126,7 @@ index cb2801c..a0c9f44 100644
  
          if (NEEDS_STENCIL) {
              disableScissor(); // allow the entire window and stencil to render
-@@ -1916,6 +1953,9 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1916,6 +1952,9 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
                                .currentLS                   = data.currentLS,
                                .primarySurfaceUVTopLeft     = ctx.m_data.primarySurfaceUVTopLeft,
                                .primarySurfaceUVBottomRight = ctx.m_data.primarySurfaceUVBottomRight,
@@ -2137,7 +2136,7 @@ index cb2801c..a0c9f44 100644
                            }); // discard opaque and alpha < discardOpacity
  
              glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-@@ -1932,9 +1972,8 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1932,9 +1971,8 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
  
          // handle ext-background-effect-v1 blur region if specified
          CRegion blurClipRegion = data.clipRegion;
@@ -2149,7 +2148,7 @@ index cb2801c..a0c9f44 100644
              protocolBlur.intersect(CBox{0, 0, box.width, box.height});
              protocolBlur.scale(m_renderData.pMonitor->m_scale);
              protocolBlur.translate(box.pos());
-@@ -1949,6 +1988,18 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1949,6 +1987,18 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
          if (!data.blockBlurOptimization)
              ctx.m_data.renderModif.enabled = false;
  
@@ -2168,7 +2167,7 @@ index cb2801c..a0c9f44 100644
          renderTextureInternal(ctx, data.blurredBG, box,
                                STextureRenderData{
                                    .damage         = data.damage,
-@@ -1967,6 +2018,7 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1967,6 +2017,7 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
  
                                    .primarySurfaceUVTopLeft     = monitorSpaceBox.pos() / m_renderData.pMonitor->m_transformedSize,
                                    .primarySurfaceUVBottomRight = (monitorSpaceBox.pos() + monitorSpaceBox.size()) / m_renderData.pMonitor->m_transformedSize,
@@ -2176,7 +2175,7 @@ index cb2801c..a0c9f44 100644
                                });
  
          ctx.m_data.renderModif.enabled = renderModif;
-@@ -1999,6 +2051,9 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1999,6 +2050,9 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
  
                                .primarySurfaceUVTopLeft     = ctx.m_data.primarySurfaceUVTopLeft,
                                .primarySurfaceUVBottomRight = ctx.m_data.primarySurfaceUVBottomRight,
@@ -2453,7 +2452,7 @@ index d6c5f11..547c384 100644
  
  SP<ITexture> CSceneResources::blurTexture() const {
 diff --git a/src/render/Shader.cpp b/src/render/Shader.cpp
-index 5a49d13..838ba3d 100644
+index 5a49d13..4139cb8 100644
 --- a/src/render/Shader.cpp
 +++ b/src/render/Shader.cpp
 @@ -149,6 +149,8 @@ void CShader::getUniformLocations() {
@@ -2472,17 +2471,17 @@ index 5a49d13..838ba3d 100644
 +    m_uniformLocations[SHADER_GLASS_PANE]                  = getUniform("glassPane");
 +    m_uniformLocations[SHADER_GLASS_MEASURES]              = getUniform("glassMeasures");
 +    m_uniformLocations[SHADER_GLASS_LOOK]                  = getUniform("glassLook");
++    m_uniformLocations[SHADER_GLASS_WIDE]                  = getUniform("glassWide");
 +    m_uniformLocations[SHADER_GLASS_LIMIT]                 = getUniform("glassLimit");
 +    m_uniformLocations[SHADER_GLASS_SHARE]                 = getUniform("glassShare");
 +    m_uniformLocations[SHADER_GLASS_STEP]                  = getUniform("glassStep");
 +    m_uniformLocations[SHADER_GLASS_KERNEL]                = getUniform("glassKernel");
-+    m_uniformLocations[SHADER_GLASS_AROUND]                = getUniform("glassAround");
 +    m_uniformLocations[SHADER_GLASS_FROM]                  = getUniform("glassFrom");
      m_uniformLocations[SHADER_AURORA_INTENSITY]            = getUniform("auroraIntensity");
      m_uniformLocations[SHADER_AURORA_COLOR1]               = getUniform("auroraColor1");
      m_uniformLocations[SHADER_AURORA_COLOR2]               = getUniform("auroraColor2");
 diff --git a/src/render/Shader.hpp b/src/render/Shader.hpp
-index 1d8feb9..a0298b8 100644
+index 1d8feb9..57e7ecb 100644
 --- a/src/render/Shader.hpp
 +++ b/src/render/Shader.hpp
 @@ -82,6 +82,8 @@ enum eShaderUniform : uint8_t {
@@ -2501,11 +2500,11 @@ index 1d8feb9..a0298b8 100644
 +    SHADER_GLASS_PANE,
 +    SHADER_GLASS_MEASURES,
 +    SHADER_GLASS_LOOK,
++    SHADER_GLASS_WIDE,
 +    SHADER_GLASS_LIMIT,
 +    SHADER_GLASS_SHARE,
 +    SHADER_GLASS_STEP,
 +    SHADER_GLASS_KERNEL,
-+    SHADER_GLASS_AROUND,
 +    SHADER_GLASS_FROM,
      SHADER_AURORA_INTENSITY,
      SHADER_AURORA_COLOR1,
@@ -2523,7 +2522,7 @@ index 713f403..fb03d00 100644
  
      std::string           res;
 diff --git a/src/render/ShaderLoader.hpp b/src/render/ShaderLoader.hpp
-index 744e576..208c767 100644
+index 744e576..1ccffab 100644
 --- a/src/render/ShaderLoader.hpp
 +++ b/src/render/ShaderLoader.hpp
 @@ -28,6 +28,7 @@ namespace Render {
@@ -2534,13 +2533,12 @@ index 744e576..208c767 100644
  
          // uniforms: targetPrimariesXYZ; condition: SH_FEAT_TONEMAP || SH_FEAT_SDR_MOD
      };
-@@ -76,6 +77,12 @@ namespace Render {
+@@ -76,6 +77,11 @@ namespace Render {
          SH_FRAG_ACRYLICFINISH,
          SH_FRAG_AURORAFINISH,
          SH_FRAG_HAZEFINISH,
 +        SH_FRAG_GLASSGATHER,
 +        SH_FRAG_GLASSBLUR,
-+        SH_FRAG_GLASSAROUND,
 +        SH_FRAG_GLASSLEVEL,
 +        SH_FRAG_GLASSRIM,
 +        SH_FRAG_GLASSPAINT,

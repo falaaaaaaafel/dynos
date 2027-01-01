@@ -1,4 +1,4 @@
-// What the shaders of a pane share (glassgather, glassblur, glassaround, glasslevel, glassrim; dynos/Panes.cpp draws with them).
+// What the shaders of a pane share (glassgather, glassblur, glasslevel, glassrim; dynos/Panes.cpp draws with them).
 // Every place is given in pixels of the screen, y downwards. The blurred pictures are smaller by a power of two and hold the square
 // root of light: in ten bits that has no steps, and to undo it costs one multiplication.
 precision highp float;

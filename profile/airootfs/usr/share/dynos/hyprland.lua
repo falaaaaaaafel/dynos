@@ -14,7 +14,7 @@ hl.config({
         rounding = 32, -- as deep as a circle of 32 px, whatever the power (dynos/Corner.hpp)
         rounding_power = 3.022,
         shadow = { enabled = true, range = 36, render_power = 3, color = "rgba(00000070)", color_inactive = "rgba(00000040)", offset = { 0, 9 } },
-        blur = { enabled = true, size = 6, passes = 3, variant = 8, contrast = 1, brightness = 1, vibrancy = 0, noise = 0.004 },
+        blur = { enabled = true, size = 2, passes = 2, variant = 8, contrast = 1, brightness = 1, vibrancy = 0, noise = 0.004 },
     },
     input = {
         natural_scroll = true, -- as on a Mac, with a mouse too

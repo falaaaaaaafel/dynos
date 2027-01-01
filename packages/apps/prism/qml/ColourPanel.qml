@@ -35,13 +35,13 @@ Item {
         id: view
         anchors { fill: parent; leftMargin: 1 }
         topMargin: panel.space.frame.barHeight
-        contentHeight: column.height + 28
+        contentHeight: column.height + 2 * Corner.PAD
         clip: true
         Column {
             id: column
-            x: 14
-            y: 8
-            width: view.width - 28
+            x: Corner.PAD
+            y: Corner.PAD
+            width: view.width - 2 * Corner.PAD
             spacing: 6
             Rectangle { width: parent.width; height: 64; radius: Corner.free(64); color: panel.shown; border { width: 1; color: panel.look.line } }
             Item { width: 1; height: 2 }

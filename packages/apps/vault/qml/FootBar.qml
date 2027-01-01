@@ -12,10 +12,10 @@ Item {
     property bool atLeft: true              // its lower left corner is the window's
     property bool atRight: true
     readonly property var pane: space.pane
-    readonly property real inset: Math.max(12, Corner.inset(Corner.ofWindow(400), 8))
+    readonly property real inset: Corner.PAD
     readonly property var way: pane && pane.list && pane.list.folder ? space.vault.way(pane.list.folder) : []
 
-    implicitHeight: 30
+    implicitHeight: Corner.STRIP
     function target(x, y) {
         for (let i = 0; i < crumbs.count; ++i) { const c = crumbs.itemAt(i), p = c.mapFromItem(foot, x, y); if (p.x >= 0 && p.x < c.width && p.y >= 0 && p.y < c.height) return { path: c.modelData.path, item: c, name: c.modelData.name } }
         return null
@@ -25,7 +25,7 @@ Item {
         id: path
         clip: true
         visible: foot.width > 420
-        anchors { left: parent.left; leftMargin: foot.atLeft ? foot.inset : 12; right: words.left; rightMargin: 12; top: parent.top; bottom: parent.bottom }
+        anchors { left: parent.left; leftMargin: foot.inset; right: words.left; rightMargin: 12; top: parent.top; bottom: parent.bottom }
         Row {
             // The end of a long way matters more than its beginning.
             x: Math.min(0, path.width - width)
@@ -51,7 +51,7 @@ Item {
     }
     Text {
         id: words
-        anchors { verticalCenter: parent.verticalCenter; right: size.visible ? size.left : parent.right; rightMargin: size.visible ? 14 : foot.atRight ? foot.inset : 12 }
+        anchors { verticalCenter: parent.verticalCenter; right: size.visible ? size.left : parent.right; rightMargin: size.visible ? 14 : foot.inset }
         text: foot.pane && foot.pane.list ? (foot.space.turn, foot.pane.list.summary()) : ""
         color: foot.look.quiet
         font { family: foot.look.font; pixelSize: 11; features: ({ tnum: 1 }) }
@@ -59,7 +59,7 @@ Item {
     Slide {
         id: size
         visible: foot.pane !== null && foot.pane.view === "icons" && foot.width > 300
-        anchors { right: parent.right; rightMargin: foot.atRight ? foot.inset : 12; verticalCenter: parent.verticalCenter }
+        anchors { right: parent.right; rightMargin: foot.inset; verticalCenter: parent.verticalCenter }
         look: foot.look
         width: 90
         from: 32

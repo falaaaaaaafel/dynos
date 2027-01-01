@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../../shell/look"
+import "../../shell/look/Corner.js" as Corner
 
 // The headings of a list: a click sorts by one, and again turns it round; the line between two of them can be dragged.
 Rectangle {
@@ -14,7 +15,7 @@ Rectangle {
     signal wide(string id, real width)
     signal menu(real x, real y)
 
-    implicitHeight: 24
+    implicitHeight: Corner.STRIP
     color: look.dark ? "#1e1e20" : "#ffffff"
 
     component Head: Item {
@@ -34,10 +35,10 @@ Rectangle {
     }
 
     TapHandler { acceptedButtons: Qt.RightButton; onTapped: p => { const at = heads.mapToItem(null, p.position.x, p.position.y); heads.menu(at.x, at.y) } }
-    Head { x: 26; name: "name"; width: cells.x - x }
+    Head { x: Corner.PLATE + 16; name: "name"; width: cells.x - x }
     Row {
         id: cells
-        anchors { right: parent.right; rightMargin: 8 }
+        anchors { right: parent.right; rightMargin: Corner.PLATE }
         Repeater {
             model: heads.columns.length      // not the columns themselves: the one that is dragged has to stay
             Head {

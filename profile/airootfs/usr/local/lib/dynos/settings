@@ -4,6 +4,7 @@
   settings keyboard-light off-after 5 | 10 | 30 | 60 | 300 | never
   settings touch-id use sudo | dialogs   on | off
   settings touch-id remove FINGER
+  settings charging care | hold | full
 
 These words and no others: no path, no command and no text of a person gets in here. A file is replaced as a whole or not at
 all, and one that asks for the password never loses its question.
@@ -12,6 +13,7 @@ import os, pwd, re, subprocess, sys, tempfile
 
 ROOT = "/"  # tests put a folder here
 SECONDS = {"5": 5, "10": 10, "30": 30, "60": 60, "300": 300, "never": 0}
+CHARGING = ("care", "hold", "full")  # usr/local/lib/dynos/charging
 QUESTIONS = {"sudo": "sudo", "dialogs": "polkit-1"}
 FINGERS = [f"{hand}-{finger}" for hand in ("right", "left") for finger in ("index-finger", "middle-finger", "thumb", "ring-finger", "little-finger")]
 
@@ -81,6 +83,13 @@ def keyboard_light(seconds):
     run("systemctl", "restart", "t2-kbd-backlight.service")
 
 
+def charging(word):
+    os.makedirs(place("/var/lib/dynos"), mode=0o755, exist_ok=True)
+    replace("/var/lib/dynos/charging", word + "\n")
+    run("systemctl", "reset-failed", "dynos-charging.service")
+    run("systemctl", "restart", "dynos-charging.service")
+
+
 def asked(text, on):
     """The rules of one question, with Touch ID in front of the password or without it."""
     lines = text.splitlines()
@@ -143,6 +152,8 @@ def main(words):
     match words:
         case ["keyboard-light", "off-after", time] if time in SECONDS:
             keyboard_light(SECONDS[time])
+        case ["charging", word] if word in CHARGING:
+            charging(word)
         case ["touch-id", "use", what, ("on" | "off") as state] if what in QUESTIONS:
             touch_id_use(what, state == "on")
         case ["touch-id", "remove", finger] if finger in FINGERS:

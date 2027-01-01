@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../../shell/kit"
 import "../../shell/look"
+import "../../shell/look/Corner.js" as Corner
 
 // A window without a document: what was open before, and how to get something else.
 Item {
@@ -13,7 +14,7 @@ Item {
         visible: welcome.recents.length === 0
         anchors.centerIn: parent
         spacing: 12
-        width: Math.min(360, parent.width - 40)
+        width: Math.min(360, parent.width - 2 * Corner.PAD)
         Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: "Open an image or PDF"; color: welcome.look.text; font { family: welcome.look.font; pixelSize: 17; weight: Font.DemiBold } }
         Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: "Or drag files and folders into this window."; color: welcome.look.quiet; font { family: welcome.look.font; pixelSize: 13 } }
         GlassButton { anchors.horizontalCenter: parent.horizontalCenter; look: welcome.space.plain; text: "Open…"; accent: true; onClicked: welcome.space.run("open") }
@@ -21,13 +22,13 @@ Item {
     GridView {
         id: grid
         visible: welcome.recents.length > 0
-        readonly property int across: Math.max(1, Math.floor((width - 32) / 168))
+        readonly property int across: Math.max(1, Math.floor((width - 2 * leftMargin) / 168))
         anchors.fill: parent
-        topMargin: welcome.space.above + 44
-        bottomMargin: 16
-        leftMargin: 16
-        rightMargin: 16
-        cellWidth: Math.floor((width - 32) / across)
+        topMargin: welcome.space.above + Corner.PAD + 30
+        bottomMargin: Corner.PLATE - 4
+        leftMargin: Corner.PLATE - 4
+        rightMargin: Corner.PLATE - 4
+        cellWidth: Math.floor((width - 2 * leftMargin) / across)
         cellHeight: 176
         model: welcome.recents
         activeFocusOnTab: true
@@ -59,5 +60,5 @@ Item {
         Keys.onReturnPressed: if (currentIndex >= 0) welcome.space.open([welcome.recents[currentIndex].path])
     }
     Scroller { anchors.fill: grid; view: grid; visible: grid.visible }
-    Text { visible: grid.visible; parent: grid.contentItem; x: 8; y: -30; text: "Recents"; color: welcome.look.text; font { family: welcome.look.font; pixelSize: 15; weight: Font.DemiBold } }
+    Text { visible: grid.visible; parent: grid.contentItem; x: Corner.PAD - grid.leftMargin; y: -30; text: "Recents"; color: welcome.look.text; font { family: welcome.look.font; pixelSize: 15; weight: Font.DemiBold } }
 }

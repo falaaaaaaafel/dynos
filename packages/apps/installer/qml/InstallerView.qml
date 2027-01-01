@@ -3,6 +3,7 @@ import QtQuick
 import "../../shell/kit"
 import "../../shell/look"
 import "../../shell/physics"
+import "../../shell/look/Corner.js" as Corner
 import "../../shell/physics/Newton.js" as Newton
 import "../vault" as Vault
 
@@ -251,14 +252,14 @@ FocusScope {
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: 76
         Glide {
-            anchors { left: parent.left; leftMargin: 28; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; leftMargin: Corner.PAD; verticalCenter: parent.verticalCenter }
             visible: view.page < 4
             look: view.plain
             text: view.page ? "Back" : "Try It First"
             onClicked: view.page ? view.back() : view.leave()
         }
         Glide {
-            anchors { right: parent.right; rightMargin: 28; verticalCenter: parent.verticalCenter }
+            anchors { right: parent.right; rightMargin: Corner.PAD; verticalCenter: parent.verticalCenter }
             visible: view.now !== "work"
             enabled: view.ready
             accent: true

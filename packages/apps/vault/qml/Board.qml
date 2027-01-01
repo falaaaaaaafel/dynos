@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../../shell/kit"
 import "../../shell/physics"
+import "../../shell/look/Corner.js" as Corner
 import "../../shell/physics/Newton.js" as Newton
 import "Layout.js" as Layout
 
@@ -18,8 +19,8 @@ FocusScope {
     property real least: size + 44       // how narrow a cell may get
     property real cell: lines ? 24 : size + 58
     property real above: 0              // room for what lies over the files
-    property real below: 14
-    property real side: lines ? 8 : 14
+    property real below: Corner.PLATE
+    property real side: Corner.PLATE
     property real wide: 0                // lines may be wider than the view
     property string home: ""
     property var cut: []
@@ -29,7 +30,7 @@ FocusScope {
     readonly property alias scroller: scroller
     readonly property int across: lines ? 1 : Math.max(1, Math.floor((width - 2 * side) / least))
     readonly property int stripes: Math.ceil(height / cell) + 2
-    readonly property var plan: Layout.plan({ sections: list ? list.sections : [], count: list ? list.count : 0, width: Math.max(wide, width), across: across, cell: cell, heading: 34, top: above, bottom: below, side: side })
+    readonly property var plan: Layout.plan({ sections: list ? list.sections : [], count: list ? list.count : 0, width: Math.max(wide, width), across: across, cell: cell, heading: 34, top: above + Corner.PLATE, bottom: below, side: side })
     readonly property var seen: Layout.range(plan, view.contentY, view.contentY + height)
     property int turn: 0                 // counts changes of what is chosen, for the bindings of the cells
     signal opened(int index)
@@ -69,7 +70,7 @@ FocusScope {
     function slotOf(i) { for (let n = 0; n < slots.count; ++n) if (slots.itemAt(n) && slots.itemAt(n).at === i && i >= 0) return slots.itemAt(n); return null }
     function show(i) {
         if (i < 0 || i >= list.count) return
-        const y = Layout.place(plan, i).y, most = y - above - (lines ? 0 : 8), least = y + cell + below - height
+        const y = Layout.place(plan, i).y, most = y - above - Corner.PLATE, least = y + cell + below - height
         if (view.contentY > most) scroller.glideTo(most)
         else if (view.contentY < least) scroller.glideTo(least)
     }
@@ -170,12 +171,12 @@ FocusScope {
             Text {
                 required property var modelData
                 visible: modelData.title !== ""
-                x: board.side + 6
+                x: Corner.PAD
                 y: modelData.head + 12
                 text: modelData.title
                 color: board.look.quiet
                 font { family: board.look.font; pixelSize: 12; weight: Font.DemiBold }
-                Rectangle { anchors { left: parent.right; leftMargin: 10; verticalCenter: parent.verticalCenter } width: Math.max(0, board.width - 2 * board.side - parent.width - 26); height: 1; color: board.look.line }
+                Rectangle { anchors { left: parent.right; leftMargin: 10; verticalCenter: parent.verticalCenter } width: Math.max(0, board.width - 2 * Corner.PAD - parent.width - 10); height: 1; color: board.look.line }
             }
         }
 

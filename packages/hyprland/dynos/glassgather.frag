@@ -7,15 +7,15 @@
 #include "gain.glsl"
 
 uniform sampler2D tex;
-uniform int glassShare; // how many pixels wide such a square is: 2, 4, 8, 16
+uniform int glassShare; // how many pixels wide such a square is: 1, 2, 4, 8, 16
 uniform float contrast;
 uniform float brightness;
 
 layout(location = 0) out vec4 fragColor;
 
 void main() {
-    vec2 px = 1.0 / vec2(textureSize(tex, 0)), from = floor(gl_FragCoord.xy) * float(glassShare) + 1.0;
-    int  n = glassShare / 2;
+    vec2 px = 1.0 / vec2(textureSize(tex, 0)), from = floor(gl_FragCoord.xy) * float(glassShare) + min(0.5 * float(glassShare), 1.0);
+    int  n = max(glassShare / 2, 1);
     vec3 sum = vec3(0.0);
     for (int y = 0; y < n; ++y)
         for (int x = 0; x < n; ++x)

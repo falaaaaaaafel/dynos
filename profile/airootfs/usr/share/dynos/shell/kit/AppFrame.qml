@@ -18,7 +18,7 @@ Item {
     property bool active: true
     property bool full: false
     property bool glass: false
-    readonly property real rim: glass ? Corner.GAP : 0
+    readonly property real rim: glass ? Corner.RIM : 0
     readonly property real pageCorner: glass ? Corner.inside(Corner.ofWindow(Math.min(width, height)), rim) : 0
     readonly property Item page: port
     readonly property rect solidPart: glass ? Qt.rect(port.x, port.y + Math.ceil(pageCorner), port.width, Math.max(0, port.height - 2 * Math.ceil(pageCorner))) : Qt.rect(0, 0, width, height)
@@ -74,7 +74,7 @@ Item {
             Behavior on x { SpringAnimation { spring: 5; damping: 0.45; mass: 1; epsilon: 0.3 } }
             color: frame.glass ? "transparent" : frame.look.dark ? "#29292c" : "#f2f2f5"
             Rectangle { visible: !frame.glass; anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: frame.look.line } // on glass the sheet has an edge of its own
-            Item { id: side; anchors { fill: parent; topMargin: frame.barHeight; leftMargin: 8; rightMargin: 9; bottomMargin: 8 } }
+            Item { id: side; anchors { fill: parent; topMargin: frame.barHeight; leftMargin: frame.glass ? 12 : 8; rightMargin: 9; bottomMargin: frame.glass ? Corner.RIM : 8 } }
         }
     }
     GlassGround { id: strip; of: back; area: Qt.rect(0, 0, back.width, frame.barHeight + 40) }

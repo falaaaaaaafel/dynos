@@ -56,7 +56,8 @@ def ask(*words):
 before = sorted(os.listdir(root))
 for words in ([], ["touch-id"], ["touch-id", "use", "login", "on"], ["touch-id", "use", "sudo", "maybe"], ["touch-id", "use", "../sudo", "on"],
               ["touch-id", "remove", "any"], ["touch-id", "remove", "right-thumb; reboot"], ["keyboard-light", "off-after", "7"],
-              ["keyboard-light", "off-after", "-1"], ["keyboard-light", "off-after", "5", "more"], ["touch-id", "use", "sudo", "on", "/etc/shadow"]):
+              ["keyboard-light", "off-after", "-1"], ["keyboard-light", "off-after", "5", "more"], ["touch-id", "use", "sudo", "on", "/etc/shadow"],
+              ["charging"], ["charging", "50"], ["charging", "care", "now"]):
     check("unknown words do nothing: " + " ".join(words), ask(*words) == 2 and not ran and sorted(os.listdir(root)) == before)
 
 # ---- when the keys go dark ----
@@ -65,6 +66,7 @@ write("/etc/kait2en/kbd-backlight.toml", LIGHT, 0o640)
 check("after a minute", ask("keyboard-light", "off-after", "60") == 0 and read("/etc/kait2en/kbd-backlight.toml") == LIGHT.replace("30000", "60000"), read("/etc/kait2en/kbd-backlight.toml"))
 check("... and the program starts anew", ran == ["systemctl reset-failed t2-kbd-backlight.service", "systemctl restart t2-kbd-backlight.service"], ran)
 check("... with the rights it had", stat.S_IMODE(os.stat(root + "/etc/kait2en/kbd-backlight.toml").st_mode) == 0o640)
+check("how the battery charges", ask("charging", "hold") == 0 and read("/var/lib/dynos/charging") == "hold\n" and ran[-1] == "systemctl restart dynos-charging.service", ran)
 ask("keyboard-light", "off-after", "never")
 check("never", "enabled = false" in read("/etc/kait2en/kbd-backlight.toml") and "60000" in read("/etc/kait2en/kbd-backlight.toml"))
 ask("keyboard-light", "off-after", "5")
@@ -138,7 +140,7 @@ for action in policy.iter("action"):
     notes = {n.get("key").rsplit(".", 1)[1]: n.text for n in action.iter("annotate")}
     check(action.get("id") + ": belongs to one word of this program", notes["path"] == "/usr/local/lib/dynos/settings" and action.get("id").endswith("." + notes["argv1"]), notes)
     rights[notes["argv1"]] = action.find("defaults/allow_active").text
-check("the light is free, the fingers are for administrators", rights == {"keyboard-light": "yes", "touch-id": "auth_admin_keep"}, rights)
+check("the light is free, the fingers are for administrators", rights == {"keyboard-light": "yes", "charging": "yes", "touch-id": "auth_admin_keep"}, rights)
 check("the program is one that root may run", os.access(HELPER, os.X_OK) and open(HELPER).readline() == "#!/usr/bin/python3 -I\n")
 
 # ==== keylight: the lamp and the sensor are files, UPower and the session are small stand-ins ====

@@ -28,6 +28,7 @@ Four words say how far each thing is:
 | Zoom, halves and quarters at the edges of the screen | the same, with the glass that shows the place first | proven |
 | Picture in Picture | On every desktop, without a bar | proven |
 | Zoom of the whole screen | Option + Command + plus, minus, 8; Command and a pinch | written |
+| Optimized battery charging, charge limit | `Charging` in Constants > Battery: half speed above 80 %, stop at 80 %, or full speed (`usr/local/lib/dynos/charging`) | written |
 | Reopen windows when logging back in | the same, also after a crash or an empty battery (`docs/reopen.md`) | written |
 | Notifications, Control Center | the same | proven |
 | The question for an administrator's permission | the same: the app, what it wants, Touch ID or the password | written |

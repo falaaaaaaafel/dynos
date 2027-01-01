@@ -266,7 +266,7 @@ void Term::placeCursor(const Paper& paper) {
 void Term::placeMarks(const Paper& paper) {
     QVariantList marks;
     const auto&  all = m_session->screen().commands();
-    if (!full() && m_gutter > 0) {
+    if (!full() && m_pad + m_gutter >= 16) { // as much room as a mark takes
         const Place from = paper.at(m_first, 0), to = paper.at(m_first + m_sheet.size.height(), 0);
         for (auto c = std::lower_bound(all.begin(), all.end(), from.line, [](const Command& c, qint64 line) { return c.prompt.line < line; }); c != all.end() && c->prompt.line <= to.line; ++c)
             marks << QVariantMap{{"row", paper.rowOf(c->prompt)}, {"line", c->prompt.line}, {"ran", c->ran()}, {"done", c->done()}, {"exit", c->exit}, {"text", c->text},

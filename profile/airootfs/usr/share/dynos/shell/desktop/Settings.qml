@@ -29,6 +29,7 @@ Item {
             property bool solid: false
             property real clearness: 0.8           // of the glass, 0 to 1: of every window and panel, and of the island
             property real bend: 0.6                // how much the edge of the glass bends what is behind it, 0 to 1
+            property real blur: 0.25               // how soft the glass makes it, 0 (not at all) to 1
             property real gravity: 9.80665
             property real friction: 0.35
             property real amount: 1
@@ -87,7 +88,7 @@ Item {
     onKnownChanged: tell.restart()
     Timer { id: tell; interval: 200; onTriggered: { for (const [key, value] of settings.told) Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", key, value]) } }
 
-    readonly property string look: JSON.stringify({ dark: dark, accent: String(kept.accent), solid: kept.solid, physics: { gravity: kept.gravity, friction: kept.friction, amount: kept.amount, tempo: kept.tempo } })
+    readonly property string look: JSON.stringify({ dark: dark, accent: String(kept.accent), solid: kept.solid, bend: kept.bend, blur: kept.blur, physics: { gravity: kept.gravity, friction: kept.friction, amount: kept.amount, tempo: kept.tempo } })
     onLookChanged: if (ready) out.setText(look)
     onReadyChanged: out.setText(look)
     FileView { id: out; path: settings.state + "/look.json"; preload: false; printErrors: false; atomicWrites: true }

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../../shell/kit"
 import "../../shell/look"
+import "../../shell/look/Corner.js" as Corner
 
 // Everything about the file that is chosen, or about this folder: to read, and what of it can be changed.
 Item {
@@ -30,13 +31,13 @@ Item {
         visible: panel.path !== "" && panel.entry.path !== undefined
         anchors { fill: parent; leftMargin: 1 }
         topMargin: panel.space.above
-        contentHeight: column.height + 24
+        contentHeight: column.height + 2 * Corner.PAD
         clip: true
         Column {
             id: column
-            x: 14
-            y: 8
-            width: view.width - 28
+            x: Corner.PAD
+            y: Corner.PAD
+            width: view.width - 2 * Corner.PAD
             spacing: 7
             FileIcon { anchors.horizontalCenter: parent.horizontalCenter; size: 96; entry: panel.entry.path ? panel.entry : null; look: panel.look; home: panel.space.vault.home }
             Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WrapAtWordBoundaryOrAnywhere; maximumLineCount: 3; elide: Text.ElideRight; text: panel.entry.name || ""; color: panel.look.text; font { family: panel.look.font; pixelSize: 14; weight: Font.DemiBold } bottomPadding: 4 }

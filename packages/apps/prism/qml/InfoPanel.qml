@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../../shell/kit"
 import "../../shell/look"
+import "../../shell/look/Corner.js" as Corner
 
 // Everything the file tells about itself, and what of it one can take away.
 Item {
@@ -22,13 +23,13 @@ Item {
         id: view
         anchors { fill: parent; leftMargin: 1 }
         topMargin: panel.space.frame.barHeight
-        contentHeight: column.height + 28
+        contentHeight: column.height + 2 * Corner.PAD
         clip: true
         Column {
             id: column
-            x: 14
-            y: 8
-            width: view.width - 28
+            x: Corner.PAD
+            y: Corner.PAD
+            width: view.width - 2 * Corner.PAD
             spacing: 7
             Repeater {
                 model: panel.groups

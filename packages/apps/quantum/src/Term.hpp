@@ -17,7 +17,7 @@ class Term : public QQuickItem {
     Q_PROPERTY(double spacing MEMBER m_spacing WRITE setSpacing NOTIFY fontChanged) // of the lines: 1 as the font has it
     Q_PROPERTY(QVariantMap theme READ theme WRITE setTheme NOTIFY themeChanged)
     Q_PROPERTY(double pad MEMBER m_pad WRITE setPad NOTIFY fontChanged)
-    Q_PROPERTY(double gutter MEMBER m_gutter WRITE setGutter NOTIFY fontChanged)   // left of the text, for the marks
+    Q_PROPERTY(double gutter MEMBER m_gutter WRITE setGutter NOTIFY fontChanged)   // left of the text besides the pad, where that is too small for the marks
     Q_PROPERTY(QSizeF cell READ cell NOTIFY fontChanged)                           // of one letter
     Q_PROPERTY(QSize grid READ grid NOTIFY gridChanged)
 

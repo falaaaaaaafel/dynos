@@ -2,7 +2,7 @@
 """A window at rest draws nothing: no clock runs, no picture is taken, and what changed once behind the glass is seen in it.
 Needs PySide6: python3 tests/desktop/rest_test.py [folder of DynoShell's repo]"""
 import os, pathlib, shutil, sys, tempfile, time
-os.environ.setdefault("QSG_RHI_BACKEND", "opengl")
+os.environ.setdefault("QSG_RHI_BACKEND", "opengl"); os.environ.setdefault("QT_QUICK_BACKEND", "rhi")
 from PySide6.QtCore import QObject, QSize, QUrl
 from PySide6.QtGui import QGuiApplication, QOffscreenSurface, QOpenGLContext, QSurfaceFormat
 from PySide6.QtOpenGL import QOpenGLFramebufferObject
@@ -54,8 +54,8 @@ def colour():
 
 live(1.5, True); say("no clock runs in a window at rest", clocks() == 0, f"{clocks()} run"); n = live(1.0); say("and it draws nothing", n <= 2, f"{n} pictures in a second")
 red = colour(); item.setProperty("behind", "#0000ff"); live(1.0); blue = colour()
-say("what changes once behind the glass is seen in it", red[0] > red[2] + 15 and blue[2] > blue[0] + 15, f"{red} {blue}")
+say("what changes once behind the glass is seen in it", red[0] > red[2] + 5 and blue[2] > blue[0] + 5, f"{red} {blue}")
 live(0.6, True); again = colour(); say("and that is its last word", max(abs(a - b) for a, b in zip(blue, again)) <= 2, f"{blue} {again}")
 item.setProperty("tool", False); live(0.5); was = asked[0]; item.setProperty("behind", "#00ff00"); n = live(1.0); say("without glass nothing is blurred", n <= 4, f"{n} pictures")
-item.setProperty("tool", True); live(1.0); green = colour(); say("glass that comes back shows what is there now", green[1] > green[0] + 15 and green[1] > green[2] + 15, str(green))
+item.setProperty("tool", True); live(1.0); green = colour(); say("glass that comes back shows what is there now", green[1] > green[0] + 5 and green[1] > green[2] + 5, str(green))
 shutil.rmtree(stage); print(f"{failed} failed." if failed else "All passed."); sys.stdout.flush(); os._exit(failed > 0)

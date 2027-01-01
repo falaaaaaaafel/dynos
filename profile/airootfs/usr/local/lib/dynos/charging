@@ -1,0 +1,135 @@
+#!/usr/bin/python3 -I
+"""Spares the battery of a computer that is often on its charger.
+
+What ages a battery is being nearly full, and being filled quickly while it is. So up to 80 % it charges as fast as it can, and from
+there at half speed: two minutes on, two minutes off. The chips of laptops do not let Linux choose the current, only the level at which
+charging stops (charge_control_end_threshold), so the pause is that level set to 80 and the charging is none. When the battery is full
+the level stays at 80: no power goes into it any more, the computer runs from the charger alone, and only what the battery loses by
+itself, a few percent in a month, is filled up again below 95 %.
+
+80 is also what stands when this program does not run, while the computer sleeps and when it is off. Nothing polls: it waits for what the
+kernel says about the charger and the battery. /var/lib/dynos/charging (from Constants > Battery) has one word:
+  care  as above, also without the file     hold  never above 80 %     full  as fast as it goes, to 100 %
+"""
+import glob, os, select, signal, socket, sys, time
+
+HOLD, MOST, AGAIN = 80, 100, 95  # percent: slower from here on, full, and below this it is filled up again
+SLICE = 120.0  # seconds that it charges, and that it does not: a minute more or less changes nothing, and the SMC is not asked often
+WORDS = ("care", "hold", "full")
+WISH, SAYS = "/var/lib/dynos/charging", "/run/dynos-charging"
+
+
+class Care:
+    """The decision alone, without hardware."""
+
+    def __init__(self):
+        self.full, self.open, self.since = False, False, None
+
+    def step(self, now, online, percent, charging, full):
+        """Returns the level to stop at, what goes on ("fast", "slow", "full" or ""), and the seconds until the next look, None: until something happens."""
+        if not online:
+            self.__init__()
+            return HOLD, "", None
+        self.full = full or percent >= MOST or self.full and percent >= AGAIN
+        if self.full:
+            self.open, self.since = False, None
+            return HOLD, "full", None
+        if charging and not self.open:  # still below the level at which it stops, wherever this battery sees it
+            self.since = None
+            return HOLD, "fast", None
+        if self.since is None:
+            self.since = now
+        elif now - self.since >= SLICE:
+            self.open, self.since = not self.open, now
+        return MOST if self.open else HOLD, "slow", max(1.0, self.since + SLICE - now)
+
+
+def read(path, other=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return other
+
+
+def write(path, text):
+    with open(path, "w") as f:
+        f.write(text)
+
+
+class Battery:
+    def __init__(self, place="/sys/class/power_supply"):
+        self.place = place
+        self.limits = sorted(glob.glob(place + "/BAT*/charge_control_end_threshold"))
+
+    def online(self):
+        return any(read(p) == "1" for p in glob.glob(self.place + "/*/online"))
+
+    def state(self):
+        """percent, charging, full: of the one that is the least full, where there are two."""
+        homes = [os.path.dirname(p) for p in self.limits]
+        status = [read(h + "/status") for h in homes]
+        return min(int(read(h + "/capacity", "0") or 0) for h in homes), "Charging" in status, all(s == "Full" for s in status)
+
+    def stop_at(self, level):
+        for path in self.limits:
+            if read(path) != str(level):
+                write(path, str(level))
+
+
+def heard():
+    """The kernel's own messages about devices."""
+    s = socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK, 15)  # NETLINK_KOBJECT_UEVENT
+    s.bind((0, 1))
+    return s
+
+
+def wait(news, seconds):
+    """Until the charger or the battery has something to say, or the time is over."""
+    end = None if seconds is None else time.monotonic() + seconds
+    while True:
+        left = None if end is None else max(0.0, end - time.monotonic())
+        if not select.select([news], [], [], left)[0]:
+            return
+        said = b""
+        try:
+            while True:
+                said += news.recv(65536)
+        except BlockingIOError:
+            pass
+        except OSError:
+            return  # it said more than there was room for: look
+        if b"SUBSYSTEM=power_supply" in said:
+            time.sleep(0.5)  # several come together
+            return
+
+
+def main():
+    battery = Battery()
+    if not battery.limits:
+        return 0
+    wish = read(WISH)
+    wish = wish if wish in WORDS else "care"
+    if wish != "care":
+        battery.stop_at(MOST if wish == "full" else HOLD)
+        return 0
+    news, care, told = heard(), Care(), None
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    try:
+        while True:
+            level, now, seconds = care.step(time.monotonic(), battery.online(), *battery.state())
+            battery.stop_at(level)
+            if now != told:
+                write(SAYS, now + "\n")
+                told = now
+            wait(news, seconds)
+    finally:
+        battery.stop_at(HOLD)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except OSError as error:
+        print(f"charging: {error}", file=sys.stderr)
+        sys.exit(1)

@@ -18,13 +18,13 @@ Item {
         id: view
         anchors.fill: parent
         topMargin: Corner.BAR
-        contentHeight: column.height + 28
+        contentHeight: column.height + Corner.PAD
         clip: true
         Column {
             id: column
-            x: Math.max(24, (view.width - width) / 2)
-            width: Math.min(720, view.width - 48)
-            topPadding: 6
+            x: Math.max(Corner.PAD, (view.width - width) / 2)
+            width: Math.min(960, view.width - 2 * Corner.PAD)
+            topPadding: Corner.PAD
             spacing: 22
 
             Repeater {                    // recordings that were not finished

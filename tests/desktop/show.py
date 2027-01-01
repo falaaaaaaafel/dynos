@@ -4,6 +4,7 @@
 # The scene is an Item with implicitWidth/Height and a function at(t), called before each frame: it plays the user.
 import os, pathlib, shutil, sys, tempfile
 os.environ.setdefault("QSG_RHI_BACKEND", "opengl")  # as in dynOS; the shaders are baked for it alone
+os.environ.setdefault("QT_QUICK_BACKEND", "rhi")    # without a screen Qt takes the painter without shaders, and every picture stays black
 from PySide6.QtCore import Q_ARG, QElapsedTimer, QMetaObject, QSize, QTimer, QUrl
 from PySide6.QtGui import QGuiApplication, QOffscreenSurface, QOpenGLContext, QSurfaceFormat
 from PySide6.QtOpenGL import QOpenGLFramebufferObject

@@ -30,7 +30,7 @@ static bool until(const std::function<bool()>& there, int most = 8000) {
 
 // ---- a page with a session that says only what the test says --------------------------------------------------
 struct Stand {
-    static constexpr int GUTTER = 10;
+    static constexpr int GUTTER = 16;
     QQuickRenderControl control;
     QQuickWindow        window{&control};
     Session             session{{"/bin/sh", "-c", "sleep 60"}, "/", {}};

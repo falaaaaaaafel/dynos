@@ -24,10 +24,9 @@ Item {
     readonly property bool dark: Themes.isDark(theme)
     readonly property Look look: Look { dark: room.dark; accent: desk.accent; solid: desk.solid }
     readonly property Look sheetLook: Look { dark: room.dark; accent: desk.accent; solid: desk.solid; ground: whole }
-    readonly property real rim: inGlass ? Corner.GAP : 0 // as in every window of dynOS (AppFrame)
+    readonly property real rim: inGlass ? Corner.RIM : 0 // as in every window of dynOS (AppFrame)
     readonly property real corner: full ? 0 : Corner.inside(Corner.ofWindow(Math.min(width, height)), rim)
-    // The nearest that a letter comes to both edges without the corner of the window cutting it.
-    readonly property real pad: Math.max(8, Math.ceil(Corner.inset(corner, 9)))
+    readonly property real pad: Corner.PAD // as far from the edge as words are in every app
     readonly property real barHeight: Corner.BAR
 
     // The window is of glass and the terminal a sheet in it, unless the colours are dark on a light desktop or the other way round: the glass has the desktop's.
@@ -201,11 +200,11 @@ Item {
                 id: strip
                 visible: room.settings.strip && room.height > 230
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                height: 30
+                height: Corner.STRIP
                 look: room.look
                 pane: room.pane
                 together: room.tab ? room.tab.together : false
-                inset: Math.max(18, Math.ceil(Corner.inset(room.corner, 9)) + 4)
+                inset: Corner.PAD
             }
         }
     }

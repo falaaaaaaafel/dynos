@@ -25,7 +25,7 @@ FocusScope {
     Keys.onLeftPressed: e => choose(at - 1, false, (e.modifiers & Qt.ShiftModifier) !== 0)
 
     FilePanel {
-        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: strip.top; margins: 16; topMargin: view.pane.above + 8; bottomMargin: 12 }
+        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: strip.top; margins: Corner.PAD; topMargin: view.pane.above + Corner.PAD; bottomMargin: 12 }
         visible: view.entry !== null
         look: view.pane.look
         vault: view.pane.vault
@@ -37,8 +37,8 @@ FocusScope {
         id: strip
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: 84
-        leftMargin: 12
-        rightMargin: 12
+        leftMargin: Corner.PLATE
+        rightMargin: Corner.PLATE
         orientation: ListView.Horizontal
         model: view.list.count
         reuseItems: true

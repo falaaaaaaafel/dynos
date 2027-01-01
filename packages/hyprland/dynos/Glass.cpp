@@ -121,21 +121,26 @@ static float linear(float v) {
 }
 
 // A new size takes half a millisecond to work out, so sizes are kept. A pane that grows goes through each size once.
-static const Newton::SPane& paneFor(int half, double gravity) {
-    static std::map<int, Newton::SPane> panes;
+static const Newton::SPane& paneFor(int half, double gravity, double wide) {
+    static std::map<std::pair<int, int>, Newton::SPane> panes;
     static double                       at = 0;
     if (at != gravity || panes.size() > 400) {
         panes.clear();
         at = gravity;
     }
-    half = std::clamp(half, 1, static_cast<int>(8 * Newton::capillary(gravity)) + 1);
-    if (const auto KNOWN = panes.find(half); KNOWN != panes.end())
+    const int WIDE = std::lround(wide * 50);
+    half           = std::clamp(half, 1, static_cast<int>(8 * Newton::capillary(gravity, wide)) + 1);
+    if (const auto KNOWN = panes.find({half, WIDE}); KNOWN != panes.end())
         return KNOWN->second;
-    return panes[half] = Newton::paneOf(half, gravity);
+    return panes[{half, WIDE}] = Newton::paneOf(half, gravity, WIDE / 50.0);
 }
 
-std::optional<double> Dynos::steepUntil(double half, float slope) {
-    const auto& PANE = paneFor(static_cast<int>(std::lround(half)), world().gravity);
+double Dynos::wideOf(double radius, double power) {
+    return Newton::wideOf(radius / cornerReach(power));
+}
+
+std::optional<double> Dynos::steepUntil(double half, double wide, float slope) {
+    const auto& PANE = paneFor(static_cast<int>(std::lround(half)), world().gravity, wide);
     for (int i = 0; i < Newton::SPane::N; ++i)
         if (PANE.at[i].first < slope)
             return PANE.reach * i * i / ((Newton::SPane::N - 1) * (Newton::SPane::N - 1));
@@ -145,7 +150,8 @@ std::optional<double> Dynos::steepUntil(double half, float slope) {
 void Dynos::bindGlass(Render::CRenderContext& ctx, WP<CShader> shader, const Render::SBlurShape& shape, const SGlassLook& LOOK) {
     const auto  GRAVITY = world().gravity;
     const float SCALE   = ctx.m_data.pMonitor ? ctx.m_data.pMonitor->m_scale : 1.F;
-    const auto& PANE    = paneFor(static_cast<int>(std::lround(std::min(shape.box.w, shape.box.h) / 2 / SCALE)), GRAVITY);
+    const float WIDE    = wideOf(shape.radius / SCALE, shape.roundingPower);
+    const auto& PANE    = paneFor(static_cast<int>(std::lround(std::min(shape.box.w, shape.box.h) / 2 / SCALE)), GRAVITY, WIDE);
 
     std::vector<float> at;
     at.reserve(2 * Newton::SPane::N);
@@ -155,7 +161,9 @@ void Dynos::bindGlass(Render::CRenderContext& ctx, WP<CShader> shader, const Ren
     }
     const float BODY = linear(LOOK.dark ? 0x18 / 255.F : 0xfb / 255.F), TEXT = linear(LOOK.dark ? 0xf5 / 255.F : 0x1d / 255.F);
     shader->setUniform2fv(SHADER_GLASS_PANE, Newton::SPane::N, at);
-    shader->setUniformFloat4(SHADER_GLASS_MEASURES, PANE.reach * SCALE, Newton::capillary(GRAVITY) * SCALE, (LOOK.bend > 0 ? 5.F + 23.F * LOOK.bend : 0.F) * SCALE, LOOK.bend > 0 ? 0.8F - 0.36F * LOOK.bend : 100.F);
-    shader->setUniformFloat4(SHADER_GLASS_LOOK, TEXT, LOOK.contrast, LOOK.shine, (GLASS_REACH - 2) * SCALE);
+    shader->setUniformFloat4(SHADER_GLASS_MEASURES, PANE.reach * SCALE, Newton::capillary(GRAVITY, WIDE) * SCALE, (LOOK.bend > 0 ? 5.F + 23.F * LOOK.bend : 0.F) * SCALE,
+                             std::min(LOOK.blur / SGlassLook{}.blur, 1.F));
+    shader->setUniformFloat4(SHADER_GLASS_LOOK, TEXT, LOOK.contrast, LOOK.shine, GLASS_MOVES * WIDE * SCALE);
+    shader->setUniformFloat(SHADER_GLASS_WIDE, WIDE);
     shader->setUniformFloat4(SHADER_ACRYLIC_TINT, BODY, BODY, BODY, 0.55F - 0.5F * LOOK.clear);
 }

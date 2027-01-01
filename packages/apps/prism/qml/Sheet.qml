@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../../shell/kit"
 import "../../shell/look"
+import "../../shell/look/Corner.js" as Corner
 
 // Something the user has to answer before the window goes on: it comes out of the pointer, and Escape sends it away.
 FocusScope {
@@ -38,10 +39,10 @@ FocusScope {
         x: Math.round((sheet.width - width) / 2)
         y: Math.round((sheet.height - height) / 2)
         width: Math.min(sheet.wide, sheet.width - 24)
-        height: Math.min(column.implicitHeight + 36, sheet.height - 24)
+        height: Math.min(column.implicitHeight + 2 * Corner.PAD, sheet.height - 24)
         Column {
             id: column
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 18 }
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: Corner.PAD }
             spacing: 14
             Text { width: parent.width; visible: text !== ""; text: sheet.title; wrapMode: Text.Wrap; color: sheet.look.text; font { family: sheet.look.font; pixelSize: 15; weight: Font.DemiBold } }
             Text { width: parent.width; visible: text !== ""; text: sheet.text; wrapMode: Text.Wrap; maximumLineCount: 12; elide: Text.ElideRight; color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 13 } }

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../../shell/kit"
+import "../../shell/look/Corner.js" as Corner
 
 // Folders beside each other: what is chosen in one column opens in the next, and a file shows itself at the end.
 FocusScope {
@@ -86,7 +87,7 @@ FocusScope {
                         active: view.pane.active && column.index === view.at
                         lines: true
                         size: 18
-                        above: view.pane.above + 4
+                        above: view.pane.above
                         home: view.pane.vault.home
                         cut: view.pane.vault.cut
                         face: LineCell { unfolds: false; leads: true }
@@ -108,7 +109,7 @@ FocusScope {
                 visible: view.file !== null
                 width: visible ? Math.max(260, flick.width - x) : 0
                 height: row.height
-                Loader { anchors { fill: parent; topMargin: view.pane.above + 16; margins: 16 } active: view.file !== null; sourceComponent: FilePanel { look: view.pane.look; vault: view.pane.vault; path: view.file ? view.file.path : "" } }
+                Loader { anchors { fill: parent; topMargin: view.pane.above + Corner.PAD; margins: Corner.PAD } active: view.file !== null; sourceComponent: FilePanel { look: view.pane.look; vault: view.pane.vault; path: view.file ? view.file.path : "" } }
             }
         }
     }

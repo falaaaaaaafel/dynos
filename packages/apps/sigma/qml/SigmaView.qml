@@ -132,7 +132,7 @@ FocusScope {
     Body { id: shake; size: 40; material: Newton.RUBBER; goal: 0; fine: 0.1 }
     Item {
         id: display
-        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 18; rightMargin: 18 }
+        anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: Corner.PLATE; leftMargin: Corner.PAD; rightMargin: Corner.PAD }
         height: 84
         clip: true
         Item {
@@ -188,8 +188,8 @@ FocusScope {
     readonly property var keys: { const out = []; for (let r = 0; r < 5; ++r) out.push(...(science ? (second ? seconds : firsts)[r] : []), ...plain[r]); return out }
     readonly property int columns: science ? 9 : 4
     readonly property real gap: 8
-    readonly property real cell: Math.min((width - 24 - gap * (columns - 1)) / columns, (height - display.height - 24 - gap * 4) / 5)
-    readonly property real wide: (width - 24 - gap * (columns - 1)) / columns
+    readonly property real cell: Math.min((width - 2 * Corner.PLATE - gap * (columns - 1)) / columns, (height - display.y - display.height - 2 * Corner.PLATE - gap * 4) / 5)
+    readonly property real wide: (width - 2 * Corner.PLATE - gap * (columns - 1)) / columns
 
     Repeater {
         id: caps
@@ -201,8 +201,8 @@ FocusScope {
             readonly property bool sign: "÷×−+=".includes(key) && key !== ""
             readonly property bool grey: ["AC", "±", "%", "⌫"].includes(key) || sigma.science && index % 9 < 5
             readonly property bool lit: key === "2nd" && sigma.second
-            x: 12 + index % sigma.columns * (sigma.wide + sigma.gap)
-            y: display.height + 12 + Math.floor(index / sigma.columns) * (sigma.cell + sigma.gap)
+            x: Corner.PLATE + index % sigma.columns * (sigma.wide + sigma.gap)
+            y: display.y + display.height + Corner.PLATE + Math.floor(index / sigma.columns) * (sigma.cell + sigma.gap)
             width: sigma.wide
             height: sigma.cell
             function push(speed, after) { if (after < 0.001) dent.kick(speed); else { late.by = speed; late.interval = after * 1000; late.restart() } }

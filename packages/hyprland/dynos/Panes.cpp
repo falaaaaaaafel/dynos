@@ -87,7 +87,7 @@ void Dynos::frameBegins(const void* screen) {
 
 // ---- a pane ----------------------------------------------------------------------------
 static constexpr float  LEVEL    = 0.30F; // GLASS_LEVEL in liquidglass.glsl
-static constexpr double SMALL    = 4;     // how many times the picture of the level part is smaller
+static constexpr double SMALL    = 2;     // how many times the picture of the level part is smaller
 static constexpr int    KERNEL   = 8;     // how many pixels the blur looks to each side
 static constexpr auto   LIFETIME = std::chrono::seconds(5);
 
@@ -126,7 +126,7 @@ struct Dynos::SPane {
 
 struct Dynos::SGlassScreen {
     std::vector<SP<SPane>>            panes;
-    std::array<SP<CGLFramebuffer>, 3> scratch; // blurred, blurred in one direction, darkest and brightest light around
+    std::array<SP<CGLFramebuffer>, 2> scratch; // blurred, blurred in one direction
     int                               share = 0;
 };
 
@@ -134,26 +134,18 @@ SP<SGlassScreen> Dynos::makeGlassScreen() {
     return makeShared<SGlassScreen>();
 }
 
-// As wide as Hyprland's own blur is with these settings: each pass spreads the light twice as far as the one before. They are meant for a
-// screen of the scale 2.
-static float sigmaOf(float scale) {
-    static auto  PSIZE   = CConfigValue<Config::INTEGER>("decoration:blur:size");
-    static auto  PPASSES = CConfigValue<Config::INTEGER>("decoration:blur:passes");
-    const double SIZE = std::max<double>(*PSIZE, 1), FOUR = std::pow(4, std::clamp<double>(*PPASSES, 1, 8));
-    return std::sqrt(SIZE * SIZE / 2 * (FOUR - 1) / 3 + SIZE * SIZE / 12 * (4 * FOUR - 4) / 3) * scale / 2;
-}
-
-// How many pixels of the screen are one in the blurred picture: the blur is then two or three of those wide, enough to be smooth.
+// How many pixels of the screen are one in the blurred picture: the blur is then about one of those wide, which is enough to be smooth. 1:
+// so little blur, or none, that every pixel counts.
 static int shareOf(float sigma) {
-    int share = 2;
-    while (sigma / share > 3.2F && share < 16)
+    int share = 1;
+    while (sigma / share > 1.6F && share < 16)
         share *= 2;
     return share;
 }
 
 // How far from a change behind it the glass can look different.
 static double reachOf(const SKey& key) {
-    return shareOf(key.sigma) * (KERNEL + 4) + (1.3 * (GLASS_REACH - 2) + 2) * key.scale;
+    return shareOf(key.sigma) * (KERNEL + 4) + (GLASS_MOVES * wideOf(key.radius / key.scale, key.power) + 2) * key.scale;
 }
 
 // No further than this from the pane is the screen looked at. What is beyond counts as if it were like the last pixel.
@@ -167,18 +159,19 @@ static Vector2D roomy(double w, double h, int step) {
     return {std::ceil(w / step) * step, std::ceil(h / step) * step};
 }
 
-// Which part of the pane is drawn how. The middle ends where the surface gets steeper than LEVEL.
+// Which part of the pane is drawn how. The middle ends where the surface gets steeper than LEVEL; with so little blur that the small
+// picture of it would be too coarse there is none.
 static void divide(SPane& pane) {
     const auto&  KEY = pane.key;
     const double X = std::floor(KEY.box.x), Y = std::floor(KEY.box.y), W = std::ceil(KEY.box.x + KEY.box.w) - X, H = std::ceil(KEY.box.y + KEY.box.h) - Y;
-    const auto   STEEP = steepUntil(std::min(KEY.box.w, KEY.box.h) / 2 / KEY.scale, LEVEL);
+    const auto   STEEP = steepUntil(std::min(KEY.box.w, KEY.box.h) / 2 / KEY.scale, wideOf(KEY.radius / KEY.scale, KEY.power), LEVEL);
     pane.whole         = {X, Y, W, H};
     pane.level         = {};
     pane.strips.clear();
 
     // At a corner the edge comes in by up to 1 - sqrt(1/2) of its radius.
     const double SIDE = STEEP ? std::ceil(*STEEP * KEY.scale) + 1 : 0, DEEP = STEEP ? std::ceil(*STEEP * KEY.scale + 0.3 * KEY.radius) + 1 : 0, CORNER = std::max(DEEP, std::ceil(KEY.radius) + 1.0);
-    if (!STEEP || std::min(W, H) < 2 * CORNER + 8) {
+    if (!STEEP || std::min(W, H) < 2 * CORNER + 8 || shareOf(KEY.sigma) == 1) {
         pane.strips = {{.box = pane.whole, .picture = 1}};
         pane.sizes  = {Vector2D{}, roomy(W, H, 32), Vector2D{}};
         return;
@@ -270,7 +263,7 @@ static SKey keyOf(const SBlurShape& shape, const std::string& owner, double scal
             .power      = std::max(shape.roundingPower, 1.F),
             .look       = glassLook(),
             .gravity    = world().gravity,
-            .sigma      = sigmaOf(scale),
+            .sigma      = static_cast<float>(8 * glassLook().blur * scale),
             .contrast   = *PCONTRAST,
             .brightness = *PBRIGHTNESS,
             .scale      = static_cast<float>(scale)};
@@ -614,8 +607,8 @@ static Vector2D withRoom(const SP<CGLFramebuffer>& before, const Vector2D& need)
 
 // The blur as weights for pairs of pixels: the graphics card mixes two in one look. The square that was put together before and the soft
 // enlarging after it blur as well, so that is taken off.
-static std::vector<float> kernelOf(double sigma) {
-    const double       S = std::sqrt(std::max(sigma * sigma - 1.0 / 12 - 1.0 / 3, 0.2));
+static std::vector<float> kernelOf(double sigma, int share) {
+    const double       S = share == 1 ? std::max(sigma, 0.05) : std::sqrt(std::max(sigma * sigma - 1.0 / 12 - 1.0 / 3, 0.2));
     const auto         G = [&](int i) { return std::exp(-i * i / (2 * S * S)); };
     std::vector<float> out{0.F, 1.F};
     double             sum = 1;
@@ -677,16 +670,14 @@ void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
 
     // What each step needs of the one before.
     const CRegion ALL     = squares(CRegion{NEAR}, SHARE, 2).intersect(CBox{{}, SIZE});
-    CRegion       around  = squares(plan->fresh, SHARE, 2).intersect(ALL);
-    CRegion       blurred = squares(plan->fresh.copy().expand(std::ceil(1.3 * (GLASS_REACH - 2) * KEY.scale) + 2), SHARE, 3).intersect(ALL);
-    simplify(around, 6);
+    CRegion       blurred = squares(plan->fresh.copy().expand(std::ceil(GLASS_MOVES * wideOf(KEY.radius / KEY.scale, KEY.power) * KEY.scale) + 2), SHARE, 3).intersect(ALL);
     simplify(blurred, 4);
     CRegion across = blurred.copy().expand(KERNEL + 1).intersect(ALL);
     simplify(across, 4);
     CRegion gathered = across.copy().expand(KERNEL + 1).intersect(ALL);
     simplify(gathered, 4);
 
-    const auto& [soft, half, worst] = SCREEN->scratch;
+    const auto& [soft, half] = SCREEN->scratch;
     {
         look(0, SOURCE->getTexture());
         soft->bind();
@@ -697,7 +688,7 @@ void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
     }
     {
         auto shader = USE(SH_FRAG_GLASSBLUR);
-        shader->setUniform2fv(SHADER_GLASS_KERNEL, 5, kernelOf(KEY.sigma / SHARE));
+        shader->setUniform2fv(SHADER_GLASS_KERNEL, 5, kernelOf(KEY.sigma / SHARE, SHARE));
         look(0, soft->getTexture());
         half->bind();
         shader->setUniformFloat2(SHADER_GLASS_STEP, 1, 0);
@@ -707,25 +698,16 @@ void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
         shader->setUniformFloat2(SHADER_GLASS_STEP, 0, 1);
         fill(ctx, shader, blurred);
     }
-    {
-        look(0, soft->getTexture());
-        worst->bind();
-        auto shader = USE(SH_FRAG_GLASSAROUND);
-        shader->setUniformFloat4(SHADER_GLASS_LOOK, 0, 0, 0, (GLASS_REACH - 2) * KEY.scale);
-        fill(ctx, shader, around);
-    }
 
     const SBlurShape SHAPE = {.box = KEY.box, .radius = KEY.radius, .roundingPower = KEY.power};
     const auto       BODY  = [&](ePreparedFragmentShader which) {
         auto shader = USE(which);
-        shader->setUniformInt(SHADER_GLASS_AROUND, 1);
         shader->setUniformFloat4(SHADER_ACRYLIC_EXTENT, KEY.box.x, KEY.box.y, KEY.box.w, KEY.box.h);
         shader->setUniformFloat(SHADER_ACRYLIC_RADIUS, KEY.radius);
         shader->setUniformFloat(SHADER_ACRYLIC_ROUNDING_POWER, KEY.power);
         bindGlass(ctx, shader, SHAPE, KEY.look);
         return shader;
     };
-    look(1, worst->getTexture());
     look(0, soft->getTexture());
     if (CRegion level = plan->fresh.copy().intersect(pane.level); !level.empty()) {
         const auto FROM = levelFrom(pane);
@@ -734,16 +716,8 @@ void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
         shader->setUniformFloat4(SHADER_GLASS_FROM, FROM.x, FROM.y, 0, 0);
         fill(ctx, shader, squares(level, SMALL, 1, FROM).intersect(CBox{{}, pane.pictures[0]->m_size}));
     }
-    CRegion edge = plan->fresh.copy().intersect(pane.whole).subtract(pane.level);
-    if (edge.empty())
-        ;
-    else {
-        look(2, SOURCE->getTexture());
-        g_pHyprOpenGL->setActiveTexture(GL_TEXTURE0);
+    if (CRegion edge = plan->fresh.copy().intersect(pane.whole).subtract(pane.level); !edge.empty()) {
         auto shader = BODY(SH_FRAG_GLASSRIM);
-        shader->setUniformInt(SHADER_SHARP_TEX, 2);
-        shader->setUniformFloat(SHADER_CONTRAST, KEY.contrast);
-        shader->setUniformFloat(SHADER_BRIGHTNESS, KEY.brightness);
         for (const auto& STRIP : pane.strips) {
             CRegion part = edge.copy().intersect(STRIP.box);
             if (part.empty())

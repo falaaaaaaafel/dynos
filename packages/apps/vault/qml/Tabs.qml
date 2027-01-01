@@ -9,10 +9,10 @@ Item {
     id: tabs
     required property var look
     required property var space
-    implicitHeight: 34
+    implicitHeight: 28 + Corner.PLATE
 
-    function target(x, y) { const i = Math.floor((x - 8) / one), page = space.pages.itemAt(i); return y >= 0 && y < height && page && page.pane.list.folder ? { path: page.pane.list.folder, item: row.itemAt(i), name: page.pane.list.title } : null }
-    readonly property real one: Math.min(220, (width - 16) / Math.max(1, space.tabs.count))
+    function target(x, y) { const i = Math.floor((x - Corner.PLATE) / one), page = space.pages.itemAt(i); return y >= 0 && y < height && page && page.pane.list.folder ? { path: page.pane.list.folder, item: row.itemAt(i), name: page.pane.list.title } : null }
+    readonly property real one: Math.min(220, (width - 2 * Corner.PLATE + 4) / Math.max(1, space.tabs.count))
     Repeater {
         id: row
         model: tabs.space.tabs
@@ -23,10 +23,10 @@ Item {
             readonly property bool here: tabs.space.tab === index
             function receive(momentum) {}
             x: place.value
-            y: 2
+            y: Corner.PLATE
             width: tabs.one - 4
             height: 28
-            Body { id: place; size: 60; goal: 10 + tab.index * tabs.one }
+            Body { id: place; size: 60; goal: Corner.PLATE + tab.index * tabs.one }
             Rectangle { anchors.fill: parent; radius: Corner.free(height); color: tab.here ? (tabs.look.dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.09)) : over.hovered ? tabs.look.hover : "transparent" }
             Text {
                 anchors { left: parent.left; right: parent.right; leftMargin: 26; rightMargin: 26; verticalCenter: parent.verticalCenter }

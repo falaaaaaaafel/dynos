@@ -48,4 +48,14 @@ var BAR = golden(1)                       // 52: how high the bar is
 var SIDE = golden(-1)                     // 20: from the edges of the window to the first light, and from the last one to what follows
 var LIGHT = golden(-2)                    // 12: how wide a light is
 var GAP = golden(-3)                      // 8: between two of them
+var RIM = GAP                             // 8: the glass of a window beside its sheet of paper
 var LIGHTS = 3 * LIGHT + 2 * GAP          // 52: all three together are as wide as the bar is high
+
+// 6. What lies on a sheet of paper keeps away from its edge, the same at all four sides and in every app: what has a shape of its
+//    own (a card, the coloured row of a list) by a light, words by the width of the side of the bar. So a card has a GAP inside
+//    before its words begin, because LIGHT + GAP = SIDE, and all words of a page stand below each other. What scrolls has it
+//    before its beginning and after its end and still goes on to the edge. Pictures, films and maps may fill the sheet.
+//    The same numbers: TitleBars.js in the DynoShell patch.
+var PLATE = LIGHT                         // 12
+var PAD = SIDE                            // 20
+var STRIP = 3 * LIGHT                     // 36: a strip along an edge of the sheet: a line of small words with PLATE above and below

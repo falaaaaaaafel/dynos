@@ -1,0 +1,13 @@
+[Unit]
+Description=Charge the battery slowly above 80 %, and run from the charger alone when it is full
+ConditionPathExistsGlob=/sys/class/power_supply/BAT*/charge_control_end_threshold
+ConditionPathExists=!/run/archiso
+
+[Service]
+ExecStart=/usr/local/lib/dynos/charging
+Restart=on-failure
+RestartSec=30
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

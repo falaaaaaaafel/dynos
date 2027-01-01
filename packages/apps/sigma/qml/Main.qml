@@ -5,9 +5,9 @@ import "Menus.js" as Menus
 AppWindow {
     id: window
     width: view.science ? 560 : 268
-    height: 460
+    height: 472
     minimumWidth: view.science ? 480 : 240
-    minimumHeight: 400
+    minimumHeight: 412
     heading: ""
     title: "Sigma"
     frame.sideShown: view.tape

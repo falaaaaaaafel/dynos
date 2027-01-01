@@ -64,6 +64,15 @@
      // picture (AppIconThemeManager, set by the shell), else the system's.
      property var appIcons: null
  
+@@ -577,7 +571,7 @@ QtObject {
+     property int settingsSidebarWidth: 232
+ 
+     // From the edges of the page to its cards.
+-    property int settingsPageInset: 32
++    property int settingsPageInset: 20
+ 
+     function settingsIconSource(name) {
+         return iconUrl("settings/" + String(name))
 @@ -829,31 +823,6 @@ QtObject {
      property int dashboardPopupLabelFontSize: 11
      property int dashboardPopupValueFontSize: 11
@@ -411,6 +420,52 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      property real mass: 0.53
  
      // Maximum overshoot when returning to compact Idle.
+--- a/components/data/BatteryRecord.js
++++ b/components/data/BatteryRecord.js
+@@ -1,6 +1,6 @@
+ .pragma library
+ 
+-// What UPower keeps about the battery of this computer: its level over the last day, and whether charging can stop early.
++// What UPower keeps about the battery of this computer, its level over the last day, and how it charges (usr/local/lib/dynos/charging).
+ // Asked with busctl, which answers in JSON. Names: https://upower.freedesktop.org/docs/Device.html. Pure.
+ var ASK = ["busctl", "--system", "--json=short"]
+ var NAME = "org.freedesktop.UPower", DEVICE = NAME + ".Device"
+@@ -8,8 +8,20 @@ var DAY = 86400, SLOTS = 48   // one column for each half hour
+ 
+ function findCommand() { return ASK.concat(["call", NAME, "/org/freedesktop/UPower", NAME, "EnumerateDevices"]) }
+ function dayCommand(path) { return ASK.concat(["call", NAME, path, DEVICE, "GetHistory", "suu", "charge", String(DAY), "300"]) }
+-function limitCommand(path) { return ASK.concat(["get-property", NAME, path, DEVICE, "ChargeThresholdSupported", "ChargeThresholdEnabled", "ChargeEndThreshold"]) }
+-function setLimitCommand(path, on) { return ["busctl", "--system", "call", NAME, path, DEVICE, "EnableChargeThreshold", "b", on ? "true" : "false"] }
++
++// How it charges: "care" slower above 80 %, "hold" never above it, "full" as fast as it goes. Only where the computer can stop early.
++var WAYS = ["care", "hold", "full"]
++var SAYS = "/run/dynos-charging"   // what goes on: "fast", "slow", "full", or nothing without the charger
++var WAY = ["sh", "-c", "test -e /usr/local/lib/dynos/charging && ls /sys/class/power_supply/BAT*/charge_control_end_threshold > /dev/null 2>&1 && { cat /var/lib/dynos/charging 2> /dev/null || echo care; }"]
++function setWayCommand(way) { return ["pkexec", "/usr/local/lib/dynos/settings", "charging", way] }
++function way(text) {
++    var word = String(text || "").trim()
++    return word === "" ? "" : WAYS.indexOf(word) >= 0 ? word : "care"
++}
++// What the page says while it charges so; "" where UPower's own word is right.
++function slowly(way, says, percent, plugged) {
++    return way === "care" && plugged && String(says || "").trim() === "slow" && percent < 100 ? "Charging slowly" : ""
++}
+ 
+ function read(line) {
+     try { return JSON.parse(line).data } catch (e) { return undefined }
+@@ -21,12 +33,6 @@ function battery(text) {
+     return list.filter(function (p) { return /\/battery_(BAT|CMB)[0-9A-Z]*$/.test(p) })[0] || ""
+ }
+ 
+-// { possible, on, end } or null: three answers, one on each line.
+-function limit(text) {
+-    var a = String(text || "").trim().split("\n").map(read)
+-    return a.length === 3 && a[0] === true && a[2] > 0 && a[2] < 100 ? { possible: true, on: a[1] === true, end: a[2] } : null
+-}
+-
+ // The level in each half hour of the last day, oldest first; -1 where nothing is known. The level stands until the next
+ // report, so an empty slot takes the one before it, but not over more than two hours: then the computer slept or was off.
+ function day(text, now) {
 --- a/components/data/Capture.js
 +++ b/components/data/Capture.js
 @@ -437,7 +437,8 @@ function wfCommand(options, job, source, screen) {
@@ -517,7 +572,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    accent: "#0a84ff", solid: false, clearness: 0.8,
 -    gravity: 9.80665, friction: 0.35, amount: 1,
 -    dockSize: 52, dockMagnified: 1.55, dockEdge: "bottom", dockHides: false, dockRecents: true, minimizeEffect: "genie",
-+    accent: "#0a84ff", solid: false, clearness: 0.8, bend: 0.6,
++    accent: "#0a84ff", solid: false, clearness: 0.8, bend: 0.6, blur: 0.25,
 +    gravity: 9.80665, friction: 0.35, amount: 1, tempo: 1.6,
 +    dockSize: 52, dockMagnified: 1.55, dockEdge: "bottom", dockHides: false, dockRecents: true, minimizeEffect: "genie", minimizeIntoApp: true,
      downloadsView: "auto", downloadsSort: "added", desktopFiles: true, desktopSort: "", edgeTiling: true,
@@ -995,7 +1050,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 +      blocks: ["styles", "styleBefore", "stylePast", "stylePut"] },
 +
 +    // There is one liquid glass (liquidglass.glsl), for windows, panels, menus and the Island alike, with one setting: Appearance,
-+    // Glass (clearness, bend and solid in DeskSettings.js).
++    // Glass (clearness, blur, bend and solid in DeskSettings.js).
 +    { id: "glass",
 +      hypr: ["decoration:blur:", "decoration:active_opacity", "decoration:inactive_opacity", "decoration:fullscreen_opacity"],
 +      prefs: ["glassEnabled", "glassPills", "glassPopups", "glassMenus", "glassClearness", "glassPopupClearness", "glassReadable", "glassColour", "glassColourStrength",
@@ -1069,7 +1124,21 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  
  // Title bars with a red, a yellow and a green button for every app window (R71):
  // what can be chosen, and what is sent to DynoShell's Hyprland plugin
-@@ -47,6 +48,8 @@ var OPTIONS = [
+@@ -18,6 +19,13 @@
+ // ratio, 32 px divided by it once, twice and three times.
+ var LAW = { height: 52, side: "left", button: 12, gap: 8 }
+ var EDGE = (LAW.height - LAW.button) / 2  // from the edges of the window to the first light
++// A sheet that lies in a window of glass, `gap` from its edges, has a corner with the same centre (law 3 and 4). SmoothRectangle measures a
++// corner as the circle that is as deep: 32 px for the window, less what the gap takes from its length.
++var RIM = LAW.gap                         // the glass beside the sheet (Corner.js, RIM)
++var WINDOW = 32, POWER = 3.022, SMOOTH = 0.6
++function sheet(gap) { return gap > 0 ? WINDOW - gap * (1 - Math.pow(2, -1 / POWER)) / (1 - Math.SQRT1_2) : 0 }
++// What lies on a sheet keeps away from its edge (Corner.js, law 6): what has a shape of its own by PLATE, words and pages by PAD.
++var PLATE = LAW.button, PAD = EDGE
+ var ROOM = 10                             // what the compositor leaves free around an app (dynos/Room.cpp)
+ var CLEAR = 2                             // rows of the app above and below a control: the compositor repeats the first one into that room
+ 
+@@ -47,6 +55,8 @@ var OPTIONS = [
        help: "Many apps draw their own title bar: their buttons move to the same side and get the same colors." }
  ]
  
@@ -1078,7 +1147,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  var SECTIONS = [
      { id: "look", heading: "The bar", icon: "windows" },
      { id: "buttons", heading: "Buttons", icon: "power" },
-@@ -207,7 +210,7 @@ function command(text, theme, extra) {
+@@ -207,7 +217,7 @@ function command(text, theme, extra) {
  
      var colours = palettes(theme)
      var pairs = [
@@ -1089,15 +1158,52 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      ].concat(Object.keys(colours).map(function (look) { return [look, colours[look].join(",")] }))
 --- a/components/data/TouchBar.js
 +++ b/components/data/TouchBar.js
-@@ -82,7 +82,7 @@ var ACTIONS = [
+@@ -78,21 +78,20 @@ var ACTIONS = [
+     { id: "sound", title: "Volume" },
+     { id: "keys", title: "Keyboard Light" },
+     { id: "dynio", title: "Dynio" },
+-    { id: "search", title: "Search" },
++    { id: "apps", title: "Horizon" },
  
      { id: "mission", title: "Mission Control" },
      { id: "desktop", title: "Show Desktop" },
 -    { id: "apps", title: "All Apps" },
-+    { id: "apps", title: "Horizon" },
      { id: "control", title: "Control Center" },
      { id: "notifications", title: "Notifications" },
++    { id: "emoji", title: "Emoji" },
  
+     { id: "previous", title: "Previous" },
+     { id: "play", title: "Play or Pause" },
+     { id: "next", title: "Next" },
+     { id: "mute", title: "Mute" },
+-    { id: "emoji", title: "Emoji" },
+-
+     { id: "screenshot", title: "Screenshot" },
++
+     { id: "dnd", title: "Do Not Disturb" },
+     { id: "dark", title: "Dark Mode" },
+     { id: "awake", title: "Keep Awake" },
+@@ -147,6 +146,11 @@ function nearest(faces, x) {
+ var LAMPS = [{ id: "dim", label: "Dim" }, { id: "bright", label: "Bright" }, { id: "keys", label: "Like the keys" }]
+ var LIT = [10, 30, 60, 300]
+ 
++// Search became a part of Horizon: a bar that has the old button shows the new one, once.
++function today(keys) {
++    return keys.map(function (k) { return k === "search" ? "apps" : k }).filter(function (k, i, all) { return typeof k !== "string" || all.indexOf(k) === i })
++}
++
+ function own(key) {
+     return typeof key === "string" ? action(key) !== null
+         : key !== null && typeof key === "object" && typeof key.label === "string" && key.label.trim() !== "" && typeof key.run === "string" && key.run.trim() !== ""
+@@ -158,7 +162,7 @@ function read(text) {
+     try { all = JSON.parse(text) } catch (error) { all = null }
+     if (all === null || typeof all !== "object" || Array.isArray(all)) all = {}
+     var known = {
+-        strip: Array.isArray(all.strip) ? all.strip.filter(own).slice(0, MOST) : DEFAULT.slice(),
++        strip: Array.isArray(all.strip) ? today(all.strip).filter(own).slice(0, MOST) : DEFAULT.slice(),
+         first: all.first === "keys" ? "keys" : "app",
+         lit: typeof all.lit === "number" && (all.lit === 0 || all.lit >= 5 && all.lit <= 3600) ? all.lit : 60,
+         lamp: LAMPS.some(function (l) { return l.id === all.lamp }) ? all.lamp : "keys",
 --- a/components/data/TouchBarWords.js
 +++ b/components/data/TouchBarWords.js
 @@ -25,7 +25,7 @@ function timerWords(timer, rings) {
@@ -1433,10 +1539,10 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      { key: "windowBlur", hypr: "decoration:blur:enabled", type: "bool", def: true, section: "blur",
        title: "Blur behind windows", icon: "opacity", help: "Seen through see-through windows, the Dock and the menus. Off is lighter on the graphics card.", words: "blur transparent glass frosted window" },
 -    { key: "blurSize", hypr: "decoration:blur:size", type: "int", min: 0, max: 100, usual: 30, def: 8, section: "blur", needs: ON_BLUR,
-+    { key: "blurSize", hypr: "decoration:blur:size", type: "int", min: 0, max: 100, usual: 30, def: 6, section: "blur", needs: ON_BLUR,
++    { key: "blurSize", hypr: "decoration:blur:size", type: "int", min: 0, max: 100, usual: 30, def: 2, section: "blur", needs: ON_BLUR,
        title: "Blur size", icon: "size", words: "blur distance radius strength" },
 -    { key: "blurPasses", hypr: "decoration:blur:passes", type: "int", min: 0, max: 10, usual: 6, def: 1, section: "blur", needs: ON_BLUR,
-+    { key: "blurPasses", hypr: "decoration:blur:passes", type: "int", min: 0, max: 10, usual: 6, def: 3, section: "blur", needs: ON_BLUR,
++    { key: "blurPasses", hypr: "decoration:blur:passes", type: "int", min: 0, max: 10, usual: 6, def: 2, section: "blur", needs: ON_BLUR,
        title: "Blur passes", icon: "repeat", help: "More passes are smoother and stronger, and cost more.", words: "blur passes quality smooth" },
      { key: "blurXray", hypr: "decoration:blur:xray", type: "bool", def: false, section: "blur", needs: ON_BLUR,
 -      title: "Floating windows show the wallpaper", icon: "eye", help: "Their blur looks through the tiled windows below. Lighter on the graphics card too.", words: "blur xray x-ray floating" },
@@ -2695,6 +2801,67 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  // installed icon theme of your choice; "" keeps the system's theme. The
  // chosen theme's files are listed once, with one `find`, when it is chosen
  // (and at start); the installed themes are listed only when Settings asks.
+--- a/components/services/BatteryManager.qml
++++ b/components/services/BatteryManager.qml
+@@ -1,7 +1,8 @@
+ import QtQuick
++import Quickshell.Io
+ import "../data/BatteryRecord.js" as Record
+ 
+-// The battery's last day and its charge limit. It lives only while the page that shows them is open.
++// The battery's last day and how it charges. It lives only while the page that shows them is open.
+ QtObject {
+     id: root
+ 
+@@ -11,8 +12,9 @@ QtObject {
+     property real now: 0
+     readonly property bool known: root.day.some(s => s.level >= 0)
+ 
+-    // { possible, on, end } or null where charging cannot stop early.
+-    property var limit: null
++    // How it charges (BatteryRecord.WAYS), "" where charging cannot stop early, and what goes on now.
++    property string way: ""
++    property string says: ""
+     property string problem: ""
+ 
+     function look() {
+@@ -24,21 +26,30 @@ QtObject {
+                 root.now = Date.now() / 1000
+                 root.day = code === 0 ? Record.day(out, root.now) : []
+             })
+-            root.lookAtLimit()
+         })
++        root.lookAtWay()
+     }
+ 
+-    function lookAtLimit() {
+-        queue.run(Record.limitCommand(root.path), 5000, (code, out) => root.limit = code === 0 ? Record.limit(out) : null)
++    function lookAtWay() {
++        queue.run(Record.WAY, 5000, (code, out) => root.way = code === 0 ? Record.way(out) : "")
+     }
+ 
+-    function setLimit(on) {
+-        queue.run(Record.setLimitCommand(root.path, on), 10000, (code, out, err) => {
++    function setWay(way) {
++        queue.run(Record.setWayCommand(way), 20000, code => {
+             root.problem = code === 0 ? "" : "The Mac did not take it"
+-            root.lookAtLimit()
++            root.lookAtWay()
+         })
+     }
+ 
++    readonly property FileView file: FileView {
++        path: Record.SAYS
++        watchChanges: true
++        printErrors: false
++        onFileChanged: reload()
++        onLoaded: root.says = text()
++        onLoadFailed: root.says = ""
++    }
++
+     readonly property CommandQueue queue: CommandQueue { id: queue; name: "Battery" }
+ 
+     Component.onCompleted: root.look()
 --- a/components/services/DeskManager.qml
 +++ b/components/services/DeskManager.qml
 @@ -2,10 +2,11 @@ import QtQuick
@@ -2718,7 +2885,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  
      readonly property string appearance: root.preferences.appearanceAuto ? "auto" : root.preferences.appearanceMode
  
-@@ -54,17 +54,21 @@ Item {
+@@ -54,17 +54,23 @@ Item {
          root.set(root.still ? Object.assign(Desk.world(id), { amount: 0 }) : Desk.world(id))
      }
  
@@ -2739,9 +2906,11 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -        root.preferences.glassClearness = clear
 -        root.preferences.glassPopupClearness = clear
 -    }
-+    // The one glass of windows, panels and the Island: how clear it is, how much its edge bends what is behind it, or none.
++    // The one glass of windows, panels and the Island: how clear it is, how much its edge bends what is behind it and how soft
++    // it makes that, or none.
 +    function setClearness(value) { root.set({ clearness: Number(value.toFixed(2)) }) }
 +    function setBend(value) { root.set({ bend: Number(value.toFixed(2)) }) }
++    function setBlur(value) { root.set({ blur: Number(value.toFixed(2)) }) }
 +    function setSolid(on) { root.set({ solid: on }) }
  
      // ---- both files the same ----------------------------------------------------------------------------------------
@@ -3378,12 +3547,13 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      "desktop-files": "finder vault folder", "desktop-terminal": "quantum console", "desktop-force-quit": "kill hang frozen", "desktop-minimise": "minimize dock",
      "desktop-zoom": "maximise maximize fill", "desktop-magnify": "zoom in larger magnifier", "desktop-magnify-less": "zoom out smaller magnifier", "desktop-magnifier": "zoom magnifier loupe", "desktop-mission-control": "expose overview", "desktop-app-windows": "expose", "desktop-one-left": "space desktop swipe",
      "desktop-one-right": "space desktop swipe", "desktop-number": "space desktop number", "desktop-picture": "screenshot capture", "desktop-picture-part": "screenshot capture area",
-@@ -20,25 +20,30 @@ var ENTRIES = [
+@@ -20,25 +20,31 @@ var ENTRIES = [
      { page: "appearance", title: "Automatic", keywords: "auto dark light sunset sunrise day evening switch" },
      { page: "appearance", title: "Color", keywords: "accent color highlight tint theme blue purple pink red orange yellow green graphite" },
      { page: "appearance", title: "Wallpaper", keywords: "background desktop picture image" },
 -    { page: "appearance", title: "Glass", keywords: "transparency reduce transparency translucent blur liquid glass opacity see through" },
 +    { page: "appearance", title: "Glass", keywords: "transparency translucent blur frosted liquid glass opacity see through clear milky island windows panels" },
++    { page: "appearance", title: "Blur", keywords: "blur glass frosted soft sharp clear none no blur radius strength transparency" },
 +    { page: "appearance", title: "Edge of the glass", keywords: "liquid glass bend refraction lens curve rim distortion" },
 +    { page: "appearance", title: "Solid", keywords: "reduce transparency no glass opaque plain" },
      { page: "appearance", title: "Text size", keywords: "font size larger text bigger letters zoom accessibility" },
@@ -3414,7 +3584,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      { page: "desktop", title: "Island", keywords: "dynamic island menu bar notch top" },
      { page: "desktop", title: "Default Apps", keywords: "browser mail email pdf viewer open with" },
      { page: "defaultapps", title: "Web browser", keywords: "default safari chrome firefox chromium internet" },
-@@ -54,7 +59,7 @@ var ENTRIES = [
+@@ -54,7 +60,7 @@ var ENTRIES = [
      { page: "island", title: "Number of the desktop", keywords: "island space workspace" },
      { page: "island", title: "Apps in the background", keywords: "island tray menu bar icons" },
      { page: "island", title: "Desktops", keywords: "island dots spaces workspaces" },
@@ -3423,7 +3593,15 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      { page: "island", title: "Waves while music plays", keywords: "island waveform equaliser equalizer" },
  
      // ---- Wi-Fi & Internet ----
-@@ -150,12 +155,12 @@ var ENTRIES = [
+@@ -97,6 +103,7 @@ var ENTRIES = [
+     // ---- Battery ----
+     { page: "battery", title: "Energy Mode", keywords: "battery low power mode saver automatic high power balanced performance energy fast" },
+     { page: "battery", title: "Turn on Low Power by itself", keywords: "low power mode automatic saver eco unplugged battery saver" },
++    { page: "battery", title: "Charging", keywords: "charge limit slow optimized battery health 80 percent stop care charger plugged in weeks" },
+     { page: "battery", title: "When you are away", keywords: "lid close idle energy inactive" },
+     { page: "battery", title: "Turn display off after", keywords: "screen sleep dark blank idle timeout minutes" },
+     { page: "battery", title: "Sleep after", keywords: "suspend idle timeout minutes standby" },
+@@ -150,12 +157,12 @@ var ENTRIES = [
      { page: "touchbarbuttons", title: "Your buttons", keywords: "touch bar customize control strip screenshot lock mission control dynio mute add drag" },
      { page: "touchbarbuttons", title: "A button for an app", keywords: "touch bar open launch app" },
  
@@ -3806,51 +3984,108 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      Binding {
          target: root.inputOptionsManager
          when: root.inputOptionsManager !== null
-@@ -150,6 +149,10 @@ Item {
+@@ -145,11 +144,16 @@ Item {
+     // The loaded page, the search box and the scrolling area (for tests).
+     readonly property Item pageItem: pageLoader.item
+     // Room the tab bar takes above the page (0 on a page without tabs).
+-    readonly property real tabBarRoom: root.pageTabs.length > 0 ? tabBar.implicitHeight + 12 : 0
++    readonly property real tabBarRoom: root.pageTabs.length > 0 ? TitleBars.PLATE + tabBar.implicitHeight : 0
+     readonly property alias tabBar: tabBar
  
      // Inner margin of the cards behind the page rows.
      readonly property real boxedPadding: 14
-+    // The sidebar and the bar let the compositor's glass through, and have only a breath of their own colour (AppFrame.qml of dynOS).
++    // The whole window is one pane of the compositor's glass, and the page is a sheet of paper that lies in it: `rim` of the glass stays
++    // free at every side, and the corners of the sheet share their centre with those of the window (AppFrame.qml of dynOS).
 +    property bool glass: false
-+    readonly property real veil: 0.4
++    readonly property real rim: root.glass ? TitleBars.RIM : 0
 +
      readonly property alias searchBox: sidebar.searchBox
      readonly property alias way: sidebar
      readonly property alias pageView: pageFlick
-@@ -703,7 +706,22 @@ Item {
+@@ -644,7 +648,7 @@ Item {
+     readonly property real sideWidth: root.settings.settingsSidebarWidth
+     // Cards do not get wider than this: the eye loses the row between a name and its control.
+     readonly property real widest: pageLoader.item && pageLoader.item.widest ? pageLoader.item.widest : 820
+-    readonly property real pageRoom: card.width - root.sideWidth - 1
++    readonly property real pageRoom: card.width - root.sideWidth - 1 - root.rim
+     readonly property real pageWidth: Math.min(root.widest, root.pageRoom - 2 * (pageLoader.item && pageLoader.item.sideRoom ? pageLoader.item.sideRoom : root.settings.settingsPageInset))
+     readonly property real pageX: root.sideWidth + 1 + Math.round((root.pageRoom - root.pageWidth) / 2)
+ 
+@@ -703,7 +707,16 @@ Item {
  
          anchors.fill: parent
  
 -        color: root.settings.windowColors.surface
 +        color: root.glass ? "transparent" : root.settings.windowColors.surface
 +
-+        Rectangle {
++        SmoothRectangle {
 +            objectName: "paper"
 +            visible: root.glass
-+            anchors { fill: parent; leftMargin: root.sideWidth; topMargin: root.barHeight }
++            anchors { fill: parent; leftMargin: root.sideWidth; topMargin: root.barHeight; rightMargin: root.rim; bottomMargin: root.rim }
 +            color: root.settings.windowColors.surface
-+        }
-+
-+        Rectangle {
-+            visible: root.glass
-+            x: root.sideWidth
-+            width: parent.width - x
-+            height: root.barHeight
-+            color: Qt.alpha(root.settings.windowColors.surface, root.veil)
++            radius: TitleBars.sheet(root.rim)
++            smoothness: TitleBars.SMOOTH
 +        }
  
          MouseArea {
              anchors.fill: parent
-@@ -714,7 +732,7 @@ Item {
+@@ -714,10 +727,12 @@ Item {
          Rectangle {
              width: root.sideWidth
              height: parent.height
--            color: root.settings.windowColors.sidebar
-+            color: Qt.alpha(root.settings.windowColors.sidebar, root.glass ? root.veil : 1)
++            visible: !root.glass
+             color: root.settings.windowColors.sidebar
          }
  
          Rectangle {
-@@ -964,6 +982,7 @@ Item {
++            visible: !root.glass       // the sheet has an edge of its own
+             x: root.sideWidth
+             width: 1
+             height: parent.height
+@@ -778,10 +793,11 @@ Item {
+         WaySidebar {
+             id: sidebar
+ 
+-            x: 8
++            // The clear edge of the glass stays free: a coloured row begins PLATE from it, its picture and all words where it ends.
++            x: TitleBars.PLATE
+             y: root.barHeight
+-            width: root.sideWidth - 17
+-            height: card.height - y
++            width: root.sideWidth - x - 9
++            height: card.height - y - root.rim
+             settings: root.settings
+             places: Catalog.places(root.can)
+             place: root.currentPageInfo ? root.currentPageInfo.place : ""
+@@ -808,7 +824,7 @@ Item {
+             visible: root.pageTabs.length > 0
+ 
+             x: root.pageX
+-            y: root.barHeight + 4
++            y: root.barHeight + TitleBars.PLATE
+             width: root.pageWidth
+             height: implicitHeight
+ 
+@@ -834,15 +850,15 @@ Item {
+ 
+             width: root.pageWidth
+ 
+-            height: card.height - y
++            height: card.height - y - root.rim
+ 
+             clip: true
+ 
+             contentWidth: width
+             contentHeight: pageLoader.height
+ 
+-            topMargin: 12
+-            bottomMargin: 28
++            topMargin: TitleBars.PAD
++            bottomMargin: TitleBars.PAD
+ 
+             boundsBehavior: Flickable.StopAtBounds
+ 
+@@ -964,6 +980,7 @@ Item {
          touchbar: touchBarPlace,
          dynio: dynioPlace,
          general: generalPlace,
@@ -3858,7 +4093,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          island: islandStep,
          defaultapps: defaultappsStep,
          printers: printersStep,
-@@ -982,8 +1001,6 @@ Item {
+@@ -982,8 +999,6 @@ Item {
          islandmore: islandPage,
          windows: windowsPage,
          windowlook: windowLookPage,
@@ -3867,7 +4102,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          workspaces: workspacesPage,
          windowrules: windowRulesPage,
          soundmore: soundPage,
-@@ -1026,6 +1043,7 @@ Item {
+@@ -1026,6 +1041,7 @@ Item {
      Component { id: keyLightStep; KeyLightStep { settings: root.settings; win: root } }
      Component { id: dynioPlace; DynioPlace { settings: root.settings; win: root } }
      Component { id: generalPlace; GeneralPlace { settings: root.settings; win: root } }
@@ -3875,7 +4110,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      Component { id: islandStep; IslandStep { settings: root.settings; win: root } }
      Component { id: defaultappsStep; DefaultAppsStep { settings: root.settings; win: root } }
      Component { id: printersStep; PrintersStep { settings: root.settings; win: root } }
-@@ -1127,26 +1145,6 @@ Item {
+@@ -1127,26 +1143,6 @@ Item {
          }
      }
  
@@ -4589,6 +4824,24 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
              SettingsToggle {
                  settings: root.settings
  
+--- a/components/settings/pages/PowerPage.qml
++++ b/components/settings/pages/PowerPage.qml
+@@ -82,10 +82,13 @@ PageColumn {
+         }
+     }
+ 
+-    Note {
++    SettingsLine {
++        settings: root.settings
+         visible: root.otherDevices.length === 0
+-        text: "Headphones, a mouse or a keyboard appear here while they are connected."
++        title: "None connected"
++        description: "Headphones, a mouse or a keyboard appear here"
+     }
++
+     // =================================
+     // NOTICES
+     // =================================
 --- a/components/settings/pages/WindowLookPage.qml
 +++ b/components/settings/pages/WindowLookPage.qml
 @@ -1,75 +1,24 @@
@@ -4855,7 +5108,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  
  PageColumn {
      id: root
-@@ -20,19 +19,46 @@ PageColumn {
+@@ -20,52 +19,72 @@ PageColumn {
  
      WallpaperRow { win: root.win }
  
@@ -4878,10 +5131,40 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -        onValueEdited: next => root.desk.setSolidness(next)
 +        value: root.desk ? root.desk.values.clearness : 0
 +        onValueEdited: next => root.desk.setClearness(next)
-+    }
-+
+     }
+ 
+     SettingsSlider {
+         settings: root.settings
+-        title: "Text size"
+-        description: "In Constants, the Island and most apps"
+-        minimum: 1
+-        maximum: 1.3
++        title: "Blur"
++        description: "How soft the glass makes what is behind it"
++        enabled: root.desk !== null && !root.desk.values.solid
++        low: "None"
++        high: "Soft"
++        minimum: 0
++        maximum: 1
+         stepSize: 0.05
+-        words: Math.round(value * 100) + "%"
+-        value: root.kept.textScale
+-        onValueEdited: next => root.kept.textScale = next
++        value: root.desk ? root.desk.values.blur : 0
++        onValueEdited: next => root.desk.setBlur(next)
+     }
+ 
+-    SettingsGap {}
+-
+-    SettingsChoice {
 +    SettingsSlider {
-+        settings: root.settings
+         settings: root.settings
+-        title: "Physics"
+-        description: "Weight and bounce of windows, menus and the Dock"
+-        enabled: root.desk !== null && !root.desk.still
+-        options: Desk.PHYSICS
+-        value: root.desk ? root.desk.physics : ""
+-        onValueEdited: next => root.desk.setPhysics(next)
 +        title: "Edge of the glass"
 +        description: "How much it bends what is behind it"
 +        enabled: root.desk !== null && !root.desk.values.solid
@@ -4892,50 +5175,80 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 +        stepSize: 0.05
 +        value: root.desk ? root.desk.values.bend : 0
 +        onValueEdited: next => root.desk.setBend(next)
-+    }
-+
-+    SettingsToggle {
-+        settings: root.settings
+     }
+ 
+     SettingsToggle {
+         settings: root.settings
+-        title: "Reduce motion"
+-        description: "Things appear in place instead of sliding and swinging"
+-        value: root.desk !== null && root.desk.still
+-        onValueEdited: on => root.desk.setStill(on)
 +        title: "Solid"
 +        description: "No glass anywhere"
 +        value: root.desk !== null && root.desk.values.solid
 +        onValueEdited: on => root.desk.setSolid(on)
      }
  
-+    SettingsGap {}
-+
-     SettingsSlider {
-         settings: root.settings
-         title: "Text size"
-@@ -45,27 +71,6 @@ PageColumn {
-         onValueEdited: next => root.kept.textScale = next
-     }
+     SettingsGap {}
  
--    SettingsGap {}
--
--    SettingsChoice {
--        settings: root.settings
--        title: "Physics"
--        description: "Weight and bounce of windows, menus and the Dock"
--        enabled: root.desk !== null && !root.desk.still
--        options: Desk.PHYSICS
--        value: root.desk ? root.desk.physics : ""
--        onValueEdited: next => root.desk.setPhysics(next)
--    }
--
--    SettingsToggle {
--        settings: root.settings
--        title: "Reduce motion"
--        description: "Things appear in place instead of sliding and swinging"
--        value: root.desk !== null && root.desk.still
--        onValueEdited: on => root.desk.setStill(on)
--    }
--
--    SettingsGap {}
--
++    SettingsSlider {
++        settings: root.settings
++        title: "Text size"
++        description: "In Constants, the Island and most apps"
++        minimum: 1
++        maximum: 1.3
++        stepSize: 0.05
++        words: Math.round(value * 100) + "%"
++        value: root.kept.textScale
++        onValueEdited: next => root.kept.textScale = next
++    }
++
 +    StepRow { win: root.win; page: "movement"; description: "Physics, speed, and less of it" }
      AdvancedRow { win: root.win; place: "appearance" }
  }
+--- a/components/settings/places/BatteryPlace.qml
++++ b/components/settings/places/BatteryPlace.qml
+@@ -2,6 +2,7 @@ import QtQuick
+ import ".."
+ import "../rows"
+ import "../../services"
++import "../../data/BatteryRecord.js" as Record
+ import "../../data/PowerRules.js" as PowerRules
+ 
+ PageColumn {
+@@ -19,7 +20,7 @@ PageColumn {
+     SettingsLine {
+         settings: root.settings
+         visible: root.battery
+-        title: !root.battery ? "" : root.power.batteryStatus
++        title: !root.battery ? "" : Record.slowly(record.way, record.says, root.power.batteryPercentage, root.power.chargeMode !== "") || root.power.batteryStatus
+         description: root.battery && root.power.batteryTimeText !== root.power.batteryStatus ? root.power.batteryTimeText : ""
+         detail: root.battery ? Math.max(0, root.power.batteryPercentage) + "%" : ""
+ 
+@@ -45,13 +46,17 @@ PageColumn {
+         }
+     }
+ 
+-    SettingsToggle {
++    SettingsDropdown {
+         settings: root.settings
+-        visible: record.limit !== null
+-        title: record.limit ? "Stop charging at " + record.limit.end + "%" : ""
+-        description: record.problem !== "" ? record.problem : "The battery ages slower when it is not always full"
+-        value: record.limit !== null && record.limit.on
+-        onValueEdited: on => record.setLimit(on)
++        visible: record.way !== ""
++        title: "Charging"
++        description: record.problem !== "" ? record.problem
++            : record.way === "hold" ? "The battery lasts longest like this when the charger stays connected for weeks"
++            : record.way === "full" ? "The battery ages faster when it is filled quickly to the end"
++            : "Half as fast above 80%. When it is full, this Mac runs from the charger alone"
++        options: [{ value: "care", label: "Slower above 80%" }, { value: "hold", label: "Stop at 80%" }, { value: "full", label: "Full speed" }]
++        value: record.way
++        onValueEdited: next => record.setWay(next)
+     }
+ 
+     SettingsSection {
 --- a/components/settings/places/DesktopPlace.qml
 +++ b/components/settings/places/DesktopPlace.qml
 @@ -54,6 +54,14 @@ PageColumn {
@@ -6037,8 +6350,8 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -  goes to Hyprland is made from `sent`, all that is edited from `values`, so the person's look is never touched and there
 -  is nothing to put back. Its rest (`LiquidGlass.overrides`) joins the overrides of Gaming and Power saver: one layer in
 -  Hyprland (`dynoshell_mode`), one way back. A test walks through every order of the five events that can meet.
-+* There is one liquid glass, that of dynOS: for windows, panels, menus and the Island. Its one setting (clearness, bend of the
-+  edge, solid) is in `~/.config/dynos/desktop.json` (`DeskSettings.glassOf`), on Settings > Appearance. Of a window
++* There is one liquid glass, that of dynOS: for windows, panels, menus and the Island. Its one setting (clearness, blur, bend of
++  the edge, solid) is in `~/.config/dynos/desktop.json` (`DeskSettings.glassOf`), on Settings > Appearance. Of a window
 +  the sidebar and the bar are glass, the page is paper (`SettingsWindow.glass`), in front and behind alike; the rows of Hyprland's blur belong to dynOS (`Owned.js`).
  * A window and its title bar on one pane of HyprGlass (R79, `plugins/titlebars`, Hyprland 0.57): HyprGlass works out its
    pane from the place and size of the window each time it draws. When a window has been listed for drawing, `onePane()` looks
@@ -6811,8 +7124,8 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          minimumSize: settingsPlace.smallest
  
 -        color: appSettings.windowColors.surface
-+        // Its sidebar and its bar are of the compositor's glass, as in every window of dynOS.
-+        readonly property bool glass: deskBackend.read && !DeskSettings.glassOf(deskBackend.values, appSettings.highContrast || userPreferences.lowResourceMode).solid
++        // One pane of the compositor's glass with the page in it, as every window of dynOS; over the whole screen it is solid.
++        readonly property bool glass: !fullscreen && deskBackend.read && !DeskSettings.glassOf(deskBackend.values, appSettings.highContrast || userPreferences.lowResourceMode).solid
 +
 +        surfaceFormat.opaque: false
 +        color: glass ? "transparent" : appSettings.windowColors.surface
@@ -7569,7 +7882,17 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      }
 --- a/tests/harness/SettingsPrograms.part.qml
 +++ b/tests/harness/SettingsPrograms.part.qml
-@@ -84,7 +84,7 @@
+@@ -38,7 +38,8 @@
+             return ok(JSON.stringify({ type: "a(udu)", data: [stage.dayOfBattery()] }) + "\n")
+         if (cmd[0] === "busctl" && cmd.indexOf("ChargeThresholdSupported") > 0)
+             return ok('{"type":"b","data":' + m.canLimit + '}\n{"type":"b","data":' + m.limited + '}\n{"type":"u","data":80}\n')
+-        if (cmd[0] === "busctl" && cmd.indexOf("EnableChargeThreshold") > 0) { m.limited = cmd[cmd.length - 1] === "true"; return ok() }
++        if (cmd[0] === "pkexec" && cmd[2] === "charging") { m.charging = cmd[3]; return ok() }
++        if (cmd[0] === "sh" && String(cmd[2]).indexOf("/var/lib/dynos/charging") > 0) return ok((m.charging || "care") + "\n")
+         // ---- Touch ID, permissions, storage, the name of the Mac, Dynio, the iPhone ----
+         if (cmd[2] === "fprintd-list")
+             return ok("found 1 devices\nDevice at /net/reactivated/Fprint/Device/0\nUsing device /net/reactivated/Fprint/Device/0\n"
+@@ -84,7 +85,7 @@
          }
          if (cmd[0] === "gio" && cmd[1] === "trash") { m.trash = 0; return ok() }
          if (cmd[0] === "hostnamectl") { if (cmd[1] === "set-hostname") m.name = cmd[3]; return ok(m.name + "\n") }
@@ -8242,13 +8565,14 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  ]
 --- a/tests/harness/settings_places_checks.js
 +++ b/tests/harness/settings_places_checks.js
-@@ -46,13 +46,15 @@
+@@ -46,13 +46,16 @@
          ["Dark", "appearance", () => stage.tap(stage.row("Dark")), () => prefs.appearanceMode === "dark" || prefs.appearanceMode],
          ["Color", "appearance", () => stage.tap(stage.collect(win.pageItem, o => o.objectName === "colour-Green")[0]), () => stage.desktop().accent === "#34c759" && prefs.customAccentColor === "#34c759" || JSON.stringify(stage.desktop())],
          ["a theme chosen behind Advanced is the desktop's colour too", "", () => prefs.accentThemeId = "rose", () => /^#[0-9a-f]{6}$/.test(stage.desktop().accent) && stage.desktop().accent !== "#34c759" || stage.desktop().accent],
 -        ["Glass: half", "appearance", () => stage.slide("Glass", 0.5), () => stage.desktop().clearness === 0.5 && stage.desktop().solid === false && prefs.glassClearness === 25 || JSON.stringify(stage.desktop())],
 -        ["Glass: solid", "appearance", () => stage.slide("Glass", 1), () => stage.desktop().solid === true || JSON.stringify(stage.desktop())],
 +        ["Glass: half", "appearance", () => stage.slide("Glass", 0.5), () => stage.desktop().clearness === 0.5 || JSON.stringify(stage.desktop())],
++        ["Blur: none", "appearance", () => stage.slide("Blur", 0), () => stage.desktop().blur === 0 && stage.desktop().clearness === 0.5 || JSON.stringify(stage.desktop())],
 +        ["Edge of the glass: flat", "appearance", () => stage.slide("Edge of the glass", 0), () => stage.desktop().bend === 0 && stage.desktop().clearness === 0.5 || JSON.stringify(stage.desktop())],
 +        ["Solid", "appearance", () => stage.flip("Solid"), () => stage.desktop().solid === true && stage.desktop().clearness === 0.5 || JSON.stringify(stage.desktop())],
 +        ["Solid: glass again", "appearance", () => stage.flip("Solid"), () => stage.desktop().solid === false || JSON.stringify(stage.desktop())],
@@ -8263,7 +8587,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          ["reduced motion chosen elsewhere is the desktop's too", "", () => prefs.reducedMotion = true, () => stage.desktop().amount === 0 || JSON.stringify(stage.desktop())],
          ["... and off again", "", () => prefs.reducedMotion = false, () => stage.desktop().amount === 0.5 || JSON.stringify(stage.desktop())],
          ["what the Dock keeps in the file stays", "", () => { FakeSystem.files["/cfg/dynos/desktop.json"] = '{"pinned":["a","b"],"dockSize":60}'; desk.text = FakeSystem.files["/cfg/dynos/desktop.json"]; desk.setAccent("#0a84ff") }, () => stage.desktop().pinned.join() === "a,b" && stage.desktop().dockSize === 60 || JSON.stringify(stage.desktop())],
-@@ -64,6 +66,7 @@
+@@ -64,6 +67,7 @@
          ["Magnification", "desktop", () => stage.slide("Magnification", 0), () => stage.desktop().dockMagnified === 1 || JSON.stringify(stage.desktop())],
          ["Position on screen", "desktop", () => stage.choose("Position on screen", "Left"), () => stage.desktop().dockEdge === "left" || JSON.stringify(stage.desktop())],
          ["Minimize windows using", "desktop", () => stage.choose("Minimize windows using", "Scale"), () => stage.desktop().minimizeEffect === "scale" || JSON.stringify(stage.desktop())],
@@ -8271,7 +8595,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          ["Automatically hide and show the Dock", "desktop", () => stage.flip("Automatically hide and show the Dock"), () => stage.desktop().dockHides === true || JSON.stringify(stage.desktop())],
          ["Show recent apps in the Dock", "desktop", () => stage.flip("Show recent apps in the Dock"), () => stage.desktop().dockRecents === false || JSON.stringify(stage.desktop())],
          ["Open Downloads as", "desktop", () => stage.choose("Open Downloads as", "Grid"), () => stage.desktop().downloadsView === "grid" || JSON.stringify(stage.desktop())],
-@@ -74,8 +77,8 @@
+@@ -74,8 +78,8 @@
          ["Windows are not tiled at the edges", "desktop", () => stage.flip("Tile windows at the edges of the screen"), () => stage.desktop().edgeTiling === false || JSON.stringify(stage.desktop())],
          ["Each corner of the screen", "desktop", () => ["Mission Control", "App windows", "Lock screen", "Display off"].forEach((what, i) => { const menu = stage.collect(stage.row("Hot Corners"), o => o.openList !== undefined && o.words !== undefined)[i]; menu.openList(); menu.pick(menu.options.findIndex(o => o.label === what)) }), () => { const d = stage.desktop(); return [d.cornerTopLeft, d.cornerTopRight, d.cornerBottomLeft, d.cornerBottomRight].join() === "mission,expose,lock,screenOff" || JSON.stringify(d) }],
          ["... and nothing again", "desktop", () => { const menu = stage.collect(stage.row("Hot Corners"), o => o.words === "Top left corner")[0]; menu.openList(); menu.pick(0) }, () => stage.desktop().cornerTopLeft === "" || JSON.stringify(stage.desktop())],
@@ -8282,7 +8606,17 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          ["Default browser", "defaultapps", () => stage.choose("Web browser", "Chromium"), () => ["x-scheme-handler/https", "x-scheme-handler/http", "text/html"].every(t => stage.machine.defaults[t] === "chromium.desktop") && stage.row("Web browser").value === "chromium" || JSON.stringify(stage.machine.defaults)],
          ["Default app for pictures gets only what it opens", "defaultapps", () => stage.choose("Pictures", "Firefox"), () => stage.machine.defaults["image/jpeg"] === "firefox.desktop" && stage.machine.defaults["image/png"] === undefined || JSON.stringify(stage.machine.defaults)],
          ["Island shape", "island", () => stage.choose("Shape", "Notch"), () => prefs.cornerStyle === "notch" || prefs.cornerStyle],
-@@ -248,7 +251,7 @@
+@@ -146,7 +150,8 @@
+         // ---- Battery ----
+         ["Energy Mode", "battery", () => stage.choose("Energy Mode", "Low Power"), () => power.activeMode === "eco" || power.activeMode],
+         ["the last day is drawn", "battery", () => {}, () => { const n = stage.collect(win.pageItem, o => o.modelData !== undefined && o.modelData && o.modelData.level >= 0 && o.visible).length; return n > 30 && n < 48 || n + " columns" }],
+-        ["Stop charging at 80%", "battery", () => stage.flip("Stop charging at 80%"), () => stage.machine.limited === true && stage.row("Stop charging at 80%").value === true || "not limited"],
++        ["Charging is slower above 80%", "battery", () => {}, () => stage.row("Charging").value === "care" || stage.row("Charging").value],
++        ["Charging stops at 80%", "battery", () => stage.choose("Charging", "Stop at 80%"), () => stage.machine.charging === "hold" && stage.row("Charging").value === "hold" || stage.machine.charging],
+         ["Saver without the charger", "battery", () => stage.choose("Turn on Low Power by itself", "Without the charger"), () => prefs.powerSaverOnBattery === true && prefs.powerSaverBelow === 0 || "off"],
+         ["Saver below 30%", "battery", () => stage.choose("Turn on Low Power by itself", "Below 30%"), () => prefs.powerSaverOnBattery === false && prefs.powerSaverBelow === 30 || prefs.powerSaverBelow],
+         ["Turn display off after", "battery", () => stage.choose("Turn display off after", "3 minutes"), () => prefs.idleScreensOffMinutes === 3 || prefs.idleScreensOffMinutes],
+@@ -248,7 +253,7 @@
          ["Restore Default", "", () => stage.press("Default buttons", "Restore Default"), () => stage.barKeys() === "light,sound,dynio" || stage.barKeys()],
          ["A bar that does not run is started", "touchbar", () => { const b = stage.collect(win.pageItem, o => o.heading === "The Touch Bar is off" && o.actionClicked !== undefined)[0]; stage.off = b.visible; b.actionClicked() }, () => stage.off === true && stage.machine.barRuns && !stage.collect(win.pageItem, o => o.heading === "The Touch Bar is off")[0].visible || "still off"],
  
@@ -8291,7 +8625,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          ["Another voice, which says hello", "dynio", () => stage.choose("Voice", "Faradine, bright and quick"), () => stage.dynioState.voice === "Faradine" && stage.machine.said.some(l => /"do":"preview","voice":"Faradine"/.test(l)) || stage.machine.said.join()],
          ["Thinks with", "dynio", () => stage.choose("Thinks with", "The small one, faster"), () => stage.dynioState.model === "small" || stage.machine.said.join()],
          ["The large one is fetched, and it says how far", "dynio", () => stage.press("The large one, better", "Get it"), () => /1.3 GB of 5.2 GB/.test(stage.row("The large one, better").description) || stage.row("The large one, better").description],
-@@ -256,7 +259,7 @@
+@@ -256,7 +261,7 @@
          ["Keep our conversations", "dynio", () => stage.flip("Keep our conversations"), () => stage.dynioState.history === true || stage.machine.said.join()],
          ["Dynio off", "dynio", () => stage.flip("Use Dynio"), () => stage.machine.dynio === false && !stage.on(stage.row("Voice")) || "still on"],
          ["Dynio on again", "", () => stage.flip("Use Dynio"), () => stage.machine.dynio === true && stage.on(stage.row("Voice")) || "still off"],
@@ -8300,7 +8634,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  
          // ---- General ----
          ["About", "general", () => stage.tap(stage.row("About")), () => win.currentPage === "about" || win.currentPage],
-@@ -293,8 +296,6 @@
+@@ -293,8 +298,6 @@
          ["Test the hardware", "experts", () => stage.press("Test the hardware", "Test\u2026"), () => FakeSystem.log.indexOf("exec:dynos-quantum --title dynOS -e dynos-app check") >= 0 || "not opened"],
  
          // ---- behind Advanced ----
@@ -8494,7 +8828,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      assert.equal(r.values.shadowEnabled, true);
 --- a/tests/unit/desk-settings.test.cjs
 +++ b/tests/unit/desk-settings.test.cjs
-@@ -35,13 +35,16 @@ check(() => assert.equal(note({ downloadsView: 'list' }), ''));
+@@ -35,13 +35,18 @@ check(() => assert.equal(note({ downloadsView: 'list' }), ''));
  check(() => assert.match(note({ dockEdge: 'left', downloadsView: 'fan' }), /at a side/));
  check(() => assert.equal(note({ dockEdge: 'left', downloadsView: 'list' }), ''));
  
@@ -8511,6 +8845,8 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 +check(() => assert.equal(d.glassOf(usual, true).solid, true, 'high contrast and Power saver'));
 +check(() => assert.equal(d.values('{"bend":"much"}').bend, 0.6));
 +check(() => assert.equal(d.values('{"bend":0}').bend, 0));
++check(() => assert.equal(d.values('{"blur":0}').blur, 0));
++check(() => assert.equal(d.values('{}').blur, 0.25));
  check(() => assert.deepEqual(plain(d.soundPatch(usual, true, 70)), { sounds: true, soundLevel: 0.7 }));
  check(() => assert.equal(d.soundPatch(usual, true, 60), null));
  check(() => assert.deepEqual(plain(d.soundPatch(usual, false, 60)), { sounds: false, soundLevel: 0.6 }));
@@ -9190,6 +9526,27 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  check(() => assert.deepEqual(read(both).filter(p => p[0] === 'app').map(p => p[1]), ['Code|never', 'code|never', 'org.quickshell|never'], 'each name'));
  // Every key is one the plugin reads.
  for (const key of new Set(said.map(p => p[0])))
+--- a/tests/unit/touch-bar.test.cjs
++++ b/tests/unit/touch-bar.test.cjs
+@@ -32,7 +32,7 @@ same(m.spots([10, 20], 100), [{ left: 62, right: 72 }, { left: 80, right: 100 }]
+ 
+ // ---- moving ----
+ 
+-const [a, b, c, d, e, f] = ['light', 'sound', 'keys', 'dynio', 'search', 'lock'];
++const [a, b, c, d, e, f] = ['light', 'sound', 'keys', 'dynio', 'mission', 'lock'];
+ same(m.put([], a, 0), [a]);
+ same(m.put([a, b], c, 0), [c, a, b]);
+ same(m.put([a, b], c, 2), [a, b, c]);
+@@ -70,6 +70,9 @@ const usual = { strip: ['light', 'sound', 'dynio'], first: 'app', lit: 60, lamp:
+ for (const text of ['', '{', '[]', '7', 'null', '{}']) same(m.read(text), usual, `the usual for ${text || 'nothing'}`);
+ same(m.read('{"strip":["lock","nope",7,{"label":"A","run":"b"},{"label":"","run":"b"},null],"first":"keys","lit":0,"lamp":"dim","click":false,"later":1}'),
+     { strip: ['lock', { label: 'A', run: 'b' }], first: 'keys', lit: 0, lamp: 'dim', click: false, later: 1 });
++same(m.read('{"strip":["search","light","apps"]}').strip, ['apps', 'light'], 'the old Search is Horizon, and there once');
++check(() => assert.equal(new Set(m.ACTIONS.map((x) => x.title)).size, m.ACTIONS.length, 'no two buttons with one name'));
++check(() => assert.equal(m.action('search'), null, 'Horizon is offered once'));
+ same(m.read('{"strip":[],"lit":2,"lamp":"red"}'), { ...usual, strip: [] }, 'no buttons is a choice too');
+ same(m.read(m.write(m.withValues(m.read('{"later":1}'), { lit: 10 }))), { ...usual, lit: 10, later: 1 }, 'written and read again');
+ same(m.litChoices(60).map((x) => x.label), ['10 seconds', '30 seconds', '1 minute', '5 minutes', 'Never']);
 --- a/tests/unit/wallpaper.test.cjs
 +++ b/tests/unit/wallpaper.test.cjs
 @@ -127,6 +127,11 @@ check(() => assert.deepEqual(plain(m.parallaxBox(1920, 1080, 20, 'vertical', 1))
@@ -9763,7 +10120,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      // The names of a Lua config, without Hyprland's own number.
      assert.deepEqual(plain(k.foreignBinds(binds, {})), { 'SUPER+mouse-left': 'drag', 'SUPER+wheel-up': 'toggle special', 'SUPER+2': 'focus' });
 --- a/components/data/Calculator.js	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,181 +0,0 @@
 -.pragma library
 -
@@ -9948,7 +10305,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -}
 \ No newline at end of file
 --- a/components/data/HyprGlass.js	2026-12-31 23:56:34.874410093 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,415 +0,0 @@
 -.pragma library
 -.import "../theme/ThemeTints.js" as ThemeTints
@@ -10366,7 +10723,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    })
 -}
 --- a/components/data/LiquidGlass.js	2026-12-31 23:56:34.875906188 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,471 +0,0 @@
 -.pragma library
 -.import "HyprGlass.js" as HyprGlass
@@ -10840,7 +11197,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    return next
 -}
 --- a/components/data/SpotlightSelection.js	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,46 +0,0 @@
 -.pragma library
 -
@@ -10889,7 +11246,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    return index >= 0 && index < total ? index : 0
 -}
 --- a/components/data/WindowAnimations.js	2026-12-31 23:56:34.878324444 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,603 +0,0 @@
 -.pragma library
 -.import "WindowOptions.js" as WindowOptions
@@ -11495,7 +11852,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    return curves.concat(lines)
 -}
 --- a/components/data/WindowStyles.js	2026-12-31 23:56:34.880994375 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,341 +0,0 @@
 -.pragma library
 -.import "WindowOptions.js" as WindowOptions
@@ -11839,7 +12196,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    return has(look, "animations") && ["borderangle", "shadowangle", "glowangle"].some(function (id) { return has(look.animations, id) && look.animations[id].on })
 -}
 --- a/components/popup/SpotlightPopup.qml	2026-12-31 23:56:35.000339583 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,1115 +0,0 @@
 -import QtQuick
 -import Quickshell
@@ -12957,7 +13314,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/services/ApplicationManager.qml	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,16 +0,0 @@
 -import QtQuick
 -
@@ -12976,7 +13333,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/services/CommandManager.qml	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,140 +0,0 @@
 -import QtQuick
 -import Quickshell.Io
@@ -13119,7 +13476,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -
 -}
 --- a/components/settings/AnimationPreview.qml	2026-12-31 23:56:34.886087524 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,246 +0,0 @@
 -import QtQuick
 -import QtQuick.Shapes
@@ -13368,7 +13725,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    Accessible.name: "Play the animation"
 -}
 --- a/components/settings/AnimationRow.qml	2026-12-31 23:56:34.886263396 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,117 +0,0 @@
 -import QtQuick
 -import "../data/WindowAnimations.js" as WindowAnimations
@@ -13488,7 +13845,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/CurveEditor.qml	2026-12-31 23:56:34.887410689 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,298 +0,0 @@
 -import QtQuick
 -import QtQuick.Shapes
@@ -13789,7 +14146,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/CurveGraph.qml	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,55 +0,0 @@
 -import QtQuick
 -import QtQuick.Shapes
@@ -13847,7 +14204,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/CurveTiles.qml	2026-12-31 23:56:34.887520484 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,87 +0,0 @@
 -import QtQuick
 -import "../data/WindowAnimations.js" as WindowAnimations
@@ -13937,7 +14294,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/GlassLook.qml	2026-12-31 23:56:34.887699217 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,48 +0,0 @@
 -import QtQuick
 -import "../data/InputSettings.js" as InputSettings
@@ -13988,7 +14345,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    function setBlock(key, value) { root.store(LiquidGlass.withTurning(root.stored, value)) }
 -}
 --- a/components/settings/GlassOptions.qml	2026-12-31 23:56:34.887833870 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,360 +0,0 @@
 -import QtQuick
 -import "../theme/Glass.js" as Glass
@@ -14351,7 +14708,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/GlassPicture.qml	2026-12-31 23:56:34.887983751 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,287 +0,0 @@
 -import QtQuick
 -import QtQuick.Effects
@@ -14641,7 +14998,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/LivingColours.qml	2026-12-31 23:56:34.889139197 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,73 +0,0 @@
 -import QtQuick
 -import "../data/WindowAnimations.js" as WindowAnimations
@@ -14717,7 +15074,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/PictureTile.qml	2026-12-31 23:56:34.890002999 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,87 +0,0 @@
 -import QtQuick
 -
@@ -14807,7 +15164,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/StyleTile.qml	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,180 +0,0 @@
 -import QtQuick
 -import QtQuick.Effects
@@ -14990,7 +15347,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/WindowStyleList.qml	2026-12-31 23:56:34.896299938 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,185 +0,0 @@
 -import QtQuick
 -import "../data/WindowStyles.js" as WindowStyles
@@ -15178,7 +15535,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/pages/LiquidGlassPage.qml	2026-12-31 23:56:34.898519992 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,145 +0,0 @@
 -import QtQuick
 -import ".."
@@ -15326,7 +15683,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/components/settings/pages/WindowMotionPage.qml	2026-12-31 23:56:34.900416114 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,325 +0,0 @@
 -import QtQuick
 -import ".."
@@ -15654,7 +16011,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    }
 -}
 --- a/tests/unit/calculator.test.cjs	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,43 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';
@@ -15700,7 +16057,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -assert.equal(context.evaluate('2/0').error, 'Division by zero');
 -console.log(`Calculator tests passed (${cases.length} valid, 6 invalid).`);
 --- a/tests/unit/fixtures/hyprctl-animations-0.57.2.json	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,331 +0,0 @@
 -[[
 -{
@@ -16034,7 +16391,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    "Y1": 1.00
 -}]]
 --- a/tests/unit/hyprglass.test.cjs	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,148 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';
@@ -16185,7 +16542,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -
 -console.log(`ok   hyprglass: ${cases} cases`);
 --- a/tests/unit/liquid-glass.test.cjs	2026-12-31 23:56:34.927857046 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,260 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';
@@ -16448,7 +16805,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -
 -console.log(`ok   liquid-glass: ${cases} cases`);
 --- a/tests/unit/spotlight-selection.test.cjs	2026-12-29 02:21:21.000000000 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,44 +0,0 @@
 -'use strict';
 -const assert = require('node:assert/strict');
@@ -16495,7 +16852,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -
 -console.log(`SpotlightSelection tests passed (${cases} cases).`);
 --- a/tests/unit/window-animations.test.cjs	2026-12-31 23:56:34.929469059 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,148 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';
@@ -16646,7 +17003,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -
 -console.log(`ok   window-animations: ${cases} cases`);
 --- a/tests/unit/window-styles.test.cjs	2026-12-31 23:56:34.930196534 +0700
-+++ /dev/null	2027-01-01 15:41:03.616689544 +0700
++++ /dev/null	2027-01-01 17:50:07.701469382 +0700
 @@ -1,148 +0,0 @@
 -#!/usr/bin/env node
 -'use strict';

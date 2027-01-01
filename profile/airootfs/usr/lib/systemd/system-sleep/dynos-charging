@@ -1,0 +1,6 @@
+#!/bin/sh
+# While the computer sleeps nobody can pause the charging, so it stops at 80 % until it wakes (usr/local/lib/dynos/charging).
+case $1 in
+    pre) systemctl stop dynos-charging.service ;;
+    post) systemctl --no-block start dynos-charging.service ;;
+esac

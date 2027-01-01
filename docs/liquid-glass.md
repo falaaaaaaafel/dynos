@@ -16,36 +16,43 @@ edge mirrors by Fresnel's formulas (`dynos/liquidglass.glsl`). There are two pla
 
 There is no plug-in: the code is part of our compositor and of our apps.
 
-There is one setting for all of it, in `~/.config/dynos/desktop.json`, on Constants > Appearance: `clearness`, `bend` (how strongly the
-edge bends what is behind it) and `solid` (no glass at all). The desktop shell hands it to the compositor
-(`hyprctl dynos glass default dark 0.5 7 1 0.6`); the Island has no glass of its own, it only says where its surfaces are.
+There is one setting for all of it, in `~/.config/dynos/desktop.json`, on Constants > Appearance: `clearness`, `blur` (0 is none, 1 a Gaussian of
+8 pixels; it comes as 0.25), `bend` (how strongly the edge bends what is behind it) and `solid` (no glass at all). The desktop shell hands it
+to the compositor (`hyprctl dynos glass default dark 0.5 7 1 0.6 0.25`) and, in `~/.local/state/dynos/look.json`, to our apps, whose menus,
+dialogs and buttons draw their own (`common/Desk.cpp`, `look/GlassGround.qml`). The Island has no glass of its own, it only says where its
+surfaces are.
 
 A panel says so with its blur region (`ext-background-effect`). One box is one pane, and how many pixels its top row is shorter at each
 end is how round its corners are. Boxes that do not touch are panes of their own: the Island and the pills beside it are one surface.
 
 ## How it looks
 
-It is clear and not milky. What is behind is bent only near the edge, as by a lens, and there it is sharp; in the middle it is soft.
-`bend` lifts the pane from what is behind it, by 5 to 28 pixels, and lets the clear edge reach further in. The level middle lies lower, so
-nothing jumps where the edge ends, and light is never moved further than 22 pixels: that is as far as a pane looks around itself when
-something changes.
+It is clear and not milky, and one glass from edge to edge: as soft and as readable everywhere. There is no border between a sharp rim and a
+soft middle; there was one, and it looked like a frame around a picture. What is behind is bent near the edge, as by a lens. How wide that
+edge is comes from the corner (`wideOf`): a little in a button or a menu, 1.8 times as much in a window or a panel as round as one. What
+shows its curve is the light on it: brighter where the edge turns to the lamp, darker where it turns away, by a power of the slope, so that
+it fades inwards without an end, and hardly any of it is left where words begin. `bend` lifts the pane from what is behind it, by 5 to 28
+pixels. The level middle lies lower, so nothing jumps where the edge ends, and light is never moved further than 22 pixels, 40 in a window:
+that is as far as a pane looks around itself when something changes.
 A fine line of light runs along the rim, brightest towards the lamp at the upper left and, weaker, across from it. The glass takes just as
-much of its own light or dark colour as the text on it needs (WCAG contrast, 7 unless a panel says something else), measured against the
-darkest and the brightest light around each pixel, and gives colours back that the blur took (`glassTone`, `glassLit`).
+much of its own light or dark colour as the text on it needs (WCAG contrast, 7 unless a panel says something else), each pixel by itself:
+a rule that looks for the brightest light around here puts a dark cloud around it. The curve of that rule is nearly straight for the eye, or
+what is bright behind the glass would be a flat disc with an edge and not a soft spot. And it gives colours back that the blur took
+(`glassTone`, `glassLit`).
 
 ## Why it costs so little
 
 A pane keeps its finished picture (`Panes.cpp`), and only what has changed behind it is worked out again:
 
-1. *gather*: what is behind, put together to an eighth of the width and height.
-2. *blur*: a Gaussian in two directions at that size, 9 looks for 17 pixels.
-3. *around*: the darkest and the brightest light around each pixel, at that size.
-4. *level*: the middle of the pane, where its surface is level and bends nothing, at a quarter of the width and height.
-5. *edge*: the rim pixel for pixel, with all of the optics.
-6. Onto the screen: one look per pixel.
+1. *gather*: what is behind, put together as small as its blur hides: to a quarter of the width and height with the blur it comes with, and
+   not at all without blur.
+2. *blur*: a Gaussian in two directions at that size, 9 looks for 17 pixels at most.
+3. *level*: the middle of the pane, where its surface is level and bends nothing, at half the width and height; pixel for pixel without blur.
+4. *edge*: the rim pixel for pixel, with all of the optics.
+5. Onto the screen: one look per pixel.
 
 The compositor remembers with each damage whose doing it is (`CCause`). A panel that only changes what is written on it leaves its glass as
-it is, and then only step 6 is done. A pane that changes its size on every frame gets pictures with room to grow, so no memory is asked for
+it is, and then only step 5 is done. A pane that changes its size on every frame gets pictures with room to grow, so no memory is asked for
 on the way. The old way cleared and replaced three pictures as large as the screen in each frame.
 
 For one pane of 1400 × 1040 pixels on an Intel Iris Plus 645, in milliseconds at its highest clock
@@ -58,8 +65,10 @@ For one pane of 1400 × 1040 pixels on an Intel Iris Plus 645, in milliseconds a
 ## A window
 
 A window of our apps is one pane of glass from edge to edge, so its bright, bent edge goes all the way round it. The sidebar and the
-bar are that glass and nothing else. The page is a sheet of paper in it: 8 pixels of glass stay free beside and below it, and its round
-corners share their centre with those of the window (`kit/AppFrame.qml`). Glass that ended where the page begins looked broken there.
+bar are that glass and nothing else. The page is a sheet of paper in it: 8 pixels of glass (`RIM`) stay free beside and below it, and the
+round corners of the sheet share their centre with those of the window (`kit/AppFrame.qml`). Glass that ended where the page begins looked
+broken there. On the sheet a card stays 12 pixels from the edge and words 20 (`look/Corner.js`, 6), in the dialogs too. Apps of others are
+left as they are.
 
 Three things keep that light. The app says where the paper is, and no glass is made behind it (`common/Solid.cpp`). The corners of the
 page are cut by four small squares that take away what was drawn below them, where Qt would need a picture of the whole page
@@ -96,14 +105,13 @@ lets the shell tell where its panes are and draws several panes of a panel in on
 | Readable text | an extra layer, measured on an 8 x 8 grid, off by default | guaranteed for each pixel, always on |
 | Odd shapes | follows any outline (distance field from the panel's alpha) | rounded boxes, capsules, circles |
 | Glass over glass, video | watches what is drawn below | the compositor's own damage tracking |
-| Settings | very many | three: clearness, bend, solid |
+| Settings | very many | four: clearness, blur, bend, solid |
 
 ## Taken over, as ideas
 
 No code was copied.
 
-- The glass looks at its surroundings and not only at one pixel. A pattern behind text is pressed together instead of
-  being cut off (`glassTone`, `worst`).
+- A pattern behind text is pressed together instead of being cut off (`glassTone`).
 - Blurred glass gets back some of the colour that blurring takes away.
 - The picture of a pane is kept until something behind it changes. Ours is kept in parts, and what a surface changes on itself does not count.
 

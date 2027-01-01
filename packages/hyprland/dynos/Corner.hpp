@@ -42,6 +42,7 @@ namespace Dynos {
         return 2 * static_cast<int>(32 * share / 2 + 0.5);
     }
     inline constexpr int BAR = golden(GOLD), SIDE = golden(1 / GOLD), LIGHT = golden(1 / GOLD / GOLD), GAP = golden(1 / GOLD / GOLD / GOLD);
+    inline constexpr int RIM = GAP; // the glass beside the sheet of a window (Corner.js)
     static_assert(BAR == 52 && SIDE == 20 && LIGHT == 12 && GAP == 8 && 2 * SIDE + LIGHT == BAR);
 
     // How far such a corner of the length `reach` comes in from the side, `down` from the top.

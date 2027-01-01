@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../../shell/kit"
+import "../../shell/look/Corner.js" as Corner
 import "Held.js" as Held
 import "Menus.js" as Menus
 import "PageList.js" as PageList
@@ -21,10 +22,10 @@ FocusScope {
         id: grid
         readonly property int across: Math.max(1, Math.floor((width - leftMargin - rightMargin) / (sheet.cell + 24)))
         anchors.fill: parent
-        topMargin: sheet.above + 10
-        bottomMargin: sheet.below + 16
-        leftMargin: 12
-        rightMargin: 12
+        topMargin: sheet.above + Corner.PLATE
+        bottomMargin: sheet.below + Corner.PLATE
+        leftMargin: Corner.PLATE
+        rightMargin: Corner.PLATE
         cellWidth: Math.floor((width - leftMargin - rightMargin) / across)
         cellHeight: sheet.cell + 34
         model: sheet.doc.folio

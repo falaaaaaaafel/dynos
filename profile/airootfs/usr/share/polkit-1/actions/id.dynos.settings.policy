@@ -3,7 +3,7 @@
 <policyconfig>
   <vendor>dynOS</vendor>
   <!-- One program for the settings that belong to the whole Mac; its first word decides who may use it. When the keys go dark is
-       no secret: whoever sits here may choose it. Where a finger counts as the password is for administrators. -->
+       no secret, nor is how the battery charges: whoever sits here may choose it. Where a finger counts as the password is for administrators. -->
   <action id="id.dynos.settings.keyboard-light">
     <description>Choose when the keyboard light goes out</description>
     <message>Constants wants to change when the keyboard light goes out.</message>
@@ -14,6 +14,17 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/local/lib/dynos/settings</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">keyboard-light</annotate>
+  </action>
+  <action id="id.dynos.settings.charging">
+    <description>Choose how the battery charges</description>
+    <message>Constants wants to change how the battery charges.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/lib/dynos/settings</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">charging</annotate>
   </action>
   <action id="id.dynos.settings.touch-id">
     <description>Change what Touch ID opens</description>

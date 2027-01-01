@@ -15,8 +15,14 @@ namespace Newton {
     inline constexpr double ANGLE = 68 * std::numbers::pi / 180;
 
     // Balance of surface tension and gravity: how far the edge is felt. A wide pane is 2·l·sin(ANGLE/2) thick.
-    inline double capillary(double gravity) {
-        return PANE / (2 * std::sin(ANGLE / 2)) * std::sqrt(9.80665 / std::max(gravity, 0.05));
+    // The edge of a large pane with a large corner is wider than that of a menu: up to WIDEST times, for a window. It is as if that pane
+    // were of a liquid with more tension. `deep`: its corner as the radius of a circle that is as deep.
+    inline constexpr double WIDEST = 1.8, LARGE = 32, MENU = 12;
+    inline double wideOf(double deep) {
+        return 1 + (WIDEST - 1) * std::clamp((deep - MENU) / (LARGE - MENU), 0.0, 1.0);
+    }
+    inline double capillary(double gravity, double wide = 1) {
+        return wide * PANE / (2 * std::sin(ANGLE / 2)) * std::sqrt(9.80665 / std::max(gravity, 0.05));
     }
 
     // From the edge inwards: how steep the surface is and how thick the glass. Entry i is at reach·(i/31)², so the
@@ -37,8 +43,8 @@ namespace Newton {
 
     // The cross-section of a drop of the half width `half`: from its top, x' = cos φ, z' = sin φ, φ' = k + z/l².
     // Its curvature k at the top is what makes it `half` wide where φ reaches ANGLE.
-    inline SPane paneOf(double half, double gravity) {
-        const double L = capillary(gravity);
+    inline SPane paneOf(double half, double gravity, double wide = 1) {
+        const double L = capillary(gravity, wide);
         SPane        pane;
         pane.reach = std::min(std::max(half, 1.0), 8 * L); // further in it is level to a hundredth of a pixel
 

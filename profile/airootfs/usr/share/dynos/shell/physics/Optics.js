@@ -7,14 +7,18 @@ var ANGLE = 68 * Math.PI / 180            // at which its edge meets what it lie
 var N = 32
 var known = {}
 
+// How much wider the bent edge of a pane is than usual, from its corner as the radius of a circle that is as deep (Optics.hpp).
+var WIDEST = 1.8, LARGE = 32, MENU = 12
+function wideOf(deep) { return 1 + (WIDEST - 1) * Math.max(0, Math.min(1, (deep - MENU) / (LARGE - MENU))) }
 function capillary() { return PANE / (2 * Math.sin(ANGLE / 2)) * Math.sqrt(9.80665 / Math.max(Newton.world.gravity, 0.05)) }
 
 // { reach, thickness, slope: [32], rise: [32] }, entry i at the depth reach·(i/31)²
-function paneOf(half) {
-    var name = Math.round(half * 2) + "/" + Newton.world.gravity
+function paneOf(half, wide) {
+    wide = Math.round((wide || 1) * 50) / 50
+    var name = wide + "/" + Math.round(half * 2) + "/" + Newton.world.gravity
     if (known[name]) return known[name]
     half = Math.round(half * 2) / 2
-    var l = capillary(), reach = Math.min(Math.max(half, 1), 8 * l), step = Math.min(l, reach) / 30
+    var l = capillary() * wide, reach = Math.min(Math.max(half, 1), 8 * l), step = Math.min(l, reach) / 30
     function next(p, k, h) {
         var f = function (z, a) { return [Math.cos(a), Math.sin(a), k + z / (l * l)] }
         var A = f(p[1], p[2]), B = f(p[1] + A[1] * h / 2, p[2] + A[2] * h / 2), C = f(p[1] + B[1] * h / 2, p[2] + B[2] * h / 2), D = f(p[1] + C[1] * h, p[2] + C[2] * h)

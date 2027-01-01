@@ -1,7 +1,7 @@
 """Stands in for DynoShell's tests/harness/qt_runner.py: the same harness, drawn by the graphics card into memory, with a
 picture of every step once it has settled. usage: photo_runner.py IMPORT_PATH QML_FILE TIMEOUT; PHOTOS=folder, SCALE=2"""
 import os, sys
-os.environ.setdefault("QSG_RHI_BACKEND", "opengl")
+os.environ.setdefault("QSG_RHI_BACKEND", "opengl"); os.environ.setdefault("QT_QUICK_BACKEND", "rhi")
 from PySide6.QtCore import QElapsedTimer, QEvent, QPointF, QSize, Qt, QTimer, QUrl, qInstallMessageHandler
 from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent, QOffscreenSurface, QOpenGLContext, QSurfaceFormat
 from PySide6.QtOpenGL import QOpenGLFramebufferObject
