@@ -30,6 +30,7 @@ r=$(command -v qmltestrunner6 qmltestrunner /usr/lib/qt6/bin/qmltestrunner | hea
 QT_QPA_PLATFORM=offscreen "$r" -input tests/apps/kit >"$t/kit" 2>&1 && ok "what the apps share: a sheet keeps every click" || { fail "what the apps share"; cat "$t/kit"; }
 python3 -B tests/power_limit_test.py >"$t/power" 2>&1 && ok "power limit" || { fail "power limit"; cat "$t/power"; }
 bash tests/all_cores_test.sh >"$t/cores" 2>&1 && ok "all cores after sleep" || { fail "all cores after sleep"; cat "$t/cores"; }
+bash tests/compile_shell_test.sh >"$t/compiled" 2>&1 && ok "the shell is compiled before it starts" || { fail "the shell is compiled before it starts"; cat "$t/compiled"; }
 bash tests/efi_when_used_test.sh >"$t/efi" 2>&1 && ok "the EFI partition waits until somebody needs it" || { fail "the EFI partition"; cat "$t/efi"; }
 bash tests/sleep_test.sh >"$t/sleep" 2>&1 && ok "sleep holds, and what has to run may run" || { fail "sleep holds, and what has to run may run"; cat "$t/sleep"; }
 bash tests/bluetooth_start_test.sh >"$t/bluetooth" 2>&1 && ok "Bluetooth is asked again" || { fail "Bluetooth is asked again"; cat "$t/bluetooth"; }

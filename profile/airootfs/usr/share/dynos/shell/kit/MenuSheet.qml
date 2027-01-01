@@ -108,8 +108,8 @@ Item {
                         readonly property real need: modelData.line ? 0 : label.x + label.implicitWidth + 28 + key.implicitWidth
                         onNeedChanged: Qt.callLater(column.fit)
                         Rectangle { visible: row.modelData.line === true; anchors { left: parent.left; right: parent.right; margins: 9; verticalCenter: parent.verticalCenter } height: 1; color: sheet.look.line }
-                        Glyph { visible: row.modelData.checked === true; x: 6; anchors.verticalCenter: parent.verticalCenter; name: "check"; size: 13; line: 2.8; color: row.ink }
-                        Glyph { id: mark; visible: !!row.modelData.glyph; x: sheet.marks ? 24 : 9; anchors.verticalCenter: parent.verticalCenter; name: row.modelData.glyph || ""; size: 15; line: 1.9; color: row.ink }
+                        Loader { active: row.modelData.checked === true; x: 6; anchors.verticalCenter: parent.verticalCenter; sourceComponent: Glyph { name: "check"; size: 13; line: 2.8; color: row.ink } } // a picture that nobody sees would cost as much to make as one that is seen
+                        Loader { id: mark; active: !!row.modelData.glyph; x: sheet.marks ? 24 : 9; anchors.verticalCenter: parent.verticalCenter; sourceComponent: Glyph { name: row.modelData.glyph || ""; size: 15; line: 1.9; color: row.ink } }
                         Text {
                             id: label
                             visible: !row.modelData.line
@@ -127,7 +127,7 @@ Item {
                             text: row.modelData.key || ""
                             color: row.lit ? "#ffffff" : sheet.look.quiet
                             font { family: sheet.look.font; pixelSize: 13 }
-                            Glyph { visible: !!(row.modelData.items || row.modelData.load); anchors { right: parent.right; verticalCenter: parent.verticalCenter } name: "chevron-right"; size: 13; line: 2.4; color: row.ink }
+                            Loader { active: !!(row.modelData.items || row.modelData.load); anchors { right: parent.right; verticalCenter: parent.verticalCenter } sourceComponent: Glyph { name: "chevron-right"; size: 13; line: 2.4; color: row.ink } }
                         }
                         HoverHandler { id: over; readonly property bool here: hovered && sheet.settled; onHereChanged: if (here && !row.modelData.line) { sheet.current = row.off ? -1 : row.index; wait.restart() } }
                         TapHandler { onTapped: if (sheet.settled) sheet.choose(row.index) }

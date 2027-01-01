@@ -8,6 +8,7 @@
 #include "Names.hpp"
 #include "Part.hpp"
 #include "Places.hpp"
+#include "Quick.hpp"
 #include "Room.hpp"
 #include "Throw.hpp"
 
@@ -99,6 +100,9 @@ namespace {
         std::vector<SMemory>           memories; // of the windows in the Dock
         std::vector<CHyprSignalListener> listeners;
         SP<IPC::Socket1::SCommand>     command;
+        CQuick                         quick;
+        SP<CEventLoopTimer>            quickUntil;
+        Time::steady_tp                quickSince;
 
         static inline uint32_t         time = 0, optionDown = 0;
     };
@@ -595,10 +599,55 @@ static void sayCall(const std::vector<CCall::eWord>& words) {
         IPC::Socket2::sock()->postEvent({.event = "dynos", .data = WORD == CCall::CALL_DOWN ? "dynio,down" : WORD == CCall::CALL_UP ? "dynio,up" : "dynio,cancel"});
 }
 
+// Something is about to appear.
+static void quick() {
+    const auto NOW = Time::steadyNow();
+    if (NOW - g_state->quickSince < std::chrono::milliseconds(100))
+        return; // a swipe says it with every picture
+    g_state->quickSince = NOW;
+    if (g_state->quick.begin())
+        g_state->quickUntil->updateTimeout(std::chrono::milliseconds(CQuick::LASTS));
+}
+
+static bool quickKey(uint32_t code) {
+    constexpr uint32_t CTRL = 1 << 2, ALT = 1 << 3, SUPER = 1 << 6;
+    const auto         VIEW = Desktop::View::CWLSurface::fromResource(g_pSeatManager->m_state.keyboardFocus.lock());
+    return CQuick::means(code, static_cast<uint32_t>(g_pInputManager->getModsFromAllKBs()) & (CTRL | ALT | SUPER), VIEW && Desktop::View::CLayerSurface::fromView(VIEW->view()));
+}
+
+static void startQuick() {
+    g_state->quickUntil = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) { g_state->quick.end(); }, nullptr);
+    g_pEventLoopManager->addTimer(g_state->quickUntil);
+    auto&      events = Event::bus()->m_events;
+    const auto LISTEN = [](auto&& listener) { g_state->listeners.push_back(std::move(listener)); };
+    LISTEN(events.input.mouse.button.listen([](const IPointer::SButtonEvent&, Event::SCallbackInfo&) { quick(); }));
+    LISTEN(events.input.mouse.axis.listen([last = Time::steady_tp{}](const IPointer::SAxisEvent&, Event::SCallbackInfo&) mutable {
+        const auto NOW = Time::steadyNow();
+        if (NOW - std::exchange(last, NOW) > std::chrono::milliseconds(300))
+            quick(); // only as it begins: what goes on for long is fast by itself
+    }));
+    LISTEN(events.input.keyboard.key.listen([](const IKeyboard::SKeyEvent& event, Event::SCallbackInfo&) {
+        if (event.state == WL_KEYBOARD_KEY_STATE_PRESSED && quickKey(event.keycode))
+            quick();
+    }));
+    LISTEN(events.gesture.swipe.begin.listen([](const IPointer::SSwipeBeginEvent&, Event::SCallbackInfo&) { quick(); }));
+    LISTEN(events.gesture.swipe.update.listen([](const IPointer::SSwipeUpdateEvent&, Event::SCallbackInfo&) { quick(); }));
+    LISTEN(events.gesture.swipe.end.listen([](const IPointer::SSwipeEndEvent&, Event::SCallbackInfo&) { quick(); }));
+    LISTEN(events.gesture.pinch.begin.listen([](const IPointer::SPinchBeginEvent&, Event::SCallbackInfo&) { quick(); }));
+    LISTEN(events.gesture.pinch.update.listen([](const IPointer::SPinchUpdateEvent&, Event::SCallbackInfo&) { quick(); }));
+    LISTEN(events.gesture.pinch.end.listen([](const IPointer::SPinchEndEvent&, Event::SCallbackInfo&) { quick(); }));
+    LISTEN(events.window.open.listen([](PHLWINDOW) { quick(); }));
+    LISTEN(events.window.close.listen([](PHLWINDOW) { quick(); }));
+    LISTEN(events.layer.opened.listen([](PHLLS) { quick(); }));
+    LISTEN(events.layer.closed.listen([](PHLLS) { quick(); }));
+    LISTEN(events.workspace.active.listen([](PHLWORKSPACE) { quick(); }));
+}
+
 void Dynos::start() {
     g_state = makeUnique<SState>();
     readKeys();
     readNames();
+    startQuick();
     auto& events = Event::bus()->m_events;
     g_state->listeners.push_back(events.tick.listen([] {
         tickGenies();
@@ -653,5 +702,6 @@ void Dynos::stop() {
     }
     IPC::Socket1::sock()->unregisterCommand(g_state->command);
     g_pEventLoopManager->removeTimer(g_state->callWaits);
+    g_pEventLoopManager->removeTimer(g_state->quickUntil);
     g_state.reset();
 }

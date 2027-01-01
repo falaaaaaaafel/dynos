@@ -159,7 +159,7 @@ impl Mind {
             let kind = h.v["kind"].as_str().unwrap_or("").to_string();
             let n = seen.entry(kind.clone()).or_default();
             // What fits far worse than the best is noise, unless it was asked for.
-            if only.is_none() && (*n >= rule(&kind).0 || h.score < best - 560 || best > 850 && h.score < 300) || *n >= 60 { continue }
+            if only.is_none() && (*n >= rule(&kind).0 || h.score < best - 560 || best > 850 && h.score < 480) || *n >= 60 { continue }
             *n += 1;
             if !kinds.contains(&kind) { kinds.push(kind) }
             out.push(h.v);

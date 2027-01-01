@@ -1,0 +1,150 @@
+--- a/src/core/CMakeLists.txt
++++ b/src/core/CMakeLists.txt
+@@ -15,6 +15,7 @@
+ 	scan.cpp
+ 	scanenv.cpp
+ 	qsintercept.cpp
++	compiled.cpp
+ 	incubator.cpp
+ 	lazyloader.cpp
+ 	easingcurve.cpp
+--- a/src/core/compiled.cpp
++++ b/src/core/compiled.cpp
+@@ -0,0 +1,102 @@
++#include "compiled.hpp"
++#include <cstring>
++
++#include <private/qv4compileddata_p.h>
++#include <qcryptographichash.h>
++#include <qdir.h>
++#include <qfile.h>
++#include <qhash.h>
++#include <qloggingcategory.h>
++#include <qmutex.h>
++#include <qqmlprivate.h>
++#include <qstring.h>
++#include <qurl.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#include "logcat.hpp"
++
++namespace qs::core {
++
++namespace {
++QS_LOGGING_CATEGORY(logCompiled, "quickshell.compiled", QtWarningMsg);
++
++struct Served {
++	QMutex mutex;
++	QString from;
++	QDir root;
++	QHash<QString, QString> intercepts;
++	QHash<QByteArray, const QQmlPrivate::CachedQmlUnit*> units; // by the sum of the text; they stay for as long as the process lives
++};
++
++Served& served() {
++	static Served served; // NOLINT
++	return served;
++}
++
++// Whoever can write bytecode can do what the shell can: it has to be ours or the system's.
++bool trusted(const QFile& file) {
++	struct stat info = {};
++	if (fstat(file.handle(), &info) != 0) return false;
++	return (info.st_uid == 0 || info.st_uid == getuid()) && (info.st_mode & (S_IWGRP | S_IWOTH)) == 0;
++}
++
++const QQmlPrivate::CachedQmlUnit* open(const QString& path) {
++	using QV4::CompiledData::Unit;
++
++	QFile file(path);
++	if (!file.open(QIODevice::ReadOnly) || !trusted(file)) return nullptr;
++	auto size = file.size();
++	if (size < static_cast<qint64>(sizeof(Unit))) return nullptr;
++	// It stays until the process ends (QFile::map would end with the file), and takes no memory of our own: the pages are those of the file.
++	const auto* data = mmap(nullptr, size, PROT_READ, MAP_PRIVATE, file.handle(), 0);
++	if (data == MAP_FAILED) return nullptr; // NOLINT
++
++	const auto* unit = static_cast<const Unit*>(data);
++	// Which Qt it is for, and whether it is whole, is looked at by Qt (QQmlMetaType::findCachedCompilationUnit).
++	if (memcmp(unit->magic, QV4::CompiledData::magic_str, sizeof(unit->magic)) != 0 || unit->unitSize > size) return nullptr;
++
++	return new QQmlPrivate::CachedQmlUnit {.qmlData = unit, .aotCompiledFunctions = nullptr};
++}
++
++// On the thread that loads types.
++const QQmlPrivate::CachedQmlUnit* lookup(const QUrl& url) {
++	if (url.scheme() != "qs") return nullptr;
++	auto path = url.path();
++	if (!path.endsWith(".qml") && !path.endsWith(".js") && !path.endsWith(".mjs")) return nullptr;
++
++	auto& self = served();
++	auto lock = QMutexLocker(&self.mutex);
++	if (path.startsWith("@/qs/")) path = self.root.filePath(path.sliced(5));
++
++	auto text = self.intercepts.value(path).toUtf8();
++	if (text.isEmpty()) {
++		QFile file(path);
++		if (!file.open(QIODevice::ReadOnly)) return nullptr;
++		text = file.readAll();
++	}
++
++	auto sum = QCryptographicHash::hash(text, QCryptographicHash::Sha1).toHex();
++	if (auto known = self.units.constFind(sum); known != self.units.constEnd()) return *known;
++	const auto* unit = open(self.from % '/' % QString::fromLatin1(sum) % ".qmlc");
++	self.units.insert(sum, unit);
++	qCDebug(logCompiled) << (unit ? "Compiled already:" : "To compile:") << path;
++	return unit;
++}
++} // namespace
++
++void serveCompiled(const QDir& root, const QHash<QString, QString>& intercepts) {
++	auto& self = served();
++	auto lock = QMutexLocker(&self.mutex);
++	self.root = root;
++	self.intercepts = intercepts;
++	if (!self.from.isEmpty()) return;
++
++	self.from = qEnvironmentVariable("QS_COMPILED_PATH", "/var/cache/quickshell/compiled");
++	if (!QDir(self.from).exists()) return;
++	auto hook = QQmlPrivate::RegisterQmlUnitCacheHook {.structVersion = 0, .lookupCachedQmlUnit = &lookup};
++	QQmlPrivate::qmlregister(QQmlPrivate::QmlUnitCacheHookRegistration, &hook);
++}
++
++} // namespace qs::core
+--- a/src/core/compiled.hpp
++++ b/src/core/compiled.hpp
+@@ -0,0 +1,14 @@
++#pragma once
++
++#include <qdir.h>
++#include <qhash.h>
++#include <qstring.h>
++
++namespace qs::core {
++
++// Qt keeps what it compiled only of files that it loads by a file: address, and a shell is loaded by qs:. So every start compiled all of
++// it again. This gives Qt the bytecode that qmlcachegen made of the very same text: DIR/<sha1 of the text>.qmlc, in $QS_COMPILED_PATH
++// or /var/cache/quickshell/compiled. A file that has changed, or bytecode of another Qt, is compiled as before.
++void serveCompiled(const QDir& root, const QHash<QString, QString>& intercepts);
++
++} // namespace qs::core
+--- a/src/core/generation.cpp
++++ b/src/core/generation.cpp
+@@ -20,6 +20,7 @@
+ #include <qquickwindow.h>
+ #include <qtmetamacros.h>
+ 
++#include "compiled.hpp"
+ #include "iconimageprovider.hpp"
+ #include "imageprovider.hpp"
+ #include "incubator.hpp"
+@@ -50,6 +51,7 @@
+ 	this->engine->addImportPath("qs:@/");
+ 
+ 	this->engine->setNetworkAccessManagerFactory(&this->interceptNetFactory);
++	qs::core::serveCompiled(this->rootPath, this->scanner.fileIntercepts);
+ 	this->incubationController.initLoop();
+ 	this->engine->setIncubationController(&this->incubationController);
+ 

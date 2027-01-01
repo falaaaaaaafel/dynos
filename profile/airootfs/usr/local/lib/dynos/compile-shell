@@ -1,0 +1,24 @@
+#!/bin/bash
+# Compiles the desktop and the island (QML and JavaScript) once, when they or the Qt they are for change, instead of at every start: that
+# was most of the time until the first picture (island: 1.9 s, now 1.1; desktop: 0.8, now 0.6). Quickshell takes what is here by the sum of
+# the text (packages/quickshell/compiled.patch); a text that is not here, or is for another Qt, it compiles itself, as before.
+# Usage: compile-shell [INTO [FOLDER...]]
+set -u
+into=${1:-/var/cache/quickshell/compiled}; shift
+from=("$@"); ((${#from[@]})) || from=(/usr/share/dynos/shell /usr/share/dynos/dynoshell)
+export maker=/usr/lib/qt6/qmlcachegen into; [[ -x $maker ]] || exit 0
+mkdir -p "$into" || exit 0
+export work; work=$(mktemp -d "$into/new.XXXXXX") || exit 0
+trap 'find "$work" -mindepth 1 -delete; rmdir "$work"' EXIT
+one() {
+    local file=$1 sum; sum=$(sha1sum < "$file"); sum=${sum%% *}
+    # In one piece and never in place: a shell that runs looks into the old file for as long as it lives.
+    "$maker" --only-bytecode -o "$work/$sum.$$.qmlc" "$file" 2> /dev/null && chmod 644 "$work/$sum.$$.qmlc" && mv -f "$work/$sum.$$.qmlc" "$into/$sum.qmlc"
+    echo "$sum.qmlc"
+}
+export -f one
+find "${from[@]}" -type f \( -name '*.qml' -o -name '*.js' -o -name '*.mjs' \) -print0 2> /dev/null |
+    xargs -0 -r -P "$(nproc)" -n 16 bash -c 'for file; do one "$file"; done' compile | sort -u > "$work/names"
+# What was for older texts goes.
+find "$into" -maxdepth 1 -name '*.qmlc' -printf '%f\n' | sort | comm -23 - "$work/names" | while read -r old; do rm -f "$into/$old"; done
+exit 0

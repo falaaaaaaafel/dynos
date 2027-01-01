@@ -1,0 +1,12 @@
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = dynos-system
+Target = quickshell
+Target = qt6-declarative
+
+[Action]
+Description = Compiling the desktop so that it starts faster...
+When = PostTransaction
+Exec = /usr/local/lib/dynos/compile-shell

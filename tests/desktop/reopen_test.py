@@ -54,9 +54,16 @@ place = lambda last=0, **more: {"class": "x", "x": 1, "y": 2, "w": 300, "h": 200
 kept = lambda tries={}, **some: {"session": "1", "desktop": 3, "tries": tries, "apps": [{"id": k, "files": [], "state": "", "windows": v} for k, v in some.items()]}
 plan = lambda what: run("Reopen.plan(kept)", kept=what)
 p = plan(kept(a=[place(4)], b=[place(2), place(0)], c=[place(1)]))
-ok("the app with the keyboard first, then as they were used", [a["id"] for a in p["apps"]] == ["b", "c", "a"] and p["desktop"] == 3, p)
+ok("the app with the keyboard first, then as they were used", [a["id"] for a in p["apps"]] == ["b", "c", "a"] and p["desktop"] == 1, p)
 ok("one window is in front", [w.get("front", False) for a in p["apps"] for w in a["windows"]] == [False, True, False, False])
 ok("nothing is in front of the desktop when it was in the Dock", not any("front" in w for a in plan(kept(a=[place(0, away=True)]))["apps"] for w in a["windows"]))
+# Desktops without a window are gone after a restart. Who had the only window on the second one would otherwise start there for ever.
+desks = lambda p: {a["id"]: [w["desk"] for w in a["windows"]] for a in p["apps"]}
+p = plan({**kept(a=[place(0, desk="2")], b=[place(1, desk="special:hidden", away=True)]), "desktop": 2})
+ok("the only desktop with windows is the first", desks(p) == {"a": ["1"], "b": ["special:hidden"]} and p["desktop"] == 1, p)
+ok("an empty desktop is not where it starts", plan({**kept(a=[place(0, desk="2")]), "desktop": 3})["desktop"] == 1)
+p = plan({**kept(a=[place(0, desk="4"), place(3, desk="2")], b=[place(1, desk="10")], c=[place(2, desk="web")]), "desktop": 4})
+ok("the others keep their order, without a gap", desks(p) == {"a": ["2", "1"], "b": ["3"], "c": ["web"]} and p["desktop"] == 2, p)
 p = plan(kept({"a": 2, "b": 1, "gone": 1}, a=[place()], b=[place(1)]))
 ok("twice in a row it ended right away: not again", [a["id"] for a in p["apps"]] == ["b"] and p["skipped"] == ["a"] and p["tries"] == {"b": 1}, p)
 ok("and the time after that it may", plan(kept({}, a=[place()]))["skipped"] == [])

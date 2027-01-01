@@ -38,7 +38,7 @@ if QJSEngine:
     app = QCoreApplication([]); base = os.path.dirname(os.path.abspath(__file__)) + "/../../profile/airootfs/usr/share/dynos/shell/"
     read = lambda p: re.sub(r"^\.(pragma|import).*$", "", open(base + p, encoding="utf-8").read(), flags=re.M)
     js = QJSEngine()
-    r = js.evaluate("var Newton=(function(){%s; return {world: world}})();\nvar Optics=(function(){%s; return {capillary: capillary, paneOf: paneOf}})();\n%s" % (read("physics/Newton.js"), read("physics/Optics.js"), read("look/Corner.js")))
+    r = js.evaluate("var Newton=(function(){%s; return {world: world}})();\nvar Panes=(function(){%s; return {MEMBERS: MEMBERS, MOST: MOST, ALL: ALL}})();\nvar Optics=(function(){%s; return {capillary: capillary, paneOf: paneOf}})();\n%s" % (read("physics/Newton.js"), read("physics/Panes.js"), read("physics/Optics.js"), read("look/Corner.js")))
     assert not r.isError(), r.toString()
     v = lambda e: js.evaluate(e).toNumber()
     ok("the file has the same power", abs(v("POWER") - fine) < 0.003 and abs(2 + 2.5 * v("SMOOTHNESS") ** 1.75 - v("POWER")) < 0.002)

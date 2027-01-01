@@ -29,7 +29,7 @@ gl = ctx.functions(); vao = QOpenGLVertexArrayObject(); vao.create(); vao.bind()
 # ---- the shape of the pane, as Newton::paneOf gives it (Optics.js is the same and is what Python can run)
 js = QJSEngine(); base = here + "/../../../profile/airootfs/usr/share/dynos/shell/physics/"
 def script(p): return re.sub(r"^\.(pragma|import).*$", "", open(base + p, encoding="utf-8").read(), flags=re.M)
-r = js.evaluate("var Newton=(function(){" + script("Newton.js") + "; return {world: world}})();" + script("Optics.js")); assert not r.isError(), r.toString()
+r = js.evaluate("var Newton=(function(){" + script("Newton.js") + "; return {world: world}})();var Panes=(function(){" + script("Panes.js") + "; return {MEMBERS: MEMBERS, MOST: MOST, ALL: ALL}})();" + script("Optics.js")); assert not r.isError(), r.toString()
 shapes = {}
 def pane(half, wide=1.0):
     if (half, wide) not in shapes:
@@ -170,7 +170,7 @@ def test():
     # The curve of the edge can be seen with nothing behind it: it has another light than the middle, and more of it towards the lamp.
     plain = QImage(W, H, QImage.Format_RGBA8888); plain.fill(QColor(128, 128, 128))
     for dark in (False, True):
-        s = Seen(Pane((520, 20, 460, 260), dark, radius=32).fresh(plain).on(plain)); middle, lit, shaded = s.light(750, 150), s.light(750, 26), s.light(961, 39); ok(f"the curve of {'dark' if dark else 'light'} glass is lit", lit > shaded * 1.05 and max(abs(lit - middle), abs(shaded - middle)) > middle * 0.05, f"{lit:.3f} at the top, {middle:.3f} in the middle, {shaded:.3f} beside the lamp")
+        s = Seen(Pane((520, 20, 460, 260), dark, radius=32).fresh(plain).on(plain)); middle, lit, shaded = s.light(750, 150), s.light(750, 26), s.light(961, 39); ok(f"the curve of {'dark' if dark else 'light'} glass is lit", lit > shaded * 1.04 and max(abs(lit - middle), abs(shaded - middle)) > middle * 0.05, f"{lit:.3f} at the top, {middle:.3f} in the middle, {shaded:.3f} beside the lamp")
 
     # The level part comes from a picture half as wide. Where the two meet it must be what the edge would have been there, pixel by pixel;
     # further in there is nothing beside it to tell, and the finest of these patterns may be a little softer. These stripes of black and

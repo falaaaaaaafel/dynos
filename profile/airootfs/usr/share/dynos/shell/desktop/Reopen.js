@@ -58,9 +58,18 @@ function plan(kept) {
     const go = all.filter(app => !(tries[app.id] >= 2)).sort((a, b) => last(a) - last(b))
     const left = {}
     for (const app of go) if (tries[app.id]) left[app.id] = tries[app.id]
+    const desktop = close(go, kept.desktop > 0 ? kept.desktop : 1)
     const front = go.length ? go[0].windows.reduce((a, b) => b.last < a.last ? b : a) : null
     if (front && !front.away) front.front = true
-    return { apps: go, tries: left, desktop: kept.desktop > 0 ? kept.desktop : 1, skipped: [...new Set(all.filter(app => !go.includes(app)).map(app => app.id))] }
+    return { apps: go, tries: left, desktop: desktop, skipped: [...new Set(all.filter(app => !go.includes(app)).map(app => app.id))] }
+}
+// The compositor keeps no desktop without a window, so after a restart they count from one again: the only window on the second desktop
+// would otherwise bring that back at every login, and the first would never be seen. Answers which of them `shown` is now: the first
+// when nothing was on it.
+function close(apps, shown) {
+    const used = [...new Set([].concat(...apps.map(app => app.windows.map(w => w.desk))).filter(desk => /^\d+$/.test(desk)).map(Number))].sort((a, b) => a - b)
+    for (const app of apps) app.windows = app.windows.map(w => /^\d+$/.test(w.desk) ? Object.assign({}, w, { desk: String(used.indexOf(Number(w.desk)) + 1) }) : w)
+    return Math.max(used.indexOf(shown), 0) + 1
 }
 // Somebody asks for it before it is there: it lies above all the others and gets the keyboard.
 function ahead(app) {

@@ -1,7 +1,7 @@
 # The thinking part of Horizon. The desktop (shell/panels/Horizon.qml) draws it and starts this program only while it is needed.
 pkgname=dynos-horizon
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc='What Horizon of dynOS thinks with: search, sums, units, times, files'
 arch=(x86_64)
 url='https://github.com/falaaaaaaafel/dynos'
