@@ -11,7 +11,7 @@ uniform float acrylicRadius;
 uniform float acrylicRoundingPower;
 uniform vec4 acrylicTint;          // the body of the glass, linear light, and how much of it a wide pane shows
 uniform vec2 glassPane[32];        // {slope, thickness} from the edge inwards, at reach * (i / 31)^2
-uniform vec4 glassMeasures;        // reach, capillary length, gap below the pane, thickness of a wide pane
+uniform vec4 glassMeasures;        // reach, capillary length, gap below the pane, slope from which it is quite clear
 uniform vec4 glassLook;            // light of the text, contrast, shine, how far beside the pane the edge mirrors
 
 struct SHere {

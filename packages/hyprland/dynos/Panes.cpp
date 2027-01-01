@@ -251,6 +251,7 @@ struct SWanted {
     SKey    key;
     float   alpha = 1;
     bool    cut   = false; // only where the surface is not empty
+    std::vector<SKey> more; // of its other panes
 };
 
 enum class eGlass : uint8_t {
@@ -315,10 +316,16 @@ static eGlass wanted(CRenderContext& ctx, CSurfacePassElement& element, const SR
     SBlurShape shape{.box = pane, .radius = DATA.dontRound ? 0.F : std::max(DATA.rounding - 1.F, 0.F), .roundingPower = DATA.dontRound ? 2.F : DATA.roundingPower};
     if (!element.hasBody())
         if (const auto REGION = glassRegion(DATA.surface); !REGION.empty()) {
-            const auto PANEL = glassOf(REGION, pane, SCALE);
-            if (!PANEL)
+            const auto  OWN = DATA.pLS ? panesIn(REGION) : std::vector<CRegion>{REGION};
+            std::vector<SBlurShape> shapes;
+            for (const auto& ONE : OWN)
+                if (const auto PANEL = glassOf(ONE, pane, SCALE); PANEL && PANEL->box.w >= 1 && PANEL->box.h >= 1)
+                    shapes.push_back(*PANEL);
+            if (shapes.empty())
                 return eGlass::NONE;
-            shape = *PANEL;
+            shape = shapes[0];
+            for (size_t i = 1; i < shapes.size(); ++i)
+                out.more.push_back(keyOf(shapes[i], DATA.pLS->m_namespace, SCALE));
         }
     if (shape.box.w < 1 || shape.box.h < 1)
         return eGlass::NONE;
@@ -355,27 +362,37 @@ static eGlass wanted(CRenderContext& ctx, CTexPassElement& element, const SRende
     if (!DATA.blur || DATA.pane.empty() || DATA.blurShapeInvalid || DATA.forceBlurBlend || DATA.motionBlur.enabled || DATA.surface || !DATA.tex || !DATA.tex->ok())
         return eGlass::OTHER;
     const double SCALE = ctx.m_data.pMonitor->m_scale;
-    auto         shape = glassOf(DATA.pane, DATA.box, SCALE);
-    if (!shape || DATA.box.w < 1 || DATA.box.h < 1)
+    if (DATA.box.w < 1 || DATA.box.h < 1)
         return eGlass::NONE;
     // The picture is as large as the screen, or it shrinks, and the glass in it as well.
     const auto SHARE = DATA.box.size() / ctx.m_data.pMonitor->m_transformedSize;
-    shape->box       = {DATA.box.pos() + (shape->box.pos() - DATA.box.pos()) * SHARE, shape->box.size() * SHARE};
-    shape->radius *= std::min(SHARE.x, SHARE.y);
-
     out.box   = DATA.box;
     out.alpha = (*PIGNOREOPACITY ? DATA.blurA : DATA.a * DATA.blurA) * DATA.overallA;
     out.cut   = DATA.ignoreAlpha.has_value() || (DATA.discardMode & DISCARD_ALPHA);
     if (!still(modif)) {
         auto change = *modif;
         change.applyToBox(out.box);
-        change.applyToBox(shape->box);
-        if (std::abs(shape->box.rot) >= 0.0001F)
+        if (std::abs(out.box.rot) >= 0.0001F)
             return eGlass::OTHER;
     }
-    if (shape->box.w < 1 || shape->box.h < 1)
+    std::vector<SKey> keys;
+    for (const auto& ONE : panesIn(DATA.pane)) {
+        auto shape = glassOf(ONE, DATA.box, SCALE);
+        if (!shape)
+            continue;
+        shape->box = {DATA.box.pos() + (shape->box.pos() - DATA.box.pos()) * SHARE, shape->box.size() * SHARE};
+        shape->radius *= std::min(SHARE.x, SHARE.y);
+        if (!still(modif)) {
+            auto change = *modif;
+            change.applyToBox(shape->box);
+        }
+        if (shape->box.w >= 1 && shape->box.h >= 1)
+            keys.push_back(keyOf(*shape, DATA.paneOf, SCALE));
+    }
+    if (keys.empty())
         return eGlass::NONE;
-    out.key = keyOf(*shape, DATA.paneOf, SCALE);
+    out.key = keys[0];
+    out.more.assign(keys.begin() + 1, keys.end());
     return eGlass::PANE;
 }
 
@@ -478,46 +495,60 @@ SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement
             continue;
         }
 
-        const int NTH = times[NAME]++;
-        auto      it  = std::ranges::find_if(screen->panes, [&](const auto& pane) { return pane->nth == NTH && pane->of == NAME; });
-        if (it == screen->panes.end()) {
-            screen->panes.emplace_back(makeShared<SPane>());
-            it         = std::prev(screen->panes.end());
-            (*it)->of  = NAME;
-            (*it)->nth = NTH;
-        }
-        auto& pane = **it;
-        pane.used  = NOW;
-        seen.insert(&pane);
-        if (pane.key != want.key) {
-            pane.key = want.key;
-            divide(pane);
-            pane.stale = pane.whole;
-        }
-        if (!fits(pane))
-            pane.stale = pane.whole;
-        becomesStale(pane, behind);
+        // A surface with several panes: all of them are worked out before the first is drawn, so none shows another.
+        const auto planFor = [&](const SKey& KEY) {
+            const int NTH = times[NAME]++;
+            auto      it  = std::ranges::find_if(screen->panes, [&](const auto& pane) { return pane->nth == NTH && pane->of == NAME; });
+            if (it == screen->panes.end()) {
+                screen->panes.emplace_back(makeShared<SPane>());
+                it         = std::prev(screen->panes.end());
+                (*it)->of  = NAME;
+                (*it)->nth = NTH;
+            }
+            auto& pane = **it;
+            pane.used  = NOW;
+            seen.insert(&pane);
+            if (pane.key != KEY) {
+                pane.key = KEY;
+                divide(pane);
+                pane.stale = pane.whole;
+            }
+            if (!fits(pane))
+                pane.stale = pane.whole;
+            becomesStale(pane, behind);
 
-        auto plan   = makeShared<SPanePlan>();
-        plan->pane  = *it;
-        plan->fresh = pane.stale.copy().intersect(SCREEN).intersect(want.box).subtract(covered[i]).subtract(want.hidden);
-        simplify(plan->fresh, 12);
-        if (!plan->fresh.empty())
-            plan->needs = plan->fresh.copy().expand(std::ceil(reachOf(pane.key))).intersect(surroundings(pane.key, MONITOR->m_transformedSize));
+            auto plan   = makeShared<SPanePlan>();
+            plan->pane  = *it;
+            plan->fresh = pane.stale.copy().intersect(SCREEN).intersect(want.box).subtract(covered[i]).subtract(want.hidden);
+            simplify(plan->fresh, 12);
+            if (!plan->fresh.empty())
+                plan->needs = plan->fresh.copy().expand(std::ceil(reachOf(pane.key))).intersect(surroundings(pane.key, MONITOR->m_transformedSize));
 
-        // The pane, but for its round corners and its outermost pixels.
-        if (want.alpha >= 1.F && !want.cut) {
-            const double IN = std::ceil(pane.key.radius) + 1;
-            const auto&  P  = pane.whole;
-            if (P.w > 2 * IN && P.h > 2 * IN)
-                plan->solid.add(CBox{P.x + 1, P.y + IN, P.w - 2, P.h - 2 * IN}).add(CBox{P.x + IN, P.y + 1, P.w - 2 * IN, P.h - 2}).intersect(want.box).intersect(SCREEN);
-            if (!clip.empty())
-                plan->solid.intersect(clip);
+            // The pane, but for its round corners and its outermost pixels.
+            if (want.alpha >= 1.F && !want.cut) {
+                const double IN = std::ceil(pane.key.radius) + 1;
+                const auto&  P  = pane.whole;
+                if (P.w > 2 * IN && P.h > 2 * IN)
+                    plan->solid.add(CBox{P.x + 1, P.y + IN, P.w - 2, P.h - 2 * IN}).add(CBox{P.x + IN, P.y + 1, P.w - 2 * IN, P.h - 2}).intersect(want.box).intersect(SCREEN);
+                if (!clip.empty())
+                    plan->solid.intersect(clip);
+            }
+
+            all.fresh.add(plan->fresh);
+            all.needs.add(plan->needs);
+            return plan;
+        };
+        const auto plan  = planFor(want.key);
+        CRegion    fresh = plan->fresh;
+        auto       last  = plan;
+        for (const auto& KEY : want.more) {
+            last->next = planFor(KEY);
+            last       = last->next;
+            plan->needs.add(last->needs);
+            plan->solid.add(last->solid);
+            fresh.add(last->fresh);
         }
-
-        all.fresh.add(plan->fresh);
-        all.needs.add(plan->needs);
-        behind.add(plan->fresh);
+        behind.add(fresh);
         element.needsLiveBlurCached = false;
         element.glass               = plan;
         if (element.type() == EK_TEXTURE)
@@ -593,7 +624,10 @@ static std::vector<float> kernelOf(double sigma) {
 }
 
 void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
-    if (!plan || plan->fresh.empty())
+    if (!plan)
+        return;
+    refreshGlass(ctx, plan->next);
+    if (plan->fresh.empty())
         return;
     auto&      pane   = *plan->pane;
     const auto SCREEN = ctx.m_data.pMonitor->resources()->m_glass;
@@ -719,7 +753,10 @@ void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
 void Dynos::paintGlass(CRenderContext& ctx, const SP<SPanePlan>& plan, float alpha, const CRegion& where) {
     static auto PNOISE      = CConfigValue<Config::FLOAT>("decoration:blur:noise");
     static auto PBRIGHTNESS = CConfigValue<Config::FLOAT>("decoration:blur:brightness");
-    if (!plan || alpha <= 0 || !fits(*plan->pane))
+    if (!plan || alpha <= 0)
+        return;
+    paintGlass(ctx, plan->next, alpha, where);
+    if (!fits(*plan->pane))
         return;
     auto&      gl     = *g_pHyprOpenGL;
     const auto BEFORE = gl.blendEnabled();

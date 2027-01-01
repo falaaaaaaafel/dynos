@@ -7,6 +7,7 @@ patches=$(cd -- "$(dirname -- "$0")/../packages/dynoshell" && pwd); to=$2
 mkdir -p "$to/dynoshell"
 git -C "$1" archive HEAD | tar -xf - -C "$to/dynoshell"
 for p in "$patches"/*.patch; do patch -s -E -p1 --no-backup-if-mismatch -d "$to/dynoshell" -i "$p"; done
+cp "$patches/corner.frag.qsb" "$to/dynoshell/assets/ui-shaders/"    # made from corner.frag of yield.patch (scripts/build-shaders.sh there): a patch holds no such file
 cp "$patches/../../profile/airootfs/usr/share/dynos/shell/look"/{EdgeBlur.qml,EdgeFade.js,edge.frag,edge.frag.qsb} "$to/dynoshell/components/layout/"    # the edge of a list is one for both
 cp "$patches/../../profile/airootfs/usr/share/dynos/shell/physics"/{Body.qml,Beat.qml,Beat.js,Pulse.qml,Newton.js,Morph.js,Morph.qml} "$to/dynoshell/components/layout/"    # and so is the way things move
 cp "$patches/../../profile/airootfs/usr/share/dynos/shell/panels/Facts.js" "$to/dynoshell/components/data/"    # About This Mac and Constants name a Mac alike

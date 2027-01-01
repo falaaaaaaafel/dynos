@@ -3,6 +3,7 @@
 
 const vec3  GLASS_INDEX = vec3(1.5143, 1.5187, 1.5224); // crown glass BK7 at 656, 546 and 486 nm
 const float GLASS_PI    = 3.14159265;
+const float GLASS_WIDE  = 1.118386; // 2 sin(34 deg): a wide pane is so many capillary lengths thick
 
 // How deep inside a rounded box a point lies, and which way is out. The corner solves |q + b*d| = r - (1-b)*d with
 // b = 1 - r/half: for power 2 (round corners) a quadratic equation, for more (squircles) two steps of Newton's method
@@ -53,10 +54,17 @@ float glassDepth(vec2 at, vec2 halfSize, float radius, float power, float capill
 }
 
 // Looking straight down on a slope: how far inwards the light comes from, for red, green and blue (Snell, twice).
+// The level middle lies nearer to what is below it than the edge, which is turned up.
 vec3 glassBend(float slope, float thick, float gap) {
+    gap *= mix(0.3, 1.0, smoothstep(0.30, 0.60, slope));
     vec3 inside  = vec3(slope) - asin(sin(slope) / GLASS_INDEX);
     vec3 outside = asin(min(vec3(0.999), GLASS_INDEX * sin(inside)));
     return thick * tan(inside) + gap * tan(outside);
+}
+
+// No further than `most`: the compositor draws anew only what lies within that distance. It gets there slowly, so the lens stays round.
+vec3 glassWithin(vec3 far, float most) {
+    return far * most * inversesqrt(far * far + most * most);
 }
 
 // How much light the surface throws back (Fresnel, both polarisations).
@@ -102,16 +110,17 @@ vec3 glassLit(vec3 colour, float now, float light, float vivid) {
 //   slope      of the surface here, and which way it leans
 //   thickness  of the glass here, next to that of a wide pane
 //   body       colour of the glass; its a: how much of it is seen in a wide pane
+//   clear      from this slope on the glass is quite clear: what is bent there can be seen (Glass.hpp)
 const float GLASS_VIVID = 1.6; // blurring mixes colours and makes them dull: so much of them comes back
 const float GLASS_LEVEL = 0.30; // what is less steep than that is frosted throughout: a small picture of it is enough
 
-vec3 glassShow(vec3 through, vec3 soft, vec3 around, vec2 worst, vec2 outward, float slope, float thickness, vec4 body, float text, float contrast, float shine) {
+vec3 glassShow(vec3 through, vec3 soft, vec3 around, vec2 worst, vec2 outward, float slope, float thickness, vec4 body, float text, float contrast, float shine, float clear) {
     // Beer and Lambert: each bit of glass takes the same share. Thin glass is clear, thick glass has colour.
     float depth  = thickness / max(cos(slope - asin(sin(slope) / GLASS_INDEX.y)), 0.2);
     float veiled = 1.0 - pow(max(1.0 - body.a, 0.001), depth), own = glassLight(body.rgb);
 
     // The edge is polished and shows things sharply; further in it is frosted.
-    float level = 1.0 - smoothstep(GLASS_LEVEL, 0.80, slope);
+    float level = 1.0 - smoothstep(GLASS_LEVEL, clear, slope);
     vec3  seen  = mix(mix(through, soft, level), body.rgb, veiled);
 
     // The lamp stands at the top left. The edge that turns to it is lit, and so is the one across: there the light leaves again.

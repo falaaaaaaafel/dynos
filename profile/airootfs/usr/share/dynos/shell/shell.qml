@@ -34,7 +34,7 @@ ShellRoot {
     Badges { id: said; onUrgent: id => dock.view.jump(id) }
     AppMenus { id: handed; compositor: wm }
     Reopen { id: back; desk: os }
-    Look { id: theme; dark: prefs.dark; accent: prefs.kept.accent; solid: prefs.kept.solid }
+    Look { id: theme; dark: prefs.dark; accent: prefs.kept.accent; solid: prefs.kept.solid; bend: prefs.kept.bend }
     Look { id: flat; dark: theme.dark; accent: theme.accent; solid: true }
 
     Menus { id: sheets; look: theme; screen: os.screen; onAgain: (x, y) => os.menuAt(x, y) }
@@ -65,19 +65,19 @@ ShellRoot {
     Share { id: sharing; desk: os }
 
     // The compositor draws the glass and moves the windows: it gets the same look and the same physics.
-    readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.clearness, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.tempo, prefs.kept.minimizeEffect, prefs.kept.edgeTiling])
+    readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.clearness, prefs.kept.bend, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.tempo, prefs.kept.minimizeEffect, prefs.kept.edgeTiling])
     onWorldlyChanged: inform()
     Component.onCompleted: { Quickshell.watchFiles = false; inform() }     // an update changes these files: it is for the next login
     function inform() {
-        const k = prefs.kept, shade = theme.dark ? "dark" : "light", clear = Math.max(0, Math.min(1, k.clearness))
+        const k = prefs.kept, shade = theme.dark ? "dark" : "light", clear = Math.max(0, Math.min(1, k.clearness)), edge = " 1 " + Math.max(0, Math.min(1, k.bend))
         Object.assign(Newton.world, { gravity: k.gravity, friction: k.friction, amount: k.amount, tempo: k.tempo })
         for (const what of ["gravity", "friction", "amount", "tempo"]) wm.tell("physics " + what + " " + k[what])
         hurry(k.tempo)
         wm.tell("effect " + k.minimizeEffect + " 0")
         wm.tell("edges " + (k.edgeTiling ? "on" : "off"))
-        wm.tell("glass default " + shade + " " + clear + " 7")
-        wm.tell("glass dynos-dock " + shade + " " + Math.min(1, clear + 0.05) + " 1")
-        wm.tell("glass dynos-switcher " + shade + " " + clear + " 4.5")
+        wm.tell("glass default " + shade + " " + clear + " 7" + edge)
+        wm.tell("glass dynos-dock " + shade + " " + Math.min(1, clear + 0.05) + " 1" + edge)
+        wm.tell("glass dynos-switcher " + shade + " " + clear + " 4.5" + edge)
     }
 
     // The movements that the compositor takes from hyprland.lua: a desktop on its spring (dynos/Spaces.hpp), and how long a window fades.

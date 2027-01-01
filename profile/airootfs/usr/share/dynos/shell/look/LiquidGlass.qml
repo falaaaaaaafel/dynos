@@ -11,7 +11,7 @@ Item {
     property real radius: Corner.free(Math.min(width, height))
     property real power: Corner.powerOf(radius, Math.min(width, height)) // 2: round, more: squarer
     property real clear: 0.8              // 0..1
-    property real gap: 5                  // how high it floats
+    property real bend: look.bend         // 0..1: how high it floats, and how far in from its edge it is quite clear (Glass.cpp)
     property real shine: 1
     property real shadow: 0.2
     property color body: look.glassBody
@@ -66,7 +66,8 @@ Item {
         readonly property vector4d body: Qt.vector4d(glass.body.r, glass.body.g, glass.body.b, 0.55 - 0.5 * glass.clear)
         readonly property size size: Qt.size(width, height)
         readonly property real room: glass.room
-        readonly property real gap: glass.gap
+        readonly property real gap: 5 + 23 * glass.bend
+        readonly property real polished: 0.8 - 0.36 * glass.bend
         readonly property real wide: 2 * Optics.capillary() * Math.sin(Optics.ANGLE / 2)
         readonly property real inkLight: glass.light(glass.look.text)
         readonly property real contrast: glass.contrast

@@ -17,7 +17,9 @@ namespace Dynos {
     void                place(PHLWINDOW window, const SArea& part);
     bool                placeBack(PHLWINDOW window);   // as it was before; false when it is in no part
     void                zoom(PHLWINDOW window);        // all of the free screen, and back
-    void                zoomLater(PHLWINDOW window);   // once a new window has its bar, or a press of its bar is over
+    void                zoomLater(PHLWINDOW window, bool opens = false); // once a new window has its bar, or a press of its bar is over
+
+    CBox                usualBox(PHLWINDOW window);    // where it is, or was before it went into a half or a quarter
 
     void                edges(bool on);                // whether an edge of the screen asks for a part at all
 
@@ -26,6 +28,12 @@ namespace Dynos {
     void                follow(SP<Layout::ITarget> target);                         // the pointer at once, its size on its spring
     void                carried(PHLWINDOW window, const Vector2D& pointer);
     bool                putDown(PHLWINDOW window);     // true when it went into a part
+    // One edge of a window in a part moves the edges of its neighbours (PlacesLaw.hpp): what the window may have of `wanted`.
+    CBox                stretch(PHLWINDOW window, const CBox& wanted);
+    void                stretched(PHLWINDOW window);   // the hand lets go
+
+    // A shortcut makes it larger or smaller, by so much; its neighbours in other parts follow.
+    CBox                grow(PHLWINDOW window, const Vector2D& by);
 
     void                drawPart(Render::CRenderContext& ctx, PHLWINDOW window, PHLMONITOR monitor); // just below the window
     void                tickPart();

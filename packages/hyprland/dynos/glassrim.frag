@@ -24,7 +24,7 @@ void main() {
         fragColor = vec4(0.0);
         return;
     }
-    vec3 inwards = min(glassBend(here.slope, here.thick, glassMeasures.z), vec3(glassLook.w)), soft = glassSoft(place - here.outward * inwards.g), through = soft, around = soft;
+    vec3 inwards = glassWithin(glassBend(here.slope, here.thick, glassMeasures.z), glassLook.w), soft = glassSoft(place - here.outward * inwards.g), through = soft, around = soft;
     if (here.slope > GLASS_LEVEL) {
         vec2 size = vec2(textureSize(sharpTex, 0)), low = glassLimit.xy + 0.5, high = glassLimit.zw - 0.5;
         through = vec3(textureLod(sharpTex, clamp(place - here.outward * inwards.r, low, high) / size, 0.0).r, textureLod(sharpTex, clamp(place - here.outward * inwards.g, low, high) / size, 0.0).g,
@@ -36,6 +36,6 @@ void main() {
         around      = textureLod(tex, glassPlace(place + here.outward * min(aside, glassLook.w)) / vec2(textureSize(tex, 0)), 0.0).rgb;
         around     *= around;
     }
-    vec3 seen = glassEncode(glassShow(through, soft, around, glassWorst(place), here.outward, here.slope, here.thick / glassMeasures.w, acrylicTint, glassLook.x, glassLook.y, glassLook.z));
+    vec3 seen = glassEncode(glassShow(through, soft, around, glassWorst(place), here.outward, here.slope, here.thick / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y, glassLook.z, glassMeasures.w));
     fragColor = vec4((seen + (hash(place) - 0.5) / 255.0) * cover, cover);
 }

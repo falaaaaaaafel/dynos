@@ -67,10 +67,10 @@ def give(pr, **values):
         else: pr.setUniformValue(n, QVector4D(*v))
 
 # What Dynos::bindGlass gives.
-def body(pr, box, radius, power, dark, contrast, clear, shine, scale):
+def body(pr, box, radius, power, dark, contrast, clear, shine, scale, bend=0.5):
     reach, at = pane(max(1, round(min(box[2], box[3]) / 2 / scale))); own = lin(0x18 / 255 if dark else 0xfb / 255)
     give(pr, acrylicExtent=box, acrylicRadius=float(radius * scale), acrylicRoundingPower=float(power), acrylicTint=(own, own, own, 0.55 - 0.5 * clear),
-         glassMeasures=(reach * scale, CAP * scale, 5 * scale, WIDE * scale), glassLook=(ink(dark), contrast, shine, 22 * scale))
+         glassMeasures=(reach * scale, CAP * scale, (5 + 23 * bend) * scale, 0.8 - 0.36 * bend), glassLook=(ink(dark), contrast, shine, 22 * scale))
     for i, (s, t) in enumerate(at): pr.setUniformValue(f"glassPane[{i}]", QVector2D(s, t * scale))
 
 # ---- the steps of dynos/Panes.cpp ------------------------------------------------------
@@ -91,8 +91,8 @@ def kernel(s):
 
 class Pane:
     """A pane over `desk` (a QImage). fresh(part) draws a part of it anew, on(picture) puts it on a picture of the screen."""
-    def __init__(self, box, dark, radius=13, power=3.022, contrast=7, clear=1.0, shine=1.0, scale=2, blur=None):
-        self.box, self.scale, self.args = box, scale, (box, radius, power, dark, contrast, clear, shine, scale); self.sigma = blur or sigma(scale)
+    def __init__(self, box, dark, radius=13, power=3.022, contrast=7, clear=1.0, shine=1.0, scale=2, blur=None, bend=0.5):
+        self.box, self.scale, self.args = box, scale, (box, radius, power, dark, contrast, clear, shine, scale, bend); self.sigma = blur or sigma(scale)
         self.share = 2
         while self.sigma / self.share > 3.2 and self.share < 16: self.share *= 2
         self.x, self.y = math.floor(box[0]), math.floor(box[1]); self.w, self.h = math.ceil(box[0] + box[2]) - self.x, math.ceil(box[1] + box[3]) - self.y

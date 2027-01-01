@@ -1,10 +1,12 @@
 #include "Part.hpp"
 #include "Glass.hpp"
+#include "PlacesLaw.hpp"
 #include "Room.hpp"
 #include "Throw.hpp"
 
 #include "../animation/AnimationManager.hpp"
 #include "../config/ConfigValue.hpp"
+#include "../desktop/state/WindowState.hpp"
 #include "../desktop/view/window/Window.hpp"
 #include "../desktop/view/window/WindowPresentation.hpp"
 #include "../layout/LayoutManager.hpp"
@@ -216,15 +218,124 @@ void Dynos::zoom(PHLWINDOW window) {
         place(window, PART_ALL);
 }
 
-void Dynos::zoomLater(PHLWINDOW window) {
-    g_pEventLoopManager->doLater([ref = PHLWINDOWREF{window}] {
+// An app that opens its window filling the screen may say so twice: the second time does not mean the way back.
+void Dynos::zoomLater(PHLWINDOW window, bool opens) {
+    static PHLWINDOWREF      last;
+    static Clock::time_point when;
+    if (opens) {
+        last = window;
+        when = Clock::now();
+    } else if (last.lock() == window && Clock::now() - when < std::chrono::milliseconds(700))
+        opens = true;
+    g_pEventLoopManager->doLater([ref = PHLWINDOWREF{window}, opens] {
         if (const auto WINDOW = ref.lock(); WINDOW)
-            zoom(WINDOW);
+            opens ? place(WINDOW, PART_ALL) : zoom(WINDOW);
     });
+}
+
+CBox Dynos::usualBox(PHLWINDOW window) {
+    const auto* WAS = placed(window);
+    return WAS && WAS->part != PART_ALL ? WAS->before : window->windowTarget()->position();
 }
 
 void Dynos::edges(bool on) {
     g_edges = on;
+}
+
+// ---- neighbours ------------------------------------------------------------------
+namespace {
+    struct SStretch {
+        PHLWINDOWREF              window;
+        SEdges                    was{};
+        SBoxExtents               around;
+        std::vector<PHLWINDOWREF> windows;
+        std::vector<SBoxExtents>  arounds;
+        std::vector<SNeighbour>   others; // the same order
+    } g_stretch;
+
+    SEdges edgesWith(const CBox& app, const SBoxExtents& around) {
+        return edgesOf(toArea(app.copy().addExtents(around)));
+    }
+    CBox appIn(const SEdges& edges, const SBoxExtents& around) {
+        return toBox(areaOfEdges(edges)).addExtents(SBoxExtents{-around.topLeft, -around.bottomRight}).round();
+    }
+}
+
+CBox Dynos::stretch(PHLWINDOW window, const CBox& wanted) {
+    if (!mayGo(window))
+        return wanted;
+    if (g_stretch.window.lock() != window) { // the first step of the hand: who is beside it?
+        g_stretch = {};
+        g_stretch.window = window;
+        if (!placed(window))
+            return wanted;
+        g_stretch.around = window->getWindowExtentsUnified(Desktop::View::RESERVED_EXTENTS);
+        g_stretch.was    = edgesWith(window->windowTarget()->position(), g_stretch.around);
+        for (const auto& other : Desktop::windowState()->windows()) {
+            if (other == window || !mayGo(other) || other->m_workspace != window->m_workspace || !placed(other))
+                continue;
+            const auto AROUND = other->getWindowExtentsUnified(Desktop::View::RESERVED_EXTENTS);
+            const auto LEAST  = other->windowTarget()->minSize().value_or(Vector2D{MIN_WINDOW_SIZE, MIN_WINDOW_SIZE}) + AROUND.topLeft + AROUND.bottomRight;
+            g_stretch.windows.emplace_back(other);
+            g_stretch.arounds.push_back(AROUND);
+            g_stretch.others.push_back({.was = edgesWith(other->windowTarget()->position(), AROUND), .leastW = std::max(LEAST.x, 160.0), .leastH = std::max(LEAST.y, 120.0)});
+        }
+        link(g_stretch.was, g_stretch.others);
+    }
+    if (std::ranges::none_of(g_stretch.others, [](const auto& each) { return each.goes(); }))
+        return wanted;
+    const auto NOW = Dynos::stretched(g_stretch.was, edgesWith(wanted, g_stretch.around), g_stretch.others);
+    for (size_t i = 0; i < g_stretch.others.size(); ++i) {
+        const auto OTHER = g_stretch.windows[i].lock();
+        if (!g_stretch.others[i].goes() || !mayGo(OTHER))
+            continue;
+        const auto TARGET = OTHER->windowTarget();
+        const auto BOX    = appIn(moved(g_stretch.others[i], g_stretch.was, NOW), g_stretch.arounds[i]);
+        if (BOX == TARGET->position())
+            continue;
+        TARGET->damageEntire();
+        TARGET->setPositionGlobal(BOX);
+        if (inHand(window)) // after a shortcut all of them move on their springs
+            TARGET->warpPositionSize();
+        TARGET->damageEntire();
+    }
+    return appIn(NOW, g_stretch.around);
+}
+
+void Dynos::stretched(PHLWINDOW window) {
+    const auto WHAT = std::move(g_stretch);
+    g_stretch       = {};
+    if (WHAT.window.lock() != window || !mayGo(window) || std::ranges::none_of(WHAT.others, [](const auto& each) { return each.goes(); }))
+        return;
+    // They are still in parts of the screen, only in other ones: each remembers how large it was before.
+    const auto AGAIN = [](PHLWINDOW which) {
+        for (auto& each : g_placed) {
+            if (each.window.lock() != which)
+                continue;
+            const auto FREE = which->m_monitor->logicalBoxMinusReserved();
+            const auto IN   = areaOfEdges(edgesWith(which->windowTarget()->position(), which->getWindowExtentsUnified(Desktop::View::RESERVED_EXTENTS)));
+            each.now        = which->windowTarget()->position();
+            each.part       = {(IN.x - FREE.x - PART_GAP) / (FREE.w - PART_GAP), (IN.y - FREE.y - PART_GAP) / (FREE.h - PART_GAP), (IN.w + PART_GAP) / (FREE.w - PART_GAP), (IN.h + PART_GAP) / (FREE.h - PART_GAP)};
+        }
+    };
+    AGAIN(window);
+    for (size_t i = 0; i < WHAT.others.size(); ++i) {
+        const auto OTHER = WHAT.windows[i].lock();
+        if (!WHAT.others[i].goes() || !mayGo(OTHER))
+            continue;
+        g_layoutManager->setTargetGeom(OTHER->windowTarget()->position(), OTHER->windowTarget()); // Hyprland remembers this one
+        AGAIN(OTHER);
+    }
+}
+
+CBox Dynos::grow(PHLWINDOW window, const Vector2D& by) {
+    const auto TARGET = window->windowTarget();
+    auto       box    = TARGET->position();
+    if (!mayGo(window) || Fullscreen::controller()->isFullscreen(window))
+        return CBox{box.pos() - by / 2, box.size() + by};
+    const auto AROUND = window->getWindowExtentsUnified(Desktop::View::RESERVED_EXTENTS);
+    box               = toBox(grown(toArea(box.copy().addExtents(AROUND)), by.x, by.y, toArea(window->m_monitor->logicalBoxMinusReserved())));
+    return stretch(window, box.addExtents(SBoxExtents{-AROUND.topLeft, -AROUND.bottomRight}).round());
 }
 
 // ---- in the hand -----------------------------------------------------------------
@@ -323,6 +434,7 @@ void Dynos::stopParts() {
         g_pEventLoopManager->removeTimer(g_dwell);
     g_dwell.reset();
     g_placed.clear();
+    g_stretch = {};
     g_carried = {};
     g_pane    = {};
 }

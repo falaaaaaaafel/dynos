@@ -10,15 +10,25 @@ edge mirrors by Fresnel's formulas (`dynos/liquidglass.glsl`). There are two pla
 
 | Where | Who draws it | Files |
 |---|---|---|
-| Panels, menus, the Dock, windows | the compositor, in place of Hyprland's "acrylic" blur | `packages/hyprland/dynos/Glass.*`, `Panes.*`, `glass*.frag` |
+| Panels, menus, the Dock, windows, the Island and its pills | the compositor, in place of Hyprland's "acrylic" blur | `packages/hyprland/dynos/Glass.*`, `Panes.*`, `glass*.frag` |
 | The same where a finished pane cannot be kept: turned windows, screens with other colours, pictures of a window | the compositor, all of it for each frame | `acrylicfinish.frag` |
 | Controls inside a window | the app, over a picture of its own content | `look/LiquidGlass.qml`, `look/GlassGround.qml` |
 
 There is no plug-in: the code is part of our compositor and of our apps.
 
+There is one setting for all of it, in `~/.config/dynos/desktop.json`, on Constants > Appearance: `clearness`, `bend` (how strongly the
+edge bends what is behind it) and `solid` (no glass at all). The desktop shell hands it to the compositor
+(`hyprctl dynos glass default dark 0.5 7 1 0.6`); the Island has no glass of its own, it only says where its surfaces are.
+
+A panel says so with its blur region (`ext-background-effect`). One box is one pane, and how many pixels its top row is shorter at each
+end is how round its corners are. Boxes that do not touch are panes of their own: the Island and the pills beside it are one surface.
+
 ## How it looks
 
 It is clear and not milky. What is behind is bent only near the edge, as by a lens, and there it is sharp; in the middle it is soft.
+`bend` lifts the pane from what is behind it, by 5 to 28 pixels, and lets the clear edge reach further in. The level middle lies lower, so
+nothing jumps where the edge ends, and light is never moved further than 22 pixels: that is as far as a pane looks around itself when
+something changes.
 A fine line of light runs along the rim, brightest towards the lamp at the upper left and, weaker, across from it. The glass takes just as
 much of its own light or dark colour as the text on it needs (WCAG contrast, 7 unless a panel says something else), measured against the
 darkest and the brightest light around each pixel, and gives colours back that the blur took (`glassTone`, `glassLit`).
@@ -75,7 +85,7 @@ lets the shell tell where its panes are and draws several panes of a panel in on
 | Readable text | an extra layer, measured on an 8 x 8 grid, off by default | guaranteed for each pixel, always on |
 | Odd shapes | follows any outline (distance field from the panel's alpha) | rounded boxes, capsules, circles |
 | Glass over glass, video | watches what is drawn below | the compositor's own damage tracking |
-| Settings | very many | few: light or dark, clearness, contrast, shine |
+| Settings | very many | three: clearness, bend, solid |
 
 ## Taken over, as ideas
 
@@ -90,4 +100,4 @@ No code was copied.
 
 - Follow any outline, for shapes that are not a box.
 - More frost where windows lie behind the glass and less over the wallpaper.
-- Several panes in one panel.
+- Several panes of one surface also in the old way (turned, or in a picture of a desktop): there they share one outline.

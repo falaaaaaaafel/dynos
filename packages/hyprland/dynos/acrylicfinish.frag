@@ -19,7 +19,7 @@ uniform float acrylicStrength;
 uniform int acrylicTransferFunction;
 uniform float acrylicLuminanceScale;
 uniform vec2 glassPane[32];        // {slope, thickness} from the edge inwards, at reach * (i / 31)^2
-uniform vec4 glassMeasures;        // reach, capillary length, gap below the pane, thickness of a wide pane
+uniform vec4 glassMeasures;        // reach, capillary length, gap below the pane, slope from which it is quite clear
 uniform vec4 glassLook;            // light of the text, contrast, shine, how far beside the pane the edge mirrors
 uniform float noise;
 uniform float brightness;
@@ -79,7 +79,7 @@ void main() {
             vec3 soft = lightOf(colour), through = soft, around = soft;
             if (slope > 0.01) {
                 vec2 px = 0.5 / vec2(textureSize(tex, 0)), way = outward.x * right + outward.y * down;
-                vec3 inwards = min(glassBend(slope, here.y, glassMeasures.z), vec3(glassLook.w));
+                vec3 inwards = glassWithin(glassBend(slope, here.y, glassMeasures.z), glassLook.w);
                 vec2 r = clamp(v_texcoord - way * inwards.r, px, 1.0 - px), g = clamp(v_texcoord - way * inwards.g, px, 1.0 - px), b = clamp(v_texcoord - way * inwards.b, px, 1.0 - px);
                 through = lightOf(vec4(texture(sharpTex, r).r, texture(sharpTex, g).g, texture(sharpTex, b).b, 1.0));
                 soft    = lightOf(texture(tex, g));
@@ -91,8 +91,8 @@ void main() {
                 float l = lightThere(v_texcoord + glassLook.w * (AROUND[k].x * right + AROUND[k].y * down));
                 worst   = vec2(min(worst.x, l), max(worst.y, l));
             }
-            vec3 seen = level ? glassLevel(soft, worst, here.y / glassMeasures.w, acrylicTint, glassLook.x, glassLook.y)
-                              : glassShow(through, soft, around, worst, outward, slope, here.y / glassMeasures.w, acrylicTint, glassLook.x, glassLook.y, glassLook.z);
+            vec3 seen = level ? glassLevel(soft, worst, here.y / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y)
+                              : glassShow(through, soft, around, worst, outward, slope, here.y / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y, glassLook.z, glassMeasures.w);
             seen      = min(seen, vec3(1.0)) * acrylicLuminanceScale;
             colour    = mix(beside, vec4(fromLinearRGB(seen, acrylicTransferFunction) * colour.a, colour.a), cover);
         }

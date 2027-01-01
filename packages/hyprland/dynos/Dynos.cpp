@@ -7,6 +7,7 @@
 #include "KeyMap.hpp"
 #include "Names.hpp"
 #include "Part.hpp"
+#include "Places.hpp"
 #include "Room.hpp"
 #include "Throw.hpp"
 
@@ -427,13 +428,13 @@ static std::string onCommand(const std::string& request) {
         makeSprings();
         return "ok";
     }
-    if (verb == "glass") { // "default dark 0.8 7 1"
+    if (verb == "glass") { // "default dark 0.8 7 1 0.6"
         std::string shade;
         SGlassLook  look;
         if (what.empty() || !(in >> shade) || (shade != "light" && shade != "dark"))
-            return "glass <panel|window|default> light|dark [clearness 0..1] [contrast 1..15] [shine 0..2]";
+            return "glass <panel|window|default> light|dark [clearness 0..1] [contrast 1..15] [shine 0..2] [bend 0..1]";
         look.dark = shade == "dark";
-        for (const auto& [value, low, high] : {std::tuple{&look.clear, 0.F, 1.F}, std::tuple{&look.contrast, 1.F, 15.F}, std::tuple{&look.shine, 0.F, 2.F}}) {
+        for (const auto& [value, low, high] : {std::tuple{&look.clear, 0.F, 1.F}, std::tuple{&look.contrast, 1.F, 15.F}, std::tuple{&look.shine, 0.F, 2.F}, std::tuple{&look.bend, 0.F, 1.F}}) {
             if (float number = 0; in >> number)
                 *value = std::clamp(number, low, high);
             else
@@ -499,7 +500,7 @@ static std::string onCommand(const std::string& request) {
         verb == "minimize" ? minimize(WINDOW, BOX) : restore(WINDOW, BOX);
         return "ok";
     }
-    return "usage: hyprctl dynos state | menus | keys reload | press <shortcut> | effect genie|scale|none [seconds] | physics <what> <number> | edges on|off | glass <panel|window|default> light|dark [clearness] [contrast] [shine] | throw active|<address> <x> <y> | places <address|default> x y w h; … | "
+    return "usage: hyprctl dynos state | menus | keys reload | press <shortcut> | effect genie|scale|none [seconds] | physics <what> <number> | edges on|off | glass <panel|window|default> light|dark [clearness] [contrast] [shine] [bend] | throw active|<address> <x> <y> | places <address|default> x y w h; … | "
            "part active|<address> zoom|back|<x> <y> <width> <height> | minimize|restore [active|<address>] [x y w h]";
 }
 
@@ -546,6 +547,7 @@ void Dynos::start() {
     g_state->command = IPC::Socket1::sock()->registerCommand(
         {.name = "dynos", .match = IPC::Socket1::COMMAND_MATCH_PREFIX, .handler = [](const IPC::Socket1::SRequest& request) { return IPC::Socket1::SResponse(onCommand(request.command)); }});
     startRoom();
+    startPlaces();
     startHand();
     Titlebars::start();
 }
@@ -556,6 +558,7 @@ void Dynos::stop() {
     Titlebars::stop();
     stopHand();
     stopRoom();
+    stopPlaces();
     stopSlides();
     stopParts();
     for (const auto& ref : g_state->moving) {

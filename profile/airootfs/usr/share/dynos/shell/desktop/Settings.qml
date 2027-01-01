@@ -27,7 +27,8 @@ Item {
             id: kept
             property string accent: "#0a84ff"
             property bool solid: false
-            property real clearness: 0.8           // of the glass, 0 to 1
+            property real clearness: 0.8           // of the glass, 0 to 1: of every window and panel, and of the island
+            property real bend: 0.6                // how much the edge of the glass bends what is behind it, 0 to 1
             property real gravity: 9.80665
             property real friction: 0.35
             property real amount: 1

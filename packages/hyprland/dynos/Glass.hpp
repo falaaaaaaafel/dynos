@@ -25,6 +25,8 @@ namespace Dynos {
         double radius = 0;
     };
     std::optional<SPanel>             panelIn(const CRegion& region);
+    // A panel may hold several panes, as the island and what stands beside it: boxes that do not touch each other.
+    std::vector<CRegion>              panesIn(const CRegion& region);
     std::optional<Render::SBlurShape> glassOf(const CRegion& region, const CBox& surface, double scale);
 
     // Where a surface wants glass. A panel says it. A menu of an app comes with its shadow around it and only says where it is
@@ -40,6 +42,7 @@ namespace Dynos {
         float clear    = 0.8F; // 0: like milk or smoke, 1: like a window pane
         float contrast = 7.F;  // of the text on it (WCAG 2), whatever is behind; 1: there is no text on it
         float shine    = 1.F;
+        float bend     = 0.6F; // how much its edge bends what is behind: how high the glass floats, and how far in from its edge it is quite clear
         bool  operator==(const SGlassLook&) const = default;
     };
     void                              setGlassLook(const std::string& name, const SGlassLook& look);

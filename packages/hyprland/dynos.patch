@@ -103,10 +103,27 @@ index 321c074..a534df2 100644
          }
  
 diff --git a/src/config/shared/actions/ConfigActions.cpp b/src/config/shared/actions/ConfigActions.cpp
-index 69adc22..3fd80e7 100644
+index 69adc22..ab58e27 100644
 --- a/src/config/shared/actions/ConfigActions.cpp
 +++ b/src/config/shared/actions/ConfigActions.cpp
-@@ -1536,22 +1536,22 @@ ActionResult Actions::pass(std::optional<PHLWINDOW> w) {
+@@ -1,4 +1,5 @@
+ #include "ConfigActions.hpp"
++#include "../../../dynos/Places.hpp"
+ #include "../parserUtils/ParserUtils.hpp"
+ #include "../../ConfigManager.hpp"
+ #include "../../../desktop/state/FocusState.hpp"
+@@ -403,7 +404,9 @@ ActionResult Actions::moveToWorkspace(PHLWORKSPACE ws, bool silent, std::optiona
+         Desktop::globalWindowController()->moveWindowToWorkspace(window, ws);
+ 
+         if (window->m_workspace != POLDWS && window == Desktop::focusState()->window()) {
+-            if (const auto PATCOORDS =
++            if (const auto BEFORE = Dynos::usedBefore(POLDWS, window); BEFORE) // dynOS: not the one that happens to lie below
++                Desktop::focusState()->fullWindowFocus(BEFORE, Desktop::FOCUS_REASON_KEYBIND);
++            else if (const auto PATCOORDS =
+                     Desktop::viewState()->hitTest().windowAt(OLDMIDDLE, Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS | Desktop::View::ALLOW_FLOATING, window);
+                 PATCOORDS)
+                 Desktop::focusState()->fullWindowFocus(PATCOORDS, Desktop::FOCUS_REASON_KEYBIND);
+@@ -1536,22 +1539,22 @@ ActionResult Actions::pass(std::optional<PHLWINDOW> w) {
              g_pSeatManager->setPointerFocus(window->wlSurface()->resource(), {1, 1});
      }
  
@@ -134,7 +151,7 @@ index 69adc22..3fd80e7 100644
          } else {
              g_pSeatManager->sendPointerButton(S.m_timeLastMs, S.m_lastMouseCode, WL_POINTER_BUTTON_STATE_PRESSED);
              g_pSeatManager->sendPointerButton(S.m_timeLastMs, S.m_lastMouseCode, WL_POINTER_BUTTON_STATE_RELEASED);
-@@ -1608,29 +1608,29 @@ ActionResult Actions::pass(Input::ModifierMask modMask, uint32_t key, std::optio
+@@ -1608,29 +1611,29 @@ ActionResult Actions::pass(Input::ModifierMask modMask, uint32_t key, std::optio
              window = nullptr;
      }
  
@@ -609,7 +626,7 @@ index 871658b..1b88660 100644
  
  PHLANIMVAR<Vector2D>& CGeometricMovableAnimated::positionAnimation() {
 diff --git a/src/desktop/view/window/Window.cpp b/src/desktop/view/window/Window.cpp
-index 0c96988..9336491 100644
+index 0c96988..7a1e58b 100644
 --- a/src/desktop/view/window/Window.cpp
 +++ b/src/desktop/view/window/Window.cpp
 @@ -16,6 +16,9 @@
@@ -702,7 +719,7 @@ index 0c96988..9336491 100644
      m_realSize->setCallbackOnEnd(setVector2DAnimToMove);
  
 +    if (OPENS_ZOOMED)
-+        Dynos::zoomLater(m_self.lock());
++        Dynos::zoomLater(m_self.lock(), true);
 +
      // recalc the values for this window
      m_presentation->refreshValues();
@@ -772,8 +789,47 @@ index 984fb05..5ef44c7 100644
      double     x0       = POSITION.x + ROUNDING;
      double     y0       = POSITION.y + ROUNDING;
      double     x1       = POSITION.x + SIZE.x - ROUNDING;
+diff --git a/src/layout/algorithm/floating/default/DefaultFloatingAlgorithm.cpp b/src/layout/algorithm/floating/default/DefaultFloatingAlgorithm.cpp
+index b6a2303..9975d4d 100644
+--- a/src/layout/algorithm/floating/default/DefaultFloatingAlgorithm.cpp
++++ b/src/layout/algorithm/floating/default/DefaultFloatingAlgorithm.cpp
+@@ -10,6 +10,8 @@
+ #include "../../../../desktop/state/WindowState.hpp"
+ #include "../../../../output/Monitor.hpp"
+ #include "../../../../state/MonitorState.hpp"
++#include "../../../../dynos/Part.hpp"
++#include "../../../../dynos/Places.hpp"
+ 
+ using namespace Layout;
+ using namespace Layout::Floating;
+@@ -91,6 +93,10 @@ void CDefaultFloatingAlgorithm::newTarget(SP<ITarget> target) {
+     if (!posOverridden && (!DESIRED_GEOM || !DESIRED_GEOM->pos))
+         windowGeometry = CBox{WORK_AREA.middle() - windowGeometry.size() / 2.F, windowGeometry.size()};
+ 
++    // dynOS: where it was, as large as it was, and not on top of another
++    if (target->window() && (target->window()->m_state & Desktop::View::WINDOW_STATE_FIRST_MAP) && (!DESIRED_GEOM || !DESIRED_GEOM->pos))
++        windowGeometry = Dynos::opensAt(target->window(), windowGeometry, WORK_AREA).value_or(windowGeometry);
++
+     static auto PFORCEONSCREEN = CConfigValue<Config::INTEGER>("misc:new_float_force_onscreen");
+     switch (*PFORCEONSCREEN) {
+         default:
+@@ -212,6 +218,14 @@ void CDefaultFloatingAlgorithm::removeTarget(SP<ITarget> target) {
+ }
+ 
+ void CDefaultFloatingAlgorithm::resizeTarget(const Vector2D& Δ, SP<ITarget> target, eRectCorner corner) {
++    // dynOS: an edge at the end of the screen stays there, and the neighbours follow
++    if (const auto WINDOW = target->window(); WINDOW && g_layoutManager->dragController()->target() != target) {
++        setPositionGlobal(target, Dynos::grow(WINDOW, Δ));
++        updateTarget(target);
++        Dynos::stretched(WINDOW);
++        return;
++    }
++
+     auto pos = target->position();
+     pos.w += Δ.x;
+     pos.h += Δ.y;
 diff --git a/src/layout/supplementary/DragController.cpp b/src/layout/supplementary/DragController.cpp
-index 5d64764..f9ec532 100644
+index 5d64764..c922ba3 100644
 --- a/src/layout/supplementary/DragController.cpp
 +++ b/src/layout/supplementary/DragController.cpp
 @@ -17,6 +17,8 @@
@@ -828,17 +884,21 @@ index 5d64764..f9ec532 100644
      Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_SPECIAL_ACTION);
      m_target.reset();
      m_wasDraggingWindow = true;
-@@ -325,6 +342,9 @@ bool CDragStateController::dragEnd() {
+@@ -323,8 +340,12 @@ bool CDragStateController::dragEnd() {
+     Desktop::focusState()->fullWindowFocus(draggingTarget->window(), Desktop::FOCUS_REASON_DESKTOP_STATE_CHANGE);
+ 
      m_wasDraggingWindow = false;
-     if (isResizeMode(m_dragMode))
+-    if (isResizeMode(m_dragMode))
++    if (isResizeMode(m_dragMode)) {
          setClientResizingState(draggingTarget, false);
-+    else if (m_dragMode == MBIND_MOVE)
++        Dynos::stretched(draggingTarget->window());
++    } else if (m_dragMode == MBIND_MOVE)
 +        Dynos::windowReleased(draggingTarget->window());
 +    Dynos::windowPlaced(draggingTarget->window());
  
      m_dragMode            = MBIND_INVALID;
      m_exclusiveDeviceGrab = false;
-@@ -382,7 +402,7 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
+@@ -382,7 +403,7 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
          canSkipUpdate = std::clamp(MSMONITOR - TIMERDELTA, 0.0, MSMONITOR) > totalMs * 1.0 / m_mouseMoveEventCount;
      }
  
@@ -847,7 +907,7 @@ index 5d64764..f9ec532 100644
          return;
  
      TIMER = std::chrono::high_resolution_clock::now();
-@@ -409,7 +429,8 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
+@@ -409,7 +430,8 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
          newPos = newPos.round();
  
          DRAGGINGTARGET->setPositionGlobal({newPos, newSize});
@@ -857,6 +917,15 @@ index 5d64764..f9ec532 100644
      } else if (isResizeMode(m_dragMode)) {
          if (DRAGGINGTARGET->floating()) {
  
+@@ -468,6 +490,8 @@ void CDragStateController::mouseMove(const Vector2D& mousePos) {
+             CBox wb = {newPos, newSize};
+             wb.round();
+ 
++            if (DRAGGINGTARGET->window())
++                wb = Dynos::stretch(DRAGGINGTARGET->window(), wb); // dynOS: and its neighbour with it
+             DRAGGINGTARGET->setPositionGlobal(wb);
+             DRAGGINGTARGET->warpPositionSize();
+         } else {
 diff --git a/src/managers/ProtocolManager.cpp b/src/managers/ProtocolManager.cpp
 index fc202e0..3451c3f 100644
 --- a/src/managers/ProtocolManager.cpp
@@ -1072,7 +1141,7 @@ index b39f439..9de5c1f 100644
      CBox                 boxFullGrabInput = {box.x - *PEXTENDBORDERGRAB - BORDERSIZE, box.y - *PEXTENDBORDERGRAB - BORDERSIZE, box.width + 2 * (*PEXTENDBORDERGRAB + BORDERSIZE),
                                               box.height + 2 * (*PEXTENDBORDERGRAB + BORDERSIZE)};
 diff --git a/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp b/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp
-index b1960c8..513b021 100644
+index b1960c8..56d9bfa 100644
 --- a/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp
 +++ b/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp
 @@ -10,6 +10,29 @@
@@ -1249,7 +1318,7 @@ index b1960c8..513b021 100644
          g_pInputManager->unconstrainMouse();
  
 diff --git a/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp b/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
-index ed8bea0..26775e3 100644
+index ed8bea0..ba31eba 100644
 --- a/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
 +++ b/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
 @@ -3,6 +3,8 @@
@@ -2802,8 +2871,103 @@ index 6bfef2d..baec1c2 100644
  
          // TODO remove and pass directly
          CBox                   clipBox = {}; // scaled coordinates
+diff --git a/src/xwayland/Server.cpp b/src/xwayland/Server.cpp
+index 263cff1..c57348c 100644
+--- a/src/xwayland/Server.cpp
++++ b/src/xwayland/Server.cpp
+@@ -25,6 +25,7 @@
+ #include "../defines.hpp"
+ #include "../Compositor.hpp"
+ #include "../pointer/cursor/CursorManager.hpp"
++#include "../state/MonitorLayoutController.hpp"
+ using namespace Hyprutils::OS;
+ 
+ // Constants
+@@ -181,6 +182,12 @@ static void startServer(void* data) {
+         LOG(Log::ERR, "The XWayland server could not start! XWayland will not work...");
+ }
+ 
++static int somebodyKnocks(int fd, uint32_t mask, void* data) {
++    g_pXWayland->m_server->stopListening();
++    ::startServer(data);
++    return 0;
++}
++
+ static int xwaylandReady(int fd, uint32_t mask, void* data) {
+     return g_pXWayland->m_server->ready(fd, mask);
+ }
+@@ -271,11 +278,7 @@ void CXWaylandServer::die() {
+     if (m_display < 0)
+         return;
+ 
+-    if (m_xFDReadEvents[0]) {
+-        wl_event_source_remove(m_xFDReadEvents[0]);
+-        wl_event_source_remove(m_xFDReadEvents[1]);
+-        m_xFDReadEvents = {nullptr, nullptr};
+-    }
++    stopListening();
+ 
+     if (m_pipeSource)
+         wl_event_source_remove(m_pipeSource);
+@@ -287,15 +290,23 @@ void CXWaylandServer::die() {
+     m_xwaylandClient = nullptr;
+ }
+ 
++void CXWaylandServer::stopListening() {
++    for (auto& event : m_xFDReadEvents) {
++        if (event)
++            wl_event_source_remove(event);
++        event = nullptr;
++    }
++}
++
+ bool CXWaylandServer::create() {
+     if (!tryOpenSockets())
+         return false;
+ 
+     setenv("DISPLAY", m_displayName.c_str(), true);
+ 
+-    // TODO: lazy mode
+-
+-    m_idleSource = wl_event_loop_add_idle(g_pCompositor->m_wlEventLoop, ::startServer, nullptr);
++    // dynOS: it starts when the first app knocks, which then waits for it, and sleeps again when the last one has gone (-terminate)
++    for (size_t i = 0; i < 2; ++i)
++        m_xFDReadEvents[i] = wl_event_loop_add_fd(g_pCompositor->m_wlEventLoop, m_xFDs[i].get(), WL_EVENT_READABLE, ::somebodyKnocks, nullptr);
+ 
+     return true;
+ }
+@@ -307,7 +318,7 @@ void CXWaylandServer::runXWayland(CFileDescriptor& notifyFD) {
+         _exit(EXIT_FAILURE);
+     }
+ 
+-    auto cmd = std::format("exec Xwayland {} -rootless -core -listenfd {} -listenfd {} -displayfd {} -wm {}", m_displayName, m_xFDs[0].get(), m_xFDs[1].get(), notifyFD.get(),
++    auto cmd = std::format("exec Xwayland {} -rootless -core -terminate 30 -listenfd {} -listenfd {} -displayfd {} -wm {}", m_displayName, m_xFDs[0].get(), m_xFDs[1].get(), notifyFD.get(),
+                            m_xwmFDs[1].get());
+ 
+     auto waylandSocket = std::format("{}", m_waylandFDs[1].get());
+@@ -422,6 +433,8 @@ int CXWaylandServer::ready(int fd, uint32_t mask) {
+     // start the wm
+     if (!g_pXWayland->m_wm)
+         g_pXWayland->m_wm = makeUnique<CXWM>();
++    if (const auto BOX = State::monitorLayoutController()->calculateUnifiedX11WorkArea(); BOX) // the screens have been there for long
++        g_pXWayland->m_wm->updateWorkArea(BOX->x, BOX->y, BOX->w, BOX->h);
+ 
+     Pointer::Cursor::mgr()->setXWaylandCursor();
+ 
+diff --git a/src/xwayland/Server.hpp b/src/xwayland/Server.hpp
+index 7266a9b..a9e4a9e 100644
+--- a/src/xwayland/Server.hpp
++++ b/src/xwayland/Server.hpp
+@@ -23,6 +23,7 @@ class CXWaylandServer {
+     int        ready(int fd, uint32_t mask);
+ 
+     void       die();
++    void       stopListening(); // dynOS
+ 
+     wl_client* m_xwaylandClient = nullptr;
+ 
 diff --git a/src/xwayland/XWM.cpp b/src/xwayland/XWM.cpp
-index 9f081e5..69828aa 100644
+index 9f081e5..79a9764 100644
 --- a/src/xwayland/XWM.cpp
 +++ b/src/xwayland/XWM.cpp
 @@ -23,6 +23,7 @@
@@ -2814,7 +2978,16 @@ index 9f081e5..69828aa 100644
  using Hyprutils::Memory::CUniquePointer;
  
  using namespace Hyprutils::OS;
-@@ -1068,6 +1069,10 @@ CXWM::CXWM() : m_connection(makeUnique<CXCBConnection>(g_pXWayland->m_server->m_
+@@ -948,6 +949,8 @@ void CXWM::gatherResources() {
+     if (xfixes_reply) {
+         LOG(Log::DEBUG, "xfixes version: {}.{}", xfixes_reply->major_version, xfixes_reply->minor_version);
+         m_xfixesMajor = xfixes_reply->major_version;
++        if (m_xfixesMajor >= 6) // dynOS: Xwayland may go when only we are left
++            xcb_xfixes_set_client_disconnect_mode(getConnection(), XCB_XFIXES_CLIENT_DISCONNECT_FLAGS_TERMINATE);
+     }
+ 
+     const auto* xresReply1 = xcb_get_extension_data(getConnection(), &xcb_res_id);
+@@ -1068,6 +1071,10 @@ CXWM::CXWM() : m_connection(makeUnique<CXCBConnection>(g_pXWayland->m_server->m_
      };
      xcb_change_property(getConnection(), XCB_PROP_MODE_REPLACE, m_screen->root, HYPRATOMS["_NET_SUPPORTED"], XCB_ATOM_ATOM, 32, sizeof(supported) / sizeof(*supported), supported);
  

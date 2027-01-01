@@ -16,6 +16,7 @@ layout(std140, binding = 0) uniform buf {
     vec2 size;                            // of the pane, with `room` around it
     float room;
     float gap;
+    float polished;                       // from this slope on it is quite clear
     float wide;                           // thickness of a wide pane
     float inkLight;                       // light of the text on it
     float contrast;
@@ -47,7 +48,7 @@ void main() {
         int   i = int(min(t, 30.999));
         float slope = mix(entry(slopeA, slopeB, i), entry(slopeA, slopeB, i + 1), f), thick = mix(entry(riseA, riseB, i), entry(riseA, riseB, i + 1), f);
         slope = atan(tan(slope) * steeper);
-        vec3  inwards = glassBend(slope, thick, gap);
+        vec3  inwards = glassWithin(glassBend(slope, thick, gap), 22.0);
         vec2  px = part.zw / size, here = part.xy + qt_TexCoord0 * part.zw;
         vec2  r = here - outward * inwards.r * px, g = here - outward * inwards.g * px, b = here - outward * inwards.b * px;
         vec3  through = toLight(vec3(texture(behind, r).r, texture(behind, g).g, texture(behind, b).b));
@@ -60,7 +61,7 @@ void main() {
             float l = glassLight(toLight(texture(soft, clamp(here + far * vec2(cos(turn), sin(turn)) * px, 0.0, 1.0)).rgb));
             worst = vec2(min(worst.x, l), max(worst.y, l));
         }
-        vec3  seen = glassShow(through, below, around, worst, outward, slope, thick / wide, vec4(toLight(body.rgb), body.a), inkLight, contrast, shine);
+        vec3  seen = glassShow(through, below, around, worst, outward, slope, thick / wide, vec4(toLight(body.rgb), body.a), inkLight, contrast, shine, polished);
         colour = vec4(toScreen(seen), 1.0) * cover;
     }
     colour += vec4(0.0, 0.0, 0.0, dark) * (1.0 - cover);

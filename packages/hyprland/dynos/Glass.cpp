@@ -35,6 +35,24 @@ std::optional<SPanel> Dynos::panelIn(const CRegion& region) {
     return SPanel{.box = ALL, .radius = std::min(radius, std::min(ALL.w, ALL.h) / 2)};
 }
 
+std::vector<CRegion> Dynos::panesIn(const CRegion& region) {
+    std::vector<CRegion> panes;
+    for (const auto& RECT : region.getRects()) {
+        const CBox BOX = {static_cast<double>(RECT.x1), static_cast<double>(RECT.y1), static_cast<double>(RECT.x2 - RECT.x1), static_cast<double>(RECT.y2 - RECT.y1)};
+        CRegion    mine{BOX};
+        const CBox NEAR = BOX.copy().expand(1);
+        std::erase_if(panes, [&](const auto& pane) {
+            if (pane.copy().intersect(NEAR).empty())
+                return false;
+            mine.add(pane);
+            return true;
+        });
+        panes.push_back(mine);
+    }
+    std::ranges::sort(panes, {}, [](const auto& pane) { return pane.copy().getExtents().x; }); // each keeps its name from frame to frame
+    return panes;
+}
+
 std::optional<Render::SBlurShape> Dynos::glassOf(const CRegion& region, const CBox& surface, double scale) {
     const auto PANEL = panelIn(region);
     if (!PANEL)
@@ -68,7 +86,12 @@ CRegion Dynos::glassRegion(SP<CWLSurfaceResource> surface) {
 CRegion Dynos::glassArea(const CRegion& region) {
     static auto PVARIANT = CConfigValue<Config::INTEGER>("decoration:blur:variant");
     const auto  PANEL    = *PVARIANT == static_cast<int>(Render::eBlurType::BLUR_ACRYLIC) ? panelIn(region) : std::nullopt;
-    return PANEL ? CRegion{PANEL->box} : region.copy();
+    if (!PANEL)
+        return region.copy();
+    CRegion area;
+    for (const auto& PANE : panesIn(region))
+        area.add(PANE.copy().getExtents());
+    return area;
 }
 
 // ---- how it looks ----------------------------------------------------------------
@@ -117,7 +140,7 @@ std::optional<double> Dynos::steepUntil(double half, float slope) {
 
 void Dynos::bindGlass(Render::CRenderContext& ctx, WP<CShader> shader, const Render::SBlurShape& shape, const SGlassLook& LOOK) {
     const auto  GRAVITY = world().gravity;
-    const float SCALE   = ctx.m_data.pMonitor ? ctx.m_data.pMonitor->m_scale : 1.F, WIDE = 2 * Newton::capillary(GRAVITY) * std::sin(Newton::ANGLE / 2);
+    const float SCALE   = ctx.m_data.pMonitor ? ctx.m_data.pMonitor->m_scale : 1.F;
     const auto& PANE    = paneFor(static_cast<int>(std::lround(std::min(shape.box.w, shape.box.h) / 2 / SCALE)), GRAVITY);
 
     std::vector<float> at;
@@ -128,7 +151,7 @@ void Dynos::bindGlass(Render::CRenderContext& ctx, WP<CShader> shader, const Ren
     }
     const float BODY = linear(LOOK.dark ? 0x18 / 255.F : 0xfb / 255.F), TEXT = linear(LOOK.dark ? 0xf5 / 255.F : 0x1d / 255.F);
     shader->setUniform2fv(SHADER_GLASS_PANE, Newton::SPane::N, at);
-    shader->setUniformFloat4(SHADER_GLASS_MEASURES, PANE.reach * SCALE, Newton::capillary(GRAVITY) * SCALE, 5.F * SCALE, WIDE * SCALE);
+    shader->setUniformFloat4(SHADER_GLASS_MEASURES, PANE.reach * SCALE, Newton::capillary(GRAVITY) * SCALE, (5.F + 23.F * LOOK.bend) * SCALE, 0.8F - 0.36F * LOOK.bend);
     shader->setUniformFloat4(SHADER_GLASS_LOOK, TEXT, LOOK.contrast, LOOK.shine, (GLASS_REACH - 2) * SCALE);
     shader->setUniformFloat4(SHADER_ACRYLIC_TINT, BODY, BODY, BODY, 0.55F - 0.5F * LOOK.clear);
 }
