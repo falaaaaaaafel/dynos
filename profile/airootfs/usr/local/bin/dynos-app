@@ -1,13 +1,8 @@
 #!/usr/bin/env bash
-# Apps made for other systems (elsewhere/main.py says how: dynos-app help), and the phone, as Constants opens them.
+# Apps made for other systems (elsewhere/main.py says how: dynos-app help), and the screen of an iPhone, as Constants opens them.
 set -uo pipefail
 pause() { echo; read -rsp "Press Return to close. " _; }
 fail() { echo; echo "Failed: $*" >&2; pause; exit 1; }
-phone_ready() {
-    echo "Connect the Android phone with a USB cable, then tap Allow on the phone."
-    echo "Not on yet? Settings > About phone > tap Build number 7 times, then Developer options > USB debugging."
-    timeout 120 adb wait-for-usb-device || fail "no phone was found within 2 minutes."
-}
 case ${1:-} in
 iphone)
     m=/usr/local/lib/dynos/iphone-mode
@@ -27,11 +22,6 @@ The iPhone and this Mac must be on the same Wi-Fi.
 T
     mkdir -p ~/.local/state/dynos; touch ~/.local/state/dynos/iphone
     phoneuse up || fail "Phone Use stopped." ;;
-phone-screen) phone_ready; scrcpy --stay-awake || fail "the phone screen could not be opened." ;;
-phone-camera)
-    phone_ready; [[ -e /dev/video10 ]] || fail "this kernel has no virtual camera."
-    echo "The phone camera is on. Choose \"Phone Camera\" in the meeting app. Close this window to stop."
-    scrcpy --video-source=camera --camera-facing=back --camera-size=1920x1080 --no-audio --no-window --v4l2-sink=/dev/video10 || fail "Android 12 or newer is needed." ;;
 check) dynos-check; pause ;;
 *) exec python3 -B /usr/local/lib/dynos/elsewhere/main.py "$@" ;;
 esac

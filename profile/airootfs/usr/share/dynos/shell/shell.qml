@@ -7,6 +7,7 @@ import Quickshell.Io
 import "desktop"
 import "menus/Menus.js" as Menus
 import "look"
+import "look/Tint.js" as Tint
 import "panels"
 import "physics/Newton.js" as Newton
 
@@ -68,24 +69,24 @@ ShellRoot {
     Share { id: sharing; desk: os }
 
     // The compositor draws the glass and moves the windows: it gets the same look and the same physics.
-    readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.clearness, prefs.kept.bend, prefs.kept.blur, prefs.kept.dockBlur, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.tempo, prefs.kept.minimizeEffect, prefs.kept.edgeTiling])
+    readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.clearness, prefs.kept.bend, prefs.kept.blur, prefs.kept.blurCards, prefs.kept.dockBlur, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.tempo, prefs.kept.minimizeEffect, prefs.kept.edgeTiling])
     onWorldlyChanged: inform()
     Component.onCompleted: { Quickshell.watchFiles = false; inform() }     // an update changes these files: it is for the next login
     function inform() {
-        const k = prefs.kept, shade = theme.dark ? "dark" : "light", clear = Math.max(0, Math.min(1, k.clearness)), edge = " 1 " + Math.max(0.01, Math.min(1, k.bend)) + " " // at a bend of 0 there would be no edge at all
-        const blur = Math.max(0, Math.min(1, k.blur)), dockBlur = k.dockBlur < 0 ? blur : Math.min(1, k.dockBlur)
+        const k = prefs.kept, shade = theme.dark ? "dark" : "light", own = k.clearness, clear = Tint.clear(own), edge = " 1 " + Math.max(0.01, Math.min(1, k.bend)) + " " // at a bend of 0 there would be no edge at all
+        const blur = Math.max(0, Math.min(1, k.blur)), cards = Math.max(0, Math.min(1, k.blurCards)), dockBlur = k.dockBlur < 0 ? blur : Math.min(1, k.dockBlur)
         Object.assign(Newton.world, { gravity: k.gravity, friction: k.friction, amount: k.amount, tempo: k.tempo })
         for (const what of ["gravity", "friction", "amount", "tempo"]) wm.tell("physics " + what + " " + k[what])
         hurry(k.tempo)
         wm.tell("effect " + k.minimizeEffect + " 0")
         wm.tell("edges " + (k.edgeTiling ? "on" : "off"))
         wm.tell("sheets " + (theme.solid ? "off" : "on")) // the office apps, whose glass is drawn by the compositor alone
-        wm.tell("glass default " + shade + " " + clear + " 7" + edge + blur)
+        wm.tell("glass default " + shade + " " + clear + " " + Tint.contrast(7, own) + edge + blur + " " + cards)
         // Nothing is read on the Dock itself, so in the light it may be clear. In the dark it is dark, whatever picture is below, as far as
         // the glass is soft: who wants none of the blur wants to see through it, and through smoke nothing is seen.
-        const soft = Math.min(1, dockBlur / 0.25), smoke = (1 - 0.4 * soft) * clear + " " + (1 + 8.5 * soft)
-        wm.tell("glass dynos-dock " + shade + " " + (theme.dark ? smoke : Math.min(1, clear + 0.05) + " 1") + edge + dockBlur)
-        wm.tell("glass dynos-switcher " + shade + " " + clear + " 4.5" + edge + blur)
+        const soft = Math.min(1, dockBlur / 0.25), smoke = Tint.clear(own, 1 - 0.4 * soft) + " " + Tint.contrast(1 + 8.5 * soft, own)
+        wm.tell("glass dynos-dock " + shade + " " + (theme.dark ? smoke : Math.max(clear, Math.min(1, clear + 0.05)) + " 1") + edge + dockBlur)
+        wm.tell("glass dynos-switcher " + shade + " " + clear + " " + Tint.contrast(4.5, own) + edge + blur + " " + cards)
     }
 
     // The movements that the compositor takes from hyprland.lua: a desktop on its spring (dynos/Spaces.hpp), and how long a window fades.

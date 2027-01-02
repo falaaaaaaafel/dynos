@@ -8,9 +8,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickView
 root = pathlib.Path(__file__).resolve().parents[2]; stage = pathlib.Path(tempfile.mkdtemp(prefix="dynos-still-")); failed = 0
-shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell", ignore=shutil.ignore_patterns("dynoshell"))
-plate = stage / "shell/dynoshell/components/theme"; plate.mkdir(parents=True)
-(plate / "SmoothRectangle.qml").write_text("import QtQuick\nRectangle { property real smoothness; property color endColor; property real glass; property var shade }\n")
+shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell")
 (stage / "Still.qml").write_text("""import QtQuick
 import "shell/dock"
 import "shell/look"

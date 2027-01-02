@@ -11,10 +11,9 @@ from PySide6.QtTest import QTest
 
 root = pathlib.Path(__file__).resolve().parents[2]; failed = 0
 stage = pathlib.Path(tempfile.mkdtemp(prefix="dynos-panels-"))
-shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell", ignore=shutil.ignore_patterns("dynoshell"))
+shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell")
 shutil.copy(root / "profile/airootfs/usr/share/backgrounds/dynos/newton-prism-light.jpg", stage / "light.jpg")
 for name, text in {
-    "shell/dynoshell/components/theme/SmoothRectangle.qml": "import QtQuick\nRectangle { property real smoothness; property color endColor; property real glass; property var shade }\n",
     "stubs/Quickshell/qmldir": "module Quickshell\nsingleton Quickshell 1.0 Quickshell.qml\nPanelWindow 1.0 PanelWindow.qml\nScope 1.0 Scope.qml\nRegion 1.0 Region.qml\nIntersection 1.0 Intersection.qml\n",
     "stubs/Quickshell/Region.qml": "import QtQuick\nQtObject { default property list<QtObject> regions; property int intersection; property Item item; property real x; property real y; property real width; property real height }\n",
     "stubs/Quickshell/Intersection.qml": "import QtQuick\nQtObject { enum Kind { Combine, Subtract } }\n",

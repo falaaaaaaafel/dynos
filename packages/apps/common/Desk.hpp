@@ -20,6 +20,7 @@ class Desk : public QObject {
     Q_PROPERTY(bool solid MEMBER m_solid NOTIFY changed)       // no glass: high contrast, or a computer that cannot
     Q_PROPERTY(double bend MEMBER m_bend NOTIFY changed)       // how much the edge of the glass bends what is behind it
     Q_PROPERTY(double blur MEMBER m_blur NOTIFY changed)       // and how soft it makes that; 0: not at all
+    Q_PROPERTY(double bare MEMBER m_bare NOTIFY changed)       // and how much less colour of its own it has than text needs
     Q_PROPERTY(QColor accent MEMBER m_accent NOTIFY changed)
     Q_PROPERTY(double gravity MEMBER m_gravity NOTIFY changed) // the same four as in Newton.js
     Q_PROPERTY(double friction MEMBER m_friction NOTIFY changed)
@@ -61,7 +62,7 @@ class Desk : public QObject {
     QFileSystemWatcher m_watch;
     bool               m_dark = false, m_solid = false;
     QColor             m_accent{"#0a84ff"};
-    double             m_bend = 1, m_blur = 0.25;
+    double             m_bend = 1, m_blur = 0.25, m_bare = 0;
     double             m_gravity = 9.80665, m_friction = 0.35, m_amount = 1, m_tempo = 1.6;
 };
 

@@ -16,9 +16,11 @@ mirrors by Fresnel's formulas with the real index of crown glass (`dynos/liquidg
 
 There is no plug-in: the code is part of our compositor and of our apps.
 
-There is one setting for all of it, in `~/.config/dynos/desktop.json`, on Constants > Appearance: `clearness`, `blur` (0 is none, 1 a Gaussian of
-8 pixels; it comes as 0.25), `bend` (how strongly the edge bends what is behind it, 0 to 1; it comes as 1) and `solid` (no glass at all). The desktop shell hands it
-to the compositor (`hyprctl dynos glass default dark 0.5 7 1 1 0.25`) and, in `~/.local/state/dynos/look.json`, to our apps, whose menus,
+There is one setting for all of it, in `~/.config/dynos/desktop.json`, on Constants > Appearance: `clearness`
+(there it is the slider Tint, the other way round: 0 is milk or smoke, 1, as it comes, no more colour than text needs, 2 none at all, and then text
+may be hard to read over some pictures: `look/Tint.js`), `blur` (0 is none, 1 a Gaussian of
+8 pixels; it comes as 0.25), `blurCards` (the same below a card that lies on the glass, where that is more; it comes as 1), `bend` (how strongly the edge bends what is behind it, 0 to 1; it comes as 1) and `solid` (no glass at all). The desktop shell hands it
+to the compositor (`hyprctl dynos glass default dark 0.5 7 1 1 0.25 1`) and, in `~/.local/state/dynos/look.json`, to our apps, whose menus,
 dialogs and buttons draw their own (`common/Desk.cpp`, `look/GlassGround.qml`). The Island has no glass of its own, it only says where its
 surfaces are.
 
@@ -43,10 +45,11 @@ each of its two edges bends on its own and fades where the other begins, or the 
 `bend` is how much of all this there is: 0 is a level pane, 1, as it comes, the whole. Light is never moved further than `GLASS_MOVES`: that
 is as far as a pane looks around itself when something changes.
 
-With a strong bend the glass is clear from the rim to where words begin, 16 pixels in a window and 5 in a menu: there it takes no dark or
-light colour for the sake of text, and dark glass gathers light, so the hook is seen over a dark wallpaper too. What is pressed together
-there is looked at five times for each pixel, and red a little further out than blue, as a prism does it. Both grow with the third power of
-`bend` (`glassStrong`), so in the middle of the slider the glass is a calm one.
+The colour of the glass reaches its rim: dark glass is as dark there as in its middle, and what is bent is seen through it. For a while the edge
+gave way, so that the hook was seen better, and every dark pane over a light wallpaper had a clear frame. Of what is clear only the line of
+light is left. What is pressed together at the rim is looked at five times for each pixel, and red a little further out than blue, as a prism
+does it. That and the light on the slope grow with the third power of `bend` (`glassStrong`), so in the middle of the slider the glass is a
+calm one.
 
 A fine line of light runs along the rim, brightest towards the lamp at the upper left and, weaker, across from it. The glass takes just as
 much of its own light or dark colour as the text on it needs (WCAG contrast, 7 unless a panel says something else), each pixel by itself:
@@ -65,6 +68,11 @@ A pane keeps its finished picture (`Panes.cpp`), and only what has changed behin
    blur or none.
 4. *edge*: the rim pixel for pixel, with all of the optics.
 5. Onto the screen: one look per pixel.
+
+Below a card the glass is softer than beside it (`blurCards`), so words on it are not read together with what is behind. No app has to say where its
+cards are: the compositor keeps the same pane a second time, softer, and lays it over the first wherever the surface itself has something that lets
+light through (`paintCards`; from an alpha of 0.015 on, all of it from 0.055). A card, a button and a chosen row are found that way in every app. Panes
+less than 80 pixels high hold no cards and have no second one, nor has the Dock. With `blurCards` at or below `blur` there is no second pane at all.
 
 The compositor remembers with each damage whose doing it is (`CCause`). A panel that only changes what is written on it leaves its glass as
 it is, and then only step 5 is done. A pane that changes its size on every frame gets pictures with room to grow, so no memory is asked for
@@ -120,7 +128,7 @@ lets the shell tell where its panes are and draws several panes of a panel in on
 | Readable text | an extra layer, measured on an 8 x 8 grid, off by default | guaranteed for each pixel, always on |
 | Odd shapes | follows any outline (distance field from the panel's alpha) | rounded boxes, capsules, circles |
 | Glass over glass, video | watches what is drawn below | the compositor's own damage tracking |
-| Settings | very many | four: clearness, blur, bend, solid |
+| Settings | very many | five: clearness, blur, blurCards, bend, solid |
 
 ## Taken over, as ideas
 

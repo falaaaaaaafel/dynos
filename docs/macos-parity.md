@@ -64,7 +64,7 @@ Four words say how far each thing is:
 | QuickTime Player | Photon | written, on its branch |
 | Siri | Dynio, on this computer, without an account | proven without a microphone |
 | App Store, Activity Monitor, Disk Utility, Clock, Calendar, Photos, Music, Notes, Maps, Time Machine, Font Book, Passwords | Nova, Entropy, Mass, Pendulum, Epoch, Spectra, Resonance, Quark, Meridian, Tachyon, Lattice, Bitwarden | proven |
-| Calculator, TextEdit, Photo Booth, Archive Utility | Sigma, Axiom, Focal, Density | proven but for the camera |
+| Calculator, TextEdit, Photo Booth, Archive Utility | Sigma, Axiom, Focal; Vault unpacks what is opened | proven but for the camera and the archives |
 | Pages, Numbers, Keynote | LibreOffice; Theorem, Tensor, Parallax are being built | proven / written |
 | Contacts | In Epoch's program (Thunderbird) | written |
 | Voice Memos | Photon records sound | written |
@@ -76,7 +76,7 @@ Four words say how far each thing is:
 |---|---|---|
 | AirDrop | Sends and receives; an iPhone has to be on Everyone for 10 Minutes, Contacts Only takes a certificate of an Apple ID; needs the driver beside the original one | Mac only |
 | AirPlay to this Mac | uxplay | Mac only |
-| Continuity Camera | The phone as `Phone Camera`, over the network or a cable | Mac only |
+| Continuity Camera | | missing |
 | Personal Hotspot by cable | Works by itself when the phone allows it | Mac only |
 | Photos from a cable | Vault and Spectra | Mac only |
 | iCloud | Web pages; mail, calendars and contacts in Thunderbird | needs the owner's sign-in |

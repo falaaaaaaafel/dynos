@@ -140,21 +140,21 @@ float glassNear(float slope, float wide) {
     return GLASS_STEEP * pow(slope / GLASS_STEEP, 1.0 / wide);
 }
 
-const float GLASS_VIVID = 1.25; // blurring mixes colours and makes them dull: so much of them comes back
+const float GLASS_LEAST = ((1.0 - 1.5187) / (1.0 + 1.5187)) * ((1.0 - 1.5187) / (1.0 + 1.5187)); // what the surface throws back, seen from straight above
 const float GLASS_LEVEL = 0.30; // what is less steep than that looks level: a small picture of it is enough
 
 // What the glass shows. All colours in linear light, 1 is the white of the screen.
 //   soft       what is behind, a little blurred, and bent by the glass
 //   around     what the steep edge mirrors from beside the pane
 //   slope      of the surface here, and which way it leans
-//   thickness  of the glass here, next to that of a wide pane
+//   thickness  of the glass in its middle, next to that of a wide pane: its colour is the same up to the rim
 //   body       colour of the glass; its a: how much of it is seen in a wide pane
 //   edge       how much wider than usual the edge is (Newton::wideOf), and how much it bends, 0..1
-vec3 glassShow(vec3 soft, vec3 around, vec2 outward, float slope, float thickness, vec4 body, float text, float contrast, float shine, vec2 edge) {
+//   vivid      how deep the colours are, 1 as they are. Blurring mixes them and makes them dull: so much of them comes back
+vec3 glassShow(vec3 soft, vec3 around, vec2 outward, float slope, float thickness, vec4 body, float text, float contrast, float shine, vec2 edge, float vivid) {
     float wide = edge.x, strong = glassStrong(edge.y);
     // Beer and Lambert: each bit of glass takes the same share. Thin glass is clear, thick glass has colour.
-    float depth  = thickness / max(cos(slope - asin(sin(slope) / GLASS_INDEX.y)), 0.2);
-    float veiled = 1.0 - pow(max(1.0 - body.a, 0.001), depth), own = glassLight(body.rgb);
+    float veiled = 1.0 - pow(max(1.0 - body.a, 0.001), thickness), own = glassLight(body.rgb);
     vec3  seen   = mix(soft, body.rgb, veiled);
 
     // The lamp stands at the top left. The edge that turns to it is lit, and so is the one across: there the light leaves again.
@@ -162,23 +162,23 @@ vec3 glassShow(vec3 soft, vec3 around, vec2 outward, float slope, float thicknes
     // Between edge and level the glass is a lens that sends light elsewhere: a little darker, most where no lamp is.
     seen *= 1.0 - mix(0.16, 0.22, strong) * shine * smoothstep(GLASS_LEVEL, 0.80, slope) * (1.0 - 0.6 * lit);
 
-    // The surface: a mirror where it is steep. Further in it mirrors the room, near the edge what is beside the pane.
-    float mirrored = glassMirror(slope);
+    // The surface: a mirror where it is steep. Further in it mirrors the room, near the edge what is beside the pane. Real glass mirrors
+    // more, and that is a pale band around a dark pane.
+    float mirrored = mix(GLASS_LEAST, glassMirror(slope), 0.4);
     seen = seen * (1.0 - mirrored) + mirrored * mix(vec3(0.5), around, smoothstep(glassNear(0.55, wide), glassNear(0.95, wide), slope));
 
-    // The glass is one from edge to edge: as soft and as readable everywhere. What shows its curve is the light on it, which fades inwards
-    // without an end: brighter where the edge turns to the lamp, darker where it turns away, and the thin edge takes less of what is
-    // behind. Where text begins, 5 pixels from the edge of a button or a menu and 16 from that of a window, none of it is left.
+    // The glass is one from edge to edge: as soft, as readable and of one colour everywhere. An edge that takes less of it is a clear frame
+    // around a dark pane. What shows its curve is the light on it, which fades inwards without an end: brighter where the edge turns to the
+    // lamp, darker where it turns away. Where text begins, 5 pixels from the edge of a button or a menu and 16 from that of a window, none
+    // of it is left.
     float broad = (wide - 1.0) / 0.8, free = smoothstep(mix(0.70, 0.47, broad), mix(0.90, 0.82, broad), slope), clear = strong * free;
     float bent  = free * pow(min(slope / GLASS_STEEP, 1.0), 11.0 - 8.75 * (wide - 1.0)), now = glassLight(seen);
-    // A strong bend is to be seen over a plain or a dark picture too. So up to there the glass is clear: what is bent comes through with its
-    // own colour, and dark glass gathers its light, so that what is dark gets lighter and what is white does not glare. A little light of the
-    // lamp lies on the slope in those same colours, for white would make milk.
-    float through = own > text ? now : 2.4 * now / (1.0 + 3.6 * now);
-    float light   = mix(mix(glassTone(now, text, own, contrast), now, 0.3 * bent * (1.0 - strong)), through, 0.9 * clear);
-    light += (1.0 - light) * clear * min(shine, 1.0) * (1.0 - smoothstep(0.90, 1.10, slope)) * 0.12 * lit;
-    seen = glassLit(seen, now, light, GLASS_VIVID + 0.35 * clear);
-    seen = mix(seen * (1.0 - 0.45 * shine * bent * (1.0 - lit)), vec3(1.0), 0.20 * shine * bent * lit);
+    float light = glassTone(now, text, own, contrast);
+    // A strong bend is to be seen over a plain or a dark picture too: a little light of the lamp lies on the slope, in the colours that are
+    // there, for white would make milk.
+    light += (1.0 - light) * clear * min(shine, 1.0) * (1.0 - smoothstep(0.90, 1.10, slope)) * 0.05 * lit;
+    seen = glassLit(seen, now, light, vivid + 0.35 * clear);
+    seen = mix(seen * (1.0 - 0.45 * shine * bent * (1.0 - lit)), vec3(1.0), 0.09 * shine * bent * lit);
 
     // The rim itself, no wider than a line: so steep that it throws back what light there is, everywhere a little.
     float line = smoothstep(glassNear(mix(0.84, 0.94, strong), wide), glassNear(mix(1.08, 1.11, strong), wide), slope) * min(shine * (0.15 + 0.75 * lit), 1.0);
@@ -187,10 +187,9 @@ vec3 glassShow(vec3 soft, vec3 around, vec2 outward, float slope, float thicknes
 
 // The same where the pane is level, which is most of a large one: slope 0, so nothing is bent, and the surface throws back the least
 // it can. The result is that of glassShow, for a fraction of the work.
-vec3 glassLevel(vec3 soft, float thickness, vec4 body, float text, float contrast) {
-    const float LEAST = ((1.0 - 1.5187) / (1.0 + 1.5187)) * ((1.0 - 1.5187) / (1.0 + 1.5187)); // Fresnel, straight down
+vec3 glassLevel(vec3 soft, float thickness, vec4 body, float text, float contrast, float vivid) {
     float veiled = 1.0 - pow(max(1.0 - body.a, 0.001), thickness), own = glassLight(body.rgb);
-    vec3  seen   = mix(soft, body.rgb, veiled) * (1.0 - LEAST) + LEAST * 0.5;
+    vec3  seen   = mix(soft, body.rgb, veiled) * (1.0 - GLASS_LEAST) + GLASS_LEAST * 0.5;
     float now    = glassLight(seen);
-    return clamp(glassLit(seen, now, glassTone(now, text, own, contrast), GLASS_VIVID), 0.0, 1.0);
+    return clamp(glassLit(seen, now, glassTone(now, text, own, contrast), vivid), 0.0, 1.0);
 }

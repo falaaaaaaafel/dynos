@@ -9,7 +9,7 @@ from PySide6.QtQml import QQmlComponent, QQmlEngine
 
 root = pathlib.Path(__file__).resolve().parents[2]; failed = 0
 stage = pathlib.Path(tempfile.mkdtemp(prefix="dynos-menus-")); io = stage / "imports/Quickshell/Io"; io.mkdir(parents=True)
-shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell", ignore=shutil.ignore_patterns("dynoshell"))
+shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell")
 (io / "qmldir").write_text("module Quickshell.Io\nProcess 1.0 Process.qml\nStdioCollector 1.0 StdioCollector.qml\n")
 (io / "StdioCollector.qml").write_text("import QtQuick\nQtObject { property string text }\n")
 (io / "Process.qml").write_text('''import QtQuick

@@ -73,6 +73,6 @@ QtObject {
         if (vault.quiet) return
         for (const state of desk.before) show(state.tabs.length ? state.tabs[0][0] : "", []).space.resume(state)
         if (!given.length && !windows.length) show("", [])
-        for (const location of given) { const e = vault.entry(location); if (location.startsWith("/") && e.path && !e.folder) show(location.slice(0, location.lastIndexOf("/")) || "/", [location]); else show(location, []) }
+        for (const location of given) { const e = vault.entry(location); if (location.startsWith("/") && e.path && !e.folder) { show(location.slice(0, location.lastIndexOf("/")) || "/", [location]); vault.unpack(location) } else show(location, []) }
     }
 }

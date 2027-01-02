@@ -51,6 +51,7 @@ void Desk::read() {
     m_solid    = all["solid"].toBool(m_solid);
     m_bend     = qBound(0.0, all["bend"].toDouble(m_bend), 1.0);
     m_blur     = qBound(0.0, all["blur"].toDouble(m_blur), 1.0);
+    m_bare     = qBound(0.0, all["bare"].toDouble(m_bare), 1.0);
     m_gravity  = within("gravity", 0.5, 30, m_gravity);
     m_friction = within("friction", 0.02, 2, m_friction);
     m_amount   = within("amount", 0, 1, m_amount);

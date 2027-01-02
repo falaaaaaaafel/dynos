@@ -17,5 +17,10 @@ void main() {
     SHere here  = glassHere(place);
     float press;
     vec3  soft  = glassSoft(place - glassBent(place, here, press));
-    fragColor   = vec4(glassEncode(glassShow(soft, soft, here.outward, here.slope, here.thick / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y, glassLook.z, glassWide)), 1.0);
+    vec3  around = soft;
+    if (here.slope > GLASS_LEVEL) { // only in the pane below cards, which has no other picture (divide in Panes.cpp)
+        float aside = (here.thick + glassMeasures.z) * tan(max(GLASS_PI - 2.0 * here.slope, 0.0) * 0.5);
+        around      = glassSoft(place + here.outward * min(aside, glassFar(acrylicExtent.zw * 0.5, glassLook.w)));
+    }
+    fragColor   = vec4(glassEncode(glassShow(soft, around, here.outward, here.slope, glassPane[31].y / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y, glassLook.z, glassWide, 1.0 + 0.25 * glassMeasures.w)), 1.0);
 }

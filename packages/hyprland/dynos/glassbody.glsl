@@ -69,5 +69,5 @@ vec3 glassSoft(vec2 place) {
 }
 
 vec3 glassMiddle(vec2 place) { // the light where it is flat
-    return glassEncode(glassLevel(glassSoft(place), glassPane[31].y / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y));
+    return glassEncode(glassLevel(glassSoft(place), glassPane[31].y / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y, 1.0 + 0.25 * glassMeasures.w));
 }

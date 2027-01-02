@@ -7,7 +7,7 @@
 set -uo pipefail
 out=$1; root=$(cd -- "$(dirname -- "$0")/../.." && pwd); mkdir -p "$out"; export LANG=C.UTF-8
 if [[ $(id -u) == 0 ]]; then
-    pacman -Syu --noconfirm --needed git patch nodejs sway grim dbus python-pillow python-gobject python-numpy nautilus gnome-text-editor file-roller gtk3-demos gtk4-demos \
+    pacman -Syu --noconfirm --needed git patch nodejs sway grim dbus python-pillow python-gobject python-numpy nautilus gnome-text-editor gtk3-demos gtk4-demos \
         gnome-calculator firefox thunderbird libadwaita adwaita-icon-theme adwaita-icon-theme-legacy inter-font gsettings-desktop-schemas xorg-xwayland python-fonttools python-brotli > "$out/pacman.log" 2>&1 || { tail -20 "$out/pacman.log"; exit 1; }
     git clone -q --depth 1 -b "$(sed -n 's/^DYNOSHELL=//p' "$root/build/build-iso.sh")" https://github.com/falaaaaaaafel/dynoshell /tmp/dynoshell || exit 1
     bash "$root/build/desktop-parts.sh" /tmp/dynoshell /tmp/parts || exit 1
@@ -67,7 +67,6 @@ look() {   # look NAME SECONDS command...: opens an app, and measures the lights
 look files 6 nautilus --new-window /usr
 look editor 5 gnome-text-editor --standalone ~/note.txt
 look editor-x11 5 env GDK_BACKEND=x11 gnome-text-editor --standalone ~/note.txt
-look archive 5 file-roller
 look calculator 5 gnome-calculator
 look gtk4-demo 5 gtk4-demo
 only=1 look gtk4-title 5 gtk4-demo --run=headerbar      # cannot be minimized or resized: one light

@@ -134,11 +134,20 @@ void Vault::open(const QStringList& paths) {
     for (const auto& path : paths)
         if (path.endsWith(".app", Qt::CaseInsensitive) && QFileInfo(path).isDir())
             QProcess::startDetached("dynos-app", {"open", path}); // others would open the folder that it is
+        else if (unpack(path))
+            continue;
         else if (const auto app = Apps::standard(entry(path)["mime"].toString()); !app.isEmpty()) { // not by the portal: it asks which app, every time
             if (const auto why = Apps::open(app, {path}); !why.isEmpty())
                 emit problem(why);
         } else if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
             emit problem(QStringLiteral("No app can open “%1”.").arg(QFileInfo(path).fileName()));
+}
+bool Vault::unpack(const QString& path) {
+    // Archives are the only files that the system gives to us (etc/xdg/mimeapps.list).
+    if (const auto e = Entries::of(path); !e || e->folder || Apps::standard(e->mime) != "org.dynos.Vault.desktop")
+        return false;
+    m_jobs.start("extract", {path}, QFileInfo(path).path());
+    return true;
 }
 QVariantList Vault::apps(const QString& mime) const { return Apps::forType(mime); }
 void Vault::openWith(const QString& app, const QStringList& paths, bool always) {

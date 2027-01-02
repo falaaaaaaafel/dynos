@@ -96,17 +96,18 @@ def kernel(s, share):
 
 class Pane:
     """A pane over `desk` (a QImage). fresh(part) draws a part of it anew, on(picture) puts it on a picture of the screen."""
-    def __init__(self, box, dark, radius=13, power=3.022, contrast=7, clear=1.0, shine=1.0, scale=2, blur=BLUR, bend=0.5, share=None):
+    def __init__(self, box, dark, radius=13, power=3.022, contrast=7, clear=1.0, shine=1.0, scale=2, blur=BLUR, bend=0.5, share=None, card=False): # card: the softer one below cards, all of it from the small picture but for its rim
         self.box, self.scale, self.args = box, scale, (box, radius, power, dark, contrast, clear, shine, scale, bend); self.sigma = 8 * blur * scale
         self.share = share or (2 if self.sigma ** 2 >= 4 * UNASKED else 1); self.fine = self.sigma <= 1.6
-        while not share and self.sigma / self.share > 1.6 and self.share < 16: self.share *= 2
+        while not share and self.sigma / self.share > (1.6 if self.share < 8 else 2) and self.share < 16: self.share *= 2
         self.x, self.y = math.floor(box[0]), math.floor(box[1]); self.w, self.h = math.ceil(box[0] + box[2]) - self.x, math.ceil(box[1] + box[3]) - self.y
-        self.wide = wide_of(radius, power); reach, at = pane(max(1, round(min(box[2], box[3]) / 2 / scale)), self.wide); steep = next((reach * (i / 31) ** 2 for i, (s, _) in enumerate(at) if s < 0.30), None)
+        self.wide = wide_of(radius, power); reach, at = pane(max(1, round(min(box[2], box[3]) / 2 / scale)), self.wide); steep = next((reach * (i / 31) ** 2 for i, (s, _) in enumerate(at) if s < 0.30), None); self.card = card
+        if card: steep = 3
         self.from_ = (self.x // 2 - 1, self.y // 2 - 1); self.level = []; self.rim = Picture(self.w, self.h, RGBA8); self.small = Picture(math.ceil(self.w / 2) + 3, math.ceil(self.h / 2) + 3, RGB10_A2)
         if steep is not None and not self.fine:
             side, deep = math.ceil(steep * scale) + 1, math.ceil(steep * scale + 0.3 * radius * scale) + 1; corner = max(deep, math.ceil(radius * scale) + 1)
             if min(self.w, self.h) >= 2 * corner + 8:
-                self.level = [(side, corner), (corner, side), (deep, deep)]
+                self.level = [(side, corner), (corner, side), (deep, deep)] + [(side + math.ceil(radius * scale * (1 - (1 - (1 - i / 8) ** power) ** (1 / power))), side + math.ceil(radius * scale * i / 8)) for i in range(1, 8) if card]
     def fresh(self, desk, part=None):
         W, H, s = desk.width(), desk.height(), self.share; t = texture(desk); room = math.ceil(2 * self.sigma + 8 * self.scale)
         x0, y0, x1, y1 = max(0, math.floor(self.box[0] - room)), max(0, math.floor(self.box[1] - room)), min(W, math.ceil(self.box[0] + self.box[2] + room)), min(H, math.ceil(self.box[1] + self.box[3] + room))
@@ -126,10 +127,13 @@ class Pane:
         pr = use("glasslevel.frag"); give(pr, glassFrom=(*map(float, self.from_), 0.0, 0.0)); body(pr, *self.args); p = squares(part, 2, 1); self.small.draw(cut((p[0] - self.from_[0], p[1] - self.from_[1], p[2], p[3]), self.small.w, self.small.h))
         pr = use("glassrim.frag"); give(pr, glassFrom=(float(self.x), float(self.y), float(self.fine), 0.0)); body(pr, *self.args); self.rim.draw(cut((part[0] - self.x, part[1] - self.y, part[2], part[3]), self.w, self.h))
         return self
-    def on(self, desk, level=True, noise=0.0):
-        out = Picture(desk.width(), desk.height(), RGBA8); t = texture(desk); pr = program("glasspaint.frag"); pr.bind(); give(pr, tex=0, alpha=1.0, noise=0.0, brightness=1.0, glassFrom=(0.0, 0.0, 1 / desk.width(), 1 / desk.height()))
-        gl.glDisable(0x0BE2); look(0, t.textureId()); out.draw(); gl.glEnable(0x0BE2); gl.glBlendFunc(1, 0x0303); look(0, self.rim.fb.texture()); give(pr, noise=noise, glassFrom=(float(self.x), float(self.y), 1 / self.w, 1 / self.h)); out.draw((self.x, self.y, self.w, self.h))
-        gl.glDisable(0x0BE2); look(0, self.small.fb.texture()); give(pr, glassFrom=(self.from_[0] * 2.0, self.from_[1] * 2.0, 1 / (2 * self.small.w), 1 / (2 * self.small.h)))
+    def on(self, desk, level=True, noise=0.0, below=None): # `below`: only below what lies on the pane in this picture (Dynos::paintCards)
+        out = Picture(desk.width(), desk.height(), RGBA8); t = texture(desk); pr = program("glasspaint.frag"); pr.bind(); give(pr, tex=0, alpha=1.0, noise=0.0, brightness=1.0, glassFrom=(0.0, 0.0, 1 / desk.width(), 1 / desk.height()), glassOver=1, glassOverAt=(0.0, 0.0, 0.0, 0.0), glassLimit=(0.0, 0.0, 1.0, 1.0))
+        gl.glDisable(0x0BE2); look(0, t.textureId()); out.draw(); gl.glEnable(0x0BE2)
+        if below: cards = texture(below); look(1, cards.textureId()); give(pr, glassOverAt=(0.0, 0.0, 1 / desk.width(), 1 / desk.height()))
+        gl.glBlendFunc(1, 0x0303); look(0, self.rim.fb.texture()); give(pr, noise=noise, glassFrom=(float(self.x), float(self.y), 1 / self.w, 1 / self.h)); self.card or out.draw((self.x, self.y, self.w, self.h))
+        if not below: gl.glDisable(0x0BE2)
+        look(0, self.small.fb.texture()); give(pr, glassFrom=(self.from_[0] * 2.0, self.from_[1] * 2.0, 1 / (2 * self.small.w), 1 / (2 * self.small.h)))
         for dx, dy in self.level if level else []: out.draw((self.x + dx, self.y + dy, self.w - 2 * dx, self.h - 2 * dy))
         return out.fb.toImage(False).convertToFormat(QImage.Format_RGBA8888)
 
@@ -242,8 +246,8 @@ def test():
         ok(f"thin lines behind an edge bent by {bend} keep their colour", seen <= most, f"{seen} of 255")
     told = read("Glass.hpp"); ok("the compositor knows how far light is moved", all(float(re.search(rf"GLASS_{n}\s*= ([\d.]+)", told)[1]) == v for n, v in (("MOVES", MOVES), ("ZONE", ZONE))))
 
-    # The edge is clear so that the hook is seen, but where text stands nothing is left of that: 16 pixels from the edge of a window, 6 from that of a
-    # menu, over the worst there can be. And from there to the clear rim the light goes evenly: no step, no band.
+    # The light on the edge takes nothing from the text: 16 pixels from the edge of a window, 6 from that of a menu, over the worst there can be.
+    # And from there to the rim the light goes evenly: no step, no band.
     def ground(kind):
         im = QImage(460, 340, QImage.Format_RGBA8888); im.fill(Qt.black if kind == "black" else Qt.white); p = QPainter(im)
         for i in range(40): kind == "bars" and p.fillRect(i * 12, 0, 6, 340, Qt.black); kind == "rows" and p.fillRect(0, i * 24, 460, 12, Qt.black)
@@ -257,10 +261,19 @@ def test():
                     s = Seen(Pane((20, 20, 420, 300), dark, radius=radius, blur=0.0, bend=bend).fresh(im).on(im)); worst = min([worst] + [(max(l, text) + 0.05) / (min(l, text) + 0.05) for y in range(20 + deep, 100) for x in range(130, 330, 3) for l in [s.light(x, y)]])
                     if kind in ("white", "black") and bend == 1.0 and radius > 20: line = [s.at(230, y)[1] for y in range(23, 100)]; white.append((max(abs(u - v) for u, v in zip(line, line[1:])), "dark" if dark else "light", kind))
                 ok(f"text on {'dark' if dark else 'light'} glass of {name} bent by {bend} can be read from {deep // 2} pixels on", worst >= 6.8, f"{worst:.2f}")
-    ok("from the clear rim of a window inwards the light has no step", max(white)[0] <= 10, "at most {} of 255 from pixel to pixel, {} glass over {}".format(*max(white)))
+    ok("from the rim of a window inwards the light has no step", max(white)[0] <= 10, "at most {} of 255 from pixel to pixel, {} glass over {}".format(*max(white)))
     # What is dark behind dark glass has more light in the rim than where the text is, and its colour: else the hook is not seen over a dark wallpaper.
     dim = QImage(460, 340, QImage.Format_RGBA8888); dim.fill(QColor(58, 74, 92)); s = Seen(Pane((20, 20, 420, 300), True, radius=45.83, blur=0.0, bend=1.0).fresh(dim).on(dim)); rim, inside = (sum(s.light(x, y) for x in range(200, 260)) / 60 for y in (28, 56))
     c = s.at(230, 28); ok("the rim of dark glass shows what is dark behind it", rim >= 1.5 * inside and c[2] - c[0] >= 30, f"{rim:.3f} of light, {inside:.3f} where the text is, colours {c[2] - c[0]} apart")
+
+    # The colour of the glass reaches its rim. Where it gave way there was a clear frame around a dark pane over something bright. Measured from
+    # 2 pixels inside the rim on, where only the line of light is left, and on all four sides.
+    for dark, sky in ((True, QColor(205, 216, 242)), (True, QColor(12, 20, 44)), (False, QColor(12, 20, 44)), (False, QColor(205, 216, 242))):
+        im = QImage(460, 340, QImage.Format_RGBA8888); im.fill(sky)
+        for name, radius in (("a window", 45.83), ("a menu", 12)):
+            s = Seen(Pane((20, 20, 420, 300), dark, radius=radius, blur=0.0, bend=1.0).fresh(im).on(im)); middle = s.at(230, 170)[1]
+            off = max((abs(s.at(x, y)[1] - middle), side, d // 2) for d in range(4, 24) for side, x, y in (("top", 230, 20 + d), ("bottom", 230, 319 - d), ("left", 20 + d, 170), ("right", 439 - d, 170)))
+            ok(f"the colour of {name} of {'dark' if dark else 'light'} glass over {sky.name()} reaches its rim", off[0] <= 30, f"{off[0]} of 255 off at the {off[1]}, {off[2]} pixels inside; {middle} in the middle, {sky.green()} behind")
 
     # The curve of the edge can be seen with nothing behind it: it has another light than the middle, and more of it towards the lamp.
     plain = QImage(W, H, QImage.Format_RGBA8888); plain.fill(QColor(128, 128, 128))
@@ -291,6 +304,13 @@ def test():
                 other = desk.copy(); p = QPainter(other); p.fillRect(*at, QColor(255, 0, 90)); p.end(); one = made().fresh(desk); before = one.on(other); a, b, c, d = max(x0, at[0] - reach), max(y0, at[1] - reach), min(x0 + box[2], at[0] + at[2] + reach), min(y0 + box[3], at[1] + at[3] + reach)
                 one.fresh(other, (a, b, c - a, d - b)); most = far(one.on(other), made().fresh(other).on(other))
                 ok(f"and {what} {name} with a blur of {blur}", most <= 1 and ("beside" in what or far(before, one.on(other)) > 3), f"at most {most} of 255, {far(before, one.on(other))} without that, {reach} pixels drawn around it")
+    # A card that lies on clear glass: the glass below it is soft, and beside it, pixel for pixel, as clear as it was. In light and in dark glass.
+    card, rest = (532, 70, 240, 120), [(u, v) for v in range(24, 276, 2) for u in range(524, 976, 3) if not (528 <= u < 776 and 66 <= v < 194)]
+    for dark in (False, True):
+        over = QImage(W, H, QImage.Format_RGBA8888_Premultiplied); over.fill(Qt.transparent); p = QPainter(over); p.fillRect(*card, QColor(255, 255, 255, 22) if dark else QColor(0, 0, 0, 16)); p.end()
+        clear, softer, soft = (Pane((520, 20, 460, 260), dark, radius=45.83, blur=b, bend=1.0, card=c).fresh(desk) for b, c in ((0.0, False), (1.0, False), (1.0, True))); shown = clear.on(desk); out = soft.on(shown, below=over); inside = [(u, v) for v in range(74, 186, 2) for u in range(534, 768, 3)]
+        name = "dark" if dark else "light"; ok(f"{name} glass is as it was beside a card", far(out, shown, rest) == 0, f"{far(out, shown, rest)} of 255 off")
+        ok(f"and soft below it", far(out, softer.on(desk), inside) <= 6 and far(out, shown, inside) >= 20, f"{far(out, softer.on(desk), inside)} of 255 off the soft one, {far(out, shown, inside)} off the clear one")
 
 if __name__ == "__main__":
     test(); print("Some tests failed." if failed else "All passed."); sys.stdout.flush(); os._exit(failed > 0)

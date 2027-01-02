@@ -10,7 +10,7 @@ from PySide6.QtTest import QTest
 
 root = pathlib.Path(__file__).resolve().parents[2]; failed = 0
 stage = pathlib.Path(tempfile.mkdtemp(prefix="dynos-ground-"))
-shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell", ignore=shutil.ignore_patterns("dynoshell"))
+shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell")
 shutil.copy(root / "profile/airootfs/usr/share/backgrounds/dynos/newton-prism-light.jpg", stage / "light.jpg")
 (stage / "Scene.qml").write_text('''
 import QtQuick

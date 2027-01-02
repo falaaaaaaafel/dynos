@@ -1,5 +1,6 @@
 // What stands between the files and the window: the queue, thumbnails, details, places and what other programs say about
 // disks, servers and apps. Those that are not here are replaced by what they would answer.
+#include "../core/Tools.hpp"
 #include "../model/Apps.hpp"
 #include "../model/Bus.hpp"
 #include "../model/Thumbs.hpp"
@@ -201,6 +202,29 @@ class ModelTest : public QObject {
         QCOMPARE(Apps::standard("text/x-c++src"), "writer.desktop"); // the list has its say before the apps have theirs
         g.write("../home/.config/mimeapps.list", "[Default Applications]\ntext/plain=hidden.desktop;\n");
         QCOMPARE(Apps::standard("text/plain"), "hidden.desktop");
+    }
+
+    void anArchiveIsOpened() {                                 // what is in it comes beside it, as by the menu
+        g.write("z/in/a.txt", "a");
+        g.write("z/plain.txt");
+        Watch watch;
+        Tools::run({"bsdtar", {"-c", "-f", g.path("z/a.zip"), "--format=zip", "-C", g.path("z/in"), "a.txt"}}, watch);
+        g.write("../home/.local/share/applications/org.dynos.Vault.desktop", "[Desktop Entry]\nName=Vault\nMimeType=inode/directory;\nExec=dynos-vault %U\n");
+        g.write("../home/.local/share/applications/other.desktop", "[Desktop Entry]\nName=Other\nMimeType=application/zip;\nExec=true %F\n");
+        g.write("../home/.config/mimeapps.list", "[Default Applications]\ninode/directory=org.dynos.Vault.desktop\napplication/zip=other.desktop\n");
+        Vault v;
+        QVERIFY(!v.unpack(g.path("z/a.zip")));                 // another app has them
+        g.write("../home/.config/mimeapps.list", "[Default Applications]\ninode/directory=org.dynos.Vault.desktop\napplication/zip=org.dynos.Vault.desktop\n");
+        QVERIFY(!v.unpack(g.path("z/in")) && !v.unpack(g.path("z/plain.txt")) && !v.unpack(g.path("z/gone.zip")) && !v.jobs()->busy());
+        v.open({g.path("z/a.zip")});
+        QTRY_VERIFY(!v.jobs()->busy());
+        QCOMPARE(g.read("z/a.txt"), "a");
+        QCOMPARE(v.jobs()->undoText(), "Extract of “a.zip”");
+        QSignalSpy wanted(&v, &Vault::wanted);                 // and from another app, in a window
+        Instance(v).Open({g.path("z/a.zip")});
+        QCOMPARE(wanted[0][1].toStringList(), QStringList{g.path("z/a.zip")});
+        QTRY_VERIFY(!v.jobs()->busy());
+        QCOMPARE(g.read("z/a 2.txt"), "a");
     }
 
     void places() {

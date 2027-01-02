@@ -10,6 +10,7 @@ namespace Tools {
         QString     tool;
         QStringList arguments;
         QByteArray  input = {};
+        QString     into = {};                                 // a file that gets what it says
     };
     using Line = std::function<void(const QByteArray&)>;       // each line it says, for the progress
 

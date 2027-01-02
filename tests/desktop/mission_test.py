@@ -11,9 +11,7 @@ from PySide6.QtTest import QTest
 
 root = pathlib.Path(__file__).resolve().parents[2]; failed = 0
 stage = pathlib.Path(tempfile.mkdtemp(prefix="dynos-mission-"))
-shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell", ignore=shutil.ignore_patterns("dynoshell"))
-(stage / "shell/dynoshell/components/theme").mkdir(parents=True)
-(stage / "shell/dynoshell/components/theme/SmoothRectangle.qml").write_text("import QtQuick\nRectangle { property real smoothness; property color endColor; property real glass; property var shade }\n")
+shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell")
 (stage / "Scene.qml").write_text('''
 import QtQuick
 import "shell/look"

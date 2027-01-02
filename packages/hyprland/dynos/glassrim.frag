@@ -37,6 +37,6 @@ void main() {
         around      = textureLod(tex, glassPlace(place + here.outward * min(aside, glassFar(acrylicExtent.zw * 0.5, glassLook.w))) / vec2(textureSize(tex, 0)), 0.0).rgb;
         around     *= around;
     }
-    vec3 seen = glassEncode(glassShow(soft, around, here.outward, here.slope, here.thick / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y, glassLook.z, glassWide));
+    vec3 seen = glassEncode(glassShow(soft, around, here.outward, here.slope, glassPane[31].y / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y, glassLook.z, glassWide, 1.0 + 0.25 * glassMeasures.w));
     fragColor = vec4((seen + (hash(place) - 0.5) / 255.0) * cover, cover);
 }

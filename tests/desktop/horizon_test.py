@@ -54,7 +54,7 @@ def say(what, ok, seen=""):
     global failed
     failed += not ok; print("OK    " if ok else "FAILED", what, "" if ok else seen)
 app = QGuiApplication([])
-box = Path(tempfile.mkdtemp()); shutil.copytree(SHELL, box / "shell", ignore=shutil.ignore_patterns("dynoshell")); (box / "World.qml").write_text(WORLD)
+box = Path(tempfile.mkdtemp()); shutil.copytree(SHELL, box / "shell"); (box / "World.qml").write_text(WORLD)
 view = QQuickView(); view.setSource(QUrl.fromLocalFile(str(box / "World.qml"))); world = view.rootObject()
 if world is None: print("FAILED", [e.toString() for e in view.errors()]); sys.exit(1)
 view.show(); view.requestActivate(); QTest.qWait(100); world.start(); QTest.qWait(400)

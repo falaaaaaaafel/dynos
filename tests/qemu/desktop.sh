@@ -265,7 +265,6 @@ note "complaints of Photon: $(journalctl -b --no-pager -t dynos-photon 2>/dev/nu
 as sh -c 'mpv --idle --force-window --geometry=480x270 --title="Picture-in-Picture" >/dev/null 2>&1 & sleep 0.1'; film() { as hyprctl -j clients | jq -r ".[] | select(.title == \"Picture-in-Picture\") | $1"; }
 for _ in {1..20}; do [[ -n $(film .address) ]] && break; sleep 0.5; done; sleep 2; note "the film: $(film '[.at, .size, .pinned, .tags] | tostring')"; photo $U 17e-picture
 say "a film out of a page is a picture that stays" bash -c "[[ '$(film '.pinned and (.tags | any(startswith("dynos-picture"))) and (.tags | any(startswith("dynos-room")) | not) and .at[0] + .size[0] > 1200')' == true ]]"; as sh -c 'pkill -f "title=Picture-in-Picture"'; sleep 1
-opens archive 'oller' file-roller
 opens calculator 'peed[Cc]runch' speedcrunch
 # Prism: a PDF of a few pages that is turned and saved, the sheet to print, and a picture in a second window of the same program
 as python3 - /tmp/Optics.pdf <<'PY'
@@ -307,7 +306,7 @@ fi; if does fingers; then
 # Fingers on a trackpad: three hold and drag, with Command they move the window below them, with Option too they resize it.
 # A virtual machine without a graphics card draws a few pictures a second when all of these apps are open, and then no hand is
 # steady. So this part has a small screen, no blur and one app: it is about what fingers do, not about how smooth it looks.
-pkill -u $U -x 'chromium|thunderbird|mpv|kitty|speedcrunch|soffice.bin|electron|firefox|file-roller|gnome-text-edit|nautilus|dynos-quantum'; sleep 3
+pkill -u $U -x 'chromium|thunderbird|mpv|kitty|speedcrunch|soffice.bin|electron|firefox|gnome-text-edit|nautilus|dynos-quantum'; sleep 3
 as hyprctl eval 'hl.config({ decoration = { blur = { enabled = false }, shadow = { enabled = false } } }); hl.monitor({ output = "Virtual-1", mode = "1280x800", position = "0x0", scale = 1 })'; sleep 4
 modprobe uinput; hand() { python3 /run/test/fingers.py "$@" 2>&1 | tail -3; }
 quick() { local t0 t1 i; for i in {1..30}; do t0=$(date +%s%N); as hyprctl cursorpos >/dev/null; t1=$(date +%s%N); (( t1 - t0 < 60000000 )) && { note "the compositor answers in $(( (t1 - t0) / 1000000 )) ms, load $(cut -d' ' -f1 /proc/loadavg)"; return; }; sleep 1; done; note "the compositor stays slow: $(( (t1 - t0) / 1000000 )) ms"; }

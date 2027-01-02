@@ -12,6 +12,7 @@ Item {
     readonly property var told: typeof desk === "undefined" ? null : desk
     readonly property real blur: told && told.blur !== undefined ? told.blur : 0.25
     readonly property real bend: told && told.bend !== undefined ? told.bend : 1
+    readonly property real bare: told && told.bare !== undefined ? told.bare : 0 // how much less colour of its own than text needs (Tint.js)
     property bool live: true
     property int panes: 0                 // that are to be seen; LiquidGlass counts itself
     readonly property bool needed: live && panes > 0

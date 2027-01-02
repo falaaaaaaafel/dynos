@@ -15,7 +15,7 @@ def views(name, text):
     for w in re.finditer(r"\b(fadeSize|maskStops|OpacityMask)\s*[:{]", text):
         if not name.endswith("ScrollEdgeMask.qml"): yield f"{name}:{text[:w.start()].count(chr(10)) + 1}: {w[1]}: an edge does not choose its own look"
 
-ours = [f for f in [*SHELL.rglob("*.qml"), *ROOT.glob("packages/apps/*/qml/**/*.qml")] if "dynoshell" not in f.relative_to(ROOT).parts[5:7]]
+ours = [*SHELL.rglob("*.qml"), *ROOT.glob("packages/apps/*/qml/**/*.qml")]
 for f in ours: bad += views(str(f.relative_to(ROOT)), f.read_text())
 print(f"{len(ours)} files of ours read")
 

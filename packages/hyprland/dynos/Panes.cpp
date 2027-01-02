@@ -125,9 +125,8 @@ struct Dynos::SPane {
 };
 
 struct Dynos::SGlassScreen {
-    std::vector<SP<SPane>>            panes;
-    std::array<SP<CGLFramebuffer>, 2> scratch; // blurred, blurred in one direction
-    int                               share = 0;
+    std::vector<SP<SPane>>                           panes;
+    std::map<int, std::array<SP<CGLFramebuffer>, 2>> scratch; // blurred, blurred in one direction; by how much smaller they are than the screen
 };
 
 SP<SGlassScreen> Dynos::makeGlassScreen() {
@@ -143,12 +142,25 @@ static bool fine(float sigma) {
 static constexpr double UNASKED = 1.0 / 12 + 1.0 / 3;
 
 // How many pixels of the screen are one in the blurred picture: the blur is then about one of those wide, which is enough to be smooth.
-// The least that can be had from half the size is already done by making it smaller and larger again.
+// The least that can be had from half the size is already done by making it smaller and larger again. So small that more hardly saves
+// anything, it may be a little wider: what has to be drawn anew around a change (reachOf) doubles with each step.
 static int shareOf(float sigma) {
     int share = sigma * sigma >= 4 * UNASKED ? 2 : 1;
-    while (sigma / share > 1.6F && share < 16)
+    while (sigma / share > (share < 8 ? 1.6F : 2.F) && share < 16)
         share *= 2;
     return share;
+}
+
+// The same pane as it is below cards. What is not as high as that holds none: the bar of the island, the Dock.
+static constexpr double CARDED = 80, CARDRIM = 3; // no card comes as near as that to the rim, and the line of light is there
+static constexpr int    CARDS  = 1000;            // the panes of a surface are counted from 0 on, and these from here
+static std::optional<SKey> cardsOf(const SKey& key) {
+    if (key.look.cards < key.look.blur + 0.02F || std::min(key.box.w, key.box.h) < CARDED * key.scale)
+        return std::nullopt;
+    auto out      = key;
+    out.look.blur = key.look.cards;
+    out.sigma     = 8 * key.look.cards * key.scale;
+    return out;
 }
 
 // How far from a change behind it the glass can look different.
@@ -172,7 +184,8 @@ static Vector2D roomy(double w, double h, int step) {
 static void divide(SPane& pane) {
     const auto&  KEY = pane.key;
     const double X = std::floor(KEY.box.x), Y = std::floor(KEY.box.y), W = std::ceil(KEY.box.x + KEY.box.w) - X, H = std::ceil(KEY.box.y + KEY.box.h) - Y;
-    const auto   STEEP = steepUntil(std::min(KEY.box.w, KEY.box.h) / 2 / KEY.scale, wideOf(KEY.radius / KEY.scale, KEY.power), LEVEL);
+    const bool   CARD  = pane.nth >= CARDS; // all of it is soft, its edge too, and nobody sees its rim: the small picture is enough
+    const auto   STEEP = CARD ? std::optional<double>{CARDRIM} : steepUntil(std::min(KEY.box.w, KEY.box.h) / 2 / KEY.scale, wideOf(KEY.radius / KEY.scale, KEY.power), LEVEL);
     pane.whole         = {X, Y, W, H};
     pane.level         = {};
     pane.strips.clear();
@@ -185,6 +198,14 @@ static void divide(SPane& pane) {
         return;
     }
     pane.level.add(CBox{X + SIDE, Y + CORNER, W - 2 * SIDE, H - 2 * CORNER}).add(CBox{X + CORNER, Y + SIDE, W - 2 * CORNER, H - 2 * SIDE}).add(CBox{X + DEEP, Y + DEEP, W - 2 * DEEP, H - 2 * DEEP});
+    if (CARD) {
+        for (int i = 1; i < 8; ++i) { // and along the round corner, in steps
+            const double DOWN = KEY.radius * i / 8, ACROSS = KEY.radius * (1 - std::pow(1 - std::pow(1 - i / 8.0, KEY.power), 1 / KEY.power));
+            pane.level.add(CBox{X + SIDE + std::ceil(ACROSS), Y + SIDE + std::ceil(DOWN), W - 2 * (SIDE + std::ceil(ACROSS)), H - 2 * (SIDE + std::ceil(DOWN))});
+        }
+        pane.sizes = {roomy(std::ceil(W / SMALL) + 3, std::ceil(H / SMALL) + 3, 16), Vector2D{}, Vector2D{}};
+        return;
+    }
     pane.strips = {{.box = {X, Y, W, DEEP}, .picture = 1, .in = Vector2D{}},
                    {.box = {X, Y + H - DEEP, W, DEEP}, .picture = 1, .in = Vector2D{0.0, DEEP}},
                    {.box = {X, Y + DEEP, DEEP, H - 2 * DEEP}, .picture = 2, .in = Vector2D{}},
@@ -512,8 +533,7 @@ SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement
         }
 
         // A surface with several panes: all of them are worked out before the first is drawn, so none shows another.
-        const auto planFor = [&](const SKey& KEY, float there) {
-            const int NTH = times[NAME]++;
+        const auto paneOf = [&](const SKey& KEY, float there, int NTH) {
             auto      it  = std::ranges::find_if(screen->panes, [&](const auto& pane) { return pane->nth == NTH && pane->of == NAME; });
             if (it == screen->panes.end()) {
                 screen->panes.emplace_back(makeShared<SPane>());
@@ -556,15 +576,28 @@ SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement
             all.needs.add(plan->needs);
             return plan;
         };
+        const auto planFor = [&](const SKey& KEY, float there) {
+            const int  NTH  = times[NAME]++;
+            const auto PLAN = paneOf(KEY, there, NTH);
+            if (const auto SOFTER = cardsOf(KEY)) {
+                PLAN->cards = paneOf(*SOFTER, there, CARDS + NTH);
+                PLAN->needs.add(PLAN->cards->needs);
+            }
+            return PLAN;
+        };
         const auto plan  = planFor(want.key, want.there);
         CRegion    fresh = plan->fresh;
         auto       last  = plan;
+        if (plan->cards)
+            fresh.add(plan->cards->fresh);
         for (const auto& [KEY, THERE] : want.more) {
             last->next = planFor(KEY, THERE);
             last       = last->next;
             plan->needs.add(last->needs);
             plan->solid.add(last->solid);
             fresh.add(last->fresh);
+            if (last->cards)
+                fresh.add(last->cards->fresh);
         }
         behind.add(fresh);
         element.needsLiveBlurCached = false;
@@ -647,6 +680,7 @@ void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
     if (!plan)
         return;
     refreshGlass(ctx, plan->next);
+    refreshGlass(ctx, plan->cards);
     if (plan->fresh.empty())
         return;
     auto&      pane   = *plan->pane;
@@ -668,7 +702,8 @@ void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
     const auto&    KEY   = pane.key;
     const int      SHARE = shareOf(KEY.sigma);
     const Vector2D SIZE  = {std::ceil(SOURCE->m_size.x / SHARE), std::ceil(SOURCE->m_size.y / SHARE)};
-    for (auto& fb : SCREEN->scratch)
+    auto& scratch = SCREEN->scratch[SHARE];
+    for (auto& fb : scratch)
         if (!fb || fb->m_size != SIZE)
             fb = picture(SIZE, DRM_FORMAT_ABGR2101010);
     for (size_t i = 0; i < pane.sizes.size(); ++i)
@@ -697,7 +732,7 @@ void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
     CRegion gathered = across.copy().expand(KERNEL + 1).intersect(ALL);
     simplify(gathered, 4);
 
-    const auto& [soft, half] = SCREEN->scratch;
+    const auto& [soft, half] = scratch;
     {
         look(0, SOURCE->getTexture());
         soft->bind();
@@ -753,31 +788,42 @@ void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
     plan->fresh.clear(); // an app below a title bar is drawn in two parts, and the first is there when the second is drawn
 }
 
-void Dynos::paintGlass(CRenderContext& ctx, const SP<SPanePlan>& plan, float alpha, const CRegion& where) {
+// What it is that lies on the pane, and where the place of a pixel of the screen is in it.
+struct SOver {
+    SP<ITexture>         surface;
+    std::array<float, 4> at = {0, 0, 0, 0}, limit = {0, 0, 1, 1};
+};
+
+static void lay(CRenderContext& ctx, SPanePlan& plan, float alpha, const CRegion& all, const SOver& over = {}) {
     static auto PNOISE      = CConfigValue<Config::FLOAT>("decoration:blur:noise");
     static auto PBRIGHTNESS = CConfigValue<Config::FLOAT>("decoration:blur:brightness");
-    if (!plan || alpha <= 0)
+    alpha *= plan.there;
+    if (alpha <= 0 || !fits(*plan.pane))
         return;
-    paintGlass(ctx, plan->next, alpha, where);
-    alpha *= plan->there;
-    if (alpha <= 0)
-        return;
-    if (!fits(*plan->pane))
+    const auto where = all.copy().subtract(plan.hidden); // the surface is opaque there, and the picture was not kept up to date (planGlass)
+    if (where.empty())
         return;
     auto&      gl     = *g_pHyprOpenGL;
     const auto BEFORE = gl.blendEnabled();
-    auto&      pane   = *plan->pane;
+    auto&      pane   = *plan.pane;
     auto       shader = gl.useShader(gl.getShaderVariant(SH_FRAG_GLASSPAINT));
     shader->setUniformInt(SHADER_TEX, 0);
     shader->setUniformFloat(SHADER_ALPHA, alpha);
     shader->setUniformFloat(SHADER_NOISE, *PNOISE);
     shader->setUniformFloat(SHADER_BRIGHTNESS, std::min(*PBRIGHTNESS, 1.F));
+    shader->setUniformInt(SHADER_GLASS_OVER, over.surface ? 1 : 0);
+    shader->setUniformFloat4(SHADER_GLASS_OVER_AT, over.at[0], over.at[1], over.at[2], over.at[3]);
+    shader->setUniformFloat4(SHADER_GLASS_LIMIT, over.limit[0], over.limit[1], over.limit[2], over.limit[3]);
+    if (over.surface) {
+        gl.setActiveTexture(GL_TEXTURE1);
+        over.surface->bind();
+    }
 
     if (CRegion level = where.copy().intersect(pane.level); !level.empty()) {
         const auto FROM = levelFrom(pane) * SMALL, SIZE = pane.pictures[0]->m_size * SMALL;
         look(0, pane.pictures[0]->getTexture());
         shader->setUniformFloat4(SHADER_GLASS_FROM, FROM.x, FROM.y, 1 / SIZE.x, 1 / SIZE.y);
-        gl.blend(alpha < 1.F);
+        gl.blend(alpha < 1.F || over.surface);
         fill(ctx, shader, level);
     }
     gl.blend(true);
@@ -793,6 +839,26 @@ void Dynos::paintGlass(CRenderContext& ctx, const SP<SPanePlan>& plan, float alp
         fill(ctx, shader, PART);
     }
     gl.blend(BEFORE);
+}
+
+void Dynos::paintGlass(CRenderContext& ctx, const SP<SPanePlan>& plan, float alpha, const CRegion& where) {
+    for (auto* one = plan.get(); one; one = one->next.get())
+        lay(ctx, *one, alpha, where);
+}
+
+void Dynos::paintCards(CRenderContext& ctx, const SP<SPanePlan>& plan, const SP<ITexture>& surface, const CBox& laid, float alpha, const CRegion& where) {
+    if (!plan || !surface || !surface->ok() || surface->m_type == TEXTURE_EXTERNAL || surface->m_opaque || surface->m_transform != HYPRUTILS_TRANSFORM_NORMAL || laid.w < 1 || laid.h < 1)
+        return;
+    const auto& DATA  = ctx.m_data;
+    const bool  WHOLE = DATA.primarySurfaceUVTopLeft == Vector2D(-1, -1);
+    const auto  FROM = WHOLE ? Vector2D{} : DATA.primarySurfaceUVTopLeft, STEP = ((WHOLE ? Vector2D{1, 1} : DATA.primarySurfaceUVBottomRight) - FROM) / laid.size(), ZERO = FROM - laid.pos() * STEP;
+    SOver       over{.surface = surface, .at = {static_cast<float>(ZERO.x), static_cast<float>(ZERO.y), static_cast<float>(STEP.x), static_cast<float>(STEP.y)}};
+    if (const auto& E = DATA.surfaceUVEdges; E.w > 0 && E.h > 0)
+        over.limit = {static_cast<float>(E.x), static_cast<float>(E.y), static_cast<float>(E.x + E.w), static_cast<float>(E.y + E.h)};
+    for (auto* one = plan.get(); one; one = one->next.get())
+        if (one->cards)
+            lay(ctx, *one->cards, alpha, where, over);
+    g_pHyprOpenGL->setActiveTexture(GL_TEXTURE0);
 }
 
 bool Dynos::layGlass(CRenderContext& ctx, const SP<SPanePlan>& plan, const CBox& window, float alpha) {

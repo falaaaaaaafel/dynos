@@ -7,12 +7,9 @@ t2-touchid
 t2-touchbar
 dynos-touchbar
 dynos-horizon
-t2-dfr-creator
 t2-force-click
 t2-fan-control
 t2-kbd-backlight
-t2-power-tune
-t2-power-explorer
 t2-drop
 dynos-wifi-awdl
 fprintd

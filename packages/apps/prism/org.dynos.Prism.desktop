@@ -6,6 +6,6 @@ Comment=View, annotate and edit images and PDFs
 Exec=dynos-prism %F
 Icon=org.dynos.Prism
 Categories=Qt;Graphics;2DGraphics;Viewer;Office;
-MimeType=application/pdf;image/png;image/jpeg;image/gif;image/webp;image/avif;image/heif;image/heic;image/jxl;image/tiff;image/bmp;image/svg+xml;image/svg+xml-compressed;image/vnd.microsoft.icon;image/x-tga;image/x-portable-pixmap;image/x-portable-graymap;image/x-portable-bitmap;
+MimeType=application/pdf;image/png;image/jpeg;image/gif;image/webp;image/avif;image/heif;image/heic;image/jxl;image/tiff;image/bmp;image/svg+xml;image/svg+xml-compressed;image/vnd.microsoft.icon;image/x-tga;image/x-portable-pixmap;image/x-portable-graymap;image/x-portable-bitmap;image/x-portable-anymap;image/x-xbitmap;image/x-xpixmap;image/apng;image/jp2;image/qoi;image/x-dds;image/x-exr;
 Keywords=preview;picture;photo;image;pdf;viewer;annotate;sign;crop;scan;ocr;compress;
 StartupNotify=true

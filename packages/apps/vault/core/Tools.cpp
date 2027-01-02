@@ -32,6 +32,8 @@ QByteArray Tools::run(const Call& call, Watch& watch, const Line& line, qint64 m
         ::setsid();                                            // some start others: this way all of them can be stopped
         if (::nice(10) < 0) {}                                 // the desktop goes first
     });
+    if (!call.into.isEmpty())
+        process.setStandardOutputFile(call.into);
     process.start(program, call.arguments);
     if (!process.waitForStarted())
         throw Trouble{QStringLiteral("%1 does not start.").arg(call.tool)};

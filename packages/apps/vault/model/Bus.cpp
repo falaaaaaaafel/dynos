@@ -42,8 +42,10 @@ void Instance::Open(const QStringList& locations) {
     for (const auto& location : locations)
         if (const QFileInfo info(location); !location.startsWith('/') || info.isDir())
             emit m_vault.wanted(location, {});
-        else                                                   // a file: its folder, with the file chosen
+        else {                                                 // a file: its folder, with the file chosen, or what was in it
             emit m_vault.wanted(info.path(), {location});
+            m_vault.unpack(location);
+        }
 }
 
 void Instance::Look(const QStringList& uris) {

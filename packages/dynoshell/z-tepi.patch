@@ -1,5 +1,13 @@
 What the island of Tepi can do that ours could not (https://github.com/odlaver/tepi, MIT, (c) 2026 R. Revaldo Vabiansyah: ideas, no code), and Constants in the order and look of the settings of a Mac.
 
+diff --git a/- b/-
+new file mode 100644
+index 0000000..a227d29
+--- /dev/null
++++ b/-
+@@ -0,0 +1 @@
++video
+\ No newline at end of file
 diff --git a/IslandSettings.qml b/IslandSettings.qml
 index ab2bd9a..6d46c6d 100644
 --- a/IslandSettings.qml
@@ -3983,6 +3991,47 @@ index 0000000..ddec6c6
 +        return { list: list, error: "There is room for 12 calendars. Remove one first." }
 +    return { list: list.concat([{ id: "c" + now.toString(36), name: String(name || "").trim().slice(0, 60), url: url, colour: COLOURS[list.length % COLOURS.length] }]), error: "" }
 +}
+diff --git a/components/data/AppWindow.js b/components/data/AppWindow.js
+new file mode 100644
+index 0000000..f60b011
+--- /dev/null
++++ b/components/data/AppWindow.js
+@@ -0,0 +1,4 @@
++.pragma library
++
++// What dynos-app does comes in a window of its own; what it needs is said there.
++function of(what) { return ["dynos-quantum", "--title", "dynOS", "-e", "dynos-app", what] }
+diff --git a/components/data/BoxedList.js b/components/data/BoxedList.js
+index 9722ed3..daa5c6a 100644
+--- a/components/data/BoxedList.js
++++ b/components/data/BoxedList.js
+@@ -35,8 +35,6 @@ function layout(entries) {
+         // A line sits halfway between two rows (in the gap between them).
+         // It begins where the words of the row above it do.
+         for (var i = 1; i < run.length; i++) {
+-            if (run[i - 1].open)
+-                continue
+             lines.push(Math.round((run[i - 1].y + run[i - 1].height + run[i].y) / 2))
+             insets.push(run[i - 1].inset)
+         }
+@@ -57,7 +55,7 @@ function layout(entries) {
+         if (entry.kind === "group") {
+             var rows = (entry.rows || []).filter(function (r) { return r && Number(r.height) > 0 })
+             if (rows.length === 0) {
+-                run.push({ y: Number(entry.y), height: Number(entry.height), inset: Number(entry.inset) || 0, open: entry.open === true })
++                run.push({ y: Number(entry.y), height: Number(entry.height), inset: Number(entry.inset) || 0 })
+                 continue
+             }
+             for (var j = 0; j < rows.length; j++)
+@@ -65,7 +63,7 @@ function layout(entries) {
+             continue
+         }
+ 
+-        run.push({ y: Number(entry.y), height: Number(entry.height), inset: Number(entry.inset) || 0, open: entry.open === true })
++        run.push({ y: Number(entry.y), height: Number(entry.height), inset: Number(entry.inset) || 0 })
+     }
+ 
+     close()
 diff --git a/components/data/Breath.js b/components/data/Breath.js
 new file mode 100644
 index 0000000..94dabcd
@@ -4008,7 +4057,7 @@ index 0000000..94dabcd
 +    return at < IN ? "Breathe in" : at < IN + REST ? "Hold" : "Breathe out"
 +}
 diff --git a/components/data/Capture.js b/components/data/Capture.js
-index f1dc512..18c52c3 100644
+index f1dc512..1ab844b 100644
 --- a/components/data/Capture.js
 +++ b/components/data/Capture.js
 @@ -19,6 +19,12 @@ var MODES = [
@@ -4033,17 +4082,16 @@ index f1dc512..18c52c3 100644
  
  var DEFAULTS = {
      timer: 0,
-@@ -361,10 +367,11 @@ function folderCommand(path) {
+@@ -361,10 +367,10 @@ function folderCommand(path) {
      return ["xdg-open", folderOf(path)]
  }
  
 -// Satty draws on the photo and puts it back; without it the usual viewer opens.
-+// Prism opens with its tools to draw and puts the photo back where it was; without it Satty does, or the usual viewer opens.
++// Prism opens with its tools to draw and puts the photo back where it was; without it the usual viewer opens.
  function editCommand(path) {
      return ["sh", "-c",
 -        'if command -v satty > /dev/null; then exec satty --filename "$1" --output-filename "$1" --copy-command "wl-copy --type image/png"; fi\n'
 +        'if command -v dynos-prism > /dev/null; then DYNOS_MARKUP=1 exec dynos-prism "$1"; fi\n'
-+        + 'if command -v satty > /dev/null; then exec satty --filename "$1" --output-filename "$1" --copy-command "wl-copy --type image/png"; fi\n'
          + 'exec xdg-open "$1"', "dynoshell-capture", path]
  }
  
@@ -4375,16 +4423,42 @@ index f9fc151..b91205f 100644
      ] }
  ]
 diff --git a/components/data/DeskSettings.js b/components/data/DeskSettings.js
-index 397ab38..cd14c48 100644
+index 397ab38..5d0bb70 100644
 --- a/components/data/DeskSettings.js
 +++ b/components/data/DeskSettings.js
-@@ -10,6 +10,7 @@ var DEFAULTS = {
+@@ -5,11 +5,12 @@
+ 
+ // As /usr/share/dynos/shell/desktop/Settings.qml has them when the file says nothing.
+ var DEFAULTS = {
+-    accent: "#0a84ff", solid: false, clearness: 0.8, bend: 1, blur: 0.25,
++    accent: "#0a84ff", solid: false, clearness: 0.8, bend: 1, blur: 0.25, blurCards: 1,
+     gravity: 9.80665, friction: 0.35, amount: 1, tempo: 1.6,
      dockSize: 52, dockMagnified: 1.55, dockBlur: -1, dockEdge: "bottom", dockHides: false, dockRecents: true, minimizeEffect: "genie", minimizeIntoApp: true,
      downloadsView: "auto", downloadsSort: "added", desktopFiles: true, desktopSort: "", edgeTiling: true,
      cornerTopLeft: "", cornerTopRight: "", cornerBottomLeft: "", cornerBottomRight: "",
 +    dockClickMinimizes: true, dockPreviews: true, dockWheel: true, dockDims: false, cornersInFullScreen: false, roundScreen: false, driveTells: true,
      sounds: true, soundLevel: 0.6
  }
+ 
+@@ -67,7 +68,7 @@ function values(text) {
+ }
+ 
+ // Keys with a least and a largest number. The Dock is as soft as the other glass below 0, and has a softness of its own from there on.
+-var RANGES = { dockBlur: [-1, 1] }
++var RANGES = { dockBlur: [-1, 1], blurCards: [0, 1], clearness: [0, 2] }
+ 
+ function fits(key, value) {
+     if (RANGES[key])
+@@ -96,6 +97,10 @@ function changed(text, patch) {
+     return JSON.stringify(Object.assign(parse(text), patch), null, 4) + "\n"
+ }
+ 
++// How much colour of its own the glass has, 0 to 1: none, and at a half as much as text on it needs (shell/look/Tint.js of dynOS).
++function tintOf(desk) { return Number((1 - desk.clearness / 2).toFixed(3)) }
++function clearnessOf(tint) { return Number((2 * (1 - Math.max(0, Math.min(1, tint)))).toFixed(2)) }
++
+ // How soft the glass of the Dock is.
+ function dockBlurOf(desk) { return desk.dockBlur < 0 ? desk.blur : desk.dockBlur }
  
 diff --git a/components/data/DesktopShortcuts.js b/components/data/DesktopShortcuts.js
 index 46dbeff..2d916ef 100644
@@ -5598,6 +5672,43 @@ index b36b06b..d1a56cc 100644
        gestures: ["float"],
        titles: ["floating"] },
  
+diff --git a/components/data/Phones.js b/components/data/Phones.js
+deleted file mode 100644
+index 36813b3..0000000
+--- a/components/data/Phones.js
++++ /dev/null
+@@ -1,31 +0,0 @@
+-.pragma library
+-
+-// iPhones through tether, Android phones through KDE Connect.
+-
+-// The phones an iPhone app was paired with: { "fingerprint": "name" }. Its log goes to the other output.
+-var IPHONES = ["tether", "devices"]
+-function paired(text) {
+-    try {
+-        var all = JSON.parse(text)
+-        return Object.keys(all).map(function (k) { return String(all[k]).trim() }).filter(function (n) { return n !== "" }).join(", ")
+-    } catch (e) {
+-        return ""
+-    }
+-}
+-
+-// Paired and near, a name on each line.
+-var ANDROIDS = ["kdeconnect-cli", "--list-available", "--name-only"]
+-function near(text) {
+-    return String(text || "").split("\n").map(function (n) { return n.trim() }).filter(function (n) { return n !== "" }).join(", ")
+-}
+-
+-// The screen of a phone comes in a window of its own; what it needs is said there.
+-function inWindow(what) { return ["dynos-quantum", "--title", "dynOS", "-e", "dynos-app", what] }
+-
+-var OPEN = {
+-    "iphone": ["tether-gtk"],
+-    "iphone-screen": inWindow("iphone"),
+-    "android": ["kdeconnect-app"],
+-    "android-screen": inWindow("phone-screen"),
+-    "android-camera": inWindow("phone-camera")
+-}
 diff --git a/components/data/PickedColor.js b/components/data/PickedColor.js
 new file mode 100644
 index 0000000..5bd5092
@@ -9163,11 +9274,12 @@ index c7baa73..36684bc 100644
      Column {
 diff --git a/components/popup/calendar/CountdownCard.qml b/components/popup/calendar/CountdownCard.qml
 new file mode 100644
-index 0000000..10a169b
+index 0000000..6a7d259
 --- /dev/null
 +++ b/components/popup/calendar/CountdownCard.qml
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,80 @@
 +import QtQuick
++import ".."
 +import "../../data/ReminderModel.js" as Reminders
 +
 +// The days that are counted down, the next one first. They are reminders: a click opens one.
@@ -9188,6 +9300,9 @@ index 0000000..10a169b
 +    bottomMargin: 3
 +    boundsBehavior: Flickable.StopAtBounds
 +    interactive: contentHeight > height
++    readonly property Item edges: ScrollEdgeMask { view: root }
++    layer.enabled: edges.active
++    layer.effect: edges.effect
 +    model: root.active && root.reminders ? Reminders.countdowns(root.reminders.list, root.now.getTime()) : []
 +
 +    delegate: Item {
@@ -11386,6 +11501,31 @@ index 0000000..a04a4ba
 +
 +    onWantedChanged: if (!root.wanted) root.names = []
 +}
+diff --git a/components/services/CapabilityManager.qml b/components/services/CapabilityManager.qml
+index cff68de..45848e0 100644
+--- a/components/services/CapabilityManager.qml
++++ b/components/services/CapabilityManager.qml
+@@ -23,7 +23,7 @@ QtObject {
+         { name: "grim", feature: "Screenshot" },
+         { name: "wf-recorder", feature: "Screen recording" },
+         { name: "gpu-screen-recorder", feature: "Recording one window, without the pointer, or with two sounds" },
+-        { name: "satty", feature: "Drawing on a screenshot" },
++        { name: "dynos-prism", feature: "Drawing on a screenshot" },
+         { name: "ffmpeg", feature: "Screen recordings as MP4 (MKV without it)" },
+         { name: "pactl", feature: "Recording microphone" },
+         { name: "pw-play", feature: "Ringtones and sounds (PipeWire)" },
+@@ -42,9 +42,8 @@ QtObject {
+         { name: "dynos-printers", feature: "Setting printers up" },
+         { name: "system-config-printer", feature: "Adding a printer" },
+         { name: "blueman-manager", feature: "Pairing with a code" },
+-        { name: "kdeconnect-cli", feature: "Android phones" },
+-        { name: "tether", feature: "iPhone" },
+-        { name: "dynos-app", feature: "The screen of a phone, Android apps" },
++        { name: "phoneuse", feature: "The screen of an iPhone" },
++        { name: "dynos-app", feature: "Apps from other systems" },
+         { name: "firefox", feature: "Apple Account" },
+         { name: "chromium", feature: "FaceTime links" },
+         { name: "thunderbird", feature: "Mail, contacts and calendars of an Apple Account" },
 diff --git a/components/services/CaptureManager.qml b/components/services/CaptureManager.qml
 index a8ce1b2..f3f623a 100644
 --- a/components/services/CaptureManager.qml
@@ -11980,6 +12120,22 @@ index 0000000..f2f2e2b
 +        onTriggered: root.look()
 +    }
 +}
+diff --git a/components/services/DeskManager.qml b/components/services/DeskManager.qml
+index d3dc772..d2a9f16 100644
+--- a/components/services/DeskManager.qml
++++ b/components/services/DeskManager.qml
+@@ -67,9 +67,10 @@ Item {
+ 
+     // The one glass of windows, panels and the Island: how clear it is, how much its edge bends what is behind it and how soft
+     // it makes that, or none.
+-    function setClearness(value) { root.set({ clearness: Number(value.toFixed(2)) }) }
++    function setTint(value) { root.set({ clearness: Desk.clearnessOf(value) }) }
+     function setBend(value) { root.set({ bend: Number(value.toFixed(2)) }) }
+     function setBlur(value) { root.set({ blur: Number(value.toFixed(2)) }) }
++    function setCardBlur(value) { root.set({ blurCards: Number(value.toFixed(2)) }) }
+     function setSolid(on) { root.set({ solid: on }) }
+ 
+     // ---- both files the same ----------------------------------------------------------------------------------------
 diff --git a/components/services/DownloadManager.qml b/components/services/DownloadManager.qml
 new file mode 100644
 index 0000000..841f302
@@ -13306,6 +13462,41 @@ index 3cc942d..abc9ec2 100644
          root.putAway = ({})
          root.setList([])
          root.closeBanner()
+diff --git a/components/services/PhoneManager.qml b/components/services/PhoneManager.qml
+deleted file mode 100644
+index e5d6a53..0000000
+--- a/components/services/PhoneManager.qml
++++ /dev/null
+@@ -1,29 +0,0 @@
+-import QtQuick
+-import Quickshell
+-import "../data/Phones.js" as Phones
+-
+-// The phones that know this Mac, and what opens them. It lives only while its page is open.
+-QtObject {
+-    id: root
+-
+-    // Whether what they need is there.
+-    property bool iphone: false
+-    property bool android: false
+-
+-    // The names, "" for none.
+-    property string iphones: ""
+-    property string androids: ""
+-
+-    function open(what) { Quickshell.execDetached(Phones.OPEN[what]) }
+-
+-    function look() {
+-        if (root.iphone)
+-            queue.run(Phones.IPHONES, 8000, (code, out) => root.iphones = code === 0 ? Phones.paired(out) : "")
+-        if (root.android)
+-            queue.run(Phones.ANDROIDS, 8000, (code, out) => root.androids = code === 0 ? Phones.near(out) : "")
+-    }
+-
+-    readonly property CommandQueue queue: CommandQueue { id: queue; name: "Phones" }
+-
+-    Component.onCompleted: root.look()
+-}
 diff --git a/components/services/PipeGraph.qml b/components/services/PipeGraph.qml
 new file mode 100644
 index 0000000..3d04229
@@ -14454,6 +14645,46 @@ index 0000000..3b00a8b
 +        }
 +    }
 +}
+diff --git a/components/settings/PageColumn.qml b/components/settings/PageColumn.qml
+index 99ec247..2fc3504 100644
+--- a/components/settings/PageColumn.qml
++++ b/components/settings/PageColumn.qml
+@@ -2,13 +2,12 @@ import QtQuick
+ import "RowKinds.js" as Kinds
+ 
+ // The rows of a Settings page, one below the other. Rows that belong together touch; headings, cards, pictures and notes
+-// get the room of RowKinds.js. The window draws the cards behind them (SettingsBoxedLists); a column that stands
+-// elsewhere draws its own (`cards`, `padding` wider than the rows at both sides), and one inside a row only the lines between its rows (`lines`).
++// get the room of RowKinds.js. The window draws the cards behind them (SettingsBoxedLists), `padding` wider than
++// the rows at both sides; a column inside a row draws only the lines between its rows (`lines`).
+ Item {
+     id: root
+ 
+     property var look: null
+-    property bool cards: false
+     property bool lines: false
+     property real padding: 14
+ 
+@@ -106,7 +105,7 @@ Item {
+ 
+         readonly property bool isBackground: true
+ 
+-        active: root.look !== null && (root.cards || root.lines)
++        active: root.look !== null && root.lines
+         z: -1
+         width: root.width
+         height: root.height
+@@ -114,8 +113,8 @@ Item {
+         sourceComponent: SettingsBoxedLists {
+             settings: root.look
+             page: root
+-            padding: root.cards ? root.padding : 0
+-            plain: !root.cards
++            padding: 0
++            plain: true
+         }
+     }
+ }
 diff --git a/components/settings/PageHead.qml b/components/settings/PageHead.qml
 new file mode 100644
 index 0000000..b54d3f9
@@ -14526,7 +14757,7 @@ index 0000000..b54d3f9
 +    }
 +}
 diff --git a/components/settings/PlaceEntries.js b/components/settings/PlaceEntries.js
-index 6bffc32..2dd9e12 100644
+index 6bffc32..b3dce3a 100644
 --- a/components/settings/PlaceEntries.js
 +++ b/components/settings/PlaceEntries.js
 @@ -7,10 +7,12 @@
@@ -14543,7 +14774,7 @@ index 6bffc32..2dd9e12 100644
  }
  
  var ENTRIES = [
-@@ -20,10 +22,11 @@ var ENTRIES = [
+@@ -20,10 +22,12 @@ var ENTRIES = [
      { page: "appearance", title: "Automatic", keywords: "auto dark light sunset sunrise day evening switch" },
      { page: "appearance", title: "Color", keywords: "accent color highlight tint theme blue purple pink red orange yellow green graphite" },
      { page: "appearance", title: "Wallpaper", keywords: "background desktop picture image" },
@@ -14552,14 +14783,15 @@ index 6bffc32..2dd9e12 100644
 -    { page: "appearance", title: "Edge of the glass", keywords: "liquid glass bend refraction lens curve rim distortion" },
 -    { page: "appearance", title: "Solid", keywords: "reduce transparency no glass opaque plain" },
 +    { page: "appearance", title: "Glass", keywords: "transparency translucent blur frosted liquid glass opacity see through" },
-+    { page: "glass", title: "Glass", keywords: "transparency translucent blur frosted liquid glass opacity see through clear milky island windows panels" },
++    { page: "glass", title: "Tint", keywords: "glass transparency translucent frosted liquid glass opacity see through clear milky colour color dark smoke tinted island windows panels" },
 +    { page: "glass", title: "Blur", keywords: "blur glass frosted soft sharp clear none no blur radius strength transparency" },
++    { page: "glass", title: "Card blur", keywords: "blur card cards glass frosted soft readable tiles behind none no" },
 +    { page: "glass", title: "Edge of the glass", keywords: "liquid glass bend refraction lens curve rim distortion" },
 +    { page: "glass", title: "Solid", keywords: "reduce transparency no glass opaque plain" },
      { page: "appearance", title: "Text size", keywords: "font size larger text bigger letters zoom accessibility" },
      { page: "appearance", title: "Movement", keywords: "animation speed physics reduce motion" },
      { page: "movement", title: "Physics", keywords: "animation bounce spring gravity friction newton calm strong movement windows open close curve" },
-@@ -31,20 +34,28 @@ var ENTRIES = [
+@@ -31,20 +35,28 @@ var ENTRIES = [
      { page: "movement", title: "Reduce motion", keywords: "animation off still movement accessibility sick" },
  
      // ---- Desktop & Dock ----
@@ -14598,7 +14830,7 @@ index 6bffc32..2dd9e12 100644
      { page: "desktop", title: "New windows", keywords: "default size maximised maximized fullscreen floating pointer open place" },
      { page: "desktop", title: "Island", keywords: "dynamic island menu bar notch top" },
      { page: "desktop", title: "Default Apps", keywords: "browser mail email pdf viewer open with" },
-@@ -56,24 +67,36 @@ var ENTRIES = [
+@@ -56,27 +68,38 @@ var ENTRIES = [
      { page: "island", title: "Shape", keywords: "island notch round smooth squircle corner" },
      { page: "island", title: "Over full-screen apps", keywords: "island fullscreen video game hidden" },
      { page: "island", title: "Volume and brightness", keywords: "island hud level" },
@@ -14624,7 +14856,7 @@ index 6bffc32..2dd9e12 100644
      { page: "internet", title: "Wi-Fi", keywords: "wifi wlan wireless network turn on off" },
      { page: "internet", title: "Other networks", keywords: "wifi join connect password new network nearby" },
      { page: "internet", title: "Personal Hotspot", keywords: "tethering share internet access point" },
-+    { page: "internet", title: "Say when a Wi-Fi needs a log in", keywords: "captive portal sign in hotel cafe airport login page internet is back outage offline notice" },
++    { page: "internet", title: "Say when a Wi-Fi needs a log in", keywords: "captive portal sign in hotel cafe airport login page internet is back outage offline notice connectivity check online probe" },
      { page: "internet", title: "VPN", keywords: "tunnel wireguard private" },
      { page: "internet", title: "Airplane Mode", keywords: "aeroplane flight mode radio off" },
  
@@ -14634,8 +14866,12 @@ index 6bffc32..2dd9e12 100644
 +    { page: "devices", title: "Say when a device is almost empty", keywords: "bluetooth battery low headphones mouse keyboard charge warning notification 15 percent" },
 +    { page: "devices", title: "Quick Share", keywords: "android phone nearby share receive files photos samsung pixel" },
      { page: "devices", title: "AirDrop", keywords: "apple share send receive files photos nearby mac iphone wireless" },
-     { page: "devices", title: "iPhone", keywords: "apple phone messages notifications calls files webcam camera screen mirroring continuity handoff pair" },
-     { page: "devices", title: "Android phone", keywords: "kde connect notifications clipboard send files messages" },
+-    { page: "devices", title: "iPhone", keywords: "apple phone messages notifications calls files webcam camera screen mirroring continuity handoff pair" },
+-    { page: "devices", title: "Android phone", keywords: "kde connect notifications clipboard send files messages" },
++    { page: "devices", title: "iPhone screen", keywords: "apple phone mirroring airplay continuity control apps" },
+     { page: "devices", title: "Printers", keywords: "print scanner paper queue" },
+     { page: "printers", title: "Default printer", keywords: "print with" },
+     { page: "printers", title: "Another printer", keywords: "add printer new airprint" },
 @@ -112,11 +135,34 @@ var ENTRIES = [
  
      // ---- Notifications & Focus ----
@@ -14750,65 +14986,64 @@ index 0000000..002a012
 +    }
 +}
 diff --git a/components/settings/Places.js b/components/settings/Places.js
-index 2bc5a18..67998e4 100644
+index 2bc5a18..7af6ca8 100644
 --- a/components/settings/Places.js
 +++ b/components/settings/Places.js
-@@ -3,43 +3,49 @@
+@@ -3,43 +3,46 @@
  // The places of the Settings window and the pages one step behind them.
  //
  // A place holds about ten rows, the most used first. What is rare lives on pages with `behind: "advanced"`: the last row
 -// of the place leads to them. `glyph` is a picture of assets/icons/window.
 +// of the place leads to them. `glyph` is a picture of assets/icons/window, `tint` the colour of the tile behind it. The order is
 +// the one of System Settings: what connects, how it looks, what it says, who may use it, what it is used with.
-+
+ 
+-var PLACES = [
+-    { id: "everyday", set: 1, label: "Everyday", glyph: "star", component: "EverydayPlace",
+-      words: "common most used favourites quick basics start favorites" },
 +var TINT = { blue: "#0a7cff", green: "#30b954", gray: "#8a8a8f", ink: "#1c1c1e", indigo: "#5e5ce6", red: "#ff3b30", pink: "#ff2d55", orange: "#ff9500" }
  
- var PLACES = [
--    { id: "everyday", set: 1, label: "Everyday", glyph: "star", component: "EverydayPlace",
-+    { id: "everyday", set: 1, label: "Everyday", glyph: "star", tint: TINT.orange, component: "EverydayPlace",
-       words: "common most used favourites quick basics start favorites" },
- 
 -    { id: "internet", set: 2, label: "Wi-Fi & Internet", glyph: "wifi", component: "InternetPlace",
-+    { id: "internet", set: 2, label: "Wi-Fi & Internet", glyph: "wifi", tint: TINT.blue, component: "InternetPlace",
++var PLACES = [
++    { id: "internet", set: 1, label: "Wi-Fi & Internet", glyph: "wifi", tint: TINT.blue, component: "InternetPlace",
        words: "network wifi wlan ethernet hotspot connection online" },
 -    { id: "devices", set: 2, label: "Bluetooth & Devices", glyph: "bluetooth", component: "DevicesPlace",
-+    { id: "devices", set: 2, label: "Bluetooth & Devices", glyph: "bluetooth", tint: TINT.blue, component: "DevicesPlace",
++    { id: "devices", set: 1, label: "Bluetooth & Devices", glyph: "bluetooth", tint: TINT.blue, component: "DevicesPlace",
        words: "headphones speaker mouse keyboard phone printer pair" },
 -    { id: "battery", set: 2, label: "Battery", glyph: "battery", component: "BatteryPlace",
-+    { id: "battery", set: 2, label: "Battery", glyph: "battery", tint: TINT.green, component: "BatteryPlace",
++    { id: "battery", set: 1, label: "Battery", glyph: "battery", tint: TINT.green, component: "BatteryPlace",
        words: "power energy charge saver sleep lid" },
  
 -    { id: "appearance", set: 3, label: "Appearance", glyph: "palette", component: "AppearancePlace",
-+    { id: "general", set: 3, label: "General", glyph: "settings", tint: TINT.gray, component: "GeneralPlace",
++    { id: "general", set: 2, label: "General", glyph: "settings", tint: TINT.gray, component: "GeneralPlace",
 +      words: "about update storage date time language login items backup reset accessibility" },
-+    { id: "appearance", set: 3, label: "Appearance", glyph: "palette", tint: TINT.ink, component: "AppearancePlace",
++    { id: "appearance", set: 2, label: "Appearance", glyph: "palette", tint: TINT.ink, component: "AppearancePlace",
        words: "look theme dark light colour wallpaper glass style color" },
 -    { id: "desktop", set: 3, label: "Desktop & Dock", glyph: "panel-bottom", component: "DesktopPlace",
-+    { id: "desktop", set: 3, label: "Desktop & Dock", glyph: "panel-bottom", tint: TINT.ink, component: "DesktopPlace",
++    { id: "desktop", set: 2, label: "Desktop & Dock", glyph: "panel-bottom", tint: TINT.ink, component: "DesktopPlace",
        words: "dock island windows spaces mission control default apps" },
 -    { id: "displays", set: 3, label: "Displays", glyph: "monitor", component: "DisplaysPlace",
-+    { id: "displays", set: 3, label: "Displays", glyph: "monitor", tint: TINT.blue, component: "DisplaysPlace",
++    { id: "displays", set: 2, label: "Displays", glyph: "monitor", tint: TINT.blue, component: "DisplaysPlace",
        words: "screen monitor resolution scale" },
 -    { id: "sound", set: 3, label: "Sound", glyph: "volume-2", component: "SoundPlace",
 -      words: "volume speaker microphone output input alert audio" },
 -    { id: "notifications", set: 3, label: "Notifications & Focus", glyph: "bell", component: "NotificationsPlace",
-+    { id: "dynio", set: 3, label: "Dynio & Horizon", glyph: "mic", tint: TINT.indigo, component: "DynioPlace",
++    { id: "dynio", set: 2, label: "Dynio & Horizon", glyph: "mic", tint: TINT.indigo, component: "DynioPlace",
 +      words: "assistant voice siri spotlight search ask" },
 +
-+    { id: "notifications", set: 4, label: "Notifications & Focus", glyph: "bell", tint: TINT.red, component: "NotificationsPlace",
++    { id: "notifications", set: 3, label: "Notifications & Focus", glyph: "bell", tint: TINT.red, component: "NotificationsPlace",
        words: "banners alerts do not disturb quiet hours silence" },
-+    { id: "sound", set: 4, label: "Sound", glyph: "volume-2", tint: TINT.pink, component: "SoundPlace",
++    { id: "sound", set: 3, label: "Sound", glyph: "volume-2", tint: TINT.pink, component: "SoundPlace",
 +      words: "volume speaker microphone output input alert audio" },
-+    { id: "time", set: 4, label: "Time & Breaks", glyph: "clock", tint: TINT.indigo, component: "TimePlace",
++    { id: "time", set: 3, label: "Time & Breaks", glyph: "clock", tint: TINT.indigo, component: "TimePlace",
 +      words: "calendar prayer reminders countdown water session wellbeing relax" },
  
 -    { id: "input", set: 4, label: "Keyboard & Trackpad", glyph: "keyboard", component: "InputPlace",
 -      words: "typing keys shortcuts mouse gestures scrolling touchpad pointer" },
 -    { id: "privacy", set: 4, label: "Privacy & Lock", glyph: "lock", component: "PrivacyPlace",
-+    { id: "privacy", set: 5, label: "Privacy & Lock", glyph: "lock", tint: TINT.blue, component: "PrivacyPlace",
++    { id: "privacy", set: 4, label: "Privacy & Lock", glyph: "lock", tint: TINT.blue, component: "PrivacyPlace",
        words: "security password lock screen permissions account" },
 -    { id: "touchid", set: 4, label: "Touch ID", glyph: "fingerprint", component: "TouchIdPlace",
-+    { id: "touchid", set: 5, label: "Touch ID", glyph: "fingerprint", tint: TINT.pink, component: "TouchIdPlace",
++    { id: "touchid", set: 4, label: "Touch ID", glyph: "fingerprint", tint: TINT.pink, component: "TouchIdPlace",
        words: "fingerprint finger sensor password unlock biometric" },
 -    { id: "touchbar", set: 4, label: "Touch Bar", glyph: "touch-bar", component: "TouchBarPlace",
 -      words: "control strip function keys fn f1 f2 esc buttons" },
@@ -14817,14 +15052,14 @@ index 2bc5a18..67998e4 100644
  
 -    { id: "general", set: 5, label: "General", glyph: "settings", component: "GeneralPlace",
 -      words: "about update storage date time language login items backup reset accessibility" }
-+    { id: "input", set: 6, label: "Keyboard & Trackpad", glyph: "keyboard", tint: TINT.gray, component: "InputPlace",
++    { id: "input", set: 5, label: "Keyboard & Trackpad", glyph: "keyboard", tint: TINT.gray, component: "InputPlace",
 +      words: "typing keys shortcuts mouse gestures scrolling touchpad pointer" },
-+    { id: "touchbar", set: 6, label: "Touch Bar", glyph: "touch-bar", tint: TINT.ink, component: "TouchBarPlace",
++    { id: "touchbar", set: 5, label: "Touch Bar", glyph: "touch-bar", tint: TINT.ink, component: "TouchBarPlace",
 +      words: "control strip function keys fn f1 f2 esc buttons" }
  ]
  
  // The pages behind them. `of` is their place, `under` the page of it they are behind; `note` is what the row that leads there says.
-@@ -53,9 +59,11 @@ var STEPS = [
+@@ -53,9 +56,11 @@ var STEPS = [
        tables: ["WindowOptions", "TitleBars"], parts: ["TitleBarSettings", "WindowFadeSettings"],
        note: "Corners, gaps, borders, shadow, buttons" },
  
@@ -14838,7 +15073,7 @@ index 2bc5a18..67998e4 100644
      { id: "islandmore", of: "desktop", behind: "advanced", label: "Island in detail", component: "IslandPage",
        note: "Sizes, distances, corners, the rest of what it shows" },
      { id: "windows", of: "desktop", behind: "advanced", label: "Windows", component: "WindowsPage",
-@@ -88,6 +96,12 @@ var STEPS = [
+@@ -88,6 +93,12 @@ var STEPS = [
      { id: "display", of: "displays", behind: "advanced", label: "Displays in detail", component: "DisplayPage",
        note: "Resolution, refresh rate, rotation, color" },
  
@@ -14851,7 +15086,7 @@ index 2bc5a18..67998e4 100644
      { id: "soundmore", of: "sound", behind: "advanced", label: "Apps and connectors", component: "SoundPage",
        note: "Volume of each app, connectors, repair" },
      { id: "ringtones", of: "sound", behind: "advanced", label: "Alerts and alarms", component: "RingtonesPage",
-@@ -104,17 +118,19 @@ var STEPS = [
+@@ -104,17 +115,19 @@ var STEPS = [
  
      { id: "permissions", of: "privacy", label: "App Permissions", component: "PermissionsStep" },
  
@@ -14905,6 +15140,19 @@ index 6372f6e..8bcdf16 100644
 +    if (below === "section") return ABOVE
      return above === "plain" || below === "plain" ? PLAIN : 0
  }
+diff --git a/components/settings/SettingsBoxedLists.qml b/components/settings/SettingsBoxedLists.qml
+index 138f88d..1a6f8fb 100644
+--- a/components/settings/SettingsBoxedLists.qml
++++ b/components/settings/SettingsBoxedLists.qml
+@@ -56,7 +56,7 @@ Item {
+             }
+ 
+             const kind = Kinds.of(child)
+-            const entry = { kind: kind, y: offset + child.y, height: child.height, inset: child.lineInset || 0, open: child.noLineBelow === true, rows: [] }
++            const entry = { kind: kind, y: offset + child.y, height: child.height, inset: child.lineInset || 0, rows: [] }
+ 
+             if (kind === "group") {
+                 for (const row of child.children) {
 diff --git a/components/settings/SettingsButton.qml b/components/settings/SettingsButton.qml
 index fc28a6c..a156792 100644
 --- a/components/settings/SettingsButton.qml
@@ -14922,7 +15170,7 @@ index fc28a6c..a156792 100644
      opacity: root.enabled ? (root.prominent && hover.hovered ? 0.88 : 1) : 0.45
  
 diff --git a/components/settings/SettingsCatalog.js b/components/settings/SettingsCatalog.js
-index 182c5c4..8466b80 100644
+index 182c5c4..4ee8851 100644
 --- a/components/settings/SettingsCatalog.js
 +++ b/components/settings/SettingsCatalog.js
 @@ -22,9 +22,9 @@
@@ -14937,15 +15185,35 @@ index 182c5c4..8466b80 100644
               parts: p.parts, tables: p.tables, embeds: p.embeds, keywords: "", depth: p.behind ? 2 : 1 }
  }))
  
-@@ -286,6 +286,8 @@ var ENTRIES = [
+@@ -213,7 +213,6 @@ var ENTRIES = [
+     // Network
+     { page: "network", title: "Internet", keywords: "online offline connected connection captive portal reachable" },
+     { page: "network", title: "Ethernet", keywords: "cable lan wired network adapter ip address router dns mtu manual static", top: true, tab: "overview" },
+-    { page: "network", title: "Notice sign-in pages", keywords: "connectivity check captive portal hotel sign in login online probe" },
+     { page: "network", title: "Saved connections", keywords: "saved profiles connections list remove delete forget old networks manage", top: true, tab: "saved" },
+ 
+     // VPN
+@@ -284,8 +283,10 @@ var ENTRIES = [
+     // Control Centre
+     { page: "controlcentre", title: "Large media card", keywords: "music artwork blur cover player" },
      { page: "controlcentre", title: "Caffeine turns itself off after", keywords: "caffeine sleep idle inhibit stay awake timer" },
-     { page: "controlcentre", title: "Thumbnail in the corner", keywords: "screenshot recording photo video capture floating preview trim satty" },
+-    { page: "controlcentre", title: "Thumbnail in the corner", keywords: "screenshot recording photo video capture floating preview trim satty" },
++    { page: "controlcentre", title: "Thumbnail in the corner", keywords: "screenshot recording photo video capture floating preview trim draw markup" },
      { page: "controlcentre", title: "Other folder", keywords: "screenshot recording save location capture directory" },
 +    { page: "controlcentre", title: "Recording time in the Island", keywords: "screen recording stop button timer duration pill" },
 +    { page: "controlcentre", title: "Number keys pick an item", keywords: "clipboard history digits 1 2 3 quick paste" },
      { page: "controlcentre", title: "Paste right away", keywords: "clipboard copy paste history emoji insert click" },
  
      // Keyboard
+@@ -484,7 +485,7 @@ function searchIndex() {
+ var NEEDS = {
+     "displays/Night Shift": "hyprsunset", "displays/When": "hyprsunset", "displays/Warmth": "hyprsunset",
+     "internet/Personal Hotspot": "dnsmasq",
+-    "devices/iPhone": "tether", "devices/Android phone": "kdeconnect-cli", "devices/AirDrop": "t2drop",
++    "devices/iPhone screen": "phoneuse", "devices/AirDrop": "t2drop",
+     "devices/Printers": "lpstat", "printers": "lpstat", "printers/Older printers in the network": "dynos-printers",
+     "printers/Scan a document": "simple-scan",
+     "apple/Mail, contacts and calendars": "thunderbird", "apple/FaceTime links": "chromium",
 diff --git a/components/settings/SettingsLine.qml b/components/settings/SettingsLine.qml
 index 8113d9e..6b8e8e4 100644
 --- a/components/settings/SettingsLine.qml
@@ -15244,10 +15512,35 @@ index a708cab..959d987 100644
                  font.pixelSize: root.settings.textSize(12)
                  font.weight: part.selected ? Font.DemiBold : Font.Normal
 diff --git a/components/settings/SettingsSlider.qml b/components/settings/SettingsSlider.qml
-index e17b914..1811b68 100644
+index e17b914..5b5d733 100644
 --- a/components/settings/SettingsSlider.qml
 +++ b/components/settings/SettingsSlider.qml
-@@ -70,32 +70,32 @@ SettingsLine {
+@@ -13,10 +13,7 @@ SettingsLine {
+     property string low: ""
+     property string high: ""
+     property string words: ""
+-    // Nothing beside it: the row's name says enough (brightness, volume).
+-    property bool bare: false
+     property real stepSize: 1
+-    property real sliderWidth: 190
+     // As many as the steps have.
+     property int decimals: root.stepSize >= 1 || root.stepSize <= 0 ? 0
+         : Math.min(3, (String(Number(root.stepSize.toFixed(3))).split(".")[1] || "").length)
+@@ -56,7 +53,7 @@ SettingsLine {
+     EndWord { text: root.low }
+ 
+     EndWord {
+-        visible: !root.bare && !root.ended
++        visible: !root.ended
+         horizontalAlignment: Text.AlignRight
+         text: root.shownValue
+         font.features: ({ "tnum": 1 })
+@@ -66,36 +63,36 @@ SettingsLine {
+         id: track
+ 
+         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+-        width: Math.min(root.sliderWidth, root.width * 0.42)
++        width: Math.min(190, root.width * 0.42)
          height: 24
  
          Rectangle {
@@ -15342,7 +15635,7 @@ index 73e06b2..f76186a 100644
          border.width: input.activeFocus || root.problem !== "" ? 2 : 0
          border.color: root.problem !== "" ? root.colors.error : root.colors.accent
 diff --git a/components/settings/SettingsWindow.qml b/components/settings/SettingsWindow.qml
-index 684ab05..7bfd184 100644
+index 684ab05..b553b98 100644
 --- a/components/settings/SettingsWindow.qml
 +++ b/components/settings/SettingsWindow.qml
 @@ -90,6 +90,8 @@ Item {
@@ -15354,6 +15647,27 @@ index 684ab05..7bfd184 100644
  
      // The weather (WeatherManager), or null: Settings > Weather says whether the place was found.
      property var weatherManager: null
+@@ -118,7 +120,7 @@ Item {
+ 
+     // What the open page shows live. The shell watches it only then.
+     readonly property var watched: ({
+-        levels: ["everyday", "sound", "soundmore", "displays", "display"],
++        levels: ["sound", "soundmore", "displays", "display"],
+         sound: ["sound", "soundmore", "accessibility"],
+         display: ["displays", "display"],
+         wallpaper: ["wallpaper"],
+@@ -647,9 +649,9 @@ Item {
+ 
+     readonly property real sideWidth: root.settings.settingsSidebarWidth
+     // Cards do not get wider than this: the eye loses the row between a name and its control.
+-    readonly property real widest: pageLoader.item && pageLoader.item.widest ? pageLoader.item.widest : 820
++    readonly property real widest: 820
+     readonly property real pageRoom: card.width - root.sideWidth - 1 - root.rim
+-    readonly property real pageWidth: Math.min(root.widest, root.pageRoom - 2 * (pageLoader.item && pageLoader.item.sideRoom ? pageLoader.item.sideRoom : root.settings.settingsPageInset))
++    readonly property real pageWidth: Math.min(root.widest, root.pageRoom - 2 * root.settings.settingsPageInset)
+     readonly property real pageX: root.sideWidth + 1 + Math.round((root.pageRoom - root.pageWidth) / 2)
+ 
+     // =================================
 @@ -780,6 +782,7 @@ Item {
              settings: root.settings
              title: root.currentPageInfo ? root.currentPageInfo.label : ""
@@ -15377,7 +15691,42 @@ index 684ab05..7bfd184 100644
              counts: ({ general: root.updateManager && root.updateManager.attention ? "1" : "" })
              results: root.results
              resultIndex: root.resultIndex
-@@ -974,13 +983,16 @@ Item {
+@@ -871,7 +880,7 @@ Item {
+                 onPressed: root.releaseTyping()
+             }
+ 
+-            // The cards behind the rows of the page; a page may draw its own.
++            // The cards behind the rows of the page.
+             SettingsBoxedLists {
+                 id: boxedLists
+ 
+@@ -880,7 +889,7 @@ Item {
+                 height: pageLoader.height
+ 
+                 settings: root.settings
+-                page: pageLoader.item && pageLoader.item.drawsOwnCards !== true ? pageLoader.item : null
++                page: pageLoader.item
+                 padding: root.boxedPadding
+             }
+ 
+@@ -895,7 +904,7 @@ Item {
+ 
+                 active: root.pageLive
+ 
+-                sourceComponent: root.pageComponents[root.currentPage] || (root.currentPageInfo && root.currentPageInfo.list ? advancedStep : everydayPlace)
++                sourceComponent: root.pageComponents[root.currentPage] || (root.currentPageInfo && root.currentPageInfo.list ? advancedStep : internetPlace)
+ 
+                 // A "moved" link on a page (SettingsMovedLink) opens the
+                 // option in its new home through this.
+@@ -965,7 +974,6 @@ Item {
+     // =================================
+ 
+     readonly property var pageComponents: ({
+-        everyday: everydayPlace,
+         internet: internetPlace,
+         devices: devicesPlace,
+         battery: batteryPlace,
+@@ -974,13 +982,16 @@ Item {
          displays: displaysPlace,
          sound: soundPlace,
          notifications: notificationsPlace,
@@ -15394,7 +15743,7 @@ index 684ab05..7bfd184 100644
          island: islandStep,
          defaultapps: defaultappsStep,
          printers: printersStep,
-@@ -989,8 +1001,14 @@ Item {
+@@ -989,8 +1000,14 @@ Item {
          shortcuts: shortcutsStep,
          permissions: permissionsStep,
          storage: storageStep,
@@ -15409,7 +15758,15 @@ index 684ab05..7bfd184 100644
          apple: appleStep,
          otherapps: otherAppsStep,
          look: appearancePage,
-@@ -1033,6 +1051,7 @@ Item {
+@@ -1023,7 +1040,6 @@ Item {
+     })
+ 
+     // The places, and the new pages behind them: they take what they need from this window.
+-    Component { id: everydayPlace; EverydayPlace { settings: root.settings; win: root } }
+     Component { id: advancedStep; AdvancedStep { settings: root.settings; win: root } }
+     Component { id: internetPlace; InternetPlace { settings: root.settings; win: root } }
+     Component { id: devicesPlace; DevicesPlace { settings: root.settings; win: root } }
+@@ -1033,6 +1049,7 @@ Item {
      Component { id: displaysPlace; DisplaysPlace { settings: root.settings; win: root } }
      Component { id: soundPlace; SoundPlace { settings: root.settings; win: root } }
      Component { id: notificationsPlace; NotificationsPlace { settings: root.settings; win: root } }
@@ -15417,7 +15774,7 @@ index 684ab05..7bfd184 100644
      Component { id: inputPlace; InputPlace { settings: root.settings; win: root } }
      Component { id: privacyPlace; PrivacyPlace { settings: root.settings; win: root } }
      Component { id: touchIdPlace; TouchIdPlace { settings: root.settings; win: root } }
-@@ -1041,17 +1060,25 @@ Item {
+@@ -1041,17 +1058,25 @@ Item {
      Component { id: keyLightStep; KeyLightStep { settings: root.settings; win: root } }
      Component { id: dynioPlace; DynioPlace { settings: root.settings; win: root } }
      Component { id: generalPlace; GeneralPlace { settings: root.settings; win: root } }
@@ -15521,6 +15878,30 @@ index 42d03c5..a1990cd 100644
 +    }
 +
  }
+diff --git a/components/settings/pages/NetworkPage.qml b/components/settings/pages/NetworkPage.qml
+index 9be846e..f82a920 100644
+--- a/components/settings/pages/NetworkPage.qml
++++ b/components/settings/pages/NetworkPage.qml
+@@ -175,19 +175,6 @@ PageColumn {
+             }
+         }
+ 
+-        SettingsToggle {
+-            settings: root.settings
+-            visible: root.hasService && root.connectivityManager.canCheckInternet === true
+-                && root.connectivityManager.internetCheckEnabled !== undefined
+-
+-            title: "Notice sign-in pages"
+-            description: "Asks a web address now and then, as hotels want a sign-in before the internet works"
+-
+-            value: root.hasService && root.connectivityManager.internetCheckEnabled === true
+-
+-            onValueEdited: next => root.connectivityManager.setInternetCheckEnabled(next)
+-        }
+-
+         SettingsSection {
+             settings: root.settings
+             visible: root.hasService
 diff --git a/components/settings/places/AppearancePlace.qml b/components/settings/places/AppearancePlace.qml
 index 9e80894..2d1b677 100644
 --- a/components/settings/places/AppearancePlace.qml
@@ -15873,10 +16254,18 @@ index 5f3fd30..7d29689 100644
  
      AdvancedRow { win: root.win; place: "desktop" }
 diff --git a/components/settings/places/DevicesPlace.qml b/components/settings/places/DevicesPlace.qml
-index 7f1278b..531d62f 100644
+index 7f1278b..c39ea82 100644
 --- a/components/settings/places/DevicesPlace.qml
 +++ b/components/settings/places/DevicesPlace.qml
-@@ -67,6 +67,8 @@ PageColumn {
+@@ -1,6 +1,7 @@
+ import QtQuick
+ import ".."
+ import "../rows"
++import "../../data/AppWindow.js" as AppWindow
+ import "../../layout"
+ import "../../services"
+ 
+@@ -67,6 +68,8 @@ PageColumn {
  
      SettingsGap {}
  
@@ -15885,24 +16274,49 @@ index 7f1278b..531d62f 100644
      // The same switch as in the Control Centre.
      SettingsToggle {
          settings: root.settings
-@@ -77,6 +79,17 @@ PageColumn {
+@@ -77,29 +80,23 @@ PageColumn {
          onValueEdited: root.win.togglesManager.toggleQuickAirDrop()
      }
  
+-    PhoneManager { id: phones; android: root.win.has("kdeconnect-cli"); iphone: root.win.has("tether") }
 +    QuickShareManager { id: quickShare }
-+
+ 
+-    SettingsLine {
 +    SettingsToggle {
-+        settings: root.settings
+         settings: root.settings
+-        visible: phones.iphone
+-        title: "iPhone"
+-        description: "Its messages, notifications, calls and files here, its camera for calls"
+-        detail: phones.iphones
+-
+-        SettingsButton { settings: root.settings; label: phones.iphones !== "" ? "Open" : "Connect…"; onClicked: phones.open("iphone") }
+-        SettingsButton { settings: root.settings; visible: root.win.has("dynos-app"); label: "Screen"; onClicked: phones.open("iphone-screen") }
 +        visible: quickShare.there
 +        title: "Quick Share"
 +        description: "Receive photos and files from Android phones on the same Wi-Fi. Goes off after ten minutes, and you are asked before one comes in."
 +        value: quickShare.on
 +        onValueEdited: quickShare.toggle()
-+    }
-+
-     PhoneManager { id: phones; android: root.win.has("kdeconnect-cli"); iphone: root.win.has("tether") }
+     }
  
-     SettingsLine {
+-    SettingsLine {
+-        settings: root.settings
+-        visible: phones.android
+-        title: "Android phone"
+-        description: "Its notifications, messages, files and clipboard here, its camera for calls"
+-        detail: phones.androids
+-
+-        SettingsButton { settings: root.settings; label: phones.androids !== "" ? "Open" : "Connect…"; onClicked: phones.open("android") }
+-        SettingsButton { settings: root.settings; visible: root.win.has("dynos-app"); label: "Screen"; onClicked: phones.open("android-screen") }
+-        SettingsButton { settings: root.settings; visible: root.win.has("dynos-app"); label: "Camera"; onClicked: phones.open("android-camera") }
++    OpensRow {
++        win: root.win
++        needs: "phoneuse"
++        title: "iPhone screen"
++        description: "Its apps in a window, with the trackpad and the keyboard of this computer. Bluetooth mice and keyboards rest until you close it"
++        command: AppWindow.of("iphone")
+     }
+ 
+     StepRow { win: root.win; page: "printers"; visible: root.win.has("lpstat") }
 diff --git a/components/settings/places/DockStep.qml b/components/settings/places/DockStep.qml
 new file mode 100644
 index 0000000..472f81f
@@ -16054,27 +16468,144 @@ index 0000000..472f81f
 +    }
 +}
 diff --git a/components/settings/places/EverydayPlace.qml b/components/settings/places/EverydayPlace.qml
-index 8374404..76f7b26 100644
+deleted file mode 100644
+index 8374404..0000000
 --- a/components/settings/places/EverydayPlace.qml
-+++ b/components/settings/places/EverydayPlace.qml
-@@ -21,7 +21,7 @@ Item {
-     // Both columns end at the same height: the pictures of the desktop take up what the left one is shorter, or give
-     // what it is longer. (Worked out once both stand: their own height does not count in it.)
-     property real taller: 0
++++ /dev/null
+@@ -1,112 +0,0 @@
+-import QtQuick
+-import ".."
+-import "../rows"
+-
+-// What people change most, on one page: every control works here, and each lives on in its own place too.
+-Item {
+-    id: root
+-
+-    required property var settings
+-    required property var win
+-
+-    // It draws its own cards, in two columns while there is room.
+-    readonly property bool drawsOwnCards: true
+-    readonly property real widest: 1080
+-
+-    readonly property bool wide: root.width >= 600
+-    readonly property real gap: 18 + 2 * 14
+-    readonly property real each: root.wide ? (root.width - root.gap) / 2 : root.width
+-    readonly property real slide: root.wide ? 150 : 190
+-
+-    // Both columns end at the same height: the pictures of the desktop take up what the left one is shorter, or give
+-    // what it is longer. (Worked out once both stand: their own height does not count in it.)
+-    property real taller: 0
 -    function level() { root.taller = root.wide ? Math.max(-20, Math.min(60, right.height - (left.height - root.taller))) : 0 }
-+    function level() { root.taller = root.wide ? Math.max(-30, Math.min(60, right.height - (left.height - root.taller))) : 0 }
-     onWideChanged: Qt.callLater(root.level)
- 
-     readonly property var net: root.win.connectivityManager
-@@ -39,7 +39,7 @@ Item {
-         width: root.each
-         onHeightChanged: Qt.callLater(root.level)
- 
+-    onWideChanged: Qt.callLater(root.level)
+-
+-    readonly property var net: root.win.connectivityManager
+-    readonly property var power: root.win.powerManager
+-
+-    width: parent ? parent.width : 700
+-    implicitHeight: root.wide ? Math.max(left.height, right.height) : left.height + 20 + right.height
+-    height: implicitHeight
+-
+-    PageColumn {
+-        id: left
+-
+-        look: root.settings
+-        cards: true
+-        width: root.each
+-        onHeightChanged: Qt.callLater(root.level)
+-
 -        SettingsSection { settings: root.settings; heading: "Connected"; visible: root.net !== null }
-+        SettingsSection { settings: root.settings; heading: "Connected"; visible: root.net !== null && (root.net.wifiAvailable || root.net.bluetoothAvailable) }
+-
+-        SettingsToggle {
+-            settings: root.settings
+-            visible: root.net !== null && root.net.wifiAvailable
+-            icon: "wifi"
+-            title: "Wi-Fi"
+-            description: !value ? "Off" : root.net.connectedWifiNetwork ? root.net.connectedWifiNetwork.name : "Not connected"
+-            value: root.net !== null && root.net.wifiEnabled
+-            onValueEdited: on => root.net.setWifiEnabled(on)
+-        }
+-
+-        SettingsToggle {
+-            readonly property int count: root.net ? root.net.connectedBluetoothDevices.length : 0
+-
+-            settings: root.settings
+-            visible: root.net !== null && root.net.bluetoothAvailable
+-            icon: "bluetooth"
+-            title: "Bluetooth"
+-            description: !value ? "Off" : count === 0 ? "No device" : count === 1 ? root.net.connectedBluetoothDevices[0].name : count + " devices"
+-            value: root.net !== null && root.net.bluetoothEnabled
+-            onValueEdited: on => root.net.setBluetoothEnabled(on)
+-        }
+-
+-        SettingsSection { settings: root.settings; heading: "Look" }
+-
+-        // The three pictures stand in the card with the colour.
+-        Item {
+-            readonly property string label: "Light or dark"
+-            readonly property bool noLineBelow: true
+-
+-            width: parent.width
+-            height: picker.height + 26
+-
+-            LookPicker { id: picker; win: root.win; y: 14; x: -3; width: parent.width + 6; gap: 6; taller: root.taller }
+-        }
+-
+-        ColourRow { win: root.win }
+-        WallpaperRow { win: root.win }
+-        NightLightRow { win: root.win; visible: !missing }
+-    }
+-
+-    PageColumn {
+-        id: right
+-
+-        look: root.settings
+-        cards: true
+-        x: root.wide ? root.each + root.gap : 0
+-        y: root.wide ? 0 : left.height + 20
+-        width: root.each
+-        onHeightChanged: Qt.callLater(root.level)
+-
+-        SettingsSection { settings: root.settings; heading: "Screen and sound" }
+-        BrightnessRow { win: root.win; icon: "sun"; bare: true; sliderWidth: root.slide }
+-        VolumeRow { win: root.win; icon: "volume-2"; bare: true; sliderWidth: root.slide }
+-
+-        SettingsSection { settings: root.settings; heading: "Quiet and battery" }
+-        DisturbRow { win: root.win; icon: "bell-off" }
+-        BatteryModeRow {
+-            win: root.win
+-            icon: "battery"
+-            dropdown: true
+-            description: battery ? root.power.batteryPercentage + "%" + (/\d/.test(root.power.batteryTimeText) ? ", " + root.power.batteryTimeText : "") : ""
+-        }
+-        LockAfterRow { win: root.win; icon: "lock" }
+-
+-        SettingsSection { settings: root.settings; heading: "Trackpad" }
+-        OptionToggle { win: root.win; icon: "hand"; key: "touchpadThreeFingerDrag"; yes: 1; no: 0; title: "Drag with three fingers" }
+-        TrackpadSpeedRow { win: root.win; icon: "mouse-pointer"; bare: true; sliderWidth: root.slide }
+-    }
+-}
+diff --git a/components/settings/places/ExpertStep.qml b/components/settings/places/ExpertStep.qml
+index 8f52aa9..ebfcba7 100644
+--- a/components/settings/places/ExpertStep.qml
++++ b/components/settings/places/ExpertStep.qml
+@@ -1,6 +1,6 @@
+ import QtQuick
+ import ".."
+-import "../../data/Phones.js" as Phones
++import "../../data/AppWindow.js" as AppWindow
  
-         SettingsToggle {
-             settings: root.settings
+ // For people who follow a guide: the values that apps read when they start, and a file of one's own for the desktop.
+ PageColumn {
+@@ -117,7 +117,7 @@ PageColumn {
+         title: "Test the hardware"
+         description: "Goes through every part of this Mac and says what works"
+ 
+-        SettingsButton { settings: root.settings; label: "Test…"; onClicked: root.win.start(Phones.inWindow("check")) }
++        SettingsButton { settings: root.settings; label: "Test…"; onClicked: root.win.start(AppWindow.of("check")) }
+     }
+ 
+     SettingsLine {
 diff --git a/components/settings/places/FocusStep.qml b/components/settings/places/FocusStep.qml
 new file mode 100644
 index 0000000..aecb074
@@ -16287,34 +16818,36 @@ index 5b459c0..effa2f6 100644
  }
 diff --git a/components/settings/places/GlassStep.qml b/components/settings/places/GlassStep.qml
 new file mode 100644
-index 0000000..5651ad5
+index 0000000..2e4dd40
 --- /dev/null
 +++ b/components/settings/places/GlassStep.qml
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,78 @@
 +import QtQuick
 +import ".."
 +import "../rows"
++import "../../data/DeskSettings.js" as Desk
 +
-+// The glass of everything: how clear and how soft it is, and how its edge bends.
++// The glass of everything: how much colour of its own it has, how soft it is, and how its edge bends.
 +PageColumn {
 +    id: root
 +
 +    required property var settings
 +    required property var win
 +    readonly property var desk: root.win.deskManager
++    readonly property real tint: root.desk ? Desk.tintOf(root.desk.values) : 0.5
 +
 +    SettingsSlider {
 +        settings: root.settings
-+        title: "Glass"
-+        description: "Windows, the Dock, menus and the island"
++        title: "Tint"
++        description: root.tint < 0.5 ? "Words on the glass may be hard to read over a bright picture" : "Windows, the Dock, menus and the island"
 +        enabled: root.desk !== null && !root.desk.values.solid
-+        low: "Milky"
-+        high: "Clear"
++        low: "None"
++        high: "Strong"
 +        minimum: 0
 +        maximum: 1
 +        stepSize: 0.05
-+        value: root.desk ? root.desk.values.clearness : 0
-+        onValueEdited: next => root.desk.setClearness(next)
++        value: root.tint
++        onValueEdited: next => root.desk.setTint(next)
 +    }
 +
 +    SettingsSlider {
@@ -16329,6 +16862,20 @@ index 0000000..5651ad5
 +        stepSize: 0.05
 +        value: root.desk ? root.desk.values.blur : 0
 +        onValueEdited: next => root.desk.setBlur(next)
++    }
++
++    SettingsSlider {
++        settings: root.settings
++        title: "Card blur"
++        description: "How soft it is below a card that lies on the glass"
++        enabled: root.desk !== null && !root.desk.values.solid
++        low: "None"
++        high: "Strong"
++        minimum: 0
++        maximum: 1
++        stepSize: 0.05
++        value: root.desk ? root.desk.values.blurCards : 0
++        onValueEdited: next => root.desk.setCardBlur(next)
 +    }
 +
 +    SettingsSlider {
@@ -16618,14 +17165,25 @@ index 0000000..2d89c2e
 +    Timer { id: copied; interval: 4000 }
 +}
 diff --git a/components/settings/places/InternetPlace.qml b/components/settings/places/InternetPlace.qml
-index adccc84..7c3a684 100644
+index adccc84..4426358 100644
 --- a/components/settings/places/InternetPlace.qml
 +++ b/components/settings/places/InternetPlace.qml
-@@ -116,6 +116,8 @@ PageColumn {
+@@ -116,6 +116,19 @@ PageColumn {
          Component.onDestruction: if (value) root.more.hidePassword()
      }
  
-+    PrefToggle { win: root.win; key: "wifiLoginNotice"; visible: root.net.wifiAvailable; title: "Say when a Wi-Fi needs a log in"; description: "With a button for its page, and when the internet is back" }
++    // One switch for the notice and for what it lives on: NetworkManager asks a web address now and then. Off, it does not.
++    SettingsToggle {
++        settings: root.settings
++        visible: root.net.wifiAvailable || root.net.canCheckInternet
++        title: "Say when a Wi-Fi needs a log in"
++        description: "Asks a web address now and then. Also says when the internet is back"
++        value: root.win.preferences.wifiLoginNotice && (root.net.internetCheckEnabled || !root.net.canCheckInternet)
++        onValueEdited: on => {
++            root.win.preferences.wifiLoginNotice = on
++            root.net.setInternetCheckEnabled(on)
++        }
++    }
 +
      StepRow {
          readonly property var on: root.more ? root.more.vpns.filter(v => v.active)[0] : undefined
@@ -16763,6 +17321,28 @@ index b57e342..cddbbde 100644
 +    PrefToggle { win: root.win; key: "noticeEdgeLight"; title: "Light along the edge"; description: "It runs once around a new notification" }
      SettingsMovedLink { settings: root.settings; name: "Flash the Island for a notification"; page: "accessibility"; tab: "hearing"; target: "Flash the Island for notifications" }
  }
+diff --git a/components/settings/places/OtherAppsStep.qml b/components/settings/places/OtherAppsStep.qml
+index ddad523..af115b8 100644
+--- a/components/settings/places/OtherAppsStep.qml
++++ b/components/settings/places/OtherAppsStep.qml
+@@ -1,7 +1,7 @@
+ import QtQuick
+ import ".."
+ import "../rows"
+-import "../../data/Phones.js" as Phones
++import "../../data/AppWindow.js" as AppWindow
+ 
+ // Apps that were made for something else, and what sets each kind up.
+ PageColumn {
+@@ -23,7 +23,7 @@ PageColumn {
+         needs: "dynos-app"
+         title: "Android apps"
+         description: "The first start downloads about 1 GB"
+-        command: Phones.inWindow("android")
++        command: AppWindow.of("android")
+     }
+ 
+     OpensRow {
 diff --git a/components/settings/places/PrayersStep.qml b/components/settings/places/PrayersStep.qml
 new file mode 100644
 index 0000000..adc8d0c
@@ -17111,6 +17691,20 @@ index d33a4d8..8eb12f2 100644
      description: root.goal ? root.goal.note : ""
      more: true
      onClicked: root.win.openPage(root.goal.page)
+diff --git a/components/settings/rows/LookPicker.qml b/components/settings/rows/LookPicker.qml
+index d05bfbe..7ce05e8 100644
+--- a/components/settings/rows/LookPicker.qml
++++ b/components/settings/rows/LookPicker.qml
+@@ -21,8 +21,7 @@ Item {
+     property string nightPicture: Sun.wallpaperFor(root.picture, false)
+     // A slice of the desktop, 84 high as in the design; lower when they are narrow.
+     readonly property real each: (root.width - 2 * root.gap) / 3
+-    property real taller: 0
+-    readonly property real tall: Math.round(Math.min(84, root.each * 0.8) + root.taller)
++    readonly property real tall: Math.round(Math.min(84, root.each * 0.8))
+ 
+     width: parent ? parent.width : 400
+     height: root.tall + 7 + label.height
 diff --git a/components/settings/rows/StepRow.qml b/components/settings/rows/StepRow.qml
 index 782ad8f..fc4ab3a 100644
 --- a/components/settings/rows/StepRow.qml
@@ -18620,10 +19214,18 @@ index 0000000..1ef850a
 +    }
 +}
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 061c678..4c6cea3 100644
+index 061c678..d710dde 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -130,6 +130,14 @@ program that cannot be started, so "busy" would never end. `Command` ends such a
+@@ -116,7 +116,6 @@ program that cannot be started, so "busy" would never end. `Command` ends such a
+ | `KeyLightManager` | The light of the keyboard (`KeyLight.js`): UPower says how bright it is and when that changes, `/usr/local/lib/dynos/keylight` sets it, in the sixteen steps of the slider and of the keys. It lives only while its page is open |
+ | `ListenerWatch` | Which apps use the microphone now (`Listeners.js`, `pactl subscribe`). It lives only while its page is open |
+ | `MacNameManager` | The name of the computer (`hostnamectl`). It lives only while its page is open |
+-| `PhoneManager` | The paired phones and what opens them (`Phones.js`: `tether`, `kdeconnect-cli`, `dynos-app`). It lives only while its page is open |
+ | `PrinterManager` | The printers (`Printers.js`): from `dynos-printers`, which also adds, removes and gets what a maker gives away; without it from `lpstat`. It lives only while its page is open |
+ | `StorageManager` | How full the disk is and what takes the room (`Storage.js`, `df`, `du`). It lives only while its page is open |
+ | `TouchBarManager` | The Touch Bar (`TouchBar.js`): the person's file `~/.config/dynos/touchbar.json`, which the program of the bar watches, and whether that program runs. It lives only while its page is open |
+@@ -130,6 +129,14 @@ program that cannot be started, so "busy" would never end. `Command` ends such a
  | `KeybindingsManager` | Shortcuts of the shell (`Keybindings.js`) and of windows (`WindowShortcuts.js`), kept in one text so that a clash between them is always found: writes `keybinds.lua` and applies changes live with `hyprctl eval 'hl.bind(...)'` / `hl.unbind(...)` (Hyprland Lua config only); re-applies after a Hyprland config reload. While a Settings field listens it puts Hyprland into the empty `dynoshell-capture` submap (Hyprland's `submap` event says when it really entered or left), reads the person's own binds with `hyprctl binds` (as JSON and as text: 0.55 and 0.56 name a `code:` bind only in the text) and keeps a clash in `pending` until the person confirms |
  | `IdleTransientManager` | Level HUD (follows `SystemLevelsManager`, which owns `pactl subscribe`) and the mini media state (`mediaActive` while a track with a title exists, playing or paused); exposes `mode` ("hud" or "") and `mediaVisible` to the idle surface and the pill module (`IdleTransient.js`) |
  | `CaptureManager` | The screenshot and recording bar (`Capture.js`): looks (a still picture of every screen from a second `LockBackdropCapture`, the windows from `hyprctl`), choosing, the timer, taking. `CapturePictures` cuts a photo out of the still or copies one window alone. `QuickToggleManager.record(job)` runs the recorder: `wf-recorder`, or `scripts/record-window.sh` for what only `gpu-screen-recorder` can do. That script starts a desktop portal of its own on a D-Bus of its own whose picker answers with the window that was clicked, so no second question comes and the portal of the session stays as it is. The windows are `CaptureLayer` (with `CaptureStage`, `CaptureBar`, `CaptureOptions`), `CaptureThumbnail` and `CaptureTrim`. Nothing runs while the bar is closed |
@@ -18638,7 +19240,7 @@ index 061c678..4c6cea3 100644
  | `PrivacyManager` | Microphone-in-use flag for the red privacy dot: follows `pactl subscribe` events (restart with backoff, gives up with one warning after 4 quick exits), then reads `pactl list short sources` and `source-outputs` (`PrivacyIndicators.js`, monitor sources ignored); never polls. The orange recording dot comes from `QuickToggleManager.recordingActive` |
  | `AudioDevicesManager` | Settings > Sound. Runs only while that page is open: `pactl subscribe` events (restart with backoff, gives up with one warning after 4 quick exits), then one read of `pactl --format=json info`, `list sinks`, `list sources`, `list sink-inputs`, `list cards` (`AudioDevices.js`; monitor sources and event sounds left out). Output and input devices with their ports, volume and left/right balance (kept together: a volume change on a balanced output sends both levels), each app's volume, mute and output, the cards' profiles. When only PipeWire's "Dummy Output" is left it finds out why, once (`systemctl --user is-active pipewire wireplumber pipewire-pulse`, `/proc/asound/cards`, the cards' profiles: card off, no driver, service down...) and offers the fix (turn the card's profile on, or `systemctl --user restart` of the three). Test sound (`paplay` of a bundled file) and a 3-second microphone test (`parecord` under `timeout`, played back, then the file is removed). Changes are argument lists, one at a time, with only the newest value of a slider waiting; unsafe names and indexes give no command; never polls |
  | `DisplayManager` | Settings > Display. Reads `hyprctl -j monitors all` once when the page opens and again on monitor events while it is open (`Displays.js`). A change (mode, rate, scale, rotation, position, VRR, 10-bit, mirror, on/off) is one `hl.monitor({...})` through `hyprctl eval`; a risky one shows *Keep these settings?* and is undone after 15 s without an answer. Kept settings are stored in `displaySettingsJson` and written to `monitors.lua` in the config folder (the user may `dofile` it); they are applied again when the shell starts, after Hyprland reloads its config and when a display is plugged in, but only for a display that is not already as it should be (`Displays.meets`), because Hyprland sets the mode anew for each rule it is sent. Never edits `hyprland.lua` |
-@@ -139,12 +147,26 @@ program that cannot be started, so "busy" would never end. `Command` ends such a
+@@ -139,12 +146,26 @@ program that cannot be started, so "busy" would never end. `Command` ends such a
  | `TimeDateManager` | Settings > Date & Time and the calendar's world clocks (`TimeDate.js`): reads `timedatectl show` when the page opens, the zone list (`timedatectl list-timezones`) once when first searched, and sets the time zone, automatic time and the date and time with one `timedatectl` command each (polkit asks for the password; DynoShell never sees it). One command at a time, with a watchdog. World clocks read each zone's offset once (`env TZ=<zone> date +%z`) and again once an hour, only while they are shown (the page or the calendar with world clocks). Nothing runs otherwise |
  | `UpdateManager` | Settings > Updates and the quiet dot on the System Dashboard's Settings button (R54). All the work is done by `scripts/dynoshell-update` (Python, also installed as `~/.local/bin/dynoshell-update`); the service only runs it with argument lists from `UpdateModel.js`: `--status` a few seconds after the shell starts (no network), then `--confirm` when an update was just installed (the shell's "started fine"), the daily `--auto` check when a day has passed (the script skips a metered connection, from NetworkManager's `Metered` property), and one timer to the next due time. **Update now** and **Go back** run detached (they restart the shell) and only when the screen is not locked and no window is full screen (`FullscreenWatcher`); **At next login** installs at the next shell start, and **Not at next login** takes that back. The script: stable releases from the GitHub API (pre-releases count; a release needs `dynoshell-<version>.tar.xz` and its `.sha256`, and the archive must match it), or the main branch from a private bare clone in `~/.local/share/dynoshell/source.git` (fast-forward only: a rewritten history is refused); downloads only from GitHub hosts over HTTPS; the new tree must pass `validate-static.py` and, with Node.js, every unit test before it is offered; settings are copied to `~/.local/state/dynoshell/backups/` first; the new version's own `install.sh` installs it (files only); after a restart the shell has 30 s to confirm or the previous version is put back with one notice, and that version is not offered again. State: `~/.local/state/dynoshell/update/` (`state.json`, `history.json` with the last 3 versions, `pending.json`). Never polls |
  | `ReminderManager` | The Calendar popup's reminders (R55). Kept in `<config>/reminders.json`, apart from `settings.json`, so profiles, imports and Reset never touch them; written at once (atomically) on every change, and never when the file cannot be read (then reminders pause and the problem is shown). All rules live in `ReminderModel.js`: dates in local time (09:00 stays 09:00 across daylight saving), repeats (daily, weekly, monthly with month-end clamping, yearly), early alerts, snooze, done. One timer waits for the next alert only (at most a minute at a time, because a timer stands still during sleep; none without one); nothing runs while the screen is locked and unlocking checks at once (the usual way back from sleep). An alert is `notify-send --wait` with **Snooze 10 min** and **Done** buttons (the button pressed comes back on standard output); reminders that fell due more than two minutes ago (computer off or asleep) are shown once, together, in one "missed" notification. A missing or failing `notify-send` is shown on the popup. The popup side lives in `components/popup/calendar/`: `ReminderEditor` (the form, over the calendar; the shell takes the keyboard exclusively while it is open and Escape closes it first) and `AnalogClock` (a world clock drawn from plain items, so a tick only rotates three hands; one 1 s timer in `CalendarPopup`, aligned to the second, runs only while the popup is open, shows world clocks and no form covers them) |
@@ -18665,8 +19267,112 @@ index 061c678..4c6cea3 100644
  | `AlarmManager` | Alarms, the timer and the stopwatch (R63). Alarms live in `alarmsJson` (time, days, label, tone, on); all rules are in `Alarms.js`. One timer waits for the next alarm only (at most a minute at a time, because a timer stands still during sleep; none without an alarm); a check after unlocking catches up on an alarm missed in sleep (more than ten minutes late: skipped, and a one-off turns itself off). What comes due while another rings waits its turn (`waiting`), and every snooze is kept (`snoozes`). A one-off alarm turns itself off once it rang. Alarms ring on the lock screen too, through `SoundManager.ring` (softly at first, louder over `alarmRiseSeconds`, stopping by itself after `alarmRingMinutes`). `ringing` is what the Island shows with Snooze (`alarmSnoozeMinutes`; on a timer: one more minute) and Stop. The timer has one timer to its end; the stopwatch is only numbers. Faces that tick run their own timer only while shown |
  | `IconStyleManager` | Icon styles (R61). Every UI icon goes through `settings.iconUrl(key)` (the key is its path under `assets/icons` without `.svg`): a single-icon swap if there is one, else the chosen style's drawing, else the built-in Lucide file. The other styles are packed files, `assets/icon-styles/<id>.json` (one per style, all icons, drawn in white, made by `scripts/pack-icon-styles.py` from the open-source sets), read once each when first needed (the chosen style, styles used by swaps, and styles a Settings preview shows) and turned into SVG data URLs. A swap can also be a picture of your own (SVG or PNG), which keeps its colours unless tinted. The battery and the OS logo are not included. All rules are in `components/theme/IconStyles.js`. App icons (tray, notifications) come from the icon theme chosen in Settings, else the system's |
  | `AppIconThemeManager` | App icons from an installed icon theme (R61): `appIconTheme` names a theme folder (with an `index.theme`) in `~/.local/share/icons`, `~/.icons` or `/usr/share/icons`; "" keeps the system's theme. When the choice changes (and at start) one `find` lists that theme's `apps` and `status` pictures, and `settings.appIconUrl(name)` (notifications) and `settings.trayIconUrl(value)` (tray) take the best one (SVG first, then the largest PNG), falling back to `Quickshell.iconPath` and the tray's own picture. The installed themes are listed only when Settings asks. No polling. Rules in `components/theme/AppIconThemes.js` |
+@@ -242,8 +263,8 @@ A page that checks typed text sets the field's `problem` and stores only what th
+   page and tab and opens it; the search entry points at the new place (`tab`).
+ * The way around (`components/settings/way/`): `Places.js` names the fifteen places of the sidebar (Touch ID and Touch Bar only on a Mac that has them, `NEEDS` in `SettingsCatalog.js`), `WayBack.js` keeps
+   where back and forward lead. A place is one page of cards (`places/`), a row with an arrow steps into a page, and what
+-  few people need stands behind "Advanced" (the pages in `pages/`). Everyday repeats a few settings on purpose;
+-  `scripts/settings-keys.py` checks that every other setting is set in one page only.
++  few people need stands behind "Advanced" (the pages in `pages/`).
++  `scripts/settings-keys.py` checks that every setting is set in one page only.
+ * Rows and cards: a page is a `PageColumn`, which measures its rows (`RowKinds.js`) and gives them to `SettingsBoxedLists`;
+   that draws the cards and the lines between rows. A row never draws a card itself, so all of them have one width, one
+   left edge for words and one right edge for controls.
+diff --git a/docs/COMPATIBILITY.md b/docs/COMPATIBILITY.md
+index 0c623e9..9a34756 100644
+--- a/docs/COMPATIBILITY.md
++++ b/docs/COMPATIBILITY.md
+@@ -42,7 +42,7 @@ just the feature listed.
+ | `grim`, `wf-recorder`, `pactl` | Screenshot, screen recording, microphone source |
+ | `ffmpeg` | Screen recordings as MP4, their thumbnail and trimming. Without it they stay MKV files |
+ | `gpu-screen-recorder` | Recording one window that is followed, recording without the pointer, microphone and computer sound together. Without it the window is recorded as a fixed box. Needs `xdg-desktop-portal-hyprland` |
+-| `satty` | Drawing on a screenshot from its thumbnail. Without it the usual picture viewer opens |
++| `dynos-prism` | Drawing on a screenshot from its thumbnail. Without it the usual picture viewer opens |
+ | `pw-play` (PipeWire) or `paplay` (PulseAudio) | Ringtones, alarms and event sounds. `udevadm` (systemd) is also watched for USB plug sounds while they are on |
+ | `wpctl`, `brightnessctl` | Control Centre volume and brightness sliders, the volume and brightness keys (PipeWire/WirePlumber; backlight device) |
+ | `playerctl` | The media keys (play, next, previous) as DynoShell shortcuts |
+@@ -61,7 +61,7 @@ just the feature listed.
+ | `lpstat`, `dynos-printers` (or `system-config-printer`), `simple-scan` | Printers, adding one, scanning |
+ | `blueman-manager` | More about Bluetooth devices |
+ | `fcitx5` | Suggestions while typing |
+-| `kdeconnect-cli`, `tether`, `dynos-app` | Phones |
++| `phoneuse`, `dynos-app` | The screen of an iPhone |
+ | `firefox`, `thunderbird`, `chromium` | Apple Account |
+ | `winecfg`, `dynos-app`, `steam` | Apps from other systems |
+ | `python3` | Settings > General > Software Update and `dynoshell-update` (also its self-test) |
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index c489fba..3a0c673 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -54,7 +54,6 @@ light colours. Defaults are the values a fresh install starts with.
+   - [If something goes wrong](#if-something-goes-wrong-2)
+ - [Settings](#settings)
+   - [Finding a setting](#finding-a-setting)
+-  - [Everyday](#everyday)
+   - [Wi-Fi & Internet](#wi-fi--internet)
+   - [Bluetooth & Devices](#bluetooth--devices)
+   - [Battery](#battery)
+@@ -131,7 +130,7 @@ table below shows which program each feature uses.
+ | `grim`, `wf-recorder`, `pactl` | Screenshot, screen recording, the microphone for recordings |
+ | `ffmpeg` | Screen recordings as MP4 files, and trimming them; without it they stay MKV files |
+ | `gpu-screen-recorder` | Recording a window that moves, without the pointer, or with two sounds |
+-| `satty` | Drawing on a screenshot |
++| `dynos-prism` | Drawing on a screenshot |
+ | `wpctl`, `brightnessctl` | The volume and brightness sliders in the Control Centre |
+ | `ddcutil` | The brightness slider also changes external monitors |
+ | `lspci` | The graphics card name in the System Dashboard |
+@@ -1364,7 +1363,7 @@ the recording stands still until you go back.
+ 
+ A small picture appears at the bottom right for about 5 seconds.
+ 
+-- **Click** it to draw on a screenshot (with `satty`) or to trim a recording.
++- **Click** it to draw on a screenshot (in Prism) or to trim a recording.
+ - **Drag** it into an app to put the file there.
+ - **Swipe** it to the right to put it away.
+ - **Right click** it for more: open, copy, open the folder, delete.
+@@ -1383,7 +1382,7 @@ sound; the bar says so.
+ - **"Not copied"**: install `wl-clipboard`.
+ - **"The window is gone, or it gave no picture."** The window closed before the picture was taken. Try again.
+ - **"Already recording"**: stop the other recording first.
+-- **Clicking the thumbnail of a screenshot opens another program.** Install `satty` to draw on it.
++- **Clicking the thumbnail of a screenshot opens another program.** Prism (`dynos-prism`) is what draws on it.
+ 
+ ### Screen recording dialog
+ 
+@@ -1516,8 +1515,7 @@ change takes effect at once. There is nothing to save.
+ ### Finding a setting
+ 
+ The sidebar has fifteen places, the most used first (**Touch ID** and **Touch Bar** only on a Mac that has them). A place shows what most people change. What is rare is one step
+-further, behind the row **Advanced** at its end. Every setting has one home; only **Everyday** repeats the few that are
+-changed most often.
++further, behind the row **Advanced** at its end. Every setting has one home.
+ 
+ The fastest way is the search field at the top. Type what you call it: `night`, `dns`, `airpods`, `exe`. Words from
+ macOS work, and so does British spelling. Press **Return** to go there; the row lights up for a moment. What this
+@@ -1533,11 +1531,6 @@ computer cannot do is not found.
+ | Tab, Space, arrow keys | Go to a control, press it, move it |
+ | Escape | Close a menu, empty the search, close the window |
+ 
+-### Everyday
+-
+-Wi-Fi, Bluetooth, volume, brightness, dark mode, Night Shift, Do Not Disturb and the energy mode: the switches for each
+-day. Each of them is the same switch as in its own place.
+-
+ ### Wi-Fi & Internet
+ 
+ - **Wi-Fi**: turn it on, see the network you use, join another one. A network that wants you to sign in says so.
+@@ -1550,7 +1543,8 @@ day. Each of them is the same switch as in its own place.
+ 
+ - **Bluetooth**: what is connected, what is paired, what is near. A click pairs or connects.
+ - **AirDrop**: photos and files to and from iPhones and Macs near you. You are asked before one comes in.
+-- **iPhone** and **Android phone**: connect one, open its screen here, use the camera of an Android phone for calls.
++- **Quick Share**: photos and files from Android phones on the same Wi-Fi. It goes off after ten minutes.
++- **iPhone screen**: the apps of an iPhone in a window here, with the trackpad and the keyboard of this computer.
+ - **Printers**: new printers set themselves up when they are plugged in or in the same Wi-Fi. The page says how each one
+   is ("Paper is empty"), which one is the default, and looks for older ones in the network.
+ - **Advanced**: how this computer is seen by others, how long, and forgetting a device.
 diff --git a/docs/TESTING.md b/docs/TESTING.md
-index 0286816..a75b7bc 100644
+index 0286816..75ae6ef 100644
 --- a/docs/TESTING.md
 +++ b/docs/TESTING.md
 @@ -9,7 +9,7 @@ scripts/run-tests.sh          # everything below that can run without Quickshell
@@ -18678,6 +19384,15 @@ index 0286816..a75b7bc 100644
  | Shell syntax | `bash -n scripts/*.sh` | Scripts parse | Script behaviour (covered by the installer test below) |
  | Weather service | `python3 -I tests/harness/weather_service_test.py --python <python-with-PySide6>` | The real `WeatherManager` against a local fake Open-Meteo server: success, caching, not found, HTTP error, invalid JSON, incomplete data, empty location, settings change, stale-response handling; a refresh that fails for the same place keeps the forecast on hand (R67) | Real network behaviour, real API schema changes |
  | Installer | `tests/install-test.sh` | `install.sh` and `uninstall.sh` in a temporary `HOME` with a fake `qs`: fresh install, dry run, missing Quickshell, upgrade with backup, legacy settings carry-over, `autostart.lua`, opt-in `hyprland.lua` edit, `XDG_CONFIG_HOME`, uninstall and its leftovers message | Real Hyprland, a real terminal (checked by hand through a pseudo-terminal only) |
+@@ -38,7 +38,7 @@ scripts/run-tests.sh          # everything below that can run without Quickshell
+ | Settings: behaviour | `python3 -I tests/harness/settings_window_test.py --python <python-with-PySide6>` | The same window, step by step: joining, leaving and forgetting networks (password box, wrong password, no reshuffle while typing), a network's Details and what is checked before it is sent, VPN files, pairing, display settings that are asked about and taken back, the wallpaper folder, time zones and world clocks, layouts moved by arrows and by a drag, gestures, cursor themes, window rules, desktops, ringtones and alarms, icon styles; what is typed is kept, a question comes before something is removed, and a page that is left asks nothing | How a page looks |
+ | Settings: pictures | `python3 tests/harness/settings_pictures.py --out FOLDER --python <python-with-PySide6> NAME=PAGE…` | Nothing: it draws pages of the real window for a person to look at | |
+ | American English | `python3 -I scripts/american.py` | No text for people is spelled the British way; only the words of the search may be |
+-| Settings: one home for each setting | `python3 -I scripts/settings-keys.py` | Every setting is set in one page only (Everyday repeats a few), and no page uses a widget of before | |
++| Settings: one home for each setting | `python3 -I scripts/settings-keys.py` | Every setting is set in one page only, and no page uses a widget of before | |
+ | Notification list | `python3 -I tests/harness/notification_list_test.py --python <python-with-PySide6>` | The real `NotificationsPopup` (the notification centre in the island) with 0, 1, 3 and 14 notifications: no row cut off while the list fits, the edge mask exists only while the list scrolls, fade is 0 / full at the start / middle / end of the list, the panel has the palette's surface colour, and an empty centre says so without Clear all | How the mask looks on a real compositor (checked with rendered screenshots only) |
+ | Audio devices service | `python3 -I tests/harness/audio_devices_service_test.py --python <python-with-PySide6>` | The real `AudioDevicesManager` against a fake sound server (a model of `pactl --format=json`, `systemctl --user`, `/proc/asound/cards`, `paplay`, `parecord`): nothing runs while the Sound page is closed; devices, microphone, apps and cards are read once per burst of events; the default output, ports, volume with balance kept, an app's output, volume and mute, a card's profile are set; only a Dummy Output is explained (card off, service down, no driver) and fixed; the test sound and microphone test run and their failure is reported once; the recording is removed; a slider drag sends only the newest value; unsafe names and indexes run nothing; closing the page stops `pactl subscribe` | What a real PipeWire or PulseAudio prints (field names read from pactl's source) |
+ | Sound service | `python3 -I tests/harness/sound_service_test.py --python <python-with-PySide6>` | The real `SoundManager` with fake players: each event plays the chosen pack's sound with `pw-play` at the set volume, an app's own tone wins, Do Not Disturb and full screen keep ordinary sounds quiet but not alarms and timers, USB plugs ring and the udev watcher runs only while wanted, interface taps stay off until turned on and never pile up, a preview plays whatever the quiet rules; R66: one preview plays at a time, a ringtone preview can be stopped, alarms and the timer ring First Light, a ringtone saved for notifications is not used; an alarm repeats, starts soft and grows louder, stops only for its own key and stops by itself, `paplay` is used without `pw-play`, a failing or missing player is shown | That a real speaker makes a sound, how the sounds sound |
 @@ -46,11 +46,15 @@ scripts/run-tests.sh          # everything below that can run without Quickshell
  | Wallpaper service | `python3 -I tests/harness/wallpaper_service_test.py --python <python-with-PySide6>` | The real `WallpaperManager` and `WallpaperView` with real picture files: nothing runs while off and closed; the folder is listed once with `find`; only a known wallpaper program can be stopped; a display's own picture wins over the slideshow and the common one; the slideshow timer runs only while on; a picture is decoded once at the screen's pixels, uncached, fades in, and a broken one keeps the old one and is reported once; with parallax the picture is larger, decoded at its larger size, slides with an animation, and goes back to the screen size when parallax is off | How Hyprland stacks the background layer |
  | Date & Time service | `python3 -I tests/harness/date_time_service_test.py --python <python-with-PySide6>` | The real `TimeDateManager` against a fake `timedatectl`: nothing runs while the page is closed; `timedatectl show` is read once on opening and the zone list once; the time zone, automatic time and the date and time are each one command and are read back; a date that does not exist, a refused password and a missing `timedatectl` are reported; world clocks read their offsets once each and keep an hourly timer only while shown; a bad zone name runs nothing | What polkit shows; that the running shell's clock follows a new zone |
@@ -19236,6 +19951,31 @@ index 0000000..5e97f1c
 +
 +if __name__ == "__main__":
 +    main()
+diff --git a/scripts/check-dependencies.sh b/scripts/check-dependencies.sh
+index afe0fe1..eb0adfd 100755
+--- a/scripts/check-dependencies.sh
++++ b/scripts/check-dependencies.sh
+@@ -47,7 +47,7 @@ check_command grim       optional "Control Centre > Screenshot"
+ check_command wf-recorder optional "Control Centre > Screen recording"
+ check_command ffmpeg     optional "screen recordings as MP4 (MKV without it)"
+ check_command gpu-screen-recorder optional "recording one window, without the pointer, or with two sounds"
+-check_command satty      optional "drawing on a screenshot"
++check_command dynos-prism optional "drawing on a screenshot"
+ check_command pactl      optional "screen recording with microphone"
+ check_command pw-play    optional "ringtones and sounds (PipeWire)"
+ check_command paplay     optional "ringtones and sounds without PipeWire"
+@@ -71,9 +71,8 @@ check_command dynos-printers optional "setting printers up"
+ check_command system-config-printer optional "adding a printer, where dynos-printers is not"
+ check_command hyprsunset optional "night light"
+ check_command blueman-manager optional "pairing a Bluetooth device that asks for a code"
+-check_command kdeconnect-cli optional "Android phones in Settings > Bluetooth & Devices"
+-check_command tether optional "iPhone in Settings > Bluetooth & Devices"
+-check_command dynos-app optional "the screen of a phone in Settings > Bluetooth & Devices, Android apps in Settings > General"
++check_command phoneuse optional "iPhone screen in Settings > Bluetooth & Devices"
++check_command dynos-app optional "the window of it, and Android apps in Settings > General"
+ check_command firefox optional "Settings > General > Apple Account"
+ check_command chromium optional "FaceTime links in Settings > General > Apple Account"
+ check_command thunderbird optional "mail in Settings > General > Apple Account"
 diff --git a/scripts/clip-guard.awk b/scripts/clip-guard.awk
 new file mode 100644
 index 0000000..2efb2c8
@@ -19899,6 +20639,25 @@ index 0000000..26727ad
 +        watch() if sys.argv[1:] else look()
 +    except (KeyboardInterrupt, BrokenPipeError):
 +        pass
+diff --git a/scripts/install.sh b/scripts/install.sh
+index b92f1bd..096f271 100755
+--- a/scripts/install.sh
++++ b/scripts/install.sh
+@@ -32,9 +32,13 @@ EXCLUDES=(--exclude=./.git --exclude=./.github --exclude=./tests --exclude=./doc
+           --exclude='*.tar.xz' --exclude='*.sha256' --exclude=__pycache__ --exclude='*.pyc'
+           --exclude=./scripts/run-tests.sh --exclude=./scripts/validate-static.py
+           --exclude=./scripts/package.sh
+-          --exclude=./scripts/build-shaders.sh --exclude='./scripts/*.py' --exclude=./scripts/icon-map.json
++          --exclude=./scripts/build-shaders.sh --exclude=./scripts/icon-map.json
+           --exclude=./scripts/icon-styles --exclude=./scripts/icons-own
+           --exclude=./dist --exclude=./.afk)     # release archives and working notes in a clone (R67)
++# The same for the scripts in Python, each by its name: the shell itself runs the others (Health, downloads, calendar links).
++for tool in american gen-keysym-names import-icons make-cities make-sounds make-tones pack-icon-styles settings-keys; do
++    EXCLUDES+=(--exclude="./scripts/$tool.py")
++done
+ 
+ AUTOSTART=ask      # ask | yes | no : write autostart.lua
+ HYPR=ask           # ask | yes | no : add one dofile line to hyprland.lua
 diff --git a/scripts/make-cities.py b/scripts/make-cities.py
 new file mode 100644
 index 0000000..278764a
@@ -19949,6 +20708,36 @@ index 07f01bb..6efc8ce 100755
  qt "shell: starts and runs (real shell.qml)" shell_start_test.py
  qt "shell: a start with stored settings (real shell.qml)" shell_preferences_test.py
  qt "shell: popups, keys, the lock and a low screen (real shell.qml)" shell_popups_test.py
+diff --git a/scripts/settings-keys.py b/scripts/settings-keys.py
+index e50eb78..21db069 100644
+--- a/scripts/settings-keys.py
++++ b/scripts/settings-keys.py
+@@ -1,6 +1,6 @@
+ #!/usr/bin/env python3
+ """Each setting has one home in the Settings window. Lists the pages in which each one can be changed, and fails when there are
+-two. Everyday repeats a few on purpose, and a row that several pages share (rows/) counts for each of them.
++two. A row that several pages share (rows/) counts for each of them.
+ Usage: settings-keys.py [--list]"""
+ import pathlib
+ import re
+@@ -20,8 +20,6 @@ SETS = [  # how a page writes a setting
+     # A service that does it at once: setWifiEnabled, setAccent, startHotspot, toggleQuickDnd.
+     re.compile(r"\b(\w+\.(?:set(?!Option\b|Capture\b|Binding\b|Override\b|Block\b|Colour\b|Expanded\b)|start(?=Hotspot)|toggleQuick)[A-Z]\w*)\("),
+ ]
+-# Ways of one page to change what another one has: the first page.
+-REPEATS = {"places/EverydayPlace.qml"}
+ # Setting and page where it is changed along with something else, and has no control of its own.
+ ALONG = {
+     ("opening", "WindowsPage"),                   # the size of what the place opens next to the pointer
+@@ -57,7 +55,7 @@ def main():
+             todo += [n for n in parts(texts[name]) if n in files and n not in pages]
+     double = {}
+     for key, where in sorted(homes.items()):
+-        where = {w for w in where if f"{files[w].parent.name}/{w}.qml" not in REPEATS and (key, w) not in ALONG}
++        where = {w for w in where if (key, w) not in ALONG}
+         if "--list" in sys.argv:
+             print(key, ", ".join(sorted(where)))
+         if len(where) > 1:
 diff --git a/scripts/stop-sharing.sh b/scripts/stop-sharing.sh
 new file mode 100644
 index 0000000..7df64ed
@@ -20755,7 +21544,7 @@ index b39264e..6880ad0 100644
          { name: "dismissed", run: () => { toggles.setDnd(false, false); notifications.bannerAutoHideDelay = 4000; notifications.dismissNotification(ids.long) } },
          { name: "unknown-id", run: () => { notifications.dismissNotification(99999); notifications.dismissNotification("x"); more = [notifications.invokeAction(99999, "default")] } },
 diff --git a/tests/harness/SettingsPlaces.tail.qml b/tests/harness/SettingsPlaces.tail.qml
-index 9d8e31f..e5b91c8 100644
+index 9d8e31f..0e0eb44 100644
 --- a/tests/harness/SettingsPlaces.tail.qml
 +++ b/tests/harness/SettingsPlaces.tail.qml
 @@ -59,6 +59,7 @@
@@ -20766,7 +21555,28 @@ index 9d8e31f..e5b91c8 100644
      function key(which, modifiers) { stage.keyRequested(which, modifiers || 0) }
      function focused() { return stage.Window.activeFocusItem }
      function focusOn(title) { stage.part(title, o => o.isKeyFocus === true && o.visible).forceActiveFocus() }
-@@ -229,12 +230,22 @@ CHECKS
+@@ -155,7 +156,7 @@ CHECKS
+         look.restart()
+     }
+     // One look for all: on every page and every tab the cards have one width and no border, what is written begins at one
+-    // edge, and the controls end at one edge. (Everyday stands in two columns and is measured as such.)
++    // edge, and the controls end at one edge.
+     function tidy(item) {
+         const wrong = [], cards = {}, ends = {}
+         const at = (o, x) => Math.round(o.mapToItem(item, x, 0).x)
+@@ -175,9 +176,8 @@ CHECKS
+             const right = at(line, line.width)
+             if (!ends[right]) ends[right] = line.title
+         }
+-        const most = win.currentPage === "everyday" ? 2 : 1
+-        if (Object.keys(cards).length > most) wrong.push("cards of different widths: " + JSON.stringify(cards))
+-        if (Object.keys(ends).length > most) wrong.push("controls end at different edges: " + JSON.stringify(ends))
++        if (Object.keys(cards).length > 1) wrong.push("cards of different widths: " + JSON.stringify(cards))
++        if (Object.keys(ends).length > 1) wrong.push("controls end at different edges: " + JSON.stringify(ends))
+         return wrong
+     }
+ 
+@@ -229,15 +229,25 @@ CHECKS
          }
      }
  
@@ -20788,7 +21598,31 @@ index 9d8e31f..e5b91c8 100644
 +            stage.answer(item)
              const rows = stage.collect(item, o => o.lineInset !== undefined && o.visible && o.title !== undefined && o.title !== "")
              stage.report("page " + page.id, item !== null && item.implicitHeight > 40, "height " + (item ? item.implicitHeight : -1))
-             if (page.depth === 0 && page.id !== "everyday")
+-            if (page.depth === 0 && page.id !== "everyday")
++            if (page.depth === 0)
+                 stage.report("page " + page.id + ": about ten rows", rows.length >= 3 && rows.length <= (page.id === "desktop" ? 16 : 14), rows.length + " rows: " + rows.map(r => r.title).join(", "))
+             if (page.depth === 0 && page.id !== "desktop")  // the corners of the screen are a picture below its rows
+                 stage.report("page " + page.id + ": fits the window", item.implicitHeight + 40 <= win.pageView.height, Math.round(item.implicitHeight) + " of " + Math.round(win.pageView.height - 40))
+diff --git a/tests/harness/SettingsPrograms.part.qml b/tests/harness/SettingsPrograms.part.qml
+index 4d2816f..28620a6 100644
+--- a/tests/harness/SettingsPrograms.part.qml
++++ b/tests/harness/SettingsPrograms.part.qml
+@@ -31,7 +31,6 @@
+             if (word === "get") { m.waiting = []; m.got = cmd[3]; return ok() }
+         }
+         if (cmd[0] === "lpoptions") { m.printer = cmd[2]; return ok() }
+-        if (cmd[0] === "kdeconnect-cli") return ok("Pixel\n")
+         if (cmd[0] === "busctl" && cmd.indexOf("EnumerateDevices") > 0)
+             return ok('{"type":"ao","data":[["/org/freedesktop/UPower/devices/battery_hidpp_battery_0","/org/freedesktop/UPower/devices/battery_BAT0"]]}\n')
+         if (cmd[0] === "busctl" && cmd.indexOf("GetHistory") > 0)
+@@ -91,7 +90,6 @@
+             if (cmd[2] === "start") { m.dynio = true; FakeSystem.sockets = { "/run/dynio": stage.dynio } }
+             return ok()
+         }
+-        if (cmd[0] === "tether") return ok('{"1a2b": "iPhone"}\n')
+         return null
+     }
+     // What the sensor sees, a line of fprintd-enroll each; "enroll-completed" ends it.
 diff --git a/tests/harness/SettingsWindow.qml.tmpl b/tests/harness/SettingsWindow.qml.tmpl
 index b0c5e91..4892728 100644
 --- a/tests/harness/SettingsWindow.qml.tmpl
@@ -21259,6 +22093,19 @@ index 0000000..dd35ed4
 +good = sum(line.startswith("ok") for line in said)
 +print(f"{'FAIL' if bad else 'ok  '} control-center-keys: {good}/{sum(not line.startswith('DONE') for line in said)} checks")
 +sys.exit(1 if bad else 0)
+diff --git a/tests/harness/gen_mocks.py b/tests/harness/gen_mocks.py
+index 61a89d7..a45f214 100644
+--- a/tests/harness/gen_mocks.py
++++ b/tests/harness/gen_mocks.py
+@@ -11,7 +11,7 @@ root = Path(sys.argv[1]); out = Path(sys.argv[2]); out.mkdir(parents=True, exist
+ SERVICES = ["PowerManager","InputManager","ControlCentreManager","NotificationManager",
+             "SystemInfoManager","SystemActionsManager",
+             "QuickToggleManager","MediaManager","ConnectivityManager","WeatherManager",
+-            "ClipboardPicker"]
++            "ClipboardPicker","QuickNotes"]
+ 
+ def default_for(typ, name):
+     t = typ
 diff --git a/tests/harness/media_service_test.py b/tests/harness/media_service_test.py
 index 75401c3..70f1aa7 100644
 --- a/tests/harness/media_service_test.py
@@ -21296,18 +22143,22 @@ index 64f8f0e..81590ad 100644
      expect("dismissed", history=14)
      expect("unknown-id", history=14, more=[False])
 diff --git a/tests/harness/settings_places_checks.js b/tests/harness/settings_places_checks.js
-index 19942d5..6765a26 100644
+index 19942d5..a0c39cf 100644
 --- a/tests/harness/settings_places_checks.js
 +++ b/tests/harness/settings_places_checks.js
-@@ -1,5 +1,5 @@
+@@ -1,56 +1,43 @@
          // ---- the way around ----
 -        ["the sidebar has the fifteen places", "everyday", () => {}, () => { const n = stage.collect(win.way, o => /^nav-/.test(o.objectName)).length; return n === 15 || n + " places" }],
-+        ["the sidebar has the sixteen places", "everyday", () => {}, () => { const n = stage.collect(win.way, o => /^nav-/.test(o.objectName)).length; return n === 16 || n + " places" }],
++        ["the sidebar has the fifteen places", "internet", () => {}, () => { const n = stage.collect(win.way, o => /^nav-/.test(o.objectName)).length; return n === 15 || n + " places" }],
  
          // ---- by the keyboard alone (Qt's Control is the Command key) ----
-         ["Both columns end at one height", "everyday", () => {}, () => { const ends = Array.from(win.pageItem.children).filter(o => o.lastKind !== undefined).map(o => o.y + o.height); return ends.length === 2 && ends[0] === ends[1] || ends.join() }],
-@@ -9,13 +9,13 @@
-         ["Command [ goes back", "", () => stage.key(Qt.Key_BracketLeft, Qt.ControlModifier), () => win.currentPage === "everyday" || win.currentPage],
+-        ["Both columns end at one height", "everyday", () => {}, () => { const ends = Array.from(win.pageItem.children).filter(o => o.lastKind !== undefined).map(o => o.y + o.height); return ends.length === 2 && ends[0] === ends[1] || ends.join() }],
+-        ["Command F goes to the search", "everyday", () => stage.key(Qt.Key_F, Qt.ControlModifier), () => stage.focused().selectAll !== undefined && stage.focused() === stage.collect(win.way, o => o.selectAll !== undefined)[0] || String(stage.focused())],
++        ["Command F goes to the search", "internet", () => stage.key(Qt.Key_F, Qt.ControlModifier), () => stage.focused().selectAll !== undefined && stage.focused() === stage.collect(win.way, o => o.selectAll !== undefined)[0] || String(stage.focused())],
+         ["... what is typed finds it", "", () => stage.typeRequested("night light"), () => win.results.length > 0 && win.results[0].title === "Night Shift" || win.results.map(r => r.title).join()],
+         ["... and Return goes to the row and marks it", "", () => stage.key(Qt.Key_Return), () => win.currentPage === "displays" && stage.collect(win.pageItem.parent, o => o.objectName === "spot")[0].opacity > 0 || win.currentPage],
+-        ["Command [ goes back", "", () => stage.key(Qt.Key_BracketLeft, Qt.ControlModifier), () => win.currentPage === "everyday" || win.currentPage],
++        ["Command [ goes back", "", () => stage.key(Qt.Key_BracketLeft, Qt.ControlModifier), () => win.currentPage === "internet" || win.currentPage],
          ["Command ] goes forward", "", () => stage.key(Qt.Key_BracketRight, Qt.ControlModifier), () => win.currentPage === "displays" || win.currentPage],
          ["Escape empties the search", "", () => { stage.key(Qt.Key_F, Qt.ControlModifier); stage.typeRequested("dock"); stage.key(Qt.Key_Escape) }, () => win.searchBox.text === "" && win.open || win.searchBox.text],
 -        ["Tab goes from the search to the open place", "sound", () => { stage.key(Qt.Key_F, Qt.ControlModifier); stage.key(Qt.Key_Tab) }, () => stage.focused().words === "Sound" || stage.focused().words],
@@ -21323,24 +22174,57 @@ index 19942d5..6765a26 100644
          ["... the next one", "", () => { stage.key(Qt.Key_Down); stage.key(Qt.Key_Return) }, () => stage.desktop().downloadsView === "fan" && !stage.part("Open Downloads as", o => o.openList !== undefined).open || JSON.stringify(stage.desktop())],
          ["... Escape closes it and nothing changes", "", () => { stage.key(Qt.Key_Space); stage.key(Qt.Key_Down); stage.key(Qt.Key_Escape) }, () => stage.desktop().downloadsView === "fan" && win.open && !stage.part("Open Downloads as", o => o.openList !== undefined).open || JSON.stringify(stage.desktop())],
          ["A shortcut by the keyboard alone", "shortcuts", () => { const f = stage.collect(win.pageItem, o => o.action !== undefined && o.take !== undefined).filter(o => o.current === "")[0]; stage.kind = f.action.id; stage.collect(f, o => o.isKeyFocus === true)[0].forceActiveFocus(); stage.key(Qt.Key_Return); stage.key(Qt.Key_J, Qt.MetaModifier) }, () => JSON.parse(keybindings.bindingsText)[stage.kind] === "SUPER+J" && stage.focused().isKeyFocus === true || keybindings.bindingsText + stage.focused()],
-@@ -46,11 +46,11 @@
-         ["Dark", "appearance", () => stage.tap(stage.row("Dark")), () => prefs.appearanceMode === "dark" || prefs.appearanceMode],
-         ["Color", "appearance", () => stage.tap(stage.collect(win.pageItem, o => o.objectName === "colour-Green")[0]), () => stage.desktop().accent === "#34c759" && prefs.customAccentColor === "#34c759" || JSON.stringify(stage.desktop())],
+         ["... and it is taken away again", "", () => keybindings.setBinding(stage.kind, ""), () => keybindings.bindingsText === "{}" || keybindings.bindingsText],
+         ["Return on a row with an arrow steps in", "desktop", () => { stage.focusOn("Island"); stage.key(Qt.Key_Return) }, () => win.currentPage === "island" || win.currentPage],
+ 
+-        // ---- Everyday ----
+-        ["Wi-Fi", "everyday", () => stage.flip("Wi-Fi"), () => connectivity.count("wifi:false") === 1 || connectivity.calls.join()],
+-        ["Bluetooth", "everyday", () => stage.flip("Bluetooth"), () => connectivity.count("bt:false") === 1 || connectivity.calls.join()],
+-        ["Dark", "everyday", () => stage.tap(stage.row("Dark")), () => prefs.appearanceMode === "dark" && !prefs.appearanceAuto || prefs.appearanceMode],
+-        ["Automatic", "everyday", () => stage.tap(stage.row("Automatic")), () => prefs.appearanceAuto || "not automatic"],
+-        ["Light", "everyday", () => stage.tap(stage.row("Light")), () => prefs.appearanceMode === "light" && !prefs.appearanceAuto || prefs.appearanceMode],
+-        ["Colour: both files", "everyday", () => stage.tap(stage.collect(win.pageItem, o => o.objectName === "colour-Purple")[0]),
+-            () => stage.desktop().accent === "#af52de" && prefs.customAccentColor === "#af52de" && prefs.accentThemeId === "custom" && String(appSettings.windowColors.accent) === "#af52de" || JSON.stringify(stage.desktop())],
+-        ["Brightness", "everyday", () => stage.slide("Brightness", 1), () => levels.lastBrightness === 100 || levels.lastBrightness],
+-        ["Volume", "everyday", () => stage.slide("Volume", 0.5), () => levels.lastVolume === 50 || levels.lastVolume],
+-        ["Night Shift", "everyday", () => stage.flip("Night Shift"), () => prefs.nightLightEnabled || "off"],
+-        ["Do Not Disturb", "everyday", () => stage.flip("Do Not Disturb"), () => toggles.quickToggleDndEnabled || "off"],
+-        ["Energy Mode", "everyday", () => stage.choose("Energy Mode", "Low Power"), () => power.activeMode === "eco" || power.activeMode],
+-        ["Lock after", "everyday", () => stage.choose("Lock after", "5 minutes"), () => prefs.idleLockMinutes === 5 || prefs.idleLockMinutes],
+-        ["Three-finger drag", "everyday", () => stage.flip("Drag with three fingers"), () => stage.typing().touchpadThreeFingerDrag !== undefined || inputOptions.optionsText],
+-        ["Trackpad speed", "everyday", () => stage.slide("Trackpad speed", 1), () => /"(speed|mouseSpeed)":1/.test(inputOptions.optionsText) || inputOptions.optionsText],
+-        ["Wallpaper leads one step in", "everyday", () => stage.tap(stage.row("Wallpaper")), () => win.currentPage === "wallpaper" || win.currentPage],
+-        ["Back", "", () => win.goBack(), () => win.currentPage === "everyday" || win.currentPage],
+-        ["Forward", "", () => win.goForward(), () => win.currentPage === "wallpaper" || win.currentPage],
+-
+         // ---- Appearance ----
+-        ["Dark", "appearance", () => stage.tap(stage.row("Dark")), () => prefs.appearanceMode === "dark" || prefs.appearanceMode],
+-        ["Color", "appearance", () => stage.tap(stage.collect(win.pageItem, o => o.objectName === "colour-Green")[0]), () => stage.desktop().accent === "#34c759" && prefs.customAccentColor === "#34c759" || JSON.stringify(stage.desktop())],
++        ["Dark", "appearance", () => stage.tap(stage.row("Dark")), () => prefs.appearanceMode === "dark" && !prefs.appearanceAuto || prefs.appearanceMode],
++        ["Automatic", "appearance", () => stage.tap(stage.row("Automatic")), () => prefs.appearanceAuto || "not automatic"],
++        ["Light", "appearance", () => stage.tap(stage.row("Light")), () => prefs.appearanceMode === "light" && !prefs.appearanceAuto || prefs.appearanceMode],
++        ["Wallpaper leads one step in", "appearance", () => stage.tap(stage.row("Wallpaper")), () => win.currentPage === "wallpaper" || win.currentPage],
++        ["Back", "", () => win.goBack(), () => win.currentPage === "appearance" || win.currentPage],
++        ["Forward", "", () => win.goForward(), () => win.currentPage === "wallpaper" || win.currentPage],
++        ["Color", "appearance", () => stage.tap(stage.collect(win.pageItem, o => o.objectName === "colour-Green")[0]), () => stage.desktop().accent === "#34c759" && prefs.customAccentColor === "#34c759" && prefs.accentThemeId === "custom" && String(appSettings.windowColors.accent) === "#34c759" || JSON.stringify(stage.desktop())],
          ["a theme chosen behind Advanced is the desktop's colour too", "", () => prefs.accentThemeId = "rose", () => /^#[0-9a-f]{6}$/.test(stage.desktop().accent) && stage.desktop().accent !== "#34c759" || stage.desktop().accent],
 -        ["Glass: half", "appearance", () => stage.slide("Glass", 0.5), () => stage.desktop().clearness === 0.5 || JSON.stringify(stage.desktop())],
 -        ["Blur: none", "appearance", () => stage.slide("Blur", 0), () => stage.desktop().blur === 0 && stage.desktop().clearness === 0.5 || JSON.stringify(stage.desktop())],
 -        ["Edge of the glass: flat", "appearance", () => stage.slide("Edge of the glass", 0), () => stage.desktop().bend === 0 && stage.desktop().clearness === 0.5 || JSON.stringify(stage.desktop())],
 -        ["Solid", "appearance", () => stage.flip("Solid"), () => stage.desktop().solid === true && stage.desktop().clearness === 0.5 || JSON.stringify(stage.desktop())],
 -        ["Solid: glass again", "appearance", () => stage.flip("Solid"), () => stage.desktop().solid === false || JSON.stringify(stage.desktop())],
-+        ["Glass: half", "glass", () => stage.slide("Glass", 0.5), () => stage.desktop().clearness === 0.5 || JSON.stringify(stage.desktop())],
++        ["Tint: none", "glass", () => stage.slide("Tint", 0), () => stage.desktop().clearness === 2 || JSON.stringify(stage.desktop())],
++        ["Tint: three quarters", "glass", () => stage.slide("Tint", 0.75), () => stage.desktop().clearness === 0.5 || JSON.stringify(stage.desktop())],
 +        ["Blur: none", "glass", () => stage.slide("Blur", 0), () => stage.desktop().blur === 0 && stage.desktop().clearness === 0.5 || JSON.stringify(stage.desktop())],
++        ["Card blur: none", "glass", () => stage.slide("Card blur", 0), () => stage.desktop().blurCards === 0 && stage.desktop().blur === 0 || JSON.stringify(stage.desktop())],
++        ["Card blur: strong", "glass", () => stage.slide("Card blur", 1), () => stage.desktop().blurCards === 1 && stage.desktop().blur === 0 || JSON.stringify(stage.desktop())],
 +        ["Edge of the glass: flat", "glass", () => stage.slide("Edge of the glass", 0), () => stage.desktop().bend === 0 && stage.desktop().clearness === 0.5 || JSON.stringify(stage.desktop())],
 +        ["Solid", "glass", () => stage.flip("Solid"), () => stage.desktop().solid === true && stage.desktop().clearness === 0.5 || JSON.stringify(stage.desktop())],
 +        ["Solid: glass again", "glass", () => stage.flip("Solid"), () => stage.desktop().solid === false || JSON.stringify(stage.desktop())],
          ["Text size", "appearance", () => stage.slide("Text size", 1), () => prefs.textScale === 1.3 && FakeSystem.log.some(l => l === "exec:gsettings set org.gnome.desktop.interface text-scaling-factor 1.3") || prefs.textScale],
          ["Text size back", "appearance", () => stage.slide("Text size", 0), () => prefs.textScale === 1 || prefs.textScale],
          ["Physics: calm", "movement", () => stage.choose("Physics", "Calm"), () => stage.desktop().friction === 0.6 && stage.desktop().amount === 0.5 || JSON.stringify(stage.desktop())],
-@@ -63,19 +63,26 @@
+@@ -63,19 +50,26 @@
          ["Advanced: Icons", "appearance-advanced", () => stage.tap(stage.row("Icons")), () => win.currentPage === "icons" || win.currentPage],
  
          // ---- Desktop & Dock ----
@@ -21377,7 +22261,7 @@ index 19942d5..6765a26 100644
          ["Windows are not tiled at the edges", "desktop", () => stage.flip("Tile windows at the edges of the screen"), () => stage.desktop().edgeTiling === false || JSON.stringify(stage.desktop())],
          ["Each corner of the screen", "desktop", () => ["Mission Control", "App windows", "Lock screen", "Display off"].forEach((what, i) => { const menu = stage.collect(stage.row("Hot Corners"), o => o.openList !== undefined && o.words !== undefined)[i]; menu.openList(); menu.pick(menu.options.findIndex(o => o.label === what)) }), () => { const d = stage.desktop(); return [d.cornerTopLeft, d.cornerTopRight, d.cornerBottomLeft, d.cornerBottomRight].join() === "mission,expose,lock,screenOff" || JSON.stringify(d) }],
          ["... and nothing again", "desktop", () => { const menu = stage.collect(stage.row("Hot Corners"), o => o.words === "Top left corner")[0]; menu.openList(); menu.pick(0) }, () => stage.desktop().cornerTopLeft === "" || JSON.stringify(stage.desktop())],
-@@ -87,6 +94,10 @@
+@@ -87,6 +81,10 @@
          ["Island over full-screen apps", "island", () => stage.choose("Over full-screen apps", "Pill"), () => prefs.fullscreenShape === "pill" || prefs.fullscreenShape],
          ["Island: volume and brightness", "island", () => stage.flip("Volume and brightness"), () => prefs.idleHudEnabled === false || "on"],
          ["Island: desktops", "island", () => stage.flip("Desktops"), () => prefs.workspacePillEnabled === false || "on"],
@@ -21388,7 +22272,29 @@ index 19942d5..6765a26 100644
  
          // ---- Wi-Fi & Internet ----
          ["Wi-Fi", "internet", () => { connectivity.wifiEnabled = true; stage.flip("Wi-Fi") }, () => connectivity.wifiEnabled === false && connectivity.count("wifi:false") >= 1 || connectivity.calls.join()],
-@@ -161,13 +172,13 @@
+@@ -98,6 +96,9 @@
+         ["Personal Hotspot", "internet", () => stage.flip("Personal Hotspot"), () => netDetails.count("hotspot:dynOS|wlan0") === 1 || netDetails.calls.join()],
+         ["Personal hotspot: its password is shown while it is on", "", () => { netDetails.hotspotUuid = "h"; netDetails.hotspotActive = true }, () => /password hunter2/.test(stage.row("Personal Hotspot").description) || stage.row("Personal Hotspot").description],
+         ["Personal hotspot off", "internet", () => stage.flip("Personal Hotspot"), () => netDetails.count("stophotspot") === 1 || netDetails.calls.join()],
++        ["Sign-in pages: one switch, off for both", "internet", () => { prefs.wifiLoginNotice = connectivity.internetCheckEnabled = true; stage.flip("Say when a Wi-Fi needs a log in") }, () => prefs.wifiLoginNotice === false && connectivity.internetCheckEnabled === false || prefs.wifiLoginNotice + " " + connectivity.internetCheckEnabled],
++        ["... and on for both", "internet", () => stage.flip("Say when a Wi-Fi needs a log in"), () => prefs.wifiLoginNotice === true && connectivity.internetCheckEnabled === true || prefs.wifiLoginNotice + " " + connectivity.internetCheckEnabled],
++        ["... it says off where only the system was told not to ask, and one press turns it on", "internet", () => { connectivity.internetCheckEnabled = false; stage.had = stage.row("Say when a Wi-Fi needs a log in").value; stage.flip("Say when a Wi-Fi needs a log in") }, () => stage.had === false && connectivity.internetCheckEnabled === true || stage.had + " " + connectivity.internetCheckEnabled],
+         ["Airplane Mode", "internet", () => stage.flip("Airplane Mode"), () => connectivity.count("airplane:true") === 1 || connectivity.calls.join()],
+         ["Details of the joined network", "internet", () => stage.press("Home", "Details…"), () => win.currentPage === "wifi" && netDetails.details.uuid === netDetails.uHome && stage.row("Home").showingDetails || win.currentPage + JSON.stringify(netDetails.details)],
+         ["VPN", "internet", () => stage.tap(stage.row("VPN")), () => win.currentPage === "vpn" || win.currentPage],
+@@ -108,10 +109,8 @@
+         ["Disconnect", "devices", () => stage.press("Buds", "Disconnect"), () => connectivity.count("btdisconnect:Buds") === 1 || connectivity.calls.join()],
+         ["Connect", "devices", () => stage.press("Mouse", "Connect"), () => connectivity.count("btconnect:Mouse") === 1 || connectivity.calls.join()],
+         ["Pair", "devices", () => stage.press("Phone", "Pair"), () => connectivity.count("btpair:Phone") === 1 || connectivity.calls.join()],
+-        ["Android phone opens its app", "devices", () => stage.press("Android phone", "Open"), () => stage.row("Android phone").detail === "Pixel" && FakeSystem.log.indexOf("exec:kdeconnect-app") >= 0 || stage.row("Android phone").detail],
+         ["AirDrop", "devices", () => stage.flip("AirDrop"), () => toggles.quickToggleAirDropEnabled && stage.row("AirDrop").value || "off"],
+-        ["iPhone opens its app", "devices", () => stage.press("iPhone", "Open"), () => stage.row("iPhone").detail === "iPhone" && FakeSystem.log.indexOf("exec:tether-gtk") >= 0 || stage.row("iPhone").detail],
+-        ["The screen of the iPhone, as in the hub", "devices", () => stage.press("iPhone", "Screen"), () => FakeSystem.log.indexOf("exec:dynos-quantum --title dynOS -e dynos-app iphone") >= 0 || "not opened"],
++        ["The screen of the iPhone", "devices", () => stage.press("iPhone screen", "Open"), () => FakeSystem.log.indexOf("exec:dynos-quantum --title dynOS -e dynos-app iphone") >= 0 || "not opened"],
+         ["Details of a device", "devices", () => stage.press("Buds", "Details…"), () => win.currentPage === "bluetooth" && stage.row("Buds").showingDetails || win.currentPage],
+         ["Printers: another default", "printers", () => stage.choose("Default printer", "HP DeskJet 2700"), () => stage.machine.printer === "HP_DeskJet_2700" && stage.row("Default printer").value === "HP_DeskJet_2700" || stage.machine.printer],
+         ["Printers: what one of them needs is said", "printers", () => {}, () => stage.collect(win.pageItem, o => o.title === "HP DeskJet 2700" && o.detail === "Paper is empty, 2 waiting").length === 1 && stage.collect(win.pageItem, o => o.title === "Office Laser" && o.detail === "Ready").length === 1 || "not said"],
+@@ -161,18 +160,20 @@
  
          // ---- Notifications & Focus ----
          ["Do Not Disturb", "notifications", () => { toggles.quickToggleDndEnabled = false; stage.flip("Do Not Disturb") }, () => toggles.quickToggleDndEnabled === true || "off"],
@@ -21409,14 +22315,32 @@ index 19942d5..6765a26 100644
          ["An app may not notify", "notifications", () => { const t = stage.collect(win.pageItem, o => o.modelData !== undefined && o.modelData && o.modelData.muted === false && o.valueEdited !== undefined)[0]; stage.flip(t.title) }, () => notifications.toggled.length === 1 || notifications.toggled.join()],
  
          // ---- Keyboard & Trackpad ----
-@@ -277,7 +288,9 @@
+         ["Key repeat rate", "input", () => stage.slide("Key repeat rate", 1), () => stage.typing().repeatRate === 65 || inputOptions.optionsText],
+         ["Delay until repeat", "input", () => stage.slide("Delay until repeat", 0), () => stage.typing().repeatDelay === 150 || inputOptions.optionsText],
++        ["Drag with three fingers", "input", () => stage.flip("Drag with three fingers"), () => stage.typing().touchpadThreeFingerDrag !== undefined || inputOptions.optionsText],
++        ["Trackpad speed", "input", () => stage.slide("Trackpad speed", 1), () => /"(speed|mouseSpeed)":1/.test(inputOptions.optionsText) || inputOptions.optionsText],
+         ["Tap to click", "input", () => stage.flip("Tap to click"), () => stage.typing().touchpadTapToClick === false || inputOptions.optionsText],
+         ["Natural scrolling", "input", () => { inputOptions.setOption("touchpadNaturalScroll", false); stage.flip("Natural scrolling") }, () => inputOptions.effective.touchpadNaturalScroll === true || inputOptions.optionsText],
+         ["Swipes lead to the gestures", "input", () => stage.tap(stage.row("Swipes and pinches")), () => win.currentPage === "pointer" && win.pageItem.currentTab === "gestures" || win.currentPage],
+@@ -212,8 +213,8 @@
+         ["An administrator who says no", "touchid", () => { stage.machine.refuses = true; stage.flip("sudo in the terminal") }, () => stage.row("sudo in the terminal").description === "That could not be changed." && stage.row("sudo in the terminal").value === false || stage.row("sudo in the terminal").description],
+         ["Remove asks first", "touchid", () => { stage.machine.refuses = false; stage.press("Right index", "Remove") }, () => stage.machine.fingers.length === 1 && stage.collect(stage.row("Right index"), o => o.label === "Remove Right index" && o.visible).length === 1 || stage.machine.asked],
+         ["... then the finger is gone", "", () => stage.press("Right index", "Remove Right index"), () => stage.machine.asked === "touch-id remove right-index-finger" && stage.row("Right index") === null || stage.machine.asked],
+-        ["The sensor is silent: it says so", "", () => { stage.machine.sensorLog = "BiometricKit session open\ncannot reach the sensor: timeout\n"; win.openPage("everyday"); win.openPage("touchid") }, () => stage.collect(win.pageItem, o => o.heading === "Touch ID does not answer" && o.visible).length === 1 || "says nothing"],
+-        ["... and nothing else once it answers", "", () => { stage.machine.sensorLog = "cannot reach the sensor: timeout\nBiometricKit session open\n"; win.openPage("everyday"); win.openPage("touchid") }, () => stage.collect(win.pageItem, o => o.heading === "Touch ID does not answer" && o.visible).length === 0 || "still says it"],
++        ["The sensor is silent: it says so", "", () => { stage.machine.sensorLog = "BiometricKit session open\ncannot reach the sensor: timeout\n"; win.openPage("sound"); win.openPage("touchid") }, () => stage.collect(win.pageItem, o => o.heading === "Touch ID does not answer" && o.visible).length === 1 || "says nothing"],
++        ["... and nothing else once it answers", "", () => { stage.machine.sensorLog = "cannot reach the sensor: timeout\nBiometricKit session open\n"; win.openPage("sound"); win.openPage("touchid") }, () => stage.collect(win.pageItem, o => o.heading === "Touch ID does not answer" && o.visible).length === 0 || "still says it"],
+ 
+         // ---- Keyboard Light ----
+         ["One step in from Keyboard", "input", () => stage.tap(stage.row("Keyboard Light")), () => win.currentPage === "keylight" || win.currentPage],
+@@ -277,7 +278,9 @@
          ["Updates: update now", "updates", () => stage.tap(stage.collect(win.pageItem, o => o.objectName === "updateNow")[0]), () => updates.calls.indexOf("install") >= 0 || updates.calls.join()],
          ["Updates: look once a day", "updates", () => stage.flip("Look once a day"), () => prefs.updateAutoCheck === false || "on"],
          ["Updates: what is new", "updates", () => {}, () => stage.row("Photon is faster with many tabs") !== null || "not there"],
 -        ["Apple Account is the first row of General", "general", () => stage.tap(stage.row("Apple Account")), () => win.currentPage === "apple" || win.currentPage],
 +        ["Apple Account stands above the places", "general", () => stage.tap(stage.collect(win.way, o => o.objectName === "account")[0]), () => win.currentPage === "apple" || win.currentPage],
-+        ["... and the arrows go through it", "everyday", () => { stage.key(Qt.Key_F, Qt.ControlModifier); stage.key(Qt.Key_Tab); stage.key(Qt.Key_Up) }, () => win.currentPage === "apple" && stage.focused().words.startsWith("Apple Account") || win.currentPage + " " + stage.focused().words],
-+        ["... and back to the first place", "", () => stage.key(Qt.Key_Down), () => win.currentPage === "everyday" && stage.focused().words === "Everyday" || win.currentPage + " " + stage.focused().words],
++        ["... and the arrows go through it", "internet", () => { stage.key(Qt.Key_F, Qt.ControlModifier); stage.key(Qt.Key_Tab); stage.key(Qt.Key_Up) }, () => win.currentPage === "apple" && stage.focused().words.startsWith("Apple Account") || win.currentPage + " " + stage.focused().words],
++        ["... and back to the first place", "", () => stage.key(Qt.Key_Down), () => win.currentPage === "internet" && stage.focused().words === "Wi-Fi & Internet" || win.currentPage + " " + stage.focused().words],
          ["iCloud in a window of its own", "apple", () => stage.press("iCloud", "Open"), () => FakeSystem.log.indexOf("exec:firefox --new-window https://www.icloud.com") >= 0 || "not opened"],
          ["Its mail", "apple", () => stage.press("Mail, contacts and calendars", "Open"), () => FakeSystem.log.indexOf("exec:thunderbird") >= 0 || "not opened"],
          ["FaceTime links", "apple", () => stage.press("FaceTime links", "Open"), () => FakeSystem.log.indexOf("exec:chromium --new-window") >= 0 || "not opened"],
@@ -21698,6 +22622,23 @@ index af2d1d3..e9de4b3 100644
      if len(steps) != total:
          problems.append(f"only {len(steps)}/{total} steps reported")
      problems += [f"qt warning: {w[:160]}" for w in warnings]
+diff --git a/tests/install-test.sh b/tests/install-test.sh
+index 5b1116b..9c25c21 100755
+--- a/tests/install-test.sh
++++ b/tests/install-test.sh
+@@ -51,7 +51,11 @@ check "VERSION installed" test -f "$H/.config/quickshell/dynoshell/VERSION"
+ check "tests are not installed" absent "$H/.config/quickshell/dynoshell/tests"
+ check "run-tests.sh is not installed" absent "$H/.config/quickshell/dynoshell/scripts/run-tests.sh"
+ check "validator is not installed" absent "$H/.config/quickshell/dynoshell/scripts/validate-static.py"
+-check "the tools that make the icons and sounds are not installed (R75)" test -z "$(find "$H/.config/quickshell/dynoshell/scripts" -name '*.py' -o -name 'icon*' -o -name 'build-*')"
++check "the tools that make the icons and sounds are not installed (R75)" test -z "$(find "$H/.config/quickshell/dynoshell/scripts" -name 'make-*' -o -name 'icon*' -o -name 'import-*' -o -name 'pack*' -o -name 'build-*' -o -name 'gen-*' -o -name american.py -o -name settings-keys.py)"
++# Each script that the shell itself starts is there: a list of what to leave out must not take it away.
++for used in $(grep -rhoE 'shellPath\("scripts/[^"]+' "$ROOT/shell.qml" "$ROOT/components" | sed 's/.*"//' | sort -u); do
++    check "$used installed" test -f "$H/.config/quickshell/dynoshell/$used"
++done
+ check "the scripts a person or the shell runs are installed" test -x "$H/.config/quickshell/dynoshell/scripts/bug-report.sh" -a -x "$H/.config/quickshell/dynoshell/scripts/dynoshell-update" -a -f "$H/.config/quickshell/dynoshell/scripts/hyprland-config.sh"
+ check "no .git in the install" absent "$H/.config/quickshell/dynoshell/.git"
+ check "uninstall script is installed" test -f "$H/.config/quickshell/dynoshell/scripts/uninstall.sh"
 diff --git a/tests/unit/agenda.test.cjs b/tests/unit/agenda.test.cjs
 new file mode 100644
 index 0000000..42040b1
@@ -21771,6 +22712,20 @@ index 0000000..42040b1
 +    assert.equal(A.read(bad).length, 0);
 +
 +console.log('agenda: all passed');
+diff --git a/tests/unit/boxed-list.test.cjs b/tests/unit/boxed-list.test.cjs
+index aae7467..78e5369 100644
+--- a/tests/unit/boxed-list.test.cjs
++++ b/tests/unit/boxed-list.test.cjs
+@@ -42,8 +42,7 @@ check(() => assert.deepEqual(plain(m.layout([])), { cards: [], lines: [], insets
+ check(() => assert.deepEqual(plain(m.layout(undefined)), { cards: [], lines: [], insets: [] }));
+ check(() => assert.deepEqual(plain(m.layout([s(0, 30)])), { cards: [], lines: [], insets: [] }));
+ check(() => assert.deepEqual(plain(m.layout([null, r(0, 50)])), { cards: [{ y: 0, height: 50 }], lines: [], insets: [] }));
+-// A line begins where the words of the row above it do; a row that is unfolded has none below it.
++// A line begins where the words of the row above it do.
+ check(() => assert.deepEqual(plain(m.layout([{ ...r(0, 50), inset: 32 }, r(50, 50), r(100, 50)])).insets, [32, 0]));
+-check(() => assert.deepEqual(plain(m.layout([{ ...r(0, 50), open: true }, r(50, 50), r(100, 50)])).lines, [100]));
+ 
+ console.log(`ok   boxed-list: ${cases} cases`);
 diff --git a/tests/unit/breath.test.cjs b/tests/unit/breath.test.cjs
 new file mode 100644
 index 0000000..f8cda56
@@ -21992,6 +22947,30 @@ index 5b3c192..9d2240b 100644
      // Probe for a watcher the user already runs.
      const probe = plain(m.EXTERNAL_WATCHER_PROBE);
      const ours = 'wl-paste --type text --watch sh -c wl-paste --list-types | grep -qx x-kde-passwordManagerHint && exit 0; exec cliphist store';
+diff --git a/tests/unit/desk-settings.test.cjs b/tests/unit/desk-settings.test.cjs
+index a40911a..ade1895 100644
+--- a/tests/unit/desk-settings.test.cjs
++++ b/tests/unit/desk-settings.test.cjs
+@@ -42,11 +42,19 @@ for (const p of d.PHYSICS)
+ check(() => assert.equal(d.resting(Object.assign({}, usual, d.world('calm')), false).amount, 0.5));
+ check(() => assert.deepEqual(plain(d.glassOf(Object.assign({}, usual, { clearness: 0.3 }), false)), { clearness: 0.3, solid: false }));
+ check(() => assert.equal(d.glassOf(Object.assign({}, usual, { solid: true }), false).solid, true));
++check(() => assert.deepEqual([0, 0.5, 0.6, 1].map(d.clearnessOf), [2, 1, 0.8, 0]));
++check(() => assert.equal(d.tintOf(d.values('{"clearness":2}')), 0));
++check(() => assert.equal(d.tintOf(usual), 0.6));
++check(() => assert.equal(d.values('{"clearness":3}').clearness, 0.8, 'out of its range'));
+ check(() => assert.equal(d.glassOf(usual, true).solid, true, 'high contrast and Power saver'));
+ check(() => assert.equal(d.values('{"bend":"much"}').bend, 1));
+ check(() => assert.equal(d.values('{"bend":0}').bend, 0));
+ check(() => assert.equal(d.values('{"blur":0}').blur, 0));
+ check(() => assert.equal(d.values('{}').blur, 0.25));
++check(() => assert.equal(d.values('{}').blurCards, 1));
++check(() => assert.equal(d.values('{"blurCards":0}').blurCards, 0));
++for (const bad of ['-0.1', '1.1', '"1"', 'null'])
++    check(() => assert.equal(d.values('{"blurCards":' + bad + '}').blurCards, 1, bad));
+ // The Dock follows the other glass until it has a softness of its own.
+ check(() => assert.equal(usual.dockBlur, -1));
+ check(() => assert.equal(d.dockBlurOf(d.values('{"blur":0.4}')), 0.4));
 diff --git a/tests/unit/dictations.test.cjs b/tests/unit/dictations.test.cjs
 new file mode 100644
 index 0000000..be80028
@@ -23225,7 +24204,7 @@ index 0000000..159eb1c
 +
 +console.log(`ScreenText tests passed (${cases} cases).`);
 diff --git a/tests/unit/settings-catalog.test.cjs b/tests/unit/settings-catalog.test.cjs
-index 49a7e33..f231d9f 100644
+index 49a7e33..e2dc032 100644
 --- a/tests/unit/settings-catalog.test.cjs
 +++ b/tests/unit/settings-catalog.test.cjs
 @@ -21,8 +21,8 @@ const fileOf = (p) => ['places', 'pages'].map((d) => path.join(settings, d, p.co
@@ -23234,7 +24213,7 @@ index 49a7e33..f231d9f 100644
  
 -check(() => assert.deepEqual(plain(m.places().map((p) => p.label)), ['Everyday', 'Wi-Fi & Internet', 'Bluetooth & Devices', 'Battery', 'Appearance',
 -    'Desktop & Dock', 'Displays', 'Sound', 'Notifications & Focus', 'Keyboard & Trackpad', 'Privacy & Lock', 'Touch ID', 'Touch Bar', 'Dynio & Horizon', 'General']));
-+check(() => assert.deepEqual(plain(m.places().map((p) => p.label)), ['Everyday', 'Wi-Fi & Internet', 'Bluetooth & Devices', 'Battery', 'General', 'Appearance',
++check(() => assert.deepEqual(plain(m.places().map((p) => p.label)), ['Wi-Fi & Internet', 'Bluetooth & Devices', 'Battery', 'General', 'Appearance',
 +    'Desktop & Dock', 'Displays', 'Dynio & Horizon', 'Notifications & Focus', 'Sound', 'Time & Breaks', 'Privacy & Lock', 'Touch ID', 'Keyboard & Trackpad', 'Touch Bar']));
  check(() => assert.equal(m.pageIds().length, new Set(m.pageIds()).size, 'page ids are unique'));
  check(() => assert.equal(m.page('nope'), null));
@@ -23249,12 +24228,24 @@ index 49a7e33..f231d9f 100644
  }
  // A row that leads elsewhere arrives: its page is there, and so are the tab and the row it names.
  const qmlOf = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => f.isDirectory() ? qmlOf(path.join(dir, f.name)) : f.name.endsWith('.qml') ? [path.join(dir, f.name)] : []);
-@@ -79,7 +82,7 @@ const first = (q) => { const r = m.search(q)[0]; return r ? r.page + '/' + r.tit
+@@ -61,7 +64,7 @@ for (const [old, now, tab] of [['idle', 'islandmore', 'idle'], ['popups', 'islan
+     check(() => assert.ok(m.page(now), now));
+ }
+ for (const odd of ['unknown', '', undefined, null, 'toString'])
+-    check(() => assert.equal(m.canonicalPage(odd), 'everyday', `${odd} opens the first page`));
++    check(() => assert.equal(m.canonicalPage(odd), 'internet', `${odd} opens the first page`));
+ 
+ // ---- the index -------------------------------------------------------------
+ 
+@@ -77,9 +80,9 @@ for (const e of m.entries()) {
+ 
+ const first = (q) => { const r = m.search(q)[0]; return r ? r.page + '/' + r.title : ''; };
  for (const [q, found] of [
-     ['wifi', 'internet/Wi-Fi & Internet'], ['hotspot', 'internet/Personal Hotspot'], ['bluetooth', 'devices/Bluetooth'], ['airdrop', 'devices/AirDrop'],
+-    ['wifi', 'internet/Wi-Fi & Internet'], ['hotspot', 'internet/Personal Hotspot'], ['bluetooth', 'devices/Bluetooth'], ['airdrop', 'devices/AirDrop'],
++    ['wifi', 'internet/Wi-Fi & Internet'], ['hotspot', 'internet/Personal Hotspot'], ['bluetooth', 'devices/Bluetooth'], ['airdrop', 'devices/AirDrop'], ['iphone', 'devices/iPhone screen'],
      ['printer', 'devices/Printers'], ['battery', 'battery/Battery'], ['dark mode', 'appearance/Dark'], ['wallpaper', 'appearance/Wallpaper'],
 -    ['accent', 'appearance/Color'], ['dock', 'desktop/Dock size'], ['dock blur', 'desktop/Dock blur'], ['resolution', 'display/Resolution'], ['night shift', 'displays/Night Shift'],
-+    ['accent', 'appearance/Color'], ['dock', 'desktop/Dock'], ['dock size', 'dock/Dock size'], ['dock blur', 'dock/Dock blur'], ['glass', 'appearance/Glass'], ['edge of the glass', 'glass/Edge of the glass'], ['resolution', 'display/Resolution'], ['night shift', 'displays/Night Shift'],
++    ['accent', 'appearance/Color'], ['dock', 'desktop/Dock'], ['dock size', 'dock/Dock size'], ['dock blur', 'dock/Dock blur'], ['glass', 'appearance/Glass'], ['edge of the glass', 'glass/Edge of the glass'], ['card blur', 'glass/Card blur'], ['resolution', 'display/Resolution'], ['night shift', 'displays/Night Shift'],
      ['brightness', 'displays/Brightness'], ['volume', 'sound/Volume'], ['microphone', 'privacy/Microphone'], ['do not disturb', 'notifications/Do Not Disturb'],
      ['focus', 'notifications/Notifications & Focus'], ['tap to click', 'input/Tap to click'], ['natural scrolling', 'input/Natural scrolling'],
      ['keyboard shortcut', 'input/Keyboard Shortcuts'], ['touch id', 'touchid/Touch ID'], ['fingerprint', 'touchid/Touch ID'],
@@ -23269,20 +24260,23 @@ index 49a7e33..f231d9f 100644
      ['icloud photos', 'apple/iCloud'],
      ['facetime', 'apple/FaceTime links'],
      ['waydroid', 'otherapps/Android apps'],
-@@ -120,9 +123,9 @@ check(() => assert.deepEqual(plain(Object.keys(m.search('volume')[0]).sort()), [
+@@ -119,18 +122,18 @@ check(() => assert.deepEqual(plain(Object.keys(m.search('volume')[0]).sort()), [
+ 
  // ---- the next place, round and round -----------------------------------------
  
- check(() => assert.equal(m.neighbourPage('everyday', 1), 'internet'));
+-check(() => assert.equal(m.neighbourPage('everyday', 1), 'internet'));
 -check(() => assert.equal(m.neighbourPage('everyday', -1), 'general'));
 -check(() => assert.equal(m.neighbourPage('general', 1), 'everyday'));
 -check(() => assert.equal(m.neighbourPage('storage', -1), 'dynio', 'from a page behind a place'));
-+check(() => assert.equal(m.neighbourPage('everyday', -1), 'touchbar'));
-+check(() => assert.equal(m.neighbourPage('touchbar', 1), 'everyday'));
+-check(() => assert.equal(m.neighbourPage('no-such-page', 1), 'internet'));
++check(() => assert.equal(m.neighbourPage('internet', 1), 'devices'));
++check(() => assert.equal(m.neighbourPage('internet', -1), 'touchbar'));
++check(() => assert.equal(m.neighbourPage('touchbar', 1), 'internet'));
 +check(() => assert.equal(m.neighbourPage('storage', -1), 'battery', 'from a page behind a place'));
- check(() => assert.equal(m.neighbourPage('no-such-page', 1), 'internet'));
++check(() => assert.equal(m.neighbourPage('no-such-page', 1), 'devices', 'from the first page'));
  
  // ---- a Mac without Touch ID or a Touch Bar has no place for them -----------------
-@@ -130,7 +133,7 @@ check(() => assert.equal(m.neighbourPage('no-such-page', 1), 'internet'));
+ 
  const bare = (need) => !['fprintd-list', 'kait2en-touchbar', 't2-kbd-backlight'].includes(need);
  check(() => assert.ok(!m.places(bare).some((p) => ['touchid', 'touchbar'].includes(p.id))));
  check(() => assert.equal(m.places(bare).length, m.places().length - 2));

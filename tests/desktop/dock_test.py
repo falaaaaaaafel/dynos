@@ -11,9 +11,7 @@ from PySide6.QtTest import QTest
 
 root = pathlib.Path(__file__).resolve().parents[2]; failed = 0
 stage = pathlib.Path(tempfile.mkdtemp(prefix="dynos-dock-"))
-shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell", ignore=shutil.ignore_patterns("dynoshell"))
-plate = stage / "shell/dynoshell/components/theme"; plate.mkdir(parents=True)
-(plate / "SmoothRectangle.qml").write_text("import QtQuick\nRectangle { property real smoothness; property color endColor; property real glass; property var shade }\n")
+shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell")
 # panels/Dock.qml as it is, but for what only a compositor has: panels are items here, and layers there are none.
 stub = stage / "stubs/Quickshell"; stub.mkdir(parents=True)
 (stub / "qmldir").write_text("module Quickshell\nsingleton Quickshell 1.0 Quickshell.qml\nsingleton ExclusionMode 1.0 ExclusionMode.qml\nPanelWindow 1.0 PanelWindow.qml\nRegion 1.0 Region.qml\nScope 1.0 Scope.qml\n")

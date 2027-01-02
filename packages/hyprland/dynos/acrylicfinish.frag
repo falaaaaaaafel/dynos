@@ -74,8 +74,8 @@ void main() {
                 float aside = (here.y + glassMeasures.z) * tan(max(GLASS_PI - 2.0 * slope, 0.0) * 0.5);
                 around = lightOf(texture(tex, clamp(v_texcoord + way * min(aside, glassFar(halfPane, glassLook.w)), px, 1.0 - px)));
             }
-            vec3 seen = level ? glassLevel(soft, here.y / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y)
-                              : glassShow(soft, around, outward, slope, here.y / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y, glassLook.z, glassWide);
+            vec3 seen = level ? glassLevel(soft, here.y / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y, 1.0 + 0.25 * glassMeasures.w)
+                              : glassShow(soft, around, outward, slope, glassPane[31].y / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y, glassLook.z, glassWide, 1.0 + 0.25 * glassMeasures.w);
             seen      = min(seen, vec3(1.0)) * acrylicLuminanceScale;
             colour    = mix(beside, vec4(fromLinearRGB(seen, acrylicTransferFunction) * colour.a, colour.a), cover);
         }

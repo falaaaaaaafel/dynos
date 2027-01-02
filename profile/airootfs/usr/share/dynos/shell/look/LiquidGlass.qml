@@ -16,6 +16,7 @@ Item {
     property real shadow: 0.2
     property color body: look.glassBody
     property real contrast: 7             // of the text on it, at least
+    readonly property real bare: ground && Qt.colorEqual(body, look.glassBody) ? ground.bare : 0 // a colour that says something stays (an accent)
     readonly property real room: shadow > 0 ? 26 : 1
     readonly property real broad: Optics.wideOf(Math.min(radius, width / 2, height / 2) / Corner.reach(power))
     readonly property var drop: Optics.paneOf(Math.min(width, height) / 2, broad)
@@ -63,7 +64,7 @@ Item {
         readonly property matrix4x4 slopeB: glass.four(glass.drop.slope, 16)
         readonly property matrix4x4 riseA: glass.four(glass.drop.rise, 0)
         readonly property matrix4x4 riseB: glass.four(glass.drop.rise, 16)
-        readonly property vector4d body: Qt.vector4d(glass.body.r, glass.body.g, glass.body.b, 0.55 - 0.5 * glass.clear)
+        readonly property vector4d body: Qt.vector4d(glass.body.r, glass.body.g, glass.body.b, (0.55 - 0.5 * glass.clear) * (1 - glass.bare))
         readonly property size size: Qt.size(width, height)
         readonly property real room: glass.room
         readonly property real gap: 5 + 23 * glass.bend
@@ -71,7 +72,8 @@ Item {
         readonly property real broad: glass.broad
         readonly property real wide: 2 * Optics.capillary() * glass.broad * Math.sin(Optics.ANGLE / 2)
         readonly property real inkLight: glass.light(glass.look.text)
-        readonly property real contrast: glass.contrast
+        readonly property real contrast: Math.pow(glass.contrast, 1 - glass.bare)
+        readonly property real vivid: 1 + 0.25 * (glass.ground ? Math.min(1, glass.ground.blur / 0.25) : 1)
         readonly property real shine: glass.shine
         readonly property real shadow: glass.shadow
         fragmentShader: Qt.resolvedUrl("glass.frag.qsb")

@@ -111,9 +111,24 @@ class ToolsTest : public QObject {
         g.write("broken.zip", "this is no archive");
         QCOMPARE(act(::order(Order::Extract, {g.path("broken.zip")})).troubles.size(), 1);
         QCOMPARE(QDir(g.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), QStringList{"broken.zip"});
+        // One file that was only made smaller loses its last ending, and takes nobody's name.
+        Watch watch;
+        g.write("z/disk.img", QByteArray(100'000, 'i'));
+        for (const auto& [tool, ending] : std::initializer_list<std::pair<const char*, const char*>>{{"gzip", "gz"}, {"bzip2", "bz2"}, {"xz", "xz"}, {"zstd", "zst"}}) {
+            if (Tools::path(tool).isEmpty())
+                continue;
+            const auto small = g.path("z/disk.img.") + ending;
+            Tools::run({tool, {"-c", g.path("z/disk.img")}, {}, small}, watch);
+            QVERIFY2(QFileInfo(small).size() < 10'000 && Archive::is(QMimeDatabase().mimeTypeForFile(small).name()), ending);
+            const auto out = act(::order(Order::Extract, {small}));
+            QCOMPARE(out.troubles, QStringList());
+            QCOMPARE(out.made, QStringList{g.path("z/disk 2.img")});
+            QCOMPARE(g.read("z/disk 2.img"), QByteArray(100'000, 'i'));
+            undo(out);
+            QVERIFY(!g.there("z/disk 2.img") && g.there("z/disk.img"));
+        }
         // One that wants to write outside.
         g.write("evil/x", "evil");
-        Watch watch;
         Tools::run({"bsdtar", {"-c", "-P", "-s", ",evil/x,../../escaped,", "-f", g.path("evil.tar"), "-C", g.path(), "evil/x"}}, watch);
         g.folder("in/here");
         act(::order(Order::Extract, {g.path("evil.tar")}, g.path("in/here")));

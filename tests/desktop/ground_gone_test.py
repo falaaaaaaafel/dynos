@@ -20,7 +20,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickView
 from PySide6.QtTest import QTest
 stage = pathlib.Path(tempfile.mkdtemp(prefix="dynos-gone-"))
-shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell", ignore=shutil.ignore_patterns("dynoshell"))
+shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell")
 shutil.copy(root / "profile/airootfs/usr/share/backgrounds/dynos/newton-prism-light.jpg", stage / "light.jpg")
 (stage / "Scene.qml").write_text(textwrap.dedent('''
     import QtQuick

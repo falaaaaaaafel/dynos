@@ -79,7 +79,7 @@ hl.window_rule({ name = "dynos-picture", match = { title = "Picture[- ]in[- ][Pp
 
 -- GTK apps that lie on glass as ours do (gtk/glass.css, one file for each in gtk/glass): they know the corner and keep away from it,
 -- so they get no room (dynos/Room.cpp).
-hl.window_rule({ name = "dynos-own-glass", match = { class = "^(org\\.gnome\\.FileRoller|org\\.gnome\\.Maps|org\\.gnome\\.Resources|org\\.gnome\\.SimpleScan|org\\.gnome\\.Snapshot|org\\.gnome\\.TextEditor|org\\.gnome\\.World\\.Iotas|org\\.gnome\\.World\\.PikaBackup|org\\.gnome\\.clocks|org\\.gnome\\.font-viewer)$" }, tag = "+dynos-own-glass" })
+hl.window_rule({ name = "dynos-own-glass", match = { class = "^(org\\.gnome\\.Maps|org\\.gnome\\.Resources|org\\.gnome\\.SimpleScan|org\\.gnome\\.Snapshot|org\\.gnome\\.TextEditor|org\\.gnome\\.World\\.Iotas|org\\.gnome\\.World\\.PikaBackup|org\\.gnome\\.clocks|org\\.gnome\\.font-viewer)$" }, tag = "+dynos-own-glass" })
 
 -- Firefox is solid: the glass behind it cannot be seen, and took more than half of the work of an Iris Plus 645.
 hl.window_rule({ name = "dynos-solid", match = { class = "^firefox$" }, no_blur = true })

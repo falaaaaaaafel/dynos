@@ -64,6 +64,6 @@ Darling does not run every Mac app. When one does not open, dynOS offers the mac
 ## Risks
 - The T2 driver repos do not sign their packages, and the disk is not encrypted.
 - DynoShell and KaiT2en-Arch were only created in December 2026. Phone Use is still alpha.
-- Tether, UxPlay, and Phone Use are built just for the ISO, so `pacman` does not update them.
+- UxPlay and Phone Use are built just for the ISO, so `pacman` does not update them.
 - Wrong DSP settings can damage the speakers. Start at a low volume.
 - Touch ID may stop working after a forced shutdown, until you log in to macOS once.

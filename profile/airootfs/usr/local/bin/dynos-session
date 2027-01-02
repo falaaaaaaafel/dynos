@@ -13,7 +13,8 @@ if [[ ! -d $conf/quickshell/dynoshell ]]; then
     ( cd /usr/share/dynos/dynoshell && bash scripts/install.sh --yes --hyprland-config --no-autostart ) >"$log/dynoshell.log" 2>&1
 elif ! cmp -s /usr/share/dynos/dynoshell/.dynos-build "$conf/quickshell/dynoshell/.dynos-build"; then      # dynOS brought a newer one, or went back to an older one
     ( cd /usr/share/dynos/dynoshell && bash scripts/install.sh --yes --no-hyprland --no-autostart; sh "$conf/quickshell/dynoshell/scripts/hyprland-config.sh" refresh ) >"$log/dynoshell.log" 2>&1
-    find "${XDG_STATE_HOME:-$HOME/.local/state}/dynoshell/backups" -mindepth 1 -maxdepth 1 -mtime +30 -exec rm -rf {} + 2>/dev/null
+    # It puts the one from before aside each time, 20 MB: the newest two stay. What else lies there (somebody's own hyprland.lua) is not ours to take.
+    find "${XDG_STATE_HOME:-$HOME/.local/state}/dynoshell/backups" -mindepth 1 -maxdepth 1 -type d -name 'dynoshell-2*' 2>/dev/null | LC_ALL=C sort | head -n -2 | while IFS= read -r old; do rm -rf -- "$old"; done
 fi
 [[ -e $conf/hypr/hyprlock.conf ]] || cp "$skel/hyprlock.conf" "$conf/hypr/hyprlock.conf"
 [[ -e $conf/hypr/hypridle.conf ]] || cp "$skel/hypridle.conf" "$conf/hypr/hypridle.conf"
@@ -47,9 +48,6 @@ touch "$log/started"                                     # before anybody asks w
     systemctl --user start dynos-session.target
     [[ -d /run/archiso ]] && { dynos-installer & exit 0; }
     hypridle &
-    # What a phone needs runs only for who has one: Constants > Devices starts it to find the first (kdeconnectd by D-Bus).
-    if grep -qs : "$conf/tether/known_hosts.json"; then systemctl --user start --no-block tetherd.service; fi
-    if grep -qs '^\[' "$conf/kdeconnect/trusted_devices"; then kdeconnectd & fi
 ) >>"$log/background.log" 2>&1 &
 systemctl --user stop dynos-session.target 2>/dev/null   # left over from the previous session
 first=/usr/lib/dynos/first; [[ -x $first ]] || first=Hyprland      # with the right to go before the apps

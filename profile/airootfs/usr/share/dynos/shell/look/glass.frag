@@ -23,6 +23,7 @@ layout(std140, binding = 0) uniform buf {
     float shadow;
     float broad;                          // how much wider than usual the bent edge is
     float bend;                           // and how much it bends, 0..1
+    float vivid;                          // how deep its colours are: blurring makes them dull
 };
 layout(binding = 1) uniform sampler2D soft; // what is behind, blurred
 
@@ -65,7 +66,7 @@ void main() {
                    + filled(texture(soft, from + 2.0 * next)) * GLASS_OUTER2 + filled(texture(soft, from - 2.0 * next)) * GLASS_INNER2;
         }
         vec3  below = toLight(behind);
-        vec3  seen = glassShow(below, around, outward, slope, thick / wide, vec4(toLight(body.rgb), body.a), inkLight, contrast, shine, vec2(broad, bend));
+        vec3  seen = glassShow(below, around, outward, slope, entry(riseA, riseB, 31) / wide, vec4(toLight(body.rgb), body.a), inkLight, contrast, shine, vec2(broad, bend), vivid);
         colour = vec4(toScreen(seen), 1.0) * cover;
     }
     colour += vec4(0.0, 0.0, 0.0, dark) * (1.0 - cover);

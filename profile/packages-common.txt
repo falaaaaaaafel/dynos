@@ -55,7 +55,6 @@ qt6-wayland
 qt6-multimedia
 grim
 slurp
-satty
 wf-recorder
 gpu-screen-recorder
 ffmpeg
@@ -86,7 +85,6 @@ alsa-utils
 easyeffects
 noise-suppression-for-voice
 snapshot
-cameractrls
 # Power and sleep
 upower
 power-profiles-daemon
@@ -109,7 +107,6 @@ poppler
 pandoc-cli
 ripgrep
 zstd
-file-roller
 mpv
 xdg-terminal-exec
 flatpak
@@ -167,17 +164,13 @@ nss-mdns
 sane
 sane-airscan
 simple-scan
-# iPhone (tether-bin, uxplay, phoneuse are built from the packages/ folder)
-tether-bin
+# iPhone (uxplay and phoneuse are built from the packages/ folder)
 uxplay
 phoneuse
 bluez-obex
 usbmuxd
 ifuse
-# Android phone and Android apps
-kdeconnect
-scrcpy
-android-tools
+# Android apps
 waydroid
 # Apps from elsewhere (dynos-app): a room without the secrets of the person, and types of files by their names too
 bubblewrap
@@ -200,4 +193,3 @@ lib32-vulkan-intel
 hypridle
 # Extra kernel modules
 dkms
-v4l2loopback-dkms

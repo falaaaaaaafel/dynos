@@ -858,6 +858,28 @@ index 984fb05..5ef44c7 100644
      double     x0       = POSITION.x + ROUNDING;
      double     y0       = POSITION.y + ROUNDING;
      double     x1       = POSITION.x + SIZE.x - ROUNDING;
+diff --git a/src/keybinds/Manager.cpp b/src/keybinds/Manager.cpp
+index bfe8b6f..4b3735d 100644
+--- a/src/keybinds/Manager.cpp
++++ b/src/keybinds/Manager.cpp
+@@ -220,11 +220,14 @@ bool CKeybindManager::onKeyEvent(std::any event, SP<IKeyboard> keyboard) {
+     Config::Actions::state()->m_lastCode      = KEYCODE;
+     Config::Actions::state()->m_lastMouseCode = 0;
+ 
+-    const bool DRAG_WAS_ACTIVE = g_layoutManager->endDragTarget();
+-    cancelTimedBinds();
+-
+     const auto KEY_AS_MOD = modifierFromXkb(KEYSYM);
+ 
++    // dynOS: a key ends the drag of a window, and the app is not to hear of that key. But it always hears of a modifier, and of every
++    // key that it knows is down and that is let go of: it would believe for ever that Option is held, and scroll to the side.
++    const bool DRAG_ENDED       = g_layoutManager->endDragTarget();
++    const bool DRAG_WAS_ACTIVE = DRAG_ENDED && !KEY_AS_MOD && KEY_EVENT.state == WL_KEYBOARD_KEY_STATE_PRESSED;
++    cancelTimedBinds();
++
+     const auto KEY = SResolvedKey{
+         .sym      = KEYSYM,
+         .code     = KEYCODE,
 diff --git a/src/layout/algorithm/floating/default/DefaultFloatingAlgorithm.cpp b/src/layout/algorithm/floating/default/DefaultFloatingAlgorithm.cpp
 index b6a2303..9975d4d 100644
 --- a/src/layout/algorithm/floating/default/DefaultFloatingAlgorithm.cpp
@@ -1850,7 +1872,7 @@ index f3fa66e..0496cde 100644
          if (!surf || !state)
              return;
 diff --git a/src/render/ElementRenderer.cpp b/src/render/ElementRenderer.cpp
-index e6ffe0f..21feae9 100644
+index e6ffe0f..4e3f0fa 100644
 --- a/src/render/ElementRenderer.cpp
 +++ b/src/render/ElementRenderer.cpp
 @@ -1,3 +1,6 @@
@@ -2017,7 +2039,15 @@ index e6ffe0f..21feae9 100644
                              .discardActive         = false,
                              .allowCustomUV         = true,
                              .surface               = m_data.surface,
-@@ -391,6 +472,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -377,6 +458,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+                             .discardOpacity        = m_data.discardOpacity,
+                             .clipRegion            = clipRegion,
+                             .currentLS             = m_data.pLS,
++                            .glass                 = m_data.morph ? element->glass : nullptr,
+                             .workspacePresentation = m_data.workspacePresentation,
+                         }),
+                         surfaceDamage());
+@@ -391,6 +473,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .overallA              = OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -2026,7 +2056,7 @@ index e6ffe0f..21feae9 100644
                              .blur                  = true,
                              .blockBlurOptimization = true,
                              .allowCustomUV         = true,
-@@ -401,6 +484,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -401,6 +485,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .discardOpacity        = m_data.discardOpacity,
                              .clipRegion            = clipRegion,
                              .currentLS             = m_data.pLS,
@@ -2034,7 +2064,7 @@ index e6ffe0f..21feae9 100644
                              .workspacePresentation = m_data.workspacePresentation,
                          }),
                          surfaceDamage());
-@@ -412,6 +496,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -412,6 +497,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .a                     = ALPHA * OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -2043,7 +2073,15 @@ index e6ffe0f..21feae9 100644
                              .discardActive         = false,
                              .allowCustomUV         = true,
                              .surface               = m_data.surface,
-@@ -457,6 +543,19 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -421,6 +508,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+                             .discardOpacity        = m_data.discardOpacity,
+                             .clipRegion            = clipRegion,
+                             .currentLS             = m_data.pLS,
++                            .glass                 = m_data.morph ? element->glass : nullptr,
+                             .workspacePresentation = m_data.workspacePresentation,
+                         }),
+                         surfaceDamage());
+@@ -457,6 +545,19 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
  
      m_renderData.surface = element->m_data.surface;
  
@@ -2063,7 +2101,7 @@ index e6ffe0f..21feae9 100644
      const auto transformClipRegion = [&element, &m_renderData] {
          CRegion clipRegion = element->m_data.clipRegion.copy();
          m_renderData.renderModif.applyToRegion(clipRegion);
-@@ -491,11 +590,13 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -491,11 +592,13 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
          const auto& surface = element->m_data.surface;
          const auto& box     = element->m_data.box;
          CRegion     inverseOpaque;
@@ -2081,7 +2119,7 @@ index e6ffe0f..21feae9 100644
  
              if (inverseOpaque.empty()) {
                  element->m_data.blur = false;
-@@ -503,6 +604,8 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -503,6 +606,8 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
                  draw(ctx, element, damage);
                  return;
              }
@@ -2090,7 +2128,7 @@ index e6ffe0f..21feae9 100644
          } else
              inverseOpaque = {0, 0, element->m_data.box.width, element->m_data.box.height};
  
-@@ -511,7 +614,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -511,7 +616,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
  
          //   vvv TODO: layered blur fbs?
          SP<IFramebuffer> blurredFB;
@@ -2101,7 +2139,7 @@ index e6ffe0f..21feae9 100644
              inverseOpaque.translate(box.pos());
              m_renderData.renderModif.applyToRegion(inverseOpaque);
              inverseOpaque.intersect(element->m_data.damage);
-@@ -519,7 +624,7 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -519,7 +626,7 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
              m_renderData.renderModif.applyToBox(patternBox);
              std::optional<SBlurShape> shape;
              if (!element->m_data.blurShapeInvalid) {
@@ -2110,7 +2148,7 @@ index e6ffe0f..21feae9 100644
                  m_renderData.renderModif.applyToBox(shapeBox);
                  if (std::abs(shapeBox.rot) < 0.0001F)
                      shape = SBlurShape{
-@@ -527,7 +632,11 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -527,7 +634,11 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
                          .radius        = std::max(sc<float>(element->m_data.round), 0.F),
                          .roundingPower = element->m_data.roundingPower,
                      };
@@ -2122,7 +2160,24 @@ index e6ffe0f..21feae9 100644
              blurredFB = g_pHyprRenderer->blurMainFramebuffer(
                  ctx, element->m_data.a, inverseOpaque,
                  {.patternBox = patternBox, .owner = element->m_data.blurOwner, .shape = shape, .workspacePresentation = element->m_data.workspacePresentation});
-@@ -645,6 +754,8 @@ void IElementRenderer::drawTransformedWindow(CRenderContext& ctx, WP<CTransforme
+@@ -539,6 +650,16 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+         draw(ctx, element, damage);
+     } else {
+         transformClipRegion();
++        if (element->m_data.glass) { // dynOS: a menu that opens, whose pane is there already (paintMorph)
++            CBox    laid  = element->m_data.box;
++            CRegion where = damage.copy();
++            m_renderData.renderModif.applyToBox(laid);
++            where.intersect(laid);
++            if (!m_renderData.clipBox.empty())
++                where.intersect(m_renderData.clipBox);
++            Dynos::paintCards(ctx, element->m_data.glass, element->m_data.tex, laid, element->m_data.a * element->m_data.overallA, where);
++            Render::GL::g_pHyprOpenGL->disableScissor();
++        }
+         draw(ctx, element, damage);
+     }
+ }
+@@ -645,6 +766,8 @@ void IElementRenderer::drawTransformedWindow(CRenderContext& ctx, WP<CTransforme
  
      const auto      PWINDOW           = element->m_data.window.lock();
      bool            applyTransformers = PWINDOW && !element->m_data.standalone && !element->m_data.renderingSnapshot;
@@ -2145,7 +2200,7 @@ index 17d8c38..fd8029c 100644
  
  void CHyprGLRenderer::unsetEGL() {
 diff --git a/src/render/OpenGL.cpp b/src/render/OpenGL.cpp
-index cb2801c..483c4de 100644
+index cb2801c..a0e1c71 100644
 --- a/src/render/OpenGL.cpp
 +++ b/src/render/OpenGL.cpp
 @@ -9,6 +9,9 @@
@@ -2271,7 +2326,7 @@ index cb2801c..483c4de 100644
              protocolBlur.intersect(CBox{0, 0, box.width, box.height});
              protocolBlur.scale(m_renderData.pMonitor->m_scale);
              protocolBlur.translate(box.pos());
-@@ -1949,6 +1988,18 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1949,6 +1988,20 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
          if (!data.blockBlurOptimization)
              ctx.m_data.renderModif.enabled = false;
  
@@ -2285,12 +2340,14 @@ index cb2801c..483c4de 100644
 +                where.intersect(m_renderData.clipBox);
 +            if (!data.clipRegion.empty())
 +                where.intersect(data.clipRegion);
-+            Dynos::paintGlass(ctx, data.glass, (*PBLURIGNOREOPACITY ? data.blurA : data.a * data.blurA) * data.overallA, where);
++            const float STRENGTH = (*PBLURIGNOREOPACITY ? data.blurA : data.a * data.blurA) * data.overallA;
++            Dynos::paintGlass(ctx, data.glass, STRENGTH, where);
++            Dynos::paintCards(ctx, data.glass, tex, whole, STRENGTH, where);
 +        } else
          renderTextureInternal(ctx, data.blurredBG, box,
                                STextureRenderData{
                                    .damage         = data.damage,
-@@ -1967,6 +2018,7 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1967,6 +2020,7 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
  
                                    .primarySurfaceUVTopLeft     = monitorSpaceBox.pos() / m_renderData.pMonitor->m_transformedSize,
                                    .primarySurfaceUVBottomRight = (monitorSpaceBox.pos() + monitorSpaceBox.size()) / m_renderData.pMonitor->m_transformedSize,
@@ -2298,7 +2355,7 @@ index cb2801c..483c4de 100644
                                });
  
          ctx.m_data.renderModif.enabled = renderModif;
-@@ -1999,6 +2051,9 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1999,6 +2053,9 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
  
                                .primarySurfaceUVTopLeft     = ctx.m_data.primarySurfaceUVTopLeft,
                                .primarySurfaceUVBottomRight = ctx.m_data.primarySurfaceUVBottomRight,
@@ -2308,7 +2365,7 @@ index cb2801c..483c4de 100644
                            });
  
      GLFB(ctx.m_data.currentFB)->invalidate({GL_DEPTH_STENCIL_ATTACHMENT});
-@@ -2591,6 +2646,7 @@ WP<CShader> CHyprOpenGLImpl::getShaderVariant(ePreparedFragmentShader frag, Shad
+@@ -2591,6 +2648,7 @@ WP<CShader> CHyprOpenGLImpl::getShaderVariant(ePreparedFragmentShader frag, Shad
  }
  
  WP<CShader> CHyprOpenGLImpl::getShaderVariant(ePreparedFragmentShader frag, const SShaderVariant& variant) {
@@ -2316,7 +2373,7 @@ index cb2801c..483c4de 100644
      auto& variants = m_shaders->fragVariants[frag];
      auto  it       = variants.find(variant);
  
-@@ -2605,6 +2661,7 @@ WP<CShader> CHyprOpenGLImpl::getShaderVariant(ePreparedFragmentShader frag, cons
+@@ -2605,6 +2663,7 @@ WP<CShader> CHyprOpenGLImpl::getShaderVariant(ePreparedFragmentShader frag, cons
              LOG(Log::ERR, "shader features {} failed for {}", variant.features, FRAG_SHADERS[frag]);
  
          it = variants.emplace(variant, std::move(shader)).first;
@@ -2611,7 +2668,7 @@ index d6c5f11..547c384 100644
  
  SP<ITexture> CSceneResources::blurTexture() const {
 diff --git a/src/render/Shader.cpp b/src/render/Shader.cpp
-index 5a49d13..4139cb8 100644
+index 5a49d13..c3a7d4f 100644
 --- a/src/render/Shader.cpp
 +++ b/src/render/Shader.cpp
 @@ -149,6 +149,8 @@ void CShader::getUniformLocations() {
@@ -2623,7 +2680,7 @@ index 5a49d13..4139cb8 100644
      m_uniformLocations[SHADER_MOTION_PREV_BOX]          = getUniform("motionPrevBox");
      m_uniformLocations[SHADER_MOTION_CURR_BOX]          = getUniform("motionCurrBox");
      m_uniformLocations[SHADER_MOTION_SOURCE_BOX]        = getUniform("motionSourceBox");
-@@ -270,6 +272,15 @@ void CShader::getUniformLocations() {
+@@ -270,6 +272,17 @@ void CShader::getUniformLocations() {
      m_uniformLocations[SHADER_ACRYLIC_STRENGTH]            = getUniform("acrylicStrength");
      m_uniformLocations[SHADER_ACRYLIC_TRANSFER_FUNCTION]   = getUniform("acrylicTransferFunction");
      m_uniformLocations[SHADER_ACRYLIC_LUMINANCE_SCALE]     = getUniform("acrylicLuminanceScale");
@@ -2636,11 +2693,13 @@ index 5a49d13..4139cb8 100644
 +    m_uniformLocations[SHADER_GLASS_STEP]                  = getUniform("glassStep");
 +    m_uniformLocations[SHADER_GLASS_KERNEL]                = getUniform("glassKernel");
 +    m_uniformLocations[SHADER_GLASS_FROM]                  = getUniform("glassFrom");
++    m_uniformLocations[SHADER_GLASS_OVER]                  = getUniform("glassOver");
++    m_uniformLocations[SHADER_GLASS_OVER_AT]               = getUniform("glassOverAt");
      m_uniformLocations[SHADER_AURORA_INTENSITY]            = getUniform("auroraIntensity");
      m_uniformLocations[SHADER_AURORA_COLOR1]               = getUniform("auroraColor1");
      m_uniformLocations[SHADER_AURORA_COLOR2]               = getUniform("auroraColor2");
 diff --git a/src/render/Shader.hpp b/src/render/Shader.hpp
-index 1d8feb9..57e7ecb 100644
+index 1d8feb9..e68d80d 100644
 --- a/src/render/Shader.hpp
 +++ b/src/render/Shader.hpp
 @@ -82,6 +82,8 @@ enum eShaderUniform : uint8_t {
@@ -2652,7 +2711,7 @@ index 1d8feb9..57e7ecb 100644
      SHADER_MOTION_PREV_BOX,
      SHADER_MOTION_CURR_BOX,
      SHADER_MOTION_SOURCE_BOX,
-@@ -151,6 +153,15 @@ enum eShaderUniform : uint8_t {
+@@ -151,6 +153,17 @@ enum eShaderUniform : uint8_t {
      SHADER_ACRYLIC_STRENGTH,
      SHADER_ACRYLIC_TRANSFER_FUNCTION,
      SHADER_ACRYLIC_LUMINANCE_SCALE,
@@ -2665,6 +2724,8 @@ index 1d8feb9..57e7ecb 100644
 +    SHADER_GLASS_STEP,
 +    SHADER_GLASS_KERNEL,
 +    SHADER_GLASS_FROM,
++    SHADER_GLASS_OVER,
++    SHADER_GLASS_OVER_AT,
      SHADER_AURORA_INTENSITY,
      SHADER_AURORA_COLOR1,
      SHADER_AURORA_COLOR2,

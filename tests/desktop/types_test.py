@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as box:
         subprocess.run(["patch", "-p1", "-E", "-s", "-i", str(patch)], cwd=dyno, check=True)
     shutil.copy(SHELL / "look/EdgeBlur.qml", dyno / "components/layout")     # as desktop-parts.sh does
     for part in "Body.qml", "Beat.qml", "Beat.js", "Pulse.qml", "Newton.js", "Morph.js", "Morph.qml": shutil.copy(SHELL / "physics" / part, dyno / "components/layout")
-    ours = Path(box) / "shell"; shutil.copytree(SHELL, ours); shutil.copytree(dyno / "components", ours / "dynoshell/components")
+    ours = Path(box) / "shell"; shutil.copytree(SHELL, ours)
     for name, root in ("dynOS", ours.resolve()), ("DynoShell", dyno.resolve()):
         count, faults = check(root); bad += len(faults)
         for fault in faults: print("FAILED", fault)

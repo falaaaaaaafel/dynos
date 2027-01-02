@@ -16,17 +16,14 @@ check "apps find the letters of dynOS" '[[ $(fc-match -f %{family} Inter) == Int
 check "time zone and language" 'readlink /etc/localtime | grep -q Jakarta && grep -qx LANG=en_US.UTF-8 /etc/locale.conf && [[ $(LC_ALL=en_US.UTF-8 locale charmap 2>&1) == UTF-8 && $(locale -a | grep -ciE "^(en_US|id_ID)") == 2 ]] && grep -qx KEYMAP=us /etc/vconsole.conf'
 check "print service" 'lpstat -r | grep -q running'
 check "network printers (mDNS)" 'systemctl is-active avahi-daemon && grep -q mdns_minimal /etc/nsswitch.conf'
-check "virtual camera for Android phones" 'test -e /dev/video10'
 check "binder for Android apps" 'modprobe binder_linux; mkdir -p /run/b; mount -t binder binder /run/b || test -e /dev/binder || grep -qw binder /proc/filesystems'
 check "sleep uses deep mode" 'systemd-analyze cat-config systemd/sleep.conf | grep -q MemorySleepMode=deep'
-check "iPhone screen tools" 'cd /opt/phoneuse && python3 -c "import phoneuse.cli" && command -v uxplay && command -v tether'
-check "Wine, Steam, scrcpy, KDE Connect" 'pacman -Q wine steam scrcpy kdeconnect'
+check "iPhone screen tools" 'cd /opt/phoneuse && python3 -c "import phoneuse.cli" && command -v uxplay'
+check "Wine, Steam" 'pacman -Q wine steam'
 printf '[Autologin]\nUser=tester\nSession=dynos\n' > /etc/sddm.conf.d/99-test.conf; systemctl restart sddm
 wait_for 'pgrep -u tester Hyprland' 120; wait_for 'pgrep -u tester -f "qs -p /usr/share/dynos/shell"' 120; sleep 20
 check "user session: Hyprland" 'pgrep -u tester Hyprland'
 check "user session: DynoShell" 'pgrep -u tester "quickshell|qs"'
-check "user session: nothing for a phone that is not there" '! pgrep -u tester "tetherd|kdeconnect"'
-check "user session: the Android connector comes when somebody looks for phones" 'runuser -u tester -- env XDG_RUNTIME_DIR=/run/user/$(id -u tester) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u tester)/bus timeout 20 kdeconnect-cli --list-available; pgrep -u tester kdeconnectd'
 check "user session: lock before sleep" 'pgrep -u tester hypridle'
 check "user session: the desktop of dynOS" 'pgrep -u tester -f "qs -p /usr/share/dynos/shell"'
 test_t2 tester

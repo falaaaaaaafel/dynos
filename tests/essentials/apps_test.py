@@ -241,7 +241,7 @@ def types():
     chosen = dict(line.split("=", 1) for line in Path("/etc/xdg/mimeapps.list").read_text().splitlines() if "=" in line and line[0] != "#")
     for want, given in chosen.items():
         first = next((g for g in given.strip(";").split(";") if any((Path(d) / g).exists() for d in ("/usr/share/applications", "/usr/local/share/applications"))), None)
-        if first and re.search("Bazaar|gnome|Shotwell|Pika|Lollypop", first): said = sh("gio", "mime", want).splitlines()[:1]; ok(f"{want} opens in {first}", said and said[0].endswith(first), said)
+        if first and re.search("Bazaar|gnome|Shotwell|Pika|Lollypop|Vault", first): said = sh("gio", "mime", want).splitlines()[:1]; ok(f"{want} opens in {first}", said and said[0].endswith(first), said)
 
 
 for now in sys.argv[2:]:

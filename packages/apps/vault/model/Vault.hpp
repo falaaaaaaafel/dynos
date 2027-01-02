@@ -38,6 +38,7 @@ class Vault : public QObject {
     Q_INVOKABLE bool    drag(QQuickItem* from, const QStringList& paths, QObject* picture); // to other windows; true if it was taken
 
     Q_INVOKABLE void         open(const QStringList& paths);
+    Q_INVOKABLE bool         unpack(const QString& path);      // what is in it comes beside it; false: it is not an archive that we open
     Q_INVOKABLE QVariantList apps(const QString& mime) const;
     Q_INVOKABLE void         openWith(const QString& app, const QStringList& paths, bool always = false);
     Q_INVOKABLE bool         hasTerminal() const;

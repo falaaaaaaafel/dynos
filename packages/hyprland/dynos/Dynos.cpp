@@ -526,9 +526,9 @@ static std::string onCommand(const std::string& request) {
         std::string shade;
         SGlassLook  look;
         if (what.empty() || !(in >> shade) || (shade != "light" && shade != "dark"))
-            return "glass <panel|window|default> light|dark [clearness 0..1] [contrast 1..15] [shine 0..2] [bend 0..1] [blur 0..1]";
+            return "glass <panel|window|default> light|dark [clearness 0..1.1] [contrast 1..15] [shine 0..2] [bend 0..1] [blur 0..1] [blur below cards 0..1]";
         look.dark = shade == "dark";
-        for (const auto& [value, low, high] : {std::tuple{&look.clear, 0.F, 1.F}, std::tuple{&look.contrast, 1.F, 15.F}, std::tuple{&look.shine, 0.F, 2.F}, std::tuple{&look.bend, 0.F, 1.F}, std::tuple{&look.blur, 0.F, 1.F}}) {
+        for (const auto& [value, low, high] : {std::tuple{&look.clear, 0.F, 1.1F}, std::tuple{&look.contrast, 1.F, 15.F}, std::tuple{&look.shine, 0.F, 2.F}, std::tuple{&look.bend, 0.F, 1.F}, std::tuple{&look.blur, 0.F, 1.F}, std::tuple{&look.cards, 0.F, 1.F}}) {
             if (float number = 0; in >> number)
                 *value = std::clamp(number, low, high);
             else
@@ -600,7 +600,7 @@ static std::string onCommand(const std::string& request) {
         verb == "minimize" ? minimize(WINDOW, BOX) : restore(WINDOW, BOX);
         return "ok";
     }
-    return "usage: hyprctl dynos state | menus | keys reload | press <shortcut> | effect genie|scale|none [seconds] | physics <what> <number> | edges on|off | sheets on|off | glass <panel|window|default> light|dark [clearness] [contrast] [shine] [bend] [blur] | throw active|<address> <x> <y> | places <address|default> x y w h; … | "
+    return "usage: hyprctl dynos state | menus | keys reload | press <shortcut> | effect genie|scale|none [seconds] | physics <what> <number> | edges on|off | sheets on|off | glass <panel|window|default> light|dark [clearness] [contrast] [shine] [bend] [blur] [cards] | throw active|<address> <x> <y> | places <address|default> x y w h; … | "
            "part active|<address> zoom|back|<x> <y> <width> <height> | minimize|restore [active|<address>] [x y w h]";
 }
 

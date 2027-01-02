@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Draws a part of the desktop in memory, without Quickshell and without a window, and saves pictures of moments
-# in time. Usage: show.py SCENE.qml OUT_PREFIX [seconds ...]     (DYNOSHELL=folder of its repo; needs PySide6)
+# in time. Usage: show.py SCENE.qml OUT_PREFIX [seconds ...]     (needs PySide6)
 # The scene is an Item with implicitWidth/Height and a function at(t), called before each frame: it plays the user.
 import os, pathlib, shutil, sys, tempfile
 os.environ.setdefault("QSG_RHI_BACKEND", "opengl")  # as in dynOS; the shaders are baked for it alone
@@ -14,10 +14,7 @@ from PySide6.QtQuick import QQuickGraphicsDevice, QQuickRenderControl, QQuickRen
 root = pathlib.Path(__file__).resolve().parents[2]
 scene, prefix, times = pathlib.Path(sys.argv[1]).resolve(), sys.argv[2], [float(t) for t in sys.argv[3:]] or [1.0]
 stage = pathlib.Path(tempfile.mkdtemp(prefix="dynos-show-"))
-shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell", ignore=shutil.ignore_patterns("dynoshell"))
-shell = pathlib.Path(os.environ["DYNOSHELL"])
-for part in ("components/theme", "components/layout", "components/data", "assets/ui-shaders", "assets/icon-styles", "assets/icons"):
-    shutil.copytree(shell / part, stage / "shell/dynoshell" / part)
+shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell")
 shutil.copytree(scene.parent, stage / "scenes")
 (stage / "wallpapers").symlink_to(root / "profile/airootfs/usr/share/backgrounds/dynos")
 for app_parts in root.glob("packages/apps/*/qml"):  # the apps of dynOS, where they are installed: ../../shell/kit works

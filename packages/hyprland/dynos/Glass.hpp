@@ -42,11 +42,12 @@ namespace Dynos {
     // How the glass looks: `name` is the namespace of a panel, "window" or "default".
     struct SGlassLook {
         bool  dark     = false;
-        float clear    = 0.8F; // 0: like milk or smoke, 1: like a window pane
+        float clear    = 0.8F; // 0: like milk or smoke, 1: like a window pane, 1.1: nothing of its own colour
         float contrast = 7.F;  // of the text on it (WCAG 2), whatever is behind; 1: there is no text on it
         float shine    = 1.F;
         float bend     = 1.F;  // how much its edge bends what is behind: how far it moves that, as a part of GLASS_MOVES. 0: level up to its edge, for glass that is only a part of a window
         float blur     = 0.25F; // how soft the glass makes what is behind it. 0: not at all, 1: as a Gaussian of 8 logical pixels
+        float cards    = 0.F;  // how soft it is below a card that lies on it, if that is more: what is behind is then not read together with the card
         bool  operator==(const SGlassLook&) const = default;
     };
     void                              setGlassLook(const std::string& name, const SGlassLook& look);

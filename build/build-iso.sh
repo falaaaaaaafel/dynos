@@ -51,7 +51,7 @@ db=$(mktemp -d "$work/db-$variant.XXXX"); chmod 755 "$db"; mkdir -p "$db/downloa
 pacman --config "$p/pacman.conf" --dbpath "$db" -Sy
 pacman --config "$p/pacman.conf" --dbpath "$db" --cachedir "$db/download" -Swdd --noconfirm "$kernel-headers"
 bsdtar -xOf "$(find "$db/download" -name "$kernel-headers-*.pkg.tar.*" ! -name '*.sig' | head -1)" 'usr/lib/modules/*/build/.config' > "$db/config"
-required_modules=(v4l2loopback)
+required_modules=()
 if grep -qE '^CONFIG_ANDROID_BINDER_IPC(_RUST)?=[ym]' "$db/config"; then
     echo "KERNEL: binder is already available in $kernel."
 else
@@ -78,7 +78,6 @@ u=/usr/lib/systemd/system
 for s in NetworkManager.service thermald.service avahi-daemon.service; do enable_unit "$s" multi-user.target "$u"; done
 for s in pacman-init dynos-live dynos-firmware dynos-update-clean; do enable_unit "$s.service" multi-user.target /etc/systemd/system; done
 enable_unit bluetooth.service bluetooth.target "$u"
-enable_unit tether-btclass@hci0.service bluetooth.service "$u" tether-btclass@.service
 enable_unit power-profiles-daemon.service graphical.target "$u"
 enable_unit cups.socket sockets.target "$u"
 enable_unit cups.path multi-user.target "$u"            # what waited when the computer was switched off is printed after the next start

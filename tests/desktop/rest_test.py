@@ -11,7 +11,7 @@ from PySide6.QtQuick import QQuickGraphicsDevice, QQuickRenderControl, QQuickRen
 
 root = pathlib.Path(__file__).resolve().parents[2]; failed = 0
 stage = pathlib.Path(tempfile.mkdtemp(prefix="dynos-rest-"))
-shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell", ignore=shutil.ignore_patterns("dynoshell"))
+shutil.copytree(root / "profile/airootfs/usr/share/dynos/shell", stage / "shell")
 (stage / "Scene.qml").write_text('''
 import QtQuick
 import "shell/kit"

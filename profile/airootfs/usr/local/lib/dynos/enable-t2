@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Enables the services that come with the T2 driver packages, whatever their units are called.
-# t2-power-tune is left alone on purpose: its author marked it "use with caution". The fan belongs to dynos-power-limit, which hears
-# what the T2 chip asks for; the services of t2-fan-control and t2fanrd only look at the CPU.
+# The fan belongs to dynos-power-limit, which hears what the T2 chip asks for; the services of t2-fan-control and t2fanrd only look at the CPU.
 set -u
 start=${1:-}
 packages=(t2-services t2-touchid t2-touchbar t2-force-click t2-kbd-backlight t2-dsp kait2en-rtc-sync tiny-dfr)

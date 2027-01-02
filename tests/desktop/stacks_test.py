@@ -106,7 +106,7 @@ say("files come and go under the hand: the card on top stays, and the way back i
 say("it is turned from the first to the last and not further", run("[Piles.turned([1,2,3], 0, -1), Piles.turned([1,2,3], 1, 5), Piles.turned([1,2,3], 1, 0.5)]") == [0, 2, 1.5])
 
 # ---- the desktop under a hand -------------------------------------------------------------------------------------
-stage = pathlib.Path(tempfile.mkdtemp(prefix="dynos-stacks-")); shutil.copytree(shell, stage / "shell", ignore=shutil.ignore_patterns("dynoshell"))
+stage = pathlib.Path(tempfile.mkdtemp(prefix="dynos-stacks-")); shutil.copytree(shell, stage / "shell")
 light = shell.parents[1] / "backgrounds/dynos/newton-prism-light.jpg"; (stage / "d").mkdir()
 for n in ["a.jpg", "b.jpg", "c.jpg"] + [f"{i:03}.jpg" for i in range(300)]: (stage / "d" / n).symlink_to(light)
 (stage / "Scene.qml").write_text('''

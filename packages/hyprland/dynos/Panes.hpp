@@ -44,6 +44,7 @@ namespace Dynos {
         CRegion   solid; // nothing behind it is seen through the pane other than by its picture
         CRegion   hidden; // the surface that lies on it covers it there
         float     there = 1; // less: a panel that fades (SPanel)
+        SP<SPanePlan> cards; // the same pane, but softer: what is seen of it below the cards of the surface
         SP<SPanePlan> next; // another pane of the same surface; `needs` and `solid` of the first are those of all
     };
 
@@ -56,6 +57,9 @@ namespace Dynos {
 
     void        refreshGlass(Render::CRenderContext& ctx, const SP<SPanePlan>& plan);
     void        paintGlass(Render::CRenderContext& ctx, const SP<SPanePlan>& plan, float alpha, const CRegion& where);
+    // The softer pane, where something that lets light through lies on it: a card, a button, a row that is chosen. The surface itself tells where
+    // that is, so no app has to say it. `laid`: where its picture `surface` is on the screen; the place in there is that of the context.
+    void        paintCards(Render::CRenderContext& ctx, const SP<SPanePlan>& plan, const SP<Render::ITexture>& surface, const CBox& laid, float alpha, const CRegion& where);
     // The pane of a window whose app lies on it as a sheet (Room.hpp). False: there is none that could be kept.
     bool        layGlass(Render::CRenderContext& ctx, const SP<SPanePlan>& plan, const CBox& window, float alpha);
 

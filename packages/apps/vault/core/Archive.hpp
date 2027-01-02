@@ -1,4 +1,4 @@
-// Archives: packed, unpacked and looked into by bsdtar, which knows all kinds of them.
+// Archives: packed, unpacked and looked into by bsdtar, which knows all kinds of them (and bsdcat: one file that was made smaller).
 #pragma once
 #include "Files.hpp"
 #include <QStringList>
