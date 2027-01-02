@@ -5,7 +5,7 @@
 pkgbase=dynio
 pkgname=(dynio dynio-models)
 pkgver=1.0
-pkgrel=4
+pkgrel=5
 arch=(x86_64)
 url='https://github.com/falaaaaaaafel/dynos'
 makedepends=(cargo ggml pkgconf python-numpy python-onnxruntime-cpu whisper-cpp)

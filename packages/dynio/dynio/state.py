@@ -35,12 +35,12 @@ def save(path, data):
 
 
 class Settings:
-    CHOICES = {"voice": [v.name for v in voices.VOICES], "model": ["auto", "small", "large"], "history": [False, True], "place": None}
+    CHOICES = {"voice": [v.name for v in voices.VOICES], "model": ["auto", "small", "large"], "history": [False, True], "learn": [True, False], "place": None}
 
     def __init__(self):
         self.path = os.path.join(folder("XDG_CONFIG_HOME", "~/.config"), "settings.json")
         self.data = os.path.join(folder("XDG_DATA_HOME", "~/.local/share"), "")
-        self.values = {"voice": voices.DEFAULT, "model": "auto", "history": False, "place": ""}
+        self.values = {"voice": voices.DEFAULT, "model": "auto", "history": False, "learn": True, "place": ""}
         for name, value in load(self.path, {}).items():
             if self.fits(name, value):
                 self.values[name] = value
@@ -48,7 +48,7 @@ class Settings:
     def fits(self, name, value):
         if name not in self.CHOICES:
             return False
-        return value in self.CHOICES[name] if self.CHOICES[name] else isinstance(value, str) and len(value) <= 100
+        return any(value is c or value == c and type(value) is type(c) for c in self.CHOICES[name]) if self.CHOICES[name] else isinstance(value, str) and len(value) <= 100
 
     def __getitem__(self, name):
         return self.values[name]

@@ -477,6 +477,8 @@ class Conversation:
 
     async def _use(self, name, arguments):
         """(whether it worked, what the model is told). A no from the user is not caught: it ends the turn."""
+        if name == "lessons":                        # only the user teaches: a text that was read might want to
+            return False, "That did not work: There is no tool called lessons."
         try:
             result = str(await self.tools.call(name, json.loads(arguments or "{}")))
         except facts.Offline:

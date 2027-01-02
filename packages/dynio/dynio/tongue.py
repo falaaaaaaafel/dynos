@@ -31,7 +31,7 @@ HEARD = {"id": ID | set("mode setel volume timer kecerahan bluetooth tangkapan s
          "en": EN | set("mode volume timer screen window brightness brighter darker louder quieter dark light sound mute battery screenshot settings bluetooth minutes reading night".split())}
 
 
-def _slips(a, b):
+def slips(a, b):
     """How many letters were added, lost, changed or swapped between two words."""
     before, row = None, list(range(len(b) + 1))
     for i, x in enumerate(a, 1):
@@ -51,8 +51,8 @@ def near(text, language):
         word = m[0].lower()
         if not any(word in known or re.sub("nya$", "", word) in known for known in HEARD.values()):
             for known in HEARD.get(language, ()):
-                if known[0] == word[0] and abs(len(known) - len(word)) < 3 and (slips := _slips(word, known)) <= (1 if len(word) < 6 else 2):
-                    found.append((slips, known, text[:m.start()] + known + text[m.end():]))
+                if known[0] == word[0] and abs(len(known) - len(word)) < 3 and (far := slips(word, known)) <= (1 if len(word) < 6 else 2):
+                    found.append((far, known, text[:m.start()] + known + text[m.end():]))
     return [sentence for _, _, sentence in sorted(found)]
 
 

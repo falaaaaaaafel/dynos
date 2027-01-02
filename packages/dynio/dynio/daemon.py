@@ -14,7 +14,7 @@ import time
 import traceback
 from datetime import datetime
 
-from . import VERSION, asks, audio, brain, commands, facts, hand, skills, socket_path, speech, state, tongue, tools, voices
+from . import VERSION, asks, audio, brain, commands, facts, hand, lessons, skills, socket_path, speech, state, tongue, tools, voices
 
 MODELS = "/usr/share/dynio"
 NAMES = "Dynio, dynOS, Wi-Fi, Bluetooth"       # spelling hints for the speech model; the names of the apps come with them
@@ -61,6 +61,15 @@ class Speaker:
                 await self.daemon.play(pcm, lambda level: self.daemon.tell("level", source="voice", level=round(level, 3)))
 
 
+class Question:
+    """What was asked, and how it went."""
+
+    def __init__(self, said):
+        self.said, self.at = said, 0.0
+        self.clear = self.failed = self.corrects = False     # understood without the model; an error; "no, I mean ..."
+        self.lesson = None                   # the sentence that it was learned as
+
+
 class Daemon:
     """`play`, `listen` and the engines can be replaced, which is how the tests run without sound."""
 
@@ -83,6 +92,7 @@ class Daemon:
         self.asking, self.asked = {}, 0      # questions that wait for a yes
         self.dictating = False               # what is said goes to the one who asked, as text, and is not answered
         self.alarm, self.warming, self.tongue = asyncio.Event(), None, "en"      # tongue: the language of the last question
+        self.before = None                   # the question before this one, which the next may correct
         self.waits = None                    # (skill, request): it was asked what exactly is wanted, and the next sentence says it
         self.chimes = audio.chime(587.33, 880.0), audio.chime(880.0, 587.33)       # D5 and A5, a perfect fifth
 
@@ -434,7 +444,7 @@ class Daemon:
     def better(self, first, second):
         """Of a short sentence written down in two languages the one that is a wish, or else the one whose words are of its language."""
         for said in (first, second):
-            if commands.plan(said[0], self.tools.is_app, last=self.tools.last)[0]:
+            if commands.plan(said[0], self.tools.is_app, last=self.tools.last)[0] or self.tools.lessons.way(said[0]):
                 return said
         fits = lambda said: tongue.language(said[0], "") == said[1]
         return second if fits(second) and not fits(first) else first
@@ -442,7 +452,7 @@ class Daemon:
     def mend(self, text, language):
         """A short sentence that is no wish, but would be one if a word that is none were the one it sounds like: "Nyalakan mod gelap"."""
         wish = lambda said: commands.plan(said, self.tools.is_app, last=self.tools.last)
-        if not 1 < len(text.split()) < 9 or wish(text)[0]:
+        if not 1 < len(text.split()) < 9 or wish(text)[0] or self.tools.lessons.way(text):
             return text
         return next((other for other in tongue.near(text, language) if wish(other)[0] and not wish(other)[1]), text)
 
@@ -481,8 +491,22 @@ class Daemon:
         self.show("thinking")
         last, self.tools.last = self.tools.last, None        # what is done next refers to this, or to nothing
         steps, rest, bare = [], said, not said
+        before, self.before, now = self.before, None, Question(said)
+        before = before if before and time.monotonic() - before.at < lessons.SOON else None
+        learns, called = self.tools.lessons, skill
         if not skill:
-            steps, rest, skill, bare = self.plan(said, last)
+            if before and before.lesson and lessons.wrong(said):
+                steps, rest = [("lessons", {"action": "forget one", "said": before.lesson})], ""
+            else:
+                other = lessons.meant(said) if before else ""
+                now.corrects = bool(other) and self.clear(other, last)
+                said = other if now.corrects else said
+                steps, rest, skill, bare = self.plan(said, last)
+            now.clear = bool(steps and not rest or skill)
+            way = None if steps and steps[0][0] == "lessons" else learns.way(said)
+            if way and (way[1]["how"] == "told" or not now.clear):
+                now.lesson = way[0]
+                steps, rest, skill, bare = self.taught(way[1])
         if steps and steps[0][0] == "nothing":
             return
         if not (steps and steps[0][0] == "claude"):
@@ -493,6 +517,7 @@ class Daemon:
         self.speaker = Speaker(self) if speak else None
         whole, made = [], {}
         self.tools.sources.clear()
+        self.tools.made.clear()
 
         def on_text(text, known=False):
             """known: a sentence of Dynio's own, which is never in a language that the voice cannot speak."""
@@ -505,6 +530,14 @@ class Daemon:
             on_text((" " if whole else "") + self.own(text), True)
         done = []
         try:
+            guess = learns.guess(said) if not (called or now.clear or now.lesson or steps) else None
+            if guess and self.settings["learn"] and self.clear(guess):
+                if await self.confirm(self.own(tongue.both(f"Did you mean “{guess[:80]}”?", f"Maksud Anda “{guess[:80]}”?")), ""):
+                    learns.learn(said, "guessed", guess)
+                    now.lesson = lessons.key(said)
+                    steps, rest, skill, bare = self.taught({"means": guess})
+                else:
+                    learns.unlearn(said)
             try:
                 for tool, arguments in steps:
                     result = await self.tools.call(tool, arguments)
@@ -525,9 +558,12 @@ class Daemon:
             except tools.No:
                 said_so("All right, I have left it.")
             except (OSError, ValueError) as e:
+                now.failed = True
                 self.tell("error", text=self.own(str(e)))
                 if self.speaker:
                     self.speaker.add(self.own(str(e)), True)
+            if not called:
+                self.learns(before, now, said, steps if not rest else [], said_so)
             text = "".join(whole).strip()
             self.tell("answer", text=text, done=True, sources=sorted(self.tools.sources), **made)
             if (done and not rest or skill and given is None) and text:       # what a terminal asked for is no part of the conversation
@@ -541,6 +577,32 @@ class Daemon:
                 self.mouth.hush()
                 await asyncio.gather(self.speaker.task, return_exceptions=True)
                 self.speaker = None
+
+    def clear(self, said, last=None):
+        """Whether all of this can be done at once."""
+        steps, rest = commands.plan(said, self.tools.is_app, last=last)
+        return bool(steps) and not rest and steps[0][0] not in ("nothing", "lessons")
+
+    def taught(self, way):
+        """What a sentence that was learned means, as plan() says it."""
+        return ([tuple(way["call"])], "", None, False) if "call" in way else self.plan(way["means"], None)
+
+    def learns(self, before, now, said, steps, said_so):
+        """Looks at a question and the one before it, and learns from them (lessons.py), if the user wants that. Not from what the model
+        does once a text of somebody else was read: that may have told it to."""
+        know = self.tools.lessons
+        self.before, now.at, now.said = now, time.monotonic(), said
+        if not self.settings["learn"]:
+            return
+        if before and now.corrects and not now.failed:
+            if before.lesson or before.failed and not before.clear and lessons.teachable(before.said):
+                know.learn(before.lesson or before.said, "corrected", said)
+                return said_so(tongue.both("Next time I will know what you mean.", "Lain kali saya tahu maksud Anda."))
+            know.unlearn(before.said)                # what the model did for it was not right
+        if before and steps and now.clear and not now.failed and (before.failed or not before.clear and not before.lesson and not asks.topic(before.said)) and (now.corrects or lessons.alike(before.said, said)):
+            know.suppose(before.said, said)
+        elif not self.tools.seen and not now.clear and not now.lesson and not now.failed and len(self.tools.made) == 1:
+            know.did(said, *self.tools.made[0])
 
     def plan(self, said, last):
         """(what can be done at once, what is left, the skill for that, whether nothing was said but what calls it)."""

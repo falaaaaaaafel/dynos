@@ -8,7 +8,7 @@
   dynio voice NAME          choose a voice and hear it
   dynio models              list the language models and whether they are here
   dynio download NAME       fetch a language model
-  dynio set NAME VALUE      model auto|small|large, history on|off, place "Jakarta, Indonesia"
+  dynio set NAME VALUE      model auto|small|large, history on|off, learn on|off, place "Jakarta, Indonesia"
   dynio status              what it is doing now
 
 With a skill, for work with code and texts. Only the result is printed on stdout, so it fits into a pipe:
@@ -287,7 +287,7 @@ def main(args=None):
         line.send(do="preview", voice=rest[0])
         follow(line)
     elif do == "set":
-        value = {"on": True, "off": False}.get(rest[1], rest[1]) if rest[0] == "history" else rest[1]
+        value = {"on": True, "off": False}.get(rest[1], rest[1]) if rest[0] in ("history", "learn") else rest[1]
         line.send(do="set", **{rest[0]: value})
         line.wait("settings")
     elif do == "models":

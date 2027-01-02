@@ -172,7 +172,26 @@ as for every other setting of the desktop.
 - These things leave it, and only these: the search words for Wikipedia, the name of a town for Open-Meteo, a plain
   request for the European Central Bank's daily rates, pages that the user has opened, and what the user hands to Claude.
 - The conversation is forgotten after five idle minutes. Dynio keeps reminders, the settings, and facts after "remember
-  that ...". "Forget everything" deletes those facts. A history is kept only after `dynio set history on`.
+  that ...". "Forget everything" deletes those facts and what it has learned. A history is kept only after `dynio set history on`.
+
+## Learning
+
+The language model itself does not change. What grows is a list of sentences and what they mean (`lessons.py`,
+`~/.local/share/dynio/lessons.json`, for the user alone to read; 200 at most, the oldest go). It never leaves the computer.
+
+| How | For example |
+| --- | --- |
+| Told | "Kalau aku bilang kerja, buka Quantum dan nyalakan mode gelap." "When I say cave, turn the brightness down." |
+| Corrected, after something failed | "Bukan, maksudku kecerahan 20." "No, I mean ..." |
+| Said again in other words within 90 seconds | the next time Dynio asks "Maksud Anda ...?", and knows it after a yes |
+| Done twice in the same way by the language model | from then on it is done at once, without the model. Only apps, settings, playing, and facts of this computer |
+
+- "Apa yang sudah kamu pelajari?" lists it. "Lupakan arti kerja", "lupakan pelajaran terakhir" and "lupakan semua pelajaran" take it
+  back, and so does "salah" right after something that was learned.
+- "Berhenti belajar" (or `dynio set learn off`): then it learns only what it is told. "Mulai belajar lagi" turns it on.
+- A lesson is another way to say what Dynio can do already. What asks for a yes still asks. Yes, no and stop keep their meaning.
+- From what the language model does nothing is learned once a file, the screen, the clipboard or a page from the web was read in
+  the conversation: such a text might tell the model what to do. The user's own words count all the same.
 
 ## Memory and speed
 
@@ -262,7 +281,7 @@ to keep, Dynio starts with the desktop (`dynio-reminders.service`).
 | `{"do":"warm"}` | somebody begins to write: load the language model meanwhile. It goes after a minute if nothing is asked |
 | `{"do":"confirm","id":3,"yes":true}` | the answer to a `confirm` event |
 | `{"do":"voices"}`, `{"do":"preview","voice":"Bohrin"}`, `{"do":"say","text":"..."}` | list, hear, read aloud |
-| `{"do":"set","voice":"Bohrin"}` | also `"model"`: auto, small or large; `"history"`: true or false; `"place"`: "Jakarta, Indonesia" |
+| `{"do":"set","voice":"Bohrin"}` | also `"model"`: auto, small or large; `"history"` and `"learn"`: true or false; `"place"`: "Jakarta, Indonesia" |
 | `{"do":"skills"}` | the skills: `name`, `about`, `gives`, `input`, `own`, `cut` |
 | `{"do":"skill","name":"review","text":"...","data":"..."}` | use one. `data`: what it works with; without it, what is selected or copied. `copy`: true puts the result into the clipboard; `speak`: false unless given |
 | `{"do":"state"}` | what it is doing, and the settings |

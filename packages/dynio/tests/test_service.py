@@ -39,7 +39,7 @@ class Socket(unittest.TestCase):
             self.assertIn("not a choice", (await s.until("error"))[-1]["text"])
             s.send(do="state")
             self.assertEqual({**(await s.until("state"))[-1], "version": 0},
-                             {"event": "state", "state": "idle", "version": 0, "voice": "Bohrin", "model": "auto", "history": False, "place": ""})
+                             {"event": "state", "state": "idle", "version": 0, "voice": "Bohrin", "model": "auto", "history": False, "learn": True, "place": ""})
             s.send(do="set", voice="Curielle")
             await s.until("settings")
 

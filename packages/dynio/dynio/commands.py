@@ -6,7 +6,7 @@ the sentence needs more than this. It only takes a sentence that fits a pattern 
 import re
 from datetime import datetime, timedelta
 
-from . import asks, desk, dev, facts, hand, times
+from . import asks, desk, dev, facts, hand, lessons, times
 
 ONES = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
                                    "seventeen eighteen nineteen".split())}
@@ -67,7 +67,7 @@ REPEATS = [("weekdays", rf"{EVERY} (?:weekday|work(?:ing)? ?day|hari kerja)\b"),
 # What only tells, and changes nothing.
 TELLS = {"machine", "now", "islamic", "weather", "time_in", "dates", "calculate"}
 # Nothing may be taken from behind these: what follows belongs to them.
-WHOLE = {"nothing", "calculate", "remember", "remind", "desk", "talk", "files", "open_page"}
+WHOLE = {"nothing", "calculate", "remember", "remind", "desk", "talk", "files", "open_page", "lessons"}
 
 
 def digits(text):
@@ -152,6 +152,8 @@ def parse(text, is_app=lambda name: False, now=None, last=None):
     said = re.sub(r"\s+", " ", text).strip().rstrip(".!?")
     if handed := hand.wanted(said):
         return "claude", handed
+    if taught := lessons.asked(text, lambda pattern: re.fullmatch(pattern, re.sub("^" + POLITE, "", simple(text)))):
+        return "lessons", dict(zip(("action", "said", "means"), taught))
     s = simple(text)
     s = re.sub("^" + POLITE, "", s)
     s = re.sub(AFTER + "$", "", s)

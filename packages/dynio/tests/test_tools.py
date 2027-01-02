@@ -18,7 +18,7 @@ RULES = [
     ("look_up", {"topic": "Newton"}, 0, 1, 0), ("weather", {"place": "London"}, 0, 1, 0), ("remember", {"fact": "x"}, 0, 1, 1), ("forget", {}, 1, 1, 1),
     ("read", {"source": "clipboard"}, 0, 0, 0), ("find_files", {"name": "x"}, 0, 0, 0), ("remind", {"text": "", "at": "x"}, 0, 0, 0),
     ("reminders", {"action": "list"}, 0, 0, 0), ("calculate", {"expression": "1+1"}, 0, 0, 0), ("time_in", {"place": "London"}, 0, 0, 0),
-    ("dates", {"start": "today"}, 0, 0, 0), ("memories", {}, 0, 0, 0), ("now", {"what": "time"}, 0, 0, 0), ("voice", {"name": "Bohrin"}, 0, 0, 0), ("nothing", {}, 0, 0, 0),
+    ("dates", {"start": "today"}, 0, 0, 0), ("memories", {}, 0, 0, 0), ("now", {"what": "time"}, 0, 0, 0), ("voice", {"name": "Bohrin"}, 0, 0, 0), ("nothing", {}, 0, 0, 0), ("lessons", {"action": "list"}, 0, 0, 0),
     ("desk", {"action": "left"}, 0, 0, 0), ("talk", {"about": "hello"}, 0, 0, 0), ("files", {"name": "x"}, 0, 0, 0), ("islamic", {"what": "date"}, 0, 0, 0),
     ("project", {"what": "branch"}, 0, 0, 0), ("project_run", {"command": "cargo test", "folder": "/tmp/app"}, 1, 1, 1), ("project_run", {"command": "git push", "folder": "/tmp/app"}, 1, 1, 1),
     ("machine", {"what": "ports"}, 0, 0, 0), ("convert", {"how": "uuid"}, 0, 0, 0), ("claude", {"task": "fix it", "folder": "~"}, 1, 1, 1),
@@ -99,7 +99,7 @@ class Rules(unittest.TestCase):
 
     def test_the_model_does_not_see_the_spoken_only_tools(self):
         names = {s["function"]["name"] for s in tools.schemas()}
-        self.assertFalse(names & {"forget", "memories", "voice", "nothing", "files", "talk", "desk", "project", "project_run", "machine", "convert", "claude"})
+        self.assertFalse(names & {"forget", "memories", "voice", "nothing", "files", "talk", "desk", "project", "project_run", "machine", "convert", "claude", "lessons"})
         for s in tools.schemas():                    # nor the parameters that only the parser fills in
             hidden = {p.rstrip("?*") for p in tools.TOOLS[s["function"]["name"]].params if p.endswith("*")}
             self.assertFalse(hidden & set(s["function"]["parameters"]["properties"]))

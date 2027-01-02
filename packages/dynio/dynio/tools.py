@@ -27,7 +27,7 @@ import urllib.parse
 from collections import namedtuple
 from datetime import datetime, timedelta
 
-from . import desk, dev, facts, hand, here, state
+from . import commands, desk, dev, facts, hand, here, lessons, skills, state, tongue
 
 FREE, EFFECT, LOOKUP, ASK = "free", "effect", "lookup", "ask"
 Tool = namedtuple("Tool", "about params level doing")
@@ -79,6 +79,7 @@ TOOLS = {
     "machine": Tool("", {"what": choice(*dev.MACHINE), "about?": TEXT, "more?": TEXT}, FREE, "Looking at the computer"),
     "convert": Tool("", {"how": choice(*dev.CONVERT), "source?": TEXT, "text?": TEXT, "more?": TEXT}, FREE, ""),
     "claude": Tool("", {"task*": TEXT, "folder*": TEXT}, ASK, "Opening Claude"),
+    "lessons": Tool("", {"action": TEXT, "said?": TEXT, "means?": TEXT}, FREE, ""),
     "nothing": Tool("", {}, FREE, ""),
 }
 # What people call an app by what it is: (the app of dynOS, its category in .desktop files, words).
@@ -247,6 +248,7 @@ class Tools:
         self.seen, self.sources = set(), set()       # sources: whose data the answer uses; the daemon empties it for each question
         self._apps = (0, [])
         self.wish = ""                               # what the user wanted before this, for "give it to Claude"
+        self.lessons, self.made = lessons.Lessons(settings), []     # made: what was done for this question; the daemon empties it
         self.last = None                             # (tool, arguments, answer) of what was done last: "and tomorrow?" refers to it
         self.dev = dev.Dev(self)
         self.here = here.Here(lambda *command, **more: self.run(*command, **more), self.shell_setting)
@@ -275,10 +277,11 @@ class Tools:
             self.doing(name, text[:1].upper() + text[1:])
         if name in BRINGS:
             self.seen.add(BRINGS[name])          # before it runs: a tool that fails half-way may have read something
-        answer = getattr(self, "reminders_" if name == "reminders" else name)(**args)
+        answer = getattr(self, f"{name}_" if name in ("reminders", "lessons") else name)(**args)
         answer = await answer if asyncio.iscoroutine(answer) else answer
         self.sources |= {s for s in SOURCES if name in FACTS and s in answer}
         self.last = name, args, answer
+        self.made.append((name, args))
         return answer
 
     # ---- Apps, pages and files
@@ -615,7 +618,31 @@ class Tools:
 
     def forget(self):
         self.settings.forget()
+        self.lessons.clear()
         return "I have forgotten all of it."
+
+    def lessons_(self, action, said="", means=""):
+        know, shown = self.lessons, re.sub(r"\s+", " ", said)[:80]
+        if action == "teach":
+            steps, rest = commands.plan(means, self.is_app)
+            if not lessons.teachable(said):
+                raise ValueError(tongue.both(f"“{shown}” cannot get another meaning.", f"“{shown}” tidak bisa diberi arti lain."))
+            if (rest or not steps or steps[0][0] in ("lessons", "nothing")) and not skills.choose(means, skills.every()):
+                raise ValueError(tongue.both(f"I do not know yet how to do “{means[:80]}” at once. Say it in another way.", f"Saya belum bisa langsung mengerjakan “{means[:80]}”. Coba katakan dengan cara lain."))
+            know.learn(said, "told", means)
+            return tongue.both(f"I have learned it: “{shown}” means “{means[:80]}”.", f"Sudah saya pelajari: “{shown}” berarti “{means[:80]}”.")
+        if action == "list":
+            return know.spoken()
+        if action in ("on", "off"):
+            self.settings.set("learn", action == "on")
+            return tongue.both("I am learning from you again.", "Saya belajar lagi dari Anda.") if action == "on" else tongue.both("I only learn now what you teach me yourself.", "Sekarang saya hanya belajar dari yang Anda ajarkan langsung.")
+        if action == "forget all":
+            know.clear()
+            return tongue.both("I have forgotten all my lessons.", "Semua pelajaran sudah saya lupakan.")
+        said = know.last() or "" if action == "forget last" else said
+        if not said or not know.unlearn(said):
+            return tongue.both("I had not learned that.", "Itu belum pernah saya pelajari.")
+        return tongue.both(f"I have forgotten what “{said[:80]}” means.", f"Arti “{said[:80]}” sudah saya lupakan.")
 
     def voice(self, name):
         self.settings.set("voice", name)
