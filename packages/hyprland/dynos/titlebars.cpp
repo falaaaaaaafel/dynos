@@ -676,7 +676,7 @@ namespace {
     // these two corners without the rounding.
     class CSquareTopPass : public IPassElement {
       public:
-        CSquareTopPass(UP<IPassElement>&& original) : m_original(std::move(original)) {}
+        CSquareTopPass(UP<IPassElement>&& original, double above) : m_original(std::move(original)), m_above(above) {}
         virtual ~CSquareTopPass() = default;
 
         static bool fits(CSurfacePassElement& surface, PHLWINDOW window) {
@@ -729,7 +729,13 @@ namespace {
             // The app has heard about this frame already.
             const bool WAS = std::exchange(noFeedback(frame), true);
             state.damage   = corners;
+#if DYNO_HYPR >= 57
+            const auto PART = makeUnique<CSurfacePassElement>(part);
+            PART->glass     = surface().glass;
+            Compat::draw(frame, PART, corners);
+#else
             Compat::draw(frame, part, corners);
+#endif
             noFeedback(frame) = WAS;
             state.damage      = DAMAGE;
             return {};
@@ -762,11 +768,21 @@ namespace {
         ePassElementType type() override {
             return EK_CUSTOM;
         }
+#if DYNO_HYPR >= 57
+        // Its glass is kept like that of every other window (Panes.cpp), and reaches up behind the bar.
+        CSurfacePassElement* surfaceElement() override {
+            return &surface();
+        }
+        double barAbove() override {
+            return m_above;
+        }
+#endif
 
       private:
         CSurfacePassElement& surface() {
             return *static_cast<CSurfacePassElement*>(m_original.get());
         }
+
 
         // The numbers are those of Hyprland's own drawSurface.
         void blur(Frame frame) {
@@ -780,6 +796,7 @@ namespace {
         }
 
         UP<IPassElement> m_original;
+        double           m_above = 0; // the height of the bar
     };
 
 #if DYNO_HYPR >= 57
@@ -1113,7 +1130,7 @@ namespace {
             } else if (mine && element->type() == EK_SURFACE) {
                 if (auto* surface = static_cast<CSurfacePassElement*>(element.get()); CSquareTopPass::fits(*surface, window)) {
                     mine->m_place.square = mine->m_place.square || surface->m_data.mainSurface;
-                    element              = makeUnique<CSquareTopPass>(std::move(element));
+                    element              = makeUnique<CSquareTopPass>(std::move(element), BAR->onScreen().h);
                 }
             }
         });

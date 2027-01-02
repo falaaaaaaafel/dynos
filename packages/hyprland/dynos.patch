@@ -1759,8 +1759,29 @@ index 0707871..bff0d01 100644
  
      // create a frame
      const auto FRAME = PROTO::toplevelExport->m_frames.emplace_back(
+diff --git a/src/protocols/core/Compositor.cpp b/src/protocols/core/Compositor.cpp
+index f3fa66e..0496cde 100644
+--- a/src/protocols/core/Compositor.cpp
++++ b/src/protocols/core/Compositor.cpp
+@@ -16,6 +16,7 @@
+ #include "config/ConfigValue.hpp"
+ #include "../../managers/eventLoop/EventLoopManager.hpp"
+ #include "../../state/MonitorState.hpp"
++#include "../../dynos/First.hpp"
+ #include "protocols/types/SurfaceRole.hpp"
+ #include "render/Texture.hpp"
+ #include <cstring>
+@@ -610,6 +611,8 @@ CBox CWLSurfaceResource::extends() {
+ }
+ 
+ void CWLSurfaceResource::scheduleState(WP<SSurfaceState> state) {
++    Dynos::lift(*this, *state); // dynOS: a panel does not wait behind an app
++
+     auto whenReadable = [this, surf = m_self](WP<SSurfaceState> state) {
+         if (!surf || !state)
+             return;
 diff --git a/src/render/ElementRenderer.cpp b/src/render/ElementRenderer.cpp
-index e6ffe0f..3069d54 100644
+index e6ffe0f..1b2fff0 100644
 --- a/src/render/ElementRenderer.cpp
 +++ b/src/render/ElementRenderer.cpp
 @@ -1,3 +1,6 @@
@@ -1947,19 +1968,25 @@ index e6ffe0f..3069d54 100644
      const auto transformClipRegion = [&element, &m_renderData] {
          CRegion clipRegion = element->m_data.clipRegion.copy();
          m_renderData.renderModif.applyToRegion(clipRegion);
-@@ -491,8 +564,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -491,11 +564,13 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
          const auto& surface = element->m_data.surface;
          const auto& box     = element->m_data.box;
          CRegion     inverseOpaque;
 -        if (element->m_data.a >= 1.f && surface && std::round(surface->m_current.size.x * m_renderData.pMonitor->m_scale) == box.w &&
 -            std::round(surface->m_current.size.y * m_renderData.pMonitor->m_scale) == box.h) {
+-            pixman_box32_t surfbox = {0, 0, surface->m_current.size.x * surface->m_current.scale, surface->m_current.size.y * surface->m_current.scale};
 +        const auto& own     = element->m_data.surfaceBox ? *element->m_data.surfaceBox : box; // dynOS
 +        if (element->m_data.a >= 1.f && surface && std::round(surface->m_current.size.x * m_renderData.pMonitor->m_scale) == own.w &&
 +            std::round(surface->m_current.size.y * m_renderData.pMonitor->m_scale) == own.h) {
-             pixman_box32_t surfbox = {0, 0, surface->m_current.size.x * surface->m_current.scale, surface->m_current.size.y * surface->m_current.scale};
++            // dynOS: both are as large as the surface. Times the scale of its buffer, no app that draws at 2 would ever be solid.
++            pixman_box32_t surfbox = {0, 0, surface->m_current.size.x, surface->m_current.size.y};
              inverseOpaque          = surface->m_current.opaque;
-             inverseOpaque.invert(&surfbox).intersect(0, 0, surface->m_current.size.x * surface->m_current.scale, surface->m_current.size.y * surface->m_current.scale);
-@@ -503,6 +577,8 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+-            inverseOpaque.invert(&surfbox).intersect(0, 0, surface->m_current.size.x * surface->m_current.scale, surface->m_current.size.y * surface->m_current.scale);
++            inverseOpaque.invert(&surfbox).intersect(0, 0, surface->m_current.size.x, surface->m_current.size.y);
+ 
+             if (inverseOpaque.empty()) {
+                 element->m_data.blur = false;
+@@ -503,6 +578,8 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
                  draw(ctx, element, damage);
                  return;
              }
@@ -1968,7 +1995,7 @@ index e6ffe0f..3069d54 100644
          } else
              inverseOpaque = {0, 0, element->m_data.box.width, element->m_data.box.height};
  
-@@ -511,7 +587,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -511,7 +588,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
  
          //   vvv TODO: layered blur fbs?
          SP<IFramebuffer> blurredFB;
@@ -1979,7 +2006,7 @@ index e6ffe0f..3069d54 100644
              inverseOpaque.translate(box.pos());
              m_renderData.renderModif.applyToRegion(inverseOpaque);
              inverseOpaque.intersect(element->m_data.damage);
-@@ -519,7 +597,7 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -519,7 +598,7 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
              m_renderData.renderModif.applyToBox(patternBox);
              std::optional<SBlurShape> shape;
              if (!element->m_data.blurShapeInvalid) {
@@ -1988,7 +2015,7 @@ index e6ffe0f..3069d54 100644
                  m_renderData.renderModif.applyToBox(shapeBox);
                  if (std::abs(shapeBox.rot) < 0.0001F)
                      shape = SBlurShape{
-@@ -527,7 +605,11 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -527,7 +606,11 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
                          .radius        = std::max(sc<float>(element->m_data.round), 0.F),
                          .roundingPower = element->m_data.roundingPower,
                      };
@@ -2000,7 +2027,7 @@ index e6ffe0f..3069d54 100644
              blurredFB = g_pHyprRenderer->blurMainFramebuffer(
                  ctx, element->m_data.a, inverseOpaque,
                  {.patternBox = patternBox, .owner = element->m_data.blurOwner, .shape = shape, .workspacePresentation = element->m_data.workspacePresentation});
-@@ -645,6 +727,8 @@ void IElementRenderer::drawTransformedWindow(CRenderContext& ctx, WP<CTransforme
+@@ -645,6 +728,8 @@ void IElementRenderer::drawTransformedWindow(CRenderContext& ctx, WP<CTransforme
  
      const auto      PWINDOW           = element->m_data.window.lock();
      bool            applyTransformers = PWINDOW && !element->m_data.standalone && !element->m_data.renderingSnapshot;
@@ -2023,19 +2050,20 @@ index 17d8c38..fd8029c 100644
  
  void CHyprGLRenderer::unsetEGL() {
 diff --git a/src/render/OpenGL.cpp b/src/render/OpenGL.cpp
-index cb2801c..7c725cf 100644
+index cb2801c..483c4de 100644
 --- a/src/render/OpenGL.cpp
 +++ b/src/render/OpenGL.cpp
-@@ -9,6 +9,8 @@
+@@ -9,6 +9,9 @@
  #include <random>
  #include <pango/pangocairo.h>
  #include "OpenGL.hpp"
 +#include "../dynos/Glass.hpp"
 +#include "../dynos/Panes.hpp"
++#include "../dynos/Ready.hpp"
  #include "../desktop/view/window/WindowPresentation.hpp"
  #include "Renderer.hpp"
  #include "SceneResources.hpp"
-@@ -947,6 +949,7 @@ void CHyprOpenGLImpl::end(CRenderContext& ctx) {
+@@ -947,6 +950,7 @@ void CHyprOpenGLImpl::end(CRenderContext& ctx) {
  static const std::vector<std::string> SHADER_INCLUDES = {
      "defines.h",       "constants.h",      "cm_helpers.glsl", "rounding.glsl", "CM.glsl",         "tonemap.glsl",     "gain.glsl",     "border.glsl",      "shadow.glsl",
      "inner_glow.glsl", "blurprepare.glsl", "blur1.glsl",      "blur2.glsl",    "blurFinish.glsl", "motion_blur.glsl", "gradient.glsl", "glassFinish.glsl", "fluidJar.glsl",
@@ -2043,7 +2071,7 @@ index cb2801c..7c725cf 100644
  };
  
  // order matters, see ePreparedFragmentShader
-@@ -983,6 +986,11 @@ const std::array<std::string, SH_FRAG_LAST> FRAG_SHADERS = {
+@@ -983,6 +987,11 @@ const std::array<std::string, SH_FRAG_LAST> FRAG_SHADERS = {
      "acrylicfinish.frag",
      "aurorafinish.frag",
      "hazefinish.frag",
@@ -2055,7 +2083,7 @@ index cb2801c..7c725cf 100644
  };
  
  bool CHyprOpenGLImpl::initShaders(const std::string& path) {
-@@ -1499,6 +1507,8 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
+@@ -1499,6 +1508,8 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
  
      if (data.motionBlur.enabled)
          shaderFeatures |= SH_FEAT_MOTION_BLUR;
@@ -2064,7 +2092,7 @@ index cb2801c..7c725cf 100644
  
      if (data.discardActive)
          shaderFeatures |= SH_FEAT_DISCARD;
-@@ -1552,7 +1562,10 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
+@@ -1552,7 +1563,10 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
      shader->setUniformFloat(SHADER_ALPHA, alpha);
  
      if (shaderFeatures & SH_FEAT_BLUR) {
@@ -2076,7 +2104,7 @@ index cb2801c..7c725cf 100644
  
          shader->setUniformInt(SHADER_BLURRED_BG, 1);
          shader->setUniformFloat(SHADER_BLUR_ALPHA, data.blurA);
-@@ -1579,8 +1592,13 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
+@@ -1579,8 +1593,13 @@ WP<CShader> CHyprOpenGLImpl::renderToFBInternal(CRenderContext& ctx, SP<ITexture
          shader->setUniformInt(SHADER_DISCARD_ALPHA, 0);
      }
  
@@ -2092,7 +2120,7 @@ index cb2801c..7c725cf 100644
      // Rounded corners
      shader->setUniformFloat2(SHADER_TOP_LEFT, TOPLEFT.x, TOPLEFT.y);
      shader->setUniformFloat2(SHADER_FULL_SIZE, FULLSIZE.x, FULLSIZE.y);
-@@ -1643,6 +1661,24 @@ void CHyprOpenGLImpl::renderTextureInternal(CRenderContext& ctx, SP<ITexture> te
+@@ -1643,6 +1662,24 @@ void CHyprOpenGLImpl::renderTextureInternal(CRenderContext& ctx, SP<ITexture> te
      CBox newBox = box;
      ctx.m_data.renderModif.applyToBox(newBox);
  
@@ -2117,7 +2145,7 @@ index cb2801c..7c725cf 100644
      // get the needed transform for this texture
      // wl_surface::set_buffer_transform: "The compositor applies the inverse of this transformation whenever it uses the buffer contents."
      Hyprutils::Math::eTransform TRANSFORM = Math::invertTransform(tex->m_transform);
-@@ -1885,7 +1921,7 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1885,7 +1922,7 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
      static auto PBLEND        = CConfigValue<Config::INTEGER>("render:use_shader_blur_blend");
      const auto  NEEDS_STENCIL = data.discardMode != 0 && (!data.blockBlurOptimization || (data.discardMode & DISCARD_ALPHA));
      const bool  SHADERBLEND   = *PBLEND || data.forceBlurBlend;
@@ -2126,7 +2154,7 @@ index cb2801c..7c725cf 100644
  
          if (NEEDS_STENCIL) {
              disableScissor(); // allow the entire window and stencil to render
-@@ -1916,6 +1952,9 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1916,6 +1953,9 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
                                .currentLS                   = data.currentLS,
                                .primarySurfaceUVTopLeft     = ctx.m_data.primarySurfaceUVTopLeft,
                                .primarySurfaceUVBottomRight = ctx.m_data.primarySurfaceUVBottomRight,
@@ -2136,7 +2164,7 @@ index cb2801c..7c725cf 100644
                            }); // discard opaque and alpha < discardOpacity
  
              glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-@@ -1932,9 +1971,8 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1932,9 +1972,8 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
  
          // handle ext-background-effect-v1 blur region if specified
          CRegion blurClipRegion = data.clipRegion;
@@ -2148,7 +2176,7 @@ index cb2801c..7c725cf 100644
              protocolBlur.intersect(CBox{0, 0, box.width, box.height});
              protocolBlur.scale(m_renderData.pMonitor->m_scale);
              protocolBlur.translate(box.pos());
-@@ -1949,6 +1987,18 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1949,6 +1988,18 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
          if (!data.blockBlurOptimization)
              ctx.m_data.renderModif.enabled = false;
  
@@ -2167,7 +2195,7 @@ index cb2801c..7c725cf 100644
          renderTextureInternal(ctx, data.blurredBG, box,
                                STextureRenderData{
                                    .damage         = data.damage,
-@@ -1967,6 +2017,7 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1967,6 +2018,7 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
  
                                    .primarySurfaceUVTopLeft     = monitorSpaceBox.pos() / m_renderData.pMonitor->m_transformedSize,
                                    .primarySurfaceUVBottomRight = (monitorSpaceBox.pos() + monitorSpaceBox.size()) / m_renderData.pMonitor->m_transformedSize,
@@ -2175,7 +2203,7 @@ index cb2801c..7c725cf 100644
                                });
  
          ctx.m_data.renderModif.enabled = renderModif;
-@@ -1999,6 +2050,9 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
+@@ -1999,6 +2051,9 @@ void CHyprOpenGLImpl::renderTextureWithBlurInternal(CRenderContext& ctx, SP<ITex
  
                                .primarySurfaceUVTopLeft     = ctx.m_data.primarySurfaceUVTopLeft,
                                .primarySurfaceUVBottomRight = ctx.m_data.primarySurfaceUVBottomRight,
@@ -2185,6 +2213,22 @@ index cb2801c..7c725cf 100644
                            });
  
      GLFB(ctx.m_data.currentFB)->invalidate({GL_DEPTH_STENCIL_ATTACHMENT});
+@@ -2591,6 +2646,7 @@ WP<CShader> CHyprOpenGLImpl::getShaderVariant(ePreparedFragmentShader frag, Shad
+ }
+ 
+ WP<CShader> CHyprOpenGLImpl::getShaderVariant(ePreparedFragmentShader frag, const SShaderVariant& variant) {
++    Dynos::shaderAsked(); // dynOS
+     auto& variants = m_shaders->fragVariants[frag];
+     auto  it       = variants.find(variant);
+ 
+@@ -2605,6 +2661,7 @@ WP<CShader> CHyprOpenGLImpl::getShaderVariant(ePreparedFragmentShader frag, cons
+             LOG(Log::ERR, "shader features {} failed for {}", variant.features, FRAG_SHADERS[frag]);
+ 
+         it = variants.emplace(variant, std::move(shader)).first;
++        Dynos::shaderMade(frag, variant); // dynOS: the next time it is there before anybody needs it
+         return it->second;
+     }
+ 
 diff --git a/src/render/OpenGL.hpp b/src/render/OpenGL.hpp
 index ffaa353..8d24d7b 100644
 --- a/src/render/OpenGL.hpp
@@ -2764,22 +2808,32 @@ index 913be94..97ee253 100644
          for (auto& el : m_passElements) {
              el.elementDamage = m_damage;
 diff --git a/src/render/pass/PassElement.hpp b/src/render/pass/PassElement.hpp
-index 75738fb..ea7649e 100644
+index 75738fb..75523ff 100644
 --- a/src/render/pass/PassElement.hpp
 +++ b/src/render/pass/PassElement.hpp
-@@ -6,6 +6,9 @@
+@@ -6,6 +6,10 @@
  namespace Render {
      class CRenderContext;
  }
 +namespace Dynos {
 +    struct SPanePlan;
 +}
++class CSurfacePassElement;
  
  enum ePassElementType : uint8_t {
      EK_UNKNOWN = 0,
-@@ -43,6 +46,7 @@ class IPassElement {
+@@ -42,7 +46,16 @@ class IPassElement {
+     virtual bool                disableSimplification(Render::CRenderContext& ctx);
      virtual bool                requiresFullDamage(Render::CRenderContext& ctx);
  
++    // dynOS: the surface that it draws, and how high the title bar above that is
++    virtual CSurfacePassElement* surfaceElement() {
++        return nullptr;
++    }
++    virtual double barAbove() {
++        return 0;
++    }
++
      // cached results, computed once per frame in CRenderPass::render()
 -    bool needsLiveBlurCached       = false;
 -    bool needsPrecomputeBlurCached = false;
@@ -2859,7 +2913,7 @@ index a67f1e5..b4b8e3b 100644
  
      const float ALPHA = m_data.alpha * m_data.fadeAlpha * (PSURFACE ? PSURFACE->m_alphaModifier * PSURFACE->m_overallOpacity : 1.F);
 diff --git a/src/render/pass/SurfacePassElement.hpp b/src/render/pass/SurfacePassElement.hpp
-index 86f402e..c8359c4 100644
+index 86f402e..6e6f04f 100644
 --- a/src/render/pass/SurfacePassElement.hpp
 +++ b/src/render/pass/SurfacePassElement.hpp
 @@ -48,11 +48,15 @@ class CSurfacePassElement : public IPassElement {
@@ -2878,7 +2932,18 @@ index 86f402e..c8359c4 100644
      };
  
      CSurfacePassElement(const SRenderData& data);
-@@ -76,6 +80,9 @@ class CSurfacePassElement : public IPassElement {
+@@ -69,6 +73,10 @@ class CSurfacePassElement : public IPassElement {
+         return "CSurfacePassElement";
+     }
+ 
++    virtual CSurfacePassElement* surfaceElement() {
++        return this;
++    }
++
+     virtual ePassElementType type() {
+         return EK_SURFACE;
+     };
+@@ -76,6 +84,9 @@ class CSurfacePassElement : public IPassElement {
      SRenderData m_data;
  
      CBox        getTexBox();

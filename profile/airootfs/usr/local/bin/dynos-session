@@ -52,6 +52,7 @@ touch "$log/started"                                     # before anybody asks w
     if grep -qs '^\[' "$conf/kdeconnect/trusted_devices"; then kdeconnectd & fi
 ) >>"$log/background.log" 2>&1 &
 systemctl --user stop dynos-session.target 2>/dev/null   # left over from the previous session
-if command -v start-hyprland >/dev/null; then start-hyprland; else Hyprland; fi; code=$?
+first=/usr/lib/dynos/first; [[ -x $first ]] || first=Hyprland      # with the right to go before the apps
+if command -v start-hyprland >/dev/null; then start-hyprland --path "$first"; else "$first"; fi; code=$?
 systemctl --user stop dynos-session.target
 exit "$code"

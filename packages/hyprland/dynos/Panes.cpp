@@ -277,7 +277,8 @@ static SKey keyOf(const SBlurShape& shape, const std::string& owner, double scal
             .scale      = static_cast<float>(scale)};
 }
 
-static eGlass wanted(CRenderContext& ctx, CSurfacePassElement& element, const SRenderModifData* modif, SWanted& out) {
+// `above`: the height of the title bar, which lies on the same pane.
+static eGlass wanted(CRenderContext& ctx, CSurfacePassElement& element, double above, const SRenderModifData* modif, SWanted& out) {
     static auto PIGNOREOPACITY = CConfigValue<Config::INTEGER>("decoration:blur:ignore_opacity");
     const auto& DATA           = element.m_data;
     if (!DATA.popup && DATA.surfaceCounter != 0)
@@ -295,6 +296,8 @@ static eGlass wanted(CRenderContext& ctx, CSurfacePassElement& element, const SR
         return eGlass::NONE;
     out.box        = element.hasBody() ? element.getDrawBox().scale(SCALE).round() : SURFACE;
     CBox      pane = element.hasBody() ? element.getBodyBox().scale(SCALE).round() : SURFACE;
+    pane.y -= std::round(above * SCALE);
+    pane.h += std::round(above * SCALE);
 
     const float A = DATA.alpha * DATA.fadeAlpha * (OWNER ? OWNER->m_alphaModifier : 1.F);
     out.alpha     = (*PIGNOREOPACITY ? DATA.fadeAlpha : A * DATA.fadeAlpha) * (OWNER ? OWNER->m_overallOpacity : 1.F);
@@ -405,14 +408,16 @@ static eGlass wanted(CRenderContext& ctx, CTexPassElement& element, const SRende
 
 // Whose doing a damage can be. Everything else that is drawn (shadows, borders, plain boxes) has no name, and nor has its damage.
 static const void* nameOf(IPassElement& element) {
-    if (element.type() == EK_SURFACE)
-        return static_cast<CSurfacePassElement&>(element).m_data.surface.get();
+    if (const auto* SURFACE = element.surfaceElement())
+        return SURFACE->m_data.surface.get();
     return element.type() == EK_TEXTURE ? static_cast<CTexPassElement&>(element).m_data.tex.get() : nullptr;
 }
 
 SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement*>& elements) {
     for (auto* element : elements) {
         element->glass.reset();
+        if (auto* surface = element->surfaceElement())
+            surface->glass.reset();
         if (element->type() == EK_TEXTURE)
             static_cast<CTexPassElement*>(element)->m_data.glass.reset();
     }
@@ -446,7 +451,7 @@ SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement
     std::vector<CRegion> covered(elements.size());
     CRegion              cover;
     for (size_t i = elements.size(); i-- > 0;) {
-        if (elements[i]->type() != EK_SURFACE)
+        if (!elements[i]->surfaceElement())
             continue;
         covered[i] = cover;
         if (still(modifs[i]))
@@ -492,8 +497,8 @@ SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement
             kind = wanted(ctx, static_cast<CTexPassElement&>(element), modifs[i], want);
             clip = static_cast<CTexPassElement&>(element).m_data.clipBox;
         } else if (element.needsLiveBlurCached) {
-            kind = wanted(ctx, static_cast<CSurfacePassElement&>(element), modifs[i], want);
-            clip = static_cast<CSurfacePassElement&>(element).m_data.clipBox;
+            kind = wanted(ctx, *element.surfaceElement(), element.barAbove(), modifs[i], want);
+            clip = element.surfaceElement()->m_data.clipBox;
         }
         if (kind == eGlass::NONE)
             element.needsLiveBlurCached = false;
@@ -559,6 +564,8 @@ SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement
         behind.add(fresh);
         element.needsLiveBlurCached = false;
         element.glass               = plan;
+        if (auto* surface = element.surfaceElement())
+            surface->glass = plan;
         if (element.type() == EK_TEXTURE)
             static_cast<CTexPassElement&>(element).m_data.glass = plan;
         DONE();
@@ -738,6 +745,7 @@ void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
         }
     }
     pane.stale.subtract(plan->fresh);
+    plan->fresh.clear(); // an app below a title bar is drawn in two parts, and the first is there when the second is drawn
 }
 
 void Dynos::paintGlass(CRenderContext& ctx, const SP<SPanePlan>& plan, float alpha, const CRegion& where) {

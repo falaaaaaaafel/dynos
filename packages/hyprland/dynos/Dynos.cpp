@@ -1,6 +1,7 @@
 #include "Dynos.hpp"
 #include "WindowMenus.hpp"
 #include "Call.hpp"
+#include "First.hpp"
 #include "Genie.hpp"
 #include "Glass.hpp"
 #include "Hand.hpp"
@@ -9,6 +10,7 @@
 #include "Part.hpp"
 #include "Places.hpp"
 #include "Quick.hpp"
+#include "Ready.hpp"
 #include "Room.hpp"
 #include "Throw.hpp"
 
@@ -458,6 +460,8 @@ static std::string onCommand(const std::string& request) {
         readNames();
         return g_state->keyProblems.empty() ? "ok" : g_state->keyProblems;
     }
+    if (verb == "first")
+        return sayFirst() + "\n" + sayReady();
     if (verb == "press") {
         const auto CHORD = parseChord(what);
         if (!CHORD || !CHORD->key)
@@ -648,6 +652,8 @@ void Dynos::start() {
     readKeys();
     readNames();
     startQuick();
+    startFirst();
+    startReady();
     auto& events = Event::bus()->m_events;
     g_state->listeners.push_back(events.tick.listen([] {
         tickGenies();
@@ -691,6 +697,8 @@ void Dynos::stop() {
     if (!g_state)
         return;
     Titlebars::stop();
+    stopReady();
+    stopFirst();
     stopHand();
     stopRoom();
     stopPlaces();

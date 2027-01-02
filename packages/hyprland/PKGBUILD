@@ -3,23 +3,25 @@
 #   dynos.patch     the few lines of Hyprland that call it
 #   parallax.patch  the same for the wallpaper that moves with the desktops (Parallax.hpp)
 #   wallpaper.c     lays the wallpaper on the screen and keeps no memory for it; wallpaper-paint.cpp paints it
+#   first.c         starts it with the right to go before the apps (hyprland.install gives it, First.hpp says what for)
 #   tests/          run in check()
 # The title bars come from DynoShell: import_titlebars.py turns its plugin into dynos/titlebar*.cpp.
 pkgname=hyprland
 pkgver=0.57.2
-pkgrel=6.26
+pkgrel=6.27
 pkgdesc='The compositor of dynOS: Hyprland with Command keys, physics, and title bars built in'
 arch=(x86_64)
 url=https://github.com/hyprwm/Hyprland
 license=(BSD-3-Clause)
 depends=(aquamarine cairo glib2 glibc glslang hyprcursor hyprgraphics hyprland-guiutils hyprlang hyprutils hyprwire lcms2
-         libcanberra libdrm libei libgcc libglvnd libinput 'libstdc++' libx11 libxcb libxcomposite libxcursor libxfixes
+         libcanberra libcap libdrm libei libgcc libglvnd libinput 'libstdc++' libx11 libxcb libxcomposite libxcursor libxfixes
          libxkbcommon libxrender lua mesa muparser opengl-driver pango pixman re2 sdbus-cpp tomlplusplus util-linux-libs
          wayland wayland-protocols xcb-proto xcb-util xcb-util-errors xcb-util-image xcb-util-keysyms
          xcb-util-renderutil xcb-util-wm xorg-xwayland)
 makedepends=(cmake glaze hyprland-protocols hyprwayland-scanner ninja xorgproto)
 provides=(wayland-compositor)
 options=(!debug !lto)
+install=hyprland.install
 source=("Hyprland-$pkgver.tar.gz::$url/releases/download/v$pkgver/source-v$pkgver.tar.gz")
 sha256sums=('34dbec0738ab88c8228caf89385662688ab1601ea58fbe5c60a6b6ab383db46d')
 
@@ -40,6 +42,7 @@ build() {
     if command -v ccache >/dev/null; then export CMAKE_CXX_COMPILER_LAUNCHER=ccache CMAKE_C_COMPILER_LAUNCHER=ccache; fi
     make release PREFIX=/usr
     gcc -O2 -Wall "$startdir/menu-registrar.c" -o menu-registrar $(pkg-config --cflags --libs libsystemd)
+    gcc -O2 -Wall "$startdir/first.c" -o first
     gcc -O2 -Wall "$startdir/drives.c" -o drives $(pkg-config --cflags --libs libsystemd)
     local given=/usr/share/wayland-protocols x; mkdir -p wall
     for x in "$given"/{staging/alpha-modifier/alpha-modifier-v1,staging/fractional-scale/fractional-scale-v1,stable/viewporter/viewporter,stable/xdg-shell/xdg-shell}.xml protocols/wlr-layer-shell-unstable-v1.xml; do
@@ -63,6 +66,7 @@ check() {
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/places-test.cpp" -o places-test && ./places-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/morph-test.cpp" -o morph-test && ./morph-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/quick-test.cpp" -o quick-test && ./quick-test
+    g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/kinds-test.cpp" -o kinds-test && ./kinds-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/names-test.cpp" -o names-test && ./names-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/keys-test.cpp" "$own/KeyMap.cpp" -o keys-test && ./keys-test "${KEYS_CONF:-$startdir/keys.conf}"
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/opening-test.cpp" -lhyprutils -o opening-test && ./opening-test
@@ -72,7 +76,7 @@ check() {
 package() {
     cd hyprland-source
     make DESTDIR="$pkgdir" install
-    install -Dm755 -t "$pkgdir/usr/lib/dynos" menu-registrar drives wallpaper wallpaper-paint
+    install -Dm755 -t "$pkgdir/usr/lib/dynos" menu-registrar drives first wallpaper wallpaper-paint
     find "$pkgdir" -name '*hyprpm*' -delete
     rm -rf "${pkgdir:?}/usr/include" "${pkgdir:?}/usr/share/pkgconfig"
     install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname/" LICENSE
