@@ -48,6 +48,8 @@ python3 -B tests/usb_lock_test.py >"$t/usb" 2>&1 && ok "USB while the screen is 
 python3 -B tests/signing_test.py >"$t/signing" 2>&1 && ok "signed updates: $(grep -c ^OK "$t/signing") tests passed$(grep "^NOT TESTED" "$t/signing" | sed 's/^/; /' | tr -d '\n')" || { fail "signed updates"; grep -v "^OK" "$t/signing"; }
 python3 -B tests/sandbox_test.py >"$t/sandbox" 2>&1 && ok "what services may do: $(grep -c ^OK "$t/sandbox") tests passed$(grep "^NOT TESTED" "$t/sandbox" | sed 's/^/; /' | tr -d '\n')" || { fail "what services may do"; grep -v "^OK" "$t/sandbox"; }
 python3 -B tests/elsewhere_test.py >"$t/elsewhere" 2>&1 && ok "apps from elsewhere: $(grep -c ^OK "$t/elsewhere") tests passed" || { fail "apps from elsewhere"; grep -v "^OK" "$t/elsewhere"; }
+# Two computers that send to each other over good and bad links take some minutes: beside the rest too, and only where the program is.
+localsend=; command -v dynos-localsend >/dev/null || [[ -n ${DYNOS_LOCALSEND:-} ]] && { { python3 -B tests/localsend_test.py >"$t/localsend" 2>&1; echo $? >"$t/localsend.end"; } & localsend=$!; }
 # The place waits for services that do not answer, more than a minute in all: it runs next to the rest, and is asked at the end.
 if [[ $(uname) == Linux ]] && command -v gnome-keyring-daemon dbus-run-session >/dev/null && python3 -c 'import gi; gi.require_version("Secret", "1")' 2>/dev/null; then
     { python3 -B tests/place_test.py >"$t/place" 2>&1; echo $? >"$t/place.end"; } & place=$!; fi
@@ -85,6 +87,9 @@ done
 for d in $(bash -c 'for f in packages/*/PKGBUILD; do ( . "$f"; printf "%s\n" "${depends[@]}" "${makedepends[@]}" ); done' | sort -u); do
     { cat "$t/available"; names "$t/kait2en"; } | grep -qx "$d" || case $d in opengl-driver|ncurses|glib2|openssl|wayland|dbus|git|cmake|cargo) ;; *) fail "local package dependency does not exist: $d";; esac; done
 
+if [[ -n $localsend ]]; then wait "$localsend" 2>/dev/null
+    [[ $(cat "$t/localsend.end") == 0 ]] && ok "LocalSend between two computers: $(grep -c ^OK "$t/localsend") tests passed$(grep "^NOT TESTED" "$t/localsend" | sed 's/^/; /' | tr -d '\n')" || { fail "LocalSend"; grep -v "^OK" "$t/localsend"; }
+else echo "NOT TESTED: LocalSend between two computers, dynos-localsend is not installed"; fi
 [[ -z ${place:-} ]] || { wait "$place" 2>/dev/null; [[ $(cat "$t/place.end") == 0 ]] && ok "where the computer is: $(grep -c ^OK "$t/place") tests passed" || { fail "where the computer is"; grep -v "^OK" "$t/place"; }; }
 # 4. Files that refer to each other
 A=profile/airootfs

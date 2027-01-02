@@ -1,0 +1,32 @@
+[Unit]
+Description=LocalSend: phones and computers on the same network may ask to send files
+PartOf=dynos-session.target
+# dynos-localsend off
+ConditionPathExists=!%S/dynos-localsend/off
+
+[Service]
+ExecStart=/usr/bin/dynos-localsend serve
+Restart=on-failure
+RestartSec=10
+# Another program has the port: it would have it in ten seconds too.
+RestartPreventExitStatus=69
+Slice=background.slice
+TasksMax=64
+LimitNOFILE=4096
+StateDirectory=dynos-localsend
+StateDirectoryMode=0700
+RuntimeDirectory=dynos-localsend
+RuntimeDirectoryMode=0700
+UMask=0022
+# What it may see and write it decides itself before it listens (Landlock, shut_in in main.rs): only that knows where Downloads is.
+NoNewPrivileges=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @sandbox
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM

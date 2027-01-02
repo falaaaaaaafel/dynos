@@ -28,6 +28,12 @@ lid "Lid closed." "Lid opened." "suspend requested from client PID 1 ('systemctl
 lid ""; say $? "sleep with nothing said about the lid"
 DYNOS_JOURNAL=/nonexistent "$air/usr/local/lib/dynos/lid-open"; say $? "without a journal it sleeps"
 
+# The variables of the firmware: frozen before sleep, and let go again whatever happens.
+units=$air/usr/lib/systemd/system; held=/sys/firmware/efi/efivars
+grep -qx "ExecStartPre=-/usr/bin/fsfreeze --freeze $held" "$units/systemd-suspend.service.d/dynos.conf" && grep -q '^ExecStopPost=.*--no-block restart dynos-firmware-variables.service$' "$units/systemd-suspend.service.d/dynos.conf"
+say $? "the variables of the firmware are not read while only one core works"
+grep -qx "ExecStopPost=-/usr/bin/fsfreeze --unfreeze $held" "$units/dynos-firmware-variables.service"; say $? "and they are let go, also when the wait is cut short"
+
 # The lock: with a dark display at once, with a lit one with its pictures, never twice, and again when it dies.
 bin=$box/bin; mkdir -p "$bin" "$box/home/dynoshell"
 echo 'echo "hyprlock $*" >> "$LOG"; [ -e "$DIES" ] && { rm "$DIES"; exit 139; }; exit 0' > "$bin/hyprlock"; echo 'echo "\"dpmsStatus\": $LIT,"' > "$bin/hyprctl"

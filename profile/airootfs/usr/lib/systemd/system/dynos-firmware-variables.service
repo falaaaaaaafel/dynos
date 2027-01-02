@@ -1,0 +1,9 @@
+[Unit]
+Description=Let the variables of the firmware go again after sleep
+ConditionPathIsMountPoint=/sys/firmware/efi/efivars
+
+[Service]
+Type=oneshot
+# When the desktop has long been back. Whatever ends the wait, also switching off: they are never left frozen.
+ExecStart=/usr/bin/sleep 10
+ExecStopPost=-/usr/bin/fsfreeze --unfreeze /sys/firmware/efi/efivars

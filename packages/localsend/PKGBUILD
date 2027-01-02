@@ -1,0 +1,26 @@
+# LocalSend for dynOS: files to and from every phone and computer on the same network that has the LocalSend app (iOS, Android, Windows,
+# macOS, Linux). Written for dynOS after the published protocol (https://github.com/localsend/protocol), without a window of its own:
+# the share panel sends, and notifications ask before anything comes in.
+# It takes the place of AirDrop (t2-drop), which needed a radio link of its own and was never steady.
+pkgname=dynos-localsend
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Files to and from phones and computers on the same network, with the LocalSend protocol'
+arch=(x86_64)
+url=https://github.com/falaaaaaaafel/dynos
+license=(GPL-3.0-only)
+depends=(gcc-libs glibc systemd)
+makedepends=(cargo)
+optdepends=('xdg-utils: opens what came')
+replaces=(t2-drop)
+conflicts=(t2-drop)
+options=(!debug !lto)   # Cargo.toml has its own
+
+_cargo() { ( cd "$startdir" && CARGO_TARGET_DIR="$srcdir/target" cargo "$@" --locked ); }
+build() { _cargo build --release; }
+# Two of them send to each other on the computer that builds. Two computers with a bad link between them: tests/localsend_test.py.
+check() { _cargo test; }
+package() {
+    install -Dm755 "$srcdir/target/release/dynos-localsend" -t "$pkgdir/usr/bin"
+    install -Dm644 "$startdir/dynos-localsend.service" -t "$pkgdir/usr/lib/systemd/user"
+}
