@@ -26,7 +26,7 @@ function apps(list) {
 }
 
 // What the button to share opens, and what the menus call Share.
-function shares(s) { return s.picks === 0 || s.trash ? [] : join([s.airdrop ? { id: "airdrop", label: "AirDrop…" } : null], [{ id: "copy", label: "Copy" }, { id: "copy-path", label: "Copy as Pathname" }, s.prints ? { id: "print", label: "Print" } : null]) }
+function shares(s) { return s.picks === 0 || s.trash ? [] : join([s.sends ? { id: "send", label: "Send to Device…" } : null], [{ id: "copy", label: "Copy" }, { id: "copy-path", label: "Copy as Pathname" }, s.prints ? { id: "print", label: "Print" } : null]) }
 // Seven dots in one row, as MenuSheet draws them, and the names of all in a menu.
 function dots(s) { return { dots: s.colours.map(c => ({ id: "tag:" + c.name, label: c.name, color: c.colour, on: s.entries.length > 0 && s.entries.every(e => e.tags.indexOf(c.name) >= 0) })) } }
 function archive(s) { return "compress:" + (s.formats.indexOf("zip") >= 0 ? "zip" : s.formats[0]) }
@@ -41,7 +41,7 @@ function all(s) {
             [item("new-window", "New Vault Window", "⌘N"), item("new-folder", "New Folder", "⇧⌘N", !here), item("new-folder-with", "New Folder with Selection", "⌃⌘N", none || !here), item("find-new", "New Smart Folder", ""), item("new-tab", "New Tab", "⌘T"), { label: "New File", items: files(s), off: !here || undefined },
                 item("open", "Open", "⌘O", none, "⌘↓"), item("open-tab", "Open in New Tab", "⌃⌘O", !s.folders), item("close-tab", s.tabs > 1 ? "Close Tab" : "Close Window", "⌘W"), s.tabs > 1 ? item("close-window", "Close Window", "⇧⌘W") : null],
             [item("info", "Get Info", "⌘I"), item("rename", "Rename", "", none || s.trash), item(s.formats.length ? archive(s) : "compress:", "Compress", "", none || !here || !s.formats.length), item("duplicate", "Duplicate", "⌘D", none || !here), item("link", "Make Alias", "⌃⌘A", none || !here, "⌘L"), item("look", "Quick Look", "⌘Y", none), item("print", "Print", "⌘P", !s.prints || s.trash)],
-            [{ label: "Share", items: shares(s), off: none || s.trash || undefined }, s.airdrop ? item("airdrop", "AirDrop…", "⇧⌘R", none || s.trash) : null, item("convert", "Convert…", "⇧⌘K", !s.converts), { label: "Compress As", items: packs(s), off: none || !here || !s.formats.length || undefined }, item("extract", "Extract", "", !s.archives || !here), item("tidy", "Tidy Up Downloads…", "", !s.tidies)],
+            [{ label: "Share", items: shares(s), off: none || s.trash || undefined }, s.sends ? item("send", "Send to Device…", "⇧⌘R", none || s.trash) : null, item("convert", "Convert…", "⇧⌘K", !s.converts), { label: "Compress As", items: packs(s), off: none || !here || !s.formats.length || undefined }, item("extract", "Extract", "", !s.archives || !here), item("tidy", "Tidy Up Downloads…", "", !s.tidies)],
             [item("reveal", "Show Original", alias ? "⌘R" : "", !alias && !(one && s.search)), item("favourite", "Add to Sidebar", "⌃⌘T", !s.folders && !here)],
             [s.trash ? item("restore", "Put Back", "", none) : null, item("trash", "Move to Trash", "⌘⌫", none || s.trash), item("delete", "Delete Immediately…", "⌥⌘⌫", none), item("empty", "Empty Trash…", "⇧⌘⌫")],
             [item("find", "Find", "⌘F"), item("save-search", "Save Search…", "⌘S", !s.search)],
@@ -76,7 +76,7 @@ function chosen(s, list) {
         [{ id: "open", label: "Open", key: "⌘O" }, s.folders ? { id: "open-tab", label: "Open in New Tab", key: "⌃⌘O" } : { label: "Open With", items: apps(list) }, s.folder || !one ? null : { id: "reveal", label: "Show in Enclosing Folder" }],
         [{ id: "trash", label: "Move to Trash", key: "⌘⌫" }],
         [{ id: "info", label: "Get Info", key: "⌘I" }, { id: "rename", label: one ? "Rename" : "Rename…", key: one ? "↩" : "" }, s.formats.length && s.folder ? { id: archive(s), label: one ? "Compress “" + short(s.entries[0].name) + "”" : "Compress" } : null, s.folder ? { id: "duplicate", label: "Duplicate", key: "⌘D" } : null, s.folder ? { id: "link", label: "Make Alias", key: "⌃⌘A" } : null, { id: "look", label: "Quick Look", key: "Space" }],
-        [{ id: "copy", label: "Copy", key: "⌘C" }, { id: "copy-path", label: "Copy as Pathname", key: "⌃⌘C" }, s.airdrop ? { id: "airdrop", label: "AirDrop…", key: "⇧⌘R" } : null],
+        [{ id: "copy", label: "Copy", key: "⌘C" }, { id: "copy-path", label: "Copy as Pathname", key: "⌃⌘C" }, s.sends ? { id: "send", label: "Send to Device…", key: "⇧⌘R" } : null],
         [dots(s), { label: "Tags", items: tags(s) }],
         [more.length ? { label: "Quick Actions", items: more } : null, one && s.folders ? { id: "favourite", label: "Add to Sidebar", key: "⌃⌘T" } : null, one && s.folders && s.terminal ? { id: "terminal", label: "Open in Quantum" } : null])
 }

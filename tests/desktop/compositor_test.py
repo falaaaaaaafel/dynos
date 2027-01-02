@@ -51,7 +51,7 @@ plain = run()
 ok("everything loads", plain and not problems, problems)
 ok("the look is that of dynOS", last(plain, "decoration.rounding") == "32" and last(plain, "general.border_size") == "0", last(plain, "decoration.rounding"))
 ok("three fingers drag, a short press with Command is a click", last(plain, "input.touchpad.drag_3fg") == "1" and int(last(plain, "binds.drag_threshold")) > 0)
-ok("four fingers swipe, none with three", {"4 horizontal", "4 up", "4 down", "4 pinch", "5 pinch", "4 horizontal SUPER", "4 vertical SUPER", "2 pinch SUPER"} == set(gestures(plain)), gestures(plain))
+ok("four fingers swipe, none with three", {"4 horizontal", "4 up", "4 down", "5 pinch", "4 horizontal SUPER", "4 vertical SUPER", "2 pinch SUPER"} == set(gestures(plain)), gestures(plain))
 binds = {s[1]: s[2] for s in plain if s[0] == "bind"}
 ok("Command moves a window, Option too resizes it", binds.get("SUPER + mouse:272") == "dsp.window.drag()" and binds.get("SUPER + ALT + mouse:272") == "dsp.window.resize()", binds)
 ok("a click with Option or Command is told, and goes on to whoever it was for", {(s[1], *s[2:]) for s in plain if s[0] == "bind" and "dynos-click" in s[2]} == {("ALT + mouse:272", "dsp.event(dynos-click option)", "goes on"),
@@ -64,7 +64,10 @@ ok("with Command a window goes along, both ways", {"dsp.window.move(workspace=r+
 chosen = run('{"windowRounding": 20, "touchpadNaturalScroll": false, "gestureUp": "spotlight", "gesturePinch": "off", "gestureSwipe": "off"}')
 key = "touchpad.natural_scroll"
 ok("what is chosen in Settings counts", last(chosen, "input." + key) == "false", [s for s in chosen if key in str(s)])
-ok("gestures are what was chosen", "4 horizontal" not in gestures(chosen) and "4 pinch" not in gestures(chosen) and "5 pinch" in gestures(chosen) and gestures(chosen).get("4 up") == "function", gestures(chosen))
+ok("gestures are what was chosen", "4 horizontal" not in gestures(chosen) and not {"4 pinch", "5 pinch"} & set(gestures(chosen)) and gestures(chosen).get("4 up") == "function", gestures(chosen))
+hands = [gestures(run(f'{{"gesturePinch": "{what}"}}')) for what in ("dynos", "fullscreen")]
+ok("a pinch is the whole hand, whatever it does: four fingers only swipe", [h.get("5 pinch") for h in hands] == ["table", "string"] and not any("4 pinch" in h for h in hands), hands)
+ok("fingers that are interrupted say so", "dsp.event(dynos-gesture vertical cancel 0.0000)" in said and "dsp.event(dynos-gesture vertical end -0.8333)" in said, said)
 swipes = run('{"touchpadThreeFingerDrag": 0}')
 ok("without the drag three fingers swipe", last(swipes, "input.touchpad.drag_3fg") == "0" and "3 horizontal" in gestures(swipes) and "4 up" not in gestures(swipes), gestures(swipes))
 for what in ("off", "control-centre", "dashboard", "notifications", "scratchpad", "fullscreen", "float", "dynos"):

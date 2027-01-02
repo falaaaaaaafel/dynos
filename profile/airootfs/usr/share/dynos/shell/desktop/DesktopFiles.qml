@@ -215,7 +215,7 @@ Item {
             { label: "Duplicate", key: "⌘D", run: () => act("duplicate", some) },
             { label: one ? "Compress" : "Compress " + some.length + " Items", run: () => order("compress", some.map(f => f.path), folder, [one ? some[0].name : "Archive"]) }, { line: true },
             { label: one ? "Copy" : "Copy " + some.length + " Items", key: "⌘C", run: () => act("copy", some) },
-            { label: "Share with AirDrop…", run: () => desk.act.airdrop(some.map(f => f.path)) }, { line: true },
+            { label: "Send to Device…", run: () => desk.act.sendTo(some.map(f => f.path)) }, { line: true },
             { label: "Move to Trash", key: "⌘⌫", run: () => act("trash", some) }])
     }
     // Of a whole pile. Each of these is one job of Vault, so one Undo takes all of it back.
@@ -229,7 +229,7 @@ Item {
             { label: "Compress", run: () => order("compress", paths, folder, [pile.name.replace(/\//g, "-")]) }],
             near.length + far.length ? [{ label: "Move To", items: near.concat(near.length && far.length ? [{ line: true }] : [], far) }] : [], [{ line: true },
             { label: "Copy " + many, key: "⌘C", run: () => act("copy", some) },
-            { label: "Share with AirDrop…", run: () => desk.act.airdrop(paths) }, { line: true },
+            { label: "Send to Device…", run: () => desk.act.sendTo(paths) }, { line: true },
             { label: "Keep in This Place", checked: pile.fixed, run: () => pin({ [pile.key]: pile.fixed ? null : pile.place }) }, { line: true },
             { label: "Move to Trash", key: "⌘⌫", run: () => act("trash", some) }])
     }

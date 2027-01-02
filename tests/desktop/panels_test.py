@@ -82,7 +82,10 @@ Item {
     readonly property Item view: overview.children.find(c => c.places !== undefined) || overview.data[0]
     property QtObject horizon: QtObject { property bool open: false; property int times: 0; function show() { open = true; times++ } function close() { open = false; times++ } }
     function pinched(list) { const amounts = JSON.parse(list); overview.gesture("pinch", "start", 0); const seen = amounts.map(a => { overview.gesture("pinch", "update", a); return [horizon.open, view.shown || view.there] }); overview.gesture("pinch", "end", amounts[amounts.length - 1]); return JSON.stringify([seen, horizon.times]) }
-    function mission(what, amount) { if (what === "open") overview.open("all"); else if (what === "close") view.close(); else overview.gesture("vertical", what, amount) }
+    function fingers(name, list, last) { const amounts = JSON.parse(list); overview.gesture(name, "start", 0); const seen = [[horizon.open, view.shown || view.there]].concat(amounts.map(a => { overview.gesture(name, "update", a); return [horizon.open, view.shown || view.there] })); overview.gesture(name, last, amounts[amounts.length - 1]); return JSON.stringify(seen) }
+    function launched(open) { horizon.open = open; horizon.times = 0; return true }
+    function shows() { return JSON.stringify([view.shown, view.mode, horizon.open, horizon.times]) }
+    function mission(what, amount) { if (what === "open") overview.open("all"); else if (what === "app") overview.open("app", "a"); else if (what === "close") view.close(); else overview.gesture("vertical", what, amount) }
     function kept() {
         const seen = []
         const look = o => { if (o.sourceSize !== undefined && String(o.source).endsWith("light.jpg") && o.implicitWidth > 400) seen.push(o.implicitWidth); for (const c of o.children || []) look(c) }
@@ -181,9 +184,18 @@ say("Mission Control that was never open holds nothing", kept() == [0, 0, False]
 scene.mission("open", 0); say("open, it shows the windows, and the wallpaper stays the one behind it", until(lambda: kept() == [3, 0, True]), kept())
 scene.mission("close", 0); say("closed, it holds nothing again", until(lambda: kept() == [0, 0, False]), kept())
 seen = json.loads(scene.pinched("[-0.05, -0.1, -0.3, -0.02, 0.2]")); say("fingers together open Horizon at once, and only once, whatever they do then", seen == [[[False, False]] + [[True, False]] * 4, 1], seen)
-seen = json.loads(scene.pinched("[-0.2, -0.5]")); say("together again: it stays", seen[0] == [[True, False]] * 2, seen)
-seen = json.loads(scene.pinched("[0.05, 0.12, 0.4]")); say("apart they close it, and do not show the desktop with the same movement", seen[0] == [[True, False], [False, False], [False, False]], seen)
+seen = json.loads(scene.pinched("[0.1, 0.3]")); say("the same hand counted anew does not take it back", seen == [[[True, False]] * 2, 1], seen); QTest.qWait(320)
+seen = json.loads(scene.pinched("[-0.2, -0.5]")); say("together again: it stays, and does not begin anew", seen == [[[True, False]] * 2, 1], seen); QTest.qWait(320)
+seen = json.loads(scene.pinched("[0.05, 0.12, 0.4]")); say("apart they close it, and do not show the desktop with the same movement", seen[0] == [[True, False], [False, False], [False, False]], seen); QTest.qWait(320)
 seen = json.loads(scene.pinched("[0.05, 0.3]")); say("apart without it: the desktop", seen[0][-1] == [False, True], seen); scene.mission("close", 0); until(lambda: not kept()[2])
+for way, word in ((1, "up"), (-1, "down")):
+    QTest.qWait(320); scene.launched(True); seen = json.loads(scene.fingers("vertical", json.dumps([0.03 * way, 0.2 * way, 0.6 * way]), "end")); QTest.qWait(400)
+    say(f"fingers that swipe {word} over Horizon close it, and nothing opens above it", seen == [[True, False]] * 2 + [[False, False]] * 2 and json.loads(scene.shows())[0] is False and kept() == [0, 0, False], [seen, scene.shows(), kept()])
+QTest.qWait(320); scene.launched(False)
+scene.mission("open", 0); until(lambda: kept()[0] == 3); seen = json.loads(scene.fingers("pinch", "[-0.1, -0.3, -0.6]", "end")); say("a hand that closes over Mission Control closes that first", until(lambda: not kept()[2]) and json.loads(scene.shows())[2:] == [False, 0], scene.shows())
+scene.mission("app", 0); until(lambda: json.loads(scene.shows())[:2] == [True, "app"]); scene.fingers("pinch", "[-0.1, -0.3, -0.6]", "end"); say("  and the windows of an app", until(lambda: not kept()[2]) and json.loads(scene.shows())[2] is False, scene.shows()); scene.mission("close", 0); until(lambda: not kept()[2])
+scene.fingers("vertical", "[0.3, 0.7]", "cancel"); say("fingers that are interrupted open nothing", until(lambda: not kept()[2]), scene.shows())
+scene.mission("open", 0); until(lambda: kept()[2]); scene.fingers("vertical", "[-0.3, -0.7]", "cancel"); QTest.qWait(700); say("  and close nothing", json.loads(scene.shows())[0] is True and kept()[2], scene.shows()); scene.mission("close", 0); until(lambda: not kept()[2])
 scene.mission("start", 0); scene.mission("update", 0.4); QTest.qWait(60); scene.mission("update", 0.0); QTest.qWait(200); scene.mission("update", 0.5); QTest.qWait(60)
 say("fingers that went back and on again find the windows", scene.most() == 3, scene.most())
 scene.mission("update", 0.0); scene.mission("end", 0); until(lambda: not kept()[2])

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Locks the screen: hypridle runs this, for the key, the menu, the idle time and before every sleep.
+# With a dark display (the lid is being closed) nothing is drawn, and hyprlock waited two seconds for its pictures before it locked: the
+# Mac went to sleep three and a half seconds late, and was open for that long. There it locks first and fetches the pictures afterwards.
+state=${XDG_CONFIG_HOME:-$HOME/.config}/dynoshell/settings.json
+pidof hyprlock > /dev/null && exit 0
+# The lock screen of the Island, where Constants says so.
+grep -q '"lockScreenEnabled": *true' "$state" 2> /dev/null && qs -c dynoshell ipc call lock lock && exit 0
+set --
+hyprctl monitors -j 2> /dev/null | grep -q '"dpmsStatus": true' || set -- --immediate-render --no-fade-in
+# A lock screen that dies leaves the session locked with nothing to unlock it: then the next one takes its place.
+tries=0
+until hyprlock "$@"; do
+    tries=$((tries + 1)); [ "$tries" -lt 5 ] || exit 1
+    sleep 0.2; pidof hyprlock > /dev/null && exit 0
+done
+exit 0

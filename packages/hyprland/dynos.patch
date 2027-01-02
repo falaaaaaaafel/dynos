@@ -4009,3 +4009,201 @@ index 9f081e5..79a9764 100644
      setActiveWindow(XCB_WINDOW_NONE);
      initSelection();
  
+diff --git a/src/protocols/PointerGestures.cpp b/src/protocols/PointerGestures.cpp
+--- a/src/protocols/PointerGestures.cpp
++++ b/src/protocols/PointerGestures.cpp
+@@ -102,6 +102,12 @@
+     }
+ }
+ 
++// dynOS: the surface below the pointer may be another one by the time that the fingers leave: Mission Control and Horizon open
++// below them. Who got the begin gets the rest too, and nobody gets an end, or steps, of what never began for them.
++static uint32_t endSerial(wl_client* client) {
++    return g_pSeatManager->nextSerial(g_pSeatManager->seatResourceForClient(client));
++}
++
+ void CPointerGesturesProtocol::swipeBegin(uint32_t timeMs, uint32_t fingers) {
+     if (!g_pSeatManager->m_state.pointerFocusResource)
+         return;
+@@ -114,18 +120,16 @@
+         if (sw->m_resource->client() != FOCUSEDCLIENT)
+             continue;
+ 
++        if (sw->m_begun)
++            sw->m_resource->sendEnd(SERIAL, timeMs, true);
++        sw->m_begun = true;
+         sw->m_resource->sendBegin(SERIAL, timeMs, g_pSeatManager->m_state.pointerFocus->getResource()->resource(), fingers);
+     }
+ }
+ 
+ void CPointerGesturesProtocol::swipeUpdate(uint32_t timeMs, const Vector2D& delta) {
+-    if (!g_pSeatManager->m_state.pointerFocusResource)
+-        return;
+-
+-    const auto FOCUSEDCLIENT = g_pSeatManager->m_state.pointerFocusResource->client();
+-
+     for (auto const& sw : m_swipes) {
+-        if (sw->m_resource->client() != FOCUSEDCLIENT)
++        if (!sw->m_begun)
+             continue;
+ 
+         sw->m_resource->sendUpdate(timeMs, wl_fixed_from_double(delta.x), wl_fixed_from_double(delta.y));
+@@ -133,18 +137,12 @@
+ }
+ 
+ void CPointerGesturesProtocol::swipeEnd(uint32_t timeMs, bool cancelled) {
+-    if (!g_pSeatManager->m_state.pointerFocusResource)
+-        return;
+-
+-    const auto FOCUSEDCLIENT = g_pSeatManager->m_state.pointerFocusResource->client();
+-
+-    const auto SERIAL = g_pSeatManager->nextSerial(g_pSeatManager->m_state.pointerFocusResource.lock());
+-
+     for (auto const& sw : m_swipes) {
+-        if (sw->m_resource->client() != FOCUSEDCLIENT)
++        if (!sw->m_begun)
+             continue;
+ 
+-        sw->m_resource->sendEnd(SERIAL, timeMs, cancelled);
++        sw->m_begun = false;
++        sw->m_resource->sendEnd(endSerial(sw->m_resource->client()), timeMs, cancelled);
+     }
+ }
+ 
+@@ -160,18 +158,16 @@
+         if (sw->m_resource->client() != FOCUSEDCLIENT)
+             continue;
+ 
++        if (sw->m_begun)
++            sw->m_resource->sendEnd(SERIAL, timeMs, true);
++        sw->m_begun = true;
+         sw->m_resource->sendBegin(SERIAL, timeMs, g_pSeatManager->m_state.pointerFocus->getResource()->resource(), fingers);
+     }
+ }
+ 
+ void CPointerGesturesProtocol::pinchUpdate(uint32_t timeMs, const Vector2D& delta, double scale, double rotation) {
+-    if (!g_pSeatManager->m_state.pointerFocusResource)
+-        return;
+-
+-    const auto FOCUSEDCLIENT = g_pSeatManager->m_state.pointerFocusResource->client();
+-
+     for (auto const& sw : m_pinches) {
+-        if (sw->m_resource->client() != FOCUSEDCLIENT)
++        if (!sw->m_begun)
+             continue;
+ 
+         sw->m_resource->sendUpdate(timeMs, wl_fixed_from_double(delta.x), wl_fixed_from_double(delta.y), wl_fixed_from_double(scale), wl_fixed_from_double(rotation));
+@@ -179,18 +175,12 @@
+ }
+ 
+ void CPointerGesturesProtocol::pinchEnd(uint32_t timeMs, bool cancelled) {
+-    if (!g_pSeatManager->m_state.pointerFocusResource)
+-        return;
+-
+-    const auto FOCUSEDCLIENT = g_pSeatManager->m_state.pointerFocusResource->client();
+-
+-    const auto SERIAL = g_pSeatManager->nextSerial(g_pSeatManager->m_state.pointerFocusResource.lock());
+-
+     for (auto const& sw : m_pinches) {
+-        if (sw->m_resource->client() != FOCUSEDCLIENT)
++        if (!sw->m_begun)
+             continue;
+ 
+-        sw->m_resource->sendEnd(SERIAL, timeMs, cancelled);
++        sw->m_begun = false;
++        sw->m_resource->sendEnd(endSerial(sw->m_resource->client()), timeMs, cancelled);
+     }
+ }
+ 
+@@ -206,22 +196,19 @@
+         if (sw->m_resource->client() != FOCUSEDCLIENT)
+             continue;
+ 
++        if (sw->m_begun)
++            sw->m_resource->sendEnd(SERIAL, timeMs, true);
++        sw->m_begun = true;
+         sw->m_resource->sendBegin(SERIAL, timeMs, g_pSeatManager->m_state.pointerFocus->getResource()->resource(), fingers);
+     }
+ }
+ 
+ void CPointerGesturesProtocol::holdEnd(uint32_t timeMs, bool cancelled) {
+-    if (!g_pSeatManager->m_state.pointerFocusResource)
+-        return;
+-
+-    const auto FOCUSEDCLIENT = g_pSeatManager->m_state.pointerFocusResource->client();
+-
+-    const auto SERIAL = g_pSeatManager->nextSerial(g_pSeatManager->m_state.pointerFocusResource.lock());
+-
+     for (auto const& sw : m_holds) {
+-        if (sw->m_resource->client() != FOCUSEDCLIENT)
++        if (!sw->m_begun)
+             continue;
+ 
+-        sw->m_resource->sendEnd(SERIAL, timeMs, cancelled);
++        sw->m_begun = false;
++        sw->m_resource->sendEnd(endSerial(sw->m_resource->client()), timeMs, cancelled);
+     }
+ }
+diff --git a/src/protocols/PointerGestures.hpp b/src/protocols/PointerGestures.hpp
+--- a/src/protocols/PointerGestures.hpp
++++ b/src/protocols/PointerGestures.hpp
+@@ -13,6 +13,7 @@
+ 
+   private:
+     SP<CZwpPointerGestureSwipeV1> m_resource;
++    bool                          m_begun = false; // dynOS: it has had the begin, and waits for the end
+ 
+     friend class CPointerGesturesProtocol;
+ };
+@@ -25,6 +26,7 @@
+ 
+   private:
+     SP<CZwpPointerGesturePinchV1> m_resource;
++    bool                          m_begun = false;
+ 
+     friend class CPointerGesturesProtocol;
+ };
+@@ -37,6 +39,7 @@
+ 
+   private:
+     SP<CZwpPointerGestureHoldV1> m_resource;
++    bool                         m_begun = false;
+ 
+     friend class CPointerGesturesProtocol;
+ };
+--- a/src/desktop/view/Popup.cpp
++++ b/src/desktop/view/Popup.cpp
+@@ -772,7 +772,7 @@
+     static CConfigValue PBLURPOPUPS = CConfigValue<Config::INTEGER>("decoration:blur:popups");
+     static CConfigValue PBLUR       = CConfigValue<Config::INTEGER>("decoration:blur:enabled");
+ 
+-    return *PBLURPOPUPS && *PBLUR;
++    return *PBLURPOPUPS && *PBLUR && m_windowOwner && m_windowOwner->metadata().appID().starts_with("org.dynos."); // dynOS: only the menus of our own apps
+ }
+ 
+ bool CPopup::cantLockCursor() const {
+--- a/src/desktop/state/PopupFadeout.cpp
++++ b/src/desktop/state/PopupFadeout.cpp
+@@ -16,13 +16,6 @@
+ using namespace Desktop;
+ using namespace Desktop::View;
+ 
+-static bool shouldBlurPopup() {
+-    static CConfigValue PBLURPOPUPS = CConfigValue<Config::INTEGER>("decoration:blur:popups");
+-    static CConfigValue PBLUR       = CConfigValue<Config::INTEGER>("decoration:blur:enabled");
+-
+-    return *PBLURPOPUPS && *PBLUR;
+-}
+-
+ static void damageFadeoutMonitor(PHLMONITORREF monitor) {
+     if (const auto MONITOR = monitor.lock(); MONITOR)
+         g_pHyprRenderer->damageMonitor(MONITOR);
+@@ -65,7 +58,7 @@
+     }
+ 
+     static CConfigValue PBLURIGNOREA = CConfigValue<Config::FLOAT>("decoration:blur:popups_ignorealpha");
+-    if (shouldBlurPopup()) {
++    if (popup->shouldBlur()) { // dynOS: as while it was open
+         fadeout->m_effects.textureBlur.enabled               = true;
+         fadeout->m_effects.textureBlur.blockBlurOptimization = true;
+ 

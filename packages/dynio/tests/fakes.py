@@ -16,7 +16,7 @@ class Ears:
     """Hears the next of `lines` as soon as sound arrives. A line of None is silence."""
 
     def __init__(self, *lines):
-        self.lines, self.process = list(lines), None
+        self.lines, self.process, self.told = list(lines), None, []
         self.on_speech = self.on_text = self.on_fault = lambda *a: None
 
     async def start(self):
@@ -27,7 +27,10 @@ class Ears:
         self.process = None
 
     def tell(self, kind, pcm=b""):
-        if kind == "a":
+        self.told += [kind] if kind != "a" else []
+        if kind == "s":                              # what it may be so far; the end does not take it away
+            asyncio.get_running_loop().call_soon(self.on_text, (self.lines[0] if self.lines else "") or "", "en", False)
+        elif kind == "a":
             self.on_speech(0.0 if self.lines and self.lines[0] is None else 0.9 if pcm[:1] == b"\1" else 0.0)
         elif kind == "e":
             line = self.lines.pop(0) if self.lines else None

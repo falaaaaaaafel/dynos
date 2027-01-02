@@ -28,6 +28,9 @@ fn rule(kind: &str) -> (usize, i32) { match kind { "app" => (6, 60), "window" =>
 
 const SITES: &[(&str, &str, &str)] = &[("yt", "YouTube", "https://www.youtube.com/results?search_query="), ("youtube", "YouTube", "https://www.youtube.com/results?search_query="), ("wiki", "Wikipedia", "https://en.wikipedia.org/w/index.php?search="), ("wikipedia", "Wikipedia", "https://en.wikipedia.org/w/index.php?search="), ("gh", "GitHub", "https://github.com/search?q="), ("github", "GitHub", "https://github.com/search?q="), ("maps", "Maps", "https://www.google.com/maps/search/"), ("peta", "Maps", "https://www.google.com/maps/search/"), ("arch", "the Arch Wiki", "https://wiki.archlinux.org/index.php?search="), ("translate", "Translate", "https://translate.google.com/?op=translate&text="), ("terjemahkan", "Translate", "https://translate.google.com/?op=translate&text="), ("img", "Images", "https://www.google.com/search?tbm=isch&q="), ("g", "Google", "https://www.google.com/search?q="), ("google", "Google", "https://www.google.com/search?q=")];
 
+/// What people call a program that has another name of its own. It counts like the name itself.
+const CALLED: &[(&str, &str)] = &[("chromium", "google chrome"), ("chromium", "chrome"), ("thunderbird", "mail"), ("thunderbird", "email"), ("vault", "finder"), ("vault", "file manager"), ("quantum", "terminal"), ("constants", "settings"), ("constants", "system settings"), ("sigma", "calculator")];
+
 fn coded(text: &str) -> String { text.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
 
 /// An address, if it is one.
@@ -119,9 +122,12 @@ impl Mind {
             for s in &shelf.signs { let w = if asked.is_empty() { 500 } else { worth(&s.plain, "", kindly) }; if w > 0 { hits.push(Hit { score: w + self.habits.bonus(&format!("sign:{}", s.sign), asked, now), v: of_sign(s) }) } }
             return self.told(q, hits, Some("sign"), None);
         }
+        let mut named = 0; // how well a program is called that
         for t in self.things.iter().filter(|t| only.is_empty() || t.kind == only) {
             // What was chosen for these letters before is meant by them, also where its name does not say so.
             let s = worth(&t.plain, &t.words, true).max(if self.habits.means(&asked, &t.id) { 540 } else { 0 });
+            let s = if t.kind == "app" { CALLED.iter().filter(|(own, _)| *own == t.plain).map(|(_, other)| fits(other, &asked, false) - 20).fold(s, i32::max) } else { s };
+            if t.kind == "app" && s > 850 && asked.len() >= 3 { named = named.max(s + rule("app").1) }
             if s > 0 { hits.push(Hit { score: s + rule(&t.kind).1 + self.habits.bonus(&t.id, &asked, now), v: Self::of_thing(t) }) }
         }
         if only.is_empty() || only == "page" {
@@ -132,7 +138,9 @@ impl Mind {
             }
         }
         if (only.is_empty() && asked.len() >= 2) || only == "file" || only == "folder" {
-            for f in shelf.files.find(&asked, if only == "folder" { "folder" } else { "" }, if only.is_empty() { 14 } else { 60 }, now, |id| self.habits.bonus(id, &asked, now)) { let by = rule(if f.folder { "folder" } else { "file" }).1; hits.push(Hit { score: f.score + by, v: self.of_file(&f) }) }
+            for f in shelf.files.find(&asked, if only == "folder" { "folder" } else { "" }, if only.is_empty() { 14 } else { 60 }, now, |id| self.habits.bonus(id, &asked, now)) { let by = rule(if f.folder { "folder" } else { "file" }).1; let score = f.score + by;
+                // The name of a program means the program, however often a file with such a name was opened, by a slip or not.
+                hits.push(Hit { score: if named > 0 { score.min(named - 1) } else { score }, v: self.of_file(&f) }) }
         }
         let mut answer = None;
         if only.is_empty() {
@@ -274,6 +282,21 @@ mod tests {
         let said = m.find("remind me every weekday at 8 to call Mum | Dad", "");
         assert!(said["hits"][0]["id"].as_str().is_some_and(|i| i.starts_with("remind:") && i.ends_with("T08:00|weekdays|call Mum | Dad")), "{said}");
         for q in ["firefox", "7-zip", "", "a", ">1+1"] { assert!(m.find(q, "")["answer"].is_null(), "{q}") }
+    }
+    #[test]
+    fn a_program_comes_before_a_file() {
+        let mut m = mind();
+        let t = |id: &str, title: &str| Thing { id: id.into(), kind: "app".into(), title: title.into(), note: String::new(), plain: plain(title), words: String::new(), on: false };
+        m.things.push(t("app:chromium", "Chromium")); m.things.push(t("app:mail", "Thunderbird"));
+        std::fs::create_dir_all(&m.home).unwrap();
+        for f in ["chrome.manifest", "chromium.txt", "mail.svg"] { std::fs::write(m.home.join(f), "x").unwrap() }
+        let found = files::Files::read(&m.home); m.shelf.write().unwrap().files = found;
+        let wrong = format!("file:{}", m.home.join("chrome.manifest").display());
+        for _ in 0..5 { m.habits.used(&wrong, "chrome", now(), 9) }
+        for (q, id) in [("chrome", "app:chromium"), ("chrom", "app:chromium"), ("chromium", "app:chromium"), ("google chrome", "app:chromium"), ("mail", "app:mail")] { assert_eq!(ids(&mut m, q)[0], id, "{q}") }
+        assert!(ids(&mut m, "chrome").contains(&wrong)); // it is still there
+        assert_eq!(ids(&mut m, "chrome.manifest")[0], wrong);
+        let _ = std::fs::remove_dir_all(&m.home);
     }
     #[test]
     fn it_learns() {

@@ -11,7 +11,7 @@ first-update)
     export code; check "the first update went through" '[[ $code == 0 ]]' ;;
 first-after)
     check "dynOS is a package now" 'pacman -Q dynos-system && [[ $(pacman -Qkk dynos-system 2>/dev/null | grep -c "^warning.*usr/share/dynos/shell") == 0 ]]'
-    check "its updates come from its releases" 'grep -q "^Server = https://github.com/.*/releases/download/updates$" /etc/pacman.conf && ! grep -q ^IgnorePkg /etc/pacman.conf'
+    check "its updates come from its releases" 'grep -q "^Server = https://github.com/.*/releases/download/\(updates\|signed\)$" /etc/pacman.conf && ! grep -q ^IgnorePkg /etc/pacman.conf'
     check "nothing is left to update" 'pacman -Sy && ! pacman -Qu'
     check "the Mission Control that no longer eats the memory is in it" 'grep -q "readonly property bool there" /usr/share/dynos/shell/ground/GroundView.qml && systemctl --user -M tester@ show dynos-desktop -P MemoryMax | grep -vq infinity'
     check "a copy of before is there" '/usr/local/lib/dynos/update status --json | jq -e "(.copies | length) >= 1"'

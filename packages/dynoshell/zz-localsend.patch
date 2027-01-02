@@ -1,0 +1,563 @@
+diff --git a/IslandSettings.qml b/IslandSettings.qml
+index 1cb97f8..564d885 100644
+--- a/IslandSettings.qml
++++ b/IslandSettings.qml
+@@ -1282,9 +1282,9 @@ QtObject {
+             accessibleName: "Screen Recording"
+         },
+         {
+-            id: "airdrop",
+-            icon: "airdrop",
+-            accessibleName: "AirDrop"
++            id: "localsend",
++            icon: "localsend",
++            accessibleName: "LocalSend"
+         },
+         {
+             id: "darkmode",
+diff --git a/assets/icons/control-centre/airdrop.svg b/assets/icons/control-centre/airdrop.svg
+deleted file mode 100644
+index 28bc888..0000000
+--- a/assets/icons/control-centre/airdrop.svg
++++ /dev/null
+@@ -1,5 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+-  <path d="M4.5 8.2a10.6 10.6 0 0 1 15 0"/>
+-  <path d="M7.9 11.7a5.8 5.8 0 0 1 8.2 0"/>
+-  <path d="M12 13.6c2 2.2 3 3.6 3 5.1a3 3 0 0 1-6 0c0-1.5 1-2.9 3-5.1Z"/>
+-</svg>
+diff --git a/assets/icons/control-centre/localsend.svg b/assets/icons/control-centre/localsend.svg
+new file mode 100644
+index 0000000..d558a92
+--- /dev/null
++++ b/assets/icons/control-centre/localsend.svg
+@@ -0,0 +1,5 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
++  <path d="M12 14.5V3.8"/>
++  <path d="M8 7.6l4-4 4 4"/>
++  <path d="M7.5 10.5H7a2.5 2.5 0 0 0-2.5 2.5v5A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5v-5a2.5 2.5 0 0 0-2.5-2.5h-.5"/>
++</svg>
+diff --git a/components/data/NotificationModel.js b/components/data/NotificationModel.js
+index e9fde59..47a93b2 100644
+--- a/components/data/NotificationModel.js
++++ b/components/data/NotificationModel.js
+@@ -83,7 +83,7 @@ function progressOf(hints) {
+     return typeof value === "number" && isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : -1
+ }
+ 
+-// Its application waits for the answer (AirDrop: Accept or Decline): urgent, with
++// Its application waits for the answer (LocalSend: Accept or Decline): urgent, with
+ // buttons, and no time after which it goes by itself.
+ function question(source) {
+     var buttons = 0
+diff --git a/components/data/Shelf.js b/components/data/Shelf.js
+index b2c79e0..a39f777 100644
+--- a/components/data/Shelf.js
++++ b/components/data/Shelf.js
+@@ -78,6 +78,6 @@ function compressCommand(files) {
+ }
+ 
+ // The panel of the desktop with everybody nearby.
+-function shareCommand(files) { return ["dynos-airdrop", "share"].concat(files) }
++function shareCommand(files) { return ["dynos-share"].concat(files) }
+ 
+ function openCommand(path) { return ["xdg-open", path] }
+diff --git a/components/data/ToggleRequirements.js b/components/data/ToggleRequirements.js
+index 727a8c2..3ada3f6 100644
+--- a/components/data/ToggleRequirements.js
++++ b/components/data/ToggleRequirements.js
+@@ -11,7 +11,7 @@ var REQUIRED = {
+     caffeine: ["systemd-inhibit"],
+     screenshot: ["grim", "wl-copy"],
+     recording: ["wf-recorder"],
+-    airdrop: ["t2drop"],
++    localsend: ["dynos-localsend"],
+     microphone: [],
+     darkmode: []
+ }
+diff --git a/components/popup/controlCentre/QuickToggleGrid.qml b/components/popup/controlCentre/QuickToggleGrid.qml
+index 354a915..62d1477 100644
+--- a/components/popup/controlCentre/QuickToggleGrid.qml
++++ b/components/popup/controlCentre/QuickToggleGrid.qml
+@@ -10,8 +10,8 @@ Item {
+     required property var settings
+     required property var manager
+ 
+-    // AirDrop needs the drivers of one edition of dynOS: without them there is no switch for it. Nor without a microphone for that.
+-    readonly property var toggleItems: settings.controlCentreQuickToggleItems.filter(item => (item.id !== "airdrop" || manager.toggleNote("airdrop") === "")
++    // Without the program for LocalSend there is no switch for it. Nor without a microphone for that.
++    readonly property var toggleItems: settings.controlCentreQuickToggleItems.filter(item => (item.id !== "localsend" || manager.toggleNote("localsend") === "")
+         && (item.id !== "microphone" || !!manager.graph && manager.graph.microphoneKnown))
+ 
+     implicitHeight: settings.controlCentreQuickToggleHeight
+@@ -33,7 +33,7 @@ Item {
+         // Lit while it is off: that is what one wants to see.
+         case "microphone": return !!manager.graph && manager.graph.microphoneMuted
+ 
+-        case "airdrop": return manager.quickToggleAirDropEnabled
++        case "localsend": return manager.quickToggleLocalSendEnabled
+ 
+         case "darkmode": return settings.appearanceMode !== "light"
+ 
+@@ -51,8 +51,8 @@ Item {
+         case "recording":
+             return manager.quickToggleRecordingStopping
+ 
+-        case "airdrop":
+-            return manager.quickToggleAirDropBusy
++        case "localsend":
++            return manager.quickToggleLocalSendBusy
+ 
+         default:
+             return false
+@@ -83,8 +83,8 @@ Item {
+             manager.toggleQuickRecording()
+             break
+ 
+-        case "airdrop":
+-            manager.toggleQuickAirDrop()
++        case "localsend":
++            manager.toggleQuickLocalSend()
+             break
+ 
+         case "microphone":
+diff --git a/components/services/CapabilityManager.qml b/components/services/CapabilityManager.qml
+index 45848e0..15a8911 100644
+--- a/components/services/CapabilityManager.qml
++++ b/components/services/CapabilityManager.qml
+@@ -53,7 +53,7 @@ QtObject {
+         { name: "flatpak", feature: "App Permissions" },
+         { name: "fcitx5", feature: "Typing Chinese, Japanese or Korean" },
+         { name: "hyprsunset", feature: "Night Shift" },
+-        { name: "t2drop", feature: "AirDrop" },
++        { name: "dynos-localsend", feature: "LocalSend" },
+         { name: "python3", feature: "Software Update" },
+         { name: "git", feature: "Updates from the main branch" }
+     ]
+diff --git a/components/services/ControlCentreManager.qml b/components/services/ControlCentreManager.qml
+index ada791d..aa201ea 100644
+--- a/components/services/ControlCentreManager.qml
++++ b/components/services/ControlCentreManager.qml
+@@ -140,9 +140,9 @@ QtObject {
+     readonly property bool quickToggleCaffeineEnabled: quickToggleService.caffeineEnabled
+     readonly property double quickToggleCaffeineUntil: quickToggleService.caffeineUntil || 0
+ 
+-    readonly property bool quickToggleAirDropEnabled: quickToggleService.airDropEnabled
++    readonly property bool quickToggleLocalSendEnabled: quickToggleService.localSendEnabled
+ 
+-    readonly property bool quickToggleAirDropBusy: quickToggleService.airDropBusy
++    readonly property bool quickToggleLocalSendBusy: quickToggleService.localSendBusy
+ 
+     readonly property bool quickToggleScreenshotBusy: quickToggleService.screenshotBusy
+ 
+@@ -180,7 +180,7 @@ QtObject {
+         return quickToggleService.setRecordingMicEnabled(enabled)
+     }
+ 
+-    function toggleQuickAirDrop() {
+-        quickToggleService.toggleAirDrop()
++    function toggleQuickLocalSend() {
++        quickToggleService.toggleLocalSend()
+     }
+ }
+\ No newline at end of file
+diff --git a/components/services/QuickToggleManager.qml b/components/services/QuickToggleManager.qml
+index 7e89eba..cb58344 100644
+--- a/components/services/QuickToggleManager.qml
++++ b/components/services/QuickToggleManager.qml
+@@ -518,42 +518,42 @@ QtObject {
+     }
+ 
+     // =================================
+-    // AIRDROP
++    // LOCALSEND
+     // =================================
+ 
+-    // dynos-airdrop turns it on and off (radio, service) and says how it is.
+-    property bool airDropEnabled: false
+-    readonly property bool airDropBusy: airDropProcess.running
++    // Whether others see this computer and may ask. dynos-localsend turns it on and off and says how it is.
++    property bool localSendEnabled: false
++    readonly property bool localSendBusy: localSendProcess.running
+ 
+-    function refreshAirDrop() {
+-        if (!airDropQuery.running)
+-            airDropQuery.running = true
++    function refreshLocalSend() {
++        if (!localSendQuery.running)
++            localSendQuery.running = true
+     }
+ 
+-    function toggleAirDrop() {
+-        if (airDropProcess.running)
++    function toggleLocalSend() {
++        if (localSendProcess.running)
+             return
+ 
+-        airDropProcess.command = ["dynos-airdrop", root.airDropEnabled ? "off" : "on"]
+-        airDropProcess.running = true
++        localSendProcess.command = ["dynos-localsend", root.localSendEnabled ? "off" : "on"]
++        localSendProcess.running = true
+     }
+ 
+-    property var airDropQuery: Process {
+-        command: ["dynos-airdrop", "status"]
++    property var localSendQuery: Process {
++        command: ["dynos-localsend", "status"]
+ 
+         stdout: StdioCollector {
+             onStreamFinished: {
+                 try {
+-                    root.airDropEnabled = JSON.parse(this.text).state === "on"
++                    root.localSendEnabled = JSON.parse(this.text).state === "on"
+                 } catch (error) {
+-                    root.airDropEnabled = false
++                    root.localSendEnabled = false
+                 }
+             }
+         }
+     }
+ 
+-    property var airDropProcess: Command {
+-        onExited: root.refreshAirDrop()
++    property var localSendProcess: Command {
++        onExited: root.refreshLocalSend()
+     }
+ 
+     // =================================
+@@ -613,7 +613,7 @@ QtObject {
+     Component.onCompleted: {
+         readDnd()
+         evaluateDndSchedule()
+-        refreshAirDrop()
++        refreshLocalSend()
+     }
+ 
+     Component.onDestruction: {
+diff --git a/components/services/ShelfManager.qml b/components/services/ShelfManager.qml
+index ea487b1..d92b5a2 100644
+--- a/components/services/ShelfManager.qml
++++ b/components/services/ShelfManager.qml
+@@ -87,7 +87,7 @@ Item {
+ 
+         property bool there: false
+ 
+-        command: ["dynos-airdrop", "status"]
++        command: ["dynos-localsend", "status"]
+         stdout: StdioCollector {
+             onStreamFinished: {
+                 try {
+diff --git a/components/settings/PlaceEntries.js b/components/settings/PlaceEntries.js
+index 12af351..e7dbbe9 100644
+--- a/components/settings/PlaceEntries.js
++++ b/components/settings/PlaceEntries.js
+@@ -83,7 +83,7 @@ var ENTRIES = [
+     { page: "island", title: "Waves while music plays", keywords: "island waveform equaliser equalizer" },
+     { page: "island", title: "Waves follow the sound", keywords: "island waveform spectrum visualizer visualiser equalizer music bars real" },
+     { page: "island", title: "Downloads", keywords: "island browser download progress safari firefox chrome finished open" },
+-    { page: "island", title: "Shelf", keywords: "island files drag drop keep hold stack airdrop compress zip" },
++    { page: "island", title: "Shelf", keywords: "island files drag drop keep hold stack share compress zip" },
+ 
+     // ---- Wi-Fi & Internet ----
+     { page: "internet", title: "Wi-Fi", keywords: "wifi wlan wireless network turn on off" },
+@@ -99,7 +99,7 @@ var ENTRIES = [
+     { page: "devices", title: "Say when a device is almost empty", keywords: "bluetooth battery low headphones mouse keyboard charge warning notification 15 percent" },
+     { page: "devices", title: "Keep new USB devices out while locked", keywords: "usb stick disk keyboard plug connect security accessories privacy lock screen" },
+     { page: "devices", title: "Quick Share", keywords: "android phone nearby share receive files photos samsung pixel" },
+-    { page: "devices", title: "AirDrop", keywords: "apple share send receive files photos nearby mac iphone wireless" },
++    { page: "devices", title: "LocalSend", keywords: "airdrop share send receive files photos nearby iphone ipad android windows mac phone wireless wifi" },
+     { page: "devices", title: "iPhone screen", keywords: "apple phone mirroring airplay continuity control apps" },
+     { page: "devices", title: "Printers", keywords: "print scanner paper queue" },
+     { page: "printers", title: "Default printer", keywords: "print with" },
+diff --git a/components/settings/SettingsCatalog.js b/components/settings/SettingsCatalog.js
+index d0c2ef1..a668c84 100644
+--- a/components/settings/SettingsCatalog.js
++++ b/components/settings/SettingsCatalog.js
+@@ -486,7 +486,7 @@ function searchIndex() {
+ var NEEDS = {
+     "displays/Night Shift": "hyprsunset", "displays/When": "hyprsunset", "displays/Warmth": "hyprsunset",
+     "internet/Personal Hotspot": "dnsmasq",
+-    "devices/iPhone screen": "phoneuse", "devices/AirDrop": "t2drop",
++    "devices/iPhone screen": "phoneuse", "devices/LocalSend": "dynos-localsend",
+     "devices/Printers": "lpstat", "printers": "lpstat", "printers/Older printers in the network": "dynos-printers",
+     "printers/Scan a document": "simple-scan",
+     "apple/Mail, contacts and calendars": "thunderbird", "apple/FaceTime links": "chromium",
+diff --git a/components/settings/places/DevicesPlace.qml b/components/settings/places/DevicesPlace.qml
+index f607bcf..9ab71c5 100644
+--- a/components/settings/places/DevicesPlace.qml
++++ b/components/settings/places/DevicesPlace.qml
+@@ -75,11 +75,11 @@ PageColumn {
+     // The same switch as in the Control Centre.
+     SettingsToggle {
+         settings: root.settings
+-        visible: root.win.has("t2drop") && root.win.togglesManager !== null
+-        title: "AirDrop"
+-        description: "Photos and files to and from iPhones and Macs nearby. You are asked before one comes in."
+-        value: root.win.togglesManager !== null && root.win.togglesManager.quickToggleAirDropEnabled === true
+-        onValueEdited: root.win.togglesManager.toggleQuickAirDrop()
++        visible: root.win.has("dynos-localsend") && root.win.togglesManager !== null
++        title: "LocalSend"
++        description: "Photos and files to and from phones and computers on the same Wi-Fi that have the LocalSend app. You are asked before one comes in."
++        value: root.win.togglesManager !== null && root.win.togglesManager.quickToggleLocalSendEnabled === true
++        onValueEdited: root.win.togglesManager.toggleQuickLocalSend()
+     }
+ 
+     QuickShareManager { id: quickShare }
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 861ab89..4a004c8 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -97,7 +97,7 @@ program that cannot be started, so "busy" would never end. `Command` ends such a
+ |---|---|
+ | `SystemActionsManager` | Power, lock and logout actions |
+ | `ConnectivityManager` | Quickshell Networking (NetworkManager) and Bluetooth |
+-| `QuickToggleManager`, `ControlCentreManager` | Screenshot (`grim`), recording (`wf-recorder` into an MKV, then `ffmpeg` puts it into an MP4 without encoding it again; `Recording.js`), DND (`dynoshell-do-not-disturb` in the runtime folder, for the time of the login; the optional time-window schedule is noted there on its own, so it never takes back what a person switched on), caffeine (`systemd-inhibit`, with an optional auto-stop), AirDrop; facade for the control-centre popup |
++| `QuickToggleManager`, `ControlCentreManager` | Screenshot (`grim`), recording (`wf-recorder` into an MKV, then `ffmpeg` puts it into an MP4 without encoding it again; `Recording.js`), DND (`dynoshell-do-not-disturb` in the runtime folder, for the time of the login; the optional time-window schedule is noted there on its own, so it never takes back what a person switched on), caffeine (`systemd-inhibit`, with an optional auto-stop), LocalSend; facade for the control-centre popup |
+ | `InputManager` | `hyprctl` keyboard layouts and their variants (`"de(nodeadkeys)"`; add, remove, move, replace; written to `input.lua` as `kb_layout` and `kb_variant`), the system's list of every layout (the XKB rules file, read on demand by `XkbRegistry.js`), the layout remembered per window (`LayoutMemory.js`, from Hyprland's `activewindowv2`, `closewindow` and `activelayout` events), clipboard history (`wl-paste` + `cliphist`) |
+ | `ClipboardPicker` | Part of `InputManager`: puts an entry of the history or an emoji on the clipboard (the entry is read completely first, so one that is gone never empties the clipboard; its new id is looked up after a copy), then closes the popup and pastes with Hyprland's `send_shortcut`. Reads the pictures and files of the rows on show, only while the popup is open (`ClipboardItems.js`) |
+ | `ClipboardFiles` | Which files an entry of the history stands for, and whether they are still there |
+@@ -167,7 +167,7 @@ program that cannot be started, so "busy" would never end. `Command` ends such a
+ | `SoundEvents` | Which event makes which sound: connects the services above and below with `SoundManager.play()`. The first reads after the start make none (`armed`), nor does the volume of a new output device |
+ | `HealthManager` | The Health page of Constants: `scripts/health.py` looks once when it opens (battery, disk, its wear from UDisks, memory, heat, failed services; never as administrator), and with `watch` measures what the two shells, the compositor and Dynio use, only while the page is there. The words are in `Health.js`, and so is the report without names, folders or networks |
+ | `QuickShareManager` | The switch for receiving from Android phones: `dynos-quickshare` of the desktop starts and ends a user service, which goes off by itself after ten minutes. Nothing runs or listens while it is off |
+-| `ShelfManager` | The shelf: where the files are that were dragged onto the Island (`Shelf.js`), in memory only, and whether some are being dragged over it. `ShelfDrop` takes them, `ShelfPill` gives all of them at once, `ShelfMenu` shows them one by one; `ShelfHold` is what drags. Nothing runs: `stat` looks once when the shelf is opened or taken. Compressing is Vault's work, sending that of `dynos-airdrop share` |
++| `ShelfManager` | The shelf: where the files are that were dragged onto the Island (`Shelf.js`), in memory only, and whether some are being dragged over it. `ShelfDrop` takes them, `ShelfPill` gives all of them at once, `ShelfMenu` shows them one by one; `ShelfHold` is what drags. Nothing runs: `stat` looks once when the shelf is opened or taken. Compressing is Vault's work, sending that of `dynos-share` |
+ | `DownloadManager` | What a browser is downloading, as a pill beside the island. A `FolderListModel` on Downloads (names of unfinished files only) starts `scripts/downloads-watch.py`, which waits for inotify events and ends when nothing is unfinished any more; the browser's own percentage comes from `dynos-badges.json` if it says one. Rules and words are in `Downloads.js`; `DownloadPill` shows it, for nine seconds after the end with Open and Show in Vault. Nothing runs while nothing is downloading |
+ | `AlarmManager` | Alarms, the timer and the stopwatch (R63). Alarms live in `alarmsJson` (time, days, label, tone, on); all rules are in `Alarms.js`. One timer waits for the next alarm only (at most a minute at a time, because a timer stands still during sleep; none without an alarm); a check after unlocking catches up on an alarm missed in sleep (more than ten minutes late: skipped, and a one-off turns itself off). What comes due while another rings waits its turn (`waiting`), and every snooze is kept (`snoozes`). A one-off alarm turns itself off once it rang. Alarms ring on the lock screen too, through `SoundManager.ring` (softly at first, louder over `alarmRiseSeconds`, stopping by itself after `alarmRingMinutes`). `ringing` is what the Island shows with Snooze (`alarmSnoozeMinutes`; on a timer: one more minute) and Stop. The timer has one timer to its end; the stopwatch is only numbers. Faces that tick run their own timer only while shown |
+ | `IconStyleManager` | Icon styles (R61). Every UI icon goes through `settings.iconUrl(key)` (the key is its path under `assets/icons` without `.svg`): a single-icon swap if there is one, else the chosen style's drawing, else the built-in Lucide file. The other styles are packed files, `assets/icon-styles/<id>.json` (one per style, all icons, drawn in white, made by `scripts/pack-icon-styles.py` from the open-source sets), read once each when first needed (the chosen style, styles used by swaps, and styles a Settings preview shows) and turned into SVG data URLs. A swap can also be a picture of your own (SVG or PNG), which keeps its colours unless tinted. The battery and the OS logo are not included. All rules are in `components/theme/IconStyles.js`. App icons (tray, notifications) come from the icon theme chosen in Settings, else the system's |
+diff --git a/docs/COMPATIBILITY.md b/docs/COMPATIBILITY.md
+index 9a34756..a2391ab 100644
+--- a/docs/COMPATIBILITY.md
++++ b/docs/COMPATIBILITY.md
+@@ -48,7 +48,7 @@ just the feature listed.
+ | `playerctl` | The media keys (play, next, previous) as DynoShell shortcuts |
+ | `ddcutil` | The brightness slider and keys also drive external monitors over DDC/CI. Needs the `i2c-dev` kernel module and access to `/dev/i2c-*` (usually the `i2c` group). Monitors are probed once (it takes seconds), and again when one is plugged in; each is scaled to its own maximum. Written against 2.x and 3.0 |
+ | `lspci` | GPU name in the System Dashboard |
+-| `t2drop`, `dynos-airdrop` | Optional AirDrop toggle |
++| `dynos-localsend` | Optional LocalSend toggle |
+ | `g++`, `pkg-config` and Hyprland's headers (part of the `hyprland` package on Arch; they read those of `glslang`) | Building the title bars of app windows, only when they are turned on. Hyprland 0.55, 0.56 and 0.57 |
+ | `gsettings` | The side of the window buttons in GTK apps, only while title bars are on. GTK 4 reads it through a desktop portal; without one it reads `settings.ini`, which DynoShell writes too |
+ | `hyprsunset` | Night Shift |
+diff --git a/docs/MANUAL.md b/docs/MANUAL.md
+index 3a0c673..312c06a 100644
+--- a/docs/MANUAL.md
++++ b/docs/MANUAL.md
+@@ -134,7 +134,7 @@ table below shows which program each feature uses.
+ | `wpctl`, `brightnessctl` | The volume and brightness sliders in the Control Centre |
+ | `ddcutil` | The brightness slider also changes external monitors |
+ | `lspci` | The graphics card name in the System Dashboard |
+-| `t2drop` | The AirDrop switch in the Control Centre |
++| `dynos-localsend` | The LocalSend switch in the Control Centre |
+ | `python3` | Settings > General > Software Update and the `dynoshell-update` command |
+ | `git` | Updates that follow the main branch |
+ 
+@@ -671,7 +671,7 @@ From top to bottom:
+    | **Caffeine** (cup) | Keeps the computer from going idle (no automatic sleep or screen lock). Highlighted while on. | `systemd-inhibit` |
+    | **Screenshot** | Takes a picture of the whole screen, saves it and copies it to the clipboard. | `grim`, `wl-copy` |
+    | **Screen Recording** | Starts or stops a screen recording. Right click for options. | `wf-recorder` |
+-   | **AirDrop** | Lets Apple devices nearby send files to this computer. Each one is asked for. | `t2drop` |
++   | **LocalSend** | Phones and computers on the same Wi-Fi that have the LocalSend app see this computer and may ask to send files. You say yes or no to each. | `dynos-localsend` |
+    | **Dark Mode** | Switches between dark and light. Highlighted while dark. | nothing |
+ 
+    Do Not Disturb and Caffeine show a crossed-out icon while off. A tile whose program is missing is dimmed and does
+@@ -1063,7 +1063,7 @@ How to use it:
+ - Click an action button to send that action to the app. **Reply** opens a field in the notification centre: write, and
+   press Enter to send or Esc to leave it.
+ - Click × to close the banner.
+-- Do nothing: it goes away after 4 seconds. One that asks something and waits for the answer (AirDrop: Accept or
++- Do nothing: it goes away after 4 seconds. One that asks something and waits for the answer (LocalSend: Accept or
+   Decline; a reminder: Snooze or Done) stays until you answer it or click ×. When several ask, the next one comes after
+   your answer. After the screen was locked, the question is there again.
+ 
+@@ -1542,7 +1542,8 @@ computer cannot do is not found.
+ ### Bluetooth & Devices
+ 
+ - **Bluetooth**: what is connected, what is paired, what is near. A click pairs or connects.
+-- **AirDrop**: photos and files to and from iPhones and Macs near you. You are asked before one comes in.
++- **LocalSend**: photos and files to and from phones and computers on the same Wi-Fi that have the LocalSend app. You are asked before
++  one comes in.
+ - **Quick Share**: photos and files from Android phones on the same Wi-Fi. It goes off after ten minutes.
+ - **iPhone screen**: the apps of an iPhone in a window here, with the trackpad and the keyboard of this computer.
+ - **Printers**: new printers set themselves up when they are plugged in or in the same Wi-Fi. The page says how each one
+diff --git a/docs/TRANSPARENCY.md b/docs/TRANSPARENCY.md
+index 811ee82..54d39e7 100644
+--- a/docs/TRANSPARENCY.md
++++ b/docs/TRANSPARENCY.md
+@@ -24,7 +24,7 @@ was found is rounded to about a kilometer and kept encrypted in your login keyri
+ weather service gets the middle of the nearest city instead. Turning **Find my place** off deletes it. Without it the weather
+ is for Jakarta until you choose a place.
+ 
+-Links open in your browser only when you click them. Programs that DynoShell starts for you, such as AirDrop, and your
++Links open in your browser only when you click them. Programs that DynoShell starts for you, such as LocalSend, and your
+ apps have connections of their own.
+ 
+ **What stays on your computer, in plain files that are not encrypted:**
+diff --git a/scripts/check-dependencies.sh b/scripts/check-dependencies.sh
+index eb0adfd..450130d 100755
+--- a/scripts/check-dependencies.sh
++++ b/scripts/check-dependencies.sh
+@@ -81,7 +81,7 @@ check_command steam optional "games in Settings > General > Apps from other syst
+ check_command simple-scan optional "Settings > Bluetooth & Devices > Printers"
+ check_command flatpak optional "Settings > Privacy & Lock > App permissions"
+ check_command fcitx5 optional "typing Chinese, Japanese, Korean or Vietnamese"
+-check_command t2drop     optional "Control Centre > AirDrop"
++check_command dynos-localsend     optional "Control Centre > LocalSend"
+ check_command qmllint    optional "development only: static QML checks"
+ 
+ printf '\nIcon theme\n'
+diff --git a/tests/harness/ControlCenterKeys.qml.tmpl b/tests/harness/ControlCenterKeys.qml.tmpl
+index 5dea749..00b5f8c 100644
+--- a/tests/harness/ControlCenterKeys.qml.tmpl
++++ b/tests/harness/ControlCenterKeys.qml.tmpl
+@@ -51,7 +51,7 @@ PREFS_PROPS
+         brightnessLevel: 70
+         brightnessAvailable: true
+         mediaTrackTitle: "A title"
+-        function toggleNote(id) { return id === "airdrop" ? "not here" : "" }
++        function toggleNote(id) { return id === "localsend" ? "not here" : "" }
+         function setVolume(percent) { volumeLevel = percent }
+         function keepAwake(minutes) { asked = asked.concat([minutes]); quickToggleCaffeineEnabled = minutes >= 0 }
+     }
+diff --git a/tests/harness/NotificationService.qml.tmpl b/tests/harness/NotificationService.qml.tmpl
+index 6880ad0..359945f 100644
+--- a/tests/harness/NotificationService.qml.tmpl
++++ b/tests/harness/NotificationService.qml.tmpl
+@@ -50,9 +50,9 @@ Item {
+         send(name, { app: app, summary: name, hints: { urgency: urgency } })
+     }
+ 
+-    // What waits for an answer, as AirDrop asks.
++    // What waits for an answer, as LocalSend asks.
+     function ask(name) {
+-        send(name, { app: "AirDrop", summary: name, actions: ["accept", "Accept", "decline", "Decline"], hints: { urgency: 2 }, timeout: 0 })
++        send(name, { app: "LocalSend", summary: name, actions: ["accept", "Accept", "decline", "Decline"], hints: { urgency: 2 }, timeout: 0 })
+     }
+ 
+     function item(name) {
+diff --git a/tests/harness/SettingsWindow.qml.tmpl b/tests/harness/SettingsWindow.qml.tmpl
+index d813352..696e456 100644
+--- a/tests/harness/SettingsWindow.qml.tmpl
++++ b/tests/harness/SettingsWindow.qml.tmpl
+@@ -186,8 +186,8 @@ PREFS_PROPS
+         property bool quickToggleDndEnabled: false
+         property int dndCalls: 0
+         function toggleQuickDnd() { dndCalls++; quickToggleDndEnabled = !quickToggleDndEnabled }
+-        property bool quickToggleAirDropEnabled: false
+-        function toggleQuickAirDrop() { quickToggleAirDropEnabled = !quickToggleAirDropEnabled }
++        property bool quickToggleLocalSendEnabled: false
++        function toggleQuickLocalSend() { quickToggleLocalSendEnabled = !quickToggleLocalSendEnabled }
+     }
+ 
+     QtObject {
+diff --git a/tests/harness/notification_service_test.py b/tests/harness/notification_service_test.py
+index 81590ad..c18b529 100644
+--- a/tests/harness/notification_service_test.py
++++ b/tests/harness/notification_service_test.py
+@@ -111,14 +111,14 @@ def main() -> int:
+     expect("transient-in-dnd-is-dropped", banner=False, history=15)
+     expect("dismissed", history=14)
+     expect("unknown-id", history=14, more=[False])
+-    expect("question-asked", banner=True, shown="ask1", arrived="AirDrop", history=15)
+-    expect("question-stays", banner=True, shown="ask1", arrived="AirDrop,AirDrop", history=16)      # the second one waits behind it
++    expect("question-asked", banner=True, shown="ask1", arrived="LocalSend", history=15)
++    expect("question-stays", banner=True, shown="ask1", arrived="LocalSend,LocalSend", history=16)      # the second one waits behind it
+     expect("message-passes", banner=True, shown="news", history=17)
+     expect("question-comes-back", banner=True, shown="ask1")
+     expect("question-in-dnd", banner=True, shown="ask1")
+     expect("answered-next-one", banner=True, shown="ask2", more=[True], history=16)
+     if not steps.get("answered-next-one", {}).get("actions", "").endswith(":accept"):
+-        problems.append("answered-next-one: AirDrop did not hear the answer")
++        problems.append("answered-next-one: LocalSend did not hear the answer")
+     expect("locked", banner=False, history=16)
+     expect("asked-while-locked", banner=False, history=18)
+     expect("taken-back-while-locked", banner=False, history=17)
+@@ -128,7 +128,7 @@ def main() -> int:
+     expect("stays-put-away", banner=False, history=18)
+     expect("answered-in-the-list", banner=False, more=[True], history=17)
+     if not steps.get("answered-in-the-list", {}).get("actions", "").endswith(":decline"):
+-        problems.append("answered-in-the-list: AirDrop did not hear the answer")
++        problems.append("answered-in-the-list: LocalSend did not hear the answer")
+     expect("question-taken-back", banner=False, history=17)
+     expect("messages-gone", history=14)
+     expect("question-before-restart", banner=True, shown="ask5", history=15)
+diff --git a/tests/harness/settings_places_checks.js b/tests/harness/settings_places_checks.js
+index 97799c7..7bf63a5 100644
+--- a/tests/harness/settings_places_checks.js
++++ b/tests/harness/settings_places_checks.js
+@@ -113,7 +113,7 @@
+         ["Disconnect", "devices", () => stage.press("Buds", "Disconnect"), () => connectivity.count("btdisconnect:Buds") === 1 || connectivity.calls.join()],
+         ["Connect", "devices", () => stage.press("Mouse", "Connect"), () => connectivity.count("btconnect:Mouse") === 1 || connectivity.calls.join()],
+         ["Pair", "devices", () => stage.press("Phone", "Pair"), () => connectivity.count("btpair:Phone") === 1 || connectivity.calls.join()],
+-        ["AirDrop", "devices", () => stage.flip("AirDrop"), () => toggles.quickToggleAirDropEnabled && stage.row("AirDrop").value || "off"],
++        ["LocalSend", "devices", () => stage.flip("LocalSend"), () => toggles.quickToggleLocalSendEnabled && stage.row("LocalSend").value || "off"],
+         ["The screen of the iPhone", "devices", () => stage.press("iPhone screen", "Open"), () => FakeSystem.log.indexOf("exec:dynos-quantum --title dynOS -e dynos-app iphone") >= 0 || "not opened"],
+         ["Details of a device", "devices", () => stage.press("Buds", "Details…"), () => win.currentPage === "bluetooth" && stage.row("Buds").showingDetails || win.currentPage],
+         ["Printers: another default", "printers", () => stage.choose("Default printer", "HP DeskJet 2700"), () => stage.machine.printer === "HP_DeskJet_2700" && stage.row("Default printer").value === "HP_DeskJet_2700" || stage.machine.printer],
+@@ -309,6 +309,6 @@
+         ["Join a hidden network is behind Wi-Fi", "wifi", () => win.openPage("wifi", "more"), () => win.pageItem.currentTab === "more" || win.pageItem.currentTab],
+         ["The hotspot gets a name", "", () => stage.row("Name of the hotspot").valueEdited("Desk"), () => prefs.hotspotName === "Desk" || prefs.hotspotName],
+         ["Another display setting", "display", () => stage.choose("Rotation", "90\u00b0 (portrait)"), () => FakeSystem.log.concat(FakeSystem.hyprEvals || []).some(l => /transform = 1/.test(l)) || (FakeSystem.hyprEvals || []).join()],
+-        ["Search leaves out what this Mac does not have", "", () => { capabilities.missing = [{ name: "openvpn" }, { name: "t2drop" }]; stage.look("openvpn") }, () => { const found = win.results.map(r => r.title); stage.look(""); capabilities.missing = []; return found.length > 0 && found.indexOf("OpenVPN") < 0 && found.indexOf("VPN type") < 0 || found.join() }],
++        ["Search leaves out what this Mac does not have", "", () => { capabilities.missing = [{ name: "openvpn" }, { name: "dynos-localsend" }]; stage.look("openvpn") }, () => { const found = win.results.map(r => r.title); stage.look(""); capabilities.missing = []; return found.length > 0 && found.indexOf("OpenVPN") < 0 && found.indexOf("VPN type") < 0 || found.join() }],
+         ["... and the VPN page speaks of WireGuard only", "vpn", () => { capabilities.missing = [{ name: "openvpn" }]; win.openPage("vpn", "add") }, () => stage.row("VPN type") === null && /a WireGuard file/.test(stage.row("Configuration file").description) || "OpenVPN is offered"],
+         ["... with OpenVPN it does", "", () => { capabilities.missing = [{ name: "grim" }] }, () => stage.row("VPN type") !== null || "not offered"],
+diff --git a/tests/unit/notification-model.test.cjs b/tests/unit/notification-model.test.cjs
+index 088f75d..976d024 100644
+--- a/tests/unit/notification-model.test.cjs
++++ b/tests/unit/notification-model.test.cjs
+@@ -173,19 +173,19 @@ check(() => assert.deepEqual(m.changedItems([{ id: 1, summary: 'a' }, { id: 2, s
+     [{ id: 1, summary: 'a' }, { id: 2, summary: 'B' }]).map((i) => i.id), [2, 3]));
+ 
+ // A question waits for an answer: urgent, with buttons, and without a time of its own
+-const airdrop = { id: 5, urgency: 2, appName: 'AirDrop', summary: 'Ada would like to share', expireTimeout: 0, actions: [{ identifier: 'accept', text: 'Accept' }, { identifier: 'decline', text: 'Decline' }] };
+-check(() => assert.equal(m.question(airdrop), true));
+-check(() => assert.equal(m.question({ ...airdrop, expireTimeout: -1 }), true));
+-check(() => assert.equal(m.question({ ...airdrop, expireTimeout: 5000 }), false));                    // it goes by itself
+-check(() => assert.equal(m.question({ ...airdrop, urgency: 1 }), false));
+-check(() => assert.equal(m.question({ ...airdrop, actions: [] }), false));
+-check(() => assert.equal(m.question({ ...airdrop, actions: [{ identifier: 'default', text: 'Open' }] }), false));   // no button to press
+-check(() => assert.equal(m.fromSource({ ...airdrop, hints: { transient: true } }, 0, null).transient, false));     // it does not only pass by
+-const waiting = [{ id: 9, asks: true, app: 'AirDrop' }, { id: 5, asks: true, app: 'AirDrop' }, { id: 3, app: 'Mail' }, { id: -1, asks: true, kept: true, app: 'AirDrop' }];
++const localsend = { id: 5, urgency: 2, appName: 'LocalSend', summary: 'Ada would like to share', expireTimeout: 0, actions: [{ identifier: 'accept', text: 'Accept' }, { identifier: 'decline', text: 'Decline' }] };
++check(() => assert.equal(m.question(localsend), true));
++check(() => assert.equal(m.question({ ...localsend, expireTimeout: -1 }), true));
++check(() => assert.equal(m.question({ ...localsend, expireTimeout: 5000 }), false));                    // it goes by itself
++check(() => assert.equal(m.question({ ...localsend, urgency: 1 }), false));
++check(() => assert.equal(m.question({ ...localsend, actions: [] }), false));
++check(() => assert.equal(m.question({ ...localsend, actions: [{ identifier: 'default', text: 'Open' }] }), false));   // no button to press
++check(() => assert.equal(m.fromSource({ ...localsend, hints: { transient: true } }, 0, null).transient, false));     // it does not only pass by
++const waiting = [{ id: 9, asks: true, app: 'LocalSend' }, { id: 5, asks: true, app: 'LocalSend' }, { id: 3, app: 'Mail' }, { id: -1, asks: true, kept: true, app: 'LocalSend' }];
+ check(() => assert.equal(m.nextQuestion(waiting, {}, '[]').id, 5));                                 // who waits longest comes first
+ check(() => assert.equal(m.nextQuestion(waiting, { 5: true }, '[]').id, 9));
+ check(() => assert.equal(m.nextQuestion(waiting, { 5: true, 9: true }, '[]'), null));
+-check(() => assert.equal(m.nextQuestion(waiting, {}, '["AirDrop"]'), null));                         // a muted app raises no banner
++check(() => assert.equal(m.nextQuestion(waiting, {}, '["LocalSend"]'), null));                         // a muted app raises no banner
+ check(() => assert.deepEqual(plain(JSON.parse(m.stored([{ id: 1, summary: 'a' }, { id: 2, summary: 'b', asks: true }]))).map((i) => i.summary), ['a']));
+ 
+ // How far something is, and the same words again
+diff --git a/tests/unit/settings-catalog.test.cjs b/tests/unit/settings-catalog.test.cjs
+index 4ec3896..ccab181 100644
+--- a/tests/unit/settings-catalog.test.cjs
++++ b/tests/unit/settings-catalog.test.cjs
+@@ -80,7 +80,7 @@ for (const e of m.entries()) {
+ 
+ const first = (q) => { const r = m.search(q)[0]; return r ? r.page + '/' + r.title : ''; };
+ for (const [q, found] of [
+-    ['wifi', 'internet/Wi-Fi & Internet'], ['hotspot', 'internet/Personal Hotspot'], ['bluetooth', 'devices/Bluetooth'], ['airdrop', 'devices/AirDrop'], ['iphone', 'devices/iPhone screen'],
++    ['wifi', 'internet/Wi-Fi & Internet'], ['hotspot', 'internet/Personal Hotspot'], ['bluetooth', 'devices/Bluetooth'], ['localsend', 'devices/LocalSend'], ['iphone', 'devices/iPhone screen'],
+     ['printer', 'devices/Printers'], ['battery', 'battery/Battery'], ['dark mode', 'appearance/Dark'], ['wallpaper', 'appearance/Wallpaper'],
+     ['accent', 'appearance/Color'], ['dock', 'desktop/Dock'], ['dock size', 'dock/Dock size'], ['dock blur', 'dock/Dock blur'], ['glass', 'appearance/Glass'], ['edge of the glass', 'glass/Edge of the glass'], ['card blur', 'glass/Frosted cards'], ['resolution', 'display/Resolution'], ['night shift', 'displays/Night Shift'],
+     ['brightness', 'displays/Brightness'], ['volume', 'sound/Volume'], ['microphone', 'privacy/Microphone'], ['do not disturb', 'notifications/Do Not Disturb'],
+diff --git a/tests/unit/shelf.test.cjs b/tests/unit/shelf.test.cjs
+index bee843d..3605864 100644
+--- a/tests/unit/shelf.test.cjs
++++ b/tests/unit/shelf.test.cjs
+@@ -48,7 +48,7 @@ try {
+ }
+ 
+ // Commands are lists; no name is ever part of a line for a shell.
+-eq(m.shareCommand(['/a b', '/$(x)']), ['dynos-airdrop', 'share', '/a b', '/$(x)']);
++eq(m.shareCommand(['/a b', '/$(x)']), ["dynos-share", '/a b', '/$(x)']);
+ eq(m.compressCommand(['/a/b "c"', '/d']).slice(-4), ['compress', '["/a/b \\"c\\"","/d"]', '/a', '["Archive"]']);
+ // Vault asks for a name: the one of the file, or the one that the desktop gives to several.
+ eq(m.compressCommand(['/a/b "c".txt']).slice(-1), ['["b \\"c\\".txt"]']);

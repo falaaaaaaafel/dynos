@@ -28,6 +28,7 @@ if [[ $lock == *"$old"* ]]; then
     [[ -z $new ]] || printf '%s\n' "${lock/"$old"/"$new"}" > "$conf/hypr/hyprlock.conf"
 fi
 [[ -e $conf/hypr/hypridle.conf ]] || cp "$skel/hypridle.conf" "$conf/hypr/hypridle.conf"
+sed -i 's#^\(    lock_cmd = \)pidof hyprlock || qs -c dynoshell ipc call lock lock || hyprlock$#\1/usr/local/lib/dynos/lock#' "$conf/hypr/hypridle.conf"      # as dynOS brought it until January 2027: late where the display is dark
 [[ -e $conf/hypr/xdph.conf ]] || cp "$skel/xdph.conf" "$conf/hypr/xdph.conf"
 # Timbre (Easy Effects) works on after its window is closed, as an app of a Mac does: without a second icon in the bar for it.
 [[ -e $conf/easyeffects/db/easyeffectsrc ]] || { mkdir -p "$conf/easyeffects/db"; printf '[Window]\nshowTrayIcon=false\n' > "$conf/easyeffects/db/easyeffectsrc"; }

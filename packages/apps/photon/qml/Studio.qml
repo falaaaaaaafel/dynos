@@ -51,8 +51,8 @@ FocusScope {
     }
     Keys.onPressed: e => { const i = Menus.find(menus, Menus.pressed(e)); if (i) { e.accepted = true; if (!i.off) run(i.id) } }
     function popup(items, item, then) {
-        const p = over.mapFromItem(item, 0, 0)
-        menu.items = items; menu.chosenBy = then; menu.at = Qt.point(p.x, p.y); menu.open = true
+        const p = menu.mapFromItem(item, 0, -8)
+        menu.show(items, p.x, p.y, then, { up: true, past: 42 })
     }
     function named(list, id, none) { const d = list.find(d => d.id === id); return d ? d.name : none }
     function microphones() { return [{ id: "-", label: "No Microphone", checked: shot.microphone === "" }].concat(recorder.microphones.length ? [{ line: true }] : [], recorder.microphones.map(m => ({ id: m.id, label: m.name, checked: shot.microphone === m.id }))) }
@@ -207,22 +207,7 @@ FocusScope {
                 Key { visible: studio.recorder.state === "recording" || studio.recorder.state === "paused"; glyph: studio.recorder.state === "paused" ? "play" : "pause"; hint: studio.recorder.state === "paused" ? "Go On" : "Pause"; onClicked: studio.recorder.pause(studio.recorder.state === "recording") }
             }
         }
-        Shield { anchors.fill: parent; enabled: menu.open; onTouched: menu.end() }
-        MenuSheet {
-            id: menu
-            property point at
-            property var chosenBy: null
-            function end() { open = false; studio.forceActiveFocus() }
-            look: studio.frame.sheetLook
-            most: over.height - 16
-            width: implicitWidth
-            height: implicitHeight
-            upwards: at.y - height > 8
-            x: Math.max(8, Math.min(over.width - width - 8, at.x))
-            y: upwards ? at.y - height - 8 : Math.min(over.height - height - 8, at.y + 34)
-            onClosed: end()
-            onChosen: i => { end(); if (chosenBy) chosenBy(i.id) }
-        }
+        MenuLayer { id: menu; z: 0; anchors.fill: parent; look: studio.frame.sheetLook; onEnded: studio.forceActiveFocus() }
     }
     Component.onCompleted: { const kept = JSON.parse(store.remembered("shot", "{}")); for (const name of Object.keys(kept)) recorder.set(name, kept[name]) }
 }

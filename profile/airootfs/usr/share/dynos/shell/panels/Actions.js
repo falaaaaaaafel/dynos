@@ -58,7 +58,7 @@ const ALL = [
     ["control", "Control Center", "sliders-horizontal", "quick settings toggles wifi bluetooth", "controlCentre"],
     ["notices", "Notifications", "bell", "notification center messages", "notifications"],
     ["emoji", "Emoji and Clipboard", "clipboard", "smiley history picker", "emoji"],
-    ["airdrop", "AirDrop", "share", "send file phone kirim", "airdrop"],
+    ["send", "Send to a Device", "share", "share files airdrop localsend quick share iphone android phone bagikan kirim hp", "sendTo"],
     ["focus", "Focus for 25 Minutes", "clock", "session pomodoro concentrate study work fokus belajar", "island:time focus 25"],
     ["relax", "Relax", "moon", "calm breathe breath rest screen tenang napas istirahat", "island:time relax"],
     ["pointer", "Find the Pointer", "mouse-pointer", "cursor mouse lost where", "island:pointer find"],

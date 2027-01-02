@@ -63,6 +63,15 @@ class Pad:
             c = len(down); self.out(*events, (1, 0x14a, c > 0), *((1, k, c == m) for m, k in ((1, 0x145), (2, 0x14d), (3, 0x14e), (4, 0x14f), (5, 0x148))))
             if t > end + max(lift[:n]) + 0.02: break
             time.sleep(max(0, 0.008 - (time.time() - begin - t)))
+    def frames(self, *steps): # each: (seconds since the last one, {finger: (x, y) mm from the middle})
+        down, at = set(), time.monotonic()
+        for wait, there in steps:
+            at += wait; time.sleep(max(0, at - time.monotonic())); events = []
+            for i in sorted(down - set(there)): events += [(3, 0x2f, i), (3, 0x39, -1)]; down.discard(i)
+            for i, (x, y) in there.items():
+                events += [(3, 0x2f, i)] + ([] if i in down else [(3, 0x39, self.next)]); self.next += i not in down; down.add(i)
+                events += [(3, 0x35, (self.x[1] + self.x[2]) / 2 + x * self.rx), (3, 0x36, (self.y[1] + self.y[2]) / 2 + y * self.ry)] + [(3, c, v) for c, v in ((0x30, 900), (0x31, 800), (0x32, 1300), (0x33, 1200)) if c in self.range]
+            c = len(down); self.out(*events, (1, 0x14a, c > 0), *((1, k, c == m) for m, k in ((1, 0x145), (2, 0x14d), (3, 0x14e), (4, 0x14f), (5, 0x148))))
     def close(self): fcntl.ioctl(self.f, ioc(0, "U", 2, 0)); os.close(self.f)
 if __name__ == "__main__":
     p = Pad()

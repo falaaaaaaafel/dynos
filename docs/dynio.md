@@ -7,7 +7,10 @@ British English. Everything runs on this computer: there is no account, no key a
 |---|---|---|
 | Hears that somebody speaks | Silero VAD | `ears.cpp` |
 | Writes down what was said, in about 100 languages | Whisper small, with whisper.cpp | `ears.cpp` |
-| Simple wishes ("volume 40", "buka terminal") | patterns, no model | `dynio/commands.py` |
+| Simple wishes ("volume 40", "buka terminal"), several in one sentence too | patterns, no model | `dynio/commands.py` |
+| Questions about this computer, the day, the prayers, the weather; "and tomorrow?" | words that belong together, no model | `dynio/asks.py`, `dynio/times.py` |
+| Where it is, the Hijri calendar, prayer times | the same tables and settings as the island | `dynio/here.py` |
+| The language of a question, and its own sentences in Indonesian | | `dynio/tongue.py` |
 | Everything else | an open language model, with llama.cpp | `dynio/brain.py` |
 | Acts, and asks first where it must | the tools | `dynio/tools.py` |
 | Sums, units, money, dates, weather, facts | code and free sources, never the model's guess | `dynio/facts.py` |
@@ -30,6 +33,22 @@ British English. Everything runs on this computer: there is no account, no key a
 The names are made up, in honour of people of physics. No voice belongs to a person: each is a mix of two or three of
 Kokoro's style vectors, at least 60 % of it British, and Kokoro learned from public-domain, openly licensed and
 synthetic speech. `dynio/voices.py` is the whole recipe.
+
+## In which language it answers
+
+The voices are British, so what is said aloud is English. A question that was **written** is answered in writing in the
+language it was asked in. In Indonesian Dynio's own sentences are written in Indonesian and spoken in English; what the
+language model writes in Indonesian is not read aloud, because the voice cannot.
+
+## What is done before the language model is asked
+
+Most of what people ask a computer needs no language model, and is then done at once and the same way each time. A
+sentence can begin with such a wish and go on with more ("dim the screen and write me a poem"): the first part is done, and
+the model gets the rest. When it is asked, it gets what it would have had to ask for: the article of the encyclopedia for
+"who wrote ...", the words on the screen for "what does this error mean", the clipboard for "translate what I copied".
+It never gets to guess which of your apps there are: a wrong name is answered with the list of them.
+
+A reminder that comes back ("every weekday at eight") is kept by the calendar of the island, where it can be changed.
 
 ## What it asks first
 
@@ -132,6 +151,7 @@ to keep, Dynio starts with the desktop (`dynio-reminders.service`).
 | `{"do":"stop"}` | listening: that was all, answer now. Otherwise: stop what you are doing |
 | `{"do":"cancel"}` | stop, without an answer |
 | `{"do":"ask","text":"...","speak":true}` | a written question; `speak` is true unless given |
+| `{"do":"warm"}` | somebody begins to write: load the language model meanwhile. It goes after a minute if nothing is asked |
 | `{"do":"confirm","id":3,"yes":true}` | the answer to a `confirm` event |
 | `{"do":"voices"}`, `{"do":"preview","voice":"Bohrin"}`, `{"do":"say","text":"..."}` | list, hear, read aloud |
 | `{"do":"set","voice":"Bohrin"}` | also `"model"`: auto, small or large; `"history"`: true or false; `"place"`: "Jakarta, Indonesia" |
@@ -160,6 +180,9 @@ the next tap) or held (it listens until they come up).
 
 **Drawing it.** Keep one connection open, send `{"do":"state"}` when it opens, and connect again when it closes. Everything
 the island needs comes by itself:
+
+The card need not wait for an answer: with the key it can show "listening" at once, since Dynio may have to wake up first. An
+`idle` that comes before the first other state is from before the call.
 
 | When | Show |
 |---|---|

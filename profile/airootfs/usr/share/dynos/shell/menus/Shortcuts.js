@@ -12,7 +12,7 @@ const COLUMNS = [
         { title: "Trackpad", rows: [
             ["Drag, select text", "3 fingers", "drag_3fg = 1"], ["Move, resize a window", "⌘, ⌥⌘ 3 fingers", "SUPER + ALT + mouse:272"],
             ["Another desktop", "4 fingers ↔", "fingers = fingers, direction = \"horizontal\", action"], ["Mission Control, app windows", "4 fingers ↕", "follows(\"vertical\", far"],
-            ["Horizon, show desktop", "5 or 4 fingers pinch", "fingers = 5, direction = \"pinch\""], ["Take the window along", "⌘ 4 fingers ↔", "fingers = fingers, direction = \"horizontal\", mods = \"SUPER\""],
+            ["Horizon, show desktop", "5 fingers pinch", "fingers = 5, direction = \"pinch\""], ["Take the window along", "⌘ 4 fingers ↔", "fingers = fingers, direction = \"horizontal\", mods = \"SUPER\""],
             ["Control Center, notifications", "⌘ 4 fingers ↕", "fingers = fingers, direction = \"vertical\", mods = \"SUPER\""],
             ["Magnify the screen", "⌘ 2 fingers pinch", "fingers = 2, direction = \"pinch\""]] }
     ],

@@ -125,7 +125,8 @@ def copies():
 
 
 def when(name):
-    return datetime.strptime(name.split("-", 1)[1], "%Y%m%d-%H%M%S")
+    day, clock = name.split("-", 1)[1].split("-")
+    return datetime.strptime(day + clock.ljust(6, "0"), "%Y%m%d%H%M%S")        # made by hand, its time may have no seconds: 1918 is not 19:01:08
 
 
 def day(name):
@@ -248,6 +249,9 @@ def broken():
     kernels = list(ROOT.glob("usr/lib/modules/*/pkgbase"))
     if not kernels:
         bad["the kernel"] = "there is none"
+    # What runs now keeps its modules until the restart (kernel-modules-hook), for a USB stick that is put in meanwhile. It starts nothing any more.
+    kept = [base for base in kernels if base.parent.name == os.uname().release and any(base.read_text() == b.read_text() for b in kernels if b is not base)]
+    kernels = [base for base in kernels if base not in kept]
     for base in kernels:
         version, name = base.parent.name, base.read_text().strip()
         start, first = ROOT / f"boot/vmlinuz-{name}", ROOT / f"boot/initramfs-{name}.img"
@@ -328,6 +332,32 @@ def reason(said):
     return wrong[0].removeprefix("error: ")
 
 
+FROM = "https://github.com/falaaaaaaafel/dynos/releases/download"
+UNSIGNED = f"[dynos]\nSigLevel = Optional TrustAll\nServer = {FROM}/updates\n"
+SIGNED = f"[dynos]\nSigLevel = Required TrustedOnly\nServer = {FROM}/signed\n"
+
+
+def signed():
+    """From now on only what the key of dynOS has signed (tools/sign-updates.sh). Not before this computer knows the key, which came with
+    dynos-system, and the signed list is there: pacman tries it first, beside the real one. Whatever is missing, updates go on as before."""
+    conf, trial = ROOT / "etc/pacman.conf", RUN / "signed"
+    text = read_text(conf) + "\n"
+    if UNSIGNED not in text or not (ROOT / "usr/share/pacman/keyrings/dynos-trusted").exists():
+        return
+    shutil.rmtree(trial, ignore_errors=True)
+    (trial / "db").mkdir(parents=True)
+    (trial / "pacman.conf").write_text("[options]\nArchitecture = auto\n" + SIGNED)
+    if run("pacman", "--config", trial / "pacman.conf", "--dbpath", trial / "db", "-Sy", check=False).returncode == 0:
+        new = conf.with_name("pacman.conf.new")
+        new.write_text(text.replace(UNSIGNED, SIGNED))
+        new.chmod(0o644)
+        new.replace(conf)
+        for at in (ROOT / SYNC, RUN / "sync"):      # also where the lists of before wait: without its signature pacman takes no list any more
+            for file in (trial / "db/sync").glob("dynos.db*") if at.is_dir() else ():
+                shutil.copy2(file, at / file.name)
+    shutil.rmtree(trial, ignore_errors=True)
+
+
 def install():
     with alone():
         device, uuid, running = settled()
@@ -345,6 +375,7 @@ def install():
             if (ROOT / SYNC).is_dir():
                 shutil.copytree(ROOT / SYNC, old)
             tell(5, "Looking for updates")
+            signed()
             wrong = pacman(["-Sy"], 5, 6, 1) or pacman(["-S", "--needed", "archlinux-keyring"], 6, 8, 2)
             wanted = []
             if not wrong:

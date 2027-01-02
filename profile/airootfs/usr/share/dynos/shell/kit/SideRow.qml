@@ -22,6 +22,7 @@ Item {
     readonly property color faint: choice && chosen ? "#ffffff" : look.quiet
     signal clicked(int button)
     property int clickedWith: 0           // the modifiers that were held then
+    property point clickedAt              // and where: a menu opens there
 
     implicitHeight: heading ? 22 : choice ? 30 : 32
     implicitWidth: 180
@@ -59,5 +60,5 @@ Item {
         Text { visible: text !== ""; textFormat: Text.PlainText; text: row.count; color: row.faint; font { family: row.look.font; pixelSize: 11 } }
     }
     HoverHandler { id: over }
-    TapHandler { id: touch; enabled: !row.heading; acceptedButtons: Qt.LeftButton | Qt.RightButton; onTapped: (p, button) => { row.clickedWith = touch.point.modifiers; row.clicked(button) } }
+    TapHandler { id: touch; enabled: !row.heading; acceptedButtons: Qt.LeftButton | Qt.RightButton; onTapped: (p, button) => { row.clickedWith = touch.point.modifiers; row.clickedAt = p.position; row.clicked(button) } }
 }

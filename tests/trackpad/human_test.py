@@ -7,6 +7,7 @@ It needs /dev/uinput, and libinput has those trackpads for itself: nothing moves
 import ctypes as C, fcntl, glob, math, multiprocessing, os, random, select, statistics, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pad
+os.environ.setdefault("LIBINPUT_QUIRKS_DIR", "/usr/share/libinput") # a library that is not installed does not find them, and takes the pad for another one
 UNITS = 0.9 * 0.2968 * 1000 / 25.4 # of libinput, for a millimetre
 KINDS = {800: "swipe", 801: "swipe", 802: "swipe", 803: "pinch", 804: "pinch", 805: "pinch", 806: "hold", 807: "hold", 400: "pointer", 402: "button", 405: "scroll"}
 
@@ -48,12 +49,12 @@ class Human:
         dev = next("/dev/input/" + os.path.basename(e) for e in glob.glob("/sys/class/input/event*") if open(e + "/device/name").read().strip() == name)
         self.l = Library(so, dev)
     def play(self, n, where, land, lift, end):
-        """`where(i, t)`: mm from the middle. Returns what libinput said, and for each step (time, way of each finger that is there)."""
+        """`where(i, t)`: mm from the middle, or None while it is one contact with another. Returns what libinput said, and for each step (time, way of each finger that is there)."""
         p, r, said, truth, down = self.p, self.r, [], [], set(); begin = time.monotonic(); k = 0
         while True:
             t = k * self.step; events = []; now = time.monotonic(); there = {}
             for i in range(n):
-                on = land[i] <= t < lift[i]
+                on = land[i] <= t < lift[i] and where(i, t) is not None
                 if on and i not in down: events += [(3, 0x2f, i), (3, 0x39, p.next)]; p.next += 1; down.add(i)
                 elif not on and i in down: events += [(3, 0x2f, i), (3, 0x39, -1)]; down.discard(i); continue
                 elif not on: continue
@@ -72,8 +73,9 @@ class Human:
         until = time.monotonic() + 0.42
         while (left := until - time.monotonic()) > 0: select.select([self.l.fd], [], [], left); said += self.l.read()
         return said, truth
-    def swipe(self, n=4, way=None, far=40, seconds=0.28, spread=0.04, moving=0.5, flick=True, thumb=False, late=None):
-        """`spread`: s from the first finger that lands to the last; `moving`: the part of it after which they are on their way."""
+    def swipe(self, n=4, way=None, far=40, seconds=0.28, spread=0.04, moving=0.5, flick=True, thumb=False, late=None, closes=None, gathers=0, touches=None):
+        """`spread`: s from the first finger that lands to the last; `moving`: the part of it after which they are on their way.
+        `closes`: mm that each comes closer to the others meanwhile (one hand in four opens), `gathers`: or by this part of the way; `touches`: s after which the thumb does."""
         r = self.r; ux, uy = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}[way or r.choice(["left", "right", "up", "down"])]
         order = list(range(n)); r.shuffle(order); land = [0] * n
         for k, i in enumerate(order): land[i] = 0 if not k else spread if k == n - 1 else r.uniform(0, spread)
@@ -83,21 +85,32 @@ class Human:
         def gone(t):
             u = max(0, min(1, (t - go) / seconds)); return far * (10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5)
         tips = [(a + r.gauss(0, 2), b + r.gauss(0, 2)) for a, b in TIPS]; rest = (4, 36)
+        shut = [r.uniform(*closes) * (1 if r.random() < 0.75 else -1)] * n if closes else [0] * n; mx, my = (sum(c) / n for c in zip(*tips[:n])); shut = [v * r.uniform(0.7, 1.3) for v in shut] if closes else shut
         def where(i, t):
             if i == n: return rest
-            s = gone(t) * gain[i]; a = lean + turn[i] + bend * s / 20; x, y = tips[i]
+            s = gone(t) * gain[i]; a = lean + turn[i] + bend * s / 20; x, y = tips[i]; near = (shut[i] * max(0, min(1, (t - go) / seconds)) ** 0.8 + gathers * gone(t)) / max(1, math.hypot(x - mx, y - my)); x -= (x - mx) * near; y -= (y - my) * near
             return x - ux * far * 0.4 + s * (ux * math.cos(a) - uy * math.sin(a)), y - uy * far * 0.3 + s * (uy * math.cos(a) + ux * math.sin(a))
-        m = n + thumb; said, truth = self.play(m, where, land + [0] * thumb, lift + [max(lift) + 0.03] * thumb, max(lift))
-        return dict(said=said, truth=truth, n=n, land=max(land), go=go, axis=(ux, uy), fingers=range(n), flick=flick and n > 3)
-    def pinch(self, n=5, close=0.5, seconds=0.25, spread=0.06, thumb=None):
+        m = n + thumb; said, truth = self.play(m, where, land + [r.uniform(*touches) if touches else 0] * thumb, lift + [max(lift) + 0.03] * thumb, max(lift))
+        return dict(said=said, truth=truth, n=min(n, 4), land=max(land), go=go, axis=(ux, uy), fingers=range(min(n, 4)), flick=flick and n > 3)
+    def pinch(self, n=5, close=0.5, seconds=0.25, spread=0.06, thumb=None, late=None, merge=None, tight=1, moves=5):
+        """`late`: s after which the thumb lands; `merge`: "stay" or "blink", two fingertips that come close are one contact from then on, or
+        for a moment; `tight`: how close together they are at first."""
         r = self.r; ids = [0, 4] if n == 2 else list(range(5))[5 - n:]; order = ids[:]; r.shuffle(order); land = [0] * 5
         for k, i in enumerate(order): land[i] = 0 if not k else spread if k == n - 1 else r.uniform(0, spread)
-        go = max(land) * r.uniform(0.5, 1); part = [r.gauss(1, 0.12) for _ in range(5)]; part[4] = r.uniform(0.3, 1) if thumb is None else thumb; drift = (r.gauss(0, 5), r.gauss(0, 5))
-        tips = [(a + r.gauss(0, 2), b + r.gauss(0, 2)) for a, b in [(-30, -8), (-10, -24), (14, -24), (34, -8), (-12, 30)]]
+        if late: land = [r.uniform(0, 0.03) for _ in range(4)] + [r.uniform(*late)]
+        go = max(land) * r.uniform(0.3 if late or tight < 1 else 0.5, 1); part = [r.gauss(1, 0.12) for _ in range(5)]; part[4] = r.uniform(0.3, 1) if thumb is None else thumb; drift = (r.gauss(0, moves), r.gauss(0, moves))
+        tips = [(a + r.gauss(0, 2), b + r.gauss(0, 2)) for a, b in [(-30, -8), (-10, -24), (14, -24), (34, -8), (-12, 30)]]; tips = [(x * tight, y * tight) for x, y in tips]
+        pair, at, until = None, 9, 9
+        if merge: pair = r.choice([(0, 1), (1, 2), (2, 3)]); at = max(go + seconds * r.uniform(0.3, 0.7), max(land) + 0.04); until = at + (r.uniform(0.016, 0.09) if merge == "blink" else 9)
         mid = tuple(sum(tips[i][c] for i in ids) / 2 for c in (0, 1)) if n == 2 else (0, 0)      # two go to each other, a hand to its palm
         stop = go + seconds * r.uniform(0.85, 1); lift = [max(stop + r.uniform(0, spread), land[i] + 0.05) for i in range(5)]
+        if pair: lift[pair[1]] = lift[pair[0]]
         def where(j, t):
-            i = ids[j]; u = max(0, min(1, (t - go) / seconds)); s = 10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5; k = 1 - (1 - close) * s * part[i]; x, y = tips[i]
+            i = ids[j]
+            if not pair or i not in pair or not at <= t < until or not all(land[k] <= t < lift[k] for k in pair): return alone(i, t)
+            return None if i == pair[1] else tuple((a + b) / 2 for a, b in zip(alone(pair[0], t), alone(pair[1], t)))
+        def alone(i, t):
+            u = max(0, min(1, (t - go) / seconds)); s = 10 * u ** 3 - 15 * u ** 4 + 6 * u ** 5; k = 1 - (1 - close) * s * part[i]; x, y = tips[i]
             return mid[0] + (x - mid[0]) * k + drift[0] * s, mid[1] + (y - mid[1]) * k + drift[1] * s
         said, truth = self.play(n, where, [land[i] for i in ids], [lift[i] for i in ids], max(lift)); return dict(said=said, truth=truth, n=n, land=max(land), go=go)
 
@@ -110,6 +123,7 @@ class Human:
 def judge(what, d):
     """What became of one gesture: did it work, how late was it, how much of the way was lost (mm)."""
     said, n = d["said"], d["n"]
+    if what == "no pinch": return dict(good=all(e["kind"] != "pinch" for e in said), why="pinch", late=None, lost=None, flicked=None)
     if what in ("scroll", "nothing"):
         wrong = sorted({e["kind"] for e in said if e["kind"] in ("swipe", "pinch")} | ({"scroll"} if what == "nothing" and any(e["kind"] == "scroll" for e in said) else set())); first = next((e["time"] for e in said if e["kind"] == "scroll"), None); late = None
         if what == "scroll" and first:
@@ -137,6 +151,9 @@ def judge(what, d):
         for e in mine:
             if e["phase"] == 1: way += e["ax"] * d["axis"][0] + e["ay"] * d["axis"][1]; way = max(-500, min(500, way)); path.append((e["time"], way)); path = [q for q in path if e["time"] - q[0] <= 0.06 or q in path[-2:]]
         flicked = bool(path) and bool(ends) and way + ((path[-1][1] - path[0][1]) / max(path[-1][0] - path[0][0], 1e-3) if len(path) > 1 and ends[-1]["time"] - path[-1][0] <= 0.05 else 0) * 0.25 >= 250
+    # Nor is it something else first, which the desktop would begin and take back.
+    taken = sorted({f"{e['kind']} {e['n']}" for e in said if n > 3 and e["phase"] == 1 and e["n"] > 3 and e["kind"] in ("swipe", "pinch") and (e["kind"], e["n"]) != (what, n)})
+    if good and taken: good, why = False, "first " + "+".join(taken)
     # The first finger alone may push the pointer a little. Nothing may once the gesture has begun.
     other = sorted({e["kind"] for e in said if e["kind"] in ("button", "scroll", "pointer") and begins and e["time"] > begins[0]["time"] + 0.002}); late = lost = None
     if updates and what == "swipe":
@@ -180,14 +197,31 @@ GESTURES = {
     "5 fingers close": ("pinch", dict()),
     "5 fingers close, landing within 150 ms": ("pinch", dict(spread=0.15)),
     "5 fingers open": ("pinch", dict(close=1.45)),
-    "4 fingers close": ("pinch", dict(n=4)),
+    "5 fingers close, the thumb 50 to 250 ms late": ("pinch", dict(late=(0.05, 0.25), seconds=0.35)),
+    "5 fingers close, two become one": ("pinch", dict(merge="stay", close=0.4)),
+    "5 fingers close, two are one for a moment": ("pinch", dict(merge="blink", close=0.4, seconds=0.35)),
+    "5 fingers open, from close together": ("pinch", dict(tight=0.45, close=2, spread=0.15, seconds=0.3)),
+    "5 fingers open, two are one for a moment": ("pinch", dict(tight=0.5, close=1.9, merge="blink", seconds=0.3)),
+    "4 fingers, a flick, and they close 2 to 6 mm": ("swipe", dict(spread=0.04, closes=(2, 6))),
+    "4 fingers, short, and they close 2 to 6 mm": ("swipe", dict(far=22, seconds=0.2, spread=0.03, closes=(2, 6), flick=False)),
+    "4 fingers, slowly, and they close 2 to 6 mm": ("swipe", dict(far=45, seconds=0.9, spread=0.08, closes=(2, 6), flick=False)),
+    "4 fingers, short, and they come together by half of the way": ("swipe", dict(far=16, seconds=0.2, spread=0.02, gathers=0.47, flick=False)),
+    "5 fingers swipe, and come together by half of the way": ("swipe", dict(n=5, far=30, spread=0.03, gathers=0.4)),
+    "4 fingers, the thumb touches on the way": ("swipe", dict(thumb=True, touches=(0.06, 0.24), spread=0.03)),
+    "5 fingers swipe: four do": ("swipe", dict(n=5, spread=0.05)),
+    "4 fingers close: nothing": ("nothing", dict(n=4, moves=3)),
+    "4 fingers open: nothing": ("nothing", dict(n=4, close=1.45, moves=3)),
+    "3 fingers close: no pinch": ("no pinch", dict(n=3)),
 }
+def does(name, what):
+    """Which movement of a hand this is."""
+    return "pinch" if what in ("nothing", "no pinch") and ("close" in name or "open" in name) else {"scroll": "swipe", "nothing": "tap"}.get(what, what)
 def work(job):
     so, seed, each, names = job; h = Human(so, seed); out = []
     try:
         for name in names:
             what, how = GESTURES[name]
-            for _ in range(each): out.append((name, judge(what, getattr(h, {"scroll": "swipe", "nothing": "tap"}.get(what, what))(**how))))
+            for _ in range(each): out.append((name, judge(what, getattr(h, does(name, what))(**how))))
     finally: h.p.close()
     return out
 def measure(so, many=40, pads=6, names=None):
@@ -208,5 +242,5 @@ if __name__ == "__main__":
     for name, t in measure(so, many, names=names).items():
         number = lambda v: "   -" if v is None else f"{v:4.0f}"
         good = t["good"] >= 95 and (t["flicked"] is None or t["flicked"] >= 95); bad += not good
-        print(f"{'OK    ' if good else 'FAILED'} {name:45} {t['good']:5.0f} %   begins after {number(t['late'])} ms (one in ten {number(t['worst'])})   lost {'  - ' if t['lost'] is None else format(t['lost'], '4.1f')} mm   {'' if t['flicked'] is None else format(t['flicked'], '.0f') + ' % change the desktop'} {t['whys'] or ''}")
+        print(f"{'OK    ' if good else 'FAILED'} {name:59} {t['good']:5.0f} %   begins after {number(t['late'])} ms (one in ten {number(t['worst'])})   lost {'  - ' if t['lost'] is None else format(t['lost'], '4.1f')} mm   {'' if t['flicked'] is None else format(t['flicked'], '.0f') + ' % change the desktop'} {t['whys'] or ''}")
     print("All passed." if not bad else f"{bad} failed."); sys.exit(bad > 0)

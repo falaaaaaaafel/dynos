@@ -47,7 +47,7 @@ Four words say how far each thing is:
 |---|---|---|
 | Command in every app | `docs/keys.md` | proven, with 24 apps from four sources |
 | Three fingers drag, four fingers change the desktop | the same, and Command + three moves the window from anywhere in it. Fingers may land and leave one after the other, and a thumb may rest (`packages/libinput`) | proven with simulated hands |
-| Thumb and fingers together: Launchpad | Five fingers that close open Horizon, five that open close it; four show the desktop or open Horizon | proven with simulated hands |
+| Thumb and fingers together: Launchpad | Five fingers that close open Horizon; five that open close it, or show the desktop; four only swipe, and over Horizon that closes it | proven with simulated hands |
 | Pinch, rotate, two fingers back and forth | as the app knows them | Mac only |
 | Force Touch, haptic clicks | The trackpad clicks by itself; the second, harder press does nothing | Mac only |
 | Touch Bar | Follows the app in front, the player, the timer, the screenshot bar and Mission Control; sliders under the finger; F1 to F12 with fn; five buttons of your own, dragged there in Constants ([how](touchbar.md)). Apps cannot bring controls of their own | Mac only |
@@ -75,7 +75,7 @@ Four words say how far each thing is:
 
 | macOS | dynOS | State |
 |---|---|---|
-| AirDrop | Sends and receives; an iPhone has to be on Everyone for 10 Minutes, Contacts Only takes a certificate of an Apple ID; needs the driver beside the original one | Mac only |
+| AirDrop | LocalSend in the same place: sends to and receives from iPhones, iPads, Macs, Android phones and PCs that have the free LocalSend app, over the Wi-Fi that both are in; AirDrop itself needs a radio link of Apple that was never steady here | Between Apple devices, without an app |
 | AirPlay to this Mac | uxplay | Mac only |
 | Continuity Camera | | missing |
 | Personal Hotspot by cable | Works by itself when the phone allows it | Mac only |
@@ -90,7 +90,9 @@ Four words say how far each thing is:
 | Installation beside macOS, without a USB stick | the installer | proven |
 | Updates that can be taken back | A copy of the system before each; the last one is in the start menu | proven for one that breaks something, the others: written |
 | FileVault | The owner decided against it | left out |
-| Firewall | On from the start: a program that listens is not reached from the network, `dynos-firewall open PORT` lets one in, `dynos-firewall off` and `on` turn it off and on; all three stay as chosen after a restart. AirDrop, Quick Share, the iPhone's screen, printers, hotspot and containers have their openings (`usr/share/dynos/firewall.nft`) | `tests/firewall_test.py`; not yet on the Mac |
+| Firewall | On from the start: a program that listens is not reached from the network, `dynos-firewall open PORT` lets one in, `dynos-firewall off` and `on` turn it off and on; all three stay as chosen after a restart. LocalSend, Quick Share, the iPhone's screen, printers, hotspot and containers have their openings (`usr/share/dynos/firewall.nft`) | `tests/firewall_test.py`; not yet on the Mac |
+| Accessories ask before they connect | What is plugged into USB while the screen is locked waits for the unlocking; what was there before stays, also after sleep. Constants > Bluetooth & Devices turns it off (`usr/local/lib/dynos/usb-lock`) | `tests/usb_lock_test.py`; not yet on the Mac |
+| Updates only from Apple | Our packages are signed on the owner's computer (`tools/signing-key.sh`, `tools/sign-updates.sh`), and an installed dynOS changes over by itself. The drivers of KaiT2en come without a signature | `tests/signing_test.py`; there is no key yet |
 | Sleep, battery, sound, camera, Wi-Fi, Bluetooth | T2 drivers | Mac only |
 | Printing without drivers | being built | written, on its branch |
 | Apps of Windows, Android and macOS | being built | written, on its branch |

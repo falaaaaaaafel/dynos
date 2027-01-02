@@ -15,6 +15,7 @@ through; silence, an unclear answer and any failure mean no.
 import asyncio
 import configparser
 import contextlib
+import difflib
 import json
 import os
 import re
@@ -24,9 +25,9 @@ import signal
 import time
 import urllib.parse
 from collections import namedtuple
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from . import desk, facts
+from . import desk, facts, here, state
 
 FREE, EFFECT, LOOKUP, ASK = "free", "effect", "lookup", "ask"
 Tool = namedtuple("Tool", "about params level doing")
@@ -37,35 +38,40 @@ def choice(*values):
     return {"type": "string", "enum": list(values)}
 
 
-# `about` and the parameters are what the language model reads: short, because every word costs time.
-# `doing` is shown to the user while the tool runs. A tool without `about` is for spoken commands only.
+# `about` and the parameters are what the language model reads: short, because every word costs time. "?": need not be there. "*": it is
+# not told of it. `doing` is shown to the user while the tool runs. A tool without `about` is for spoken commands only.
 TOOLS = {
-    "open_app": Tool("Open an app or switch to it.", {"name": TEXT}, EFFECT, "Opening {name}"),
+    "open_app": Tool("Open an app or switch to it, or a page of the settings: 'bluetooth settings'. name: the name of an app in the list, or what it is for.", {"name": TEXT}, EFFECT, "Opening {name}"),
     "close_app": Tool("Close an app.", {"name": TEXT}, EFFECT, "Closing {name}"),
-    "open_page": Tool("Open a web address, or search the web in the browser.", {"address": TEXT}, EFFECT, "Opening {address}"),
+    "open_page": Tool("Open a web address, or search the web in the browser: then address is the words to search for.", {"address": TEXT}, EFFECT, "Opening {address}"),
     "find_files": Tool("Find the user's files by name.", {"name": TEXT}, FREE, "Looking for {name}"),
     "open_file": Tool("Open one of the user's files.", {"path": TEXT}, EFFECT, "Opening {path}"),
     "read": Tool("Read the clipboard, the selected text, what is on the screen now, or a text file (give its path).",
                  {"source": choice("clipboard", "selection", "screen", "file"), "path?": TEXT}, FREE, "Reading the {source}"),
-    "setting": Tool("Read or change a setting. value: get, on, off, up, down, or 0 to 100.",
+    "setting": Tool("Read or change a setting. value: get, on, off, up, down, +20, -20, or 0 to 100.",
                     {"name": choice("volume", "mute", "brightness", "wifi", "bluetooth", "dark mode", "do not disturb"), "value": TEXT}, FREE, "Setting: {name}"),
     "control": Tool("Do this now.", {"action": choice("play", "pause", "next", "previous", "screenshot", "lock", "sleep", "restart", "shut down")}, FREE, "{action}"),
-    "remind": Tool("Set a timer or reminder. at: local time as 2026-12-31T09:00.", {"text": TEXT, "at": TEXT}, FREE, "Setting a reminder"),
-    "reminders": Tool("List or cancel the timers and reminders.", {"action": choice("list", "cancel")}, FREE, "Checking your reminders"),
+    "remind": Tool("Set a timer or reminder. at: local time as 2026-12-31T09:00.", {"text": TEXT, "at": TEXT, "repeat?*": choice("daily", "weekdays", "weekly", "monthly", "yearly")}, FREE, "Setting a reminder"),
+    "reminders": Tool("List or cancel the timers and reminders.", {"action": choice("list", "cancel"), "day?*": TEXT, "which?*": TEXT}, FREE, "Checking your reminders"),
     "calculate": Tool("Exact sums, units and money: '17*23', '15% of 80', '5 miles in km', '100 USD in IDR'.", {"expression": TEXT}, FREE, "Working it out"),
     "time_in": Tool("The time now in a city or country.", {"place": TEXT}, FREE, "Checking the time in {place}"),
     "dates": Tool("Weekday of a date, days until another date, or the date some days later. Dates as 2026-12-31.",
                   {"start": TEXT, "end?": TEXT, "days?": {"type": "integer"}}, FREE, "Checking the calendar"),
-    "weather": Tool("The weather. place: a town, or empty for the user's own. day: now, today, tomorrow or a weekday.", {"place?": TEXT, "day?": TEXT}, LOOKUP,
+    "weather": Tool("The weather. place: a town, or empty for the user's own. day: now, today, tomorrow or a weekday.", {"place?": TEXT, "day?": TEXT, "about?*": TEXT}, LOOKUP,
                     "Checking the weather"),
-    "look_up": Tool("Facts about people, places, things and events, from English Wikipedia. topic: a few English words.", {"topic": TEXT}, LOOKUP,
+    "look_up": Tool("Facts about people, places, things and events, from English Wikipedia. topic: a few English words.", {"topic": TEXT, "language?*": TEXT, "exact?*": TEXT}, LOOKUP,
                     "Looking up {topic} on Wikipedia"),
     "type_text": Tool("Type text into the window in front.", {"text": TEXT}, EFFECT, "Typing"),
     "run_command": Tool("Run a shell command, only if no other tool can do it.", {"command": TEXT}, ASK, "Running a command"),
     "remember": Tool("Remember a fact about the user for later.", {"fact": TEXT}, EFFECT, "Remembering"),
     "memories": Tool("", {}, FREE, "Remembering"),
     "forget": Tool("", {}, ASK, "Forgetting"),
-    "now": Tool("", {"what": choice("time", "date", "battery")}, FREE, "Checking"),
+    "now": Tool("The state of this computer: the song that is playing, free disk space, memory in use, the Wi-Fi network, the battery.",
+                {"what": choice("playing", "disk", "memory", "network", "battery", "time", "date")}, FREE, "Checking"),
+    "islamic": Tool("The Hijri date, prayer times, or when Ramadan and Eid are. what: date, next prayer, prayers, fajr, dhuhr, asr, maghrib, isha, ramadan, eid al-fitr, eid al-adha.",
+                    {"what": TEXT, "day?": TEXT}, FREE, "Checking the calendar"),
+    "files": Tool("", {"name": TEXT, "open?": TEXT}, FREE, "Looking for {name}"),
+    "talk": Tool("", {"about": TEXT}, FREE, ""),
     "voice": Tool("", {"name": TEXT}, FREE, "Changing voice"),
     "desk": Tool("", {"action": TEXT, "app?": TEXT, "text?": TEXT}, FREE, ""),
     "nothing": Tool("", {}, FREE, ""),
@@ -77,14 +83,36 @@ KINDS = [
     ("sigma", "Calculator", {"calculator", "calc", "kalkulator"}),
     ("", "WebBrowser", {"browser", "web browser", "internet", "peramban"}),
     ("", "TextEditor", {"text editor", "notepad", "editor", "editor teks"}),
-    ("", "Email", {"email", "mail", "surel"}),
+    ("", "Email", {"email", "mail", "surel", "e-mail"}),
+    ("", "WordProcessor", {"word processor", "word", "writer", "letter", "document editor", "pengolah kata", "surat"}),
+    ("", "Spreadsheet", {"spreadsheet", "spreadsheets", "excel", "sheets", "lembar kerja"}),
+    ("", "Presentation", {"presentation", "slides", "powerpoint", "presentasi"}),
+    ("", "Audio", {"music", "music player", "songs", "musik", "pemutar musik"}),
+    ("", "Video", {"video player", "movie player", "pemutar video"}),
+    ("prism", "Viewer", {"photos", "pictures", "image viewer", "photo viewer", "foto", "galeri", "gallery"}),
 ]
 App = namedtuple("App", "name others file window kinds")
 PRIVATE, OUTSIDE = "private", "outside"
-BRINGS = {"read": PRIVATE, "find_files": PRIVATE, "run_command": PRIVATE, "look_up": OUTSIDE, "weather": OUTSIDE}
+BRINGS = {"read": PRIVATE, "find_files": PRIVATE, "files": PRIVATE, "run_command": PRIVATE, "look_up": OUTSIDE, "weather": OUTSIDE}
 FACTS, SOURCES = {"calculate", "weather", "look_up"}, ("European Central Bank", "Open-Meteo", "Wikipedia")
 ASK_ACTIONS = {"sleep": "Put the computer to sleep", "restart": "Restart the computer. Unsaved work may be lost", "shut down": "Shut the computer down. Unsaved work may be lost"}
+# The pages of DynoShell's settings, and what people call them.
+PAGES = {"internet": "wi-?fi|internet|network|jaringan|hotspot", "devices": "bluetooth|devices?|perangkat|headphones?", "battery": "battery|power|baterai|daya", "displays": "displays?|screen|monitor|resolution|layar|tampilan layar|resolusi",
+         "sound": "sound|audio|volume|speaker|microphone|suara|mikrofon", "appearance": "appearance|theme|look|dark mode|tampilan|tema|mode gelap", "wallpaper": "wallpaper|background|gambar latar",
+         "notifications": "notifications?|focus|do not disturb|notifikasi|fokus", "input": "keyboard|trackpad|touchpad|mouse|papan ketik|tetikus", "touchbar": "touch ?bar", "touchid": "touch ?id|fingerprint|sidik jari", "privacy": "privacy|security|lock ?screen|password|privasi|keamanan|kunci layar",
+         "desktop": "desktop|dock|windows?|island|jendela", "dynio": "dynio|assistant|horizon|voice|asisten", "time": "calendar|time|prayers?(?: times?)?|kalender|waktu|sholat|jadwal sholat", "general": "general|system|umum|sistem|storage|update|about|tentang"}
+SETTINGS = re.compile(r"(?:the |my )?(?:(?P<a>.+?) (?:settings?|preferences|pengaturan|setelan)|(?:settings?|preferences|pengaturan|setelan|setting)(?:nya)?(?: (?:for|of|untuk|page))?(?: (?:the )?(?P<b>.+))?|system (?:settings|preferences))", re.I)
+# What Dynio says about itself, and what it says when it is asked for something that it cannot do.
+TALK = {"thanks": "You are welcome.", "hello": "Hello. What can I do for you?", "good morning": "Good morning. What can I do for you?", "good afternoon": "Good afternoon. What can I do for you?", "good evening": "Good evening. What can I do for you?",
+        "how are you": "I am well, thank you. What can I do for you?", "who are you": "I am Dynio, the assistant of this computer. Everything you tell me stays on it.",
+        "which": "Which one do you mean? Tell me the name of the app or the file.", "here": "Yes, I am here. What can I do for you?", "what can you do": "I open apps, files and pages, change the volume, brightness, Wi-Fi and Bluetooth, set timers and reminders, and tell you the weather, the date, prayer times, sums and facts.",
+        "no messages": "I cannot send messages or mail. I can open the app for you.", "no calls": "I cannot make calls.", "no orders": "I cannot order, book or buy anything.", "no money": "I cannot see your bank account.",
+        "no house": "I cannot control lamps and other things in the house."}
 PROGRAMS = re.compile(r"\.(?:desktop|sh|bash|zsh|py|pl|rb|js|jar|exe|msi|bat|appimage|run|bin|deb|rpm|flatpakref|zst)$", re.I)
+
+
+class NoApp(ValueError):
+    """There is no such app. The model is told which there are."""
 
 
 class No(Exception):
@@ -97,8 +125,8 @@ def schemas():
     for name, tool in TOOLS.items():
         if tool.about:
             out.append({"type": "function", "function": {"name": name, "description": tool.about, "parameters": {
-                "type": "object", "properties": {p.rstrip("?"): kind for p, kind in tool.params.items()},
-                "required": [p for p in tool.params if not p.endswith("?")], "additionalProperties": False}}})
+                "type": "object", "properties": {p.rstrip("?"): kind for p, kind in tool.params.items() if not p.endswith("*")},
+                "required": [p for p in tool.params if not p.endswith(("?", "*"))], "additionalProperties": False}}})
     return out
 
 
@@ -113,9 +141,9 @@ def checked(name, args):
         raise ValueError(f"There is no tool called {name}.")
     clean = {}
     for key, kind in tool.params.items():
-        p, value = key.rstrip("?"), args.get(key.rstrip("?"))
-        if value is None or value == "" and key.endswith("?"):
-            if not key.endswith("?"):
+        p, value = key.rstrip("?*"), args.get(key.rstrip("?*"))
+        if value is None or value == "" and key.endswith(("?", "*")):
+            if not key.endswith(("?", "*")):
                 raise ValueError(f"{name} needs {p}.")
             continue
         if kind["type"] == "integer":
@@ -207,6 +235,8 @@ class Tools:
         self.confirm, self.reminders, self.settings, self.doing, self.run = confirm, reminders, settings, doing, run
         self.seen, self.sources = set(), set()       # sources: whose data the answer uses; the daemon empties it for each question
         self._apps = (0, [])
+        self.last = None                             # (tool, arguments, answer) of what was done last: "and tomorrow?" refers to it
+        self.here = here.Here(lambda *command, **more: self.run(*command, **more), self.shell_setting)
 
     def new_conversation(self):
         self.seen.clear()
@@ -221,13 +251,14 @@ class Tools:
         if ask and await self.confirm(*ask) is not True:
             raise No("The user said no.")
         if TOOLS[name].doing:
-            text = TOOLS[name].doing.format(**{**{p.rstrip("?"): "" for p in TOOLS[name].params}, **args}).strip()
+            text = TOOLS[name].doing.format(**{**{p.rstrip("?*"): "" for p in TOOLS[name].params}, **args}).strip()
             self.doing(name, text[:1].upper() + text[1:])
         if name in BRINGS:
             self.seen.add(BRINGS[name])          # before it runs: a tool that fails half-way may have read something
         answer = getattr(self, "reminders_" if name == "reminders" else name)(**args)
         answer = await answer if asyncio.iscoroutine(answer) else answer
         self.sources |= {s for s in SOURCES if name in FACTS and s in answer}
+        self.last = name, args, answer
         return answer
 
     # ---- Apps, pages and files
@@ -239,7 +270,7 @@ class Tools:
         return self._apps[1]
 
     def is_app(self, name):
-        return self._find_app(name) is not None
+        return self._find_app(name) is not None or settings_page(name) is not None
 
     def _find_app(self, name):
         """By its name, then by what it is, then by a part of its name. dynOS's own app comes first."""
@@ -251,7 +282,9 @@ class Tools:
             found = next((a for a in apps if fits(a)), None)
             if found:
                 return found
-        return None
+        # As it was heard: "spotifi", "fire fox".
+        near = difflib.get_close_matches(want.replace(" ", ""), [a.name.lower().replace(" ", "") for a in apps], 1, 0.84) if len(want) > 4 else []
+        return next((a for a in apps if a.name.lower().replace(" ", "") in near), None)
 
     async def _windows(self, app):
         ids = {app.window.lower(), os.path.basename(app.file)[:-8].lower(), app.name.lower()} - {""}
@@ -268,9 +301,12 @@ class Tools:
             raise OSError(f"{what} could not be opened.") from None
 
     async def open_app(self, name):
-        app = self._find_app(name)
+        app, page_ = self._find_app(name), settings_page(name)
+        if page_ is not None and not (app and app.name.lower() == name.lower()):
+            await self.run("qs", "-c", "dynoshell", "ipc", "call", "island", *(["settingsPage", page_] if page_ else ["settings"]))
+            return "Here are the settings."
         if not app:
-            raise ValueError(f"There is no app called {name} on this computer.")
+            raise NoApp(f"There is no app called {name} on this computer.")
         windows = await self._windows(app)
         if windows:
             await self.run("hyprctl", "eval", f'hl.dispatch(hl.dsp.focus({{ window = "address:{windows[0]}" }}))')
@@ -279,6 +315,12 @@ class Tools:
         return f"Opening {app.name}."
 
     async def close_app(self, name):
+        if name == "this window":
+            front = json.loads(await self.run("hyprctl", "activewindow", "-j") or "{}").get("address")
+            if not front:
+                raise ValueError("There is no window in front.")
+            await self.run("hyprctl", "eval", f'hl.dispatch(hl.dsp.window.close({{ window = "address:{front}" }}))')
+            return "The window is closing."
         app = self._find_app(name)
         windows = await self._windows(app) if app else []
         if not windows:
@@ -294,6 +336,16 @@ class Tools:
     async def find_files(self, name):
         found = await asyncio.get_running_loop().run_in_executor(None, find_files, name)
         return "\n".join(found) if found else f"No file has {name} in its name."
+
+    async def files(self, name, open=""):
+        """For somebody who asks: in a sentence, and at once."""
+        found = await asyncio.get_running_loop().run_in_executor(None, find_files, name)
+        if not found:
+            return f"No file has {name} in its name."
+        if open:
+            return await self.call("open_file", {"path": found[0]})
+        listed = [f"{os.path.basename(p)} in {os.path.relpath(os.path.dirname(p), os.path.expanduser('~')).replace('.', 'your home folder', 1) if os.path.dirname(p) == os.path.expanduser('~') else os.path.relpath(os.path.dirname(p), os.path.expanduser('~'))}" for p in found]
+        return f"I found {listed[0]}." if len(listed) == 1 else f"I found {len(listed)}, the newest first: {'; '.join(listed[:3])}."
 
     async def open_file(self, path):
         if not os.path.exists(home(path)):
@@ -340,6 +392,8 @@ class Tools:
                 return f"The {name} is at {now} percent."
             if value in ("up", "down"):
                 level = now + (10 if value == "up" else -10)
+            elif re.fullmatch(r"[+-]\d{1,3}", value):
+                level = now + int(value)
             elif re.fullmatch(r"\d{1,3}", value) and int(value) <= 100:
                 level = int(value)
             else:
@@ -414,8 +468,19 @@ class Tools:
         await self.run(*command)
         return said
 
-    def now(self, what):
+    async def now(self, what):
         moment = datetime.now()
+        if what == "playing":
+            return await self._playing()
+        if what == "network":
+            return await self._network()
+        if what == "disk":
+            space = shutil.disk_usage(os.path.expanduser("~"))
+            return f"{space.free / 1e9:.0f} GB of {space.total / 1e9:.0f} GB are free on the disk."
+        if what == "memory":
+            with open("/proc/meminfo") as f:
+                size = {k: int(v.split()[0]) * 1024 / 1e9 for k, v in (line.split(":") for line in f)}
+            return f"{size['MemTotal'] - size['MemAvailable']:.1f} GB of {size['MemTotal']:.1f} GB of memory are in use, and {size['MemAvailable']:.1f} GB are available."
         if what == "time":
             return f"It is {facts.spoken_time(moment)}."
         if what == "date":
@@ -425,16 +490,82 @@ class Tools:
             if battery.startswith("BAT"):
                 with open(os.path.join(folder, "capacity")) as a, open(os.path.join(folder, "status")) as b:
                     level, state = a.read().strip(), b.read().strip().lower()
-                return f"The battery is at {level} percent" + (" and charging." if state == "charging" else ".")
+                left = lasts(folder) if state == "discharging" else ""
+                return f"The battery is at {level} percent" + (" and charging." if state == "charging" else f", enough for about {left}." if left else ".")
         raise OSError("I cannot see a battery.")
+
+    async def _playing(self):
+        self.seen.add(OUTSIDE)                       # the name of a song or a video may be anything
+        try:
+            state, title, artist = ((await self.run("playerctl", "metadata", "--format", "{{status}}\t{{title}}\t{{artist}}")).split("\t") + ["", ""])[:3]
+        except OSError:
+            title = ""
+        if not title.strip():
+            return "Nothing is playing."
+        plain_ = lambda text: re.sub(r"\s+", " ", text).strip(" .")[:120]
+        return f"{'Paused:' if state.strip() == 'Paused' else 'This is'} {plain_(title)}" + (f" by {plain_(artist)}" if artist.strip() else "") + "."
+
+    async def _network(self):
+        for line in (await self.run("nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL", "device", "wifi", "list", "--rescan", "no")).splitlines():
+            m = re.fullmatch(r"yes:(.*):(\d+)", line)
+            if m:
+                return f"You are connected to {re.sub(r'.(:)', r':', m[1]) if chr(92) in m[1] else m[1]}, with a signal of {m[2]} percent."
+        for line in (await self.run("nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "device")).splitlines():
+            kind, state, name = (line.split(":", 2) + ["", ""])[:3]
+            if state == "connected" and kind in ("ethernet", "gsm", "bt"):
+                return f"You are connected to {name}."
+        return "You are not connected to a network."
+
+    async def islamic(self, what, day=""):
+        """The Hijri date, the prayers and the feasts, with the place and the settings of the island."""
+        now, what, offset = datetime.now(), what.lower().strip(), int(self.shell_setting("hijriOffset") or 0)
+        ahead = 1 if day.lower() in ("tomorrow", "besok") else 0
+        what = next((name for name in here.FEASTS if what in (name, name.replace("al-", ""), name.replace("al-", "ul-"))), {"eid": "eid al-fitr", "lebaran": "eid al-fitr", "hijri date": "date"}.get(what, what))
+        if what in here.FEASTS:
+            when = here.feast(what, now.date(), offset)
+            name = {"ramadan": "Ramadan", "eid al-fitr": "Eid al-Fitr", "eid al-adha": "Eid al-Adha", "islamic new year": "The Islamic new year", "mawlid": "Mawlid", "isra mi'raj": "Isra Mi'raj"}[what]
+            return f"{name} {'begins' if what == 'ramadan' else 'is'} on {facts.spoken_date(when)}, in {(when - now.date()).days} days. The ministry may still move it by a day."
+        where, options = await self.here.place(), here.how(self.shell_setting)
+        if what == "date":
+            d, month, year = here.hijri(now.date() + timedelta(days=ahead), offset) if ahead else here.hijri_now(now, where, options, offset)
+            return f"{'Tomorrow' if ahead else 'Today'} is {d} {here.HIJRI['en'][month - 1]} {year} in the Hijri calendar."
+        if not where:
+            raise ValueError("Tell me which town you mean, or set your place in the settings.")
+        town = where.name or "this place"
+        if what == "next prayer":
+            name, when = here.next_prayer(now, where, options)
+            return f"The next prayer in {town} is {here.NAMES['en'][name]} at {when:%H:%M}, in {state.span(max(60, (when - now).total_seconds() // 60 * 60))}."
+        times = here.prayers(now.date() + timedelta(days=ahead), where, **options)
+        if what == "prayers":
+            return f"{'Tomorrow' if ahead else 'Today'} in {town}: " + ", ".join(f"{here.NAMES['en'][name]} {when:%H:%M}" for name, when in times.items()) + "."
+        name = {"sunset": "maghrib", "subuh": "fajr", "dzuhur": "dhuhr", "ashar": "asr", "isya": "isha"}.get(what, what)
+        if name not in here.PRAYERS and name != "imsak":
+            raise ValueError("I know the Hijri date, the five prayers, Ramadan and Eid.")
+        of = lambda all_: all_["fajr"] - timedelta(minutes=10) if name == "imsak" else all_[name]
+        when = of(times)
+        if when <= now and not day:                  # over for today: the next one is meant
+            ahead, when = 1, of(here.prayers(now.date() + timedelta(days=1), where, **options))
+        left = f", in {state.span((when - now).total_seconds() // 60 * 60)}" if (when - now).total_seconds() >= 60 and not (ahead and day) else ""
+        return f"{'Imsak' if name == 'imsak' else here.NAMES['en'][name]} {'tomorrow' if ahead else 'today'} in {town} is at {when:%H:%M}{left}."
+
+    def talk(self, about):
+        return TALK[about]
 
     # ---- Reminders, memory and voice: kept by the daemon
 
-    def remind(self, text, at):
-        return self.reminders.add(text, at)
+    async def remind(self, text, at, repeat=""):
+        if not repeat:
+            return self.reminders.add(text, at)
+        # One that comes back belongs in the calendar of the island, where it can be seen and changed.
+        when = state.moment(at)
+        wrong = (await self.run("qs", "-c", "dynoshell", "ipc", "call", "time", "remind", f"{when:%Y-%m-%dT%H:%M}", repeat, text.strip()[:200] or "Reminder")).strip()
+        if wrong:
+            raise ValueError(wrong)
+        often = {"daily": "every day", "weekdays": "every weekday", "weekly": f"every {when:%A}", "monthly": "every month", "yearly": "every year"}[repeat]
+        return f"I will remind you {often} at {facts.spoken_time(when)}" + (f": {text.strip()}." if text.strip() else ".")
 
-    def reminders_(self, action):
-        return self.reminders.cancel() if action == "cancel" else self.reminders.spoken()
+    def reminders_(self, action, day="", which=""):
+        return self.reminders.cancel(which == "last") if action == "cancel" else self.reminders.spoken(day=day)
 
     def remember(self, fact):
         self.settings.remember(fact)
@@ -474,11 +605,39 @@ class Tools:
     def dates(self, start, end=None, days=None):
         return self._fact(facts.dates, start, end, days)
 
-    def weather(self, place="", day=""):
-        return self._fact(facts.weather, place or self.settings["place"] or self.shell_setting("weatherLocationName"), day)
+    async def weather(self, place="", day="", about=""):
+        return await self._fact(facts.weather, place or await self.town(), day, about)
 
-    def look_up(self, topic):
-        return self._fact(facts.look_up, topic)
+    async def town(self):
+        """Where the user is, as far as Dynio was told or the island knows."""
+        if self.settings["place"]:
+            return self.settings["place"]
+        found = await self.here.place()
+        return f"{found.name}, {found.country}".rstrip(", ") if found and found.name else self.shell_setting("weatherLocationName")
+
+    def look_up(self, topic, language="en", exact=""):
+        return self._fact(facts.look_up, topic, language, bool(exact))
+
+
+def settings_page(name):
+    """The page of the settings that is meant, "" for the settings themselves, None for something else."""
+    m = SETTINGS.fullmatch(name.strip())
+    if not m:
+        return None
+    words = (m["a"] or m["b"] or "").lower()
+    return next((page_ for page_, pattern in PAGES.items() if re.fullmatch(pattern, words)), None if words and words != "system" else "")
+
+
+def lasts(folder):
+    """How long the battery holds at what is used now, or ""."""
+    values = {}
+    for name in ("energy_now", "power_now", "charge_now", "current_now"):
+        with contextlib.suppress(OSError, ValueError), open(os.path.join(folder, name)) as f:
+            values[name] = abs(int(f.read()))
+    for left, rate in (("energy_now", "power_now"), ("charge_now", "current_now")):
+        if values.get(left) and values.get(rate):
+            return state.span(round(values[left] / values[rate] * 3600 / 600) * 600 or 600)
+    return ""
 
 
 def installed_apps():

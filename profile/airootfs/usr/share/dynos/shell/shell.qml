@@ -65,7 +65,7 @@ ShellRoot {
     Corners { desk: os }
     RoundScreen { desk: os }
     Questions { id: questions; desk: os }
-    AirDrop { id: airdrop; desk: os; name: "dynos-airdrop" }
+    SendTo { id: sendTo; desk: os; name: "dynos-send" }
     Permission { desk: os }
     Share { id: sharing; desk: os }
 
@@ -110,7 +110,7 @@ ShellRoot {
         aboutApp: id => { const e = catalogue.entryOf(id); os.dynoshell("island", "close"); Quickshell.execDetached(["notify-send", "-a", catalogue.nameOf(id), "-h", "string:desktop-entry:" + id, catalogue.nameOf(id), e && e.comment || ""]) },
         settings: page => page ? os.dynoshell("island", "settingsPage", page) : os.dynoshell("island", "settings"),
         update: () => os.dynoshell("island", "settingsPage", "updates"),
-        airdrop: paths => airdrop.send(paths),
+        sendTo: paths => sendTo.send(paths),
         sound: name => sounds.play(name),
         forceQuit: () => questions.forceQuit(),
         logOut: () => questions.ask("log out"),
@@ -146,6 +146,9 @@ ShellRoot {
     // A hand that is still moving would wake the screen again at once.
     Timer { id: dark; interval: 700; onTriggered: wm.dispatch("hl.dsp.dpms({ action = \"off\" })") }
 
+    // Four fingers sideways go to another desktop, and Horizon stays behind, as Launchpad does.
+    Connections { target: wm; function onDesktopChanged() { if (horizon.open) horizon.close() } }
+
     // From the shortcuts and gestures in /usr/share/dynos/hyprland.lua.
     Connections {
         target: wm
@@ -180,7 +183,7 @@ ShellRoot {
         function shortcuts(): void { questions.shortcuts() }
         function ask(what: string): void { questions.ask(what) }
         function forceQuit(): void { questions.forceQuit() }
-        function airdrop(paths: string): void { try { airdrop.send(JSON.parse(paths)) } catch (e) {} }
+        function sendTo(paths: string): void { try { sendTo.send(JSON.parse(paths)) } catch (e) {} } // dynos-share
         function share(pipe: string, windows: string, screens: string): void { sharing.ask(pipe, windows, screens) }
         function tab(way: int): void { switcher.step(way) }
         function choose(): void { switcher.choose() }

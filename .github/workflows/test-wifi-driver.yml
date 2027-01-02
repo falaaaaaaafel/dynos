@@ -1,0 +1,14 @@
+name: Test the Wi-Fi driver
+# Our driver of Wi-Fi and Bluetooth is built for the kernel of today, and it is looked which one the kernel takes.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  driver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash build/arch-image.sh
+      - run: docker run --rm -v "$PWD:/dynos" archlinux:latest bash /dynos/tests/wifi_driver.sh

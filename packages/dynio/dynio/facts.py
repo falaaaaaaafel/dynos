@@ -15,6 +15,8 @@ from datetime import date, datetime, timedelta
 from fractions import Fraction
 from zoneinfo import ZoneInfo, available_timezones
 
+from .here import plain
+
 AGENT = "Dynio/1.0 (dynOS desktop voice assistant; one request per question) Python-urllib/3"
 
 
@@ -97,6 +99,7 @@ def calculate(expression):
 
 def _sum(text):
     text = text.lower().replace("×", "*").replace("÷", "/").replace("−", "-").replace("^", "**").replace("√", "sqrt")
+    text = re.sub(r"(?:\brp\.?\s*|[$€£¥])(?=\d)|\b(?:dollars?|euros?|pounds?|rupiah|usd|eur|gbp|idr)\b", "", text)     # one currency all along: it changes nothing
     text = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)
     text = re.sub(r"(.+?)\s*([+-])\s*(\d+(?:\.\d+)?)\s*%$", r"(\1)*(1\2\3/100)", text)
     text = re.sub(r"(\d+(?:\.\d+)?)\s*%\s*(?:of|dari)?", r"(\1/100)*", text + " ").strip().rstrip("*")
@@ -113,10 +116,10 @@ def _sum(text):
 _F = Fraction
 UNITS = {   # kind: {unit: (size in the base unit, names)}
     "length": {"mm": (_F(1, 1000), "millimetre"), "cm": (_F(1, 100), "centimetre"), "m": (1, "metre meter"), "km": (1000, "kilometre kilometer"),
-               "in": (_F("0.0254"), "inch inches"), "ft": (_F("0.3048"), "foot feet"), "yd": (_F("0.9144"), "yard"), "mi": (_F("1609.344"), "mile mil"),
+               "in": (_F("0.0254"), "inch inches inci"), "ft": (_F("0.3048"), "foot feet kaki"), "yd": (_F("0.9144"), "yard"), "mi": (_F("1609.344"), "mile mil"),
                "nmi": (1852, "nautical-mile"), "ly": (9460730472580800, "light-year"), "au": (149597870700, "astronomical-unit")},
     "mass": {"mg": (_F(1, 10 ** 6), "milligram"), "g": (_F(1, 1000), "gram gramme"), "kg": (1, "kilogram kilo"), "t": (1000, "tonne ton"),
-             "oz": (_F("0.028349523125"), "ounce"), "lb": (_F("0.45359237"), "pound lbs"), "st": (_F("6.35029318"), "stone")},
+             "oz": (_F("0.028349523125"), "ounce ons-inggris"), "lb": (_F("0.45359237"), "pound lbs pon"), "st": (_F("6.35029318"), "stone")},
     "volume": {"ml": (_F(1, 1000), "millilitre milliliter"), "l": (1, "litre liter"), "m3": (1000, "cubic-metre"), "tsp": (_F("0.005"), "teaspoon"),
                "tbsp": (_F("0.015"), "tablespoon"), "cup": (_F("0.25"), "cup"), "pt": (_F("0.56826125"), "pint"), "gal": (_F("4.54609"), "gallon"),
                "us-gal": (_F("3.785411784"), "us-gallon")},
@@ -284,10 +287,12 @@ def dates(start, end=None, days=None):
             coming = date_in(f"{last.day} {last:%B}", first)
             return f"{spoken_date(last)} was {-gap} days ago." + (f" The next {last.day} {last:%B} is in {(coming - first).days} days." if coming else "")
         return f"From {spoken_date(first)} to {spoken_date(last)} is {gap} days{weeks}."
+    if later and first == date.today() and abs(int(days)) == 1:
+        return f"{'Tomorrow is' if int(days) > 0 else 'Yesterday was'} {spoken_date(later)}."
     if later:
         return f"{abs(int(days))} days {'after' if int(days) >= 0 else 'before'} {spoken_date(first)} is {spoken_date(later)}."
     gap = (first - date.today()).days
-    when = "that is today" if not gap else f"{gap:,} days from now" if gap > 0 else f"{-gap:,} days ago"
+    when = "that is today" if not gap else f"{gap:,} day{'s' * (gap > 1)} from now" if gap > 0 else f"{-gap:,} day{'s' * (gap < -1)} ago"
     return f"{first.day} {first:%B %Y} {'is' if gap >= 0 else 'was'} a {first:%A}, {when}."
 
 
@@ -310,15 +315,16 @@ def _place(name):
     if not found:
         raise Unknown(f"I could not find a place called {name}.")
     near = [p for p in found if region and region.lower() in f"{p.get('country', '')} {p.get('admin1', '')} {p.get('country_code', '')}".lower()]
-    return (near or found)[0]
+    same = [p for p in near or found if plain(p["name"]) == plain(town)]           # of all that are called so, the one most people live in:
+    return max(same, key=lambda p: p.get("population") or 0) if same else (near or found)[0]         # Bali is an island first, and a town in India
 
 
-def weather(place, day=""):
-    """The weather on one day (now, today, tomorrow or a weekday), or now and for the next three days."""
+def weather(place, day="", about=""):
+    """The weather on one day (now, today, tomorrow or a weekday), or now and for the next three days. about: "rain" when it is asked whether it rains."""
     if not place:
         raise Unknown("Tell me which town you mean, or set your place in the settings.")
     p = _place(place)
-    w = _query("https://api.open-meteo.com/v1/forecast", latitude=p["latitude"], longitude=p["longitude"], timezone="auto", forecast_days=4,
+    w = _query("https://api.open-meteo.com/v1/forecast", latitude=p["latitude"], longitude=p["longitude"], timezone="auto", forecast_days=7,
                current="temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m",
                daily="weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max")
     now, d = w["current"], w["daily"]
@@ -329,20 +335,59 @@ def weather(place, day=""):
         out.append(f"{name}: {WEATHER.get(d['weather_code'][i], 'unsettled')}, {round(d['temperature_2m_min'][i])} to "
                    f"{round(d['temperature_2m_max'][i])} °C, {d['precipitation_probability_max'][i] or 0}% chance of rain.")
     want = day.strip().lower()
+    advice = ""
     if want in names:
+        i = names.index(want)
+        chance = d["precipitation_probability_max"][max(0, i - 1)] or 0
+        if about == "rain":
+            advice = "Yes, rain is likely. " if chance >= 60 else "Perhaps: some rain is possible. " if chance >= 25 else "No, rain is not likely. "
         place = f"In {p['name']}: " if want != "now" else ""
-        out = [place + out[names.index(want)]] if want != "today" else out[:2]
-    return " ".join(out) + " Source: Open-Meteo."
+        out = [place + out[i]] if want != "today" else [place + out[1]] if about else out[:2]
+    else:
+        out = out[:5]
+    return advice + " ".join(out) + " Source: Open-Meteo."
 
 
-def look_up(topic):
-    """The opening of the best matching Wikipedia articles."""
+def look_up(topic, language="en", exact=False):
+    """The opening of the best matching Wikipedia articles. exact: one or two sentences of the article that has this name, or Unknown."""
+    site = "id" if language == "id" else "en"
     for _ in range(2):                               # its search sometimes comes back empty the first time
-        found = _query("https://en.wikipedia.org/w/api.php", action="query", format="json", formatversion=2, generator="search", gsrsearch=topic[:200],
+        found = _query(f"https://{site}.wikipedia.org/w/api.php", action="query", format="json", formatversion=2, generator="search", gsrsearch=topic[:200],
                        gsrlimit=2, prop="extracts", exintro=1, explaintext=1, exchars=700, exlimit=2, redirects=1).get("query", {}).get("pages", [])
         pages = [p for p in sorted(found, key=lambda p: p.get("index", 9)) if p.get("extract")]
         if pages:
             break
     else:
         raise Unknown(f"Wikipedia has nothing on {topic}.")
-    return "\n\n".join(f"{p['title']}: {p['extract'].strip()}" for p in pages) + "\nSource: Wikipedia."
+    if exact:
+        page = next((p for p in pages if _words(re.sub(r" \(.*\)$", "", p["title"])) == _words(topic)), None)
+        opening = page and sentences(page["extract"])
+        if not opening:
+            raise Unknown(f"Wikipedia has nothing with the name {topic}.")
+        return f"{opening} {'Sumber' if site == 'id' else 'Source'}: Wikipedia."
+    # The best one, and a little of the second: every word costs the language model time.
+    return "\n\n".join(f"{p['title']}: {short(p['extract'], most)}" for p, most in zip(pages, (420, 180))) + "\nSource: Wikipedia."
+
+
+def short(text, most):
+    """Its beginning, up to the end of a sentence or at least of a word."""
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= most:
+        return text
+    ends = [m.end() for m in re.finditer(r"(?<!\b[A-Z])[.!?](?=\s)", text[:most])]
+    return text[:ends[-1]] if ends and ends[-1] > most // 2 else text[:most].rsplit(" ", 1)[0] + "…"
+
+
+def _words(text):
+    return re.findall(r"\w+", re.sub(r"^(?:the|a|an) ", "", text.lower()))
+
+
+def sentences(extract, most=260):
+    """The first sentence or two of an article, without what stands in brackets: that is for the eyes, and long."""
+    text = re.sub(r"\s+", " ", extract.split("\n")[0])
+    while re.search(r"\([^()]*\)", text):
+        text = re.sub(r"\s*\([^()]*\)", "", text)
+    ends = [m.end() for m in re.finditer(r"(?<!\b[A-Z])(?<!\b(?:Dr|St|Jr|Mr|vs|ca))[.!?](?=\s+[A-Z]|$)", text)]
+    if not ends or ends[0] > 420 or re.search(r"(?:may|can|could|might) (?:also )?refer to|dapat (?:merujuk|mengacu)|\bmerujuk (?:pada|kepada)", text[:ends[0]]):
+        return ""
+    return text[:max([e for e in ends[:2] if e <= most] or ends[:1])].strip()

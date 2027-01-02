@@ -69,7 +69,7 @@ Rectangle {
         function formats() { return ["zip", "7z"] }
         function templates() { return [] }
         function hasTerminal() { return true }
-        function hasAirDrop() { return true }
+        function sendsFiles() { return true }
         function canPrint() { return true }
         function isArchive() { return false }
         function targets() { return [{ kind: "document", title: "Document", formats: [{ id: "png", name: "PNG" }] }] }

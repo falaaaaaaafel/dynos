@@ -45,7 +45,7 @@ Item {
         look: glass
         width: implicitWidth
         height: implicitHeight
-        items: [{ label: "Open All" }, { label: "Open With", items: [{ label: "Prism" }] }, { label: "Show in Vault" }, { line: true }, { label: "New Folder with These" }, { label: "Compress" }, { label: "Move To", items: [{ label: "Pictures" }] }, { line: true }, { label: "Copy 11 Items", key: "⌘C" }, { label: "Share with AirDrop…" }, { line: true }, { label: "Keep in This Place", checked: false }, { line: true }, { label: "Move to Trash", key: "⌘⌫" }]
+        items: [{ label: "Open All" }, { label: "Open With", items: [{ label: "Prism" }] }, { label: "Show in Vault" }, { line: true }, { label: "New Folder with These" }, { label: "Compress" }, { label: "Move To", items: [{ label: "Pictures" }] }, { line: true }, { label: "Copy 11 Items", key: "⌘C" }, { label: "Send to Device…" }, { line: true }, { label: "Keep in This Place", checked: false }, { line: true }, { label: "Move to Trash", key: "⌘⌫" }]
     }
     // Each step waits until all of the one before has been seen, however busy the computer is.
     property int frames: 0

@@ -61,7 +61,11 @@ fi
 [[ $variant == full ]] && required_modules+=(apple-t2-bridge t2hid updates/dynos/brcmfmac updates/dynos/hci_bcm4377)
 
 r=$p/airootfs
-fill_conf $'[dynos]\nSigLevel = Optional TrustAll\nServer = https://github.com/falaaaaaaafel/dynos/releases/download/updates' > "$r/etc/pacman.conf"
+# Only what our key has signed, once there is a key and something signed (tools/sign-updates.sh). Until then the other list: an installed
+# dynOS changes over by itself (usr/local/lib/dynos/update).
+from=https://github.com/falaaaaaaafel/dynos/releases/download; takes=$'SigLevel = Optional TrustAll\nServer = '$from/updates
+if [[ -s $r/usr/share/pacman/keyrings/dynos-trusted ]] && curl -fsSL -o /dev/null "$from/signed/dynos.db.sig"; then takes=$'SigLevel = Required TrustedOnly\nServer = '$from/signed; fi
+fill_conf $'[dynos]\n'"$takes" > "$r/etc/pacman.conf"
 printf 'VARIANT=%s\nKERNEL=%s\nVERSION="1.0 (Newton)"\n' "$variant" "$kernel" > "$r/etc/dynos-release"
 sed -i "s/@MODULES@/$modules/" "$r/etc/mkinitcpio.conf.d/archiso.conf"
 mkdir -p "$r/etc/mkinitcpio.d"

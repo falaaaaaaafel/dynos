@@ -13,12 +13,16 @@ import time
 import traceback
 from datetime import datetime
 
-from . import VERSION, audio, brain, commands, facts, socket_path, speech, state, tools, voices
+from . import VERSION, asks, audio, brain, commands, facts, socket_path, speech, state, tongue, tools, voices
 
 MODELS = "/usr/share/dynio"
 PROMPT = "Dynio, dynOS, Vault, Quantum, Sigma, Wi-Fi, Bluetooth."      # spelling hints for the speech model
 IDLE = 300                           # seconds until the voice, the language model and the conversation are dropped, and then the service itself
+SPARE = 60                           # seconds until a language model that was made ready and not asked is dropped
 NOTHING, PAUSE, SPOKEN = 7.0, 0.8, 0.22      # seconds: give up, end of a sentence, least speech that counts
+GUESS = 0.3                          # seconds of silence after which it is written down as if that had been all
+# Nothing is missing behind one of these: the sentence is over as soon as it is understood.
+COMPLETE = {"open_app", "close_app", "setting", "control", "now", "islamic", "weather", "time_in", "dates", "reminders", "talk", "nothing", "voice"}
 TAP = 0.3                            # seconds: a key that was down for less was tapped, not held
 FRAME = audio.FRAME / audio.HEAR
 HELLO = {v.name: f"Hello, my name is {v.name}. How can I help you today?" for v in voices.VOICES}
@@ -71,12 +75,13 @@ class Daemon:
         self.state, self.clients = "idle", set()
         self.followers, self.used = set(), time.monotonic()      # clients that only look on; when it was last needed
         self.turn = self.download = self.idle = None
+        self.thought = 0.0                   # when the language model was asked last
         self.by_voice = False
         self.enough = None                   # set while listening: ends the recording
         self.hold, self.pressed = False, None    # listen until told to stop; when Fn + Command went down
         self.asking, self.asked = {}, 0      # questions that wait for a yes
         self.dictating = False               # what is said goes to the one who asked, as text, and is not answered
-        self.alarm = asyncio.Event()
+        self.alarm, self.warming, self.tongue = asyncio.Event(), None, "en"      # tongue: the language of the last question
         self.chimes = audio.chime(587.33, 880.0), audio.chime(880.0, 587.33)       # D5 and A5, a perfect fifth
 
     # ---- Messages
@@ -133,6 +138,8 @@ class Daemon:
             if not text or len(text) > brain.LONGEST:
                 raise ValueError("There is no text." if not text else "That text is too long for me.")
             self.begin(self.rewrite(how, text))
+        elif do == "warm":                       # somebody begins to write a question
+            self.warm()
         elif do == "stop":
             if self.enough:
                 self.enough.set()
@@ -250,15 +257,46 @@ class Daemon:
             print(type(e).__name__, *traceback.format_tb(e.__traceback__), file=sys.stderr)
             self.tell("error", text="Something went wrong. Please try again.")
 
+    def warm(self):
+        """Loads the language model while the question is still being asked. Whether it is needed is not known yet: if not, it goes soon."""
+        if self.warming and not self.warming.done() or getattr(self.server, "ready", False):
+            return
+        self.warming = asyncio.ensure_future(self._warm())
+
+    async def _warm(self):
+        try:
+            await self.server.start(*self.model())
+        except (OSError, brain.NoModel):
+            return                               # the question itself will tell, if it needs the model at all
+        began = time.monotonic()
+        await asyncio.sleep(SPARE)
+        while self.turn:
+            await asyncio.sleep(1)
+        if self.thought < began:
+            await self.server.stop()
+
+    def model(self):
+        """(name, file) of the language model to ask. One that runs already has its memory: then nothing is asked of the system."""
+        wish, now = self.settings["model"], getattr(self.server, "name", None)
+        process = self.server.process
+        if process and getattr(process, "returncode", 0) is None and now and wish in ("auto", now) and brain.path_of(now):
+            return now, brain.path_of(now)
+        name = brain.choose(wish)
+        return name, brain.path_of(name)
+
     async def rest(self):
         """Gives all the memory back."""
         self.talk.clear()
+        if self.warming:
+            self.warming.cancel()
+            self.warming = None
         for engine in (self.ears, self.mouth, self.server):
             await engine.stop()
 
     async def hear_and_answer(self):
         self.by_voice = True
         voice = asyncio.ensure_future(self.mouth.start())        # ready by the time the user has finished
+        self.warm()
         chime = asyncio.ensure_future(self.play(self.chimes[0]))
         try:
             text, language = await self.hear()
@@ -293,8 +331,8 @@ class Daemon:
         conversation has it already."""
         talking = bool(self.server.process)
         try:
-            name = brain.choose(self.settings["model"])
-            await self.server.start(name, brain.path_of(name))
+            await self.server.start(*self.model())
+            self.thought = time.monotonic()
             self.tell("rewritten", how=how, text=await brain.rewrite(self.server, how, text), error="")
         except brain.NoModel:
             self.tell("rewritten", how=how, text="", error="For that I need my language model. Ask me anything once, and I offer to fetch it.")
@@ -310,14 +348,19 @@ class Daemon:
         enough, written = asyncio.Event(), loop.create_future()
         self.enough = enough                     # None again when the recording is over, while the engines may still report
         spoken = quiet = fresh = 0.0
+        guessed = True                           # nothing was said since the last guess
 
         def on_speech(chance):
-            nonlocal spoken, quiet, fresh
+            nonlocal spoken, quiet, fresh, guessed
             quiet = 0.0 if chance > 0.5 else quiet + FRAME
             spoken, fresh = (spoken + FRAME, fresh + FRAME) if chance > 0.5 else (spoken, fresh)
+            guessed = guessed and chance <= 0.5
             if fresh >= 1.2 and quiet < 0.2:
                 fresh = 0.0
                 self.ears.tell("p")
+            elif quiet >= GUESS and not guessed and spoken >= SPOKEN:       # it may be all: then the text is there when the pause is over
+                fresh, guessed = 0.0, True
+                self.ears.tell("s")
             # Held for dictation it ends too when nobody speaks: should the compositor read its settings again just then, it forgets the key.
             if not self.hold and quiet >= PAUSE and spoken >= SPOKEN or quiet >= NOTHING and (self.dictating or not self.hold):
                 enough.set()
@@ -327,6 +370,8 @@ class Daemon:
                 written.set_result((text, language))
             elif text and not final:
                 self.tell("heard", text=text, language=language, final=False)
+                if not self.hold and not self.dictating and guessed and quiet >= GUESS and not self.asking and self.complete(text):
+                    enough.set()
 
         def on_fault(text):
             if not written.done():
@@ -363,6 +408,11 @@ class Daemon:
                 written.exception()
             await self.ears.stop()               # half a gigabyte back; it loads again while the user speaks
 
+    def complete(self, text):
+        """Whether this is a wish that is understood, and to which nothing can be added."""
+        steps, rest = commands.plan(text, self.tools.is_app, last=self.tools.last)
+        return bool(steps) and not rest and all(tool in COMPLETE for tool, _ in steps)
+
     async def _microphone(self, on_frame, on_fault):
         early, started = [], False
 
@@ -385,35 +435,47 @@ class Daemon:
         self.by_voice = by_voice
         self.tell("heard", text=said, language=language, final=True)
         self.show("thinking")
-        simple = commands.parse_all(said, self.tools.is_app)
-        if simple and simple[0][0] == "nothing":
+        last, self.tools.last = self.tools.last, None        # what is done next refers to this, or to nothing
+        steps, rest = commands.plan(said, self.tools.is_app, last=last)
+        if steps and steps[0][0] == "nothing":
             return
+        self.tongue = language if language in brain.LANGUAGES and language else tongue.language(said, self.tongue) if not language else ""
         if speak:
             await self.mouth.start()
         self.speaker = Speaker(self) if speak else None
         whole = []
         self.tools.sources.clear()
 
-        def on_text(text):
+        def on_text(text, aloud=None):
+            """aloud: the same in English, for the voice, which knows no other language."""
             whole.append(text)
             self.tell("answer", text=text, done=False)
-            if self.speaker:
-                self.speaker.add(text)
+            if self.speaker and (aloud or self.by_voice or self.tongue == "en"):
+                self.speaker.add(aloud or text)
+
+        def said_so(text):
+            on_text((" " if whole else "") + (tongue.indonesian(text) if self.tongue == "id" else text), (" " if whole else "") + text)
+        done = []
         try:
             try:
-                for tool, arguments in simple:
-                    on_text((" " if whole else "") + await self.tools.call(tool, arguments))
-                if not simple:
-                    await self.think(said, on_text)
+                for tool, arguments in steps:
+                    result = await self.tools.call(tool, arguments)
+                    done.append((tool, arguments, result))
+                    said_so(result)
+                if done and rest:
+                    self.talk.note(said[:len(said) - len(rest)].strip(" ,"), "".join(whole).strip())
+                    on_text(" ", " ")
+                if rest:
+                    await self.think(rest, on_text)
             except tools.No:
-                on_text("All right, I have left it.")
+                said_so("All right, I have left it.")
             except (OSError, ValueError) as e:
-                self.tell("error", text=str(e))
+                self.tell("error", text=tongue.indonesian(str(e)) if self.tongue == "id" else str(e))
                 if self.speaker:
                     self.speaker.add(str(e))
             text = "".join(whole).strip()
             self.tell("answer", text=text, done=True, sources=sorted(self.tools.sources))
-            if simple and text:
+            if done and not rest and text:
                 self.talk.note(said, text)
             self.settings.log(said, text)
             if self.speaker:
@@ -431,10 +493,48 @@ class Daemon:
         if self.by_voice and speaker and speaker.new and tools.TOOLS[tool].level == tools.LOOKUP:
             speaker.add("Let me check. ")        # the answer takes some seconds; this is not a part of it
 
+    async def prepare(self, said, language):
+        """(an answer or "", what was found, for the model). What is on the screen or was copied is read when the question is about it. "Who was Marie Curie?" is answered by the article with that name. For any
+        other question about the world the model gets what there is, and need not ask for it: that saves it half of its time."""
+        source = asks.source(said)
+        if source:
+            try:
+                return "", [("read", {"source": source}, brain.data(await self.tools.call("read", {"source": source})))]
+            except ValueError:
+                return "", []                    # nothing there: the model finds that out, and says it
+        found = asks.topic(said)
+        if not found or tools.PRIVATE in self.tools.seen:            # then the words may not go out unasked
+            return "", []
+        topic, exact = found
+        for much in (["yes", ""] if exact else [""]):
+            arguments = {"topic": topic, "language": language, **({"exact": much} if much else {})}
+            try:
+                result = await self.tools.call("look_up", arguments)
+            except facts.Offline:
+                return "", []
+            except ValueError:
+                continue
+            if much:
+                return result, []
+            return "", [("look_up", {"topic": topic}, brain.data(result))]
+        return "", []
+
     async def think(self, said, on_text):
+        language = "en" if self.by_voice else self.tongue            # the voice is British, whoever is listening
+        looking = asyncio.ensure_future(self.prepare(said, language))
         try:
-            name = brain.choose(self.settings["model"])
+            await self._think(said, on_text, language, looking)
+        finally:
+            looking.cancel()
+            await asyncio.gather(looking, return_exceptions=True)
+
+    async def _think(self, said, on_text, language, looking):
+        try:
+            name, path = self.model()
         except brain.NoModel:
+            answer, _ = await looking
+            if answer:
+                return on_text(answer)
             wanted = brain.advise(self.settings["model"])
             if not await self.ask_download(wanted):
                 raise tools.No from None
@@ -443,14 +543,22 @@ class Daemon:
                 self.download.add_done_callback(lambda _: setattr(self, "download", None))
             on_text("I am fetching it now. I will tell you when it is ready.")
             return
-        await self.server.start(name, brain.path_of(name))
+        starting = asyncio.ensure_future(self.server.start(name, path))
+        starting.add_done_callback(lambda task: task.cancelled() or task.exception())       # with an answer at hand it goes on loading
+        answer, known = await looking
+        if answer:
+            on_text(answer)
+            self.talk.note(said, answer)
+            return
+        await asyncio.shield(starting)
+        self.thought = time.monotonic()
         about = f"It is {datetime.now():%H:%M} on {facts.spoken_date(datetime.now())}."
-        place = self.settings["place"] or self.tools.shell_setting("weatherLocationName")
+        place = await self.tools.town()
         if place:
             about += f" The user is in {place}."
         if self.settings.notes():
             about += " The user asked you to remember: " + "; ".join(self.settings.notes()) + "."
-        await self.talk.ask(said, about, on_text)
+        await self.talk.ask(said, about, on_text, language, known)
 
     async def say(self, text, voice=None):
         await self.mouth.start()

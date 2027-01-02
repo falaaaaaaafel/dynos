@@ -656,7 +656,7 @@ static void startQuick() {
     LISTEN(events.workspace.active.listen([](PHLWORKSPACE) { quick(); }));
 }
 
-// logind knows whether the session is locked only when somebody says so. AirDrop (t2-drop) and the disks (drives.c) ask it, and
+// logind knows whether the session is locked only when somebody says so. LocalSend (packages/localsend) and the disks (drives.c) ask it, and
 // do nothing for a stranger in front of a locked Mac. A compositor in a window of another one speaks for nobody.
 static void tellLocked(bool locked) {
     if (g_pCompositor->m_aqBackend->hasSession())

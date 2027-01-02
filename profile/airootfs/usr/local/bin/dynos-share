@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Opens the panel that sends files to a device nearby: with LocalSend, or Quick Share of an Android phone.
+usage: dynos-share FILE..."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+if len(sys.argv) < 2:
+    sys.exit(__doc__)
+# The space in front: qs takes a word from [ to ] for a list of words of its own (CLI11), and the panel never opens.
+files = " " + json.dumps([str(Path(path).absolute()) for path in sys.argv[1:]])
+sys.exit(subprocess.run(["qs", "-p", "/usr/share/dynos/shell", "ipc", "call", "desktop", "sendTo", files], stdin=subprocess.DEVNULL).returncode)

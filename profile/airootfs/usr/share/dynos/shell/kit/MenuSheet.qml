@@ -4,6 +4,7 @@ import "../look"
 import "../physics"
 import "../physics/Morph.js" as Law
 import "../look/Corner.js" as Corner
+import "Place.js" as Place
 
 // A menu, for the desktop, the Dock and all apps. It fades in on its way out of the place that was clicked
 // and goes back the same way (physics/Morph.qml). `items`: [{ label, key: "⌘N", glyph, checked, off: true, danger: true, line: true,
@@ -21,11 +22,15 @@ Item {
     property int unrolled: -1             // the row that it belongs to
     property MenuSheet above: null        // the menu that this one is a submenu of
     property var room: null               // () => a panel of its own for a submenu (panels/Menus.qml): { ground, hold(sheet) }. Without one it lies beside this menu
+                                          // With hang(rect of the row, left) it is a window, and the compositor finds its place (MenuPop.qml)
+    property point spot: Qt.point(x, y)   // where it lies, seen from where its submenu lies
+    property bool still: false            // the compositor moves it
     property bool once: false             // made for one use, and nobody else ends it: it does so itself when it is closed
     property real most: 900               // height it may have
     property bool extra: false            // a submenu, see Pane
     property bool option: false           // ⌥ is held
     function shownAs(item) { return item.option && option ? Object.assign({}, item, item.option) : item }
+    readonly property alias corner: morph.corner
     property alias from: morph.from       // out of which it comes, seen from its upper left corner
     property alias seed: morph.size       // how large the circle is
     property alias morph: morph
@@ -47,18 +52,47 @@ Item {
     Morph {
         id: morph
         open: sheet.open
+        still: sheet.still
         width: sheet.width
         height: sheet.height
-        corner: Math.min(16, Corner.free(Math.min(width, height)))
+        corner: Math.min(sheet.still ? 12 : 16, Corner.free(Math.min(width, height))) // the compositor gives every menu of an app 12 (dynos/Corner.hpp)
         from: Qt.point(sheet.leftwards ? width : 0, sheet.upwards ? height : 0)
     }
     onOpenChanged: {
-        if (open) { current = -1; option = false } // what was chosen stays marked until it is gone
+        if (open) { current = -1; option = false; awake = false; mark = null } // what was chosen stays marked until it is gone
         fold()
         if (open && !above) keys.forceActiveFocus() // the first menu hears the keys, and hands them on
     }
     onThereChanged: if (!there && !open && once) destroy()
-    HoverHandler { onHoveredChanged: if (hovered) sheet.entered(); onPointChanged: if (hovered && !sheet.above) sheet.option = (point.modifiers & Qt.AltModifier) !== 0 } // it may have been held before the menu came
+    HoverHandler {
+        onHoveredChanged: if (hovered) sheet.entered()
+        onPointChanged: if (hovered) { if (!sheet.above) sheet.option = (point.modifiers & Qt.AltModifier) !== 0; sheet.follow(point.position, 3) } // ⌥ may have been held before the menu came
+    }
+
+    // What the pointer does here. A menu that comes up below it lights nothing and opens nothing until it moves. And on its way to an open
+    // submenu it crosses other rows: as long as it goes there, the row of that submenu stays lit and the submenu open.
+    property bool awake: false
+    property int under: -1                // the row below it
+    property bool aims: false
+    property var mark: null               // where it was when it was last asked where it goes
+    function follow(p, least) {
+        if (!awake && Math.hypot(p.x - from.x, p.y - from.y) > 3) { awake = true; if (under >= 0) lights(under) }
+        const from_ = mark || p
+        if (mark && Math.hypot(p.x - mark.x, p.y - mark.y) < least) return
+        mark = p
+        const was = aims
+        aims = sub !== null && sub.open && Place.aims(from_, p, sub.leftwards ? sub.spot.x + sub.width - spot.x : sub.spot.x - spot.x, sub.spot.y - spot.y, sub.spot.y - spot.y + sub.height)
+        if (aims) patience.restart()
+        else if (was) { patience.stop(); lights(under) }
+    }
+    function touch(i, p) { under = i; follow(p, 1); if (awake && !aims) lights(i) }
+    function lights(i) {
+        const it = items[i]
+        if (!it || it.line) return
+        current = it.off || it.heading || it.dots ? -1 : i
+        wait.restart()
+    }
+    Timer { id: patience; interval: 250; onTriggered: { sheet.aims = false; sheet.lights(sheet.under) } } // it came to rest on its way
 
     // Its size is right at once, and not only when the next picture is drawn.
     function layOut() { column.fit(); column.forceLayout() }
@@ -103,7 +137,7 @@ Item {
                         required property var modelData
                         required property int index
                         readonly property var now: sheet.shownAs(modelData)
-                    readonly property alias over: over
+                        readonly property alias over: over
                         readonly property bool lit: sheet.current === index
                         readonly property bool off: modelData.off === true || modelData.heading === true
                         readonly property color ink: lit ? "#ffffff" : off ? sheet.look.quiet : now.danger ? sheet.look.red : sheet.look.text
@@ -158,7 +192,11 @@ Item {
                             font { family: sheet.look.font; pixelSize: 13 }
                             Loader { active: !!(row.modelData.items || row.modelData.load); anchors { right: parent.right; verticalCenter: parent.verticalCenter } sourceComponent: Glyph { name: "chevron-right"; size: 13; line: 2.4; color: row.ink } }
                         }
-                        HoverHandler { id: over; readonly property bool here: hovered && sheet.settled; onHereChanged: if (here && !row.modelData.line) { sheet.current = row.off || row.modelData.dots ? -1 : row.index; wait.restart() } }
+                        HoverHandler {
+                            id: over
+                            readonly property bool here: hovered && sheet.settled
+                            onHereChanged: if (here) { const p = row.mapToItem(sheet, point.position); sheet.touch(row.index, Qt.point(p.x, p.y)) } else if (sheet.under === row.index) sheet.under = -1
+                        }
                         TapHandler { onTapped: if (sheet.settled) sheet.choose(row.index) }
                     }
                 }
@@ -178,27 +216,31 @@ Item {
         }
         if (it.items) unroll(current, it.items)
     }
-    function fold() { wait.stop(); unrolled = -1; if (sub) { sub.open = false; sub = null } }
+    function fold() { wait.stop(); patience.stop(); aims = false; unrolled = -1; if (sub) { sub.open = false; sub = null } }
     function unroll(at, list) {
         fold()
         const row = rows.itemAt(at), own = room ? room() : null
-        sub = Qt.createComponent("MenuSheet.qml").createObject(own ? own.ground : sheet.parent, { look: look, items: list, most: most, extra: !own, room: room, above: sheet, once: !own })
+        const hangs = own !== null && own.hang !== undefined
+        sub = Qt.createComponent("MenuSheet.qml").createObject(own ? own.ground : sheet.parent, { look: look, items: list, most: most, extra: !own, room: room, above: sheet, once: !own, still: hangs })
         unrolled = at
         const child = sub, top = sheet.y + row.y - flick.contentY, middle = top + row.height / 2 // its size is known only once it is laid out
         const hand = row.over.hovered ? row.mapToItem(sheet.parent, row.over.point.position.x, row.over.point.position.y) : null
         sub.option = Qt.binding(() => sheet.option)
         sub.width = Qt.binding(() => child.implicitWidth)
         sub.height = Qt.binding(() => child.implicitHeight)
-        sub.leftwards = Qt.binding(() => sheet.leftwards || sheet.x + sheet.width - 6 + child.width > sheet.parent.width - 4) // to the left where there is no room at the right
-        sub.x = Qt.binding(() => child.leftwards ? sheet.x - child.width + 6 : sheet.x + sheet.width - 6)
-        sub.y = Qt.binding(() => Math.max(4, Math.min(sheet.parent.height - child.height - 4, top)))
-        sub.from = Qt.binding(() => { const p = Law.beside(child, (hand ? hand.y : middle) - child.y, child.leftwards, 6); return Qt.point(p.x, p.y) }) // out of the edge of this menu, where the pointer is or its row
+        if (!hangs) {                     // its first row lies beside this one
+            sub.leftwards = Qt.binding(() => Place.leftOf(sheet.x + 6, sheet.x + sheet.width - 6, child.width, sheet.parent.width, 4, sheet.leftwards))
+            sub.x = Qt.binding(() => child.leftwards ? sheet.x - child.width + 6 : sheet.x + sheet.width - 6)
+            sub.y = Qt.binding(() => Math.max(4, Math.min(sheet.parent.height - child.height - 4, top)))
+            sub.from = Qt.binding(() => { const p = Law.beside(child, (hand ? hand.y : middle) - child.y, child.leftwards, 6); return Qt.point(p.x, p.y) }) // out of the edge of this menu, where the pointer is or its row
+        }
         sub.seed = row.height
         sub.chosen.connect(i => sheet.chosen(i))
         sub.closed.connect(() => sheet.fold())
-        sub.entered.connect(() => { if (sheet.sub !== child) return; wait.stop(); sheet.current = sheet.unrolled }) // whatever row was crossed on the way to it
+        sub.entered.connect(() => { if (sheet.sub !== child) return; wait.stop(); patience.stop(); sheet.aims = false; sheet.current = sheet.unrolled }) // whatever row was crossed on the way to it
         sub.layOut()
         if (own) own.hold(sub)
+        if (hangs) own.hang(Qt.rect(6, row.y - flick.contentY, sheet.width - 12, row.height), sheet.leftwards, sheet)
         sub.open = true
     }
     function choose(i) {
@@ -215,13 +257,14 @@ Item {
         }
     }
     // The menu that opened last has the keys. But Escape is for all of them: one may have opened only because the pointer rests there.
-    function press(e) { if (sub && sub.open && e.key !== Qt.Key_Escape) sub.press(e); else keys.hear(e) }
+    function press(e) { if (e.key === Qt.Key_Alt) option = true; else if (sub && sub.open && e.key !== Qt.Key_Escape) sub.press(e); else keys.hear(e) }
+    function release(e) { if (e.key === Qt.Key_Alt) option = false }
     Item {
         id: keys
         property string typed: ""
         Timer { id: forget; interval: 800; onTriggered: keys.typed = "" }
-        Keys.onPressed: e => { if (e.key === Qt.Key_Alt) sheet.option = true; else sheet.press(e) }
-        Keys.onReleased: e => { if (e.key === Qt.Key_Alt) sheet.option = false }
+        Keys.onPressed: e => sheet.press(e)
+        Keys.onReleased: e => sheet.release(e)
         function hear(e) {
             e.accepted = true
             if (e.key === Qt.Key_Down) sheet.walk(1)

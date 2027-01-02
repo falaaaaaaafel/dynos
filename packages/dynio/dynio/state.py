@@ -87,7 +87,7 @@ class Reminders:
 
     def __init__(self, changed=lambda: None):
         self.path = os.path.join(folder("XDG_STATE_HOME", "~/.local/state"), "reminders.json")
-        self.changed = changed
+        self.changed, self.newest = changed, None
         self.items = [r for r in load(self.path, []) if isinstance(r, dict) and isinstance(r.get("text"), str) and moment(r.get("at"))]
 
     def _save(self):
@@ -104,23 +104,28 @@ class Reminders:
             raise ValueError("I need a date and a time, such as 2026-12-31T09:00.")
         if at <= now:
             raise ValueError(f"{at:%H:%M} on {facts.spoken_date(at)} has already passed. It is {now:%H:%M} on {facts.spoken_date(now)}.")
-        self.items.append({"text": text.strip()[:300], "at": at.isoformat(timespec="seconds")})
+        self.newest = {"text": text.strip()[:300], "at": at.isoformat(timespec="seconds")}
+        self.items.append(self.newest)
         self._save()
-        left = (at - now).total_seconds()
+        left = (at - now.replace(microsecond=0)).total_seconds()         # "in two hours" is not 1 hour and 59 minutes
         when = "in " + span(round(left)) if left < 3 * 3600 else f"at {facts.spoken_time(at)}" + day_of(at, now)
         return f"I will remind you {when}" + (f": {text.strip()}." if text.strip() else ".")
 
-    def cancel(self):
-        count = len(self.items)
-        self.items = []
+    def cancel(self, last=False):
+        """All of them, or the one that was set last."""
+        count = min(1, len(self.items)) if last else len(self.items)
+        self.items = [r for r in self.items if r is not self.newest] if last and self.newest in self.items else [] if not last else self.items[:-1]
         self._save()
         return "There was nothing to cancel." if not count else "Cancelled." if count == 1 else f"All {count} are cancelled."
 
-    def spoken(self, now=None):
+    def spoken(self, now=None, day=""):
+        """All that is coming, or what there is today or tomorrow."""
         now = now or datetime.now()
         listed = [(moment(r["at"]), r["text"]) for r in self.items] + calendar(now)
+        if day:
+            listed = [(at, text) for at, text in listed if at.date() == now.date() + timedelta(days=day == "tomorrow")]
         if not listed:
-            return "You have no timers or reminders."
+            return f"You have nothing planned {day}." if day else "You have no timers or reminders."
         parts = []
         for at, text in sorted(listed)[:8]:
             left = (at - now).total_seconds()

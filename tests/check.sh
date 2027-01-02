@@ -17,6 +17,10 @@ n=0; while read -r f; do python3 -c 'import ast,sys; ast.parse(open(sys.argv[1],
     < <(grep -rlE '^#!.*python3$' profile; ls tests/test_space.py profile/airootfs/usr/local/lib/dynos/elsewhere/*.py); ok "$n Python scripts have valid syntax"
 if command -v ruby >/dev/null; then ruby -ryaml -e 'ARGV.each { |f| YAML.load(File.read(f)) or exit 1 }' .github/workflows/*.yml && ok "YAML is valid" || fail "YAML"; else echo "NOT TESTED: YAML, there is no ruby"; fi
 jq -e . profile/airootfs/etc/firefox/policies/policies.json >/dev/null && ok "JSON is valid" || fail "JSON"
+# A new file below etc reaches installed systems only when build/system-package.sh names it; the rest is named here, because it is the image's or the computer's own.
+mine='^(group|gshadow|hostname|locale\.conf|locale\.gen|nsswitch\.conf|passwd|shadow|vconsole\.conf|mkinitcpio\.conf\.d/archiso\.conf|mpv/mpv\.conf|pacman\.d/.*|plymouth/plymouthd\.conf|sddm\.conf\.d/99-dynos-live\.conf|sudoers\.d/.*|systemd/system-preset/.*|systemd/(system|user)/.*)$'
+eval "$(sed -n '/^own=(/,/)$/p' build/system-package.sh)"
+lost=$(comm -23 <(cd profile/airootfs/etc && find . -type f | sed 's#^\./##' | grep -vE "$mine" | sort) <(printf '%s\n' "${own[@]}" | sort) | tr '\n' ' '); [[ -z $lost ]] && ok "every setting below etc is in the package or known to stay out" || fail "in no package: $lost"
 python3 -B tests/test_space.py >"$t/space" 2>&1 && ok "disk rules: $(grep -oE 'Ran [0-9]+' "$t/space" | cut -d' ' -f2) tests passed" || { fail "disk rules"; cat "$t/space"; }
 python3 -B tests/name_apps_test.py >"$t/names" 2>&1 && python3 -B tests/alarms_test.py >>"$t/names" 2>&1 && python3 -B tests/label_keys_test.py >>"$t/names" 2>&1 && ok "app names, pictures, alarms and keys" || { fail "app names"; cat "$t/names"; }
 python3 -B tests/apps/gtk_css_test.py >"$t/gtk" 2>&1 && ok "styles for apps of GTK: $(grep -c ^OK "$t/gtk") files read$(grep "^NOT TESTED" "$t/gtk" | sed 's/^/; /' | tr -d '\n')" || { fail "styles for apps of GTK"; grep -v "^OK" "$t/gtk"; }
@@ -36,9 +40,12 @@ bash tests/all_cores_test.sh >"$t/cores" 2>&1 && ok "all cores after sleep" || {
 bash tests/compile_shell_test.sh >"$t/compiled" 2>&1 && ok "the shell is compiled before it starts" || { fail "the shell is compiled before it starts"; cat "$t/compiled"; }
 bash tests/efi_when_used_test.sh >"$t/efi" 2>&1 && ok "the EFI partition waits until somebody needs it" || { fail "the EFI partition"; cat "$t/efi"; }
 bash tests/sleep_test.sh >"$t/sleep" 2>&1 && ok "sleep holds, and what has to run may run" || { fail "sleep holds, and what has to run may run"; cat "$t/sleep"; }
+bash tests/wifi_driver_test.sh >"$t/driver" 2>&1 && ok "the driver of Wi-Fi, and the way back" || { fail "the driver of Wi-Fi, and the way back"; cat "$t/driver"; }
 bash tests/bluetooth_start_test.sh >"$t/bluetooth" 2>&1 && ok "Bluetooth is asked again" || { fail "Bluetooth is asked again"; cat "$t/bluetooth"; }
 python3 -B tests/settings_helper_test.py >"$t/helper" 2>&1 && ok "Touch ID and keyboard light, the parts outside the shell: $(grep -c ^OK "$t/helper") tests passed" || { fail "Touch ID and keyboard light"; grep -v "^OK" "$t/helper"; }
 python3 -B tests/firewall_test.py >"$t/firewall" 2>&1 && ok "the firewall: $(grep -c ^OK "$t/firewall") tests passed$(grep "^NOT TESTED" "$t/firewall" | sed 's/^/; /' | tr -d '\n')" || { fail "the firewall"; grep -v "^OK" "$t/firewall"; }
+python3 -B tests/usb_lock_test.py >"$t/usb" 2>&1 && ok "USB while the screen is locked: $(grep -c ^OK "$t/usb") tests passed$(grep "^NOT TESTED" "$t/usb" | sed 's/^/; /' | tr -d '\n')" || { fail "USB while the screen is locked"; grep -v "^OK" "$t/usb"; }
+python3 -B tests/signing_test.py >"$t/signing" 2>&1 && ok "signed updates: $(grep -c ^OK "$t/signing") tests passed$(grep "^NOT TESTED" "$t/signing" | sed 's/^/; /' | tr -d '\n')" || { fail "signed updates"; grep -v "^OK" "$t/signing"; }
 python3 -B tests/sandbox_test.py >"$t/sandbox" 2>&1 && ok "what services may do: $(grep -c ^OK "$t/sandbox") tests passed$(grep "^NOT TESTED" "$t/sandbox" | sed 's/^/; /' | tr -d '\n')" || { fail "what services may do"; grep -v "^OK" "$t/sandbox"; }
 python3 -B tests/elsewhere_test.py >"$t/elsewhere" 2>&1 && ok "apps from elsewhere: $(grep -c ^OK "$t/elsewhere") tests passed" || { fail "apps from elsewhere"; grep -v "^OK" "$t/elsewhere"; }
 # The place waits for services that do not answer, more than a minute in all: it runs next to the rest, and is asked at the end.

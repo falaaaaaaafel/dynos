@@ -34,6 +34,9 @@ class Desk : public QObject {
     // Where a window lets nothing through: the compositor makes no glass behind it. Told with the picture that it is true of.
     Q_INVOKABLE void    covers(QObject* window, const QRectF& part);
     Q_INVOKABLE void    cut(QObject* page, double radius);     // round corners for an item of a window of glass: see Cut.hpp
+    // A menu as a window of its own that reaches over the edges of `from`: see Hang.hpp. Before it is shown.
+    Q_INVOKABLE bool    hangs() const;
+    Q_INVOKABLE void    hang(QObject* menu, QObject* from, const QRectF& at, bool left, bool up, bool beside, int around);
     Q_INVOKABLE void    open(const QUrl& what);                // with the app that is set for it
     Q_INVOKABLE void    copy(const QString& text);
     Q_INVOKABLE QString pasted() const;

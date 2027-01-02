@@ -1,16 +1,17 @@
 import QtQuick
 import QtQuick.Shapes
 
-// The people that AirDrop and Quick Share have found, each with how far the files are on their way. Until there is one: that it is looking.
+// The devices that LocalSend and Quick Share have found, each with how far the files are on their way. Until there is one: that it is looking.
 Item {
     id: view
     required property var look
     property bool there: true
     property string things: ""            // what is sent
-    property var people: []               // [{ id, name }]
+    property var people: []               // [{ id, name, kind }]
     property var steps: ({})              // id: { state: "waits" | "goes" | "done" | "no", part: 0 … 1, text }
     property string wrong: ""
     property bool alone: false            // nobody for a while: how the other side is found
+    property bool without: false          // LocalSend is not here, only Quick Share
     signal chosen(string id)
     // Rows of four; the first one has its place from the start, so the window does not jump when somebody is found.
     readonly property int cell: 98
@@ -60,7 +61,7 @@ Item {
             width: parent.width
             spacing: 4
             Words { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: view.wrong || "Looking for devices nearby…" }
-            Words { visible: view.alone && !view.wrong; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: view.look.quiet; text: "On an iPhone: Settings > General > AirDrop > Everyone for 10 Minutes, and keep its screen on. On Android: open Quick Share on the same Wi-Fi." }
+            Words { visible: view.alone && !view.wrong; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: view.look.quiet; text: view.without ? "Open Quick Share on the Android phone, with both on the same Wi-Fi." : "Open LocalSend on the other device, with both on the same Wi-Fi. It is free in the App Store and on Google Play. An Android phone also shows up when its Quick Share is open." }
         }
     }
 
@@ -98,7 +99,7 @@ Item {
                         ShapePath { strokeColor: view.look.accent; strokeWidth: 3; fillColor: "transparent"; capStyle: ShapePath.RoundCap; PathAngleArc { centerX: 34; centerY: 34; radiusX: 32; radiusY: 32; startAngle: -90; sweepAngle: 360 * person.step.part } }
                     }
                     Words { id: name; anchors { top: face.bottom; topMargin: 10 } width: parent.width; horizontalAlignment: Text.AlignHCenter; text: person.modelData.name; elide: Text.ElideRight; maximumLineCount: 1; font.pixelSize: 12 }
-                    Words { anchors { top: name.bottom; topMargin: 2 } width: parent.width; horizontalAlignment: Text.AlignHCenter; text: person.step.text; color: view.look.quiet; font.pixelSize: 11 }
+                    Words { anchors { top: name.bottom; topMargin: 2 } width: parent.width; horizontalAlignment: Text.AlignHCenter; text: person.step.text || person.modelData.kind || ""; color: view.look.quiet; elide: Text.ElideRight; font.pixelSize: 11 }
                     MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; onClicked: view.chosen(person.modelData.id) }
                 }
             }

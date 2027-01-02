@@ -59,5 +59,24 @@ try:
     hand("after it has rested", rest=0.6)
     o = hand("they leave one after the other", leaves=(0, 50, 90, 130, 170)); ok("  and do nothing else", not o, o[-3:])
     hand("five fingers that only move are nothing", count=0, close=1.0, drift=(40, 0)); hand("nor are five that rest", count=0, close=0.99)
+    # Every frame as it is written down here: what a hand cannot be told to do at the right moment
+    def frames(*steps):
+        log.flush(); at = os.path.getsize(log.name); p.frames(*steps); time.sleep(0.7)
+        with open(log.name) as f: f.seek(at); lines = f.read().splitlines()
+        return lines, {k: sum(k in l for l in lines) for k in ("PINCH_BEGIN", "PINCH_END", "SWIPE_BEGIN", "POINTER_MOTION", "ump detected", "cancelled")}
+    F = 0.008; TIPS = [(-30, -8), (-10, -24), (14, -24), (34, -8), (-8, 30)]
+    def closing(n, k, gone=()): return {i: (x * k, y * k) for i, (x, y) in enumerate(TIPS[:n]) if i not in gone}
+    def one(n, k): h = closing(n, k); (a, b), (c, d) = h.pop(1), h.pop(2); h[1] = ((a + c) / 2, (b + d) / 2); return h
+    l, c = frames(*[(F, {0: (-20, 0), 1: (20, 0)})] * 4, (F, {0: (-17.8, 0), 1: (17.8, 0)}), (F, {}), (0.1, {0: (0, 0)}), *[(F, {0: (i * 0.6, 0)}) for i in range(1, 25)], (F, {}))
+    ok("two fingers leave just when they begin to zoom: the next one moves the pointer, and zooms nothing", c["PINCH_BEGIN"] <= 1 and c["PINCH_BEGIN"] == c["PINCH_END"] and c["POINTER_MOTION"] > 10 and not any(re.search(r"PINCH_\w+\s.*\s1(\s|$)", x) for x in l), (c, l[-4:]))
+    steps = [(F, {i: (x + k * 0.9, y) for i, (x, y) in enumerate(TIPS[:4])}) for k in range(22)]; steps[10] = (0.015, steps[10][1]); steps[11] = (0.001, steps[11][1])
+    l, c = frames(*steps, (F, {})); ok("a frame that comes late and the next one right after it are no jump", c["ump detected"] == 0 and c["SWIPE_BEGIN"] == 1, c)
+    for n in (4, 3): l, c = frames(*[(F, closing(n, 1 - 0.5 * k / 25)) for k in range(26)], (F, {})); ok(f"{n} fingers that close are no pinch", c["PINCH_BEGIN"] == 0, c)
+    K = [1 - 0.55 * k / 40 for k in range(41)]
+    for name, a, b in (("for a moment", 18, 24), ("until they leave", 18, 99), ("before it is clear what they do", 3, 9)):
+        l, c = frames(*[(F, closing(5, 1))] * 3, *[(F, one(5, k) if a <= i < b else closing(5, k)) for i, k in enumerate(K)], (F, {})); last = [float(m[1]) for m in (re.search(r"PINCH_UPDATE.*?(\d+\.\d+) @", x) for x in l) if m]
+        ok(f"a hand closes and two fingertips are one contact {name}: one pinch", (c["PINCH_BEGIN"], c["PINCH_END"], c["SWIPE_BEGIN"], c["cancelled"]) == (1, 1, 0, 0) and last and last[-1] < 0.62 and max(abs(y - x) for x, y in zip(last, last[1:])) < 0.08, (c, last[-3:]))
+    l, c = frames(*[(F, closing(5, 1))] * 3, *[(F, closing(5, k)) for k in K[:30]], *[(F, closing(5, K[29], (2,)))] * 12, *[(F, closing(5, K[29]))] * 8, (F, {})); ok("one finger leaves and comes back: still one pinch", (c["PINCH_BEGIN"], c["PINCH_END"], c["SWIPE_BEGIN"]) == (1, 1, 0), c)
+    l, c = frames(*[(F, {i: (x + k * 0.8, y) for i, (x, y) in enumerate(TIPS[:4])}) for k in range(12)], *[(F, {**{i: (x + k * 0.8, y) for i, (x, y) in enumerate(TIPS[:4])}, 4: (-8, 30)}) for k in range(12, 36)], (F, {})); ok("the thumb touches the trackpad while four swipe: one swipe", (c["SWIPE_BEGIN"], c["PINCH_BEGIN"], c["cancelled"]) == (1, 0, 0), c)
 finally: run.terminate(); p.close()
 print("All passed." if not bad else f"{bad} failed."); sys.exit(bad > 0)

@@ -59,7 +59,7 @@ Darling does not run every Mac app. When one does not open, dynOS offers the mac
 ## Ideas and data of others
 - Many things that the island and the Dock can do follow ideas of [Tepi](https://github.com/odlaver/tepi) (MIT, (c) 2026 R. Revaldo Vabiansyah), a program for Windows. No code of it is in here.
 - Quick Share speaks through `rqs_lib` of [Packet](https://github.com/nozwock/rquickshare) (GPL-3.0); see `docs/quickshare.md`.
-- The places for the prayer times come from [GeoNames](https://www.geonames.org) (CC BY 4.0).
+- The places for the prayer times and the names of towns (`build/make-towns.py`) come from [GeoNames](https://www.geonames.org) (CC BY 4.0).
 
 ## Risks
 - The T2 driver repos do not sign their packages, and the disk is not encrypted.

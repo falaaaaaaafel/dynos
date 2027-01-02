@@ -219,7 +219,7 @@ Item {
                     Keys.onReturnPressed: bar.space.jump(modelData.index)
                     onClicked: b => {
                         if (b === Qt.LeftButton) return bar.space.jump(modelData.index)
-                        const p = mapToItem(null, width * 0.4, height), m = modelData
+                        const p = mapToItem(null, clickedAt.x, clickedAt.y), m = modelData
                         bar.space.popup([{ id: "name", label: "Rename…" }, { line: true }, { id: "drop", label: "Remove", danger: true }], p.x, p.y, id => { if (id === "drop") bar.doc.toggleMark(m.index); else bar.space.ask({ title: "Rename Bookmark", fields: [{ id: "name", label: "Name", value: m.name }], buttons: [{ id: "", label: "Cancel" }, { id: "ok", label: "Rename", accent: true }] }, (b, v) => { if (b && v.name.trim()) { bar.doc.marks = bar.doc.marks.map(x => x.leaf === m.leaf ? { leaf: x.leaf, name: v.name.trim() } : x); bar.doc.keep() } }) })
                     }
                 }

@@ -48,7 +48,8 @@ if not fine then note("problem", (tostring(problem):gsub("%s+", " "))) end
 -- What four fingers do that go up and then further down than they came from
 for _, g in ipairs(gestures) do
     if type(g.action) == "table" and g.direction ~= "pinch" then
-        for _, dy in ipairs({ -160, 400 }) do g.action.start(); g.action.update({ delta = { x = dy, y = dy } }); g.action.finish() end
+        for _, dy in ipairs({ -160, 400 }) do g.action.start(); g.action.update({ delta = { x = dy, y = dy } }); g.action.finish({ cancelled = false }) end
+        note("then"); g.action.start(); g.action.update({ delta = { x = 0, y = 0 } }); g.action.finish({ cancelled = true })
     end
 end
 print(table.concat(said, "\n"))

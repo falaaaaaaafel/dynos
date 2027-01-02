@@ -1,10 +1,15 @@
+# The key that our packages are signed with (tools/signing-key.sh), once there is one.
+know_key() { [[ ! -s /usr/share/pacman/keyrings/dynos-trusted ]] || pacman-key --populate dynos >/dev/null 2>&1 || true; }
+post_install() { know_key; }
 # The desktop itself changes with the next start, which every update asks for.
 post_upgrade() {
+    know_key
     systemctl daemon-reload 2>/dev/null || true
     /usr/local/lib/dynos/touch-permission 2>/dev/null || true
     /usr/local/lib/dynos/label-keys >/dev/null 2>&1 || true   # its words and taken.json may be new; the apps are the old ones
     systemctl --no-block restart dynos-charging.service 2>/dev/null || true
     systemctl --no-block try-reload-or-restart dynos-firewall.service 2>/dev/null || true     # new rules; the first time it starts with the computer
+    systemctl --no-block try-restart dynos-usb-lock.service 2>/dev/null || true
     # /boot/efi is mounted when somebody looks into it, not at each start.
     bash /usr/local/lib/dynos/efi-when-used /etc/fstab && systemctl disable systemd-boot-update.service 2>/dev/null || true
     # What the start brings with it is put together again when these files say something new.

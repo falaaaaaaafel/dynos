@@ -98,6 +98,14 @@ ok("after the restart the replaced one is gone", names() == ["@", "@before"], na
 work("install"); start("@"); work("install"); start("@"); put(box / "news", "firefox 2-1 -> 3-1\n"); work("install")
 ok("two copies stay, not more", names() == ["@", "@before", "@before"] and version() == "3", names())
 
+# ---- what runs keeps its modules until the restart
+fresh(); old = os.uname().release
+for version_, text in ((old, "old kernel"), ("7.1.0", "kernel")): put(disk / f"@/usr/lib/modules/{version_}/pkgbase", "linux\n"); put(disk / f"@/usr/lib/modules/{version_}/vmlinuz", text)
+ok("the modules of the kernel that runs are no reason to go back", "the kernel" not in u.broken(), u.broken())
+shutil.rmtree(disk / "@/usr/lib/modules/7.1.0")
+ok("  but it has to be right where it is the only one", "the kernel" in u.broken())
+ok("a copy that was made by hand has its own time", u.day("@before-20270102-1918").endswith("19:18") and u.day("@before-20270102-191805").endswith("19:18"))
+
 # ---- updates that go wrong
 for what, breaks, word in (("a library is missing", 'echo "libfoo.so.3 => not found" > "$s/usr/bin/Hyprland.needs"', "the desktop"), ("an app no longer starts", 'printf "#!/bin/sh\\nexit 3\\n" > "$s/usr/bin/dynos-vault"', "Vault"),
         ("the kernel has no first file system", 'mv "$s/usr/lib/modules/7.1.0" "$s/usr/lib/modules/7.2.0"', "the kernel"), ("pacman stops", 'echo "error: failed to commit transaction (conflicting files)"; exit 1', "conflicting files")):

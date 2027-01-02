@@ -60,5 +60,5 @@ AppWindow {
         onMenuWanted: (item, items, then) => menus.below(item, items, then)
     }
     MenuLayer { id: menus; parent: window.frame; anchors.fill: parent; look: window.frame.sheetLook; onEnded: view.forceActiveFocus() }
-    Binding { target: window.frame; property: "sheets"; value: menus.open }
+    Binding { target: window.frame; property: "sheets"; value: menus.there }
 }

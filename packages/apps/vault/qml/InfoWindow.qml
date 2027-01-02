@@ -132,5 +132,5 @@ AppWindow {
         Scroller { anchors.fill: view; view: view }
     }
     MenuLayer { id: menus; parent: window.frame; anchors.fill: parent; look: window.frame.sheetLook }
-    Binding { target: window.frame; property: "sheets"; value: menus.open }
+    Binding { target: window.frame; property: "sheets"; value: menus.there }
 }

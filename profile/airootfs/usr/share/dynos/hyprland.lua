@@ -14,7 +14,8 @@ hl.config({
         rounding = 32, -- as deep as a circle of 32 px, whatever the power (dynos/Corner.hpp)
         rounding_power = 3.022,
         shadow = { enabled = true, range = 36, render_power = 3, color = "rgba(00000070)", color_inactive = "rgba(00000040)", offset = { 0, 9 } },
-        blur = { enabled = true, size = 2, passes = 2, variant = 8, contrast = 1, brightness = 1, vibrancy = 0, noise = 0.004 },
+        -- popups: behind the menus of our own apps too (kit/MenuPop.qml), wherever they are not wholly clear. Those of other apps are opaque and hide it.
+        blur = { enabled = true, size = 2, passes = 2, variant = 8, contrast = 1, brightness = 1, vibrancy = 0, noise = 0.004, popups = true, popups_ignorealpha = 0 },
     },
     input = {
         natural_scroll = true, -- as on a Mac, with a mouse too
@@ -29,7 +30,8 @@ hl.config({
     ecosystem = { no_update_news = true, no_donation_nag = true },
     xwayland = { force_zero_scaling = true }, -- X11 apps, Windows apps among them, draw every dot of the screen (dynos.patch says how many)
     render = { new_render_scheduling = true }, -- a picture that is late does not cost the next one its turn: three buffers, only when they are needed
-    misc = { key_press_enables_dpms = true, mouse_move_enables_dpms = true, animate_manual_resizes = false, animate_mouse_windowdragging = false, focus_on_activate = true, disable_hyprland_guiutils_check = true, enable_anr_dialog = false },
+    misc = { key_press_enables_dpms = true, mouse_move_enables_dpms = true, animate_manual_resizes = false, animate_mouse_windowdragging = false, focus_on_activate = true, disable_hyprland_guiutils_check = true, enable_anr_dialog = false,
+        allow_session_lock_restore = true }, -- a lock screen that dies is started again, and the session stays locked meanwhile
     binds = { workspace_back_and_forth = false, drag_threshold = 4 }, -- less is a ⌘-click, and goes to the app (dynos/Hand.cpp)
 })
 
@@ -179,7 +181,8 @@ bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
 -- The trackpad ---------------------------------------------------------------------------------------------------
 -- Three fingers hold and drag, so four fingers swipe; without that drag it is three. `far`: how many of the trackpad's
--- units are all the way. What follows the fingers gets every step of them, and never goes past where it began.
+-- units are all the way. What follows the fingers gets every step of them, and never goes past where it began. Two fingers belong to
+-- the app, three hold, four swipe, and the whole hand pinches: each number of fingers does one thing, so none is taken for another.
 local chosen = DYNOS_GESTURES or {}
 local fingers = chosen.drag == false and 3 or 4
 local function follows(name, far, travel, least, most)
@@ -188,7 +191,7 @@ local function follows(name, far, travel, least, most)
     return {
         start = function() gone = 0; say(name, "start") end,
         update = function(e) gone = travel(e, gone); say(name, "update", way()) end,
-        finish = function() say(name, "end", way()) end,
+        finish = function(e) say(name, e and e.cancelled and "cancel" or "end", way()) end,
     }
 end
 -- Once, in the direction in which the fingers went.
@@ -216,12 +219,8 @@ if chosen.swipe ~= "off" then hl.gesture({ fingers = fingers, direction = "horiz
 local far = fingers == 4 and 480 or 640 -- 30 mm: the steps of four fingers are not accelerated (packages/libinput), those of three are
 swipe("up", chosen.up, follows("vertical", far, up, 0, nil))     -- Mission Control
 swipe("down", chosen.down, follows("vertical", far, up, nil, 0)) -- the windows of the app
-if chosen.pinch == nil then
-    hl.gesture({ fingers = 4, direction = "pinch", action = follows("pinch", 1, function(e) return (e.scale or 1) - 1 end) })
-elseif chosen.pinch ~= "off" and does[chosen.pinch] then
-    hl.gesture({ fingers = 4, direction = "pinch", action = does[chosen.pinch] })
-end
-hl.gesture({ fingers = 5, direction = "pinch", action = follows("pinch", 1, function(e) return (e.scale or 1) - 1 end) }) -- the whole hand: Horizon, always
+local hand = follows("pinch", 1, function(e) return (e.scale or 1) - 1 end) -- Horizon, and the desktop
+if chosen.pinch ~= "off" then hl.gesture({ fingers = 5, direction = "pinch", action = chosen.pinch and does[chosen.pinch] or hand }) end
 hl.gesture({ fingers = fingers, direction = "horizontal", mods = "SUPER", action = flick(takes("r+1"), takes("r-1"), "x") })
 hl.gesture({ fingers = fingers, direction = "vertical", mods = "SUPER", action = flick(toggles("control-centre"), toggles("notifications"), "y") })
 hl.gesture({ fingers = 2, direction = "pinch", mods = "SUPER", action = "cursor_zoom", mode = "live" })

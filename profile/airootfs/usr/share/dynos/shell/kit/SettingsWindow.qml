@@ -16,7 +16,7 @@ AppWindow {
     frame.sideShown: false
     frame.bare: true
     glass: false                          // it lies over the window of its app, whose words would be seen through it
-    frame.sheets: layer.open
+    frame.sheets: layer.there
     width: 460
     height: 480
     minimumWidth: width

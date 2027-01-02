@@ -1,0 +1,43 @@
+[Unit]
+Description=While the screen is locked, new USB devices wait outside
+After=dbus.service systemd-logind.service
+# settings usb-lock off
+ConditionPathExists=!/var/lib/dynos/usb-lock-off
+
+[Service]
+ExecStart=/usr/local/lib/dynos/usb-lock
+# However it ended: whatever it kept out is let in.
+ExecStopPost=/usr/local/lib/dynos/usb-lock release
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=dynos-usb-lock
+RuntimeDirectoryMode=0700
+# It writes two attributes of USB devices, asks logind, and hears from the kernel what is plugged in. That takes root, and no right of root.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ReadWritePaths=/sys/devices
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target

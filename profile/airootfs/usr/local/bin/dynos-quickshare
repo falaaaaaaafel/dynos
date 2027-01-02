@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Quick Share with Android phones on the same Wi-Fi, for the person at the screen: no app on the phone, no code to scan. The protocol is
-in dynos-quickshared (packages/quickshare); this asks before anything comes in, and puts files away as dynos-airdrop does.
+in dynos-quickshared (packages/quickshare); this asks before anything comes in, and puts what came into Downloads.
 usage: dynos-quickshare on | off | status            receiving, for ten minutes; it is never on by itself. status is JSON
        dynos-quickshare browse                       phones nearby, a line of JSON whenever that changes, until its input ends
        dynos-quickshare send ID NAME FILE...         a line of JSON for every step
        dynos-quickshare receive                      runs while it is on (dynos-quickshare.service)"""
-import importlib.util
+import errno
 import json
 import os
 import re
@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from importlib.machinery import SourceFileLoader
+import zipfile
 from pathlib import Path
 
 import gi
@@ -24,21 +24,13 @@ from gi.repository import Gio, GLib  # noqa: E402
 TOOL = os.environ.get("DYNOS_QUICKSHARED") or "dynos-quickshared"
 UNIT = "dynos-quickshare.service"
 STAYS = 600    # seconds that this computer can be seen; what is on its way then still arrives
+SPARE = 512 << 20  # bytes that stay free on the disk
 ANSWER = 60    # seconds for the question: a phone does not wait longer
 NOTES = ("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications")
 # What a phone listens for over Bluetooth to show itself: "somebody nearby is sharing" (service data of fe2c). No name, nothing of this computer.
 SHARING = ("0000fe2c-0000-1000-8000-00805f9b34fb", bytes([252, 18, 142, 1, 66, 0, 0, 0, 0, 0, 0, 0, 0, 0, 191, 45, 91, 160, 225, 216, 117, 36, 202, 0]))
 ADVERT = """<node><interface name="org.bluez.LEAdvertisement1"><method name="Release"/>
   <property name="Type" type="s" access="read"/><property name="ServiceData" type="a{sv}" access="read"/></interface></node>"""
-
-
-def airdrop():
-    """How names are checked and files are put into Downloads is the same there."""
-    where = str(Path(__file__).resolve().with_name("dynos-airdrop"))
-    spec = importlib.util.spec_from_loader("dynos_airdrop", SourceFileLoader("dynos_airdrop", where))
-    module, sys.dont_write_bytecode = importlib.util.module_from_spec(spec), True
-    spec.loader.exec_module(module)
-    return module
 
 
 def say(**what):
@@ -72,6 +64,12 @@ def status():
     if not shutil.which(TOOL):
         return say(state="missing", why="Quick Share is not installed.")
     say(state="on" if run("systemctl", "--user", "is-active", "--quiet", UNIT).returncode == 0 else "off", why="")
+
+
+def things(names):
+    """"photo.jpg", or "3 items"; what is in a folder counts as one."""
+    tops = list(dict.fromkeys(name.split("/", 1)[0] for name in names))
+    return tops[0] if len(tops) == 1 else f"{len(tops)} items"
 
 
 # ---- sending --------------------------------------------------------------------------------------------------------------------
@@ -108,6 +106,17 @@ def browse():
     return 0
 
 
+def packed(folder):
+    """A folder goes as an archive, as from a Mac to a phone."""
+    out = tempfile.TemporaryFile(dir=os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
+        for at in sorted(folder.rglob("*")):
+            if at.is_dir() or at.is_file():
+                archive.write(at, Path(folder.name) / at.relative_to(folder))
+    out.seek(0)
+    return out
+
+
 def send(key, who, paths):
     """Folders go as an archive. The name of each file is the one that it has here."""
     cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
@@ -120,7 +129,7 @@ def send(key, who, paths):
                 if whole.is_dir():
                     place = Path(work) / str(number)
                     place.mkdir()
-                    with open(place / (whole.name + ".zip"), "wb") as out, airdrop().packed(whole) as archive:
+                    with open(place / (whole.name + ".zip"), "wb") as out, packed(whole) as archive:
                         shutil.copyfileobj(archive, out)
                     whole = place / (whole.name + ".zip")
                 files.append(str(whole))
@@ -135,9 +144,60 @@ def send(key, who, paths):
 
 
 # ---- receiving ------------------------------------------------------------------------------------------------------------------
+def downloads():
+    found = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
+    return Path(found) if found and Path(found) != Path.home() else Path.home() / "Downloads"
+
+
+def safe(name):
+    return bool(name) and "\0" not in name and not name.startswith("/") and all(part not in ("", ".", "..") for part in name.split("/"))
+
+
+def free(folder, name):
+    """`name`, or "name 2.jpg" when there is one already."""
+    base, dot, end = name.rpartition(".") if "." in name[1:] else (name, "", "")
+    at, number = folder / name, 2
+    while os.path.lexists(at):
+        at, number = folder / f"{base} {number}{dot}{end}", number + 1
+    return at
+
+
+def save(folder, names, files):
+    """Copies what came into the folder, beside what is there. All of it or nothing. The new things at the top."""
+    if len(names) != len(files) or not all(safe(name) for name in names):
+        raise OSError("the files have names that are not allowed")
+    folder.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(folder).free - sum(os.fstat(file).st_size for file in files) < SPARE:
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+    folders, made, written = {}, [], []
+    try:
+        for name, source in zip(names, files):
+            top, _, rest = name.partition("/")
+            if rest and top not in folders:
+                folders[top] = free(folder, top)
+                folders[top].mkdir()
+                made.append(folders[top])
+            at = folders[top] / rest if rest else free(folder, top)
+            at.parent.mkdir(parents=True, exist_ok=True)
+            target = os.open(at, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+            if not rest:
+                made.append(at)
+            written.append(at)
+            with os.fdopen(target, "wb") as out:
+                os.lseek(source, 0, os.SEEK_SET)
+                while part := os.read(source, 1 << 20):
+                    out.write(part)
+        return made
+    except OSError:
+        for at in written:
+            at.unlink(missing_ok=True)
+        for top in [top for top, at in folders.items() if at in made]:
+            shutil.rmtree(folders.pop(top), ignore_errors=True)
+        raise
+
+
 class Receiver:
     def __init__(self):
-        self.other = airdrop()
         self.loop, self.notes = GLib.MainLoop(), Gio.bus_get_sync(Gio.BusType.SESSION)
         self.asked, self.coming, self.shown, self.over = {}, {}, {}, False
         self.notes.signal_subscribe(NOTES[0], NOTES[2], None, NOTES[1], None, Gio.DBusSignalFlags.NONE, self.pressed)
@@ -149,7 +209,7 @@ class Receiver:
         hints = {"urgency": GLib.Variant("y", 2 if stays else 1), "category": GLib.Variant("s", "transfer")}
         words = [word for action in actions for word in action]
         try:
-            return self.notes.call_sync(*NOTES, "Notify", GLib.Variant("(susssasa{sv}i)", ("Quick Share", 0, "dynos-airdrop", title, GLib.markup_escape_text(text), words, hints, 0 if stays else -1)),
+            return self.notes.call_sync(*NOTES, "Notify", GLib.Variant("(susssasa{sv}i)", ("Quick Share", 0, "dynos-share", title, GLib.markup_escape_text(text), words, hints, 0 if stays else -1)),
                                         GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]
         except GLib.Error:
             return 0
@@ -192,14 +252,14 @@ class Receiver:
         """Who, what, how much, and the number that the phone shows too. Names with a way in them are not even asked about."""
         key, names, total = said["ask"], [str(n) for n in said.get("files") or []], int(said.get("size") or 0)
         who = plain(said.get("from"), 40) or "A phone"
-        place = self.other.downloads()
+        place = downloads()
         place.mkdir(parents=True, exist_ok=True)
-        if not names or any(not self.other.safe(n) or "/" in n or "\\" in n for n in names):
+        if not names or any(not safe(n) or "/" in n or "\\" in n for n in names):
             return self.tell(id=key, yes=False)
         if total > shutil.disk_usage(self.folder).free * 0.9:
             self.tell(id=key, yes=False)
-            return self.notify(f"{who} would like to share", f"{plain(self.other.things(names))} needs {size(total)}. There is not enough room on the disk.")
-        text = f"{plain(self.other.things(names))}, {size(total)}. Code: {plain(said.get('code'), 8) or 'none'}"
+            return self.notify(f"{who} would like to share", f"{plain(things(names))} needs {size(total)}. There is not enough room on the disk.")
+        text = f"{plain(things(names))}, {size(total)}. Code: {plain(said.get('code'), 8) or 'none'}"
         number = self.notify(f"{who} would like to share", text, (("accept", "Accept"), ("decline", "Decline")), stays=True)
         if not number:
             return self.tell(id=key, yes=False)
@@ -220,7 +280,7 @@ class Receiver:
             _, who, names, timer = self.asked.pop(number)
             GLib.source_remove(timer)
             self.close(number)
-            self.notify(f"{who} stopped sharing", plain(self.other.things(names)))
+            self.notify(f"{who} stopped sharing", plain(things(names)))
         if key in self.coming:
             who, names = self.coming.pop(key)
             self.notify(f"Nothing arrived from {who}", "Ask for it once more, and keep both on the same Wi-Fi.")
@@ -238,16 +298,16 @@ class Receiver:
         files = []
         try:
             files = [os.open(at, os.O_RDONLY | os.O_NOFOLLOW) for at in self.parts(key, names)]
-            made = self.other.save(self.other.downloads(), names, files)
+            made = save(downloads(), names, files)
         except OSError as error:
-            self.notify("Quick Share could not save", f"{plain(self.other.things(names))} from {who}: {error.strerror or error}.")
+            self.notify("Quick Share could not save", f"{plain(things(names))} from {who}: {error.strerror or error}.")
             return
         finally:
             for file in files:
                 os.close(file)
             self.parts(key, names, gone=True)
         actions = ([("open", "Open")] if len(made) == 1 else []) + [("show", "Show in Vault")]
-        number = self.notify(f"From {who}", f"{plain(self.other.things([at.name for at in made]))} in Downloads", actions)
+        number = self.notify(f"From {who}", f"{plain(things([at.name for at in made]))} in Downloads", actions)
         if number:
             self.shown[number] = made
         print(f"received {len(made)}", flush=True)
@@ -267,7 +327,7 @@ class Receiver:
 
     def run(self):
         # Beside Downloads, on the same disk; only for this person, and gone with this.
-        place = self.other.downloads()
+        place = downloads()
         place.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=".quickshare-", dir=place) as folder:
             self.folder = Path(folder)

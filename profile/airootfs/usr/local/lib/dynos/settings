@@ -7,6 +7,7 @@
   settings charging care | hold | full
   settings firewall on | off
   settings firewall open | close PORT        5173, or 1714-1764
+  settings usb-lock on | off
 
 These words and no others: no path, no command and no text of a person gets in here. A file is replaced as a whole or not at
 all, and one that asks for the password never loses its question.
@@ -93,7 +94,7 @@ def charging(word):
 
 
 # What a person opened in the firewall, in the words of nft; firewall.nft reads it.
-OPENINGS, NO_FIREWALL = "/var/lib/dynos/firewall.nft", "/var/lib/dynos/firewall-off"
+OPENINGS = "/var/lib/dynos/firewall.nft"
 
 
 def ports(text):
@@ -110,15 +111,17 @@ def openings():
         return set()
 
 
-def firewall_switch(on):
+def switch(name, on):
+    """The firewall, or the door for USB devices while the screen is locked. The file keeps the service from starting."""
+    off = f"/var/lib/dynos/{name}-off"
     os.makedirs(place("/var/lib/dynos"), mode=0o755, exist_ok=True)
     if on:
         with contextlib.suppress(FileNotFoundError):
-            os.unlink(place(NO_FIREWALL))
-        run("systemctl", "start", "dynos-firewall.service")
+            os.unlink(place(off))
+        run("systemctl", "start", f"dynos-{name}.service")
     else:
-        replace(NO_FIREWALL, "")
-        run("systemctl", "stop", "dynos-firewall.service")
+        replace(off, "")
+        run("systemctl", "stop", f"dynos-{name}.service")
 
 
 def firewall_port(new, opened):
@@ -198,8 +201,8 @@ def main(words):
             keyboard_light(SECONDS[time])
         case ["charging", word] if word in CHARGING:
             charging(word)
-        case ["firewall", ("on" | "off") as state]:
-            firewall_switch(state == "on")
+        case [("firewall" | "usb-lock") as name, ("on" | "off") as state]:
+            switch(name, state == "on")
         case ["firewall", ("open" | "close") as what, text] if ports(text):
             firewall_port(ports(text), what == "open")
         case ["touch-id", "use", what, ("on" | "off") as state] if what in QUESTIONS:

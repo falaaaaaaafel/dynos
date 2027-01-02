@@ -48,12 +48,10 @@ def link(name, far, addresses=()):
 
 
 run("ip", "link", "set", "lo", "up"); there("ip", "link", "set", "lo", "up")
-link("wlan0", "far0", [(MINE[0], THEIRS[0]), (MINE[1], THEIRS[1])])
-link("awdl0", "far1", [("fd01::1", "fd01::2")])
+link("wlan0", "far0", [(MINE[0], THEIRS[0]), (MINE[1], THEIRS[1]), ("203.0.113.1", "203.0.113.2")])   # the last: as somebody on the internet
 link("waydroid0", "far2", [("192.168.240.1", "192.168.240.2")])
 link("docker0", "far3", [("172.17.0.1", "172.17.0.2")])
-for name in ("wlan0", "awdl0"):
-    run("ip", "route", "add", "multicast", "224.0.0.0/4", "dev", name) if name == "wlan0" else None
+run("ip", "route", "add", "multicast", "224.0.0.0/4", "dev", "wlan0")
 there("ip", "route", "add", "multicast", "224.0.0.0/4", "dev", "far0")
 
 CALL = """import socket, sys
@@ -100,7 +98,7 @@ check("openings of a person are read from a folder of root", 'include "/var/lib/
 with open(file, "w", encoding="utf-8") as f:
     f.write(text.replace("/var/lib/dynos/", work + "/open/"))
 
-doors = [listen(p) for p in (3000, 5173, 8772, 8770, 7000, 8778)] + [listen(3001, socket.AF_INET6), listen(8771, socket.AF_INET6)]
+doors = [listen(p) for p in (3000, 5173, 8772, 53317, 7000, 8778)] + [listen(3001, socket.AF_INET6), listen(53318, socket.AF_INET6)]
 check("without it a stranger reaches every program", call(MINE[0], 3000) == "in" and heard(4000))
 
 got = run("nft", "-f", file)
@@ -113,7 +111,7 @@ check("... nor over IPv6", call(MINE[1], 3001) == "nothing")
 check("nor does a stranger learn that nobody listens", call(MINE[0], 3999) == "nothing")
 check("a packet to a program that asked nobody", not heard(4000))
 check("... nor over IPv6", not heard(4001, MINE[1], family=socket.AF_INET6))
-check("the port of AirDrop is closed on Wi-Fi", call(MINE[0], 8770) == "nothing")
+check("nobody from outside of the network reaches LocalSend", call("203.0.113.1", 53317) == "nothing" and not heard(53317, "203.0.113.1"))
 
 # ---- what works as before
 with socket.create_connection(("127.0.0.1", 3000), 1):
@@ -154,7 +152,16 @@ check("an address from the router", heard(68, source=67) and not heard(68, sourc
 check("ping", there("ping", "-c1", "-W1", MINE[0]).returncode == 0 and there("ping", "-c1", "-W1", MINE[1]).returncode == 0)
 run("ip", "-6", "neigh", "flush", "all"); there("ip", "-6", "neigh", "flush", "all")
 check("IPv6 finds its neighbours", there("ping", "-c1", "-W2", MINE[1]).returncode == 0 and run("ping", "-c1", "-W2", THEIRS[1]).returncode == 0)
-check("AirDrop over its own link", call("fd01::1", 8770) == "ConnectionRefusedError" and call("fd01::1", 8771) == "nothing", (call("fd01::1", 8770), call("fd01::1", 8771)))
+
+
+def member(s):
+    s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton("224.0.0.167") + socket.inet_aton(MINE[0]))
+
+
+check("LocalSend", call(MINE[0], 53317) == "in" and heard(53317) and heard(53317, "224.0.0.167", before=member))
+check("... and not the port beside it", call(MINE[1], 53318) == "nothing" and not heard(53318))
+with open(os.path.join(HERE, "../packages/localsend/src/wire.rs"), encoding="utf-8") as f:
+    check("... has the number that is open", re.search(r"^pub const PORT: u16 = (\d+);", f.read(), re.M)[1] == "53317")
 check("Quick Share", call(MINE[0], 8772) == "in")
 with open(os.path.join(HERE, "../packages/quickshare/main.rs"), encoding="utf-8") as f:
     check("... has the number that is open", re.search(r"^const PORT: u16 = (\d+);", f.read(), re.M)[1] == "8772")

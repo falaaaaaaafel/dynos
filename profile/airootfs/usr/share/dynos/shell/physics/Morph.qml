@@ -9,6 +9,7 @@ QtObject {
     id: morph
 
     property bool open: false
+    property bool still: false            // it is there and gone at once: somebody else moves it
     property real width: 0                // of the thing when it is open
     property real height: 0
     property real corner: 0
@@ -27,7 +28,8 @@ QtObject {
     // next one is the first step of the way already: as soon as a window drew (Beat.js), or after three ticks where no window says so.
     onOpenChanged: {
         birth.stop()
-        if (!open) way.goal = 0
+        if (still) way.jump(open ? 1 : 0)
+        else if (!open) way.goal = 0
         else if (way.value < Law.BORN) { way.jump(Law.BORN); birth.start() }
         else way.goal = 1
     }

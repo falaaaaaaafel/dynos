@@ -54,8 +54,8 @@ ICONS = {
     "android": ("#4c9a57", "#1d5229", line("M420 268H604A36 36 0 0 1 640 304V720A36 36 0 0 1 604 756H420A36 36 0 0 1 384 720V304A36 36 0 0 1 420 268Z", 52) + line("M478 676H546", 40) + dot(512, 470, 58)),
     # what lies on the disk, ready to be taken
     "mac": ("#7a7f88", "#3a3e46", line("M330 300H694L752 566V678A40 40 0 0 1 712 718H312A40 40 0 0 1 272 678V566Z", 52) + line("M290 566H734", 44) + dot(660, 642, 36)),
-    # a drop, and the waves that carry it
-    "airdrop": ("#2f8cf0", "#0c47a6", line("M330 392A258 258 0 0 1 694 392M410 486A144 144 0 0 1 614 486", 56) + f'<path d="M512 536C566 600 594 642 594 684A82 82 0 0 1 430 684C430 642 458 600 512 536Z" fill="{MARK}"/>'),
+    # it leaves the house
+    "share": ("#2f8cf0", "#0c47a6", line("M404 444H366A46 46 0 0 0 320 490V694A46 46 0 0 0 366 740H658A46 46 0 0 0 704 694V490A46 46 0 0 0 658 444H620", 56) + line("M512 600V296M408 396L512 288 616 396", 60, MARK)),
     # what comes down lands here
     "downloads": ("#4ba3f5", "#1a5fc4", line("M300 584V684A46 46 0 0 0 346 730H678A46 46 0 0 0 724 684V584", 56) + line("M512 290V566M398 456L512 570 626 456", 60, MARK)),
     # what is not needed any more. Empty it is a line and has its lid; full it is solid, and paper looks out of it

@@ -164,8 +164,8 @@ QString Vault::original(const QString& path) const {
     const auto to = QFileInfo(path).symLinkTarget();
     return QFileInfo::exists(to) ? to : QString();
 }
-bool Vault::hasAirDrop() const { return Tools::missing({"t2drop", "dynos-airdrop"}).isEmpty(); }
-void Vault::airDrop(const QStringList& paths) { QProcess::startDetached("dynos-airdrop", QStringList{"share"} + paths); }
+bool Vault::sendsFiles() const { return Tools::missing({"dynos-share"}).isEmpty(); }
+void Vault::sendFiles(const QStringList& paths) { QProcess::startDetached("dynos-share", paths); }
 bool Vault::canPrint(const QStringList& mimes) const {
     static const QRegularExpression  PRINTS("^(text/|image/(png|jpeg|gif|tiff|bmp|webp|hei[cf]|avif|jxl|svg\\+xml)$|application/(pdf|postscript|rtf|msword|vnd\\.(ms-(excel|powerpoint)|openxmlformats-officedocument\\.|oasis\\.opendocument\\.)))");
     return !mimes.isEmpty() && Tools::missing({"dynos-printers"}).isEmpty() && std::all_of(mimes.begin(), mimes.end(), [](const QString& m) { return PRINTS.match(m).hasMatch(); });

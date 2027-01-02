@@ -1,0 +1,5 @@
+#!/bin/sh
+# Before the sleep itself. A lid that is opened again while the Mac still prepares the sleep that it asked for: then there is no sleep.
+# Without this it slept with an open lid, and woke up some seconds later. ExecCondition: 1 is "no sleep", and what cannot be known is 0.
+last=$(${DYNOS_JOURNAL:-journalctl -b -q -t systemd-logind --since -20s -o cat} 2> /dev/null | grep -E '^Lid (closed|opened)\.$|requested from client' | tail -n 1)
+[ "$last" != "Lid opened." ]

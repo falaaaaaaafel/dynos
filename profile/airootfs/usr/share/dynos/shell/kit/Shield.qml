@@ -7,16 +7,17 @@ import QtQuick
 Item {
     id: shield
     property alias hoverEnabled: area.hoverEnabled
+    property int but: 0                   // buttons that do get through
     signal touched()                      // pressed where nothing lies on it
     TapHandler {
-        acceptedButtons: Qt.AllButtons
+        acceptedButtons: Qt.AllButtons & ~shield.but
         gesturePolicy: TapHandler.WithinBounds
         grabPermissions: PointerHandler.ApprovesTakeOverByAnything // a slider above it still slides, a text still holds
     }
     MouseArea {
         id: area
         anchors.fill: parent
-        acceptedButtons: Qt.AllButtons
+        acceptedButtons: Qt.AllButtons & ~shield.but
         preventStealing: true             // nor does something below it that drags take what began here
         onWheel: w => w.accepted = true
         onPressed: shield.touched()

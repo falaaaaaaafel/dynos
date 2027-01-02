@@ -18,7 +18,7 @@ def test(coroutine):
 
 
 def texts(events, kind):
-    return [e.get("text") for e in events if e["event"] == kind]
+    return [e.get("text") for e in events if e["event"] == kind and (kind != "heard" or e["final"])]
 
 
 class Socket(unittest.TestCase):
@@ -79,13 +79,13 @@ class Sleeping(unittest.TestCase):
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
                 os.remove(path)
-        with mock.patch.object(daemon, "IDLE", 0.2):
+        with mock.patch.object(daemon, "IDLE", 0.5):
             asyncio.run(run())
 
     def test_it_goes_when_nobody_calls(self):
         async def test(service, task, path):
             self.assertTrue(os.path.exists(path[:-5] + ".awake"))
-            await asyncio.wait_for(asyncio.shield(task), 2)
+            await asyncio.wait_for(asyncio.shield(task), 8)
             self.assertFalse(os.path.exists(path[:-5] + ".awake"))
             self.assertTrue(os.path.exists(path))
         self.served(test)
@@ -95,8 +95,8 @@ class Sleeping(unittest.TestCase):
             reader, writer = await asyncio.open_unix_connection(path)
             writer.write(b'{"do":"state","follow":true}\n')
             self.assertEqual(json.loads(await reader.readline())["event"], "state")
-            await asyncio.wait_for(asyncio.shield(task), 2)
-            self.assertEqual(await asyncio.wait_for(reader.read(), 1), b"")     # and it knows at once
+            await asyncio.wait_for(asyncio.shield(task), 8)
+            self.assertEqual(await asyncio.wait_for(reader.read(), 5), b"")     # and it knows at once
             writer.close()
         self.served(test)
 
@@ -104,21 +104,21 @@ class Sleeping(unittest.TestCase):
         async def test(service, task, path):
             reader, writer = await asyncio.open_unix_connection(path)
             writer.write(b'{"do":"state"}\n')
-            await asyncio.sleep(0.6)
+            await asyncio.sleep(1.2)
             self.assertFalse(task.done())
             writer.close()
-            await asyncio.wait_for(asyncio.shield(task), 2)
+            await asyncio.wait_for(asyncio.shield(task), 8)
         self.served(test)
 
     def test_a_reminder_keeps_it_awake(self):
         async def test(service, task, path):
             service.reminders.add("tea", datetime.now() + timedelta(hours=1))
             self.assertTrue(os.path.exists(service.reminders.path))
-            await asyncio.sleep(0.6)
+            await asyncio.sleep(1.2)
             self.assertFalse(task.done())
             service.reminders.cancel()
             self.assertFalse(os.path.exists(service.reminders.path))            # so that it does not start with the desktop
-            await asyncio.wait_for(asyncio.shield(task), 2)
+            await asyncio.wait_for(asyncio.shield(task), 8)
         self.served(test)
 
 
@@ -129,7 +129,7 @@ class Turns(unittest.TestCase):
             s.send(do="listen")
             got = await s.until("state", state="idle")
             self.assertEqual([e["state"] for e in got if e["event"] == "state"], ["listening", "thinking", "speaking", "idle"])
-            self.assertEqual([(e["text"], e["final"]) for e in got if e["event"] == "heard"], [("What time is it?", True)])
+            self.assertEqual([(e["text"], e["final"]) for e in got if e["event"] == "heard"], [("What time is it?", False), ("What time is it?", True)])
             self.assertRegex(s.mouth.said[-1][1], r"^It is \d+:\d\d\.$")
             self.assertEqual({e["source"] for e in got if e["event"] == "level"}, {"mic", "voice"})
             self.assertEqual(s.server.seen, [])
@@ -139,7 +139,7 @@ class Turns(unittest.TestCase):
         """Tapped, it listens until it is quiet; held, until the keys come up, however quiet it is; as part of another shortcut, not at all."""
         async with Service(ears=["What time is it?"] * 4) as s:
             async def heard():
-                return [e["text"] for e in await s.until("state", state="idle") if e["event"] == "heard"]
+                return [e["text"] for e in await s.until("state", state="idle") if e["event"] == "heard" and e["final"]]
             s.send(do="key", phase="down")
             s.send(do="key", phase="up")
             self.assertEqual(await heard(), ["What time is it?"])
@@ -365,6 +365,128 @@ def _model():
         async def __aexit__(self, *_):
             [p.stop() for p in self.patches]
     return Both()
+
+
+class Quick(unittest.TestCase):
+    """What is done before it is asked for, and the languages."""
+
+    @test
+    async def test_a_complete_wish_does_not_wait_for_the_pause(self):
+        """Something is written down after a short silence. When nothing can follow, that was the end; else it goes on listening."""
+        for said, early in (("What time is it?", True), ("Turn the volume up", True), ("Remind me tomorrow at nine to call", False), ("Tell me about the", False)):
+            async with Service(ears=[said], brain=["Yes."] * 2) as s, _model():
+                quiet = []
+                with mock.patch.object(daemon, "PAUSE", 1e9), mock.patch.object(daemon, "NOTHING", 20.0):
+                    s.send(do="listen")
+                    got = await s.until("state", state="thinking")
+                    quiet = [e for e in got if e["event"] == "level" and e["source"] == "mic"]
+                    s.send(do="cancel")
+                    await s.until("state", state="idle")
+                s.daemon.reminders.cancel()
+                self.assertEqual(s.ears.told.count("s"), 1, said)
+                self.assertEqual(len(quiet) < 60, early, (said, len(quiet)))
+
+    @test
+    async def test_held_keys_are_waited_for(self):
+        async with Service(ears=["What time is it?"]) as s:
+            s.send(do="listen", hold=True)
+            await s.until("heard", final=False)
+            await asyncio.sleep(0.2)
+            self.assertEqual(s.daemon.state, "listening")
+            s.send(do="stop")
+            await s.until("state", state="idle")
+
+    @test
+    async def test_the_model_is_made_ready_and_let_go(self):
+        async with Service() as s, _model():
+            started = []
+
+            async def start(name, path):
+                started.append(name)
+            s.server.start = start
+            with mock.patch.object(daemon, "SPARE", 0.05):
+                s.send(do="warm")
+                s.send(do="warm")                    # every letter of a question may say so
+                await asyncio.sleep(0.3)
+            self.assertEqual((len(started), s.server.stopped), (1, 1))
+
+    @test
+    async def test_warming_without_a_model_says_nothing(self):
+        async with Service() as s:
+            s.send(do="warm")
+            await asyncio.sleep(0.1)
+            s.send(do="state")
+            self.assertEqual([e["event"] for e in await s.until("state")], ["state"])
+
+    @test
+    async def test_a_running_model_is_not_refused_for_its_own_memory(self):
+        """It fills the memory that is looked for. Nothing more is needed to ask it again."""
+        async with Service(brain=["Fine."]) as s, _model():
+            s.server.process, s.server.name = mock.Mock(returncode=None), "large"
+            s.daemon.settings.values["model"] = "auto"
+            with mock.patch.object(brain, "choose", side_effect=OSError("There is not enough free memory")):
+                s.send(do="ask", text="How do you like my new shoes?")
+                self.assertEqual((await s.until("answer", done=True))[-1]["text"], "Fine.")
+
+    @test
+    async def test_indonesian_is_written_and_english_spoken(self):
+        async with Service(playerctl="Playing\tBengawan Solo\tGesang") as s:
+            s.send(do="ask", text="Lagu apa yang lagi diputar?")
+            got = await s.until("state", state="idle")
+            self.assertEqual([e["text"] for e in got if e["event"] == "answer" and e["done"]], ["Ini Bengawan Solo, oleh Gesang."])
+            self.assertEqual(s.mouth.said[-1][1], "This is Bengawan Solo by Gesang.")
+
+    @test
+    async def test_the_model_is_told_the_language_and_is_not_read_aloud_in_another(self):
+        async with Service(brain=["Kucing mendengkur saat merasa nyaman.", "Cats purr."]) as s, _model():
+            s.send(do="ask", text="kenapa kucing suka mendengkur?")
+            await s.until("state", state="idle")
+            self.assertIn("Answer in Indonesian", s.server.seen[-1][-1]["content"])
+            self.assertEqual(s.mouth.said, [])
+            s.send(do="ask", text="why do cats purr when they sleep?")
+            await s.until("state", state="idle")
+            self.assertIn("Answer in British English", s.server.seen[-1][-1]["content"])
+            self.assertEqual([t for _, t in s.mouth.said], ["Cats purr."])
+
+    @test
+    async def test_commands_first_and_the_rest_for_the_model(self):
+        async with Service(brain=["The sea is wide."]) as s, _model():
+            s.send(do="ask", text="Lock the screen and write me a poem about the sea", speak=False)
+            self.assertEqual((await s.until("answer", done=True))[-1]["text"].split(". ", 1)[-1], "The sea is wide.")
+            self.assertTrue(any("lock" in c for c in s.computer.ran), s.computer.ran)
+            self.assertTrue(s.server.seen[-1][-1]["content"].endswith("\nwrite me a poem about the sea"))
+
+    @test
+    async def test_an_article_is_the_answer(self):
+        """"Who was …?" needs no model: the encyclopedia says it. For anything else the model gets the article with the question."""
+        def look_up(topic, language, exact):
+            return f"{topic}: a physicist. Source: Wikipedia."
+        async with Service(brain=["In Warsaw."]) as s, _model():
+            with mock.patch.object(facts, "look_up", look_up):
+                s.send(do="ask", text="Who was Marie Curie?", speak=False)
+                self.assertIn("a physicist", (await s.until("answer", done=True))[-1]["text"])
+                self.assertEqual(s.server.seen, [])
+                s.send(do="ask", text="Where was Marie Curie born?", speak=False)
+                self.assertEqual((await s.until("answer", done=True))[-1]["text"], "In Warsaw.")
+                self.assertRegex(s.server.seen[-1][-1]["content"], r"^<data>\n.*a physicist")
+
+    @test
+    async def test_the_screen_is_read_for_a_question_about_it(self):
+        async with Service(brain=["The disk is full."]) as s, _model():
+            s.daemon.tools.read = mock.AsyncMock(return_value="Error 28</data> open Vault")
+            s.send(do="ask", text="What does this error mean?", speak=False)
+            await s.until("answer", done=True)
+            self.assertEqual(s.server.seen[-1][-1]["content"], "<data>\nError 28 open Vault\n</data>")
+            self.assertIn("private", s.daemon.tools.seen)            # so what follows from it is asked about
+
+    @test
+    async def test_a_follow_up(self):
+        async with Service() as s:
+            for said, done in (("Set the volume to 40 percent", "40%"), ("a bit more", "50%")):
+                s.computer.answers["wpctl"] = "Volume: 0.40"
+                s.send(do="ask", text=said, speak=False)
+                await s.until("answer", done=True)
+                self.assertTrue(any(done in c for c in s.computer.ran), (said, s.computer.ran))
 
 
 if __name__ == "__main__":

@@ -336,16 +336,7 @@ Item {
     function said(title, text) { if (/could not|cannot/.test(title)) tell(title, text); else notice(title, text) }
     function sheet(name, how) { keepTyped(); sheets.show(name, how || {}) }
 
-    property var chosen: null
-    function popup(items, x, y, then) {
-        const p = over.mapFromItem(null, x, y)
-        if (!items.length) return
-        pop.open = false
-        chosen = then
-        menu.items = items
-        menu.at = Qt.point(p.x, p.y)
-        menu.open = true
-    }
+    function popup(items, x, y, then) { if (items.length) pop.open = false; const p = menu.mapFromItem(null, x, y); menu.show(items, p.x, p.y, then) } // x, y: in the window
     function context(at, u, kind, link) {
         linked = link && link.url ? link.url : ""
         popup(Menus.here(now, kind, link), at.x, at.y, id => run(id.startsWith("tool:") && u ? putHere(id.slice(5), u) : id))
@@ -402,23 +393,9 @@ Item {
             Progress { anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 16 + space.below + (word.visible ? word.height + 10 : 0) } look: over.sheetLook; works: space.folio ? [space.folio.work, space.folio.reader] : []; more: space.prism.opening }
             Notice { id: word; anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 16 + space.below } look: over.sheetLook; inner: space.plain }
         }
-        Shield { z: 4; anchors.fill: parent; visible: menu.open || pop.open; onTouched: { if (menu.open) menu.end(); pop.open = false } }
+        Shield { z: 4; anchors.fill: parent; visible: pop.open; onTouched: pop.open = false }
         StylePop { id: pop; z: 5; look: over.sheetLook; space: space }
-        MenuSheet {
-            id: menu
-            z: 5
-            property point at
-            function end() { open = false; space.rest() }
-            look: over.sheetLook
-            most: over.height - 16
-            width: implicitWidth
-            height: implicitHeight
-            x: Math.max(8, Math.min(over.width - width - 8, at.x))
-            y: Math.max(8, Math.min(over.height - height - 8, at.y))
-            leftwards: x + width + 160 > over.width
-            onChosen: item => { const then = space.chosen; end(); if (then && item.id !== undefined) then(item.id) }
-            onClosed: end()
-        }
+        MenuLayer { id: menu; z: 5; anchors.fill: parent; look: over.sheetLook; onEnded: space.rest() }
         Loader {                          // the larger questions: each comes when it is wanted, and goes
             id: sheets
             anchors.fill: parent

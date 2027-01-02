@@ -10400,7 +10400,7 @@ index 0000000..ba0238f
 +    return out
 +}
 diff --git a/components/data/WeatherModel.js b/components/data/WeatherModel.js
-index df2b1cc..58fc15e 100644
+index df2b1cc..a517b5e 100644
 --- a/components/data/WeatherModel.js
 +++ b/components/data/WeatherModel.js
 @@ -89,6 +89,41 @@ function parseGeocoding(data) {
@@ -10421,7 +10421,7 @@ index df2b1cc..58fc15e 100644
 +    if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180))
 +        return null
 +
-+    return { latitude: latitude, longitude: longitude, label: city || "Your area" }
++    return { latitude: latitude, longitude: longitude, label: String(places.label || "") || city || "Your area" }
 +}
 +
 +var MINUTE = 60000
@@ -10615,18 +10615,19 @@ index c3de1aa..47a3494 100644
              revealProgress: root.progress
  
 diff --git a/components/idle/IdleDate.qml b/components/idle/IdleDate.qml
-index 571fe46..10829dc 100644
+index 571fe46..a873a0f 100644
 --- a/components/idle/IdleDate.qml
 +++ b/components/idle/IdleDate.qml
-@@ -1,5 +1,7 @@
+@@ -1,5 +1,8 @@
  import QtQuick
 +import "../layout"
  
-+// The date below the time of the Island under the pointer, and the day of the Hijri month with a crescent after it.
++// The date below the time of the Island under the pointer, and after it the day of the Hijri calendar: "Sat, 2 Jan · ☾ 25 Rajab". It is one text,
++// so all of it has one baseline, size, weight and sharpness; the crescent lies in a space that is kept free for it, as far from the dot as from the day.
  Item {
      id: root
  
-@@ -7,7 +9,10 @@ Item {
+@@ -7,11 +10,23 @@ Item {
      required property var timeSource
      required property real revealProgress
  
@@ -10634,75 +10635,82 @@ index 571fe46..10829dc 100644
 +    // Today in the Hijri calendar, or null.
 +    property var hijri: null
 +
-+    readonly property real naturalWidth: dateText.implicitWidth + (hijriDay.visible ? hijriDay.width + line.spacing : 0)
++    readonly property int size: root.settings.dateFontSize
++    readonly property string date: Qt.formatDateTime(root.timeSource.date, root.settings.dateFormat)
++    readonly property string dot: root.date + " ·"
++    readonly property string free: " \u2003"   // as wide as the letters are high, and a space: room for the crescent
++
++    // With its month, unless that makes the surface far wider than the time needs: a long date with a long month does.
++    readonly property string named: root.hijri ? root.dot + root.free + root.hijri.short : root.date
++    readonly property string words: !root.hijri || whole.advanceWidth <= root.size * 26 ? root.named : root.dot + root.free + root.hijri.day
++
++    readonly property real naturalWidth: line.implicitWidth
  
      implicitWidth: naturalWidth
  
-@@ -22,31 +27,48 @@ Item {
+-    implicitHeight: Math.max(root.settings.dateFontSize + 2, 12)
++    implicitHeight: Math.max(root.size + 2, 12)
+ 
+     width: implicitWidth
+     height: implicitHeight
+@@ -22,31 +37,44 @@ Item {
      // Opacity follows the Island morph progress.
      opacity: Math.max(0.0, Math.min(1.0, root.revealProgress))
  
 -    Text {
 -        textFormat: Text.PlainText
 -        id: dateText
-+    Row {
-+        id: line
-+
-+        anchors.centerIn: parent
-+        height: parent.height
-+        spacing: Math.round(root.settings.dateFontSize * 0.7)
-+
-+        Text {
-+            id: dateText
-+
-+            height: parent.height
-+            width: Math.min(implicitWidth, root.width - (root.naturalWidth - implicitWidth))
-+
-+            textFormat: Text.PlainText
++    FontMetrics { id: metrics; font: line.font }
++    TextMetrics { id: whole; font: line.font; text: root.named }
++    TextMetrics { id: before; font: line.font; text: root.dot }
++    TextMetrics { id: after; font: line.font; text: root.dot + root.free }
  
 -        anchors.fill: parent
-+            text: Qt.formatDateTime(root.timeSource.date, root.settings.dateFormat)
++    Text {
++        id: line
  
 -        text: Qt.formatDateTime(root.timeSource.date, root.settings.dateFormat)
-+            verticalAlignment: Text.AlignVCenter
++        anchors.centerIn: parent
++        width: Math.min(implicitWidth, parent.width)
  
 -        horizontalAlignment: Text.AlignHCenter
-+            color: root.settings.islandDateColor
++        textFormat: Text.PlainText
  
 -        verticalAlignment: Text.AlignVCenter
-+            font.family: root.settings.fontFamily
++        text: root.words
  
--        color: root.settings.islandDateColor
-+            font.pixelSize: root.settings.dateFontSize
+         color: root.settings.islandDateColor
  
--        font.family: root.settings.fontFamily
-+            font.weight: root.settings.normalFontWeight
+         font.family: root.settings.fontFamily
  
 -        font.pixelSize: root.settings.dateFontSize
-+            font.letterSpacing: root.settings.letterSpacing
++        font.pixelSize: root.size
  
--        font.weight: root.settings.normalFontWeight
-+            font.capitalization: Font.AllUppercase
+         font.weight: root.settings.normalFontWeight
  
 -        font.letterSpacing: root.settings.letterSpacing
-+            wrapMode: Text.NoWrap
-+            elide: Text.ElideRight
-+        }
- 
+-
 -        font.capitalization: Font.AllUppercase
-+        HijriMark {
-+            id: hijriDay
- 
--        wrapMode: Text.NoWrap
--        elide: Text.ElideRight
-+            height: parent.height
-+            settings: root.settings
-+            size: root.settings.dateFontSize
-+            text: root.hijri ? String(root.hijri.day) : ""
-+        }
+-
+         wrapMode: Text.NoWrap
+         elide: Text.ElideRight
      }
 -}
 \ No newline at end of file
++
++    AdaptiveIcon {
++        objectName: "idleCrescent"
++
++        // What is seen of it lies between 0.07 and 0.84 of its picture, and a little above its middle.
++        visible: root.hijri !== null && !line.truncated
++        width: root.size
++        height: width
++        x: line.x + (before.advanceWidth + after.advanceWidth) / 2 - width * 0.455
++        y: line.y + line.baselineOffset - metrics.capitalHeight / 2 - height * 0.49
++        settings: root.settings
++        source: visible ? root.settings.iconUrl("crescent") : ""
++        tintColor: root.settings.islandDateColor
++    }
 +}
 diff --git a/components/idle/IdleHud.qml b/components/idle/IdleHud.qml
 index 85cd5a0..209d49e 100644
@@ -13011,6 +13019,18 @@ index da3d92a..b4a53d7 100644
 +        onCloseAnimationFinished: root.keepAwakeClosing = false
 +    }
 +}
+diff --git a/components/popup/DynioPopup.qml b/components/popup/DynioPopup.qml
+index 536da31..b132d7b 100644
+--- a/components/popup/DynioPopup.qml
++++ b/components/popup/DynioPopup.qml
+@@ -287,6 +287,7 @@ FocusScope {
+                 font.family: root.settings.fontFamily
+                 font.pixelSize: root.size
+ 
++                onTextChanged: if (text !== "") root.service.warm()
+                 onAccepted: {
+                     if (text.trim() === "")
+                         return
 diff --git a/components/popup/IconButton.qml b/components/popup/IconButton.qml
 index d60a00f..fe29f20 100644
 --- a/components/popup/IconButton.qml
@@ -16495,10 +16515,10 @@ index 0000000..841f302
 +    }
 +}
 diff --git a/components/services/DynioService.qml b/components/services/DynioService.qml
-index d3fbb5f..f6e3f52 100644
+index d3fbb5f..c6de5a9 100644
 --- a/components/services/DynioService.qml
 +++ b/components/services/DynioService.qml
-@@ -35,6 +35,17 @@ Item {
+@@ -35,19 +35,59 @@ Item {
      // What it is told as soon as it is there.
      property var waiting: []
  
@@ -16516,7 +16536,65 @@ index d3fbb5f..f6e3f52 100644
      signal showRequested()
      signal restarted()
  
-@@ -119,12 +130,29 @@ Item {
++    // It was called and has not answered yet. Its card does not wait for that: it may have to wake up first.
++    property bool called: false
++    onCalledChanged: if (called) silence.restart(); else silence.stop()
++
++    // What it is about to do, as far as that is sure.
++    function expect(state) {
++        if (root.path === "" || root.state !== "idle" || root.question !== null || root.dictation !== "idle")
++            return
++
++        root.clear()
++        root.called = true
++        root.state = state
++        root.showRequested()
++    }
++
+     function key(phase) {
++        if (phase === "down")
++            root.expect("listening")
++
+         root.say({ do: "key", phase: phase })
+     }
+ 
+     function ask(text) {
++        root.expect("thinking")
+         root.clear()
+         root.heard = text
+         root.say({ do: "ask", text: text })
+     }
+ 
++    // Somebody begins to write: the language model can be loaded meanwhile.
++    property real warmed: 0
++    function warm() {
++        if (root.path === "" || Date.now() - root.warmed < 60000)
++            return
++
++        root.warmed = Date.now()
++        root.say({ do: "warm" })
++    }
++
+     function decide(yes) {
+         if (root.question === null)
+             return
+@@ -108,9 +148,15 @@ Item {
+ 
+         switch (what.event) {
+         case "state":
++            // What it was before it heard the call.
++            if (root.called && what.state === "idle")
++                break
++
+             if (what.state === "listening" && root.question === null)
+                 root.clear()
+ 
++            root.called = false
++
+             root.state = what.state
+             root.level = 0
+ 
+@@ -119,12 +165,29 @@ Item {
              else
                  root.showRequested()
  
@@ -16547,14 +16625,52 @@ index d3fbb5f..f6e3f52 100644
              break
          case "doing":
              root.doing = what.text
-@@ -193,6 +221,7 @@ Item {
+@@ -141,6 +204,7 @@ Item {
+ 
+             break
+         case "error":
++            root.called = false
+             root.doing = ""
+             root.fault = what.text
+             root.showRequested()
+@@ -192,7 +256,9 @@ Item {
+                 return
              }
  
++            root.called = false
              root.state = "idle"
 +            root.dictation = "idle"
              root.level = 0
              root.question = null
              root.fetched = -1
+@@ -208,6 +274,18 @@ Item {
+         onLoaded: root.call()
+     }
+ 
++    // It took the call and said nothing.
++    Timer {
++        id: silence
++
++        interval: 4000
++
++        onTriggered: {
++            root.called = false
++            root.state = "idle"
++        }
++    }
++
+     // Nobody holds the socket: it is turned off.
+     Timer {
+         id: patience
+@@ -218,6 +296,8 @@ Item {
+             if (root.waiting.splice(0).length === 0)
+                 return
+ 
++            root.called = false
++            root.state = "idle"
+             root.clear()
+             root.fault = "Dynio is not running."
+             root.showRequested()
 diff --git a/components/services/FocusManager.qml b/components/services/FocusManager.qml
 new file mode 100644
 index 0000000..0c057d1
@@ -17905,17 +18021,17 @@ index 0000000..3d04229
 +}
 diff --git a/components/services/PlaceManager.qml b/components/services/PlaceManager.qml
 new file mode 100644
-index 0000000..4b9198e
+index 0000000..417d179
 --- /dev/null
 +++ b/components/services/PlaceManager.qml
-@@ -0,0 +1,241 @@
+@@ -0,0 +1,247 @@
 +import QtQuick
 +import Quickshell
 +import Quickshell.Io
 +import "../data/Cities.js" as Cities
 +
 +// Where this computer is, for the prayer times and the weather. dynos-place finds it by the Wi-Fi nearby, or else by the
-+// internet address, and keeps it encrypted in the keyring; the city is looked up here, in assets/places. Nothing of it is
++// internet address, and keeps it encrypted in the keyring; the city whose weather is asked for is looked up here, in assets/places. Nothing of it is
 +// written into a file or a log. It looks at the start, in another Wi-Fi network, after a long sleep and when what it knows is
 +// some hours old, and has no timer of its own: the keeper (DayKeeper) and whoever needs the place ask `look()`.
 +Item {
@@ -17933,11 +18049,16 @@ index 0000000..4b9198e
 +    readonly property real longitude: root.here ? root.here.longitude : 0
 +    readonly property string city: root.here ? root.here.city : ""
 +    readonly property string country: root.here ? root.here.country : ""
++    // What it is called there: the town or district, and what that lies in. dynos-place looks it up here, in a list of its own with all small
++    // towns too. `label`: "Ubud", or "Near Ubud" where the next town is far; `words`: the same inside a sentence, with the region.
++    readonly property string town: root.here ? root.here.town : ""
++    readonly property string label: root.town === "" ? root.city : (root.here.near ? "Near " : "") + root.town
++    readonly property string words: root.town === "" ? root.city : (root.here.near ? "near " : "") + root.town + (root.here.region !== "" ? ", " + root.here.region : "")
 +    readonly property real cityLatitude: root.here ? root.here.cityLatitude : 0
 +    readonly property real cityLongitude: root.here ? root.here.cityLongitude : 0
 +    readonly property string status: !root.on ? "idle" : root.looking ? "looking" : root.problem !== "" ? "error" : root.known ? "ready" : "idle"
 +
-+    // All of it in one, for what must not see half of a move: { latitude, longitude, city, country, cityLatitude, cityLongitude }, or null.
++    // All of it in one, for what must not see half of a move: { latitude, longitude, city, country, cityLatitude, cityLongitude, town, region, near }, or null.
 +    property var here: null
 +    // How it was found: "wifi" or "address", to how many metres, and when.
 +    property string from: ""
@@ -18139,7 +18260,8 @@ index 0000000..4b9198e
 +        const got = root.arrived, city = got ? Cities.nearest(list, got.latitude, got.longitude) : null
 +        if (got)
 +            root.settle(got, { latitude: got.latitude, longitude: got.longitude, city: city ? city.name : "", country: city ? city.country : "",
-+                         cityLatitude: city ? city.latitude : 0, cityLongitude: city ? city.longitude : 0 })
++                         cityLatitude: city ? city.latitude : 0, cityLongitude: city ? city.longitude : 0,
++                         town: typeof got.name === "string" ? got.name : "", region: typeof got.region === "string" ? got.region : "", near: got.near === true })
 +    }
 +
 +    // Read for the moment that it takes to find a name.
@@ -18152,7 +18274,7 @@ index 0000000..4b9198e
 +}
 diff --git a/components/services/PrayerManager.qml b/components/services/PrayerManager.qml
 new file mode 100644
-index 0000000..d962a7b
+index 0000000..429d97a
 --- /dev/null
 +++ b/components/services/PrayerManager.qml
 @@ -0,0 +1,107 @@
@@ -18192,7 +18314,7 @@ index 0000000..d962a7b
 +    readonly property string typed: String(root.preferences.prayerPlace || "").trim()
 +    readonly property var place: {
 +        if (root.on && root.found)
-+            return { name: root.found.city, country: root.found.country, latitude: root.found.latitude, longitude: root.found.longitude }
++            return { name: root.finder.label || root.found.city, country: root.found.country, latitude: root.found.latitude, longitude: root.found.longitude }
 +        if (!root.on || root.cities.length === 0)
 +            return null
 +        const home = Cities.countryOf(root.zone, root.table), wanted = root.preferences.weatherLocationName, land = root.preferences.weatherCountryCode
@@ -19663,7 +19785,7 @@ index 0000000..b54d3f9
 +    }
 +}
 diff --git a/components/settings/PlaceEntries.js b/components/settings/PlaceEntries.js
-index 6bffc32..e88c01b 100644
+index 6bffc32..12af351 100644
 --- a/components/settings/PlaceEntries.js
 +++ b/components/settings/PlaceEntries.js
 @@ -7,10 +7,12 @@
@@ -19736,7 +19858,7 @@ index 6bffc32..e88c01b 100644
      { page: "desktop", title: "New windows", keywords: "default size maximised maximized fullscreen floating pointer open place" },
      { page: "desktop", title: "Island", keywords: "dynamic island menu bar notch top" },
      { page: "desktop", title: "Default Apps", keywords: "browser mail email pdf viewer open with" },
-@@ -56,27 +68,38 @@ var ENTRIES = [
+@@ -56,27 +68,39 @@ var ENTRIES = [
      { page: "island", title: "Shape", keywords: "island notch round smooth squircle corner" },
      { page: "island", title: "Over full-screen apps", keywords: "island fullscreen video game hidden" },
      { page: "island", title: "Volume and brightness", keywords: "island hud level" },
@@ -19770,6 +19892,7 @@ index 6bffc32..e88c01b 100644
      { page: "devices", title: "Bluetooth", keywords: "wireless headphones airpods turn on off" },
      { page: "devices", title: "Nearby", keywords: "bluetooth pair add new device headphones mouse keyboard speaker" },
 +    { page: "devices", title: "Say when a device is almost empty", keywords: "bluetooth battery low headphones mouse keyboard charge warning notification 15 percent" },
++    { page: "devices", title: "Keep new USB devices out while locked", keywords: "usb stick disk keyboard plug connect security accessories privacy lock screen" },
 +    { page: "devices", title: "Quick Share", keywords: "android phone nearby share receive files photos samsung pixel" },
      { page: "devices", title: "AirDrop", keywords: "apple share send receive files photos nearby mac iphone wireless" },
 -    { page: "devices", title: "iPhone", keywords: "apple phone messages notifications calls files webcam camera screen mirroring continuity handoff pair" },
@@ -19778,7 +19901,7 @@ index 6bffc32..e88c01b 100644
      { page: "devices", title: "Printers", keywords: "print scanner paper queue" },
      { page: "printers", title: "Default printer", keywords: "print with" },
      { page: "printers", title: "Another printer", keywords: "add printer new airprint" },
-@@ -112,11 +135,35 @@ var ENTRIES = [
+@@ -112,11 +136,35 @@ var ENTRIES = [
  
      // ---- Notifications & Focus ----
      { page: "notifications", title: "Do Not Disturb", keywords: "focus silence quiet dnd mute banners" },
@@ -19817,7 +19940,16 @@ index 6bffc32..e88c01b 100644
      // ---- Keyboard & Trackpad ----
      { page: "input", title: "Languages you type in", keywords: "keyboard layout input source language qwerty azerty add" },
      { page: "input", title: "Key repeat rate", keywords: "speed typing hold held" },
-@@ -142,6 +189,10 @@ var ENTRIES = [
+@@ -129,7 +177,7 @@ var ENTRIES = [
+     { page: "input", title: "Tap to click", keywords: "touchpad trackpad tap press" },
+     { page: "input", title: "Natural scrolling", keywords: "scroll direction reverse touchpad trackpad two fingers" },
+     { page: "input", title: "Drag with three fingers", keywords: "three finger drag move window select text touchpad trackpad gesture" },
+-    { page: "input", title: "Swipes and pinches", keywords: "gestures trackpad mission control four fingers pinch swipe between desktops" },
++    { page: "input", title: "Swipes and pinches", keywords: "gestures trackpad mission control horizon four five fingers hand pinch swipe between desktops" },
+     { page: "shortcuts", title: "Which terminal", keywords: "open terminal console shell quantum" },
+     { page: "shortcuts", title: "Another app", keywords: "open an app with a shortcut launch start key" },
+     { page: "shortcuts", title: "Every shortcut as it was", keywords: "reset restore default shortcuts" },
+@@ -142,6 +190,10 @@ var ENTRIES = [
      { page: "privacy", title: "Microphone", keywords: "which app listens mic recording spy" },
      { page: "privacy", title: "Dot in the Island", keywords: "microphone camera recording indicator orange green light" },
      { page: "privacy", title: "Remember what you copy", keywords: "clipboard history paste copied" },
@@ -19828,7 +19960,7 @@ index 6bffc32..e88c01b 100644
  
      // ---- Touch ID ----
      { page: "touchid", title: "Add a finger", keywords: "touch id fingerprint enroll new register scan sensor" },
-@@ -166,7 +217,7 @@ var ENTRIES = [
+@@ -166,7 +218,7 @@ var ENTRIES = [
      { page: "dynio", title: "Open Horizon", keywords: "spotlight search launcher launchpad find apps files calculator" },
  
      // ---- General ----
@@ -19837,7 +19969,7 @@ index 6bffc32..e88c01b 100644
      { page: "general", title: "Apps from other systems", keywords: "run foreign programs windows android games" },
      { page: "apple", title: "iCloud", keywords: "photos drive notes reminders find my" },
      { page: "apple", title: "Mail, contacts and calendars", keywords: "email thunderbird app-specific password internet accounts" },
-@@ -191,6 +242,14 @@ var ENTRIES = [
+@@ -191,6 +243,14 @@ var ENTRIES = [
      { page: "about", title: "Memory", keywords: "ram" },
      { page: "about", title: "On for", keywords: "uptime since start" },
      { page: "about", title: "Acknowledgments", keywords: "credits licence license open source legal" },
@@ -20826,8 +20958,21 @@ index 9be846e..f82a920 100644
          SettingsSection {
              settings: root.settings
              visible: root.hasService
+diff --git a/components/settings/pages/PointerPage.qml b/components/settings/pages/PointerPage.qml
+index 32b5da6..0d48ef9 100644
+--- a/components/settings/pages/PointerPage.qml
++++ b/components/settings/pages/PointerPage.qml
+@@ -499,7 +499,7 @@ PageColumn {
+             SettingsChoice {
+                 settings: root.settings
+ 
+-                title: "Pinch with four fingers"
++                title: "Pinch with five fingers"
+                 description: "With ⌘ held, two fingers zoom the screen."
+                 options: [
+                     { value: "dynos", label: "Horizon, show the desktop" },
 diff --git a/components/settings/pages/WeatherPage.qml b/components/settings/pages/WeatherPage.qml
-index 387bcc5..f22c97f 100644
+index 387bcc5..6df08f9 100644
 --- a/components/settings/pages/WeatherPage.qml
 +++ b/components/settings/pages/WeatherPage.qml
 @@ -18,6 +18,13 @@ PageColumn {
@@ -20867,7 +21012,7 @@ index 387bcc5..f22c97f 100644
 +
 +        title: "Where you are"
 +        description: !root.finds ? "" : root.looking ? "Looking for your place…"
-+            : (root.found ? "The weather is for " + (root.places.city || "your area") + ", found here." : root.places.known ? "Only roughly known, from the internet address. The one below is used." : "Not found yet. Until then the one below is used.")
++            : (root.found ? "The weather is for " + (root.places.words || root.places.city || "your area") + ". The name was looked up on this computer." : root.places.known ? "Only roughly known, from the internet address. The one below is used." : "Not found yet. Until then the one below is used.")
 +                + (root.places.status === "error" && root.places.problem ? " " + root.places.problem : "")
 +
 +        SettingsButton {
@@ -21252,7 +21397,7 @@ index 5f3fd30..7d29689 100644
  
      AdvancedRow { win: root.win; place: "desktop" }
 diff --git a/components/settings/places/DevicesPlace.qml b/components/settings/places/DevicesPlace.qml
-index 7f1278b..c39ea82 100644
+index 7f1278b..f607bcf 100644
 --- a/components/settings/places/DevicesPlace.qml
 +++ b/components/settings/places/DevicesPlace.qml
 @@ -1,6 +1,7 @@
@@ -21263,16 +21408,18 @@ index 7f1278b..c39ea82 100644
  import "../../layout"
  import "../../services"
  
-@@ -67,6 +68,8 @@ PageColumn {
+@@ -67,6 +68,10 @@ PageColumn {
  
      SettingsGap {}
  
 +    PrefToggle { win: root.win; key: "deviceBatteryNotice"; visible: root.net.bluetoothAvailable; title: "Say when a device is almost empty"; description: "Once, at 15%: headphones, a mouse, a keyboard" }
 +
++    UsbLockRow { win: root.win }
++
      // The same switch as in the Control Centre.
      SettingsToggle {
          settings: root.settings
-@@ -77,29 +80,23 @@ PageColumn {
+@@ -77,29 +82,23 @@ PageColumn {
          onValueEdited: root.win.togglesManager.toggleQuickAirDrop()
      }
  
@@ -22343,7 +22490,7 @@ index ddad523..af115b8 100644
      OpensRow {
 diff --git a/components/settings/places/PrayersStep.qml b/components/settings/places/PrayersStep.qml
 new file mode 100644
-index 0000000..70583e9
+index 0000000..6631bc7
 --- /dev/null
 +++ b/components/settings/places/PrayersStep.qml
 @@ -0,0 +1,158 @@
@@ -22376,7 +22523,7 @@ index 0000000..70583e9
 +        settings: root.settings
 +        visible: root.on && root.found !== null
 +        title: "Place"
-+        description: root.found === null ? "" : "Your place, " + (root.prayers.finder.from === "wifi" ? "found here" : "from the internet address") + (root.found.city ? ": " + root.found.city : "")
++        description: root.found === null ? "" : "Your place, " + (root.prayers.finder.from === "wifi" ? "found here" : "from the internet address") + (root.prayers.finder.words ? ": " + root.prayers.finder.words : root.found.city ? ": " + root.found.city : "")
 +            + ", to " + (root.far < 1000 ? Math.round(root.far) + " m" : Math.round(root.far / 1000) + " km")
 +    }
 +
@@ -22753,6 +22900,51 @@ index 782ad8f..fc4ab3a 100644
      more: true
      onClicked: root.win.openPage(root.page, root.tab)
  }
+diff --git a/components/settings/rows/UsbLockRow.qml b/components/settings/rows/UsbLockRow.qml
+new file mode 100644
+index 0000000..4db45c4
+--- /dev/null
++++ b/components/settings/rows/UsbLockRow.qml
+@@ -0,0 +1,39 @@
++import QtQuick
++import ".."
++import "../../services"
++
++// Whether new USB devices wait while the screen is locked (usr/local/lib/dynos/usb-lock). The helper asks for an administrator.
++SettingsToggle {
++    id: root
++
++    required property var win
++    // "on" or "off", "" where there is no such service.
++    property string way: ""
++    property string problem: ""
++    property bool changing: false
++
++    readonly property CommandQueue queue: CommandQueue { id: queue; name: "USB while locked" }
++
++    settings: root.win.settings
++    visible: root.way !== ""
++    enabled: !root.changing
++    title: "Keep new USB devices out while locked"
++    description: root.problem !== "" ? root.problem : "They connect when you unlock this Mac. Charging goes on."
++    value: root.way === "on"
++
++    function look() {
++        queue.run(["sh", "-c", "test -e /usr/local/lib/dynos/usb-lock && { test -e /var/lib/dynos/usb-lock-off && echo off || echo on; }"], 5000,
++            (code, out) => { root.way = code === 0 ? out.trim() : ""; root.changing = false })
++    }
++
++    onValueEdited: on => {
++        root.changing = true
++        root.problem = ""
++        queue.run(["pkexec", "/usr/local/lib/dynos/settings", "usb-lock", on ? "on" : "off"], 120000, code => {
++            root.problem = code === 0 || code === 126 ? "" : "That could not be changed."   // 126: the person closed the question
++            root.look()
++        })
++    }
++
++    Component.onCompleted: root.look()
++}
 diff --git a/components/settings/way/AccountRow.qml b/components/settings/way/AccountRow.qml
 new file mode 100644
 index 0000000..fac3bf0
@@ -26788,10 +26980,10 @@ index b39264e..6880ad0 100644
          { name: "unknown-id", run: () => { notifications.dismissNotification(99999); notifications.dismissNotification("x"); more = [notifications.invokeAction(99999, "default")] } },
 diff --git a/tests/harness/PlaceManager.qml.tmpl b/tests/harness/PlaceManager.qml.tmpl
 new file mode 100644
-index 0000000..e062782
+index 0000000..bd98081
 --- /dev/null
 +++ b/tests/harness/PlaceManager.qml.tmpl
-@@ -0,0 +1,177 @@
+@@ -0,0 +1,179 @@
 +import QtQuick
 +import Quickshell.Io
 +import "project/components/services"
@@ -26853,6 +27045,7 @@ index 0000000..e062782
 +        { run: () => stage.fresh(), check: () => {
 +            const did = stage.did()
 +            stage.check("at the first start it reads, and looks since nothing is kept", did === "read,find", did)
++            stage.check("no town is named: the city has to do", p.label === "Bandung" && p.words === "Bandung", p.label + "|" + p.words)
 +            stage.check("the place, and the city from the list", p.status === "ready" && p.known && p.latitude === -6.9 && p.city === "Bandung" && p.country === "ID" && p.cityLatitude === -6.9222 && p.accuracy === 40 && p.from === "wifi" && stage.changes === 1, stage.state()) } },
 +        { run: () => { stage.pass(1); stage.pass(20); p.look(false) }, check: () => {
 +            const did = stage.did()
@@ -26906,8 +27099,9 @@ index 0000000..e062782
 +        { run: () => {}, check: () => {
 +            stage.did()
 +            stage.check("the service does not know: patience", p.status === "error" && p.moment(stage.at) === stage.at + 15 * stage.minute, stage.state())
-+            stage.air = stage.spot(50, -30, { from: "address", accuracy: 25000 }); p.look(true) } },
++            stage.air = stage.spot(50, -30, { from: "address", accuracy: 25000, name: "Littleton", region: "Shire, County", distance: 31, near: true }); p.look(true) } },
 +        { run: () => {}, check: () => {
++            stage.check("the town that dynos-place names", p.label === "Near Littleton" && p.words === "near Littleton, Shire, County", p.label + "|" + p.words)
 +            stage.check("a guess far from any city: the place without a name", p.known && p.rough && p.city === "" && p.country === "" && p.cityLatitude === 0 && p.latitude === 50 && p.status === "ready", stage.state())
 +            stage.did(); p.forget() } },
 +        { run: () => {}, check: () => {
@@ -27115,7 +27309,7 @@ index 9d8e31f..0e0eb44 100644
              if (page.depth === 0 && page.id !== "desktop")  // the corners of the screen are a picture below its rows
                  stage.report("page " + page.id + ": fits the window", item.implicitHeight + 40 <= win.pageView.height, Math.round(item.implicitHeight) + " of " + Math.round(win.pageView.height - 40))
 diff --git a/tests/harness/SettingsPrograms.part.qml b/tests/harness/SettingsPrograms.part.qml
-index 4d2816f..28620a6 100644
+index 4d2816f..f4f8a15 100644
 --- a/tests/harness/SettingsPrograms.part.qml
 +++ b/tests/harness/SettingsPrograms.part.qml
 @@ -31,7 +31,6 @@
@@ -27126,7 +27320,23 @@ index 4d2816f..28620a6 100644
          if (cmd[0] === "busctl" && cmd.indexOf("EnumerateDevices") > 0)
              return ok('{"type":"ao","data":[["/org/freedesktop/UPower/devices/battery_hidpp_battery_0","/org/freedesktop/UPower/devices/battery_BAT0"]]}\n')
          if (cmd[0] === "busctl" && cmd.indexOf("GetHistory") > 0)
-@@ -91,7 +90,6 @@
+@@ -40,6 +39,7 @@
+             return ok('{"type":"b","data":' + m.canLimit + '}\n{"type":"b","data":' + m.limited + '}\n{"type":"u","data":80}\n')
+         if (cmd[0] === "pkexec" && cmd[2] === "charging") { m.charging = cmd[3]; return ok() }
+         if (cmd[0] === "sh" && String(cmd[2]).indexOf("/var/lib/dynos/charging") > 0) return ok((m.charging || "care") + "\n")
++        if (cmd[0] === "sh" && String(cmd[2]).indexOf("dynos/usb-lock") > 0) return ok((m.usb || "on") + "\n")
+         // ---- Touch ID, permissions, storage, the name of the Mac, Dynio, the iPhone ----
+         if (cmd[2] === "fprintd-list")
+             return ok("found 1 devices\nDevice at /net/reactivated/Fprint/Device/0\nUsing device /net/reactivated/Fprint/Device/0\n"
+@@ -52,6 +52,7 @@
+         if (cmd[0] === "pkexec" && cmd[1] === "/usr/local/lib/dynos/settings") {
+             m.asked = cmd.slice(2).join(" ")
+             if (m.refuses) return { code: 1, err: "no" }
++            if (cmd[2] === "usb-lock") m.usb = cmd[3]
+             if (cmd[3] === "use") m.uses[cmd[4]] = cmd[5] === "on"
+             if (cmd[3] === "remove") m.fingers = m.fingers.filter(f => f !== cmd[4])
+             if (cmd[3] === "off-after") FakeSystem.files = Object.assign({}, FakeSystem.files, { "/etc/kait2en/kbd-backlight.toml": "enabled = " + (cmd[4] !== "never") + "\nidle_timeout_ms = " + (Number(cmd[4]) || 30) * 1000 + "\n" })
+@@ -91,7 +92,6 @@
              if (cmd[2] === "start") { m.dynio = true; FakeSystem.sockets = { "/run/dynio": stage.dynio } }
              return ok()
          }
@@ -28044,7 +28254,7 @@ index 64f8f0e..81590ad 100644
      expect("unknown-id", history=14, more=[False])
 diff --git a/tests/harness/place_service_test.py b/tests/harness/place_service_test.py
 new file mode 100644
-index 0000000..cba6537
+index 0000000..7ccd1ff
 --- /dev/null
 +++ b/tests/harness/place_service_test.py
 @@ -0,0 +1,73 @@
@@ -28069,7 +28279,7 @@ index 0000000..cba6537
 +HERE = Path(__file__).resolve().parent
 +PROJECT = HERE.parents[1]
 +
-+EXPECTED_CHECKS = 26
++EXPECTED_CHECKS = 28
 +# No failure may leave words in the log: they could tell where somebody is.
 +EXPECTED_WARNINGS = ()
 +
@@ -28122,7 +28332,7 @@ index 0000000..cba6537
 +if __name__ == "__main__":
 +    sys.exit(main())
 diff --git a/tests/harness/settings_places_checks.js b/tests/harness/settings_places_checks.js
-index 19942d5..6cba5c9 100644
+index 19942d5..97799c7 100644
 --- a/tests/harness/settings_places_checks.js
 +++ b/tests/harness/settings_places_checks.js
 @@ -1,56 +1,43 @@
@@ -28251,7 +28461,7 @@ index 19942d5..6cba5c9 100644
  
          // ---- Wi-Fi & Internet ----
          ["Wi-Fi", "internet", () => { connectivity.wifiEnabled = true; stage.flip("Wi-Fi") }, () => connectivity.wifiEnabled === false && connectivity.count("wifi:false") >= 1 || connectivity.calls.join()],
-@@ -98,6 +96,9 @@
+@@ -98,20 +96,25 @@
          ["Personal Hotspot", "internet", () => stage.flip("Personal Hotspot"), () => netDetails.count("hotspot:dynOS|wlan0") === 1 || netDetails.calls.join()],
          ["Personal hotspot: its password is shown while it is on", "", () => { netDetails.hotspotUuid = "h"; netDetails.hotspotActive = true }, () => /password hunter2/.test(stage.row("Personal Hotspot").description) || stage.row("Personal Hotspot").description],
          ["Personal hotspot off", "internet", () => stage.flip("Personal Hotspot"), () => netDetails.count("stophotspot") === 1 || netDetails.calls.join()],
@@ -28261,7 +28471,14 @@ index 19942d5..6cba5c9 100644
          ["Airplane Mode", "internet", () => stage.flip("Airplane Mode"), () => connectivity.count("airplane:true") === 1 || connectivity.calls.join()],
          ["Details of the joined network", "internet", () => stage.press("Home", "Details…"), () => win.currentPage === "wifi" && netDetails.details.uuid === netDetails.uHome && stage.row("Home").showingDetails || win.currentPage + JSON.stringify(netDetails.details)],
          ["VPN", "internet", () => stage.tap(stage.row("VPN")), () => win.currentPage === "vpn" || win.currentPage],
-@@ -108,10 +109,8 @@
+ 
+         // ---- Bluetooth & Devices ----
++        ["New USB devices get in while it is locked", "devices", () => stage.flip("Keep new USB devices out while locked"), () => stage.machine.asked === "usb-lock off" && stage.row("Keep new USB devices out while locked").value === false || stage.machine.asked],
++        ["... and wait again", "", () => stage.flip("Keep new USB devices out while locked"), () => stage.machine.asked === "usb-lock on" && stage.row("Keep new USB devices out while locked").value === true || stage.machine.asked],
++        ["... an administrator who says no: the row says so", "", () => { stage.machine.refuses = true; stage.flip("Keep new USB devices out while locked") }, () => stage.row("Keep new USB devices out while locked").description === "That could not be changed." && stage.row("Keep new USB devices out while locked").value === true || stage.row("Keep new USB devices out while locked").description],
++        ["... and then yes", "", () => { stage.machine.refuses = false; stage.flip("Keep new USB devices out while locked") }, () => stage.machine.asked === "usb-lock off" && stage.row("Keep new USB devices out while locked").value === false && /^They connect/.test(stage.row("Keep new USB devices out while locked").description) || stage.row("Keep new USB devices out while locked").description],
+         ["Bluetooth off", "devices", () => { connectivity.bluetoothEnabled = true; stage.flip("Bluetooth") }, () => connectivity.bluetoothEnabled === false || connectivity.calls.join()],
+         ["Bluetooth on again", "devices", () => stage.flip("Bluetooth"), () => connectivity.bluetoothEnabled === true && stage.row("Buds") !== null || connectivity.calls.join()],
          ["Disconnect", "devices", () => stage.press("Buds", "Disconnect"), () => connectivity.count("btdisconnect:Buds") === 1 || connectivity.calls.join()],
          ["Connect", "devices", () => stage.press("Mouse", "Connect"), () => connectivity.count("btconnect:Mouse") === 1 || connectivity.calls.join()],
          ["Pair", "devices", () => stage.press("Phone", "Pair"), () => connectivity.count("btpair:Phone") === 1 || connectivity.calls.join()],
@@ -28273,7 +28490,7 @@ index 19942d5..6cba5c9 100644
          ["Details of a device", "devices", () => stage.press("Buds", "Details…"), () => win.currentPage === "bluetooth" && stage.row("Buds").showingDetails || win.currentPage],
          ["Printers: another default", "printers", () => stage.choose("Default printer", "HP DeskJet 2700"), () => stage.machine.printer === "HP_DeskJet_2700" && stage.row("Default printer").value === "HP_DeskJet_2700" || stage.machine.printer],
          ["Printers: what one of them needs is said", "printers", () => {}, () => stage.collect(win.pageItem, o => o.title === "HP DeskJet 2700" && o.detail === "Paper is empty, 2 waiting").length === 1 && stage.collect(win.pageItem, o => o.title === "Office Laser" && o.detail === "Ready").length === 1 || "not said"],
-@@ -161,18 +160,20 @@
+@@ -161,18 +164,20 @@
  
          // ---- Notifications & Focus ----
          ["Do Not Disturb", "notifications", () => { toggles.quickToggleDndEnabled = false; stage.flip("Do Not Disturb") }, () => toggles.quickToggleDndEnabled === true || "off"],
@@ -28301,7 +28518,7 @@ index 19942d5..6cba5c9 100644
          ["Tap to click", "input", () => stage.flip("Tap to click"), () => stage.typing().touchpadTapToClick === false || inputOptions.optionsText],
          ["Natural scrolling", "input", () => { inputOptions.setOption("touchpadNaturalScroll", false); stage.flip("Natural scrolling") }, () => inputOptions.effective.touchpadNaturalScroll === true || inputOptions.optionsText],
          ["Swipes lead to the gestures", "input", () => stage.tap(stage.row("Swipes and pinches")), () => win.currentPage === "pointer" && win.pageItem.currentTab === "gestures" || win.currentPage],
-@@ -212,8 +213,8 @@
+@@ -212,8 +217,8 @@
          ["An administrator who says no", "touchid", () => { stage.machine.refuses = true; stage.flip("sudo in the terminal") }, () => stage.row("sudo in the terminal").description === "That could not be changed." && stage.row("sudo in the terminal").value === false || stage.row("sudo in the terminal").description],
          ["Remove asks first", "touchid", () => { stage.machine.refuses = false; stage.press("Right index", "Remove") }, () => stage.machine.fingers.length === 1 && stage.collect(stage.row("Right index"), o => o.label === "Remove Right index" && o.visible).length === 1 || stage.machine.asked],
          ["... then the finger is gone", "", () => stage.press("Right index", "Remove Right index"), () => stage.machine.asked === "touch-id remove right-index-finger" && stage.row("Right index") === null || stage.machine.asked],
@@ -28312,7 +28529,7 @@ index 19942d5..6cba5c9 100644
  
          // ---- Keyboard Light ----
          ["One step in from Keyboard", "input", () => stage.tap(stage.row("Keyboard Light")), () => win.currentPage === "keylight" || win.currentPage],
-@@ -277,7 +278,9 @@
+@@ -277,7 +282,9 @@
          ["Updates: update now", "updates", () => stage.tap(stage.collect(win.pageItem, o => o.objectName === "updateNow")[0]), () => updates.calls.indexOf("install") >= 0 || updates.calls.join()],
          ["Updates: look once a day", "updates", () => stage.flip("Look once a day"), () => prefs.updateAutoCheck === false || "on"],
          ["Updates: what is new", "updates", () => {}, () => stage.row("Photon is faster with many tabs") !== null || "not there"],
@@ -30912,10 +31129,10 @@ index 0000000..9d98a52
 +
 +console.log(`Waves tests passed (${cases} cases).`);
 diff --git a/tests/unit/weather-model.test.cjs b/tests/unit/weather-model.test.cjs
-index 195f6d2..06667b4 100644
+index 195f6d2..0c7fb43 100644
 --- a/tests/unit/weather-model.test.cjs
 +++ b/tests/unit/weather-model.test.cjs
-@@ -27,6 +27,28 @@ check(() => assert.match(m.forecastUrl(0, 0, 'kelvin', 'warp', 99), /temperature
+@@ -27,6 +27,31 @@ check(() => assert.match(m.forecastUrl(0, 0, 'kelvin', 'warp', 99), /temperature
  check(() => assert.match(m.forecastUrl(0, 0, 'celsius', 'kmh', 'x'), /forecast_days=5$/));
  check(() => assert.match(m.forecastUrl(0, 0, 'celsius', 'kmh', 0), /forecast_days=1$/));
  
@@ -30924,6 +31141,9 @@ index 195f6d2..06667b4 100644
 +check(() => assert.deepEqual(plain(m.foundPlace(here)), { latitude: -7.25, longitude: 112.75, label: 'Foundville' }));
 +check(() => assert.deepEqual(plain(m.foundPlace({ ...here, city: '', cityLatitude: 0, cityLongitude: 0 })), { latitude: -7.3, longitude: 112.7, label: 'Your area' }));
 +check(() => { for (const none of [null, undefined, { ...here, on: false }, { ...here, known: false }, { ...here, cityLatitude: 'x' }, { ...here, cityLongitude: 181 }]) assert.equal(m.foundPlace(none), null); });
++// The name of the town itself, which dynos-place looked up. What is asked for stays the middle of the city.
++check(() => assert.deepEqual(plain(m.foundPlace({ ...here, label: 'Littleton' })), { latitude: -7.25, longitude: 112.75, label: 'Littleton' }));
++check(() => assert.equal(m.foundPlace({ ...here, city: '', label: 'Near Littleton' }).label, 'Near Littleton'));
 +// A guess by the internet address: what somebody typed is better, and with nothing typed it has to do.
 +check(() => assert.equal(m.foundPlace({ ...here, rough: true }, true), null));
 +check(() => assert.equal(m.foundPlace({ ...here, rough: true }, false).label, 'Foundville'));

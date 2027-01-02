@@ -129,7 +129,40 @@ server.handle_error = lambda *_: None        # the program hung up, as it should
 threading.Thread(target=server.serve_forever, daemon=True).start()
 (HOME / "cards/wlan9/wireless").mkdir(parents=True)
 (HOME / "cards/eth9").mkdir()
-os.environ.update(DYNOS_PLACE_TEST=f"http://127.0.0.1:{server.server_address[1]}", DYNOS_PLACE_CARDS=str(HOME / "cards"), PATH=f"{HOME}/bin:{os.environ['PATH']}")
+os.environ.update(DYNOS_PLACE_TEST=f"http://127.0.0.1:{server.server_address[1]}", DYNOS_PLACE_TOWNS=str(HOME / "no-towns"), DYNOS_PLACE_CARDS=str(HOME / "cards"), PATH=f"{HOME}/bin:{os.environ['PATH']}")
+
+# ---- what a place is called: looked up here, with nobody asked
+TOWNS = ROOT / "profile/airootfs/usr/share/dynos/towns"
+os.environ["DYNOS_PLACE_TOWNS"] = str(TOWNS)
+ours = runpy.run_path(str(PROGRAM))["named"]
+os.environ["DYNOS_PLACE_TOWNS"] = str(HOME / "no-towns")
+
+
+def called(latitude, longitude):
+    got = ours({"latitude": latitude, "longitude": longitude})
+    return got.get("name"), got.get("region"), got.get("near")
+
+
+check("the list of towns is small enough", TOWNS.stat().st_size < 3e6, TOWNS.stat().st_size)
+for where_, at, name in [("a large town", (52.50, 13.40), "Berlin"), ("another one", (35.66, 139.70), "Tokyo"), ("the south", (-33.87, 151.20), "Sydney"), ("a quarter of a town", (40.76, -73.98), "New York City"), ("a small town", (-8.51, 115.26), "Ubud"),
+                         ("the mountains", (-4.10, 138.95), "Wamena"), ("the far north", (78.22, 15.63), "Longyearbyen"), ("this side of a border", (48.58, 7.75), "Strasbourg"), ("the other side", (48.57, 7.81), "Kehl"), ("over the river", (42.31, -83.03), "Windsor"),
+                         ("and back", (42.35, -83.06), "Detroit"), ("over the strait", (1.46, 103.76), "Johor Bahru"), ("an island of its own", (1.30, 103.85), "Singapore")]:
+    got = called(*at)
+    check(f"{where_}: {name}", got[0] == name and got[2] is False, got)
+check("with what it lies in", called(-8.51, 115.26)[1] == "Kabupaten Gianyar, Bali", called(-8.51, 115.26))
+check("far from every town: near one, and it says so", called(23.0, 10.0)[0] == "Djanet" and called(23.0, 10.0)[2] is True, called(23.0, 10.0))
+check("both sides of the date line are the same", called(65.0, 180.0) == called(65.0, -180.0) != (None, None, None), (called(65.0, 180.0), called(65.0, -180.0)))
+check("the poles and the sea have no name", [called(*at) for at in ((90.0, 0.0), (-90.0, 0.0), (-40.0, -130.0))] == [(None, None, None)] * 3, called(-40.0, -130.0))
+slow = []
+for at in ((48.57, 7.81), (51.5, -0.12), (40.76, -73.98), (35.66, 139.70), (85.0, 10.0)):
+    start = time.perf_counter()
+    called(*at)
+    slow.append(time.perf_counter() - start)
+check("found in a moment", sorted(slow)[2] < 0.05, slow)
+(HOME / "no-list").write_bytes(b"towns1 and nothing more")
+os.environ["DYNOS_PLACE_TOWNS"] = str(HOME / "no-list")
+check("a list that is broken takes nothing away", runpy.run_path(str(PROGRAM))["named"]({"latitude": 1.0, "longitude": 2.0}) == {"latitude": 1.0, "longitude": 2.0})
+os.environ["DYNOS_PLACE_TOWNS"] = str(HOME / "no-towns")
 
 # ---- an open keyring
 keyring("--unlock", "--daemonize")
@@ -137,8 +170,8 @@ got, _ = place("read")
 check("nothing is kept at first", got == {}, got)
 
 many = [point(f"00:11:22:33:44:{n:02x}", -40 - n) for n in range(6)]
-air(*many, point("02:11:22:33:44:55", -20, "Phone"), point("01:11:22:33:44:55", -20), point("00:11:22:33:44:aa", -20, "Cafe_nomap"), point("00:11:22:33:44:bb", -20, "Before the sleep", ago=7200),
-    point("00:11:22:33:44:cc", -20, "In use", ago=7200, used=True))
+air(*many, point("02:11:22:33:44:55", -20, "Phone"), point("01:11:22:33:44:55", -20), point("00:11:22:33:44:aa", -20, "Cafe_nomap"), point("00:11:22:33:44:bb", -20, "Before the sleep", ago=600),
+    point("00:11:22:33:44:cc", -20, "In use", ago=600, used=True))
 answers()
 before = time.time() * 1000
 got, _ = place("find")
@@ -149,6 +182,8 @@ check("sent: addresses and strengths, and nothing else", set(sent) == {"consider
 check("left out: _nomap, made-up addresses, and what was seen before the sleep", [one["macAddress"][-2:] for one in sent["wifiAccessPoints"]] == ["cc", "00", "01", "02", "03", "04", "05"], sent)
 check("the program says only what it is", Service.heads[-1].get("User-Agent") == "dynOS" and set(Service.heads[-1]) <= {"Accept-Encoding", "Content-Length", "Host", "User-Agent", "Content-Type", "Connection"}, Service.heads[-1])
 kept, _ = place("read")
+got_, _ = place("read", DYNOS_PLACE_TOWNS=str(TOWNS))
+check("with the list it says how the place is called as well, and keeps only the place", got_.get("name") and {k: v for k, v in got_.items() if k not in ("name", "region", "distance", "near")} == got and len(Service.asked) == 1, got_)
 check("read gives the same again, and asks nobody", kept == got and len(Service.asked) == 1, kept)
 files = [at for at in HOME.rglob("*") if at.is_file() and at.parent.name != "bin" and (b"10.12" in at.read_bytes() or b"latitude" in at.read_bytes())]
 check("no file holds it in clear text", not files and list(HOME.rglob("*.keyring")), files)

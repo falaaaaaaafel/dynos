@@ -64,7 +64,7 @@ Item {
         return { picks: l ? l.picks : 0, entries: entries, folder: l ? l.folder : "", trash: location === "trash:", search: location.startsWith("search:"), folders: entries.length > 0 && entries.every(e => e.folder), archives: entries.length > 0 && entries.every(e => vault.isArchive(e.mime)),
             converts: entries.length > 0 && entries.every(e => !e.folder) && vault.targets(entries.map(e => e.mime)).length > 0, canPaste: vault.canPaste, undo: jobs.undoText, redo: jobs.redoText, view: pane ? pane.view : "icons", sort: o.sort, backwards: o.backwards === true, grouping: o.grouping || "",
             foldersFirst: o.foldersFirst !== false, hidden: o.hidden === true, sidebar: sidebar, preview: inspector, pathBar: prefs.pathBar, statusBar: prefs.statusBar, full: filled, split: page ? page.split : false, tabs: tabs.count, back: pane ? pane.back.length > 0 : false, ahead: pane ? pane.ahead.length > 0 : false, up: location.startsWith("/") && location !== "/",
-            formats: vault.formats(), templates: vault.templates(), colours: vault.colours(), terminal: vault.hasTerminal(), downloads: l !== null && l.folder !== "" && l.folder === vault.downloads(), tidies: vault.downloads() !== "", airdrop: vault.hasAirDrop(), prints: entries.length > 0 && entries.every(e => !e.folder) && vault.canPrint(entries.map(e => e.mime)) }
+            formats: vault.formats(), templates: vault.templates(), colours: vault.colours(), terminal: vault.hasTerminal(), downloads: l !== null && l.folder !== "" && l.folder === vault.downloads(), tidies: vault.downloads() !== "", sends: vault.sendsFiles(), prints: entries.length > 0 && entries.every(e => !e.folder) && vault.canPrint(entries.map(e => e.mime)) }
     }
     readonly property var menus: Menus.all(now)
 
@@ -193,15 +193,7 @@ Item {
     }
 
     // ---- menus -----------------------------------------------------------------------------------------------------------------
-    property var chosen: null
-    function popup(items, x, y, then) {
-        const p = over.mapFromItem(null, x, y)
-        if (!items.length) return
-        chosen = then
-        menu.items = items
-        menu.at = Qt.point(p.x, p.y)
-        menu.open = true
-    }
+    function popup(items, x, y, then) { const p = menu.mapFromItem(null, x, y); menu.show(items, p.x, p.y, then) } // x, y: in the window
     function actions() { return now.picks ? Menus.chosen(now, now.picks && !now.folders ? vault.apps(now.entries[0].mime) : []) : Menus.space(now) }
     function orders() { return Menus.choice("group", Menus.GROUPS, now.grouping).concat([{ line: true }, { label: "Sort By", items: Menus.sorts(now) }]) }
     function onMenu(i, x, y) { popup(actions(), x, y, run) }
@@ -269,22 +261,9 @@ Item {
 
         Falling { id: air; anchors.fill: parent; look: space.look; home: space.vault.home }
         QuickLook { id: quick; look: over.sheetLook; space: space }
-        Shield { anchors.fill: parent; visible: menu.open || activity.open; onTouched: { menu.end(); activity.open = false } }
+        Shield { anchors.fill: parent; visible: activity.open; onTouched: activity.open = false }
         JobList { id: activity; property real end: 0; property bool open: false; visible: open; x: Math.max(8, end - width); look: over.sheetLook; jobs: space.lasting }
-        MenuSheet {
-            id: menu
-            property point at
-            function end() { open = false; if (space.pane) space.pane.forceActiveFocus() }
-            look: over.sheetLook
-            most: over.height - 16
-            width: implicitWidth
-            height: implicitHeight
-            x: Math.max(8, Math.min(over.width - width - 8, at.x))
-            y: Math.max(8, Math.min(over.height - height - 8, at.y))
-            leftwards: x + width + 160 > over.width
-            onChosen: item => { const then = space.chosen; end(); if (then && item.id !== undefined) then(item.id) }
-            onClosed: end()
-        }
+        MenuLayer { id: menu; z: 0; anchors.fill: parent; look: over.sheetLook; onEnded: if (space.pane) space.pane.forceActiveFocus() }
         ConvertSheet { id: conversion; look: over.sheetLook; vault: space.vault; onStarted: (files, how) => space.jobs.start("convert", files, "", [], how); onOpenChanged: if (!open && space.pane) space.pane.forceActiveFocus() }
         RenameSheet { id: names; look: over.sheetLook; vault: space.vault; onStarted: (files, to) => space.jobs.start("rename", files, "", to); onOpenChanged: if (!open && space.pane) space.pane.forceActiveFocus() }
         TidySheet { id: tidying; look: over.sheetLook; vault: space.vault; onStarted: (verb, files, into, folders) => space.jobs.start(verb, files, into, folders); onOpenChanged: if (!open && space.pane) space.pane.forceActiveFocus() }

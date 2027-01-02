@@ -1,0 +1,323 @@
+#!/usr/bin/python3 -I
+"""While the screen is locked, what somebody newly plugs into a USB socket is not let in: the kernel sees it, no driver does.
+
+The socket still gives and takes power. After the unlocking it is let in, as if it had been plugged in that moment; a disk is
+then mounted by drives (packages/hyprland), which waits for the same moment. What was there before the locking stays, also when
+sleep takes it away and brings it back: the same device (vendor, product, serial number) in the same socket.
+
+  usb-lock           the service: waits for the word of logind and, while the screen is locked, for the devices
+  usb-lock release   lets in whatever it kept out; systemd runs this when the service ends, however it ended
+
+Only controllers that a PCI driver of USB runs are ever held. In a Mac with a T2 the keyboard, the trackpad, the camera and the
+Touch Bar hang on a controller of their own, which another driver makes (apple_t2_vhci_hcd); it is never written to. What the
+firmware calls built in on the other controllers passes in the kernel itself (authorized_default 2).
+
+Nobody gets locked out: a computer without a keyboard of its own, or whose own one is gone, lets one in. On the login screen
+nothing is kept out as long as nobody is logged in. In Constants > Bluetooth & Devices it can be switched off.
+"""
+import contextlib, ctypes, os, re, select, socket, sys, time
+
+DEVICES, INPUTS, HELD = "/sys/bus/usb/devices", "/sys/class/input", "/run/dynos-usb-lock/held"
+CONTROLLERS = {"xhci_hcd", "xhci-pci-renesas", "ehci-pci", "ohci-pci", "uhci_hcd"}
+ALL, BUILT_IN = "1", "2"  # authorized_default: every device, or only those in sockets that the firmware calls hardwired
+GONE = 10.0  # seconds that the keyboard of a laptop must be missing: that of a Mac with a T2 goes away for a moment in each sleep
+LATE = 60.0  # seconds after the unlocking in which a device may still turn up that the kernel met before it
+LOGIN = b"org.freedesktop.login1"
+
+
+def read(*path):
+    try:
+        with open(os.path.join(*path), "rb") as f:
+            return f.read()
+    except OSError:
+        return b""
+
+
+def word(*path):
+    return read(*path).decode(errors="replace").strip()
+
+
+def write(name, attribute, text):
+    """A device may be pulled out at any time, and then there is nothing to write to."""
+    try:
+        with open(os.path.join(DEVICES, name, attribute), "w") as f:
+            f.write(text)
+    except OSError as error:
+        say(f"{name}: {error.strerror}")
+
+
+def names(folder):
+    try:
+        return os.listdir(folder)
+    except OSError:
+        return []
+
+
+def say(text):
+    print("usb-lock: " + text, file=sys.stderr, flush=True)
+
+
+# ---- the tree ----
+
+def root(name):
+    """The root hub of a device: usb1 of 1-2.3."""
+    return "usb" + name.split("-")[0]
+
+
+def controller(hub):
+    """Where the PCI device of a root hub is, "" when it is not one with sockets."""
+    host = os.path.dirname(os.path.realpath(os.path.join(DEVICES, hub)))
+    kind, driver = (os.path.basename(os.path.realpath(os.path.join(host, link))) for link in ("subsystem", "driver"))
+    return host if kind == "pci" and driver in CONTROLLERS else ""
+
+
+def below(hubs):
+    """The devices of these root hubs, the nearest first. One without its driver ("usb") is left out: the kernel is still at work
+    on it, and says so when it is done."""
+    found = [name for name in names(DEVICES) if re.fullmatch(r"\d+-[\d.]+", name) and root(name) in hubs and os.path.exists(os.path.join(DEVICES, name, "driver"))]
+    return sorted(found, key=lambda name: (name.count("."), name))
+
+
+def identity(name):
+    """The number of a bus may change in sleep; its controller does not. That one has two buses: the product tells which."""
+    at = os.path.join(DEVICES, name)
+    return controller(root(name)), word(DEVICES, root(name), "idProduct"), name.split("-")[1], word(at, "idVendor"), word(at, "idProduct"), word(at, "serial")
+
+
+def built_in(name):
+    """What the kernel lets in with BUILT_IN. The firmware says it of the socket; a device cannot say it of itself."""
+    hub, dot, port = name.rpartition(".")
+    if not dot:
+        hub, port = root(name), name.split("-")[1]
+    return word(DEVICES, hub, (hub if dot else name.split("-")[0] + "-0") + ":1.0", f"{hub}-port{port}", "connect_type") == "hardwired"
+
+
+def types(name):
+    """A keyboard that even a BIOS can use, or a hub, behind which there may be one. Read from what the device says of itself."""
+    said, at = read(DEVICES, name, "descriptors"), 0
+    if said[4:5] == b"\x09":
+        return True
+    while at + 2 <= len(said) and said[at] >= 2:
+        if said[at + 1] == 4 and said[at + 5:at + 8] == b"\x03\x01\x01":
+            return True
+        at += said[at]
+    return False
+
+
+def own_keyboard():
+    """Is this a laptop, and is its own keyboard there?"""
+    lid = there = False
+    for name in names(INPUTS):
+        at = os.path.realpath(os.path.join(INPUTS, name))
+        switches, keys = (int((word(at, "capabilities", kind).split() or ["0"])[-1], 16) for kind in ("sw", "key"))
+        lid = lid or bool(switches & 1)
+        if keys & 0xfffffffe != 0xfffffffe or "/virtual/" in at or word(at, "id/bustype") == "0005":  # no letters; made by a program; Bluetooth
+            continue
+        plug = re.search(r"/(\d+-[\d.]+):\d+\.\d+/", at)
+        there = there or not plug or not controller(root(plug[1])) or built_in(plug[1])
+    return lid, there
+
+
+# ---- keeping out and letting in ----
+
+def let_in(hubs):
+    for name in below(hubs):
+        if word(DEVICES, name, "authorized") == "0":
+            write(name, "authorized", "1")
+
+
+def release():
+    """After the end of the service. Without a note nothing was held."""
+    held = word(HELD).split()
+    for hub in held:
+        write(hub, "authorized_default", ALL)
+    let_in(held)
+    if held:
+        time.sleep(2)  # for one that the kernel met just before
+        let_in(held)
+        os.unlink(HELD)
+
+
+class Guard:
+    def __init__(self):
+        self.held, self.late = [], set()  # controllers that are held; those of them that came after the locking
+        self.known = None                 # what was there when the screen was locked; None: it is not
+        self.told, self.missing, self.until = set(), None, None
+
+    def hold(self):
+        """Controllers that let everything in. Where somebody has set another rule, it stays theirs."""
+        new = [name for name in names(DEVICES) if re.fullmatch(r"usb\d+", name) and controller(name) and word(DEVICES, name, "authorized_default") == ALL]
+        if new:
+            self.held = sorted({*self.held, *new})
+            with open(HELD + ".new", "w") as f:  # before anything is held: what is not noted would stay so when this program dies
+                f.write("\n".join(self.held) + "\n")
+            os.replace(HELD + ".new", HELD)
+            for hub in new:
+                write(hub, "authorized_default", BUILT_IN)
+        return new
+
+    def look(self, locked, now):
+        """Returns the seconds until it has to look again, None: when something happens."""
+        if not locked:
+            return self.open(now)
+        if self.known is None:
+            self.held, self.late, self.told, self.missing = [], set(), set(), None
+            self.hold()
+            self.known = {identity(name) for name in below(self.held) if word(DEVICES, name, "authorized") == "1"}
+        else:
+            self.late.update(self.hold())
+        laptop, keys = own_keyboard()
+        self.missing = None if keys else self.missing if self.missing is not None else now
+        patience = self.missing + (GONE if laptop else 0) - now if self.missing is not None else None
+        again = None
+        for name in below(self.held):
+            on, who = word(DEVICES, name, "authorized") == "1", identity(name)
+            if who in self.known or built_in(name):
+                pass
+            elif patience is not None and types(name):
+                if patience > 0:
+                    again = patience
+                    continue
+                self.known.add(who)
+            else:
+                if on and root(name) in self.late:  # it was quicker than the rule for its controller
+                    write(name, "authorized", "0")
+                    on = False
+                if not on and who not in self.told:
+                    self.told.add(who)
+                    say(f"{name} ({who[3]}:{who[4]}) waits until the screen is unlocked")
+                continue
+            if not on:
+                write(name, "authorized", "1")
+        return again
+
+    def open(self, now):
+        if self.known is not None:
+            self.known, self.until = None, now + LATE
+            for hub in self.held:
+                write(hub, "authorized_default", ALL)
+        if self.until is None:
+            return None
+        let_in(self.held)
+        if now < self.until:
+            return self.until - now
+        self.until = None
+        with contextlib.suppress(FileNotFoundError):  # there was no controller to hold
+            os.unlink(HELD)
+        return None
+
+
+# ---- who says what happens ----
+
+def uevents():
+    """What the kernel tells about devices. It is only a reason to look: what counts is read from /sys."""
+    kernel = socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK | socket.SOCK_CLOEXEC, 15)  # NETLINK_KOBJECT_UEVENT
+    kernel.bind((0, 1))
+    return kernel
+
+
+def heard(kernel):
+    """Did something happen to a USB device or a keyboard?"""
+    found = False
+    while True:
+        try:
+            said = kernel.recv(8192)
+        except BlockingIOError:
+            return found
+        except OSError:  # more than it could keep
+            return True
+        found = found or b"\0DEVTYPE=usb_device\0" in said or b"\0SUBSYSTEM=input\0" in said
+
+
+class Login:
+    """logind, through the library of systemd: nothing else has to be loaded."""
+
+    def __init__(self):
+        self.sd, self.bus = ctypes.CDLL("libsystemd.so.0"), ctypes.c_void_p()
+        text, thing = ctypes.c_char_p, ctypes.c_void_p
+        self.sd.sd_bus_call_method.argtypes = [thing, text, text, text, text, thing, thing, text, text]
+        self.sd.sd_bus_get_property_trivial.argtypes = [thing, text, text, text, text, thing, ctypes.c_char, thing]
+        self.sd.sd_bus_get_property_string.argtypes = [thing, text, text, text, text, thing, thing]
+        self.sd.sd_bus_message_enter_container.argtypes = [thing, ctypes.c_char, text]
+        self.sd.sd_bus_message_read_basic.argtypes = [thing, ctypes.c_char, thing]
+        self.sd.sd_bus_message_exit_container.argtypes = self.sd.sd_bus_message_unref.argtypes = self.sd.sd_bus_get_fd.argtypes = [thing]
+        self.sd.sd_bus_process.argtypes = [thing, thing]
+        self.sd.sd_bus_message_unref.restype = thing
+        self.free = ctypes.CDLL(None).free
+        self.free.argtypes = [thing]
+        self.must(self.sd.sd_bus_open_system(ctypes.byref(self.bus)))
+        for rule in (b"type='signal',sender='%s'" % LOGIN, b"type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='%s'" % LOGIN):
+            self.must(self.sd.sd_bus_call_method(self.bus, b"org.freedesktop.DBus", b"/org/freedesktop/DBus", b"org.freedesktop.DBus", b"AddMatch", None, None, b"s", rule))
+
+    def must(self, result):
+        if result < 0:
+            raise OSError(-result, os.strerror(-result))
+        return result
+
+    def fileno(self):
+        return self.sd.sd_bus_get_fd(self.bus)
+
+    def changed(self):
+        """Takes what has come. Returns whether there was anything."""
+        found, message = False, ctypes.c_void_p()
+        while self.must(self.sd.sd_bus_process(self.bus, ctypes.byref(message))) > 0:
+            found = found or bool(message)
+            self.sd.sd_bus_message_unref(message)
+            message = ctypes.c_void_p()
+        return found
+
+    def sessions(self):
+        """The seat and the object of each."""
+        found, message = [], ctypes.c_void_p()
+        if self.sd.sd_bus_call_method(self.bus, LOGIN, b"/org/freedesktop/login1", LOGIN + b".Manager", b"ListSessions", None, ctypes.byref(message), b"", None) < 0:
+            return []
+        self.sd.sd_bus_message_enter_container(message, b"a", b"(susso)")
+        while self.sd.sd_bus_message_enter_container(message, b"r", b"susso") > 0:
+            values = [ctypes.c_uint32() if kind == "u" else ctypes.c_char_p() for kind in "susso"]
+            for kind, value in zip("susso", values):
+                self.must(self.sd.sd_bus_message_read_basic(message, kind.encode(), ctypes.byref(value)))
+            found.append((values[3].value, values[4].value))
+            self.sd.sd_bus_message_exit_container(message)
+        self.sd.sd_bus_message_unref(message)
+        return found
+
+    def yes(self, session, name):
+        value = ctypes.c_int()
+        return self.sd.sd_bus_get_property_trivial(self.bus, LOGIN, session, LOGIN + b".Session", name, None, b"b", ctypes.byref(value)) >= 0 and bool(value)
+
+    def kind(self, session):
+        value = ctypes.c_void_p()
+        if self.sd.sd_bus_get_property_string(self.bus, LOGIN, session, LOGIN + b".Session", b"Class", None, ctypes.byref(value)) < 0:
+            return b""
+        text = ctypes.string_at(value)
+        self.free(value)
+        return text
+
+    def locked(self):
+        """Is the screen locked for the person in front of it? With the login screen or a text console in front, for anybody who is logged in."""
+        people = [(self.yes(session, b"Active"), self.yes(session, b"LockedHint")) for seat, session in self.sessions() if seat and self.kind(session).startswith(b"user")]
+        front = [locked for active, locked in people if active]
+        return all(front) if front else any(locked for _, locked in people)
+
+
+def serve():
+    login, guard, kernel, locked = Login(), Guard(), None, None
+    while True:
+        while login.changed() or locked is None:  # the next word may come while it is asked
+            locked = login.locked()
+        if locked and not kernel:
+            kernel = uevents()
+        wait = guard.look(locked, time.monotonic())
+        if kernel and not locked and wait is None:
+            kernel.close()
+            kernel = None
+        end = None if wait is None else time.monotonic() + wait
+        while True:
+            ready = select.select([login, kernel] if kernel else [login], [], [], None if end is None else max(0.0, end - time.monotonic()))[0]
+            if not ready or login in ready or heard(kernel):
+                break
+
+
+if __name__ == "__main__":
+    os.umask(0o022)
+    release() if sys.argv[1:] == ["release"] else serve()

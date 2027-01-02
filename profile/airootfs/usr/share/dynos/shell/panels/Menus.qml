@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import "../kit"
 import "Reach.js" as Reach
+import "../kit/Place.js" as Place
 
 // The one place where menus of the desktop open: the Dock's, the desktop's. Those of apps are in the island (desktop/MenuServer.qml).
 // A click beside one closes it, and nothing below gets that click. The other button also opens the menu of what lies there (`again`).
@@ -57,8 +58,8 @@ Scope {
             height: implicitHeight
             upwards: place.up === true
             from: Qt.point(hand.x - x, hand.y - y) // out of the pointer
-            x: Math.round(Math.max(6, Math.min(menus.whole.width - width - 6, place.x - (place.centred ? width / 2 : 0))))
-            y: Math.round(Math.max(6, Math.min(menus.whole.height - height - 6, place.y - (upwards ? height : 0))))
+            x: place.centred ? Math.round(Math.max(6, Math.min(menus.whole.width - width - 6, place.x - width / 2))) : Place.across(place.x, width, menus.whole.width, 6, false)
+            y: Place.down(place.y, height, menus.whole.height, 6, upwards, 0)
             onChosen: item => { if (menus.sheet === menu) menus.close(); if (item.run) item.run() }
             onClosed: if (menus.sheet === menu) menus.close()
         }

@@ -193,3 +193,5 @@ lib32-vulkan-intel
 hypridle
 # Extra kernel modules
 dkms
+# After an update the running kernel keeps its modules until the restart: a USB stick still works
+kernel-modules-hook

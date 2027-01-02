@@ -18,7 +18,7 @@ RULES = [
     ("read", {"source": "clipboard"}, 0, 0, 0), ("find_files", {"name": "x"}, 0, 0, 0), ("remind", {"text": "", "at": "x"}, 0, 0, 0),
     ("reminders", {"action": "list"}, 0, 0, 0), ("calculate", {"expression": "1+1"}, 0, 0, 0), ("time_in", {"place": "London"}, 0, 0, 0),
     ("dates", {"start": "today"}, 0, 0, 0), ("memories", {}, 0, 0, 0), ("now", {"what": "time"}, 0, 0, 0), ("voice", {"name": "Bohrin"}, 0, 0, 0), ("nothing", {}, 0, 0, 0),
-    ("desk", {"action": "left"}, 0, 0, 0),
+    ("desk", {"action": "left"}, 0, 0, 0), ("talk", {"about": "hello"}, 0, 0, 0), ("files", {"name": "x"}, 0, 0, 0), ("islamic", {"what": "date"}, 0, 0, 0),
 ]
 
 
@@ -96,7 +96,10 @@ class Rules(unittest.TestCase):
 
     def test_the_model_does_not_see_the_spoken_only_tools(self):
         names = {s["function"]["name"] for s in tools.schemas()}
-        self.assertFalse(names & {"forget", "memories", "now", "voice", "nothing"})
+        self.assertFalse(names & {"forget", "memories", "voice", "nothing", "files", "talk", "desk"})
+        for s in tools.schemas():                    # nor the parameters that only the parser fills in
+            hidden = {p.rstrip("?*") for p in tools.TOOLS[s["function"]["name"]].params if p.endswith("*")}
+            self.assertFalse(hidden & set(s["function"]["parameters"]["properties"]))
         self.assertEqual(tools.schemas(), tools.schemas())
 
 

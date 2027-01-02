@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dynio and the island: DynoShell's DynioService.qml as it is, and what shell.qml does when a popup gives way, with a stand-in for
 the socket. usage: dynio_test.py DYNOSHELL (without our patches)      Needs PySide6."""
-import json, os, shutil, subprocess, sys, tempfile
+import json, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import Property, QEventLoop, QObject, QTimer, QUrl, Signal, Slot
@@ -107,5 +107,19 @@ with tempfile.TemporaryDirectory() as folder:
     ok("and answers its question with no", Wire.told, "confirm no,")
     hear(event="state", state="speaking"); do("closePopup()")
     ok("a click elsewhere ends it once", Wire.told, "cancel,")
+    if "function expect(" in (world / "DynioService.qml").read_text():        # the card comes with the key, and does not wait for Dynio
+        hear(event="state", state="idle"); start = time.perf_counter(); do('dynio.key("down")'); took = time.perf_counter() - start
+        ok("the card is there with the key", (do("activePopup"), do("dynio.state"), took < 0.02), ("dynio", "listening", True))
+        hear(event="state", state="idle")
+        ok("what it was before the call does not take it away", do("dynio.state"), "listening")
+        hear(event="state", state="listening"); hear(event="state", state="idle")
+        ok("the end does", do("dynio.state"), "idle")
+        do('dynio.ask("why is the sky blue")')
+        ok("a written question is at work at once", (do("dynio.state"), do("dynio.heard")), ("thinking", "why is the sky blue"))
+        hear(event="error", text="No."); hear(event="state", state="idle"); Wire.told = ""
+        do("dynio.warm()"); do("dynio.warm()")
+        ok("writing wakes the language model, once", Wire.told, "warm,")
+        hear(event="confirm", id=2, title="Run it?"); Wire.told = ""; do('dynio.key("down")')
+        ok("a call while it asks leaves the question", (do("dynio.question !== null"), Wire.told), (True, "key,"))
 print("All passed." if not failed else f"{failed} failed")
 sys.exit(bool(failed))

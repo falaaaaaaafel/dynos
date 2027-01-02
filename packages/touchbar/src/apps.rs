@@ -85,7 +85,7 @@ pub fn row(world: &World, scene: &mut Scene) {
             Some(files) => {
                 let name = if files.count == 1 { files.name.clone() } else { format!("{} items", files.count) };
                 scene.middle = vec![words("files", &name, Act::Press("space".into())).with(if files.count == 1 { "file" } else { "files" })];
-                scene.right = vec![press("eye", "Quick Look", "space"), press("pencil", "Rename", "return"), press("copy", "Duplicate", "super+d"), press("share", "AirDrop", "super+shift+r"),
+                scene.right = vec![press("eye", "Quick Look", "space"), press("pencil", "Rename", "return"), press("copy", "Duplicate", "super+d"), press("share", "Send to Device", "super+shift+r"),
                     press("trash-2", "Move to Trash", "super+backspace").tone(Tone::Red)];
             }
             None => {

@@ -19,6 +19,28 @@ night pre; echo "$(($(date +%s) - 7200)) 2000" > "$box/dynos-sleep"; echo 1960 >
 [ "$(night post)" = "slept 120.0 min, battery 50.00 % -> 49.00 % (Discharging), 0.50 % an hour" ]; say $? "a night leaves one line: how long, and what it cost"
 [ -z "$(night post)" ]; say $? "no line without a sleep"
 
+# A lid that is open again: no sleep. Everything else sleeps, also where the journal cannot be read.
+lid() { printf '%s\n' "$@" > "$box/journal"; DYNOS_JOURNAL="cat $box/journal" "$air/usr/local/lib/dynos/lid-open"; }
+lid "Lid closed." "Suspending..."; say $? "a closed lid sleeps"
+! lid "Lid closed." "Suspending..." "Lid opened."; say $? "a lid that is opened again does not"
+lid "Lid closed." "Lid opened." "Lid closed."; say $? "closed once more, it does"
+lid "Lid closed." "Lid opened." "suspend requested from client PID 1 ('systemctl')..."; say $? "sleep from the menu after the lid was opened"
+lid ""; say $? "sleep with nothing said about the lid"
+DYNOS_JOURNAL=/nonexistent "$air/usr/local/lib/dynos/lid-open"; say $? "without a journal it sleeps"
+
+# The lock: with a dark display at once, with a lit one with its pictures, never twice, and again when it dies.
+bin=$box/bin; mkdir -p "$bin" "$box/home/dynoshell"
+echo 'echo "hyprlock $*" >> "$LOG"; [ -e "$DIES" ] && { rm "$DIES"; exit 139; }; exit 0' > "$bin/hyprlock"; echo 'echo "\"dpmsStatus\": $LIT,"' > "$bin/hyprctl"
+echo '[ -e "$RUNS" ]' > "$bin/pidof"; echo 'echo "qs $*" >> "$LOG"; [ -e "$ISLAND" ]' > "$bin/qs"; sed -i '1i #!/bin/sh' "$bin"/*; chmod +x "$bin"/*
+lock() { rm -f "$box/log"; env PATH="$bin:$PATH" XDG_CONFIG_HOME="$box/home" LOG="$box/log" DIES="$box/dies" RUNS="$box/runs" ISLAND="$box/island" LIT="$1" sh "$air/usr/local/lib/dynos/lock"; cat "$box/log" 2> /dev/null; }
+[ "$(lock true)" = "hyprlock " ]; say $? "a lit display: as it always was"
+[ "$(lock false)" = "hyprlock --immediate-render --no-fade-in" ]; say $? "a dark one: locked before the pictures are there"
+touch "$box/dies"; [ "$(lock true | wc -l)" = 2 ]; say $? "a lock screen that dies is started again"
+touch "$box/runs"; [ -z "$(lock true)" ]; say $? "never twice"; rm "$box/runs"
+echo '{"lockScreenEnabled": true}' > "$box/home/dynoshell/settings.json"; touch "$box/island"
+[ "$(lock true)" = "qs -c dynoshell ipc call lock lock" ]; say $? "the lock screen of the Island where it is chosen"
+rm "$box/island"; [ "$(lock true | tail -n 1)" = "hyprlock " ]; say $? "and hyprlock where the Island does not answer"
+
 declare -A file_permissions; . "$root/profile/profiledef.sh"
 lost=0
 while read -r file; do

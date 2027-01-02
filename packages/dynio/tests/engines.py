@@ -40,6 +40,23 @@ async def hear(ears, pcm):
     return (*await asyncio.wait_for(done, 120), time.monotonic() - start)
 
 
+async def hear_early(ears, pcm):
+    """As at a pause: the words are asked for before the end, and the end is said a little later. When nothing was spoken in between they are
+    there once, and as the last; when something was, all of it is."""
+    for more in (b"", pcm):
+        got, done = [], asyncio.Event()
+        ears.on_text = lambda text, language, final: (got.append((text, final)), final and done.set())
+        ears.tell("a", pcm)
+        ears.tell("s")
+        await asyncio.sleep(0.1)
+        ears.tell("a", more or b"\0\0" * 8000)
+        ears.tell("e")
+        await asyncio.wait_for(done.wait(), 120)
+        await asyncio.sleep(0.2)
+        said = len(re.findall("kettle", got[-1][0]))
+        assert [final for _, final in got][-1:] == [True] and sum(final for _, final in got) == 1 and said == (2 if more else 1), got
+
+
 async def main(program, models):
     ears, speaker = audio.Ears(models, "", program), mouth.Mouth(models)
     await ears.start()
@@ -59,6 +76,7 @@ async def main(program, models):
         text, language, wait = await hear(ears, silence + (at16 * 32767).astype("<i2").tobytes() + silence)
         print(f"{v.name}: {pitches[v.name]:.0f} Hz, spoken in {took / length:.2f} of its length, heard after {wait:.1f} s: {text}")
         assert language == "en" and len(set(words(SENTENCE)) & set(words(text))) >= 0.8 * len(set(words(SENTENCE))), f"{v.name} was not understood"
+    await hear_early(ears, silence + (at16 * 32767).astype("<i2").tobytes() + silence)
     of = lambda gender: [pitches[v.name] for v in voices.VOICES if v.gender == gender]
     assert min(of("female")) > max(of("male")), pitches
     await ears.stop()

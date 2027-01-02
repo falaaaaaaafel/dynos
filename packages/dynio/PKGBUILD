@@ -5,7 +5,7 @@
 pkgbase=dynio
 pkgname=(dynio dynio-models)
 pkgver=1.0
-pkgrel=2
+pkgrel=3
 arch=(x86_64)
 url='https://github.com/falaaaaaaafel/dynos'
 makedepends=(espeak-ng ggml pkgconf python-numpy python-onnx python-onnxruntime-cpu whisper-cpp)

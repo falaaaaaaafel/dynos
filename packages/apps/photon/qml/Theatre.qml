@@ -217,13 +217,8 @@ FocusScope {
     function say(text) { hud.say(text) }
     function show(what) { (what === "keys" ? keys : settings).open = true }
     function popup(items, x, y, then, upwards) {
-        const p = over.mapFromItem(null, x, y)
-        if (!items.length) return
-        menu.chosenBy = then
-        menu.items = items
-        menu.upwards = upwards === true
-        menu.at = Qt.point(p.x, p.y)
-        menu.open = true
+        const p = menu.mapFromItem(null, x, y)
+        menu.show(items, p.x, p.y, then, { up: upwards === true })
     }
     function showJobs() { over.jobs = !over.jobs }
 
@@ -428,28 +423,14 @@ FocusScope {
             theatre: theatre
         }
         Hud { id: hud; look: over.sheetLook; x: over.edge + Math.round((theatre.width - width) / 2); y: Corner.BAR + 6 }
-        Shield { anchors.fill: parent; enabled: over.jobs || menu.open; onTouched: { over.jobs = false; menu.end() } }
+        Shield { anchors.fill: parent; enabled: over.jobs; onTouched: over.jobs = false }
         JobPanel { visible: over.jobs; x: over.width - width - 12; y: Corner.BAR; look: over.sheetLook; theatre: theatre }
         V.Ask { id: ask; look: over.sheetLook }
         SaveSheet { id: saving; look: over.sheetLook; theatre: theatre }
         ExportSheet { id: exporting; look: over.sheetLook; theatre: theatre }
         SettingsSheet { id: settings; look: over.sheetLook; theatre: theatre }
         KeysSheet { id: keys; look: over.sheetLook; menus: theatre.menus }
-        MenuSheet {
-            id: menu
-            property point at
-            property var chosenBy: null
-            function end() { open = false; if (!over.asks) theatre.forceActiveFocus() }
-            look: over.sheetLook
-            most: over.height - 16
-            width: implicitWidth
-            height: implicitHeight
-            leftwards: at.x > over.width / 2
-            x: Math.max(8, Math.min(over.width - width - 8, at.x))
-            y: Math.max(8, Math.min(over.height - height - 8, upwards ? at.y - height : at.y))
-            onClosed: end()
-            onChosen: i => { end(); if (menu.chosenBy) menu.chosenBy(i.id) }
-        }
+        MenuLayer { id: menu; z: 0; anchors.fill: parent; look: over.sheetLook; onEnded: if (!over.asks) theatre.forceActiveFocus() }
     }
     Component.onCompleted: { const kept = store.remembered("sound", ""); if (kept) player.recall(JSON.parse(kept)); player.resumes = prefs.resumes; stir() }
 }

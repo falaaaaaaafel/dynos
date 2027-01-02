@@ -266,28 +266,13 @@ Item {
 
     FindBar { id: find; room: room; look: room.sheetLook; anchors { right: parent.right; rightMargin: 14; top: parent.top; topMargin: room.barHeight + 2 } }
 
-    Shield { anchors.fill: parent; visible: menu.open; onTouched: menu.shut() }
-    MenuSheet {
+    MenuLayer {
         id: menu
+        z: 0
+        anchors.fill: parent
         look: room.sheetLook
-        leftwards: true
-        most: room.height - 20
-        width: implicitWidth
-        height: implicitHeight
-        property point at
-        property bool hangs: false        // its right edge is at the place, not its left one
-        x: Math.max(8, Math.min(room.width - width - 8, hangs ? at.x - width : at.x))
-        y: Math.max(8, Math.min(room.height - height - 8, at.y))
-        function put(where, list, right) {
-            at = where
-            hangs = right === true
-            leftwards = hangs
-            items = list
-            open = true
-        }
-        function shut() { open = false; room.focusPane() }
-        onClosed: shut()
-        onChosen: item => { shut(); item.act ? item.act() : room.run(item.id, item.value) }
+        function put(where, list, right) { show(list, where.x, where.y, (id, item) => item.act ? item.act() : room.run(id, item.value), { left: right === true }) } // right: its right edge is at the place, not its left one
+        onEnded: room.focusPane()
     }
     Commands { id: palette; room: room; look: room.sheetLook }
     Ask { id: ask; room: room; look: room.sheetLook }

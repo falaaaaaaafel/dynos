@@ -103,7 +103,17 @@ check("off", ask("firewall", "off") == 0 and os.path.exists(root + "/var/lib/dyn
 check("... also after a restart", not analyze or not starts())
 check("... and on again", ask("firewall", "on") == 0 and not os.path.exists(root + "/var/lib/dynos/firewall-off") and ran == ["systemctl start dynos-firewall.service"])
 check("... also after a restart, with what was opened", not analyze or starts() and "firewall*.nft" in open(os.path.join(AIROOTFS, "usr/share/dynos/firewall.nft")).read())
-check("the service knows the same files", f"ConditionPathExists=!{settings.NO_FIREWALL}\n" in unit and settings.OPENINGS.startswith("/var/lib/dynos/firewall"))
+check("the service knows the same files", "ConditionPathExists=!/var/lib/dynos/firewall-off\n" in unit and settings.OPENINGS.startswith("/var/lib/dynos/firewall"))
+
+# ---- USB devices while the screen is locked: the same switch ----
+with open(os.path.join(AIROOTFS, "usr/lib/systemd/system/dynos-usb-lock.service")) as f:
+    unit = f.read()
+wanted = os.path.join(AIROOTFS, "usr/lib/systemd/system/multi-user.target.wants/dynos-usb-lock.service")
+check("USB: it starts with the computer", os.path.islink(wanted) and os.path.exists(wanted) and (not analyze or starts()))
+check("USB: off", ask("usb-lock", "off") == 0 and ran == ["systemctl stop dynos-usb-lock.service"] and (not analyze or not starts()), ran)
+check("USB: and on again", ask("usb-lock", "on") == 0 and ran == ["systemctl start dynos-usb-lock.service"] and (not analyze or starts()), ran)
+for words in (["usb-lock"], ["usb-lock", "open", "1"], ["usb-lock", "on", "off"], ["usb-lock", "release"]):
+    check(f"refused: {words}", ask(*words) == 2 and not ran)
 
 # ---- where a finger is as good as the password ----
 SUDO = "#%PAM-1.0\nauth\t\tinclude\t\tsystem-auth\naccount\t\tinclude\t\tsystem-auth\n"
@@ -170,7 +180,7 @@ for action in policy.iter("action"):
     notes = {n.get("key").rsplit(".", 1)[1]: n.text for n in action.iter("annotate")}
     check(action.get("id") + ": belongs to one word of this program", notes["path"] == "/usr/local/lib/dynos/settings" and action.get("id").endswith("." + notes["argv1"]), notes)
     rights[notes["argv1"]] = action.find("defaults/allow_active").text
-check("the light is free, the fingers are for administrators", rights == {"keyboard-light": "yes", "charging": "yes", "firewall": "auth_admin", "touch-id": "auth_admin_keep"}, rights)
+check("the light is free, the fingers are for administrators", rights == {"keyboard-light": "yes", "charging": "yes", "firewall": "auth_admin", "usb-lock": "auth_admin", "touch-id": "auth_admin_keep"}, rights)
 check("the program is one that root may run", os.access(HELPER, os.X_OK) and open(HELPER).readline() == "#!/usr/bin/python3 -I\n")
 
 # ==== keylight: the lamp and the sensor are files, UPower and the session are small stand-ins ====

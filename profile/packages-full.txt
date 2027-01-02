@@ -10,6 +10,5 @@ dynos-horizon
 t2-force-click
 t2-fan-control
 t2-kbd-backlight
-t2-drop
 dynos-wifi-awdl
 fprintd

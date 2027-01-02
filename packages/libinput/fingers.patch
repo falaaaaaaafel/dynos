@@ -1,8 +1,8 @@
 diff --git a/src/evdev-mt-touchpad-gestures.c b/src/evdev-mt-touchpad-gestures.c
-index ae42b51..9482c57 100644
+index ae42b51..4d98a73 100644
 --- a/src/evdev-mt-touchpad-gestures.c
 +++ b/src/evdev-mt-touchpad-gestures.c
-@@ -38,11 +38,31 @@ enum gesture_cancelled {
+@@ -38,11 +38,42 @@ enum gesture_cancelled {
  #define DEFAULT_GESTURE_SWITCH_TIMEOUT usec_from_millis(100)
  #define DEFAULT_GESTURE_SWIPE_TIMEOUT usec_from_millis(150)
  #define DEFAULT_GESTURE_PINCH_TIMEOUT usec_from_millis(300)
@@ -14,14 +14,25 @@ index ae42b51..9482c57 100644
 +/* dynOS: fingers that are not all gone this soon after the first one has left
 + * a pinch have ended it, and so have those of a swipe with one that is left. */
 +#define FINGER_LEAVE_TIMEOUT usec_from_millis(30)
++/* dynOS: fingertips of a hand that closes touch each other, and two are one
++ * contact then, often only for a moment. The pinch is over when the hand does not
++ * move for this long, and until later nothing else is. */
++#define HAND_REST_TIMEOUT usec_from_millis(60)
++#define HAND_ECHO_TIMEOUT usec_from_millis(300)
 +/* dynOS: what three fingers or more do is clear once the hand has moved this
-+ * far, or this much closer together. All numbers are mm. */
++ * far. They come closer together on the way, by up to half of it. All numbers
++ * are mm. */
 +#define FINGERS_MOVE_THRESHOLD 1.0
++#define FINGERS_GATHER 0.65
 +#define FINGERS_PINCH_THRESHOLD 1.5
 +#define SCROLL_MOVE_THRESHOLD 0.8
 +/* dynOS: five fingers are the whole hand: it closes and opens. */
 +#define HAND_FINGERS 5
 +#define HAND_MOVE_THRESHOLD 4.0
++/* dynOS: five that swipe come closer together too: the hand gets narrower by
++ * about as much as it goes, and each finger comes in by up to half of that. */
++#define HAND_CLOSES 1.6
++#define HAND_GATHERS 0.55
 +/* dynOS: the steps of four fingers, for those of a pointer that is not
 + * accelerated: 15.8 units for a mm. */
 +#define SWIPE_STEP 1.5
@@ -36,7 +47,7 @@ index ae42b51..9482c57 100644
  
  enum gesture_event {
  	GESTURE_EVENT_RESET,
-@@ -293,6 +313,105 @@ tp_gesture_get_direction(struct tp_dispatch *tp, struct tp_touch *touch)
+@@ -293,6 +324,180 @@ tp_gesture_get_direction(struct tp_dispatch *tp, struct tp_touch *touch)
  	return phys_get_direction(mm);
  }
  
@@ -45,15 +56,6 @@ index ae42b51..9482c57 100644
 +{
 +	return tp->gesture.finger_count == HAND_FINGERS &&
 +	       tp->num_slots >= HAND_FINGERS;
-+}
-+
-+/* dynOS: a pinch with the thumb and three fingers, or all. */
-+static inline bool
-+tp_gesture_is_wide(const struct tp_dispatch *tp)
-+{
-+	return tp->gesture.finger_count >= 4 &&
-+	       tp->gesture.finger_count <= HAND_FINGERS &&
-+	       tp->num_slots >= tp->gesture.finger_count;
 +}
 +
 +/* dynOS: what the fingers have done since they all were there, in mm: the way of
@@ -104,6 +106,32 @@ index ae42b51..9482c57 100644
 +	return n;
 +}
 +
++/* dynOS: how much of the way of the hand the finger has gone that went the
++ * least of it, below 0 if it went the other way. Fingers that swipe all go along;
++ * of a hand that closes or opens some stay or come from the other side. */
++static double
++tp_gesture_least_along(struct tp_dispatch *tp,
++		       const struct tp_touch *without,
++		       struct phys_coords way)
++{
++	struct tp_touch *t;
++	double far = hypot(way.x, way.y), least = 1.0;
++
++	if (far < 0.1)
++		return 0.0;
++
++	tp_for_each_touch(tp, t) {
++		struct phys_coords gone;
++
++		if (t == without || !tp_touch_active_for_gesture(tp, t))
++			continue;
++		gone = tp_phys_delta(tp, device_delta(t->point, t->gesture.initial));
++		least = min(least, (gone.x * way.x + gone.y * way.y) / far / far);
++	}
++
++	return least;
++}
++
 +/* How wide the hand is (mm): the two fingers that are furthest from each other.
 + * It does not change when the whole hand moves, and it does whether all fingers
 + * come together, or they go to a thumb that rests, or the thumb to them.
@@ -139,15 +167,73 @@ index ae42b51..9482c57 100644
 +	return n;
 +}
 +
++/* dynOS: from here on the width of the hand is measured. */
++static void
++tp_gesture_begin_hand(struct tp_dispatch *tp)
++{
++	struct tp_touch *t;
++
++	tp_gesture_measure_hand(tp,
++				&tp->gesture.initial_distance,
++				&tp->gesture.center);
++	tp->gesture.hand.width = tp->gesture.initial_distance;
++	tp->gesture.hand.offset = 0.0;
++	tp->gesture.hand.left = usec_from_uint64_t(0);
++	tp->gesture.hand.touches = 0;
++	tp_for_each_touch(tp, t) {
++		if (tp_touch_active_for_gesture(tp, t))
++			tp->gesture.hand.touches |= bit(t->index);
++	}
++}
++
++/* dynOS: how wide the hand is, whatever becomes of its contacts: of two
++ * fingertips that touch each other one is left, somewhere between them, and it
++ * is two again later. When that happens the hand has not moved, so it is as wide
++ * as it was and goes on from there with the contacts that are left. It needs
++ * three of them. Returns how many there are. */
++static unsigned int
++tp_gesture_follow_hand(struct tp_dispatch *tp,
++		       double *width,
++		       struct device_float_coords *center)
++{
++	struct tp_touch *t;
++	uint32_t touches = 0;
++	bool changed = false;
++	unsigned int n;
++
++	n = tp_gesture_measure_hand(tp, width, center);
++	tp_for_each_touch(tp, t) {
++		if (!tp_touch_active_for_gesture(tp, t))
++			continue;
++		touches |= bit(t->index);
++		changed |= t->state == TOUCH_BEGIN;
++	}
++
++	if (changed || touches != tp->gesture.hand.touches) {
++		tp->gesture.hand.touches = touches;
++		tp->gesture.hand.offset = tp->gesture.hand.width - *width;
++		tp->gesture.center = *center;
++		if (tp->gesture.state != GESTURE_STATE_PINCH) {
++			tp_for_each_touch(tp, t)
++				t->gesture.initial = t->point;
++		}
++	}
++	if (n >= 3)
++		tp->gesture.hand.width = *width + tp->gesture.hand.offset;
++	*width = tp->gesture.hand.width;
++
++	return n;
++}
++
  static void
  tp_gesture_get_pinch_info(struct tp_dispatch *tp,
  			  double *distance,
-@@ -304,6 +423,12 @@ tp_gesture_get_pinch_info(struct tp_dispatch *tp,
+@@ -304,6 +509,12 @@ tp_gesture_get_pinch_info(struct tp_dispatch *tp,
  	struct tp_touch *first = tp->gesture.touches[0],
  			*second = tp->gesture.touches[1];
  
-+	if (tp_gesture_is_wide(tp)) {
-+		tp_gesture_measure_hand(tp, distance, center);
++	if (tp_gesture_is_hand(tp)) {
++		tp_gesture_follow_hand(tp, distance, center);
 +		*angle = 0.0;
 +		return;
 +	}
@@ -155,7 +241,7 @@ index ae42b51..9482c57 100644
  	delta = device_delta(first->point, second->point);
  	normalized = tp_normalize_delta(tp, delta);
  	*distance = normalized_length(normalized);
-@@ -315,10 +440,15 @@ tp_gesture_get_pinch_info(struct tp_dispatch *tp,
+@@ -315,10 +526,15 @@ tp_gesture_get_pinch_info(struct tp_dispatch *tp,
  static inline void
  tp_gesture_init_pinch(struct tp_dispatch *tp)
  {
@@ -166,12 +252,21 @@ index ae42b51..9482c57 100644
  				  &tp->gesture.angle,
  				  &tp->gesture.center);
 +	/* What a hand did until it was clear counts too. */
-+	if (tp_gesture_is_wide(tp))
++	if (tp_gesture_is_hand(tp))
 +		tp->gesture.initial_distance = landed;
  	tp->gesture.prev_scale = 1.0;
  }
  
-@@ -1054,11 +1184,6 @@ tp_gesture_handle_event_on_state_3fg_drag_or_swipe(struct tp_dispatch *tp,
+@@ -891,6 +1107,8 @@ tp_gesture_handle_event_on_state_pinch_start(struct tp_dispatch *tp,
+ 	case GESTURE_EVENT_END:
+ 	case GESTURE_EVENT_CANCEL:
+ 		libinput_timer_cancel(&tp->gesture.hold_timer);
++		/* dynOS: otherwise the next finger that lands begins a pinch */
++		tp->gesture.state = GESTURE_STATE_NONE;
+ 		break;
+ 	case GESTURE_EVENT_FINGER_SWITCH_TIMEOUT:
+ 		break;
+@@ -1054,11 +1272,6 @@ tp_gesture_handle_event_on_state_3fg_drag_or_swipe(struct tp_dispatch *tp,
  						   enum gesture_event event,
  						   usec_t time)
  {
@@ -183,7 +278,7 @@ index ae42b51..9482c57 100644
  	switch (event) {
  	case GESTURE_EVENT_RESET:
  		libinput_timer_cancel(&tp->gesture.hold_timer);
-@@ -1091,17 +1216,10 @@ tp_gesture_handle_event_on_state_3fg_drag_or_swipe(struct tp_dispatch *tp,
+@@ -1091,17 +1304,10 @@ tp_gesture_handle_event_on_state_3fg_drag_or_swipe(struct tp_dispatch *tp,
  	case GESTURE_EVENT_3FG_DRAG_OR_SWIPE_TIMEOUT:
  		libinput_timer_cancel(&tp->gesture.drag_3fg_or_swipe_timer);
  
@@ -205,7 +300,7 @@ index ae42b51..9482c57 100644
  		break;
  	}
  }
-@@ -1362,6 +1480,180 @@ tp_gesture_3fg_drag_or_swipe_timeout(usec_t now, void *data)
+@@ -1362,6 +1568,215 @@ tp_gesture_3fg_drag_or_swipe_timeout(usec_t now, void *data)
  	tp_gesture_handle_event(tp, GESTURE_EVENT_3FG_DRAG_OR_SWIPE_TIMEOUT, now);
  }
  
@@ -252,7 +347,7 @@ index ae42b51..9482c57 100644
 +{
 +	struct tp_touch *thumb = tp_gesture_find_thumb(tp);
 +	struct phys_coords way, moved;
-+	double opened, far;
++	double opened, far, most;
 +
 +	if (!thumb || !tp->thumb.detect_thumbs)
 +		return false;
@@ -261,11 +356,33 @@ index ae42b51..9482c57 100644
 +	    tp->gesture.finger_count - 1)
 +		return false;
 +
-+	moved = tp_gesture_mm_moved(tp, thumb);
++	moved = tp_phys_delta(tp, device_delta(thumb->point, thumb->gesture.initial));
 +	far = hypot(way.x, way.y);
-+	if (far < THUMB_FINGERS_MOVED || fabs(opened) > 0.2 * far)
++	if (far < THUMB_FINGERS_MOVED)
 +		return false;
-+	if (hypot(moved.x, moved.y) >= 1.0 && !tp_gesture_is_hand(tp))
++	if (tp_gesture_is_hand(tp)) {
++		struct phys_coords all;
++		double come;
++
++		tp_gesture_measure_fingers(tp, NULL, &all, &come);
++		if (fabs(come) >= 0.9 * HAND_GATHERS * hypot(all.x, all.y) ||
++		    fabs(tp->gesture.hand.width - tp->gesture.initial_distance) >=
++			    0.9 * HAND_CLOSES * far)
++			return false;
++	}
++	/* Fingers come closer together on the way. Those that go down to a thumb
++	 * may be a hand that closes, so they have to be parallel. */
++	most = way.y > 0.7 * far ? 0.2 : way.y < -0.7 * far ? 0.35 : 0.5;
++	if (hypot(moved.x, moved.y) >= 1.0) {
++		if (!tp_gesture_is_hand(tp))
++			return false;
++		/* A thumb that swipes goes where the fingers go. */
++		if (moved.x * way.x + moved.y * way.y <
++		    0.7 * far * hypot(moved.x, moved.y))
++			return false;
++		most = 0.5;
++	}
++	if (fabs(opened) > most * far || tp_gesture_least_along(tp, thumb, way) < 0.2)
 +		return false;
 +
 +	tp_thumb_suppress(tp, thumb);
@@ -277,13 +394,14 @@ index ae42b51..9482c57 100644
 +	return true;
 +}
 +
-+/* dynOS: three or four fingers. */
++/* dynOS: three or four fingers swipe, and never pinch: that is what two do, or
++ * the whole hand. When they rather come together or part, the others of the hand
++ * may be about to land, and it is too early to say. */
 +static void
 +tp_gesture_detect_fingers(struct tp_dispatch *tp, usec_t time)
 +{
 +	struct phys_coords way;
 +	double opened, far;
-+	bool pinch;
 +
 +	if (tp_gesture_measure_fingers(tp, NULL, &way, &opened) !=
 +	    tp->gesture.finger_count)
@@ -295,16 +413,7 @@ index ae42b51..9482c57 100644
 +	if (tp_gesture_leave_thumb_out(tp, time))
 +		return;
 +
-+	/* Three fingers come closer to each other on the way too. */
-+	if (tp->gesture.finger_count == 3)
-+		pinch = opened >= 2.0 * FINGERS_PINCH_THRESHOLD && opened >= far;
-+	else
-+		pinch = opened >= FINGERS_PINCH_THRESHOLD && opened >= 0.35 * far;
-+
-+	if (pinch)
-+		tp_gesture_handle_event(tp, GESTURE_EVENT_PINCH_START, time);
-+	else if (far >= FINGERS_MOVE_THRESHOLD &&
-+		 (tp->gesture.finger_count == 3 || opened < 0.35 * far))
++	if (far >= FINGERS_MOVE_THRESHOLD && opened < FINGERS_GATHER * far)
 +		tp_gesture_begin_swipe(tp, time);
 +}
 +
@@ -357,36 +466,57 @@ index ae42b51..9482c57 100644
 +	       opened >= FINGERS_PINCH_THRESHOLD && opened >= 0.5 * far;
 +}
 +
++/* dynOS: whether the hand has closed or opened, and not just moved. */
++static bool
++tp_gesture_hand_closes(struct tp_dispatch *tp, double width)
++{
++	struct phys_coords way;
++	double opened, far, closed = fabs(width - tp->gesture.initial_distance);
++
++	tp_gesture_measure_fingers(tp, NULL, &way, &opened);
++	far = hypot(way.x, way.y);
++
++	return closed >= HAND_MOVE_THRESHOLD && closed >= 0.5 * far &&
++	       max(fabs(opened), far) >= 1.0 &&
++	       (closed >= HAND_CLOSES * far || fabs(opened) >= HAND_GATHERS * far ||
++		tp_gesture_least_along(tp, NULL, way) < 0.25);
++}
++
 +/* dynOS: the hand closes or opens. It waits until that is clear and never takes
 + * it for a swipe; five fingers that go the same way are four that swipe. */
 +static void
 +tp_gesture_detect_hand(struct tp_dispatch *tp, usec_t time)
 +{
 +	struct device_float_coords center;
-+	struct device_coords delta;
-+	struct phys_coords moved;
-+	double width, closed;
++	struct phys_coords way;
++	double width, opened, far;
++	unsigned int n;
 +
-+	if (!tp->gesture.enabled ||
-+	    tp_gesture_measure_hand(tp, &width, &center) != HAND_FINGERS)
++	if (!tp->gesture.enabled)
++		return;
++	n = tp_gesture_follow_hand(tp, &width, &center);
++	if (n < 3)
 +		return;
 +
-+	delta.x = abs((int)(center.x - tp->gesture.center.x));
-+	delta.y = abs((int)(center.y - tp->gesture.center.y));
-+	moved = evdev_device_unit_delta_to_mm(tp->device, &delta);
-+	closed = fabs(width - tp->gesture.initial_distance);
-+
-+	if (closed >= HAND_MOVE_THRESHOLD &&
-+	    closed >= 0.5 * hypot(moved.x, moved.y))
++	if (tp_gesture_hand_closes(tp, width)) {
 +		tp_gesture_handle_event(tp, GESTURE_EVENT_PINCH_START, time);
-+	else
++	} else if (n == HAND_FINGERS) {
 +		tp_gesture_leave_thumb_out(tp, time);
++	} else {
++		/* One has left before they did anything: the others swipe. */
++		tp_gesture_measure_fingers(tp, NULL, &way, &opened);
++		far = hypot(way.x, way.y);
++		if (far < THUMB_FINGERS_MOVED || fabs(opened) > 0.5 * far)
++			return;
++		tp->gesture.finger_count = n;
++		tp_gesture_begin_swipe(tp, time);
++	}
 +}
 +
  static void
  tp_gesture_detect_motion_gestures(struct tp_dispatch *tp, usec_t time)
  {
-@@ -1375,6 +1667,24 @@ tp_gesture_detect_motion_gestures(struct tp_dispatch *tp, usec_t time)
+@@ -1375,6 +1790,24 @@ tp_gesture_detect_motion_gestures(struct tp_dispatch *tp, usec_t time)
  	double max_move = 4.0; /* max movement threshold in mm - ignore other touch */
  	bool is_hold_and_motion;
  
@@ -411,7 +541,7 @@ index ae42b51..9482c57 100644
  	first_moved = tp_gesture_mm_moved(tp, first);
  	first_mm = hypot(first_moved.x, first_moved.y);
  
-@@ -1576,11 +1886,11 @@ static void
+@@ -1576,11 +2009,11 @@ static void
  tp_gesture_handle_state_none(struct tp_dispatch *tp, usec_t time)
  {
  	struct tp_touch *first, *second;
@@ -425,7 +555,7 @@ index ae42b51..9482c57 100644
  
  	first = touches[0];
  	second = touches[1];
-@@ -1633,10 +1943,14 @@ tp_gesture_handle_state_none(struct tp_dispatch *tp, usec_t time)
+@@ -1633,10 +2066,12 @@ tp_gesture_handle_state_none(struct tp_dispatch *tp, usec_t time)
  	}
  
  	tp->gesture.initial_time = time;
@@ -435,14 +565,12 @@ index ae42b51..9482c57 100644
 +		touches[i]->gesture.initial = touches[i]->point;
  	tp->gesture.touches[0] = first;
  	tp->gesture.touches[1] = second;
-+	if (tp_gesture_is_wide(tp))
-+		tp_gesture_measure_hand(tp,
-+					&tp->gesture.initial_distance,
-+					&tp->gesture.center);
++	if (tp_gesture_is_hand(tp))
++		tp_gesture_begin_hand(tp);
  
  	tp_gesture_handle_event(tp, GESTURE_EVENT_FINGER_DETECTED, time);
  }
-@@ -1686,7 +2000,7 @@ tp_gesture_handle_state_scroll_start(struct tp_dispatch *tp, usec_t time)
+@@ -1686,7 +2121,7 @@ tp_gesture_handle_state_scroll_start(struct tp_dispatch *tp, usec_t time)
  	if (usec_cmp(time,
  		     usec_add(tp->gesture.initial_time,
  			      DEFAULT_GESTURE_PINCH_TIMEOUT)) < 0 &&
@@ -451,7 +579,7 @@ index ae42b51..9482c57 100644
  		tp_gesture_handle_event(tp, GESTURE_EVENT_PINCH_START, time);
  		return;
  	}
-@@ -1718,7 +2032,7 @@ tp_gesture_handle_state_scroll(struct tp_dispatch *tp, usec_t time)
+@@ -1718,7 +2153,7 @@ tp_gesture_handle_state_scroll(struct tp_dispatch *tp, usec_t time)
  	if (usec_cmp(time,
  		     usec_add(tp->gesture.initial_time,
  			      DEFAULT_GESTURE_PINCH_TIMEOUT)) < 0 &&
@@ -460,7 +588,7 @@ index ae42b51..9482c57 100644
  		tp_gesture_handle_event(tp, GESTURE_EVENT_PINCH_START, time);
  		return;
  	}
-@@ -1738,17 +2052,40 @@ tp_gesture_handle_state_scroll(struct tp_dispatch *tp, usec_t time)
+@@ -1738,17 +2173,40 @@ tp_gesture_handle_state_scroll(struct tp_dispatch *tp, usec_t time)
  			  &delta);
  }
  
@@ -502,10 +630,11 @@ index ae42b51..9482c57 100644
  		gesture_notify_swipe(&tp->device->base,
  				     time,
  				     LIBINPUT_EVENT_GESTURE_SWIPE_BEGIN,
-@@ -1756,6 +2093,34 @@ tp_gesture_handle_state_swipe_start(struct tp_dispatch *tp, usec_t time)
+@@ -1756,20 +2214,158 @@ tp_gesture_handle_state_swipe_start(struct tp_dispatch *tp, usec_t time)
  				     &zero,
  				     &zero);
  		tp->gesture.state = GESTURE_STATE_SWIPE;
++		tp->gesture.late = NULL;
 +
 +		/* dynOS: what it did until now, and the first step at once */
 +		tp->gesture.owed.x = tp->gesture.owed.y = 0.0;
@@ -537,8 +666,106 @@ index ae42b51..9482c57 100644
  	}
  }
  
-@@ -1768,8 +2133,25 @@ tp_gesture_handle_state_swipe(struct tp_dispatch *tp, usec_t time)
- 	raw = tp_get_average_touches_delta(tp);
++/* dynOS: a fifth finger landed while four swipe. It is the thumb that touches
++ * the trackpad, which is no reason to stop, or the last one of a hand that
++ * closes. Only what they do next tells. */
++static void
++tp_gesture_fifth_lands(struct tp_dispatch *tp, usec_t time)
++{
++	struct tp_touch *t;
++
++	if (tp->gesture.late && tp_touch_active_for_gesture(tp, tp->gesture.late))
++		return;
++
++	tp->gesture.late = NULL;
++	tp_for_each_touch(tp, t) {
++		if (!tp_touch_active_for_gesture(tp, t))
++			continue;
++		t->gesture.initial = t->point;
++		if (t->state == TOUCH_BEGIN)
++			tp->gesture.late = t;
++	}
++	tp->gesture.late_joins =
++		usec_cmp(time,
++			 usec_add(tp->gesture.initial_time, FINGER_JOIN_TIMEOUT)) < 0;
++	tp_gesture_begin_hand(tp);
++}
++
++/* dynOS: the four that swipe and the one that landed later are a hand. */
++static bool
++tp_gesture_becomes_hand(struct tp_dispatch *tp, usec_t time)
++{
++	struct device_float_coords center;
++	struct tp_touch *late = tp->gesture.late;
++	struct phys_coords way, moved;
++	double width, opened, far;
++
++	if (!late || !tp->gesture.late_joins ||
++	    !tp_touch_active_for_gesture(tp, late) ||
++	    tp_gesture_follow_hand(tp, &width, &center) != HAND_FINGERS ||
++	    !tp_gesture_hand_closes(tp, width))
++		return false;
++
++	/* A thumb that rests does not close anything, the fingers have to. */
++	moved = tp_gesture_mm_moved(tp, late);
++	tp_gesture_measure_fingers(tp, late, &way, &opened);
++	far = hypot(way.x, way.y);
++	if (hypot(moved.x, moved.y) < PINCH_DISAMBIGUATION_MOVE_THRESHOLD &&
++	    fabs(opened) < FINGERS_GATHER * far)
++		return false;
++
++	tp_gesture_cancel(tp, time);
++	tp->gesture.late = NULL;
++	tp->gesture.finger_count = HAND_FINGERS;
++	tp->gesture.finger_count_pending = 0;
++	tp->gesture.initial_time = time;
++	tp->gesture.state = GESTURE_STATE_UNKNOWN;
++	tp_gesture_handle_event(tp, GESTURE_EVENT_PINCH_START, time);
++	return true;
++}
++
++/* dynOS: the way of those that swipe, without the one that landed later. */
++static struct device_float_coords
++tp_gesture_get_swipe_delta(struct tp_dispatch *tp)
++{
++	struct device_float_coords delta = { 0.0, 0.0 };
++	struct tp_touch *t;
++	unsigned int n = 0;
++
++	if (!tp->gesture.late)
++		return tp_get_average_touches_delta(tp);
++
++	tp_for_each_touch(tp, t) {
++		struct device_coords d;
++
++		if (t == tp->gesture.late || !tp_touch_active_for_gesture(tp, t))
++			continue;
++		n++;
++		if (!t->dirty)
++			continue;
++		d = tp_get_delta(t);
++		delta.x += d.x;
++		delta.y += d.y;
++	}
++	if (n > 0) {
++		delta.x /= n;
++		delta.y /= n;
++	}
++
++	return delta;
++}
++
+ static void
+ tp_gesture_handle_state_swipe(struct tp_dispatch *tp, usec_t time)
+ {
+ 	struct device_float_coords raw;
+ 	struct normalized_coords delta, unaccel;
+ 
+-	raw = tp_get_average_touches_delta(tp);
++	if (tp_gesture_becomes_hand(tp, time))
++		return;
++
++	raw = tp_gesture_get_swipe_delta(tp);
  	delta = tp_filter_motion(tp, &raw, time);
  
 -	if (!normalized_is_zero(delta) || !device_float_is_zero(raw)) {
@@ -564,20 +791,20 @@ index ae42b51..9482c57 100644
  		gesture_notify_swipe(&tp->device->base,
  				     time,
  				     LIBINPUT_EVENT_GESTURE_SWIPE_UPDATE,
-@@ -1827,6 +2209,12 @@ tp_gesture_handle_state_pinch(struct tp_dispatch *tp, usec_t time)
+@@ -1826,6 +2422,12 @@ tp_gesture_handle_state_pinch(struct tp_dispatch *tp, usec_t time)
+ 	double angle, angle_delta, distance, scale;
  	struct device_float_coords center, fdelta;
  	struct normalized_coords delta, unaccel;
- 
-+	/* dynOS: fingers of a hand that leave hold what it did. */
-+	if (tp_gesture_is_wide(tp) &&
-+	    tp_gesture_measure_hand(tp, &distance, &center) !=
-+		    tp->gesture.finger_count)
-+		return;
++	struct tp_touch *touches[HAND_FINGERS];
 +
++	/* dynOS: two fingers of a hand that leaves say nothing about it. */
++	if (tp_gesture_is_hand(tp) &&
++	    tp_gesture_get_active_touches(tp, touches, HAND_FINGERS) < 3)
++		return;
+ 
  	tp_gesture_get_pinch_info(tp, &distance, &angle, &center);
  
- 	scale = distance / tp->gesture.initial_distance;
-@@ -2061,6 +2449,15 @@ tp_gesture_post_events(struct tp_dispatch *tp, usec_t time, bool ignore_motion)
+@@ -2061,6 +2663,21 @@ tp_gesture_post_events(struct tp_dispatch *tp, usec_t time, bool ignore_motion)
  		tp->gesture.finger_count_pending = 0;
  	}
  
@@ -589,11 +816,17 @@ index ae42b51..9482c57 100644
 +		tp_gesture_handle_state_swipe(tp, time);
 +		return;
 +	}
++	/* dynOS: so does a hand with the contacts that it still has. */
++	if (tp->gesture.state == GESTURE_STATE_PINCH && tp_gesture_is_hand(tp) &&
++	    tp->gesture.finger_count_pending < tp->gesture.finger_count) {
++		tp_gesture_handle_state_pinch(tp, time);
++		return;
++	}
 +
  	/* Don't send events when we're unsure in which mode we are */
  	if (tp->gesture.finger_count_pending)
  		return;
-@@ -2074,7 +2471,7 @@ tp_gesture_post_events(struct tp_dispatch *tp, usec_t time, bool ignore_motion)
+@@ -2074,7 +2691,7 @@ tp_gesture_post_events(struct tp_dispatch *tp, usec_t time, bool ignore_motion)
  	    tp_gesture_thumb_moved(tp))
  		tp_thumb_reset(tp);
  
@@ -602,7 +835,28 @@ index ae42b51..9482c57 100644
  		tp_gesture_handle_state(tp, time, ignore_motion);
  }
  
-@@ -2194,6 +2591,9 @@ tp_gesture_stop(struct tp_dispatch *tp, usec_t time)
+@@ -2168,11 +2785,18 @@ tp_gesture_cancel_motion_gestures(struct tp_dispatch *tp, usec_t time)
+ 		break;
+ 	case GESTURE_STATE_HOLD:
+ 		break;
++	case GESTURE_STATE_PINCH:
++	case GESTURE_STATE_SWIPE:
++		/* dynOS: a finger that lands when nearly all of a hand have left
++		 * may begin a tap. That does not undo what the hand did. */
++		if (tp->gesture.finger_count >= 3) {
++			tp_gesture_stop(tp, time);
++			break;
++		}
++		_fallthrough_;
+ 	case GESTURE_STATE_HOLD_AND_MOTION:
+ 	case GESTURE_STATE_POINTER_MOTION:
+ 	case GESTURE_STATE_SCROLL:
+-	case GESTURE_STATE_PINCH:
+-	case GESTURE_STATE_SWIPE:
+ 		evdev_log_debug(tp->device, "Cancelling motion gestures\n");
+ 		tp_gesture_cancel(tp, time);
+ 		break;
+@@ -2194,6 +2818,9 @@ tp_gesture_stop(struct tp_dispatch *tp, usec_t time)
  	tp_gesture_end(tp, time, END_GESTURE);
  }
  
@@ -612,14 +866,23 @@ index ae42b51..9482c57 100644
  static void
  tp_gesture_finger_count_switch_timeout(usec_t now, void *data)
  {
-@@ -2202,6 +2602,15 @@ tp_gesture_finger_count_switch_timeout(usec_t now, void *data)
+@@ -2202,6 +2829,24 @@ tp_gesture_finger_count_switch_timeout(usec_t now, void *data)
  	if (!tp->gesture.finger_count_pending)
  		return;
  
-+	/* dynOS: a pinch that fingers have left */
-+	if (tp->gesture.state == GESTURE_STATE_PINCH && tp_gesture_is_wide(tp) &&
++	/* dynOS: a pinch that fingers have left, or two of them are one contact
++	 * and the hand goes on */
++	if (tp->gesture.state == GESTURE_STATE_PINCH && tp_gesture_is_hand(tp) &&
 +	    tp->gesture.finger_count_pending < tp->gesture.finger_count) {
++		if (tp->gesture.finger_count_pending >= 3 &&
++		    fabs(tp->gesture.hand.width - tp->gesture.hand.rested) >= 1.0) {
++			tp->gesture.hand.rested = tp->gesture.hand.width;
++			libinput_timer_set(&tp->gesture.finger_count_switch_timer,
++					   usec_add(now, HAND_REST_TIMEOUT));
++			return;
++		}
 +		tp_gesture_stop(tp, now);
++		tp->gesture.hand.echo = usec_add(now, HAND_ECHO_TIMEOUT);
 +		tp_gesture_wait_for_fingers(tp, tp->gesture.finger_count_pending, now);
 +		return;
 +	}
@@ -628,7 +891,7 @@ index ae42b51..9482c57 100644
  	tp_gesture_handle_event(tp, GESTURE_EVENT_FINGER_SWITCH_TIMEOUT, now);
  	tp->gesture.finger_count = tp->gesture.finger_count_pending;
  	tp->gesture.finger_count_pending = 0;
-@@ -2234,6 +2643,86 @@ tp_gesture_debounce_finger_changes(struct tp_dispatch *tp)
+@@ -2234,6 +2879,111 @@ tp_gesture_debounce_finger_changes(struct tp_dispatch *tp)
  	abort();
  }
  
@@ -640,6 +903,9 @@ index ae42b51..9482c57 100644
 +tp_gesture_finger_joins(struct tp_dispatch *tp, unsigned int touches, usec_t time)
 +{
 +	if (touches <= tp->gesture.finger_count || touches > HAND_FINGERS)
++		return false;
++	/* Four that swipe go on: tp_gesture_fifth_lands. */
++	if (tp->gesture.state == GESTURE_STATE_SWIPE && tp->gesture.finger_count == 4)
 +		return false;
 +
 +	switch (tp->gesture.state) {
@@ -683,9 +949,13 @@ index ae42b51..9482c57 100644
 +tp_gesture_fingers_leave(struct tp_dispatch *tp, unsigned int touches, usec_t time)
 +{
 +	if (tp->gesture.leaving) {
-+		if (touches > tp->gesture.finger_count_pending)
++		bool echo = usec_cmp(time, tp->gesture.hand.echo) < 0;
++
++		/* Fingertips of a hand that are two again are not a new one. */
++		if (!echo && (touches > tp->gesture.finger_count_pending ||
++			      touches == HAND_FINGERS))
 +			return false;
-+		if (touches < tp->gesture.finger_count_pending)
++		if (touches != tp->gesture.finger_count_pending)
 +			tp_gesture_wait_for_fingers(tp, touches, time);
 +		return true;
 +	}
@@ -702,10 +972,28 @@ index ae42b51..9482c57 100644
 +		}
 +		return true;
 +	case GESTURE_STATE_PINCH:
-+		if (tp->gesture.finger_count_pending == 0)
++		if (tp->gesture.finger_count_pending == 0 ||
++		    (touches < 3 && tp->gesture.finger_count_pending >= 3)) {
++			tp->gesture.hand.rested = tp->gesture.hand.width;
 +			libinput_timer_set(&tp->gesture.finger_count_switch_timer,
-+					   usec_add(time, FINGER_LEAVE_TIMEOUT));
++					   usec_add(time,
++						    touches < 3 ? FINGER_LEAVE_TIMEOUT
++								: HAND_REST_TIMEOUT));
++		}
 +		tp->gesture.finger_count_pending = touches;
++		return true;
++	case GESTURE_STATE_UNKNOWN:
++	case GESTURE_STATE_HOLD:
++		/* Two fingertips may be one contact before the hand has done
++		 * enough to be sure of it. */
++		if (!tp_gesture_is_hand(tp) || touches < 3)
++			return false;
++		if (usec_is_zero(tp->gesture.hand.left))
++			tp->gesture.hand.left = time;
++		if (usec_cmp(time,
++			     usec_add(tp->gesture.hand.left, FINGER_JOIN_TIMEOUT)) >= 0)
++			return false;
++		tp->gesture.finger_count_pending = 0;
 +		return true;
 +	default:
 +		return false;
@@ -715,7 +1003,7 @@ index ae42b51..9482c57 100644
  void
  tp_gesture_update_finger_state(struct tp_dispatch *tp, usec_t time)
  {
-@@ -2245,12 +2734,32 @@ tp_gesture_update_finger_state(struct tp_dispatch *tp, usec_t time)
+@@ -2245,12 +2995,38 @@ tp_gesture_update_finger_state(struct tp_dispatch *tp, usec_t time)
  			active_touches++;
  	}
  
@@ -744,11 +1032,35 @@ index ae42b51..9482c57 100644
 +			tp->gesture.finger_count_pending = 0;
 +		} else if (tp->gesture.state == GESTURE_STATE_SWIPE &&
 +			   tp->gesture.finger_count == 4 && active_touches > 4) {
-+			/* dynOS: the thumb touches the trackpad on the way */
++			/* dynOS: the thumb touches the trackpad on the way, or
++			 * it is the last one of a hand */
++			tp->gesture.finger_count_pending = 0;
++			tp_gesture_fifth_lands(tp, time);
++		} else if (tp->gesture.state == GESTURE_STATE_PINCH &&
++			   tp_gesture_is_hand(tp) && active_touches > HAND_FINGERS) {
++			/* dynOS: the palm of a hand that closes */
 +			tp->gesture.finger_count_pending = 0;
  			/* Immediately switch to new mode to avoid initial latency */
  		} else if (!tp_gesture_debounce_finger_changes(tp)) {
  			tp->gesture.finger_count = active_touches;
+@@ -2258,8 +3034,7 @@ tp_gesture_update_finger_state(struct tp_dispatch *tp, usec_t time)
+ 			/* If in UNKNOWN or POINTER_MOTION state, go back to
+ 			 * NONE to re-evaluate leftmost and rightmost touches
+ 			 */
+-			if (tp->gesture.state == GESTURE_STATE_UNKNOWN ||
+-			    tp->gesture.state == GESTURE_STATE_POINTER_MOTION) {
++			if (tp->gesture.state != GESTURE_STATE_NONE) {
+ 				tp_gesture_handle_event(tp, GESTURE_EVENT_RESET, time);
+ 			}
+ 			/* Else debounce finger changes */
+@@ -2271,6 +3046,7 @@ tp_gesture_update_finger_state(struct tp_dispatch *tp, usec_t time)
+ 		}
+ 	} else {
+ 		tp->gesture.finger_count_pending = 0;
++		tp->gesture.hand.left = usec_from_uint64_t(0);
+ 	}
+ }
+ 
 diff --git a/src/evdev-mt-touchpad-thumb.c b/src/evdev-mt-touchpad-thumb.c
 index 876fe80..f17ac2d 100644
 --- a/src/evdev-mt-touchpad-thumb.c
@@ -774,7 +1086,7 @@ index 876fe80..f17ac2d 100644
  	 * a new touch arrives, mark it as a thumb if it doesn't qualify as a
  	 * 2-finger scroll. Also account for a thumb dropping onto the touchpad
 diff --git a/src/evdev-mt-touchpad.c b/src/evdev-mt-touchpad.c
-index 20092aa..551b0f7 100644
+index 20092aa..9d4c1d9 100644
 --- a/src/evdev-mt-touchpad.c
 +++ b/src/evdev-mt-touchpad.c
 @@ -1280,8 +1280,17 @@ tp_unhover_fake_touches(struct tp_dispatch *tp, usec_t time)
@@ -796,15 +1108,47 @@ index 20092aa..551b0f7 100644
  
  	if (tp->nfingers_down == nfake_touches &&
  	    ((tp->nfingers_down == 0 && !tp_fake_finger_is_touching(tp)) ||
+@@ -1421,6 +1430,10 @@ tp_detect_jumps(const struct tp_dispatch *tp, struct tp_touch *t, usec_t time)
+ 	/* Reference interval from the touchpad the various thresholds
+ 	 * were measured from */
+ 	usec_t reference_interval = usec_from_millis(12);
++	/* dynOS: after a frame that came late the next one follows within a
++	 * millisecond, and what is an ordinary step would be a jump. No
++	 * touchpad measures more often than this. */
++	usec_t shortest_interval = usec_from_millis(6);
+ 
+ 	/* On some touchpads the firmware does funky stuff and we cannot
+ 	 * have our own jump detection, e.g. Lenovo Carbon X1 Gen 6 (see
+@@ -1457,6 +1470,9 @@ tp_detect_jumps(const struct tp_dispatch *tp, struct tp_touch *t, usec_t time)
+ 	    usec_is_zero(tdelta))
+ 		return false;
+ 
++	if (usec_cmp(tdelta, shortest_interval) < 0)
++		tdelta = shortest_interval;
++
+ 	/* We historically expected ~12ms frame intervals, so the numbers
+ 	   below are normalized to that (and that's also where the
+ 	   measured data came from) */
 diff --git a/src/evdev-mt-touchpad.h b/src/evdev-mt-touchpad.h
-index b118eb4..4569c51 100644
+index b118eb4..64c44f0 100644
 --- a/src/evdev-mt-touchpad.h
 +++ b/src/evdev-mt-touchpad.h
-@@ -388,6 +388,8 @@ struct tp_dispatch {
+@@ -388,6 +388,19 @@ struct tp_dispatch {
  		unsigned int finger_count;
  		unsigned int finger_count_pending;
  		struct libinput_timer finger_count_switch_timer;
 +		bool leaving; /* dynOS: it is over, and not all fingers are gone */
++		/* dynOS: the hand, see tp_gesture_follow_hand */
++		struct {
++			uint32_t touches; /* the contacts that were measured last */
++			double width;	  /* mm, whatever became of the contacts */
++			double offset;	  /* what was lost or won with them */
++			double rested;	  /* the width when its end was asked last */
++			usec_t left;	  /* since when not all five are there */
++			usec_t echo;	  /* until then it is still the same one */
++		} hand;
++		struct tp_touch *late; /* dynOS: lands while four swipe */
++		bool late_joins;
 +		struct device_float_coords owed; /* dynOS: way before the swipe */
  		enum tp_gesture_state state;
  		struct tp_touch *touches[2];

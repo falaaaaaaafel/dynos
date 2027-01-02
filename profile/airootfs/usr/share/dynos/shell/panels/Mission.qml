@@ -75,34 +75,42 @@ PanelWindow {
     function toggle(mode) { if (view.shown && view.mode === mode) view.close(); else open(mode) }
 
     // Fingers: `amount` is how far they have moved, 1 is all the way. Up opens Mission Control, down the windows of the
-    // app, spreading them the desktop; the other way closes each again.
+    // app, a hand that opens the desktop; the other way closes each again. Over Horizon they only close that: nothing opens above it.
     function gesture(name, phase, amount) {
+        const now = Date.now()
         if (phase === "start") {
             from = view.there ? view.amount : 0
             opens = !view.shown
             way = 0
             past = []
             pinched = false
-            if (name !== "pinch" && !view.there) { take("all"); view.begin() } // the pictures are on their way before it is known which
+            zero = 0
+            if (name !== "pinch" && !view.there && !desk.horizon.open) { take("all"); view.begin() } // the pictures are on their way before it is known which
         }
         else if (phase === "update") {
-            if (pinched) return
+            if (pinched) { counted = now; return }
+            // A hand that leaves is sometimes counted anew. That is the same movement, and does not take back what it did.
+            if (!way && now - counted < 300) { zero = amount; return }
+            amount -= zero
             if (!way) {
                 if (Math.abs(amount) < 0.02) return
-                // Fingers together open Horizon as soon as that is clear, not when they leave; apart they close it. Once for each time.
-                if (name === "pinch" && !view.shown && (amount < 0 || desk.horizon.open)) {
+                // A hand that closes opens Horizon as soon as that is clear, not when it leaves; one that opens closes it, and so do
+                // fingers that swipe. Once for each time.
+                const over = desk.horizon.open, closes = name === "pinch" && amount < 0
+                if (!view.shown && (closes || over)) {
                     if (Math.abs(amount) < 0.06) return
                     pinched = true
-                    if (amount < 0) desk.horizon.show(); else desk.horizon.close()
+                    counted = now
+                    if (!closes) desk.horizon.close(); else if (!over) desk.horizon.show()
                     return
                 }
                 if (!view.shown) take(name === "pinch" ? "desktop" : amount > 0 ? "all" : "app")
-                way = view.mode === "app" ? -1 : 1
+                way = view.mode === "app" && name !== "pinch" ? -1 : 1 // a hand that closes closes whatever is there
             }
             view.hold(from + way * amount)
-            const now = Date.now()
             past = past.concat([{ t: now, a: view.held }]).filter(p => now - p.t <= 60)
-        } else if (!way) { if (!view.shown) view.close() }
+        } else if (!way) { if (pinched) counted = now; if (!view.shown) view.close() }
+        else if (phase === "cancel") { if (opens) view.close(); else view.open() } // it was not meant: back to where it began
         else {
             // Where they would coast to in 0.25 s decides, as between desktops (dynos/Spaces.hpp): a quarter of the way is enough, so
             // a short flick is too. Fingers that had stopped have no speed.
@@ -114,7 +122,9 @@ PanelWindow {
     property real from: 0
     property int way: 0
     property bool opens: true             // it was closed when the fingers came
-    property bool pinched: false          // these fingers have opened or closed Horizon
+    property bool pinched: false          // these fingers have opened or closed Horizon,
+    property double counted: 0            // and were last heard of then
+    property real zero: 0                 // from here on they count
     property var past: []
 
     MissionView {

@@ -1,5 +1,6 @@
 name: Publish updates
-# Puts dynOS's own packages into the release "updates", where every installed dynOS looks for them (/etc/pacman.conf, [dynos]).
+# Puts dynOS's own packages into the release "updates". A dynOS that knows our key takes them only from the release "signed":
+# tools/sign-updates.sh signs them afterwards, on the computer that has the key. No key is here. (Without a key yet: from "updates".)
 # Only what has passed the tests in the virtual machine goes here: people press Update and get it.
 on:
   workflow_dispatch:

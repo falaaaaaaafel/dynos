@@ -1,5 +1,6 @@
 #include "Desk.hpp"
 #include "Cut.hpp"
+#include "Hang.hpp"
 #include "Held.hpp"
 #include "Menus.hpp"
 #include "Solid.hpp"
@@ -73,6 +74,16 @@ void Desk::covers(QObject* window, const QRectF& part) {
 void Desk::cut(QObject* page, double radius) {
     if (auto* item = qobject_cast<QQuickItem*>(page))
         Cut::of(item)->setRadius(radius);
+}
+
+bool Desk::hangs() const {
+    return Hang::can(m_solid);
+}
+
+void Desk::hang(QObject* menu, QObject* from, const QRectF& at, bool left, bool up, bool beside, int around) {
+    auto *w = qobject_cast<QWindow*>(menu), *below = qobject_cast<QWindow*>(from);
+    if (w && below)
+        Hang::hang(w, below, QRect(qRound(at.x()), qRound(at.y()), qMax(1, qRound(at.width())), qMax(1, qRound(at.height()))), left, up, beside, around);
 }
 
 void Desk::open(const QUrl& what) {

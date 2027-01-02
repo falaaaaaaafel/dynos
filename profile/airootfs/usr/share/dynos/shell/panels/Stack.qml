@@ -42,7 +42,7 @@ Scope {
         return [{ label: "Open", run: () => panel.start("xdg-open", file.path) },
             { label: "Show in Vault", run: () => panel.start("gdbus", "call", "--session", "--dest", "org.freedesktop.FileManager1", "--object-path", "/org/freedesktop/FileManager1", "--method", "org.freedesktop.FileManager1.ShowItems", JSON.stringify([file.url]), "") }, { line: true },
             { label: "Copy", run: () => Quickshell.execDetached(["wl-copy", "--type", "text/uri-list", file.url]) },
-            { label: "Share with AirDrop…", run: () => { panel.close(); panel.desk.act.airdrop([file.path]) } }, { line: true },
+            { label: "Send to Device…", run: () => { panel.close(); panel.desk.act.sendTo([file.path]) } }, { line: true },
             { label: "Move to Trash", run: () => Quickshell.execDetached(["gio", "trash", "--", file.path]) }]
     }
 

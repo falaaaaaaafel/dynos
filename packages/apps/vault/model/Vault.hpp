@@ -43,10 +43,10 @@ class Vault : public QObject {
     Q_INVOKABLE void         openWith(const QString& app, const QStringList& paths, bool always = false);
     Q_INVOKABLE bool         hasTerminal() const;
     Q_INVOKABLE void         terminal(const QString& folder);
-    Q_INVOKABLE bool         hasAirDrop() const;
+    Q_INVOKABLE bool         sendsFiles() const;
     Q_INVOKABLE void         setOpener(const QString& app, const QString& path); // for all files of its kind, without opening it
     Q_INVOKABLE QString      original(const QString& path) const; // what a link leads to; empty if it is no link or leads nowhere
-    Q_INVOKABLE void         airDrop(const QStringList& paths);
+    Q_INVOKABLE void         sendFiles(const QStringList& paths);
     Q_INVOKABLE bool         canPrint(const QStringList& mimes) const;
     Q_INVOKABLE void         print(const QStringList& paths);
 

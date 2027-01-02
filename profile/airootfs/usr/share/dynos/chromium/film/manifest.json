@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "Films on the graphics chip",
+  "version": "1.0",
+  "description": "Asks sites for films in VP9, HEVC or H.264, which the graphics chip of this Mac plays, and not in AV1, which its processor would have to play.",
+  "content_scripts": [{ "matches": ["<all_urls>"], "js": ["film.js"], "run_at": "document_start", "all_frames": true, "match_about_blank": true, "world": "MAIN" }]
+}

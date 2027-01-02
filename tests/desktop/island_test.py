@@ -102,7 +102,7 @@ def run(patched, steps):
     Island {{
         id: island
 """), ("    width: 1600\n    height: 900\n", "    width: 1280\n    height: 800\n"),
-                    ("connectivityService: connM }", 'connectivityService: connM; quickToggleAirDropEnabled: true; function toggleNote(id) { return "" } }'))
+                    ("connectivityService: connM }", 'connectivityService: connM; quickToggleLocalSendEnabled: true; function toggleNote(id) { return "" } }'))
         (work / "tests/harness/scenarios/dynos.json").write_text(json.dumps([{"name": n, "actions": a} for n, a in steps]))
         spec = importlib.util.spec_from_file_location("harness", work / "tests/harness/run.py")
         harness = importlib.util.module_from_spec(spec); spec.loader.exec_module(harness)

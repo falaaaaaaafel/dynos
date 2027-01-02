@@ -90,7 +90,7 @@ Item {
                             onClicked: button => {
                                 if (button === Qt.LeftButton && clickedWith & (Qt.ControlModifier | Qt.MetaModifier) && modelData.location) return bar.space.apart(modelData.location)
                                 if (button === Qt.LeftButton) return bar.go(modelData)
-                                const p = mapToItem(null, width * 0.4, height)
+                                const p = mapToItem(null, clickedAt.x, clickedAt.y)
                                 bar.space.popup(Menus.place(modelData), p.x, p.y, id => bar.space.onPlace(id, modelData))
                             }
                             Glyph {

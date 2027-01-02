@@ -1,5 +1,5 @@
 #!/usr/bin/nft -f
-# What may come in from the network: only what was asked for, and the few things of dynOS that others start (AirDrop, Quick Share, the
+# What may come in from the network: only what was asked for, and the few things of dynOS that others start (LocalSend, Quick Share, the
 # screen of the iPhone). What goes out is free. Loaded by dynos-firewall.service; openings of a person: dynos-firewall open PORT.
 # It replaces only its own table, in one step. Docker, Waydroid and NetworkManager have tables of their own, and nothing here stands
 # between two other computers (no "forward").
@@ -30,8 +30,9 @@ table inet dynos {
         udp dport 5353 accept
         udp dport @asked accept
 
-        # AirDrop, only over its own radio link. Quick Share, while it is on (packages/quickshare/main.rs has the number).
-        iifname "awdl*" tcp dport 8770 accept
+        # LocalSend: who calls out, and who wants to send. Only from addresses that stay inside of a network.
+        ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } meta l4proto { tcp, udp } th dport 53317 accept
+        # Quick Share, while it is on (packages/quickshare/main.rs has the number).
         tcp dport 8772 accept
         # The screen of the iPhone (uxplay -p) and its app (phoneuse), while they run.
         tcp dport { 7000, 7001, 7100, 8778 } accept
