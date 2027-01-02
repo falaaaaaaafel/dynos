@@ -23,6 +23,7 @@ python3 -B tests/apps/gtk_css_test.py >"$t/gtk" 2>&1 && ok "styles for apps of G
 python3 -B tests/shape_icon_test.py >"$t/shape" 2>&1 && ok "one shape for every icon: $(grep -c ^OK "$t/shape") tests passed$(grep "^NOT TESTED" "$t/shape" | sed 's/^/; /' | tr -d '\n')" || { fail "the shape of icons"; grep -v "^OK" "$t/shape"; }
 python3 -B tests/own_icon_test.py >"$t/own" 2>&1 && ok "own icons: $(grep -c ^OK "$t/own") tests passed" || { fail "own icons"; grep -v "^OK" "$t/own"; }
 python3 -B tests/keys_test.py >"$t/keys" 2>&1 && ok "names of keys: $(grep -c ^OK "$t/keys") tests passed$(grep "^NOT TESTED" "$t/keys" | sed 's/^/; /' | tr -d '\n')" || { fail "names of keys"; grep -v "^OK" "$t/keys"; }
+python3 -B tests/crafts/words_test.py >"$t/words" 2>&1 && ok "texts and keys of the office apps: $(grep -oE 'Ran [0-9]+' "$t/words" | cut -d' ' -f2) tests passed" || { fail "texts and keys of the office apps"; cat "$t/words"; }
 # The finger and the password at once: only our own line changes, once, and only where the module is.
 for f in ours theirs; do printf '#%%PAM-1.0\nauth sufficient pam_fprintd.so max-tries=%s timeout=10\nauth include system-auth\n' "$([[ $f == ours ]] && echo 2 || echo 5)" >"$t/$f"; cp "$t/$f" "$t/$f.old"; done
 turn() { sh profile/airootfs/usr/local/lib/dynos/touch-permission "$1" "$2"; }

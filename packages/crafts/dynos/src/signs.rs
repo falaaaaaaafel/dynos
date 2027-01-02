@@ -17,10 +17,10 @@ static ARROWS_AS_PRESSED: AtomicBool = AtomicBool::new(false);
 const TAKEN: [(bool, bool, &str, char); 6] = [
     (false, false, "tab space grave h m period", '⌃'),
     (false, false, "left right up down backspace delete", '⌥'),
-    (true, false, "tab grave q 3 4 5", '⌃'),
+    (true, false, "tab grave space q 2 3 4 5", '⌃'),
     (true, false, "left right up down", '⌥'),
-    (false, true, "h d c q t escape space return equal minus 8", '⌃'),
-    (true, true, "3 4", '⌃'),
+    (false, true, "h d c n q t escape space return equal minus 8", '⌃'),
+    (true, true, "3 4 c v w", '⌃'),
 ];
 
 /// For an app that does something else with the key Q than to end: ⌘Q is always the desktop's.
