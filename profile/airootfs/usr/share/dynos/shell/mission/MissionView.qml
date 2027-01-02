@@ -11,10 +11,10 @@ import "Spread.js" as Spread
 // the windows exactly where they are; each then moves on a spring of its own, a large one more slowly than a small one.
 // While fingers are on the trackpad they lead (`hold`), and when they leave, the windows go on with their speed.
 //
-// Nobody may see where the windows end and the pictures begin. So nothing is shown before every picture is there; then they
-// cover the windows (`covering`), and the windows step out of sight below them in that same picture (`laid`, hyprland.lua). The next
-// one is the first step of the way. Where the panel was there already, the windows have to say first that they are `away`. Back the
-// same way; but a picture is solid where the window has glass, so there it fades into the window below it (`melt`). What is not a window stays what it is: the wallpaper, the Dock and the bar are never drawn here.
+// Nobody may see where the windows end and the pictures begin. So nothing is shown before every picture is there; then the panel comes with
+// them (`covering`), and from that frame on the compositor leaves the windows out. The next one is the first step of the way (`laid`).
+// Back in their places the pictures are what the windows are, and the panel simply goes: the compositor lets its last picture dissolve over
+// them (packages/hyprland/dynos/Overview.hpp). What is not a window stays what it is: the wallpaper, the Dock and the bar are never drawn here.
 Item {
     id: mission
     required property var look
@@ -28,7 +28,7 @@ Item {
     property Component picture            // draws a window; it gets `handle`
     property bool there: false            // from the first touch until everything is back in its place
     property bool covering: false         // the pictures are there: its panel comes with them
-    property bool away: true              // the windows below are out of sight
+    property real dots: 1                 // pixels in one of these lengths
     property bool revealed: false         // things may move
     property bool shown: false
     property real held: -1
@@ -37,15 +37,14 @@ Item {
     signal desktopPicked(int id)
     signal desktopWanted()
     signal carriedTo(string address, int id)
-    signal cover(bool yes)                // the windows below have to go out of sight, or come back; then `away` follows
     signal finished()                     // everything is back in its place
     signal grab()
     signal go(real goal, real speed)
     signal step(real dt)
-    signal renew()
 
     readonly property var drawn: windows.filter(w => w.desktop === desktop).sort((a, b) => (a.depth || 0) - (b.depth || 0)) // the highest lies on top
-    property var gone: ({})               // address: the desktop it was carried to
+    property var gone: ({})               // address: the desktop it was carried to; -1: its app has ended meanwhile
+    function send(address, to) { gone = Object.assign({}, gone, { [address]: to }); if (over === address) over = "" }
     readonly property var mine: windows.filter(w => w.desktop === desktop && !gone[w.address] && (mode !== "app" || !app || w.app === app))
     readonly property real above: mode === "all" ? bar + 134 : bar + 24
     readonly property var places: mode === "desktop" ? Spread.aside(mine, { x: 0, y: 0, w: width, h: height }, 14)
@@ -56,22 +55,18 @@ Item {
     function begin() { there = true }
     function hold(amount) {
         begin()
-        freeze()
         if (held < 0) { grab(); lead.jump(0); lead.goal = revealed ? 1 : 0 }
         held = Math.max(0, Math.min(1.06, amount))
     }
-    function open(speed) { begin(); freeze(); shown = true; let_(1, speed || 0) }
+    function open(speed) { begin(); shown = true; let_(1, speed || 0) }
     function close(speed) { shown = false; let_(0, speed || 0) }
     function let_(goal, speed) {
         if (revealed) go(goal, speed)
         else waiting = { goal: goal, speed: speed }
         held = -1
-        if (!goal) again.restart()
-        else settle()
+        settle()
     }
     property var waiting: null
-    // The app that gets the keyboard back looks different again; the picture has to show that before it goes.
-    Timer { id: again; interval: 60; onTriggered: if (mission.there && !mission.shown) mission.renew() }
 
     // Fingers do not wait for the pictures, so the windows are behind them when they come into sight, and catch up.
     Body { id: lead; size: 300; fine: 0.002; Component.onCompleted: jump(1) }
@@ -81,8 +76,6 @@ Item {
     readonly property bool ready: there && width > 0 && lacking === 0
     onThereChanged: {
         if (there) return void lead.jump(revealed ? lead.value : 0)
-        melt.stop()
-        solid = 1
         covering = revealed = false
         waiting = null
         gone = ({})
@@ -91,19 +84,18 @@ Item {
     // What never comes is not waited for.
     FrameAnimation { running: mission.there && !mission.covering; onTriggered: if (mission.ready || elapsedTime > 0.3) mission.covering = true }
     onReadyChanged: if (ready) covering = true
-    onCoveringChanged: if (covering) { cover(true); late.restart(); reveal() }
-    Timer { id: late; interval: 600; onTriggered: mission.reveal(true) } // nobody answered
-    onAwayChanged: if (away) reveal(); else if (landing) Qt.callLater(end)
+    onCoveringChanged: if (covering) late.restart(); else late.stop()
+    Timer { id: late; interval: 600; onTriggered: mission.reveal() } // nothing was drawn
     // The panel draws its first picture. What moves takes its first step right after that, and not a tick later.
     function laid() {
         if (!covering || revealed || !there) return
-        reveal(true)
+        reveal()
         Qt.callLater(first)
     }
     function first() { step(Beats.one()) }
     onStep: dt => { for (const body of [lead, veil]) if (body.moving) body.step(dt) }
-    function reveal(anyway) {
-        if (revealed || !covering || !there || !(away || anyway)) return
+    function reveal() {
+        if (revealed || !covering || !there) return
         late.stop()
         revealed = true
         lead.goal = 1
@@ -113,32 +105,11 @@ Item {
         settle()
     }
 
-    // Everything lies where it was: the windows come back below the pictures, and then the pictures go.
+    // Everything lies where it was.
     readonly property bool still: held < 0 && moving === 0 && !veil.moving
-    property bool landing: false
     onStillChanged: settle()
     function settle() { Qt.callLater(land) }
-    function land() {
-        if (!there || !still || shown || waiting && covering || landing || melting) return
-        if (!covering) return void (there = false)
-        landing = true
-        if (!away) return end()
-        cover(false)
-        lost.restart()
-    }
-    Timer { id: lost; interval: 150; onTriggered: mission.end() }
-    function end() {
-        if (!landing) return
-        lost.stop()
-        landing = false
-        if (shown || held >= 0) return void (away ? 0 : cover(true)) // opened again in that moment
-        if (away) there = false // nobody brought the windows back
-        else melt.start()
-    }
-    readonly property alias melting: melt.running
-    property real solid: 1
-    NumberAnimation { id: melt; target: mission; property: "solid"; from: 1; to: 0; duration: 150; easing.type: Easing.InOutSine; onFinished: mission.there = false }
-    function freeze() { if (!melt.running) return; melt.stop(); solid = 1; cover(true) } // opened again while it fades
+    function land() { if (there && still && !shown && !(waiting && covering)) there = false }
 
     // Let go, a thing takes the speed of the fingers along, but never so much that it would go past its place.
     function let_go(body, at, goal, speed) {
@@ -187,18 +158,22 @@ Item {
                         Body { id: catches; size: 80; material: Newton.RUBBER; fine: 0.001; goal: mission.target === chip.modelData.id ? 0.08 : 0 }
                         scale: 1 + catches.value
                         Image { id: small; anchors.fill: parent; source: mission.wallpaper; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(280, 180) }
-                        Repeater {
-                            model: mission.windows.filter(w => (mission.gone[w.address] || w.desktop) === chip.modelData.id).reverse()
-                            Rectangle {
-                                required property var modelData
-                                x: modelData.x * chip.part
-                                y: modelData.y * chip.part
-                                width: Math.max(6, modelData.w * chip.part)
-                                height: Math.max(5, modelData.h * chip.part)
-                                radius: 2.5
-                                color: mission.look.dark ? "#2c2c2e" : "#f4f4f6"
-                                border { width: 0.5; color: mission.look.line }
-                                AppIcon { anchors.centerIn: parent; width: Math.min(24, parent.width * 0.7, parent.height * 0.8); height: width; source: parent.modelData.source; plate: parent.modelData.plate; dark: mission.look.dark; sharp: 48 }
+                        Item { // a window can reach beyond the edge of its desktop, and its picture must not
+                            anchors.fill: parent
+                            clip: true
+                            Repeater {
+                                model: mission.windows.filter(w => (mission.gone[w.address] || w.desktop) === chip.modelData.id).reverse()
+                                Rectangle {
+                                    required property var modelData
+                                    x: modelData.x * chip.part
+                                    y: modelData.y * chip.part
+                                    width: Math.max(6, modelData.w * chip.part)
+                                    height: Math.max(5, modelData.h * chip.part)
+                                    radius: 2.5
+                                    color: mission.look.dark ? "#2c2c2e" : "#f4f4f6"
+                                    border { width: 0.5; color: mission.look.line }
+                                    AppIcon { anchors.centerIn: parent; width: Math.min(24, parent.width * 0.7, parent.height * 0.8); height: width; source: parent.modelData.source; plate: parent.modelData.plate; dark: mission.look.dark; sharp: 48 }
+                                }
                             }
                         }
                         Rectangle { anchors { fill: parent; margins: -3 } color: "transparent"; radius: Corner.around(4, 3); border { width: 3; color: chip.now ? mission.look.accent : mission.target === chip.modelData.id ? "#ffffff" : "transparent" } }
@@ -253,13 +228,15 @@ Item {
             Component.onDestruction: { if (counted) mission.moving -= 1; if (!came) mission.lacking -= 1 }
             property bool came: false
             Component.onCompleted: { mission.lacking += 1; come() }
-            function come() { if (!came && live.loaded) { came = true; mission.lacking -= 1 } }
+            function come() {
+                if (!came && live.loaded) { came = true; mission.lacking -= 1 }
+                else if (came && !live.loaded && mission.there) mission.send(modelData.address, -1) // there is nothing behind it any more: no empty box
+            }
             Connections {
                 target: mission
                 function onGrab() { win.from = move.value }
                 function onGo(goal, speed) { if (mission.held >= 0) mission.let_go(move, win.t, goal, speed); else move.goal = goal }
                 function onStep(dt) { if (move.moving) move.step(dt) }
-                function onRenew() { live.renew() }
             }
 
             // Let go anywhere, it flies back on a spring with the speed of the hand; carried, it hangs from the pointer.
@@ -284,9 +261,9 @@ Item {
             WindowPicture {
                 id: live
                 anchors.fill: parent
-                opacity: mission.solid
-                layer.enabled: mission.melting // as one picture, or the paper below it would be seen through its letters
-                alone: !mission.melting
+                restX: win.modelData.x
+                restY: win.modelData.y
+                dots: mission.dots
                 onLoadedChanged: win.come()
                 look: mission.look
                 picture: mission.picture
@@ -325,7 +302,7 @@ Item {
                     const to = mission.target
                     mission.target = -1
                     if (to > 0 && to !== mission.desktop) {
-                        mission.gone = Object.assign({}, mission.gone, { [win.modelData.address]: to })
+                        mission.send(win.modelData.address, to)
                         return mission.carriedTo(win.modelData.address, to)
                     }
                     backX.jump(activeTranslation.x)

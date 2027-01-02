@@ -11,6 +11,7 @@ Item {
     id: view
     required property var look
     property var windows: []              // [{ address, title, w, h, edge, active, full, handle, put, source, plate }], the last used first
+    property real dots: Screen.devicePixelRatio // pixels in one of these lengths (WindowPicture.qml)
     property Component picture            // draws a window; it gets `handle`
     property real most: 1200              // how wide it may be
     property bool open: false
@@ -91,6 +92,7 @@ Item {
                     title: card.window.title || ""
                     active: card.window.active === true
                     full: card.window.full === true
+                    dots: view.dots
                 }
                 // No picture (yet): the app itself stands for it.
                 AppIcon {

@@ -8,7 +8,7 @@
 # The title bars come from DynoShell: import_titlebars.py turns its plugin into dynos/titlebar*.cpp.
 pkgname=hyprland
 pkgver=0.57.2
-pkgrel=6.32
+pkgrel=6.33
 pkgdesc='The compositor of dynOS: Hyprland with Command keys, physics, and title bars built in'
 arch=(x86_64)
 url=https://github.com/hyprwm/Hyprland
@@ -65,6 +65,7 @@ check() {
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/parallax-test.cpp" -o parallax-test && ./parallax-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/lights-test.cpp" -o lights-test && ./lights-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/part-test.cpp" -o part-test && ./part-test
+    g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/overview-test.cpp" -o overview-test $(pkg-config --cflags --libs hyprutils) && ./overview-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/places-test.cpp" -o places-test && ./places-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/morph-test.cpp" -o morph-test && ./morph-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/quick-test.cpp" -o quick-test && ./quick-test

@@ -32,9 +32,7 @@ Item {
     function dispatch(what) { lua("hl.dispatch(" + what + ")") }
     function text(s) { return '"' + String(s).replace(/[\\"]/g, "\\$&").replace(/\n/g, " ") + '"' }
 
-    // Mission Control shows pictures of the windows of a screen, and the windows step aside for them (hyprland.lua).
-    property bool away: false
-    function hideWindows(yes, screen) { ask("/eval DYNOS_AWAY(" + yes + ", " + text(screen) + ")", a => { if (a.trim() === "ok") away = yes; else console.warn("windows stay: " + a) }) }
+    property bool away: false             // Mission Control shows pictures of the windows, and they are out of sight
 
     function press(shortcut) { tell("press " + shortcut) }
     function raise(address) {           // not `focus`: an Item has a property of that name
@@ -106,7 +104,7 @@ Item {
             if (event.name === "configreloaded") compositor.reloaded()
             if (event.name === "closewindow") { compositor.gone("0x" + event.data.replace(/^0x/, "")); compositor.heard("0x" + event.data.replace(/^0x/, "")) }
             if (compositor.changes.includes(event.name)) compositor.refresh()
-            else if (event.name === "openlayer" && event.data === "dynos-mission") compositor.away = true
+            else if (event.data === "dynos-mission" && /^(open|close)layer$/.test(event.name)) compositor.away = event.name === "openlayer"
             else if (event.name === "openlayer" && /^(dynos-dock|dynoshell)/.test(event.data)) compositor.measure()
             else if (event.name === "dynos") {
                 const at = event.data.indexOf(",")

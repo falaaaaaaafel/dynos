@@ -1,11 +1,13 @@
 #include "Panes.hpp"
 #include "Newton.hpp"
 #include "Optics.hpp"
+#include "Overview.hpp"
 #include "Throw.hpp"
 
 #include "../config/ConfigValue.hpp"
 #include "../desktop/view/LayerSurface.hpp"
 #include "../desktop/view/WLSurface.hpp"
+#include "../desktop/view/window/Window.hpp"
 #include "../output/Monitor.hpp"
 #include "../output/MonitorResources.hpp"
 #include "../render/OpenGL.hpp"
@@ -115,6 +117,7 @@ struct Dynos::SPane {
     int                               nth = 0;
     SKey                              key;
     CRegion                           stale; // changed since it was drawn
+    CRegion                           missing; // never drawn
     Time::steady_tp                   used;
 
     CBox                              whole; // the pixels it touches
@@ -245,6 +248,10 @@ static bool canPlan(CRenderContext& ctx) {
         return false;
     return !*PCOLOURS || !g_pHyprRenderer->workBufferImageDescription(ctx)->needsCM(NColorManagement::getDefaultImageDescription());
 }
+
+// The glass of something that is drawn as it is on the screen, but not for it (Overview.hpp): the pane that is kept, whatever is behind it
+// now. What of it was never drawn shows the desktop.
+static void planPortrait(CRenderContext& ctx, const std::vector<IPassElement*>& elements);
 
 static bool still(const SRenderModifData* modif) {
     return !modif || !modif->enabled || modif->modifs.empty();
@@ -446,6 +453,10 @@ SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement
         if (element->type() == EK_TEXTURE)
             static_cast<CTexPassElement*>(element)->m_data.glass.reset();
     }
+    if (CPortrait::now()) {
+        planPortrait(ctx, elements);
+        return {};
+    }
     if (!canPlan(ctx))
         return {};
 
@@ -513,6 +524,11 @@ SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement
             if (OWN != damages.end())
                 behind.add(OWN->second);
         };
+        // Someone takes a portrait of this window after this frame, and that shows also what others cover now.
+        const bool ASKED = element.surfaceElement() && portraitAsked(element.surfaceElement()->m_data.pWindow);
+        if (ASKED)
+            ctx.m_data.noSimplify = true;
+
         SWanted want;
         CBox    clip;
         auto    kind = eGlass::OTHER;
@@ -547,17 +563,19 @@ SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement
             if (pane.key != KEY) {
                 pane.key = KEY;
                 divide(pane);
-                pane.stale = pane.whole;
+                pane.stale = pane.missing = pane.whole;
             }
             if (!fits(pane))
-                pane.stale = pane.whole;
+                pane.stale = pane.missing = pane.whole;
             becomesStale(pane, behind);
 
             auto plan   = makeShared<SPanePlan>();
             plan->pane  = *it;
             plan->there = there;
             plan->hidden = want.hidden;
-            plan->fresh = pane.stale.copy().intersect(SCREEN).intersect(want.box).subtract(covered[i]).subtract(want.hidden);
+            plan->fresh = pane.stale.copy().intersect(SCREEN).intersect(want.box).subtract(want.hidden);
+            if (!ASKED)
+                plan->fresh.subtract(covered[i]);
             simplify(plan->fresh, 12);
             if (!plan->fresh.empty())
                 plan->needs = plan->fresh.copy().expand(std::ceil(reachOf(pane.key))).intersect(surroundings(pane.key, MONITOR->m_transformedSize));
@@ -609,12 +627,117 @@ SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement
         DONE();
     }
 
-    // Panes that are not in this frame may come back. Nobody knows then what was behind them, so everything counts.
+    // Panes that are not in this frame may come back. Nobody knows then what was behind them, so everything counts. Below the overview
+    // the windows are not drawn, and their glass has to be there when a picture of one is taken again.
+    const bool AWAY = !!overviewOn(MONITOR);
     for (const auto& pane : screen->panes)
         if (!seen.contains(pane.get()))
             becomesStale(*pane, any);
-    std::erase_if(screen->panes, [&](const auto& pane) { return NOW - pane->used > LIFETIME; });
+    std::erase_if(screen->panes, [&](const auto& pane) {
+        if (AWAY)
+            pane->used = NOW;
+        return NOW - pane->used > LIFETIME;
+    });
     return all;
+}
+
+bool Dynos::glassKept(PHLWINDOW window) {
+    const auto MONITOR = window ? window->m_monitor.lock() : nullptr;
+    const auto SCREEN  = MONITOR && MONITOR->resources() ? MONITOR->resources()->m_glass : nullptr;
+    const auto SURFACE = window && window->wlSurface() ? window->wlSurface()->resource() : nullptr;
+    if (!SCREEN || !SURFACE)
+        return false;
+    bool any = false;
+    for (const auto& pane : SCREEN->panes) {
+        if (pane->of != SURFACE.get())
+            continue;
+        if (!pane->missing.empty() || !fits(*pane))
+            return false;
+        any = true;
+    }
+    return any;
+}
+
+static void planPortrait(CRenderContext& ctx, const std::vector<IPassElement*>& elements) {
+    const auto& PORTRAIT = *CPortrait::now();
+    const auto  MONITOR  = ctx.m_data.pMonitor.lock();
+    const bool  PANES    = usesPanes() && MONITOR && MONITOR->resources() && g_pHyprOpenGL;
+    if (PANES && !MONITOR->resources()->m_glass)
+        MONITOR->resources()->m_glass = makeGlassScreen();
+
+    std::map<const void*, int> times;
+    for (auto* each : elements) {
+        auto& element = *each;
+        auto* surface = element.surfaceElement();
+        if (!element.needsLiveBlurCached && !(surface && surface->m_data.morph))
+            continue;
+        SWanted want;
+        auto    kind = eGlass::OTHER;
+        if (surface && PANES)
+            kind = surface->m_data.morph ? wanted(ctx, *surface->m_data.morph, nullptr, want) : wanted(ctx, *surface, element.barAbove(), nullptr, want);
+        element.needsLiveBlurCached = false; // what has been drawn so far is not what is behind it
+        if (kind != eGlass::PANE) {
+            if (kind == eGlass::OTHER && surface && !surface->m_data.morph)
+                surface->m_data.blur = false;
+            continue;
+        }
+
+        const auto& KEPT   = MONITOR->resources()->m_glass->panes;
+        const auto  NAME   = nameOf(element);
+        const auto  paneOf = [&](const SKey& here, float there, int nth) -> SP<SPanePlan> {
+            auto plan    = makeShared<SPanePlan>();
+            plan->there  = there;
+            plan->hidden = want.hidden;
+            auto key     = here;
+            key.box.translate(PORTRAIT.m_at);
+            // It may have been drawn at another place since: on a desktop that slides, or before the window moved.
+            const auto IT = std::ranges::find_if(KEPT, [&](const auto& pane) {
+                auto moved = key;
+                moved.box  = {pane->key.box.pos(), key.box.size()};
+                return pane->nth == nth && pane->of == NAME && pane->key == moved && fits(*pane);
+            });
+            if (IT != KEPT.end()) {
+                plan->pane  = *IT;
+                plan->shift = plan->pane->key.box.pos() - here.box.pos();
+                plan->fresh = plan->pane->missing.copy().subtract(want.hidden.copy().translate(plan->shift));
+                plan->pane->used = Time::steadyNow();
+            } else {
+                plan->pane      = makeShared<SPane>();
+                plan->pane->of  = NAME;
+                plan->pane->nth = nth;
+                plan->pane->key = key;
+                divide(*plan->pane);
+                plan->pane->stale = plan->pane->missing = plan->fresh = plan->pane->whole;
+                plan->shift       = PORTRAIT.m_at;
+            }
+            if (!plan->fresh.empty() && !PORTRAIT.m_behind)
+                return nullptr;
+            plan->from = PORTRAIT.m_behind;
+            return plan;
+        };
+        const auto planFor = [&](const SKey& KEY, float there) {
+            const int  NTH  = times[NAME]++;
+            const auto PLAN = paneOf(KEY, there, NTH);
+            if (const auto SOFTER = PLAN ? cardsOf(KEY) : std::nullopt)
+                PLAN->cards = paneOf(*SOFTER, there, CARDS + NTH);
+            return PLAN;
+        };
+        const auto plan = planFor(want.key, want.there);
+        auto       last = plan;
+        for (const auto& [KEY, THERE] : want.more) {
+            const auto NEXT = planFor(KEY, THERE);
+            if (NEXT && last) {
+                last->next = NEXT;
+                last       = NEXT;
+            }
+        }
+        if (!plan) {
+            if (!surface->m_data.morph)
+                surface->m_data.blur = false;
+            continue;
+        }
+        element.glass = surface->glass = plan;
+    }
 }
 
 // ---- drawing ---------------------------------------------------------------------------
@@ -685,7 +808,7 @@ void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
         return;
     auto&      pane   = *plan->pane;
     const auto SCREEN = ctx.m_data.pMonitor->resources()->m_glass;
-    const auto SOURCE = !ctx.m_backdropCaptures.empty() && ctx.m_backdropCaptures.back().framebuffer ? ctx.m_backdropCaptures.back().framebuffer : ctx.m_data.currentFB;
+    const auto SOURCE = plan->from ? plan->from : !ctx.m_backdropCaptures.empty() && ctx.m_backdropCaptures.back().framebuffer ? ctx.m_backdropCaptures.back().framebuffer : ctx.m_data.currentFB;
     if (!SCREEN || !SOURCE || !SOURCE->getTexture())
         return;
 
@@ -785,6 +908,7 @@ void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
         }
     }
     pane.stale.subtract(plan->fresh);
+    pane.missing.subtract(plan->fresh);
     plan->fresh.clear(); // an app below a title bar is drawn in two parts, and the first is there when the second is drawn
 }
 
@@ -800,9 +924,10 @@ static void lay(CRenderContext& ctx, SPanePlan& plan, float alpha, const CRegion
     alpha *= plan.there;
     if (alpha <= 0 || !fits(*plan.pane))
         return;
-    const auto where = all.copy().subtract(plan.hidden); // the surface is opaque there, and the picture was not kept up to date (planGlass)
+    const auto where = all.copy().subtract(plan.hidden).translate(plan.shift); // the surface is opaque there, and the picture was not kept up to date (planGlass)
     if (where.empty())
         return;
+    const auto HERE = [&](const CRegion& there) { return plan.shift == Vector2D{} ? there.copy() : there.copy().translate(-plan.shift); };
     auto&      gl     = *g_pHyprOpenGL;
     const auto BEFORE = gl.blendEnabled();
     auto&      pane   = *plan.pane;
@@ -822,9 +947,9 @@ static void lay(CRenderContext& ctx, SPanePlan& plan, float alpha, const CRegion
     if (CRegion level = where.copy().intersect(pane.level); !level.empty()) {
         const auto FROM = levelFrom(pane) * SMALL, SIZE = pane.pictures[0]->m_size * SMALL;
         look(0, pane.pictures[0]->getTexture());
-        shader->setUniformFloat4(SHADER_GLASS_FROM, FROM.x, FROM.y, 1 / SIZE.x, 1 / SIZE.y);
+        shader->setUniformFloat4(SHADER_GLASS_FROM, FROM.x - plan.shift.x, FROM.y - plan.shift.y, 1 / SIZE.x, 1 / SIZE.y);
         gl.blend(alpha < 1.F || over.surface);
-        fill(ctx, shader, level);
+        fill(ctx, shader, HERE(level));
     }
     gl.blend(true);
     const CRegion EDGE = where.copy().intersect(pane.whole).subtract(pane.level);
@@ -835,8 +960,8 @@ static void lay(CRenderContext& ctx, SPanePlan& plan, float alpha, const CRegion
         const auto& FB   = pane.pictures[STRIP.picture];
         const auto  FROM = STRIP.box.pos() - STRIP.in;
         look(0, FB->getTexture());
-        shader->setUniformFloat4(SHADER_GLASS_FROM, FROM.x, FROM.y, 1 / FB->m_size.x, 1 / FB->m_size.y);
-        fill(ctx, shader, PART);
+        shader->setUniformFloat4(SHADER_GLASS_FROM, FROM.x - plan.shift.x, FROM.y - plan.shift.y, 1 / FB->m_size.x, 1 / FB->m_size.y);
+        fill(ctx, shader, HERE(PART));
     }
     gl.blend(BEFORE);
 }

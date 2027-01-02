@@ -8,6 +8,8 @@
 #endif
 
 #define DYNO_HYPR 57 // dynOS builds this into Hyprland 0.57
+#include "Overview.hpp"
+
 #include "../Compositor.hpp"
 #include "../config/ConfigValue.hpp"
 #include "../config/shared/animation/AnimationTree.hpp"
@@ -194,7 +196,8 @@ namespace Compat {
     inline std::string windowClass(PHLWINDOW w) { return w->metadata().appID(); }
     inline float       rounding(PHLWINDOW w) { return w->presentation().rounding(); }
     inline float       roundingPower(PHLWINDOW w) { return w->presentation().roundingPower(); }
-    inline Vector2D    floatingOffset(PHLWINDOW w) { return w->presentation().floatingOffset(); }
+    // In a portrait the window is where it rests (Overview.hpp).
+    inline Vector2D    floatingOffset(PHLWINDOW w) { return Dynos::CPortrait::now() ? Vector2D{} : w->presentation().floatingOffset(); }
     inline bool        pinned(PHLWINDOW w) { return !!(w->m_state & Desktop::View::WINDOW_STATE_PINNED); }
     inline bool        floating(PHLWINDOW w) { return w->isFloating(); }
     inline bool        noBorder(PHLWINDOW w) { return w->backend().traits().suggestsNoBorder || w->backend().traits().overrideRedirect; }
@@ -707,7 +710,8 @@ namespace Compat {
             auto&      context = event.context->get();
             const auto WINDOW  = context.m_data.currentWindow.lock();
             look(WINDOW, IHyprRenderer::currentPass(context), event.stage == RENDER_PRE_WINDOW,
-                 context.m_renderingSnapshot                                                         ? FOR_FADE :
+                 Dynos::CPortrait::now()                                                             ? FOR_SCREEN : // as it is there
+                     context.m_renderingSnapshot                                                     ? FOR_FADE :
                      context.m_renderingCapture || context.m_data.projectionType != RPT_MONITOR ? FOR_SOMEONE :
                                                                                                   FOR_SCREEN);
         }));

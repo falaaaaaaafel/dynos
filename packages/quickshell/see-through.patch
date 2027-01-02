@@ -1,0 +1,38 @@
+A captured window that has alpha must be mixed with what lies under it: Qt does not do that unless it is told, and the
+window of the shell got a hole there.
+diff --git a/src/wayland/buffer/dmabuf.cpp b/src/wayland/buffer/dmabuf.cpp
+index ada2874..5d7d47b 100644
+--- a/src/wayland/buffer/dmabuf.cpp
++++ b/src/wayland/buffer/dmabuf.cpp
+@@ -99,6 +99,12 @@ bool drmFormatHasAlpha(uint32_t drmFormat) {
+ 	}
+ }
+ 
++// Without it Qt draws the texture with blending off, and what should be seen through is a hole in the window.
++QQuickWindow::CreateTextureOptions textureOptions(uint32_t drmFormat) {
++	return drmFormatHasAlpha(drmFormat) ? QQuickWindow::TextureHasAlphaChannel
++	                                    : QQuickWindow::CreateTextureOptions();
++}
++
+ template <typename T>
+ T eglProc(const char* name) {
+ 	auto* proc = reinterpret_cast<T>(eglGetProcAddress(name));
+@@ -1007,7 +1013,8 @@ WlBufferQSGTexture* WlDmaBuffer::createQsgTextureGl(QQuickWindow* window) const
+ 	auto* qsgTexture = QNativeInterface::QSGOpenGLTexture::fromNative(
+ 	    glTexture,
+ 	    window,
+-	    QSize(static_cast<int>(this->width), static_cast<int>(this->height))
++	    QSize(static_cast<int>(this->width), static_cast<int>(this->height)),
++	    textureOptions(this->format)
+ 	);
+ 
+ 	auto* tex = new WlDmaBufferQSGTexture(eglImage, glTexture, qsgTexture);
+@@ -1263,7 +1270,7 @@ WlBufferQSGTexture* WlDmaBuffer::createQsgTextureVulkan(QQuickWindow* window) co
+ 		    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+ 		    static_cast<uint>(vkFormat),
+ 		    QSize(static_cast<int>(this->width), static_cast<int>(this->height)),
+-		    {}
++		    textureOptions(this->format)
+ 		);
+ 
+ 		// For opaque DRM formats (XRGB, XBGR, etc.), the alpha bytes are underfined.

@@ -47,28 +47,11 @@ hl.layer_rule({ name = "dynoshell-prompter", match = { namespace = "^(dynoshell-
 hl.layer_rule({ name = "dynos-panels", match = { namespace = "dynos-.*" }, no_anim = true }) -- nor fade: a menu, a sheet, Horizon fade by themselves (shell/physics/Morph.js)
 
 -- Mission Control ------------------------------------------------------------------------------------------------
--- It moves pictures of the windows (shell/panels/Mission.qml). The windows themselves are out of sight for as long as
--- it is there, from the frame on in which its panel comes; when that goes, however it goes, they are back. A window that comes back does so at once, so the rule that
--- keeps it from fading ends later than the one that hides it.
-local hidden, sudden = {}, {}
-local everywhere = { class = ".*" }
-local through = hl.window_rule({ name = "dynos-through", match = everywhere, no_focus = true, enabled = false })
+-- It moves pictures of the windows (shell/panels/Mission.qml), and the compositor leaves the windows out for as long as it is there
+-- (packages/hyprland/dynos/Overview.hpp). On the empty desktop they would still take the clicks.
+local through = hl.window_rule({ name = "dynos-through", match = { class = ".*" }, no_focus = true, enabled = false })
 function DYNOS_THROUGH(yes) through:set_enabled(yes) end
-function DYNOS_AWAY(yes, screen)
-    if yes and not hidden[screen] then
-        local there = { workspace = "m[" .. screen .. "]" }
-        sudden[screen] = hl.window_rule({ name = "dynos-sudden-" .. screen, match = there, no_anim = true, enabled = false })
-        hidden[screen] = hl.window_rule({ name = "dynos-away-" .. screen, match = there, opacity = "0 override 0 override 0 override", enabled = false })
-    end
-    if yes then sudden[screen]:set_enabled(true) end
-    if hidden[screen] then hidden[screen]:set_enabled(yes) end
-end
-hl.on("layer.opened", function(layer) if layer.namespace == "dynos-mission" then DYNOS_AWAY(true, layer.monitor.name) end end)
-hl.on("layer.closed", function(layer)
-    if layer.namespace ~= "dynos-mission" then return end
-    through:set_enabled(false)
-    for screen, rule in pairs(hidden) do rule:set_enabled(false); sudden[screen]:set_enabled(false) end
-end)
+hl.on("layer.closed", function(layer) if layer.namespace == "dynos-mission" then through:set_enabled(false) end end)
 
 -- Windows float, as on a Mac -------------------------------------------------------------------------------------
 hl.window_rule({ name = "dynos-floating", match = { class = ".+" }, float = true })

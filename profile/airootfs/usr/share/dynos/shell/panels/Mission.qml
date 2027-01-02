@@ -5,8 +5,9 @@ import Quickshell.Wayland
 import "../mission"
 import "../physics"
 
-// Mission Control over the whole screen. The windows in it are pictures from the compositor, which keeps the windows themselves
-// out of sight for that time (DYNOS_AWAY in hyprland.lua). The bar and the Dock stay, and take clicks as always.
+// Mission Control over the whole screen. The windows in it are portraits from the compositor, which leaves the windows themselves out for as
+// long as this panel is there, and draws it in their place, below the Dock and the bar (packages/hyprland/dynos/Overview.hpp). Those stay,
+// and take clicks as always.
 PanelWindow {
     id: panel
     required property var desk
@@ -16,18 +17,16 @@ PanelWindow {
 
     screen: desk.screen
     anchors { top: true; bottom: true; left: true; right: true }
-    visible: view.covering // from its first frame on it shows the windows where they are: the compositor hides them in that frame
+    visible: view.covering // from its first frame on it shows the windows where they are
     color: "transparent"
-    property bool stood: false            // it was still there when it opened: the windows do not go by its first picture then, they are told
-    Pulse { onLastChanged: if (!panel.stood) view.laid() }
+    Pulse { onLastChanged: view.laid() }
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "dynos-mission"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: !view.shown ? WlrKeyboardFocus.None : view.mode === "desktop" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive
 
     // The bar and the Dock take their clicks themselves; with the windows aside, the desktop too.
-    mask: view.melting ? none : view.mode === "desktop" && view.shown ? rims : whole
-    Region { id: none }
+    mask: view.mode === "desktop" && view.shown ? rims : whole
     Region {
         id: whole
         width: panel.width
@@ -118,11 +117,10 @@ PanelWindow {
         look: panel.desk.look
         wallpaper: panel.desk.settings.wallpaper
         bar: panel.taken[1]
-        away: panel.compositor.away
-        onCover: yes => { panel.stood = yes && panel.backingWindowVisible; if (!yes || panel.stood) panel.compositor.hideWindows(yes, panel.screen.name) }
+        dots: panel.devicePixelRatio || 1
         focus: true
         picture: ScreencopyView { property var handle: null; captureSource: handle }
-        onFinished: { if (panel.compositor.away) panel.compositor.hideWindows(false, panel.screen.name); Qt.callLater(panel.rest) }
+        onFinished: Qt.callLater(panel.rest)
         onPicked: address => panel.compositor.raise(address)
         onDesktopPicked: id => panel.compositor.show(id)
         onDesktopWanted: { const last = Math.max(...desktops.map(d => d.id)); desktops = desktops.concat([{ id: last + 1, name: "Desktop " + (desktops.length + 1) }]) }

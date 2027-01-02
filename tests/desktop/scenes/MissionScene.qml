@@ -27,6 +27,7 @@ Item {
         id: mission
         anchors.fill: parent
         look: theme
+        onCoveringChanged: if (covering) laid()
         windows: scene.windows
         desktops: [{ id: 1, name: "Desktop 1" }, { id: 2, name: "Desktop 2" }, { id: 3, name: "Desktop 3" }]
         wallpaper: Qt.resolvedUrl("../wallpapers/newton-prism-" + (scene.dark ? "dark" : "light") + ".jpg")

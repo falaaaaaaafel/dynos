@@ -92,6 +92,7 @@ Scope {
                 id: view
                 look: panel.desk.look
                 most: Math.min(1400, panel.whole.width - 40)
+                dots: panel.devicePixelRatio || 1
                 picture: ScreencopyView { property var handle: null; captureSource: handle; live: handle !== null && handle === view.lively }
                 onPicked: address => { panel.close(); panel.desk.mission.leave(); panel.compositor.raise(address) }
                 onClosed: address => panel.compositor.close(address)

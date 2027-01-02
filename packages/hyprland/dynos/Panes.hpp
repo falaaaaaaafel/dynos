@@ -12,6 +12,10 @@
 
 class IPassElement;
 
+namespace Render {
+    class IFramebuffer;
+}
+
 namespace Dynos {
     // ---- who changed what ----------------------------------------------------------------
     // While one of these lives, what is damaged on the screens is the doing of this surface: what is behind it did not change.
@@ -44,6 +48,8 @@ namespace Dynos {
         CRegion   solid; // nothing behind it is seen through the pane other than by its picture
         CRegion   hidden; // the surface that lies on it covers it there
         float     there = 1; // less: a panel that fades (SPanel)
+        Vector2D  shift;     // from what is being drawn to the screen, which the pane is laid out for: a portrait begins at another pixel (Overview.hpp)
+        SP<Render::IFramebuffer> from; // what is behind the pane, where it is not what has been drawn so far
         SP<SPanePlan> cards; // the same pane, but softer: what is seen of it below the cards of the surface
         SP<SPanePlan> next; // another pane of the same surface; `needs` and `solid` of the first are those of all
     };
@@ -54,6 +60,7 @@ namespace Dynos {
         CRegion fresh, needs; // of all panes together
     };
     SFrameGlass planGlass(Render::CRenderContext& ctx, const std::vector<IPassElement*>& elements);
+    bool        glassKept(PHLWINDOW window); // all of the glass of this window has been drawn: a portrait needs nothing else
 
     void        refreshGlass(Render::CRenderContext& ctx, const SP<SPanePlan>& plan);
     void        paintGlass(Render::CRenderContext& ctx, const SP<SPanePlan>& plan, float alpha, const CRegion& where);

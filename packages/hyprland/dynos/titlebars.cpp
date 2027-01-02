@@ -305,7 +305,7 @@ namespace {
             } else
                 box.translate(g_pDecorationPositioner->getEdgeDefinedPoint(DECORATION_EDGE_TOP, m_window));
             box.translate(floatingOffset(WINDOW));
-            if (WINDOW->m_workspace && !pinned(WINDOW))
+            if (WINDOW->m_workspace && !pinned(WINDOW) && !Dynos::CPortrait::now())
                 box.translate(WINDOW->m_workspace->m_renderOffset->value());
             return box;
         }
@@ -328,7 +328,7 @@ namespace {
             return *BLUR && validMapped(m_window) && !noBlur(m_window.lock()) && !onPane();
         }
         bool mayBlur(Frame frame) const {
-            return mayBlur() && !snapshot(frame);
+            return mayBlur() && !snapshot(frame) && !Dynos::CPortrait::now(); // nothing is behind a portrait
         }
         // Whatever the opacity of the window.
         bool alwaysBlurs() const {
@@ -1043,7 +1043,7 @@ namespace {
 
         CBox hole = Dynos::bodyOf(WINDOW);
         hole.translate(floatingOffset(WINDOW) - MONITOR->m_position);
-        if (WINDOW->m_workspace && !pinned(WINDOW))
+        if (WINDOW->m_workspace && !pinned(WINDOW) && !Dynos::CPortrait::now())
             hole.translate(WINDOW->m_workspace->m_renderOffset->value());
         CBox corners = GLOBAL;
         corners.h += ROUNDING + 1;

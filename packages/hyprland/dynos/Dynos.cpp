@@ -7,6 +7,7 @@
 #include "Hand.hpp"
 #include "KeyMap.hpp"
 #include "Names.hpp"
+#include "Overview.hpp"
 #include "Part.hpp"
 #include "Places.hpp"
 #include "Quick.hpp"
@@ -665,6 +666,7 @@ void Dynos::start() {
         tickGenies();
         tickSlides();
         tickPart();
+        tickOverview();
     }));
     makeSprings();
     g_state->menus    = makeUnique<CAppMenus>([](PHLWINDOW window) { tell("menus", window); });
@@ -710,6 +712,7 @@ void Dynos::stop() {
     stopPlaces();
     stopSlides();
     stopParts();
+    stopOverview();
     for (const auto& ref : g_state->moving) {
         if (const auto WINDOW = ref.lock(); WINDOW)
             WINDOW->effects().transformers()->remove<CGenieTransformer>();

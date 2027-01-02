@@ -3,10 +3,11 @@ import QtQuick.Window
 import "../look"
 import "../look/Corner.js" as Corner
 import "../physics/Optics.js" as Optics
+import "Portrait.js" as Portrait
 
-// A window at any size, as it looks on the desktop: what its app draws, with the round corner, the room around it, the bar
-// that the compositor puts on top, and its shadow (look/window.frag). The app itself is shown as it comes, without a copy;
-// only an app that fills its window to the corners goes through one, to be cut. So does one that draws its bar itself (`row`).
+// A window at any size, as it looks on the desktop. The compositor makes a portrait of it, with all that belongs to it, and that is shown as it
+// comes (Portrait.js). Where there is only what the app draws (another compositor, a test), the round corner, the room around it, the bar on top
+// and the shadow are made here (look/window.frag); an app that fills its window to the corners, or draws its bar itself (`row`), is cut then.
 Item {
     id: shown
     required property var look
@@ -19,20 +20,24 @@ Item {
     property bool active: false           // it had the keyboard
     property bool full: false             // it fills the screen, and has no corners
     property real chosen: 0               // 1: with a frame around it
-    property bool alone: true             // false: the window itself lies below it, with a shadow of its own
+    property real restX: 0                // where it rests, in the scene: there it lies on whole pixels
+    property real restY: 0
+    property real dots: Screen.devicePixelRatio // pixels in one of these lengths
     readonly property bool loaded: !handle || inner.item !== null && inner.item.hasContent !== false // there is something to see
-    function renew() { if (inner.item && inner.item.captureFrame) inner.item.captureFrame() }
 
     readonly property real part: width / Math.max(1, wide)
-    readonly property bool own: (edge.side <= 0 || edge.row > 0) && !full // the app reaches into the corners
+    readonly property size taken: inner.item && inner.item.sourceSize !== undefined ? inner.item.sourceSize : Qt.size(0, 0)
+    readonly property bool whole: loaded && Portrait.is(taken.width, taken.height, wide, high, dots)
+    readonly property var laid: whole ? Portrait.laid(taken.width, taken.height, restX, restY, part, dots) : { x: edge.side * part, y: edge.top * part, width: width - 2 * edge.side * part, height: height - (edge.side + edge.top) * part }
+    readonly property bool own: !whole && (edge.side <= 0 || edge.row > 0) && !full // the app reaches into the corners
 
     Loader {
         id: inner
-        x: shown.edge.side * shown.part
-        y: shown.edge.top * shown.part
+        x: shown.laid.x
+        y: shown.laid.y
         z: 1
-        width: shown.width - 2 * x
-        height: shown.height - y - x
+        width: shown.laid.width
+        height: shown.laid.height
         sourceComponent: shown.picture
         onLoaded: item.handle = Qt.binding(() => shown.handle)
     }
@@ -41,11 +46,12 @@ Item {
     ShaderEffectSource {
         id: copy
         visible: false
-        sourceItem: inner
+        sourceItem: shown.whole ? null : inner
         hideSource: shown.own
         textureSize: shown.own ? Qt.size(step(inner.width), step(inner.height)) : Qt.size(1024, 640)
         function step(length) { return Math.max(1, Math.ceil(length * Screen.devicePixelRatio / 256)) * 256 }
     }
+    // Of a portrait there is only the frame to be made, and that lies over its shadow.
     ShaderEffect {
         readonly property var source: copy
         readonly property real radius: shown.full ? 0 : Corner.ofWindow(Math.min(shown.wide, shown.high)) * shown.part
@@ -58,11 +64,13 @@ Item {
         readonly property color paper: shown.look.paper
         readonly property real ring: 3 * shown.chosen
         readonly property color accent: shown.look.accent
-        readonly property real itself: shown.own ? 0 : 1
+        readonly property real itself: shown.whole ? 2 : shown.own ? 0 : 1
         readonly property real drop: 9 * shown.part
         readonly property real soft: 9 * shown.part
-        readonly property real shadow: shown.full || !shown.alone ? 0 : shown.active ? 0.44 : 0.3
+        readonly property real shadow: shown.full ? 0 : shown.active ? 0.44 : 0.3
 
+        z: shown.whole ? 2 : 0
+        visible: !shown.whole || shown.chosen > 0
         x: -air
         y: -air
         width: shown.width + 2 * air
@@ -73,7 +81,7 @@ Item {
     // The bar has its real size and is made smaller as a whole. One that the app draws has all but the lights.
     Item {
         z: 2
-        visible: height > 0
+        visible: height > 0 && !shown.whole
         width: shown.wide
         height: shown.edge.bar || shown.edge.row || 0
         scale: shown.part

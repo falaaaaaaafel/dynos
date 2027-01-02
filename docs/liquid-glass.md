@@ -11,7 +11,7 @@ mirrors by Fresnel's formulas with the real index of crown glass (`dynos/liquidg
 | Where | Who draws it | Files |
 |---|---|---|
 | Panels, menus, the Dock, windows, the Island and its pills | the compositor, in place of Hyprland's "acrylic" blur | `packages/hyprland/dynos/Glass.*`, `Panes.*`, `glass*.frag` |
-| The same where a finished pane cannot be kept: turned windows, screens with other colours, pictures of a window | the compositor, all of it for each frame | `acrylicfinish.frag` |
+| The same where a finished pane cannot be kept: turned windows, screens with other colours | the compositor, all of it for each frame | `acrylicfinish.frag` |
 | Menus and controls over the page of a window | the app, over a picture of its own content | `look/LiquidGlass.qml`, `look/GlassGround.qml` |
 
 There is no plug-in: the code is part of our compositor and of our apps.
@@ -84,6 +84,21 @@ For one pane of 1400 × 1040 pixels on an Intel Iris Plus 645, in milliseconds a
 | | in the old way | now | now, with nothing new behind it |
 |---|---|---|---|
 | in each frame | 8.0 | 1.15 | 0.18 |
+
+## Pictures of a window
+
+Mission Control, Show Desktop and the Dock move or show pictures of windows. Who asks for the picture of a window gets what its app has
+drawn, and that has no glass, no bar and no shadow. Put in the place of the window it was a flat dark box, and at the end, when each picture
+faded by itself, what lay below was seen through it. So the shell of dynOS gets a *portrait* (`dynos/Overview.cpp`): the window as it is on
+the desktop, with its kept pane of glass, its bar, its corners and its shadow, 48 pixels of air around it, and each of its pixels is one of
+the screen. A window that others cover is asked for its whole pane in the frame before. Where there never was glass, because the window is
+on another desktop, it shows the wallpaper. Everybody else who films a window gets what they always got.
+
+While the overview is there (the panel `dynos-mission`) the compositor leaves the windows out and draws the panel where they would be, below
+the Dock and the bar. There is no moment with both and none with neither: the first picture of the panel is the last one of the desktop.
+When the panel goes, its last picture is kept as one and dissolves over the windows in 0.16 s. In a film of both ways (each picture against
+the one before, in levels of 255) the first picture of the overview was 19.3 away from the desktop and is 1.3 now, and that is the files on
+the desktop that begin to fade; on the way back the distance to the desktop rose again twice, and now it only falls.
 
 ## A window
 

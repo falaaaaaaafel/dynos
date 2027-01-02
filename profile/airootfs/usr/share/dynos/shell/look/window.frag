@@ -22,7 +22,7 @@ layout(std140, binding = 0) uniform buf {
     float drop;                           // how far down the shadow lies
     float soft;                           // width of its edge
     float shadow;
-    float itself;                         // 1: the app is shown itself, on top of this
+    float itself;                         // 1: the app is shown itself, on top of this; 2: so is all of the window, and only the ring is missing
 };
 layout(binding = 1) uniform sampler2D source;
 
@@ -33,6 +33,10 @@ void main() {
     float none, over = glassDepth(at, halfBox, radius, power, capillary, unused, none);
     float under = glassDepth(at - vec2(0.0, drop), halfBox, radius, power, capillary, unused, none);
     float cover = clamp(over + 0.5, 0.0, 1.0), rim = clamp(over + ring + 0.5, 0.0, 1.0);
+    if (itself > 1.5) {
+        fragColor = accent * rim * (1.0 - cover) * qt_Opacity;
+        return;
+    }
     vec4  body = place.y < bar ? paper : texture(source, clamp((place - app.xy) / app.zw, 0.0, 1.0)); // past the edge: the edge
     vec2  into = place - app.xy;
     // An app that does not reach into the corners is shown itself.

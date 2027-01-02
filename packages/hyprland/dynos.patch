@@ -466,10 +466,15 @@ index 8ec69a3..d63bd9e 100644
      };
  }
 diff --git a/src/desktop/view/LayerSurface.cpp b/src/desktop/view/LayerSurface.cpp
-index 17b756c..8f5254f 100644
+index 17b756c..9964baf 100644
 --- a/src/desktop/view/LayerSurface.cpp
 +++ b/src/desktop/view/LayerSurface.cpp
-@@ -215,6 +215,8 @@ void CLayerSurface::onMap() {
+@@ -1,3 +1,4 @@
++#include "../../dynos/Overview.hpp"
+ #include "LayerSurface.hpp"
+ #include "../state/FocusState.hpp"
+ #include "../state/FadingOutState.hpp"
+@@ -215,6 +216,8 @@ void CLayerSurface::onMap() {
  
      const bool GRABS_KEYBOARD = KEYBOARD_EXCLUSIVE ||
          (m_layerSurface->m_current.keyboardInteractivity != ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE &&
@@ -478,7 +483,16 @@ index 17b756c..8f5254f 100644
           // don't focus if constrained
           (g_pSeatManager->m_mouse.expired() || !g_pInputManager->isConstrained()));
  
-@@ -335,8 +337,10 @@ void CLayerSurface::onCommit() {
+@@ -270,6 +273,8 @@ void CLayerSurface::onUnmap() {
+     m_realPosition->warp();
+     m_realSize->warp();
+ 
++    Dynos::overviewEnds(m_self.lock()); // dynOS: while its picture is still there
++
+     // make a snapshot and start fade
+     const auto SNAPSHOT    = !m_ruleApplicator->noanim().valueOrDefault() ? g_pHyprRenderer->makeSnapshotFB(m_self.lock()) : nullptr;
+     const auto SOURCEALPHA = m_alpha.getTotal();
+@@ -335,8 +340,10 @@ void CLayerSurface::onCommit() {
      if (m_layer == ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND || m_layer == ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM)
          PMONITOR->m_blurFBDirty = true;
  
@@ -491,7 +505,7 @@ index 17b756c..8f5254f 100644
  
      if (m_layerSurface->m_current.committed != 0) {
          if (m_layerSurface->m_current.committed & CLayerShellResource::eCommittedState::STATE_LAYER && m_layerSurface->m_current.layer != m_layer) {
-@@ -386,6 +390,11 @@ void CLayerSurface::onCommit() {
+@@ -386,6 +393,11 @@ void CLayerSurface::onCommit() {
              // this is because some apps like e.g. rofi-lbonn can't fucking use the protocol correctly.
              m_geometry = {m_geometry.pos(), m_layerSurface->m_surface->m_current.size};
          }
@@ -1472,11 +1486,86 @@ index a0ff175..28ab9b4 100644
  }
  
  bool CWorkspaceSwipeGesture::isDirectionSensitive() {
+diff --git a/src/managers/screenshare/ScreenshareFrame.cpp b/src/managers/screenshare/ScreenshareFrame.cpp
+index 67e3381..5baa16b 100644
+--- a/src/managers/screenshare/ScreenshareFrame.cpp
++++ b/src/managers/screenshare/ScreenshareFrame.cpp
+@@ -1,4 +1,5 @@
+ #include "ScreenshareManager.hpp"
++#include "../../dynos/Overview.hpp"
+ #include "WorkspaceCaptureSource.hpp"
+ #include "../../pointer/PointerManager.hpp"
+ #include "../SeatManager.hpp"
+@@ -142,6 +143,9 @@ eScreenshareError CScreenshareFrame::share(SP<IHLBuffer> buffer, const CRegion&
+         g_pHyprRenderer->damageMonitor(PMONITOR);
+     }
+ 
++    if (m_session->m_portrait)
++        Dynos::askPortrait(m_session->m_window.lock());
++
+     // TODO: add a damage ring for output damage since last shared frame
+     CRegion frameDamage = CRegion(0, 0, m_bufferSize.x, m_bufferSize.y);
+ 
+@@ -183,6 +187,9 @@ void CScreenshareFrame::copy() {
+         return;
+     }
+ 
++    if (m_session->m_portrait && PERM == PERMISSION_RULE_ALLOW_MODE_ALLOW)
++        m_session->m_tempFB = g_pHyprRenderer->makePortraitFB(m_session->m_window.lock(), m_bufferSize);
++
+     if (m_buffer->shm().success)
+         m_failed = !copyShm();
+     else if (m_buffer->dmabuf().success)
+diff --git a/src/managers/screenshare/ScreenshareManager.cpp b/src/managers/screenshare/ScreenshareManager.cpp
+index dc74b89..207f921 100644
+--- a/src/managers/screenshare/ScreenshareManager.cpp
++++ b/src/managers/screenshare/ScreenshareManager.cpp
+@@ -1,4 +1,5 @@
+ #include "ScreenshareManager.hpp"
++#include "../../dynos/Overview.hpp"
+ #include "../../render/Renderer.hpp"
+ #include "../../Compositor.hpp"
+ #include "../../desktop/view/window/Window.hpp"
+@@ -47,6 +48,7 @@ void CScreenshareManager::onOutputCommit(PHLMONITOR monitor, bool copyFBPrepared
+     });
+ 
+     std::erase_if(m_pendingFrames, [&](const WP<CScreenshareFrame>& frame) { return frame.expired() || frame->done(); });
++    Dynos::portraitsTaken(monitor);
+ }
+ 
+ UP<CScreenshareSession> CScreenshareManager::newSession(wl_client* client, PHLMONITOR monitor) {
+diff --git a/src/managers/screenshare/ScreenshareManager.hpp b/src/managers/screenshare/ScreenshareManager.hpp
+index fa1eabd..7f39d46 100644
+--- a/src/managers/screenshare/ScreenshareManager.hpp
++++ b/src/managers/screenshare/ScreenshareManager.hpp
+@@ -86,6 +86,7 @@ namespace Screenshare {
+ 
+         std::vector<DRMFormat>      m_formats;
+         Vector2D                    m_bufferSize = Vector2D(0, 0);
++        bool                        m_portrait   = false; // dynOS: the window as it is on the screen (dynos/Overview.hpp)
+ 
+         SP<Render::IFramebuffer>    m_tempFB;
+         SP<Render::CSceneResources> m_sceneResources;
 diff --git a/src/managers/screenshare/ScreenshareSession.cpp b/src/managers/screenshare/ScreenshareSession.cpp
-index a316081..3552684 100644
+index a316081..1cfbcb6 100644
 --- a/src/managers/screenshare/ScreenshareSession.cpp
 +++ b/src/managers/screenshare/ScreenshareSession.cpp
-@@ -88,6 +88,10 @@ void CScreenshareSession::stop() {
+@@ -1,4 +1,5 @@
+ #include "ScreenshareManager.hpp"
++#include "../../dynos/Overview.hpp"
+ #include "WorkspaceCaptureSource.hpp"
+ #include "../../render/OpenGL.hpp"
+ #include "../../Compositor.hpp"
+@@ -20,6 +21,8 @@ CScreenshareSession::CScreenshareSession(PHLWINDOW window, wl_client* client) :
+     if UNLIKELY (!m_window)
+         return;
+ 
++    m_portrait = Dynos::sitsForPortraits(client);
++
+     m_listeners.windowDestroyed      = m_window->m_events.unmap.listen([this]() { stop(); });
+     m_listeners.windowSizeChanged    = m_window->m_events.resize.listen([this]() {
+         calculateConstraints();
+@@ -88,6 +91,10 @@ void CScreenshareSession::stop() {
          return;
      m_stopped = true;
  
@@ -1487,6 +1576,28 @@ index a316081..3552684 100644
      screenshareEvents(false);
      m_events.stopped.emit();
  }
+@@ -171,7 +178,7 @@ void CScreenshareSession::calculateConstraints() {
+             m_name       = PMONITOR->m_name;
+             break;
+         case SHARE_WINDOW:
+-            m_bufferSize = (m_window->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT) * PMONITOR->m_scale).round();
++            m_bufferSize = m_portrait ? Dynos::portraitSize(m_window.lock()) : (m_window->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT) * PMONITOR->m_scale).round();
+             m_name       = m_window->metadata().title();
+             break;
+         case SHARE_REGION:
+@@ -226,6 +233,12 @@ PHLMONITOR CScreenshareSession::monitor() const {
+ }
+ 
+ UP<CScreenshareFrame> CScreenshareSession::nextFrame(bool overlayCursor) {
++    // dynOS: a bar or a room that came since is no change of the window itself
++    if (m_portrait && !m_stopped && !m_window.expired() && m_bufferSize != Dynos::portraitSize(m_window.lock())) {
++        calculateConstraints();
++        m_events.constraintsChanged.emit();
++    }
++
+     UP<CScreenshareFrame> frame = makeUnique<CScreenshareFrame>(m_self, overlayCursor, !m_sharing);
+     frame->m_self               = frame;
+ 
 diff --git a/src/output/DamageRing.cpp b/src/output/DamageRing.cpp
 index 44215b3..f7117cc 100644
 --- a/src/output/DamageRing.cpp
@@ -2405,18 +2516,37 @@ index ffaa353..8d24d7b 100644
              SMotionBlurData        motionBlur;
          };
 diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
-index a748a54..177a36b 100644
+index a748a54..f1fb5bc 100644
 --- a/src/render/Renderer.cpp
 +++ b/src/render/Renderer.cpp
-@@ -1,3 +1,7 @@
+@@ -1,3 +1,8 @@
 +#include "../dynos/Room.hpp"
 +#include "../dynos/Panes.hpp"
 +#include "../dynos/Part.hpp"
 +#include "../dynos/Genie.hpp"
++#include "../dynos/Overview.hpp"
  #include "Renderer.hpp"
  #include "../Compositor.hpp"
  #include "../helpers/math/Math.hpp"
-@@ -662,6 +666,16 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -616,12 +621,16 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+     if (!ctx.shouldRenderContent(pWindow->m_ruleApplicator->noScreenShare().valueOrDefault()))
+         return;
+ 
+-    if (pWindow->isHidden() && !standalone)
++    const bool PORTRAIT = Dynos::CPortrait::now(); // dynOS
++    if (pWindow->isHidden() && !standalone && !PORTRAIT)
+         return;
+ 
+     if (!standalone && !presentation.alphaVisible)
+         return;
+ 
++    if (!standalone && !PORTRAIT && !ctx.m_renderingSnapshot && !presentation.workspaceScene && Dynos::overviewOn(pMonitor)) // dynOS: its picture is there
++        return;
++
+     if (!pWindow->mapped())
+         return;
+ 
+@@ -662,6 +671,16 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
      renderdata.roundingPower = standalone || renderdata.dontRound ? 2.0f : pWindow->presentation().roundingPower();
      renderdata.blur          = !standalone && !ctx.m_renderingSnapshot && pWindow->shouldBlur(presentation);
      renderdata.pWindow       = pWindow;
@@ -2433,18 +2563,19 @@ index a748a54..177a36b 100644
  
      if (standalone) {
          renderdata.alpha     = 1.f;
-@@ -700,11 +714,22 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -700,11 +719,22 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
  
      // render window decorations first, if not fullscreen full
      if (mode == RENDER_PASS_ALL || mode == RENDER_PASS_MAIN) {
-+        if (!standalone && !ctx.m_renderingSnapshot)
++        if (!standalone && !ctx.m_renderingSnapshot && !PORTRAIT)
 +            Dynos::drawPart(ctx, pWindow, pMonitor);
  
-         const bool      TRANSFORMEDWINDOW = pWindow->effects().hasActiveTransformers();
+-        const bool      TRANSFORMEDWINDOW = pWindow->effects().hasActiveTransformers();
++        const bool      TRANSFORMEDWINDOW = !PORTRAIT && pWindow->effects().hasActiveTransformers();
          UP<CRenderPass> transformedPass;
          UP<CScopeGuard> passRedirect;
 -        const bool      windowBlur         = renderdata.blur;
-+        const auto      WAY                = standalone || ctx.m_renderingSnapshot ? Dynos::HERE : Dynos::onItsWay(pWindow); // dynOS (dynos/Genie.hpp)
++        const auto      WAY                = standalone || ctx.m_renderingSnapshot || PORTRAIT ? Dynos::HERE : Dynos::onItsWay(pWindow); // dynOS (dynos/Genie.hpp)
 +        const bool      windowBlur         = renderdata.blur && WAY != Dynos::GOES && WAY != Dynos::PICTURED;
 +        Dynos::SBody    body;
 +        if (WAY != Dynos::HERE) {
@@ -2457,7 +2588,7 @@ index a748a54..177a36b 100644
          const bool      windowBlurUsesLive = windowBlur && !shouldUseNewBlurOptimizations(ctx, nullptr, pWindow);
          const auto      backdropScope      = makeShared<SBackdropScope>();
  
-@@ -718,7 +743,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -718,7 +748,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
              pWindow->effects().preWindowRender(ctx, &renderdata);
          }
  
@@ -2466,7 +2597,7 @@ index a748a54..177a36b 100644
              for (auto const& wd : pWindow->presentation().decorations()) {
                  if (wd->getDecorationLayer() != DECORATION_LAYER_BOTTOM)
                      continue;
-@@ -738,8 +763,9 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -738,8 +768,9 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
          if ((pWindow->backend().isX11() && *PXWLUSENN) || pWindow->m_ruleApplicator->nearestNeighbor().valueOrDefault())
              renderdata.useNearestNeighbor = true;
  
@@ -2477,7 +2608,7 @@ index a748a54..177a36b 100644
              wb.scale(pMonitor->m_scale).round();
              CRectPassElement::SRectData data;
              data.color                 = CHyprColor(0, 0, 0, 0);
-@@ -757,8 +783,8 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -757,8 +788,8 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
  
          renderdata.surfaceCounter = 0;
          pWindow->wlSurface()->resource()->breadthfirst(
@@ -2488,7 +2619,7 @@ index a748a54..177a36b 100644
                      return;
  
                  if (s->m_current.size.x < 1 || s->m_current.size.y < 1)
-@@ -775,7 +801,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -775,7 +806,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
  
          renderdata.useNearestNeighbor = false;
  
@@ -2497,7 +2628,7 @@ index a748a54..177a36b 100644
              for (auto const& wd : pWindow->presentation().decorations()) {
                  if (wd->getDecorationLayer() != DECORATION_LAYER_OVER)
                      continue;
-@@ -784,6 +810,9 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -784,6 +815,9 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
              }
          }
  
@@ -2507,7 +2638,7 @@ index a748a54..177a36b 100644
          if (TRANSFORMEDWINDOW) {
              passRedirect.reset();
  
-@@ -797,6 +826,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -797,6 +831,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
              }
  
              CBox blurBox = {renderdata.pos.x - pMonitor->m_position.x, renderdata.pos.y - pMonitor->m_position.y, renderdata.w, renderdata.h};
@@ -2515,7 +2646,7 @@ index a748a54..177a36b 100644
              blurBox.scale(pMonitor->m_scale).round();
  
              addPassElement(ctx,
-@@ -833,6 +863,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -833,6 +868,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
              renderdata.dontRound       = true; // don't round popups
              renderdata.pMonitor        = pMonitor;
              renderdata.squishOversized = false; // don't squish popups
@@ -2523,7 +2654,7 @@ index a748a54..177a36b 100644
              renderdata.popup           = true;
  
              static CConfigValue PBLURIGNOREA = CConfigValue<Config::FLOAT>("decoration:blur:popups_ignorealpha");
-@@ -858,7 +889,9 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -858,7 +894,9 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
                      const auto     pos    = popup->coordsRelativeToParent();
                      const Vector2D oldPos = renderdata.pos;
                      renderdata.pos += pos;
@@ -2534,7 +2665,7 @@ index a748a54..177a36b 100644
  
                      popup->wlSurface()->resource()->breadthfirst(
                          [this, &ctx, &renderdata](SP<CWLSurfaceResource> s, const Vector2D& offset, void* data) {
-@@ -874,9 +907,12 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -874,9 +912,12 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
                              renderdata.mainSurface = false;
                              addPassElement(ctx, makeUnique<CSurfacePassElement>(renderdata));
                              renderdata.surfaceCounter++;
@@ -2547,7 +2678,7 @@ index a748a54..177a36b 100644
                      renderdata.pos = oldPos;
                  },
                  &renderdata);
-@@ -1106,7 +1142,9 @@ void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pM
+@@ -1106,7 +1147,9 @@ void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pM
                  renderdata.texture     = SURF->m_current.texture;
                  renderdata.surface     = SURF;
                  renderdata.mainSurface = false;
@@ -2557,7 +2688,27 @@ index a748a54..177a36b 100644
                  renderdata.surfaceCounter++;
              },
              &renderdata);
-@@ -1615,7 +1653,7 @@ SP<ITexture> IHyprRenderer::loadAsset(const std::string& filename) {
+@@ -1325,6 +1368,10 @@ void IHyprRenderer::renderAllClientsForWorkspace(CRenderContext& ctx, PHLMONITOR
+ 
+     if (mode != eSceneMode::MONITOR)
+         renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_WINDOW_PINNED, pWorkspace, mode);
++    else if (const auto OVERVIEW = Dynos::overviewOn(pMonitor)) // dynOS: the pictures lie where the windows do, below the Dock
++        renderLayer(ctx, OVERVIEW, pMonitor, time);
++    else
++        Dynos::drawOverviewEnd(ctx, pMonitor);
+ 
+     Event::bus()->m_events.render.stage.emit({RENDER_POST_WINDOWS, pMonitor, ctx});
+ 
+@@ -1340,6 +1387,8 @@ void IHyprRenderer::renderAllClientsForWorkspace(CRenderContext& ctx, PHLMONITOR
+     renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_LAYER_TOP, SHELL_WORKSPACE, mode);
+ 
+     for (auto const& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY]) {
++        if (mode == eSceneMode::MONITOR && Dynos::isOverview(ls.lock()))
++            continue;
+         renderLayer(ctx, ls.lock(), pMonitor, time, false, false, mode != eSceneMode::MONITOR);
+     }
+     renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_LAYER_OVERLAY, SHELL_WORKSPACE, mode);
+@@ -1615,7 +1664,7 @@ SP<ITexture> IHyprRenderer::loadAsset(const std::string& filename) {
  }
  
  SP<ITexture> IHyprRenderer::getBlurTexture(PHLMONITORREF pMonitor) {
@@ -2566,7 +2717,7 @@ index a748a54..177a36b 100644
  }
  
  SP<ITexture> IHyprRenderer::getBlurTexture(CRenderContext& ctx) {
-@@ -1639,8 +1677,8 @@ bool IHyprRenderer::shouldUseNewBlurOptimizations(CRenderContext& ctx, PHLLS pLa
+@@ -1639,8 +1688,8 @@ bool IHyprRenderer::shouldUseNewBlurOptimizations(CRenderContext& ctx, PHLLS pLa
      static auto PBLURNEWOPTIMIZE = CConfigValue<Config::INTEGER>("decoration:blur:new_optimizations");
      static auto PBLURXRAY        = CConfigValue<Config::INTEGER>("decoration:blur:xray");
  
@@ -2577,7 +2728,7 @@ index a748a54..177a36b 100644
  
      if (blurProviderRequiresLiveBlur())
          return false;
-@@ -1652,10 +1690,10 @@ bool IHyprRenderer::shouldUseNewBlurOptimizations(CRenderContext& ctx, PHLLS pLa
+@@ -1652,10 +1701,10 @@ bool IHyprRenderer::shouldUseNewBlurOptimizations(CRenderContext& ctx, PHLLS pLa
          return false;
  
      if ((*PBLURNEWOPTIMIZE && pWindow && !pWindow->isFloating() && !pWindow->onSpecialWorkspace()) || *PBLURXRAY)
@@ -2590,7 +2741,7 @@ index a748a54..177a36b 100644
  
      return false;
  }
-@@ -2027,7 +2065,7 @@ SP<IFramebuffer> IHyprRenderer::blurMainFramebuffer(CRenderContext& ctx, float s
+@@ -2027,7 +2076,7 @@ SP<IFramebuffer> IHyprRenderer::blurMainFramebuffer(CRenderContext& ctx, float s
          LOG(Log::ERR, "BUG THIS: null fb texture while attempting to blur main fb?! (introspection off?!)");
          if (ctx.sceneResources())
              return ctx.sceneResources()->blurTexture() ? ctx.sceneResources()->blurFramebuffer() : nullptr;
@@ -2599,7 +2750,7 @@ index a748a54..177a36b 100644
      }
  
      auto guard = bindTempFB(ctx, renderTarget); // blurFramebuffer messes with FB bindings
-@@ -2038,7 +2076,7 @@ void IHyprRenderer::beginBackdropScope(CRenderContext& ctx, SP<SBackdropScope> s
+@@ -2038,7 +2087,7 @@ void IHyprRenderer::beginBackdropScope(CRenderContext& ctx, SP<SBackdropScope> s
      RASSERT(scope, "Cannot begin a null backdrop scope");
  
      SP<IFramebuffer> backdrop;
@@ -2608,7 +2759,7 @@ index a748a54..177a36b 100644
          backdrop = getWorkBuffer(ctx);
          if (backdrop) {
              const auto                   renderTarget = ctx.m_data.currentFB;
-@@ -2051,7 +2089,9 @@ void IHyprRenderer::beginBackdropScope(CRenderContext& ctx, SP<SBackdropScope> s
+@@ -2051,7 +2100,9 @@ void IHyprRenderer::beginBackdropScope(CRenderContext& ctx, SP<SBackdropScope> s
              bindFB(ctx, backdrop);
  
              CRegion copyDamage = scope->damage.copy();
@@ -2619,7 +2770,7 @@ index a748a54..177a36b 100644
              copyDamage.intersect(CBox{{}, ctx.m_data.pMonitor->m_transformedSize});
  
              ctx.m_data.damage             = copyDamage;
-@@ -2091,7 +2131,7 @@ void IHyprRenderer::preBlurForCurrentMonitor(CRenderContext& ctx, const CRegion&
+@@ -2091,7 +2142,7 @@ void IHyprRenderer::preBlurForCurrentMonitor(CRenderContext& ctx, const CRegion&
      const auto blurredFB   = blurMainFramebuffer(ctx, 1, fakeDamage);
      const auto blurredTex  = blurredFB ? blurredFB->getTexture() : nullptr;
      const auto resources   = ctx.sceneResources();
@@ -2628,7 +2779,16 @@ index a748a54..177a36b 100644
      if (!blurredTex || !destination || !destination->isAllocated())
          return;
  
-@@ -3015,6 +3055,8 @@ void IHyprRenderer::damageSurface(SP<CWLSurfaceResource> pSurface, double x, dou
+@@ -2413,7 +2464,7 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
+ 
+     bool renderCursor = true;
+ 
+-    if (pMonitor->m_solitaryClient && (!finalDamage.empty() || *PSOLDAMAGE))
++    if (pMonitor->m_solitaryClient && !Dynos::overviewGoes(pMonitor) && (!finalDamage.empty() || *PSOLDAMAGE))
+         renderWindow(ctx, pMonitor->m_solitaryClient.lock(), pMonitor, pMonitor->m_solitaryClient->presentation().renderPresentation(), NOW, false,
+                      RENDER_PASS_MAIN /* solitary = no popups */);
+     else if (!finalDamage.empty()) {
+@@ -3015,6 +3066,8 @@ void IHyprRenderer::damageSurface(SP<CWLSurfaceResource> pSurface, double x, dou
          damageBox.scale(scale);
  
      damageBox.translate({x, y});
@@ -2637,7 +2797,109 @@ index a748a54..177a36b 100644
  
      const auto EXTENTS = damageBox.getExtents();
  
-@@ -3653,6 +3695,16 @@ void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desk
+@@ -3484,6 +3537,90 @@ SP<IFramebuffer> IHyprRenderer::makeSnapshotFB(PHLLS pLayer) {
+     return PFRAMEBUFFER;
+ }
+ 
++// dynOS: both are drawn as for the screen, with the glass that is kept for it (dynos/Overview.hpp).
++SP<IFramebuffer> IHyprRenderer::makeSceneFB(PHLMONITOR monitor, PHLLS over) {
++    if (m_context.active() || !monitor || !monitor->m_output || monitor->m_pixelSize.x <= 0 || monitor->m_pixelSize.y <= 0)
++        return nullptr;
++
++    const auto FB = createFB("scene");
++    if (!FB->alloc(monitor->m_transformedSize.x, monitor->m_transformedSize.y, snapshotFormat(monitor)))
++        return nullptr;
++    FB->setImageDescription(monitor->workBufferImageDescription());
++
++    CRegion damage{CBox{{}, monitor->m_transformedSize}};
++    if (!beginFullFakeRender(monitor, damage, FB))
++        return nullptr;
++    bool              finishing = false;
++    const CScopeGuard cleanup([&] {
++        if (!finishing)
++            abortRender();
++    });
++    const Dynos::CPortrait PORTRAIT(monitor, {}, nullptr);
++
++    m_context.m_blockSurfaceFeedback = true;
++    m_context.m_data.noSimplify      = true;
++
++    draw(m_context, CClearPassElement::SClearData{CHyprColor(0, 0, 0, 1)});
++    startRenderPass(m_context);
++
++    const auto NOW = Time::steadyNow();
++    renderMonitorBackground(m_context, monitor, NOW, nullptr, eSceneMode::MONITOR);
++    for (auto const& ls : monitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM]) {
++        renderLayer(m_context, ls.lock(), monitor, NOW);
++    }
++    if (over)
++        renderLayer(m_context, over, monitor, NOW);
++
++    finishing = true;
++    endRender();
++    return FB;
++}
++
++SP<IFramebuffer> IHyprRenderer::makePortraitFB(PHLWINDOW window, const Vector2D& size) {
++    const auto MONITOR = window ? window->m_monitor.lock() : nullptr;
++    if (m_context.active() || !MONITOR || !MONITOR->m_output || size.x < 1 || size.y < 1)
++        return nullptr;
++
++    // Glass that is not there shows the desktop: the window is on another one, or it was put away.
++    const auto BEHIND = Dynos::glassKept(window) ? nullptr : Dynos::sceneBehind(MONITOR);
++
++    const auto FB = createFB("portrait");
++    FB->addStencil(createStencilTexture(size.x, size.y));
++    if (!FB->alloc(size.x, size.y, DRM_FORMAT_ABGR8888))
++        return nullptr;
++    FB->setImageDescription(NColorManagement::DEFAULT_SRGB_IMAGE_DESCRIPTION);
++
++    CRegion damage{CBox{{}, size}};
++    if (!beginFullFakeRender(MONITOR, damage, FB))
++        return nullptr;
++    bool              finishing = false;
++    const CScopeGuard cleanup([&] {
++        if (!finishing)
++            abortRender();
++    });
++    const Dynos::CPortrait PORTRAIT(MONITOR, Dynos::portraitFrom(window), BEHIND);
++
++    m_context.m_blockSurfaceFeedback = true;
++    m_context.m_data.noSimplify      = true;
++
++    draw(m_context, CClearPassElement::SClearData{CHyprColor(0, 0, 0, 0)});
++    startRenderPass(m_context);
++
++    // Where it rests, and all there: whatever its desktop or an animation does to it now.
++    auto presentation                     = window->presentation().renderPresentation();
++    presentation.workspaceOffset          = {};
++    presentation.floatingOffset           = {};
++    presentation.workspaceAlpha           = 1.F;
++    presentation.fadeAlpha                = 1.F;
++    presentation.workspaceOffsetAnimating = false;
++    presentation.alphaVisible             = true;
++    renderWindow(m_context, window, MONITOR, presentation, Time::steadyNow(), !window->backend().traits().suggestsNoBorder, RENDER_PASS_ALL);
++
++    finishing = true;
++    endRender();
++    return FB;
++}
++
+ SP<IFramebuffer> IHyprRenderer::makeSnapshotFB(WP<Desktop::View::CPopup> popup) {
+     return makeSnapshotFB(popup, eSceneMode::MONITOR);
+ }
+@@ -3589,6 +3726,10 @@ void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desk
+     if (mode != eSceneMode::MONITOR && !workspace)
+         return;
+ 
++    // dynOS: a window that closes below the overview has its picture there
++    if (mode == eSceneMode::MONITOR && (plane == Desktop::FADEOUT_PLANE_WINDOW_TILED || plane == Desktop::FADEOUT_PLANE_WINDOW_FLOATING || plane == Desktop::FADEOUT_PLANE_WINDOW_OVER_FULLSCREEN) && Dynos::overviewOn(monitor))
++        return;
++
+     std::vector<SP<Desktop::IFadeout>> fadeouts;
+     for (auto const& fadeout : Desktop::fadingOutState()->fadeouts()) {
+         if (!fadeout || fadeout->monitor() != monitor)
+@@ -3653,6 +3794,16 @@ void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desk
          data.ignoreAlpha           = EFFECTS.textureBlur.ignoreAlpha;
          data.blockBlurOptimization = EFFECTS.textureBlur.blockBlurOptimization;
  
@@ -2654,6 +2916,19 @@ index a748a54..177a36b 100644
          addPassElement(ctx, makeUnique<CTexPassElement>(std::move(data)));
      }
  }
+diff --git a/src/render/Renderer.hpp b/src/render/Renderer.hpp
+index a5307fa..979fa87 100644
+--- a/src/render/Renderer.hpp
++++ b/src/render/Renderer.hpp
+@@ -121,6 +121,8 @@ namespace Render {
+         SP<IFramebuffer>                makeSnapshotFB(PHLWINDOW);
+         SP<IFramebuffer>                makeSnapshotFB(PHLWINDOW, eSceneMode mode);
+         SP<IFramebuffer>                makeSnapshotFB(PHLLS);
++        SP<IFramebuffer>                makeSceneFB(PHLMONITOR monitor, PHLLS over = nullptr);   // dynOS: the desktop without its windows
++        SP<IFramebuffer>                makePortraitFB(PHLWINDOW window, const Vector2D& size); // dynOS: a window as it is on the screen (dynos/Overview.hpp)
+         SP<IFramebuffer>                makeSnapshotFB(WP<Desktop::View::CPopup>);
+         SP<IFramebuffer>                makeSnapshotFB(WP<Desktop::View::CPopup>, eSceneMode mode);
+         void                            renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desktop::eFadeoutPlane plane, PHLWORKSPACE workspace = nullptr);
 diff --git a/src/render/SceneResources.cpp b/src/render/SceneResources.cpp
 index d6c5f11..547c384 100644
 --- a/src/render/SceneResources.cpp
@@ -3018,9 +3293,27 @@ index 75738fb..75523ff 100644
 +    SP<Dynos::SPanePlan> glass; // dynOS: what is behind it is blurred by dynos/Panes.cpp then, and not as live blur
  };
 diff --git a/src/render/pass/SurfacePassElement.cpp b/src/render/pass/SurfacePassElement.cpp
-index a67f1e5..84848ca 100644
+index a67f1e5..72fa388 100644
 --- a/src/render/pass/SurfacePassElement.cpp
 +++ b/src/render/pass/SurfacePassElement.cpp
+@@ -28,7 +28,7 @@ CBox CSurfacePassElement::getTexBox() {
+ 
+     CBox         windowBox;
+     if (m_data.surface && m_data.mainSurface) {
+-        windowBox = {sc<int>(outputX) + m_data.pos.x + m_data.localPos.x, sc<int>(outputY) + m_data.pos.y + m_data.localPos.y, m_data.w, m_data.h};
++        windowBox = {outputX + m_data.pos.x + m_data.localPos.x, outputY + m_data.pos.y + m_data.localPos.y, m_data.w, m_data.h};
+ 
+         // however, if surface buffer w / h < box, we need to adjust them
+         const auto PWINDOW = PSURFACE ? Desktop::View::CWindow::fromView(PSURFACE->view()) : nullptr;
+@@ -54,7 +54,7 @@ CBox CSurfacePassElement::getTexBox() {
+ 
+         const auto SURFSIZE = m_data.surface->m_current.size;
+ 
+-        windowBox = {sc<int>(outputX) + m_data.pos.x + m_data.localPos.x, sc<int>(outputY) + m_data.pos.y + m_data.localPos.y, std::max(sc<float>(SURFSIZE.x), 2.F),
++        windowBox = {outputX + m_data.pos.x + m_data.localPos.x, outputY + m_data.pos.y + m_data.localPos.y, std::max(sc<float>(SURFSIZE.x), 2.F),
+                      std::max(sc<float>(SURFSIZE.y), 2.F)};
+         if (m_data.pWindow && m_data.pWindow->sizeAnimation()->isBeingAnimated() && m_data.surface && !m_data.mainSurface && m_data.squishOversized /* subsurface */) {
+             // adjust subsurfaces to the window
 @@ -74,17 +74,42 @@ CBox CSurfacePassElement::getTexBox() {
              windowBox.height = m_data.h - m_data.localPos.y;
      }
@@ -3035,7 +3328,7 @@ index a67f1e5..84848ca 100644
  }
  
 +CBox CSurfacePassElement::getBodyBox() const {
-+    CBox box = {sc<int>(-m_data.pMonitor->m_position.x) + m_data.pos.x, sc<int>(-m_data.pMonitor->m_position.y) + m_data.pos.y, m_data.w, m_data.h};
++    CBox box = {-m_data.pMonitor->m_position.x + m_data.pos.x, -m_data.pMonitor->m_position.y + m_data.pos.y, m_data.w, m_data.h};
 +    box.addExtents(m_data.room);
 +    return box;
 +}
