@@ -1,0 +1,8 @@
+[Unit]
+Description=Writes down once a day how stable the last days were
+PartOf=dynos-session.target
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=30min

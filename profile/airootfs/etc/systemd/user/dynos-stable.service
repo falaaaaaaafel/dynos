@@ -1,0 +1,8 @@
+[Unit]
+Description=Writes down how stable the last days were
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/dynos-stable --keep
+Slice=background.slice
+Nice=19

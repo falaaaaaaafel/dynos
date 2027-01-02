@@ -1,0 +1,189 @@
+#!/usr/bin/python3 -IB
+"""How stable this computer is, counted from its own journal.
+
+  dynos-stable             the last days, and how far the goals are
+  dynos-stable --json      the same for programs
+  dynos-stable --keep      writes down the days that are over (dynos-stable.timer): the journal forgets, this list does not
+
+What counts as trouble: a program of the system that crashed, a service that failed, a computer that went off without being told to, and a
+sleep that did not come about. What the tests of dynOS crash on purpose does not count. Nothing leaves this computer, and of programs
+only the name is kept.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import date, datetime, timedelta
+
+KEPT = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "dynos", "stable.json")
+JOURNAL = os.environ.get("DYNOS_JOURNAL", "journalctl").split()
+CRASH, FAILED, ENDS, BEGINS = "fc2e22bc6ee647b6b90729ab34a250b1", "d9b373ed55a64feb8242e02dbe79a49c", "98268866d1d54a499c4e98921d93bc40", "b07a249cd024414a82dd00cd181378ff"
+FIELDS = "MESSAGE,MESSAGE_ID,_BOOT_ID,_SOURCE_MONOTONIC_TIMESTAMP,SYSLOG_IDENTIFIER,UNIT,USER_UNIT,UNIT_RESULT,COREDUMP_EXE,COREDUMP_CMDLINE,COREDUMP_CGROUP,COREDUMP_UNIT,COREDUMP_USER_UNIT"
+TEST = re.compile(r"/\.cache/|/tmp/|claude|-test\b")          # where the tests of dynOS run, and who runs them
+DAYS, LIDS, WEEK, AGAIN = 7, 20, 14, 10        # AGAIN: seconds after waking in which a service may start anew
+
+
+def told(*wanted):
+    """The entries of the journal, oldest first."""
+    p = subprocess.run([*JOURNAL, "--no-pager", "--quiet", "--all", "-o", "json", "--output-fields=" + FIELDS, *wanted], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    for line in p.stdout.splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        e = {k: v for k, v in e.items() if isinstance(v, str)}          # a field with odd bytes comes as a list of numbers
+        e["at"] = int(e["__REALTIME_TIMESTAMP"]) / 1e6
+        e["day"] = str(datetime.fromtimestamp(e["at"]).date())
+        yield e
+
+
+def empty():
+    return {"crashes": {}, "failed": {}, "starts": 0, "unclean": 0, "sleeps": 0, "no_sleep": 0, "lids": 0, "to_sleep": [], "wake": [], "battery": []}
+
+
+def count(since):
+    """{day: what happened}, for the days since then that the journal knows."""
+    days, ended, begun, failures, slept = {}, set(), {}, [], []
+
+    def day(e):
+        return days.setdefault(e["day"], empty())
+    for e in told("--since", str(since), *(f"MESSAGE_ID={i}" for i in (CRASH, FAILED, ENDS, BEGINS))):
+        kind = e.get("MESSAGE_ID")
+        if kind == CRASH:
+            where = " ".join(e.get(k, "") for k in ("COREDUMP_EXE", "COREDUMP_CMDLINE", "COREDUMP_CGROUP", "COREDUMP_UNIT", "COREDUMP_USER_UNIT"))
+            name = os.path.basename(e.get("COREDUMP_EXE", "?"))
+            if not TEST.search(where):
+                day(e)["crashes"][name] = day(e)["crashes"].get(name, 0) + 1
+        elif kind == FAILED:
+            name = re.sub(r"@.+(?=\.)", "@", e.get("UNIT") or e.get("USER_UNIT") or "?")       # one for each call: they are one service
+            # A program that somebody started once and that said no is no service; one that crashed is counted above. While the computer
+            # goes off, whoever loses the desktop first says that it failed.
+            if e["_BOOT_ID"] not in ended and not TEST.search(name) and not name.startswith(("run-", "app-", "dbus-")) and e.get("UNIT_RESULT") != "core-dump":
+                failures.append((e["at"], e["day"], name))
+        elif kind == ENDS:
+            ended.add(e["_BOOT_ID"])
+        elif e["_BOOT_ID"] not in begun:
+            begun[e["_BOOT_ID"]] = e["day"]
+            day(e)["starts"] += 1
+    with open("/proc/sys/kernel/random/boot_id") as f:
+        now = f.read().strip().replace("-", "")
+    for boot, when in begun.items():
+        if boot not in ended and boot != os.environ.get("DYNOS_BOOT", now):
+            days[when]["unclean"] += 1
+
+    lid = entry = woke = None
+    for e in told("--since", str(since), "-g", r"^(Lid (closed|opened)\.|PM: suspend (entry|exit).*|ACPI: PM: Waking up from.*|PM: Some devices failed to suspend.*|slept .*)$"):
+        said, who = e.get("MESSAGE", ""), e.get("SYSLOG_IDENTIFIER", "")
+        own = int(e.get("_SOURCE_MONOTONIC_TIMESTAMP", 0)) / 1e6        # the kernel's own clock: what it says while it wakes is written down later
+        if who == "systemd-logind":
+            lid = e["at"] if "closed" in said else None
+            day(e)["lids"] += "closed" in said
+        elif who == "dynos-sleep":
+            cost = re.search(r"([\d.]+) % an hour", said)
+            if cost and "Discharging" in said:
+                day(e)["battery"].append(float(cost[1]))
+        elif who != "kernel":
+            continue
+        elif "entry" in said:
+            entry, woke = e["at"], None
+            slept.append([entry, entry + 60])
+            if lid and 0 <= entry - lid < 60:
+                day(e)["to_sleep"].append(round(entry - lid, 2))
+            lid = None
+        elif "Waking" in said:
+            woke = own
+            day(e)["sleeps"] += 1
+        elif "failed" in said:
+            day(e)["no_sleep"] += 1
+        elif "exit" in said and woke:
+            day(e)["wake"].append(round(own - woke, 2))
+            woke = None
+        if "exit" in said and slept:
+            slept[-1][1] = e["at"] + AGAIN
+    # The Touch Bar and others lose their devices in sleep, end and start anew: that is how it is meant. Who stays away is found by down().
+    for at, when, name in failures:
+        if not any(a <= at <= b for a, b in slept):
+            failed = days.setdefault(when, empty())["failed"]
+            failed[name] = failed.get(name, 0) + 1
+    return days
+
+
+def down():
+    """The services that have failed and are not back."""
+    out = []
+    for whose in ([], ["--user"]):
+        p = subprocess.run(["systemctl", *whose, "list-units", "--failed", "--plain", "--no-legend"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        out += [line.split()[0] for line in p.stdout.splitlines() if line.split() and not TEST.search(line) and not line.startswith(("run-", "app-", "dbus-"))]
+    return out
+
+
+def kept():
+    try:
+        with open(KEPT, encoding="utf-8") as f:
+            return {d: empty() | v for d, v in json.load(f).items() if re.fullmatch(r"\d{4}-\d\d-\d\d", d)}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+
+
+def keep(days):
+    os.makedirs(os.path.dirname(KEPT), mode=0o700, exist_ok=True)
+    with open(KEPT + ".new", "w", encoding="utf-8") as f:
+        json.dump(days, f, indent=1, sort_keys=True)
+    os.replace(KEPT + ".new", KEPT)
+
+
+def good(d):
+    return not (d["crashes"] or d["failed"] or d["unclean"] or d["no_sleep"])
+
+
+def middle(values):
+    return sorted(values)[len(values) // 2] if values else None
+
+
+def goals(days):
+    """How far it is. A day on which the computer was off neither counts nor breaks the row."""
+    row = 0
+    for d in sorted(days, reverse=True):
+        if not good(days[d]):
+            break
+        row += 1
+    last = [days[d] for d in sorted(days)]
+    return {"good_days": row, "lids": sum(d["lids"] for d in last), "no_sleep": sum(d["no_sleep"] for d in last),
+            "to_sleep": middle([t for d in last for t in d["to_sleep"]]), "wake": middle([t for d in last for t in d["wake"]]), "battery": middle([t for d in last for t in d["battery"]])}
+
+
+def main():
+    if sys.argv[1:] not in ([], ["--json"], ["--keep"]):
+        sys.exit(__doc__.strip())
+    today = date.today()
+    old = kept()
+    days = old | count(today - timedelta(days=WEEK))        # the journal is the better witness while it still knows the day
+    if sys.argv[1:] == ["--keep"]:
+        # The first day in the journal may be cut off at its beginning: then what was kept of it stays.
+        first = min(days, default=None)
+        return keep({d: old.get(d, v) if d == first else v for d, v in days.items() if d < str(today)})
+    days = {d: v for d, v in days.items() if d > str(today - timedelta(days=WEEK))}
+    for name in down() if "DYNOS_JOURNAL" not in os.environ else []:
+        days.setdefault(str(today), empty())["failed"].setdefault(name, 1)
+    g = goals(days)
+    if sys.argv[1:] == ["--json"]:
+        return print(json.dumps({"days": days, "goals": g}))
+    for d in sorted(days):
+        v = days[d]
+        wrong = [f"{n} crashed" + (f" {c} times" if c > 1 else "") for n, c in sorted(v["crashes"].items())] + [f"{n} failed" + (f" {c} times" if c > 1 else "") for n, c in sorted(v["failed"].items())]
+        wrong += ["went off without being told to"] * bool(v["unclean"]) + ["did not fall asleep"] * bool(v["no_sleep"])
+        wrong = wrong[:6] + [f"{len(wrong) - 6} more"] * (len(wrong) > 6)
+        print(f"{d}  {'good' if good(v) else 'TROUBLE'}  {v['starts']} starts, {v['lids']} times closed" + (": " + "; ".join(wrong) if wrong else ""))
+
+    def seconds(n):
+        return "not measured" if n is None else f"{n:.1f} s"
+    print(f"""
+Good days in a row     {g['good_days']} of {DAYS}
+Lid closed             {g['lids']} of {LIDS}, {g['no_sleep']} times without sleep
+From lid to sleep      {seconds(g['to_sleep'])}
+Waking, the hardware   {seconds(g['wake'])}
+Battery while asleep   {'not measured' if g['battery'] is None else f"{g['battery']:.2f} % an hour (goal: 1)"}""")
+
+
+main()

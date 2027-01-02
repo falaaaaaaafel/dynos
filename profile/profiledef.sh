@@ -22,6 +22,7 @@ file_permissions=(
   ["/usr/local/bin/dynos-app"]="0:0:755"
   ["/usr/local/bin/xdg-open"]="0:0:755"
   ["/usr/local/bin/dynos-check"]="0:0:755"
+  ["/usr/local/bin/dynos-stable"]="0:0:755"
   ["/usr/local/bin/dynos-update"]="0:0:755"
   ["/usr/local/bin/dynos-firewall"]="0:0:755"
   ["/usr/local/bin/dynos-place"]="0:0:755"
