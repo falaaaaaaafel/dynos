@@ -11,13 +11,15 @@ Item {
     property var windows: []              // as `hyprctl clients -j`, the one used last comes first
     property string active: ""            // address of the window with the keyboard
     property var minimized: []            // addresses
+    property var urgent: []               // addresses of those that asked for attention and have not had the keyboard since
     property var arrived: []              // addresses, in the order they were opened
+    property var held: ({ keys: 0, at: 0 }) // the keys that were down at the last click with any, and when (hyprland.lua)
     readonly property var window: windows.find(w => w.address === active) || null
     readonly property var desktop: Hyprland.focusedWorkspace
     readonly property var monitor: Hyprland.focusedMonitor
     readonly property var here: windows.filter(w => desktop && w.workspace.id === desktop.id)
 
-    signal said(string what, string about)                 // minimizing | minimized | restored | dynio | menus | option | command
+    signal said(string what, string about)                 // minimizing | minimized | restored | moved | dynio | menus | option | command
     signal reloaded()                                      // it has read its settings again: what was told to it is forgotten
     signal gone(string address)                            // closed: the next window may get the same address
     signal gesture(string name, string phase, real amount) // from /usr/share/dynos/hyprland.lua
@@ -43,17 +45,19 @@ Item {
     }
     function close(address) { dispatch(`hl.dsp.window.close({ window = "address:${address}" })`) }
     function kill(address) { dispatch(`hl.dsp.window.kill({ window = "address:${address}" })`) }
+    function keep(address, above) { dispatch(`hl.dsp.window.pin({ action = "${above ? "enable" : "disable"}", window = "address:${address}" })`) } // above all others, and on every desktop
+    function carry(address, display) { dispatch(`hl.dsp.window.move({ window = "address:${address}", monitor = ${text(display)} })`) }
     function show(desktop) { dispatch(`hl.dsp.focus({ workspace = ${typeof desktop === "number" ? desktop : text(desktop)} })`) }
     function move(address, desktop) { dispatch(`hl.dsp.window.move({ window = "address:${address}", workspace = ${desktop}, follow = false })`) }
 
     // What a window has around the app that the compositor counts as the window: a bar above, and room for the round corners.
     function around(tags) {
-        let bar = 0, room = 0
+        let bar = 0, room = 0, row = 0
         for (const tag of tags || []) {
-            const hit = /^(dynoshell-bar|dynos-room)-([0-9]{1,3})\*?$/.exec(tag)
-            if (hit) hit[1] === "dynos-room" ? room = Number(hit[2]) : bar = Number(hit[2])
+            const hit = /^(dynoshell-bar|dynos-room|dynos-row)-([0-9]{1,3})\*?$/.exec(tag)
+            if (hit) hit[1] === "dynos-room" ? room = Number(hit[2]) : hit[1] === "dynos-row" ? row = Number(hit[2]) : bar = Number(hit[2])
         }
-        return { side: room, top: bar || room, bar: bar }
+        return { side: room, top: bar || (row ? 0 : room), bar: bar, row: row }
     }
     // Parts of what the island and the Dock leave free: place("0x…", 0, 0, 0.5, 1) is the left half (dynos/PartLaw.hpp).
     function place(address, x, y, w, h) { tell(`part ${address} ${x} ${y} ${w} ${h}`) }
@@ -70,6 +74,7 @@ Item {
         ask("j/clients", answer => { let all; try { all = JSON.parse(answer) } catch (e) { return } if (away || !all.some(over)) goOn() })
     }
 
+    function heard(address) { if (urgent.includes(address)) urgent = urgent.filter(a => a !== address) }
     function refresh() { soon.restart() }
     Timer {
         id: soon
@@ -92,13 +97,14 @@ Item {
     function measure() { taken.restart() }
     Timer { id: taken; interval: 400; onTriggered: Hyprland.refreshMonitors() }
 
-    readonly property var changes: ["openwindow", "closewindow", "movewindowv2", "activewindowv2", "windowtitlev2", "fullscreen", "changefloatingmode", "workspacev2", "configreloaded", "monitoraddedv2", "monitorremovedv2"]
+    readonly property var changes: ["openwindow", "closewindow", "movewindowv2", "activewindowv2", "windowtitlev2", "fullscreen", "pin", "changefloatingmode", "workspacev2", "configreloaded", "monitoraddedv2", "monitorremovedv2"]
     Connections {
         target: Hyprland
         function onRawEvent(event) {
-            if (event.name === "activewindowv2") compositor.active = event.data ? "0x" + event.data.replace(/^0x/, "") : ""
+            if (event.name === "activewindowv2") { compositor.active = event.data ? "0x" + event.data.replace(/^0x/, "") : ""; compositor.heard(compositor.active) }
+            if (event.name === "urgent" && "0x" + event.data.replace(/^0x/, "") !== compositor.active) compositor.urgent = compositor.urgent.concat(["0x" + event.data.replace(/^0x/, "")])
             if (event.name === "configreloaded") compositor.reloaded()
-            if (event.name === "closewindow") compositor.gone("0x" + event.data.replace(/^0x/, ""))
+            if (event.name === "closewindow") { compositor.gone("0x" + event.data.replace(/^0x/, "")); compositor.heard("0x" + event.data.replace(/^0x/, "")) }
             if (compositor.changes.includes(event.name)) compositor.refresh()
             else if (event.name === "openlayer" && event.data === "dynos-mission") compositor.away = true
             else if (event.name === "openlayer" && /^(dynos-dock|dynoshell)/.test(event.data)) compositor.measure()
@@ -110,6 +116,9 @@ Item {
             } else if (event.name === "custom" && event.data.startsWith("dynos-gesture ")) {
                 const [, name, phase, amount] = event.data.split(" ")
                 compositor.gesture(name, phase, Number(amount) || 0)
+            } else if (event.name === "custom" && event.data.startsWith("dynos-click ")) {
+                const names = event.data.split(" ")
+                compositor.held = { keys: (names.includes("option") ? Qt.AltModifier : 0) | (names.includes("command") ? Qt.ControlModifier : 0), at: Date.now() }
             }
         }
     }

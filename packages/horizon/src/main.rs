@@ -5,7 +5,7 @@
 //!   {"do":"find","n":1,"q":"fire","only":""}   →  {"n":1,"q":"fire","answer":{…},"hits":[{"id","kind","title","note",…}]}
 //!   {"do":"used","id":"app:firefox","q":"fire"}   {"do":"run","q":"df -h"}  →  {"run":{"q","text","done","code"}}   {"do":"stop"}   {"do":"clip","id":"12"}
 
-mod colour; mod files; mod habit; mod lists; mod runs; mod sums; mod text; mod units; mod when;
+mod colour; mod files; mod habit; mod lists; mod remind; mod runs; mod sums; mod text; mod units; mod when;
 
 use serde_json::{Value, json};
 use std::{collections::HashMap, io::{BufRead, Write}, path::PathBuf, sync::{Arc, Mutex, RwLock}, thread, time::{SystemTime, UNIX_EPOCH}};
@@ -143,6 +143,9 @@ impl Mind {
             self.orders(q, &mut hits);
             answer = self.answer(q, now);
             if let Some(s) = when::timer(q.trim().to_lowercase().as_str()) { let (h, m, r) = (s / 3600, s / 60 % 60, s % 60); let said = [(h, "h"), (m, "min"), (r, "s")].iter().filter(|(n, _)| *n > 0).map(|(n, u)| format!("{n} {u}")).collect::<Vec<_>>().join(" "); hits.push(Hit { score: 1250, v: json!({ "id": format!("timer:{s}"), "kind": "do", "title": format!("Timer for {said}"), "note": "Rings when it is over", "glyph": "clock" }) }) }
+            // "note buy milk": what is called that comes before it, so that a file with such a name is still found.
+            if let Some(words) = note(q) { hits.push(Hit { score: 850, v: json!({ "id": format!("note:{words}"), "kind": "do", "title": format!("Note “{words}”"), "note": "Adds it to your notes", "glyph": "pencil" }) }) }
+            if let Some(r) = remind::remind(q, now) { hits.push(Hit { score: 1250, v: json!({ "id": format!("remind:{}|{}|{}", r.at, r.every, r.what), "kind": "do", "title": format!("Remind me: {}", r.what), "note": r.note, "glyph": "bell" }) }) }
             if let Some(u) = address(q.trim()) { hits.push(Hit { score: 1100, v: json!({ "id": format!("web:{u}"), "kind": "web", "title": format!("Open {}", q.trim()), "note": u, "glyph": "globe" }) }) }
         }
         self.told(q, hits, (!only.is_empty()).then_some(only), answer)
@@ -197,6 +200,10 @@ impl Mind {
         if !begun.is_empty() && !begun.contains(' ') { let at = self.programs.partition_point(|p| p.as_str() < begun); all.extend(self.programs[at..].iter().take_while(|p| p.starts_with(begun)).filter(|p| p.as_str() != begun).take(8).map(|p| one(p, "Program"))) }
         all
     }
+}
+fn note(q: &str) -> Option<String> {
+    let (verb, words) = q.trim().split_once(char::is_whitespace)?;
+    (["note", "catat"].contains(&verb.to_lowercase().trim_end_matches(':')) && !words.trim().is_empty()).then(|| words.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 fn of_sign(s: &lists::Sign) -> Value { json!({ "id": format!("sign:{}", s.sign), "kind": "sign", "title": s.name, "note": "", "sign": s.sign }) }
 fn of_clip(c: &lists::Clip) -> Value { json!({ "id": format!("clip:{}", c.id), "kind": "clip", "title": c.text, "note": "Copied before", "glyph": "clipboard" }) }
@@ -256,7 +263,7 @@ mod tests {
     #[test]
     fn the_first_one_is_meant() {
         let mut m = mind();
-        for (q, id) in [("fire", "app:firefox"), ("frefox", "app:firefox"), ("browser", "app:firefox"), ("peramban", "app:firefox"), ("kalkulator", "app:sigma"), ("mulai ulang", "do:restart"), ("mode gelap", "do:dark"), ("quit fire", "quit:firefox"), ("tutup firefox", "quit:firefox"), ("volume 40", "volume:40"), ("kecerahan 70%", "brightness:70"), ("timer 10 min", "timer:600"), ("holiday", "window:0x1"), ("github.com/x", "web:https://github.com/x"), ("yt lo-fi", "web:https://www.youtube.com/results?search_query=lo-fi")] { assert_eq!(ids(&mut m, q)[0], id, "{q}") }
+        for (q, id) in [("fire", "app:firefox"), ("frefox", "app:firefox"), ("browser", "app:firefox"), ("peramban", "app:firefox"), ("kalkulator", "app:sigma"), ("mulai ulang", "do:restart"), ("mode gelap", "do:dark"), ("quit fire", "quit:firefox"), ("tutup firefox", "quit:firefox"), ("volume 40", "volume:40"), ("kecerahan 70%", "brightness:70"), ("timer 10 min", "timer:600"), ("note Buy  milk", "note:Buy milk"), ("catat: beli susu", "note:beli susu"), ("holiday", "window:0x1"), ("github.com/x", "web:https://github.com/x"), ("yt lo-fi", "web:https://www.youtube.com/results?search_query=lo-fi")] { assert_eq!(ids(&mut m, q)[0], id, "{q}") }
         assert!(!ids(&mut m, "quit sigma").contains(&"quit:sigma".to_string())); // it does not run
         assert!(ids(&mut m, "anything at all").iter().any(|i| i.starts_with("web:https://www.google.com/search?q=anything%20at%20all")));
     }
@@ -264,6 +271,8 @@ mod tests {
     fn it_answers() {
         let mut m = mind();
         for (q, a) in [("2+2", "4"), ("20% of 350", "70"), ("10 km in mi", "6.2137119 mi"), ("#f80", "#FF8800"), ("255 in hex", "0xFF")] { assert_eq!(m.find(q, "")["answer"]["title"], a, "{q}") }
+        let said = m.find("remind me every weekday at 8 to call Mum | Dad", "");
+        assert!(said["hits"][0]["id"].as_str().is_some_and(|i| i.starts_with("remind:") && i.ends_with("T08:00|weekdays|call Mum | Dad")), "{said}");
         for q in ["firefox", "7-zip", "", "a", ">1+1"] { assert!(m.find(q, "")["answer"].is_null(), "{q}") }
     }
     #[test]

@@ -1,0 +1,2 @@
+@import url("file:///usr/share/dynos/gtk/glass.css");
+.sidebar-pane .navigation-sidebar treeexpander label:not(.caption) { margin-top: -5px; margin-bottom: -5px; } /* the app asks for 12 px above and below a word: with these a row is as high as in the other sidebars */

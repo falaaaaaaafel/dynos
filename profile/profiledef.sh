@@ -24,6 +24,7 @@ file_permissions=(
   ["/usr/local/bin/dynos-check"]="0:0:755"
   ["/usr/local/bin/dynos-update"]="0:0:755"
   ["/usr/local/bin/dynos-airdrop"]="0:0:755"
+  ["/usr/local/bin/dynos-quickshare"]="0:0:755"
   ["/usr/local/bin/dynos-render"]="0:0:755"
   ["/usr/local/lib/dynos/"]="0:0:755"
   ["/usr/lib/systemd/system-sleep/"]="0:0:755"

@@ -403,7 +403,8 @@ def send(key, paths):
 def share(paths):
     if not paths:
         return 1
-    return run("qs", "-p", "/usr/share/dynos/shell", "ipc", "call", "desktop", "airdrop", json.dumps([str(Path(path).absolute()) for path in paths])).returncode
+    # The space in front: qs takes a word from [ to ] for a list of words of its own (CLI11), and the panel never opens.
+    return run("qs", "-p", "/usr/share/dynos/shell", "ipc", "call", "desktop", "airdrop", " " + json.dumps([str(Path(path).absolute()) for path in paths])).returncode
 
 
 def main():

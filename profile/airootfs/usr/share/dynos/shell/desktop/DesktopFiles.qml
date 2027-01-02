@@ -22,7 +22,7 @@ Item {
     property string awaited: ""           // a folder that was just made: it gets its name next
     signal naming(string name)
 
-    Drives { id: disks }
+    Drives { id: disks; tells: lying.prefs.driveTells === true; onOpened: path => lying.desk.apps.run(["dynos-vault", path]) }
     FolderListModel {
         id: all
         folder: "file://" + lying.folder.split("/").map(encodeURIComponent).join("/")

@@ -11,7 +11,7 @@ Item {
     // What Constants > Appearance says (Desk.cpp), as in the compositor (Panes.cpp): a blur of 1 is a Gaussian of 8 pixels.
     readonly property var told: typeof desk === "undefined" ? null : desk
     readonly property real blur: told && told.blur !== undefined ? told.blur : 0.25
-    readonly property real bend: told && told.bend !== undefined ? told.bend : 0.6
+    readonly property real bend: told && told.bend !== undefined ? told.bend : 1
     property bool live: true
     property int panes: 0                 // that are to be seen; LiquidGlass counts itself
     readonly property bool needed: live && panes > 0

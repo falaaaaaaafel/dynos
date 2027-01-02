@@ -78,7 +78,7 @@ class Prism : public QObject {
     void failed(int ticket, const QString& name, const QString& why);
     void finished(int ticket);
     void screenPicked(const QColor& colour);
-    void wanted(const QVariantList& urls);                     // another start of Prism hands over what it was given
+    void wanted(const QVariantList& urls, bool marks);         // another start of Prism hands over what it was given
 
   private:
     void copied(std::function<QImage()> make);
@@ -97,7 +97,7 @@ class Prism : public QObject {
 };
 
 namespace Bus {                                                // one Prism for all windows
-    bool handedOver(const QStringList& given);                 // another one runs and took them
+    bool handedOver(const QStringList& given, bool marks);     // another one runs and took them
     void serve(Prism& prism);
     QStringList absolute(const QStringList& given);
 }

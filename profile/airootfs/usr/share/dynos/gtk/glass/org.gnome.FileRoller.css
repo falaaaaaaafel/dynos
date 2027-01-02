@@ -1,0 +1,5 @@
+@import url("file:///usr/share/dynos/gtk/glass.css");
+window.csd:not(.fullscreen):not(.dialog) > grid { margin: 0 8px 8px 8px; border-radius: var(--sheet-round); background-color: var(--window-bg-color); }
+window:not(.fullscreen) paned treeview { border-radius: 0 0 var(--sheet-round) var(--sheet-round); }
+window:not(.fullscreen) paned > box:first-child:not(:last-child) treeview { border-radius: 0 0 0 var(--sheet-round); } /* the folders beside the files */
+window:not(.fullscreen) paned > separator:not(:first-child) + box treeview { border-radius: 0 0 var(--sheet-round) 0; }

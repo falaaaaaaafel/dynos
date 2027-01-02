@@ -32,6 +32,9 @@ class Vault : public QObject {
     Q_INVOKABLE void    paste(const QString& into, bool move = false);
     Q_INVOKABLE void    take(const QStringList& urls, const QString& into, const QString& verb); // dropped; verb: copy move link, or empty for what is usual
     Q_INVOKABLE QString usual(const QStringList& paths, const QString& into) const; // on the same disk "move", else "copy"
+    // Once the desktop has the pointer, the window hears neither where it goes nor that the button was let go. Whoever still counted
+    // on that would lift the files again with every move until then, and take the next press for the old one.
+    Q_INVOKABLE void    letGo(const QQuickItem* in) const;
     Q_INVOKABLE bool    drag(QQuickItem* from, const QStringList& paths, QObject* picture); // to other windows; true if it was taken
 
     Q_INVOKABLE void         open(const QStringList& paths);
@@ -40,11 +43,16 @@ class Vault : public QObject {
     Q_INVOKABLE bool         hasTerminal() const;
     Q_INVOKABLE void         terminal(const QString& folder);
     Q_INVOKABLE bool         hasAirDrop() const;
+    Q_INVOKABLE void         setOpener(const QString& app, const QString& path); // for all files of its kind, without opening it
+    Q_INVOKABLE QString      original(const QString& path) const; // what a link leads to; empty if it is no link or leads nowhere
     Q_INVOKABLE void         airDrop(const QStringList& paths);
     Q_INVOKABLE bool         canPrint(const QStringList& mimes) const;
     Q_INVOKABLE void         print(const QStringList& paths);
 
     Q_INVOKABLE QVariantList targets(const QStringList& mimes) const; // see Convert
+    Q_INVOKABLE QString      downloads() const;                // the folder; empty if this home has none of its own
+    Q_INVOKABLE QVariantMap  tidying(const QString& by, int days) const; // what Tidy would do: { groups: [{ folder, files: [name], more, sizeText }], what, folders, wrong }
+    Q_INVOKABLE int          untidies() const;                 // how many files the last tidying moved that can still be put back
     Q_INVOKABLE QStringList  formats() const;                  // of archives
     Q_INVOKABLE bool         isArchive(const QString& mime) const;
     Q_INVOKABLE QVariantList renamed(const QStringList& paths, const QVariantMap& how) const; // [{ from, to, wrong }]

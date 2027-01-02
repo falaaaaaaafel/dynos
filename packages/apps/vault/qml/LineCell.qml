@@ -10,6 +10,7 @@ Item {
     property var look
     property var entry: ({})
     property bool odd: false
+    property bool striped: true
     property bool picked: false
     property bool active: true
     property bool receiving: false
@@ -38,7 +39,7 @@ Item {
         anchors.fill: parent
         radius: Corner.free(height)
         color: cell.picked ? (cell.active ? cell.look.accent : cell.look.dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.12))
-             : cell.odd ? (cell.look.dark ? Qt.rgba(1, 1, 1, 0.035) : Qt.rgba(0, 0, 0, 0.032)) : "transparent"
+             : cell.odd && cell.striped ? (cell.look.dark ? Qt.rgba(1, 1, 1, 0.035) : Qt.rgba(0, 0, 0, 0.032)) : "transparent"
         border { width: cell.receiving ? 2 : 0; color: cell.look.accent }
     }
     Glyph {

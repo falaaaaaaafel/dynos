@@ -1,0 +1,74 @@
+diff --git a/core_lib/src/hdl/inbound.rs b/core_lib/src/hdl/inbound.rs
+index 6918dba..f09338e 100644
+--- a/core_lib/src/hdl/inbound.rs
++++ b/core_lib/src/hdl/inbound.rs
+@@ -872,52 +872,12 @@ impl InboundRequest {
+             let mut files_name = Vec::with_capacity(introduction.file_metadata.len());
+             let mut total_bytes: u64 = 0;
+ 
+-            for file in &introduction.file_metadata {
++            for (index, file) in introduction.file_metadata.iter().enumerate() {
+                 info!("File name: {}", file.name());
+ 
+-                let mut dest = get_download_dir();
+-                dest.push(file.name());
+-
+-                info!("Destination: {:?}", dest);
+-                if dest.exists() {
+-                    let mut counter = 1;
+-                    dest.pop();
+-
+-                    loop {
+-                        // How name conflict resolution happens in most software,
+-                        // lorem.txt
+-                        // lorem (1).txt
+-                        // ...
+-                        let incremented_file_path = {
+-                            let file_path = PathBuf::from(file.name());
+-
+-                            let incremented_file_stem = format!(
+-                                "{} ({counter})",
+-                                file_path
+-                                    .file_stem()
+-                                    .and_then(|it| it.to_str())
+-                                    .expect("Must be UTF-8 since Path is derived from String"),
+-                            );
+-
+-                            let incremented_file_path =
+-                                file_path.with_file_name(incremented_file_stem);
+-
+-                            file_path
+-                                .extension()
+-                                .map(|it| incremented_file_path.with_extension(it))
+-                                .unwrap_or_else(|| incremented_file_path)
+-                        };
+-
+-                        dest.push(incremented_file_path);
+-                        if !dest.exists() {
+-                            break;
+-                        }
+-                        dest.pop();
+-                        counter += 1;
+-                    }
+-
+-                    info!("New destination: {:?}", dest);
+-                }
++                // dynOS: no name that the sender chose is part of a path ("../../.bashrc", "/etc/…", or the same one twice).
++                // Who asked for the folder knows the files by the connection and their number, and names them.
++                let dest = get_download_dir().join(format!("{}.{index}", self.state.id.replace(':', "-")));
+ 
+                 let info = InternalFileInfo {
+                     payload_id: file.payload_id(),
+diff --git a/core_lib/src/hdl/outbound.rs b/core_lib/src/hdl/outbound.rs
+index 4e8bacd..b488df6 100644
+--- a/core_lib/src/hdl/outbound.rs
++++ b/core_lib/src/hdl/outbound.rs
+@@ -1117,7 +1117,7 @@ impl OutboundRequest {
+                 );
+                 self.update_state(
+                     |e| {
+-                        e.state = TransferState::Disconnected;
++                        e.state = TransferState::Rejected; // dynOS: to tell a no from a broken connection
+                     },
+                     true,
+                 )

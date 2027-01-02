@@ -33,7 +33,7 @@ FocusScope {
     readonly property var plan: Layout.plan({ sections: list ? list.sections : [], count: list ? list.count : 0, width: Math.max(wide, width), across: across, cell: cell, heading: 34, top: above + Corner.PLATE, bottom: below, side: side })
     readonly property var seen: Layout.range(plan, view.contentY, view.contentY + height)
     property int turn: 0                 // counts changes of what is chosen, for the bindings of the cells
-    signal opened(int index)
+    signal opened(int index, bool apart)  // apart: ⌘ was held
     signal menu(int index, real x, real y) // −1: on nothing
     signal named(string path, string name)
     signal looked()                      // the pointer or the keys were here
@@ -148,7 +148,7 @@ FocusScope {
             onDoubleClicked: m => {
                 naming.stop()
                 const i = Layout.at(board.plan, m.x, m.y), z = zone(i, m.x, m.y)
-                if (m.button === Qt.LeftButton && i >= 0 && z !== "fold" && (z !== "" || board.lines)) board.opened(i)
+                if (m.button === Qt.LeftButton && i >= 0 && z !== "fold" && (z !== "" || board.lines)) board.opened(i, (m.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) !== 0)
             }
             Timer { id: naming; interval: 550; onTriggered: board.rename() }
             Timer {                       // near an edge the page comes along

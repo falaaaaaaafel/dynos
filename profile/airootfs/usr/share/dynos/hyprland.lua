@@ -43,6 +43,7 @@ hl.animation({ leaf = "windowsOut", enabled = true, speed = 1, bezier = "light",
 hl.animation({ leaf = "fade", enabled = true, speed = 1, bezier = "light" })
 hl.animation({ leaf = "workspaces", enabled = true, speed = 4, spring = "spaces", style = "slide" })
 hl.animation({ leaf = "layers", enabled = false }) -- the desktop moves its panels itself
+hl.layer_rule({ name = "dynoshell-prompter", match = { namespace = "^(dynoshell-prompter)$" }, no_screen_share = true }) -- who shares the screen does not show what they read
 hl.layer_rule({ name = "dynos-panels", match = { namespace = "dynos-.*" }, no_anim = true }) -- nor fade: a menu, a sheet, Horizon fade by themselves (shell/physics/Morph.js)
 
 -- Mission Control ------------------------------------------------------------------------------------------------
@@ -75,6 +76,10 @@ hl.window_rule({ name = "dynos-drop", match = { class = "org\\.dynos\\.Quantum",
 -- A film out of a page stays in sight on every desktop, above the Dock at the right, and keeps its shape (dynos/Room.hpp).
 hl.window_rule({ name = "dynos-picture", match = { title = "Picture[- ]in[- ][Pp]icture" }, tag = "+dynos-picture", float = true, pin = true, keep_aspect_ratio = true,
     no_initial_focus = true, move = { "monitor_w-window_w-20", "monitor_h-window_h-96" } })
+
+-- GTK apps that lie on glass as ours do (gtk/glass.css, one file for each in gtk/glass): they know the corner and keep away from it,
+-- so they get no room (dynos/Room.cpp).
+hl.window_rule({ name = "dynos-own-glass", match = { class = "^(org\\.gnome\\.FileRoller|org\\.gnome\\.Maps|org\\.gnome\\.Resources|org\\.gnome\\.SimpleScan|org\\.gnome\\.Snapshot|org\\.gnome\\.TextEditor|org\\.gnome\\.World\\.Iotas|org\\.gnome\\.World\\.PikaBackup|org\\.gnome\\.clocks|org\\.gnome\\.font-viewer)$" }, tag = "+dynos-own-glass" })
 
 -- Firefox is solid: the glass behind it cannot be seen, and took more than half of the work of an Iris Plus 645.
 hl.window_rule({ name = "dynos-solid", match = { class = "^firefox$" }, no_blur = true })
@@ -110,11 +115,17 @@ local function quit(class)
     for _, window in ipairs(windows) do hl.dispatch(hl.dsp.window.close({ window = window })) end
 end
 DYNOS_QUIT = quit
+-- The Island says that Caps Lock or Num Lock changed: it hears the key being let go, and nobody has to ask all the time.
+for _, key in ipairs({ "Caps_Lock", "Num_Lock" }) do
+    bind(key, hl.dsp.event("dynos-lock-key"), { release = true, non_consuming = true, ignore_mods = true, locked = true })
+end
 bind("SUPER + Q", function() quit() end)
 bind("SUPER + H", ask("hide"))
 bind("SUPER + ALT + H", ask("hideOthers"))
 bind("SUPER + M", ask("minimize"))
 bind("SUPER + ALT + D", ask("dockHides"))
+bind("SUPER + CTRL + I", dynoshell("island keys")) -- ⌥⌘I belongs to the tools for developers in a browser
+bind("SUPER + CTRL + SHIFT + I", dynoshell("island hide"))
 bind("SUPER + ALT + equal", hl.dsp.exec_cmd("hyprctl dynos closer 1.4142"), { repeating = true }) -- two steps are twice as large
 bind("SUPER + ALT + minus", hl.dsp.exec_cmd("hyprctl dynos closer 0.7071"), { repeating = true })
 bind("SUPER + ALT + 8", hl.dsp.exec_cmd("hyprctl dynos closer toggle"))
@@ -134,6 +145,13 @@ bind("SUPER + SHIFT + ALT + 3", dynoshell("capture screenCopy"))
 bind("SUPER + SHIFT + ALT + 4", dynoshell("capture areaCopy"))
 mac("SUPER + SHIFT + CTRL + 3", dynoshell("capture screenCopy"))
 mac("SUPER + SHIFT + CTRL + 4", dynoshell("capture areaCopy"))
+bind("SUPER + SHIFT + 2", dynoshell("tools text")) -- copies the text in what is dragged over
+bind("SUPER + SHIFT + ALT + C", dynoshell("tools color"))
+bind("SUPER + SHIFT + ALT + V", dynoshell("tools pastePlain"))
+bind("SUPER + ALT + N", dynoshell("tools note"))
+bind("SUPER + SHIFT + space", dynoshell("tools dictate down")) -- held: what is said is typed when it is let go; tapped: when it is quiet
+bind("SUPER + SHIFT + space", dynoshell("tools dictate up"), { release = true, transparent = true }) -- transparent: also when ⌘ is let go first
+bind("SUPER + SHIFT + ALT + W", dynoshell("tools rewrite"))
 mac("CTRL + up", ask("mission"))
 bind("CTRL + down", ask("app"))
 bind("CTRL + left", hl.dsp.focus({ workspace = "r-1" }))
@@ -148,8 +166,17 @@ local places = { left = "0,0,0.5,1", right = "0.5,0,0.5,1", up = "0,0,1,0.5", do
 for key, place in pairs(places) do bind("SUPER + CTRL + " .. key, ask("place-" .. place)) end
 local corners = { left = "0,0,0.5,0.5", up = "0.5,0,0.5,0.5", right = "0.5,0.5,0.5,0.5", down = "0,0.5,0.5,0.5" }
 for key, place in pairs(corners) do bind("SUPER + CTRL + SHIFT + " .. key, ask("place-" .. place)) end
+bind("SUPER + CTRL + 1", ask("place-0,0,0.333333,1")) -- thirds, and two of them
+bind("SUPER + CTRL + 2", ask("place-0.333333,0,0.333333,1"))
+bind("SUPER + CTRL + 3", ask("place-0.666667,0,0.333333,1"))
+bind("SUPER + CTRL + 4", ask("place-0,0,0.666667,1"))
+bind("SUPER + CTRL + 5", ask("place-0.333333,0,0.666667,1"))
 bind("SUPER + ALT + return", ask("zoom"))
 bind("SUPER + ALT + C", ask("center"))
+-- The Dock never has the keyboard, so nobody tells it which keys are held: this does, and the click goes on to whoever it was for.
+for keys, names in pairs({ ["ALT"] = "option", ["SUPER"] = "command", ["SUPER + ALT"] = "option command" }) do
+    bind(keys .. " + mouse:272", hl.dsp.event("dynos-click " .. names), { non_consuming = true })
+end
 bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true }) -- three fingers are this button too
 bind("SUPER + ALT + mouse:272", hl.dsp.window.resize(), { mouse = true })
 bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })

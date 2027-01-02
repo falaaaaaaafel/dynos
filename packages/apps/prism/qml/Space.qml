@@ -37,7 +37,11 @@ Item {
 
     readonly property real above: frame.barHeight + (strip.visible ? strip.height : 0) + (marks.visible ? marks.height : 0)
     readonly property real below: reelBar.visible ? reelBar.height : 0
-    property bool sidebar: store.remembered("sidebar", "true") === "true"
+    property bool sideWanted: store.remembered("sidebar", "true") === "true"
+    property bool sideAsked: false        // one page or picture alone needs no list of pages, unless somebody asks for it
+    readonly property bool lone: folio !== null && folio.count === 1
+    readonly property bool sidebar: lone ? sideAsked : sideWanted
+    function showSide(on) { if (lone) sideAsked = on; else sideWanted = on }
     property string side: store.remembered("side", "pages")
     property bool marking: false
     property string panel: ""             // right: "", "info", "light", "colour"
@@ -253,7 +257,7 @@ Item {
         const q = stage.plan.at[i]
         if (p && q) stage.glide.glideTo(q.x + (box.x + box.width / 2) * q.z - stage.width / 2, q.y + (box.y + box.height / 2) * q.z - (stage.above + stage.height - stage.below) / 2)
     }
-    function toggleSide() { sidebar = !sidebar }
+    function toggleSide() { showSide(!sidebar) }
     onSideChanged: if (side !== "found") store.remember("side", side)
     function openLink(url) { ask({ title: "Open this link?", text: url, buttons: [{ id: "", label: "Cancel" }, { id: "ok", label: "Open", accent: true }] }, b => { if (b) store.open(url) }) }
     function play() { if (reel) { reeling = true; reel.playing = !reel.playing } else reeling = !reeling }
@@ -267,7 +271,7 @@ Item {
 
     // ---- searching ----------------------------------------------------------------------------------------------------------------------
     property string sideBefore: ""
-    function find(text) { if (!folio) return; if (!searching) sideBefore = side; searching = true; if (width > 700) { side = "found"; sidebar = true } if (bar) bar.find(text) }
+    function find(text) { if (!folio) return; if (!searching) sideBefore = side; searching = true; if (width > 700) { side = "found"; showSide(true) } if (bar) bar.find(text) }
     function search(text) { folio.finder.search(text.trim(), { case: prefs.case, accents: prefs.accents, words: prefs.words }) }
     function found(by) { folio.finder.step(by); hit() }
     function hit() { const p = folio.finder.place(); if (p.index !== undefined) stage.reveal(p.index, p) }

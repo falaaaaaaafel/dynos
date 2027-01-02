@@ -14,8 +14,9 @@ QtObject {
         }
     }
     readonly property var files: prism
-    function show(urls) {
+    function show(urls, marking) {
         const w = window.createObject(null, {})
+        w.space.marking = marking === true
         windows = windows.concat([w])
         bring(w)
         if (urls.length) w.space.open(urls)
@@ -34,11 +35,11 @@ QtObject {
     }
     property var hears: Connections {
         target: prism
-        function onWanted(urls) {         // another start of Prism: a window that has nothing takes it, or a new one
+        function onWanted(urls, marking) {         // another start of Prism: a window that has nothing takes it, or a new one
             const free = app.windows.find(w => !w.space.folio)
             if (!urls.length) return app.show([])
-            if (free) { free.space.open(urls); free.requestActivate() } else app.show(urls)
+            if (free) { free.space.marking = free.space.marking || marking; free.space.open(urls); free.requestActivate() } else app.show(urls, marking)
         }
     }
-    Component.onCompleted: { for (const all of desk.before) show([]).space.resume(all); if (given.length || !windows.length) show(given) }
+    Component.onCompleted: { for (const all of desk.before) show([]).space.resume(all); if (given.length || !windows.length) show(given, marks) }
 }

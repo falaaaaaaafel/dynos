@@ -116,6 +116,7 @@ void Session::resize(int cols, int rows, int width, int height) {
         return m_pty.resize(cols, rows, width, height);
     QStringList       command = m_command;
     const QStringList with    = environment(command);
+    m_shell                   = QFileInfo(command.value(0)).fileName();
     m_failure                 = m_pty.start(command, m_folder, with, cols, rows);
     m_branch                  = branchOf(m_folder);
     if (m_watched && m_failure.isEmpty())
@@ -134,6 +135,10 @@ QString Session::title() const {
         return m_program;
     if (!m_command.isEmpty())
         return QFileInfo(m_command[0]).fileName();
+    return place();
+}
+
+QString Session::place() const {
     const QString folder = m_folder == QDir::homePath() ? "Home" : m_folder == "/" ? "/" : QFileInfo(m_folder).fileName();
     return m_host.isEmpty() ? folder : m_host + ": " + folder;
 }

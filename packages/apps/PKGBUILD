@@ -13,7 +13,9 @@ depends=(qt6-base qt6-declarative inter-font libvterm ttf-jetbrains-mono noto-fo
          mpv ffmpeg wayland pam systemd-libs)
 makedepends=(cmake ninja pkgconf)
 checkdepends=(zsh dbus kimageformats libavif libheif libjxl)   # ffmpeg and mpv also play, cut and export real films in the tests
-optdepends=('kimageformats: more formats of images in Prism, with the three below'
+optdepends=('imagemagick: convert and shrink pictures, and join them in a PDF' 'ghostscript: shrink PDFs'
+            'libreoffice-fresh: convert documents, and PDF to Word' 'pandoc-cli: convert Markdown and e-books' 'poppler: PDF to pictures and text'
+            'kimageformats: more formats of images in Prism, with the three below'
             'libavif: AVIF' 'libheif: HEIC, the photos of iPhones' 'libjxl: JPEG XL'
             'tesseract-data-ind: read text in Indonesian from images')
 options=(!debug)

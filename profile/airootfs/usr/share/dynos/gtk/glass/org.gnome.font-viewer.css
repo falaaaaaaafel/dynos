@@ -1,0 +1,5 @@
+@import url("file:///usr/share/dynos/gtk/glass.css");
+window:not(.fullscreen) toolbarview.view { background: none; }
+window:not(.fullscreen) toolbarview > scrolledwindow, window:not(.fullscreen) toolbarview > stack { background-color: var(--view-bg-color); }
+window:not(.fullscreen) scrolledwindow > gridview { border-radius: var(--sheet-round); }
+.font-item .font-preview { border-radius: 14px; background-color: var(--card); } /* each font on a tile, its name below it */

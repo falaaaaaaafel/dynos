@@ -24,8 +24,8 @@ local gestures = {}
 hl = {
     dsp = named("dsp"),
     config = function(values) flat("", values) end,
-    bind = function(keys, what)
-        assert(keys and what, "a bind without keys or action"); note("bind", keys, type(what) == "table" and what.says or "function")
+    bind = function(keys, what, more)
+        assert(keys and what, "a bind without keys or action"); note("bind", keys, type(what) == "table" and what.says or "function", more and more.non_consuming and "goes on" or nil)
         return { set_enabled = function(_, on) note(on and "on" or "off", keys, type(what) == "table" and what.says or "function") end }
     end,
     gesture = function(g)

@@ -1,0 +1,2 @@
+@import url("file:///usr/share/dynos/gtk/glass.css");
+window:not(.fullscreen) .content-pane toolbarview overlay > overlay { border-radius: var(--sheet-round); } /* the map */

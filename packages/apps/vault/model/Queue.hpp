@@ -61,7 +61,7 @@ class Queue : public QObject {
   public:
     explicit Queue(QObject* parent = nullptr);
     ~Queue() override;
-    // verb: copy move duplicate link folder file rename trash restore delete empty compress extract convert tag allow
+    // verb: copy move duplicate link folder file rename trash restore delete empty compress extract convert tag allow tidy untidy
     Q_INVOKABLE Job* start(const QString& verb, const QStringList& what, const QString& into = {}, const QStringList& names = {}, const QVariantMap& how = {});
     Q_INVOKABLE void undo() { reverse(m_undo, false); }
     Q_INVOKABLE void redo() { reverse(m_redo, true); }

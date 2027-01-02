@@ -14,6 +14,8 @@ enable-hot-corners=false
 # Resonance asks nothing at the start and for no donation later: its two questions count as answered with no. Covers come from the files.
 [org.gnome.Lollypop]
 notification-flag=3
+window-maximized=false
+window-size=[1100, 700]
 
 # Spectra asks nothing at the start either. Whoever closed its window while that question was open got the window back, and could never
 # close it again (Shotwell 33: it takes itself for closed already).
@@ -28,3 +30,23 @@ input-feedback-sounds=false
 # icon in the bar and without notices: the island has both.
 [org.blueman.general]
 plugin-list=['!StatusIcon', '!ShowConnected', '!ConnectionNotifier']
+
+# No app opens as large as the screen, as on macOS: a window the size of what is in it. Each keeps the size it is given afterward.
+[org.gnome.Maps]
+window-maximized=false
+window-size=[1100, 740]
+
+[io.github.kolunmi.Bazaar]
+window-dimensions=(1100, 740)
+
+# Entropy opens with all that runs, as Activity Monitor does, with the time each has used.
+[org.gnome.Resources]
+window-width=1000
+window-height=680
+last-viewed-page='processes'
+processes-show-total-cpu-time=true
+
+# Quark begins with the notes and not with a page about an account, and writes them in the letters of the system.
+[org.gnome.World.Iotas]
+first-start=false
+use-monospace-font=false

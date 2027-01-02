@@ -1,5 +1,10 @@
 // The app as a whole: what the keys, the mouse and the menus do to real files.
+#include "../core/Tidy.hpp"
+#include "../core/Tools.hpp"
 #include "Stage.hpp"
+
+#include <QRandomGenerator>
+#include <QStandardPaths>
 
 class UiTest : public QObject {
     Q_OBJECT
@@ -346,6 +351,52 @@ class UiTest : public QObject {
         QTRY_VERIFY(!s.ask("space.frame.sheets").toBool());
         QCOMPARE(s.names("j").size(), 2);
     }
+    void makesSmaller() {
+        if (!Tools::missing({"magick"}).isEmpty())
+            QSKIP("magick is not here");
+        s.set("m", {"note.txt"});
+        QImage noise(900, 700, QImage::Format_RGB32);
+        for (int y = 0; y < noise.height(); ++y)
+            for (int x = 0; x < noise.width(); ++x)
+                noise.setPixel(x, y, QRandomGenerator::global()->generate());
+        noise.save(g.path("m/Garden.png"));                    // nearly two megabytes
+        s.open(g.path("m"), 2);
+        s.type("ga");
+        s.ask("space.run('convert')");
+        s.ask("space.conversion.group = 'Smaller'");
+        s.ask("space.conversion.to = 'fit:1000000'");
+        QCOMPARE(s.ask("space.conversion.above").toInt(), 1);
+        QVERIFY(s.picture("convert-smaller"));
+        s.key(Qt::Key_Return);
+        s.settled();
+        QTRY_VERIFY(s.names("m").contains("Garden smaller.jpg"));
+        QVERIFY(QFileInfo(g.path("m/Garden smaller.jpg")).size() <= 1'000'000);
+    }
+    void tidiesDownloads() {
+        Tidy::settles = 0;                                     // the files of a test are all brand new
+        const auto downloads = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+        QVERIFY(downloads.startsWith(g.path()) || downloads.startsWith(QDir::tempPath()));
+        QDir().mkpath(downloads);
+        for (const auto* name : {"invoice.pdf", "letter.docx", "beach.jpg", "harbor.png", "song.mp3", "sources.zip", "editor.pkg.tar.zst", "half.iso.part"}) {
+            QFile f(downloads + '/' + name);
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(QByteArray(40000, 'x')) > 0);
+        }
+        s.start(QStringList{downloads});
+        QTRY_COMPARE(s.ask("space.pane.location").toString(), downloads);
+        s.ask("space.run('tidy')");
+        QTRY_VERIFY(s.ask("space.frame.sheets").toBool());
+        QVERIFY(s.picture("tidy"));
+        s.key(Qt::Key_Return);
+        s.settled();
+        QTRY_VERIFY(QFile::exists(downloads + "/Pictures/beach.jpg"));
+        QVERIFY(QFile::exists(downloads + "/half.iso.part"));
+        s.ask("space.run('tidy')");
+        QVERIFY(s.picture("tidy-again"));
+        s.key(Qt::Key_Escape);
+        s.ask("space.run('undo')");
+        s.settled();
+        QTRY_VERIFY(QFile::exists(downloads + "/beach.jpg") && !QFile::exists(downloads + "/Pictures"));
+    }
     void tabsAndWindows() {
         const auto folder = s.set("k", {"A/", "B/"});
         s.open(folder, 2);
@@ -368,24 +419,67 @@ class UiTest : public QObject {
         QCOMPARE(s.windows().size(), 2);
         QTRY_COMPARE(s.ask("space.pane.list.paths()", s.windows().last()).toStringList(), QStringList{folder + "/B/this.txt"});
     }
+    void withCommandApart() {                                  // ⌘ and two clicks: a tab of its own, or a window
+        const auto folder = s.set("apart", {"One/", "a.txt"});
+        s.open(folder, 2);
+        QTest::mouseDClick(s.window(), Qt::LeftButton, cmd, s.spot("One"));
+        QTRY_COMPARE(s.ask("space.tabs.count").toInt(), 2);
+        QCOMPARE(s.ask("space.pane.location").toString(), folder + "/One");
+        s.ask("space.closeTab(1)");
+        QCOMPARE(s.ask("space.pane.location").toString(), folder);
+        s.click(s.word("Home"), Qt::LeftButton, cmd);           // in the sidebar one click does it
+        QTRY_COMPARE(s.ask("space.tabs.count").toInt(), 2);
+        s.ask("space.closeTab(1)");
+        s.ask("space.prefer({ inTabs: false })");
+        QTest::mouseDClick(s.window(), Qt::LeftButton, cmd, s.spot("One"));
+        QTRY_COMPARE(s.windows().size(), 2);
+        s.ask("space.prefer({ inTabs: true })");
+        s.windows().last()->close();
+        QTRY_COMPARE(s.windows().size(), 1);
+    }
     void settings() {
         s.set("p", {"One/", "Two/", "One/a.txt"});
         const auto folder = g.path("p");
         s.open(folder, 2);
         s.key(Qt::Key_Comma, cmd);
-        QVERIFY(s.ask("space.asks").toBool());
-        QTest::qWait(500);                                     // it has come to rest
-        QVERIFY(s.picture("settings"));
-        s.window()->resize(268, 620);
+        const auto other = [&] { return qobject_cast<QQuickWindow*>(s.ask("app.choices").value<QObject*>()); };
+        auto* const w = other();
+        QVERIFY(w);
+        s.key(Qt::Key_Comma, cmd);
+        QCOMPARE(other(), w);                                  // one is enough
+        const auto press = [&](const QString& text) {
+            const auto at = s.word(text, w->contentItem());
+            QVERIFY2(at.x() >= 0, qPrintable("nowhere: " + text));
+            QTest::mouseClick(w, Qt::LeftButton, {}, at);
+            QTest::qWait(80);
+        };
+        press("Home");
+        QTest::qWait(400);                                     // the menu has come to rest
+        press("Documents");
+        QCOMPARE(s.ask("space.prefs.start").toString(), "Documents");
+        press("Open folders in tabs instead of new windows");
+        QVERIFY(!s.ask("space.prefs.inTabs").toBool());
+        press("Open folders in tabs instead of new windows");
+        press("Tags");
+        press("Red");
+        QVERIFY(!s.ask("space.sidebarItem.shown.some(p => p.rows.some(r => r.location === 'tag:Red'))").toBool());
+        QVERIFY(s.ask("space.sidebarItem.shown.some(p => p.rows.some(r => r.location === 'tag:Blue'))").toBool());
+        press("Red");
+        press("Sidebar");
+        press("Computer");
+        QVERIFY(!s.ask("space.sidebarItem.shown.some(p => p.rows.some(r => r.id === '/'))").toBool());
+        press("Computer");
+        QCOMPARE(s.ask("JSON.stringify(space.sidebarItem.shown) === JSON.stringify(vault.places.sections)").toBool(), true);
+        press("Advanced");
+        press("Every folder keeps its own view");
+        press("Search the Current Folder");
         QTest::qWait(400);
-        QVERIFY(s.picture("settings-narrow"));
-        s.window()->resize(960, 620);
-        QTest::qWait(400);
-        s.click("Every folder keeps its own view");
-        s.click("Documents");
-        s.click("Everywhere");
-        s.key(Qt::Key_Escape);
-        QVERIFY(!s.ask("space.asks").toBool());
+        press("Search This Computer");
+        QVERIFY(s.ask("space.prefs.everywhere && space.prefs.ownViews").toBool());
+        QTest::keyClick(w, Qt::Key_Escape);
+        QTRY_VERIFY(!other());
+        s.window()->requestActivate();                         // here no desktop does it
+        QTRY_VERIFY(s.window()->isActive());
         s.ask("space.run('view:list')");                       // this folder only
         s.ask("space.run('go:" + folder + "/One')");
         QCOMPARE(s.ask("space.pane.view").toString(), "icons");

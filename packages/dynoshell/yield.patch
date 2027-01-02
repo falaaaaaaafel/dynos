@@ -567,9 +567,9 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 -    accent: "#0a84ff", solid: false, clearness: 0.8,
 -    gravity: 9.80665, friction: 0.35, amount: 1,
 -    dockSize: 52, dockMagnified: 1.55, dockEdge: "bottom", dockHides: false, dockRecents: true, minimizeEffect: "genie",
-+    accent: "#0a84ff", solid: false, clearness: 0.8, bend: 0.6, blur: 0.25,
++    accent: "#0a84ff", solid: false, clearness: 0.8, bend: 1, blur: 0.25,
 +    gravity: 9.80665, friction: 0.35, amount: 1, tempo: 1.6,
-+    dockSize: 52, dockMagnified: 1.55, dockEdge: "bottom", dockHides: false, dockRecents: true, minimizeEffect: "genie", minimizeIntoApp: true,
++    dockSize: 52, dockMagnified: 1.55, dockBlur: -1, dockEdge: "bottom", dockHides: false, dockRecents: true, minimizeEffect: "genie", minimizeIntoApp: true,
      downloadsView: "auto", downloadsSort: "added", desktopFiles: true, desktopSort: "", edgeTiling: true,
      cornerTopLeft: "", cornerTopRight: "", cornerBottomLeft: "", cornerBottomRight: "",
      sounds: true, soundLevel: 0.6
@@ -597,7 +597,30 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  // Every key of the file with its default where it is missing or of another kind; unknown keys stay out of it.
  function values(text) {
      var kept = parse(text), out = {}
-@@ -101,15 +109,8 @@ function world(id) {
+@@ -58,7 +66,12 @@ function values(text) {
+     return out
+ }
+ 
++// Keys with a least and a largest number. The Dock is as soft as the other glass below 0, and has a softness of its own from there on.
++var RANGES = { dockBlur: [-1, 1] }
++
+ function fits(key, value) {
++    if (RANGES[key])
++        return value >= RANGES[key][0] && value <= RANGES[key][1]
+     return !LISTS[key] || LISTS[key].some(function (one) { return one.value === value })
+ }
+ 
+@@ -83,6 +96,9 @@ function changed(text, patch) {
+     return JSON.stringify(Object.assign(parse(text), patch), null, 4) + "\n"
+ }
+ 
++// How soft the glass of the Dock is.
++function dockBlurOf(desk) { return desk.dockBlur < 0 ? desk.blur : desk.dockBlur }
++
+ function sameColour(a, b) { return String(a).toLowerCase() === String(b).toLowerCase() }
+ 
+ // Which of the three it is by its friction, which movement at rest leaves alone; "" for one of the person's own.
+@@ -101,15 +117,8 @@ function world(id) {
  // Movement off is `amount` 0; on again it is as much as its physics has.
  function resting(desk, still) { return { amount: still ? 0 : world(physicsOf(desk)).amount } }
  
@@ -1151,6 +1174,97 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          ["line", v.line ? 1 : 0], ["title", v.title ? 1 : 0], ["align", v.align], ["font", extra.font || "Sans"], ["size", Math.round(v.size * (extra.scale || 1))],
          ["weight", v.weight], ["look", v.look], ["double", v.double], ["doubletime", extra.doubleTime || 400], ["hidden", WindowActions.HIDDEN], ["fade", fade]
      ].concat(Object.keys(colours).map(function (look) { return [look, colours[look].join(",")] }))
+@@ -233,9 +243,18 @@ function gtkLayout(text) {
+ // The same red, yellow and green (TrafficLights.qml has them too).
+ var LIGHTS = [["close", "#ff5f57", "#4d0503"], ["minimize", "#febc2e", "#5c3300"], ["maximize", "#28c840", "#033d05"]]
+ 
++// What the strip of tabs in Chromium is made of: how much of its ink is in the ground of a window, and how light that is then.
++var STRIP = { ink: 0.12, light: 0.97 }
++function strip(old) {
++    var ground = old ? "@theme_bg_color" : "var(--window-bg-color)", ink = old ? "@theme_fg_color" : "var(--window-fg-color)"
++    return "shade(mix(" + ground + ", " + ink + ", " + STRIP.ink + "), " + STRIP.light + ")"
++}
++
++var EMPTY = "/org/gtk/libgtk/theme/Empty/gtk.css"
++
+ // GTK 4 (libadwaita) has `windowcontrols`, GTK 3 `button.titlebutton` and no
+-// `-gtk-icon-size` (it logs a warning in every app). `version`: 3 or 4.
+-function gtkCss(text, version) {
++// `-gtk-icon-size` (it logs a warning in every app). `version`: 3 or 4. `glass`: windows are glass, not solid.
++function gtkCss(text, version, glass) {
+     var v = values(text)
+     var old = version === 3
+     // GTK 4 has no place for a theme that apps made with libadwaita would read, so dynos-session puts one beside this
+@@ -249,17 +268,23 @@ function gtkCss(text, version) {
+     var strong = function (name) { return new Array(11).join("." + name) }
+     var controls = function (state) { return "windowcontrols" + strong("start") + state + ", windowcontrols" + strong("end") + state }
+ 
++    // Some apps lie on glass as those of dynOS do. They are started with a file of their own in the place of EMPTY, a file without a
++    // rule that every GTK 4 app has (name-apps, /usr/share/dynos/gtk/glass.css); all other apps read the empty one.
++    if (glass && !old)
++        out.unshift("@import url(\"resource://" + EMPTY + "\");")
++
+     // The bar. The compositor leaves ROOM around an app, and a control may be as high as the bar without ROOM and CLEAR above
+     // and below it; so the middle of the bar is where the lights have theirs, in this app and in every other. What has no
+-    // edge of the window above it (a sheet, a window that fills the screen) gets that room here.
++    // edge of the window above it (a sheet, a window that fills the screen) gets that room here; one that fills the screen has none
++    // at its sides either.
+     var control = v.height - 2 * (ROOM + CLEAR), inside = EDGE - ROOM
+-    var pads = function (top) { return (top + CLEAR) + "px " + ROOM + "px " + (ROOM + CLEAR) + "px " + inside + "px; " }
++    var pads = function (top, side) { return (top + CLEAR) + "px " + (ROOM + side) + "px " + (ROOM + CLEAR) + "px " + (inside + side) + "px; " }
+     var bars = old ? ["headerbar", ".titlebar:not(.background)"] : ["headerbar", "headerbar.default-decoration", "window:not(.ssd-frame) > headerbar.titlebar", ".titlebar headerbar"]
+     var box = old ? "" : " > windowhandle > box"
+ 
+-    out.push(bars.join(", ") + " { min-height: " + (old ? control : v.height - ROOM) + "px; margin: 0; padding: " + (old ? pads(0) : "0; ") + "border: none; border-radius: 0; box-shadow: none; }")
++    out.push(bars.join(", ") + " { min-height: " + (old ? control : v.height - ROOM) + "px; margin: 0; padding: " + (old ? pads(0, 0) : "0; ") + "border: none; border-radius: 0; box-shadow: none; }")
+     if (!old) {
+-        out.push(bars.map(function (b) { return b + box }).join(", ") + " { min-height: " + control + "px; padding: " + pads(0) + "}")
++        out.push(bars.map(function (b) { return b + box }).join(", ") + " { min-height: " + control + "px; padding: " + pads(0, 0) + "}")
+         out.push("sheet headerbar, window.fullscreen headerbar { min-height: " + v.height + "px; }")
+         // What else would make the bar higher: two bars in one, and buttons with space above them.
+         out.push("toolbarview > .top-bar .collapse-spacing { padding-top: 0; padding-bottom: 0; }")
+@@ -267,7 +292,9 @@ function gtkCss(text, version) {
+         out.push("headerbar:backdrop > windowhandle { filter: none; }")      // the lights have their own grey
+         out.push("headerbar:backdrop .title, headerbar:backdrop .subtitle { opacity: 0.6; }")
+     }
+-    out.push((old ? ".fullscreen headerbar" : "sheet headerbar" + box + ", window.fullscreen headerbar" + box) + " { padding: " + pads(ROOM) + "}")
++    out.push((old ? "" : "window") + ".fullscreen headerbar" + box + " { padding: " + pads(ROOM, ROOM) + "}")
++    if (!old)
++        out.push("sheet headerbar" + box + ", window.fullscreen sheet headerbar" + box + " { padding: " + pads(ROOM, 0) + "}")
+     out.push("headerbar button, headerbar entry" + (old ? "" : ", headerbar menubutton > button, headerbar splitbutton > button") + " { min-height: " + control + "px; padding-top: 0; padding-bottom: 0; margin-top: 0; margin-bottom: 0; }")
+     out.push("headerbar button.image-button { min-width: " + control + "px; padding: 0; }")
+     out.push("headerbar .title { font-size: " + v.size + "px; font-weight: " + v.weight + "; " + (old ? "" : "line-height: 18px; ") + "}")
+@@ -319,13 +346,17 @@ function gtkCss(text, version) {
+     // Chromium and Electron ask GTK for the picture of `windowcontrols button.titlebutton`, which no GTK app has. Of the
+     // sign they take the colour only, and it needs 16 px. The light is a picture of that size with a circle in the middle:
+     // smaller ones and gradients they would enlarge. GTK 3 reads pictures from files only.
++    // Chromium puts 6 px between two of these pictures, and GAP between the circles leaves room for 4: each gives back 2 px at its
++    // left. Its bar is not ours, so a few px more or less bring the circles to the place that the law gives them (measured with
++    // Chromium 159: it takes GTK 3 unless it is told otherwise).
++    var place = old ? { above: 1, below: -1, first: -2 } : { above: 0, below: 8, first: 8 }
+     var picture = function (name) { return "background-image: url(\"file:///usr/share/dynos/lights/" + name + ".svg\"); " }
+ 
+     LIGHTS.forEach(function (light) {
+         var button = "windowcontrols button.titlebutton" + strong(light[0])
+ 
+         out.push(button + " { " + picture(light[0]) + "background-color: transparent; background-size: 16px 16px; background-position: center; background-repeat: no-repeat; "
+-            + "color: transparent; border: none; box-shadow: none; outline: none; padding: 0; margin: 0 0 0 " + (light[0] === "close" ? 2 : 0) + "px; min-width: 16px; min-height: 16px; }")
++            + "color: transparent; border: none; box-shadow: none; outline: none; padding: 0; margin: " + place.above + "px 0 " + place.below + "px " + (light[0] === "close" ? place.first : -2) + "px; min-width: 16px; min-height: 16px; }")
+         out.push(button + ":hover { color: " + light[2] + "; }")
+         out.push(button + ":active { " + picture(light[0] + "-pressed") + "}")
+         if (v.grey)
+@@ -334,6 +365,11 @@ function gtkCss(text, version) {
+             out.push(button + " > image { background: none; }")
+     })
+ 
++    // The strip behind the tabs of Chromium: no GTK app has a bar of this name. The tab in front and the bar with the address have the
++    // colour of a window, and where the strip stands out from them by less than 1.3 to 1 Chromium draws a line around every tab.
++    // So it is that colour with some of the ink in it: that goes far enough in the light and in the dark (tests/desktop/bar_test.py of dynOS).
++    out.push("headerbar.header-bar.titlebar, headerbar.header-bar.titlebar:backdrop { background: " + strip(old) + "; }")
++
+     return out.join("\n")
+ }
+ 
 --- a/components/data/TouchBar.js
 +++ b/components/data/TouchBar.js
 @@ -78,21 +78,20 @@ var ACTIONS = [
@@ -3426,6 +3540,26 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      property bool ownReload: false
      property bool reloadedMeanwhile: false
  
+--- a/components/services/TitleBarManager.qml
++++ b/components/services/TitleBarManager.qml
+@@ -31,6 +31,8 @@ Item {
+     property int doubleTime: 400
+     // How much colour windows without focus lose, in percent.
+     property int fade: 0
++    // Windows are glass. An app reads this when it starts, and stays as it is then.
++    property bool glass: true
+ 
+     readonly property var values: TitleBars.values(root.stored)
+     readonly property bool bars: root.ready && root.values.on
+@@ -61,7 +63,7 @@ Item {
+ 
+     // "" while the buttons of GTK apps are left alone.
+     readonly property string gtkLayout: root.bars && root.values.gtk ? TitleBars.gtkLayout(root.stored) : ""
+-    readonly property var gtkCss: root.gtkLayout !== "" ? [TitleBars.gtkCss(root.stored, 3), TitleBars.gtkCss(root.stored, 4)] : []
++    readonly property var gtkCss: root.gtkLayout !== "" ? [TitleBars.gtkCss(root.stored, 3), TitleBars.gtkCss(root.stored, 4, root.glass)] : []
+ 
+     // Once more after a problem, also after a crash.
+     function retry() {
 --- a/components/services/WeatherManager.qml
 +++ b/components/services/WeatherManager.qml
 @@ -117,9 +117,24 @@ QtObject {
@@ -3603,7 +3737,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      "desktop-files": "finder vault folder", "desktop-terminal": "quantum console", "desktop-force-quit": "kill hang frozen", "desktop-minimise": "minimize dock",
      "desktop-zoom": "maximise maximize fill", "desktop-magnify": "zoom in larger magnifier", "desktop-magnify-less": "zoom out smaller magnifier", "desktop-magnifier": "zoom magnifier loupe", "desktop-mission-control": "expose overview", "desktop-app-windows": "expose", "desktop-one-left": "space desktop swipe",
      "desktop-one-right": "space desktop swipe", "desktop-number": "space desktop number", "desktop-picture": "screenshot capture", "desktop-picture-part": "screenshot capture area",
-@@ -20,25 +20,31 @@ var ENTRIES = [
+@@ -20,25 +20,32 @@ var ENTRIES = [
      { page: "appearance", title: "Automatic", keywords: "auto dark light sunset sunrise day evening switch" },
      { page: "appearance", title: "Color", keywords: "accent color highlight tint theme blue purple pink red orange yellow green graphite" },
      { page: "appearance", title: "Wallpaper", keywords: "background desktop picture image" },
@@ -3623,6 +3757,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      // ---- Desktop & Dock ----
      { page: "desktop", title: "Dock size", keywords: "bigger smaller icons" },
      { page: "desktop", title: "Magnification", keywords: "dock zoom hover grow icons" },
++    { page: "desktop", title: "Dock blur", keywords: "blur glass dock soft frosted transparent see through" },
      { page: "desktop", title: "Position on screen", keywords: "dock side of the screen left right bottom edge place" },
      { page: "desktop", title: "Minimize windows using", keywords: "minimise genie scale effect dock" },
 +    { page: "desktop", title: "Minimize windows into the app icon", keywords: "minimise dock tidy clean application" },
@@ -3640,7 +3775,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      { page: "desktop", title: "Island", keywords: "dynamic island menu bar notch top" },
      { page: "desktop", title: "Default Apps", keywords: "browser mail email pdf viewer open with" },
      { page: "defaultapps", title: "Web browser", keywords: "default safari chrome firefox chromium internet" },
-@@ -54,7 +60,7 @@ var ENTRIES = [
+@@ -54,7 +61,7 @@ var ENTRIES = [
      { page: "island", title: "Number of the desktop", keywords: "island space workspace" },
      { page: "island", title: "Apps in the background", keywords: "island tray menu bar icons" },
      { page: "island", title: "Desktops", keywords: "island dots spaces workspaces" },
@@ -3649,7 +3784,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      { page: "island", title: "Waves while music plays", keywords: "island waveform equaliser equalizer" },
  
      // ---- Wi-Fi & Internet ----
-@@ -97,6 +103,7 @@ var ENTRIES = [
+@@ -97,6 +104,7 @@ var ENTRIES = [
      // ---- Battery ----
      { page: "battery", title: "Energy Mode", keywords: "battery low power mode saver automatic high power balanced performance energy fast" },
      { page: "battery", title: "Turn on Low Power by itself", keywords: "low power mode automatic saver eco unplugged battery saver" },
@@ -3657,7 +3792,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      { page: "battery", title: "When you are away", keywords: "lid close idle energy inactive" },
      { page: "battery", title: "Turn display off after", keywords: "screen sleep dark blank idle timeout minutes" },
      { page: "battery", title: "Sleep after", keywords: "suspend idle timeout minutes standby" },
-@@ -150,12 +157,12 @@ var ENTRIES = [
+@@ -150,12 +158,12 @@ var ENTRIES = [
      { page: "touchbarbuttons", title: "Your buttons", keywords: "touch bar customize control strip screenshot lock mission control dynio mute add drag" },
      { page: "touchbarbuttons", title: "A button for an app", keywords: "touch bar open launch app" },
  
@@ -5307,7 +5442,28 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      SettingsSection {
 --- a/components/settings/places/DesktopPlace.qml
 +++ b/components/settings/places/DesktopPlace.qml
-@@ -54,6 +54,14 @@ PageColumn {
+@@ -38,6 +38,20 @@ PageColumn {
+         onValueEdited: next => root.desk.set({ dockMagnified: next })
+     }
+ 
++    SettingsSlider {
++        settings: root.settings
++        title: "Dock blur"
++        description: "How soft the glass of the Dock is, apart from the other glass"
++        enabled: !root.dock.solid
++        low: "None"
++        high: "Soft"
++        minimum: 0
++        maximum: 1
++        stepSize: 0.05
++        value: Desk.dockBlurOf(root.dock)
++        onValueEdited: next => root.desk.set({ dockBlur: Number(next.toFixed(2)) })
++    }
++
+     SettingsChoice {
+         settings: root.settings
+         title: "Position on screen"
+@@ -54,6 +68,14 @@ PageColumn {
          onValueEdited: next => root.desk.set({ minimizeEffect: next })
      }
  
@@ -7085,7 +7241,15 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  
          onOptionsEdited: text =>
              userPreferences.inputOptionsJson = text
-@@ -1021,9 +1004,10 @@ PanelWindow {
+@@ -820,6 +803,7 @@ PanelWindow {
+ 
+         ready: panel.preferencesReady
+         stored: userPreferences.titleBarsJson
++        glass: !deskBackend.read || !DeskSettings.glassOf(deskBackend.values, appSettings.highContrast || userPreferences.lowResourceMode).solid
+         // A mode that wants nothing dimmed wants nothing faded either.
+         fade: userPreferences.windowFadeEnabled && !WindowModes.undimmed(windowModes.overrides) ? userPreferences.windowFadeAmount : 0
+ 
+@@ -1021,9 +1005,10 @@ PanelWindow {
          appIcons: appIconThemeBackend
          settled: false
          hyprlandOurs: hyprlandConfigBackend.ours
@@ -7098,7 +7262,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      }
  
      // The desktop around DynoShell: Dock, colour, glass and movement of dynOS.
-@@ -1132,8 +1116,6 @@ PanelWindow {
+@@ -1132,8 +1117,6 @@ PanelWindow {
          idleTransient: idleTransientBackend
          alarmManager: alarmBackend
          updateAttention: updateBackend.attention
@@ -7107,7 +7271,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          activePopup: panel.activePopup
          appMenus: appMenuBackend
          dynio: dynioBackend
-@@ -1198,14 +1180,15 @@ PanelWindow {
+@@ -1198,14 +1181,15 @@ PanelWindow {
                  return
              }    
  
@@ -7125,7 +7289,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      onActivePopupChanged: {
          if (activePopup !== "menus")
              appMenuBackend.close()
-@@ -1216,16 +1199,6 @@ PanelWindow {
+@@ -1216,16 +1200,6 @@ PanelWindow {
  
          if (activePopup !== "notifications")
              notificationBackend.endReply()
@@ -7142,7 +7306,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      }
  
      // =================================
-@@ -1432,14 +1405,6 @@ PanelWindow {
+@@ -1432,14 +1406,6 @@ PanelWindow {
          settings: appSettings
      }
  
@@ -7157,7 +7321,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      ConnectivityManager {
          id: connectivityBackend
  
-@@ -1487,12 +1452,15 @@ PanelWindow {
+@@ -1487,12 +1453,15 @@ PanelWindow {
          optionsManager: inputOptionsBackend
      }
  
@@ -7175,7 +7339,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      AppWindowPlace {
          id: settingsPlace
  
-@@ -1515,7 +1483,11 @@ PanelWindow {
+@@ -1515,7 +1484,11 @@ PanelWindow {
          implicitHeight: settingsPlace.normal.height
          minimumSize: settingsPlace.smallest
  
@@ -7188,7 +7352,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  
          // Closed by Hyprland (a shortcut, a rule, its title bar).
          onClosed: panel.settingsWindowOpen = false
-@@ -1538,6 +1510,7 @@ PanelWindow {
+@@ -1538,6 +1511,7 @@ PanelWindow {
              id: settingsWindow
  
              anchors.fill: parent
@@ -7196,7 +7360,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  
              open: panel.settingsWindowOpen
  
-@@ -1841,7 +1814,12 @@ PanelWindow {
+@@ -1841,7 +1815,12 @@ PanelWindow {
              }
  
              // "island toggle NAME"
@@ -8643,15 +8807,18 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          ["reduced motion chosen elsewhere is the desktop's too", "", () => prefs.reducedMotion = true, () => stage.desktop().amount === 0 || JSON.stringify(stage.desktop())],
          ["... and off again", "", () => prefs.reducedMotion = false, () => stage.desktop().amount === 0.5 || JSON.stringify(stage.desktop())],
          ["what the Dock keeps in the file stays", "", () => { FakeSystem.files["/cfg/dynos/desktop.json"] = '{"pinned":["a","b"],"dockSize":60}'; desk.text = FakeSystem.files["/cfg/dynos/desktop.json"]; desk.setAccent("#0a84ff") }, () => stage.desktop().pinned.join() === "a,b" && stage.desktop().dockSize === 60 || JSON.stringify(stage.desktop())],
-@@ -64,6 +67,7 @@
+@@ -62,8 +65,10 @@
+         // ---- Desktop & Dock ----
+         ["Dock size", "desktop", () => stage.slide("Dock size", 1), () => stage.desktop().dockSize === 96 || JSON.stringify(stage.desktop())],
          ["Magnification", "desktop", () => stage.slide("Magnification", 0), () => stage.desktop().dockMagnified === 1 || JSON.stringify(stage.desktop())],
++        ["Dock blur", "desktop", () => stage.slide("Dock blur", 1), () => stage.desktop().dockBlur === 1 && stage.desktop().blur !== 1 || JSON.stringify(stage.desktop())],
          ["Position on screen", "desktop", () => stage.choose("Position on screen", "Left"), () => stage.desktop().dockEdge === "left" || JSON.stringify(stage.desktop())],
          ["Minimize windows using", "desktop", () => stage.choose("Minimize windows using", "Scale"), () => stage.desktop().minimizeEffect === "scale" || JSON.stringify(stage.desktop())],
 +        ["Minimize windows into the app icon", "desktop", () => stage.flip("Minimize windows into the app icon"), () => stage.desktop().minimizeIntoApp === false || JSON.stringify(stage.desktop())],
          ["Automatically hide and show the Dock", "desktop", () => stage.flip("Automatically hide and show the Dock"), () => stage.desktop().dockHides === true || JSON.stringify(stage.desktop())],
          ["Show recent apps in the Dock", "desktop", () => stage.flip("Show recent apps in the Dock"), () => stage.desktop().dockRecents === false || JSON.stringify(stage.desktop())],
          ["Open Downloads as", "desktop", () => stage.choose("Open Downloads as", "Grid"), () => stage.desktop().downloadsView === "grid" || JSON.stringify(stage.desktop())],
-@@ -74,8 +78,8 @@
+@@ -74,8 +79,8 @@
          ["Windows are not tiled at the edges", "desktop", () => stage.flip("Tile windows at the edges of the screen"), () => stage.desktop().edgeTiling === false || JSON.stringify(stage.desktop())],
          ["Each corner of the screen", "desktop", () => ["Mission Control", "App windows", "Lock screen", "Display off"].forEach((what, i) => { const menu = stage.collect(stage.row("Hot Corners"), o => o.openList !== undefined && o.words !== undefined)[i]; menu.openList(); menu.pick(menu.options.findIndex(o => o.label === what)) }), () => { const d = stage.desktop(); return [d.cornerTopLeft, d.cornerTopRight, d.cornerBottomLeft, d.cornerBottomRight].join() === "mission,expose,lock,screenOff" || JSON.stringify(d) }],
          ["... and nothing again", "desktop", () => { const menu = stage.collect(stage.row("Hot Corners"), o => o.words === "Top left corner")[0]; menu.openList(); menu.pick(0) }, () => stage.desktop().cornerTopLeft === "" || JSON.stringify(stage.desktop())],
@@ -8662,7 +8829,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          ["Default browser", "defaultapps", () => stage.choose("Web browser", "Chromium"), () => ["x-scheme-handler/https", "x-scheme-handler/http", "text/html"].every(t => stage.machine.defaults[t] === "chromium.desktop") && stage.row("Web browser").value === "chromium" || JSON.stringify(stage.machine.defaults)],
          ["Default app for pictures gets only what it opens", "defaultapps", () => stage.choose("Pictures", "Firefox"), () => stage.machine.defaults["image/jpeg"] === "firefox.desktop" && stage.machine.defaults["image/png"] === undefined || JSON.stringify(stage.machine.defaults)],
          ["Island shape", "island", () => stage.choose("Shape", "Notch"), () => prefs.cornerStyle === "notch" || prefs.cornerStyle],
-@@ -146,7 +150,8 @@
+@@ -146,7 +151,8 @@
          // ---- Battery ----
          ["Energy Mode", "battery", () => stage.choose("Energy Mode", "Low Power"), () => power.activeMode === "eco" || power.activeMode],
          ["the last day is drawn", "battery", () => {}, () => { const n = stage.collect(win.pageItem, o => o.modelData !== undefined && o.modelData && o.modelData.level >= 0 && o.visible).length; return n > 30 && n < 48 || n + " columns" }],
@@ -8672,7 +8839,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          ["Saver without the charger", "battery", () => stage.choose("Turn on Low Power by itself", "Without the charger"), () => prefs.powerSaverOnBattery === true && prefs.powerSaverBelow === 0 || "off"],
          ["Saver below 30%", "battery", () => stage.choose("Turn on Low Power by itself", "Below 30%"), () => prefs.powerSaverOnBattery === false && prefs.powerSaverBelow === 30 || prefs.powerSaverBelow],
          ["Turn display off after", "battery", () => stage.choose("Turn display off after", "3 minutes"), () => prefs.idleScreensOffMinutes === 3 || prefs.idleScreensOffMinutes],
-@@ -248,7 +253,7 @@
+@@ -248,7 +254,7 @@
          ["Restore Default", "", () => stage.press("Default buttons", "Restore Default"), () => stage.barKeys() === "light,sound,dynio" || stage.barKeys()],
          ["A bar that does not run is started", "touchbar", () => { const b = stage.collect(win.pageItem, o => o.heading === "The Touch Bar is off" && o.actionClicked !== undefined)[0]; stage.off = b.visible; b.actionClicked() }, () => stage.off === true && stage.machine.barRuns && !stage.collect(win.pageItem, o => o.heading === "The Touch Bar is off")[0].visible || "still off"],
  
@@ -8681,7 +8848,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          ["Another voice, which says hello", "dynio", () => stage.choose("Voice", "Faradine, bright and quick"), () => stage.dynioState.voice === "Faradine" && stage.machine.said.some(l => /"do":"preview","voice":"Faradine"/.test(l)) || stage.machine.said.join()],
          ["Thinks with", "dynio", () => stage.choose("Thinks with", "The small one, faster"), () => stage.dynioState.model === "small" || stage.machine.said.join()],
          ["The large one is fetched, and it says how far", "dynio", () => stage.press("The large one, better", "Get it"), () => /1.3 GB of 5.2 GB/.test(stage.row("The large one, better").description) || stage.row("The large one, better").description],
-@@ -256,7 +261,7 @@
+@@ -256,7 +262,7 @@
          ["Keep our conversations", "dynio", () => stage.flip("Keep our conversations"), () => stage.dynioState.history === true || stage.machine.said.join()],
          ["Dynio off", "dynio", () => stage.flip("Use Dynio"), () => stage.machine.dynio === false && !stage.on(stage.row("Voice")) || "still on"],
          ["Dynio on again", "", () => stage.flip("Use Dynio"), () => stage.machine.dynio === true && stage.on(stage.row("Voice")) || "still off"],
@@ -8690,7 +8857,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
  
          // ---- General ----
          ["About", "general", () => stage.tap(stage.row("About")), () => win.currentPage === "about" || win.currentPage],
-@@ -293,8 +298,6 @@
+@@ -293,8 +299,6 @@
          ["Test the hardware", "experts", () => stage.press("Test the hardware", "Test\u2026"), () => FakeSystem.log.indexOf("exec:dynos-quantum --title dynOS -e dynos-app check") >= 0 || "not opened"],
  
          // ---- behind Advanced ----
@@ -8884,7 +9051,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
      assert.equal(r.values.shadowEnabled, true);
 --- a/tests/unit/desk-settings.test.cjs
 +++ b/tests/unit/desk-settings.test.cjs
-@@ -35,13 +35,18 @@ check(() => assert.equal(note({ downloadsView: 'list' }), ''));
+@@ -35,13 +35,26 @@ check(() => assert.equal(note({ downloadsView: 'list' }), ''));
  check(() => assert.match(note({ dockEdge: 'left', downloadsView: 'fan' }), /at a side/));
  check(() => assert.equal(note({ dockEdge: 'left', downloadsView: 'list' }), ''));
  
@@ -8899,10 +9066,18 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 +check(() => assert.deepEqual(plain(d.glassOf(Object.assign({}, usual, { clearness: 0.3 }), false)), { clearness: 0.3, solid: false }));
 +check(() => assert.equal(d.glassOf(Object.assign({}, usual, { solid: true }), false).solid, true));
 +check(() => assert.equal(d.glassOf(usual, true).solid, true, 'high contrast and Power saver'));
-+check(() => assert.equal(d.values('{"bend":"much"}').bend, 0.6));
++check(() => assert.equal(d.values('{"bend":"much"}').bend, 1));
 +check(() => assert.equal(d.values('{"bend":0}').bend, 0));
 +check(() => assert.equal(d.values('{"blur":0}').blur, 0));
 +check(() => assert.equal(d.values('{}').blur, 0.25));
++// The Dock follows the other glass until it has a softness of its own.
++check(() => assert.equal(usual.dockBlur, -1));
++check(() => assert.equal(d.dockBlurOf(d.values('{"blur":0.4}')), 0.4));
++check(() => assert.equal(d.dockBlurOf(d.values('{"blur":0.4,"dockBlur":0}')), 0));
++check(() => assert.equal(d.dockBlurOf(d.values('{"blur":0,"dockBlur":1}')), 1));
++for (const bad of ['2', '-3', '"soft"', 'null'])
++    check(() => assert.equal(d.values('{"dockBlur":' + bad + '}').dockBlur, -1, bad));
++check(() => assert.equal(JSON.parse(d.changed('{"dockBlur":0.3}', { blur: 1 })).dockBlur, 0.3));
  check(() => assert.deepEqual(plain(d.soundPatch(usual, true, 70)), { sounds: true, soundLevel: 0.7 }));
  check(() => assert.equal(d.soundPatch(usual, true, 60), null));
  check(() => assert.deepEqual(plain(d.soundPatch(usual, false, 60)), { sounds: false, soundLevel: 0.6 }));
@@ -8992,7 +9167,7 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
 +const shell = path.join(path.dirname(file), 'shell/desktop/Settings.qml');
 +if (fs.existsSync(shell)) {
 +    const kept = {};
-+    for (const [, name, value] of fs.readFileSync(shell, 'utf8').matchAll(/^ {12}property (?:string|bool|real|int) (\w+): ("[^"]*"|[\w.]+)/gm))
++    for (const [, name, value] of fs.readFileSync(shell, 'utf8').matchAll(/^ {12}property (?:string|bool|real|int) (\w+): ("[^"]*"|-?[\w.]+)/gm))
 +        kept[name] = JSON.parse(value);
 +    for (const [key, value] of Object.entries(desk))
 +        check(() => assert.deepEqual(kept[key], value, `DeskSettings.js: ${key}`));
@@ -9519,7 +9694,13 @@ Binary files a/assets/ui-shaders/corner.frag.qsb and b/assets/ui-shaders/corner.
          ['keybindings', 'shortcuts', ''], ['system', 'about', ''], ['lockscreen', 'privacy', ''], ['hyprland', 'experts', ''], ['about', 'about', '']]) {
      check(() => assert.equal(m.canonicalPage(old), now, old));
      check(() => assert.equal(m.legacyTab(old), tab, old));
-@@ -84,8 +84,8 @@ for (const [q, found] of [
+@@ -79,13 +79,13 @@ const first = (q) => { const r = m.search(q)[0]; return r ? r.page + '/' + r.tit
+ for (const [q, found] of [
+     ['wifi', 'internet/Wi-Fi & Internet'], ['hotspot', 'internet/Personal Hotspot'], ['bluetooth', 'devices/Bluetooth'], ['airdrop', 'devices/AirDrop'],
+     ['printer', 'devices/Printers'], ['battery', 'battery/Battery'], ['dark mode', 'appearance/Dark'], ['wallpaper', 'appearance/Wallpaper'],
+-    ['accent', 'appearance/Color'], ['dock', 'desktop/Dock size'], ['resolution', 'display/Resolution'], ['night shift', 'displays/Night Shift'],
++    ['accent', 'appearance/Color'], ['dock', 'desktop/Dock size'], ['dock blur', 'desktop/Dock blur'], ['resolution', 'display/Resolution'], ['night shift', 'displays/Night Shift'],
+     ['brightness', 'displays/Brightness'], ['volume', 'sound/Volume'], ['microphone', 'privacy/Microphone'], ['do not disturb', 'notifications/Do Not Disturb'],
      ['focus', 'notifications/Notifications & Focus'], ['tap to click', 'input/Tap to click'], ['natural scrolling', 'input/Natural scrolling'],
      ['keyboard shortcut', 'input/Keyboard Shortcuts'], ['touch id', 'touchid/Touch ID'], ['fingerprint', 'touchid/Touch ID'],
      ['backlight', 'keylight/Brightness'], ['keyboard light', 'keylight/Keyboard Light'], ['keyboard backlight', 'keylight/Brightness'],

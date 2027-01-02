@@ -59,7 +59,7 @@ const ACTS = {
     "fit-area": s => s.fitArea(),
     "percent": (s, p) => { s.stage.fit = ""; s.stage.zoomTo(s.stage.hundred * p / 100) },
     "sidebar": s => s.toggleSide(),
-    "side": (s, id) => { if (s.sidebar && s.side === id) s.sidebar = false; else { s.side = id; s.sidebar = true } },
+    "side": (s, id) => { if (s.sidebar && s.side === id) s.showSide(false); else { s.side = id; s.showSide(true) } },
     "mark-bar": s => s.marking = !s.marking,
     "info": s => s.panel = s.panel === "info" ? "" : "info",
     "light": s => s.panel = s.panel === "light" ? "" : "light",

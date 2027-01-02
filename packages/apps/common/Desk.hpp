@@ -61,7 +61,7 @@ class Desk : public QObject {
     QFileSystemWatcher m_watch;
     bool               m_dark = false, m_solid = false;
     QColor             m_accent{"#0a84ff"};
-    double             m_bend = 0.6, m_blur = 0.25;
+    double             m_bend = 1, m_blur = 0.25;
     double             m_gravity = 9.80665, m_friction = 0.35, m_amount = 1, m_tempo = 1.6;
 };
 

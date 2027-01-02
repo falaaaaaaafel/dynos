@@ -41,7 +41,8 @@ Item {
             id: row
             anchors.verticalCenter: parent.verticalCenter
             spacing: 2
-            Choice { list: (bar.here && bar.here !== bar.home ? [[bar.here, "In “" + bar.here.slice(bar.here.lastIndexOf("/") + 1) + "”"]] : []).concat([[bar.home, "Everywhere in Home"]]); chosen: bar.query.root || ""; onTaken: id => bar.space.search({ root: id }) }
+            Text { height: 26; verticalAlignment: Text.AlignVCenter; rightPadding: 6; leftPadding: Corner.PAD - Corner.PLATE; text: "Search:"; color: bar.look.quiet; font { family: bar.look.font; pixelSize: 12 } }
+            Choice { list: (bar.here && bar.here !== bar.home ? [[bar.here, "“" + bar.here.slice(bar.here.lastIndexOf("/") + 1) + "”"]] : []).concat([[bar.home, "Home"]]); chosen: bar.query.root || ""; onTaken: id => bar.space.search({ root: id }) }
             Choice { list: [["", "Name"], ["1", "Contents"]]; chosen: bar.query.inside ? "1" : ""; onTaken: id => bar.space.search({ inside: id === "1" }) }
             Choice { list: [["", "Any Kind"]].concat(bar.space.vault.groups().map(g => [g.id, g.name])); chosen: bar.query.group || ""; onTaken: id => bar.space.search({ group: id }) }
             Choice { list: bar.days; chosen: bar.day; onTaken: id => bar.space.search({ after: bar.start(id) }) }

@@ -4,8 +4,8 @@
     dbus-run-session -- window_test.py APP FOLDER [FILE]      APP: theorem tensor parallax chroma momentum vector kinetic
 
 sway draws in software at 2560x1600 with scale 2, as on the MacBook. FOLDER gets the pictures, the log and result.json. FILE is
-opened in a second start, with the settings of a new user again. Checked: the window and its name, no title bar of its own, the
-colours of dynOS in dark and light while it runs, the menus on D-Bus, every dialog without a crash, no text that says Ctrl or
+opened in a second start, with the settings of a new user again. Checked: the window and its name, no title bar of its own (the three
+for the office have only their own, on the glass of the window), the colours of dynOS in dark and light while it runs, the menus on D-Bus, every dialog without a crash, no text that says Ctrl or
 names the first authors' apps where dynOS has its own names, no offer of theirs, memory, start time, rest, and how long a frame
 of the interface takes. The test asks for the menus at once, as the island of dynOS does, so the pictures show what a person sees.
 WGPU_BACKEND=gl or vulkan chooses how the app draws."""
@@ -31,6 +31,10 @@ FAIR = re.compile(r"Based on|contributors|©|who built|https?://|getartcraft\.co
 OFFER = re.compile(r"discord|\bAI (?:Integrations|agents?)\b|\bLet (?:AI )?agents\b|\bMCP\b|ArtCraft Launcher|More ArtCraft|Part of (?:the )?ArtCraft", re.I)
 # A key that is written out instead of drawn as a sign.
 WRITTEN = re.compile(r"\w\+|\b(?:ctrl|cmd|alt|shift)\b", re.I)
+# The apps whose own title row is the title bar of the window, and its measures in points (packages/crafts/dynos/src/bar.rs).
+ONE_BAR, BAR, LIGHTS, CORNER = ("theorem", "tensor", "parallax"), 52, 80, 24
+# The desktop behind the windows.
+BEHIND = "3A3A3C"
 # Paper, the ground around it and side panels (theme/dynos.json).
 COLOURS = {"dark": ("1E1E20", "29292C"), "light": ("FFFFFF", "E9E9ED", "F2F2F5")}
 # What leaves the app, asks for a file through the desktop or ends it.
@@ -76,7 +80,7 @@ class Desktop:
             os.environ.pop(name, None)
         config = os.path.join(run, "sway.conf")
         with open(config, "w", encoding="utf-8") as file:
-            file.write("xwayland disable\noutput * mode 2560x1600 scale 2 bg #3a3a3c solid_color\ndefault_border none\nfocus_follows_mouse no\n")
+            file.write(f"xwayland disable\noutput * mode 2560x1600 scale 2 bg #{BEHIND} solid_color\ndefault_border none\nfocus_follows_mouse no\n")
         log = os.path.join(folder, "sway.log")
         self.sway = subprocess.Popen(["sway", "-c", config], stdout=open(log, "w"), stderr=subprocess.STDOUT,
                                      env={**os.environ, "WLR_BACKENDS": "headless", "WLR_LIBINPUT_NO_DEVICES": "1", "WLR_RENDERER": "pixman"})
@@ -142,6 +146,25 @@ def share(path, colours):
             total += number
             count += number * any(all(abs(a - b) <= 2 for a, b in zip(value, one)) for one in wanted)
     return count / total if total else 0
+
+
+def pixels(path, left, top, width, height):
+    """The colours of a part of a picture, row by row."""
+    found = out("magick", path, "-crop", f"{width}x{height}+{left}+{top}", "+repage", "-alpha", "off", "-depth", "8", "txt:-")
+    colours = [line.split("#", 1)[1][:6] for line in found.splitlines() if "#" in line and not line.startswith("#")]
+    return [colours[at:at + width] for at in range(0, len(colours), width)]
+
+
+def look_at_bar(path, name=""):
+    """The desktop shows through the title row, whose start is left to the lights, and the sheet below it begins where it has to."""
+    clear = lambda colours: all(colour == BEHIND for colour in colours)
+    start = pixels(path, 0, 0, 2 * LIGHTS, 2 * BAR)
+    check(f"the place of the lights is empty{name}", len(start) == 2 * BAR and all(clear(row) for row in start))
+    column = [row[0] for row in pixels(path, 2 * CORNER + 8, 0, 1, 2 * BAR + 20)]
+    first = next((at for at, colour in enumerate(column) if colour != BEHIND), None)
+    check(f"the sheet begins at {BAR} points{name}", first == 2 * BAR, f"{first} pixels")
+    corner = [row[0] for row in pixels(path, 1, 2 * BAR, 1, 2 * CORNER + 20)]
+    check(f"its corner is round{name}", clear(corner[:CORNER]) and not clear(corner[2 * CORNER:]), f"{sum(colour == BEHIND for colour in corner)} pixels at its edge")
 
 
 class App:
@@ -295,7 +318,12 @@ def main():
     check("the window has the name of the app", first.window().get("app_id") == f"org.dynos-crafts.{name}", first.window().get("app_id"))
     until(first.menus, 20, .3)
     part = share(desktop.settled(app + "-dark"), COLOURS["dark"])
-    check("it draws no title bar of its own", first.window().get("border") != "csd", first.window().get("border"))
+    border = first.window().get("border")
+    if app in ONE_BAR:
+        check("its own title row is the title bar", border == "csd", border)
+        look_at_bar(desktop.settled(app + "-dark"))
+    else:
+        check("it draws no title bar of its own", border != "csd", border)
     check("dark: the colours of dynOS", part > .08, f"{part:.0%} of the picture")
     result["memory_mb"] = first.memory()
     look_at_rest(first, result, "")
@@ -305,7 +333,9 @@ def main():
     desktop.set_look(dark=False)
     light = until(lambda: share(desktop.picture(app + "-light"), COLOURS["light"]) > .08, 10, .5)
     check("light: it follows while it runs", bool(light))
-    desktop.settled(app + "-light")
+    path = desktop.settled(app + "-light")
+    if app in ONE_BAR:
+        look_at_bar(path, ", light")
     desktop.set_look(dark=True)
 
     look_at_menus(app, desktop, first)

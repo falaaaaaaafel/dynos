@@ -11,11 +11,24 @@ QtObject {
             onPreferred: prefs => { for (const other of app.windows) other.space.prefs = prefs }
             onActiveChanged: if (active) app.bring(this)
             onClosing: app.leave(this)
+            onAbout: path => app.about(path)
+            onSettings: app.settle()
         }
     }
+    property var notes: []                // the windows that say everything about one file
+    property Component note: Component { InfoWindow { vault: app.files; onClosing: { app.notes = app.notes.filter(n => n !== this); destroy(); app.finish() } } }
+    function about(path) {
+        const have = notes.find(n => n.path === path)
+        if (have) return have.requestActivate()
+        notes = notes.concat([note.createObject(null, { path: path })])
+    }
+    readonly property var front: { for (const w of windows) if (w.space.front) return w.space; return null }
+    property var choices: null            // the window with the settings
+    property Component chooser: Component { VaultSettings { vault: app.files; space: app.front; onClosing: { app.choices = null; destroy() } } }
+    function settle() { if (choices) choices.requestActivate(); else choices = chooser.createObject(null) }
     readonly property var files: vault
     function show(location, picks, more) {
-        const w = window.createObject(null, { "space.start": location, "space.picks": picks, "space.wantsInfo": more === "info", "space.wantsLook": more === "look" })
+        const w = window.createObject(null, { "space.start": location, "space.picks": picks, "space.wantsLook": more === "look" })
         windows = windows.concat([w])
         bring(w)
         return w
@@ -29,7 +42,7 @@ QtObject {
         w.destroy()
         if (windows.length) bring(windows[windows.length - 1]); else finish()
     }
-    function finish() { if (!windows.length && !vault.jobs.busy) Qt.quit() }
+    function finish() { if (!windows.length && !notes.length && !vault.jobs.busy) Qt.quit() }
     // How far it is, on the icon in the Dock. What is over in a moment is not worth a word.
     property bool told: false
     property real since: 0
@@ -42,7 +55,7 @@ QtObject {
     property var hears: Connections {
         target: vault
         function onWanted(location, picks) { app.show(location, picks) }
-        function onInfoWanted(paths) { app.show(app.folderOf(paths[0]), [paths[0]], "info") }
+        function onInfoWanted(paths) { paths.slice(0, 12).forEach(p => app.about(p)) }
         function onLookWanted(path) { app.show(app.folderOf(path), [path], "look") }
     }
     property var works: Connections {

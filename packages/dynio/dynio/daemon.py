@@ -75,6 +75,7 @@ class Daemon:
         self.enough = None                   # set while listening: ends the recording
         self.hold, self.pressed = False, None    # listen until told to stop; when Fn + Command went down
         self.asking, self.asked = {}, 0      # questions that wait for a yes
+        self.dictating = False               # what is said goes to the one who asked, as text, and is not answered
         self.alarm = asyncio.Event()
         self.chimes = audio.chime(587.33, 880.0), audio.chime(880.0, 587.33)       # D5 and A5, a perfect fifth
 
@@ -90,7 +91,9 @@ class Daemon:
                 client.write(line)
 
     def show(self, now):
-        if now != self.state:
+        if self.dictating:                   # the desktop shows that in a small way, without the conversation
+            self.tell("dictation", state=now)
+        elif now != self.state:
             self.state = now
             self.tell("state", state=now)
 
@@ -121,6 +124,15 @@ class Daemon:
             self.listen(bool(m.get("hold")))
         elif do == "key":
             self.key(m["phase"])
+        elif do == "dictate":
+            self.key(m["phase"], True)
+        elif do == "rewrite":
+            how, text = m["how"], str(m["text"]).strip()
+            if how not in brain.REWRITES:
+                raise ValueError(f"I cannot do {how} with a text.")
+            if not text or len(text) > brain.LONGEST:
+                raise ValueError("There is no text." if not text else "That text is too long for me.")
+            self.begin(self.rewrite(how, text))
         elif do == "stop":
             if self.enough:
                 self.enough.set()
@@ -184,13 +196,16 @@ class Daemon:
         if self.turn:
             self.turn.cancel()
 
-    def key(self, phase):
-        """Fn + Command, as the compositor reports it. Held: listen while it is down. Tapped: listen until it is quiet, or until the next tap."""
+    def key(self, phase, dictate=False):
+        """Fn + Command, as the compositor reports it, or the keys for dictation. Held: listen while it is down. Tapped: listen until it is quiet, or until the next tap."""
         now = time.monotonic()
         if phase == "down":
             self.pressed = None if self.enough else now
             if self.enough:
                 self.enough.set()
+            elif dictate:
+                self.hold = True
+                self.begin(self.dictate())
             else:
                 self.listen(True)
         elif phase == "up" and self.pressed:
@@ -257,6 +272,38 @@ class Daemon:
         else:
             await self.play(self.chimes[1])
 
+    async def dictate(self):
+        """What is said, as text for the window in front: the desktop types it. Nothing of it is kept here."""
+        self.show("idle")
+        self.dictating, trouble = True, ""
+        try:
+            self.show("listening")
+            text, language = await self.hear()
+            text = " ".join(text.split())                # on one line: a Return could send or run something
+            if text:
+                self.tell("dictated", text=text, language=language)
+        except OSError as e:
+            trouble = str(e)
+        finally:
+            self.dictating = False
+            self.tell("dictation", state="idle", error=trouble)
+
+    async def rewrite(self, how, text):
+        """A text, made better by the language model alone: no tools, no conversation. Its memory goes back at once, unless a
+        conversation has it already."""
+        talking = bool(self.server.process)
+        try:
+            name = brain.choose(self.settings["model"])
+            await self.server.start(name, brain.path_of(name))
+            self.tell("rewritten", how=how, text=await brain.rewrite(self.server, how, text), error="")
+        except brain.NoModel:
+            self.tell("rewritten", how=how, text="", error="For that I need my language model. Ask me anything once, and I offer to fetch it.")
+        except OSError as e:
+            self.tell("rewritten", how=how, text="", error=str(e))
+        finally:
+            if not talking:
+                await self.server.stop()
+
     async def hear(self):
         """(what was said, its language), or ("", "") when nobody spoke."""
         loop = asyncio.get_running_loop()
@@ -271,7 +318,8 @@ class Daemon:
             if fresh >= 1.2 and quiet < 0.2:
                 fresh = 0.0
                 self.ears.tell("p")
-            if not self.hold and (quiet >= PAUSE and spoken >= SPOKEN or quiet >= NOTHING):
+            # Held for dictation it ends too when nobody speaks: should the compositor read its settings again just then, it forgets the key.
+            if not self.hold and quiet >= PAUSE and spoken >= SPOKEN or quiet >= NOTHING and (self.dictating or not self.hold):
                 enough.set()
 
         def on_text(text, language, final):

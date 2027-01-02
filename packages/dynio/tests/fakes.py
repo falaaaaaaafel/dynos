@@ -58,7 +58,7 @@ class Server:
     """A language model that answers with what the test wrote down: text, or (tool, arguments)."""
 
     def __init__(self, *answers):
-        self.answers, self.seen, self.stopped = list(answers), [], 0
+        self.answers, self.seen, self.stopped, self.process = list(answers), [], 0, None
 
     async def start(self, name, path):
         pass
@@ -66,7 +66,8 @@ class Server:
     async def stop(self):
         self.stopped += 1
 
-    async def chat(self, messages, on_text):
+    async def chat(self, messages, on_text, most=400, hands=True):
+        self.hands = hands
         self.seen.append([dict(m) for m in messages])
         answer = self.answers.pop(0)
         if isinstance(answer, str):

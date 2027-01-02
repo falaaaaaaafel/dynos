@@ -20,7 +20,7 @@ Item {
     property real room: 120               // the square it has to fit into
     property bool tight: false            // no higher than it needs to be
     readonly property real tall: tight ? paper.height : room
-    implicitHeight: tall + 32
+    implicitHeight: tall + 42
     property bool picked: false
     readonly property var folio: doc ? doc.folio : null // the window may be going while the list is still there
     readonly property bool paged: folio !== null && folio.kind === "pdf"
@@ -34,13 +34,14 @@ Item {
 
     Accessible.role: Accessible.ListItem
     Accessible.name: (paged ? "Page " + label : name) + (marks ? ", with annotations" : "")
-    Rectangle { anchors { fill: paper; margins: -4 } radius: 6; color: small.picked ? Qt.alpha(small.look.accent, 0.28) : "transparent"; border { width: small.now ? 2.5 : 0; color: small.look.accent } }
+    // One card below the picture and its number: gray where one is, blue for what is chosen to be moved or turned.
+    Rectangle { anchors { fill: paper; margins: -8; bottomMargin: -26 } radius: 10; color: small.picked ? Qt.alpha(small.look.accent, 0.32) : small.now ? small.look.chosen : "transparent" }
     Item {
         id: paper
         width: Math.max(8, Math.round(small.wide * small.k))
         height: Math.max(8, Math.round(small.high * small.k))
         x: (small.width - width) / 2
-        y: 6 + (small.tall - height) / 2
+        y: 10 + (small.tall - height) / 2
         Rectangle { anchors.fill: parent; color: "#ffffff"; visible: small.paged || !sheet.ready; opacity: small.paged ? 1 : 0.08 }
         SheetItem { id: sheet; anchors.fill: parent; small: true; folio: small.folio; leaf: small.leaf; rev: small.rev }
         Rectangle { anchors.fill: parent; color: "transparent"; border { width: 1; color: small.look.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.14) } }
@@ -48,7 +49,7 @@ Item {
         Glyph { visible: small.doc !== null && small.doc.marks.some(m => m.leaf === small.leaf); anchors { right: parent.right; rightMargin: 4; top: parent.top; topMargin: -2 } name: "bookmark"; size: 15; filled: true; color: small.look.red }
     }
     Text {
-        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 6 + small.tall + 5 }
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 10 + small.tall + 6 }
         width: Math.min(implicitWidth, small.width - 8)
         elide: Text.ElideMiddle
         text: (small.paged ? small.label : small.name) + (small.changed && !small.paged ? " •" : "")

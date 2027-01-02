@@ -9,6 +9,7 @@ Sheet {
     property bool ticked: false
     property var waiting: []              // questions that come after this one
 
+    brief: !question.fields && !question.files && !question.tick && (question.buttons || []).length < 3
     title: question.title || ""
     text: question.text || ""
     buttons: question.buttons || []

@@ -49,6 +49,7 @@ var SIDE = golden(-1)                     // 20: from the edges of the window to
 var LIGHT = golden(-2)                    // 12: how wide a light is
 var GAP = golden(-3)                      // 8: between two of them
 var RIM = GAP                             // 8: the glass of a window beside its sheet of paper
+var CONTROL = BAR - 2 * RIM                // 36: what is pressed in the bar: as far from the top of the window as from its side, so its round end has its middle where the first light has it
 var LIGHTS = 3 * LIGHT + 2 * GAP          // 52: all three together are as wide as the bar is high
 
 // 6. What lies on a sheet of paper keeps away from its edge, the same at all four sides and in every app: what has a shape of its

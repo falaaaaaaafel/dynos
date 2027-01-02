@@ -1,0 +1,3 @@
+@import url("file:///usr/share/dynos/gtk/glass.css");
+window:not(.fullscreen) tabbar .box { margin: 0 8px 5px; padding: 0; background: none; box-shadow: none; }
+window:not(.fullscreen) textview.editor { border-radius: var(--sheet-round); }

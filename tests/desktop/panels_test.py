@@ -22,7 +22,7 @@ for name, text in {
     "stubs/Quickshell/Scope.qml": "import QtQuick\nItem { anchors.fill: parent }\n",
     "stubs/Quickshell/PanelWindow.qml": "import QtQuick\nItem { property var screen; property color color; property var mask; readonly property bool backingWindowVisible: visible; anchors.fill: visible ? parent : null; component Edges: QtObject { property real left; property real top } readonly property Edges margins: Edges {} }\n",
     "stubs/Quickshell/Io/qmldir": "module Quickshell.Io\nProcess 1.0 Process.qml\nFileView 1.0 FileView.qml\nStdioCollector 1.0 StdioCollector.qml\nSocket 1.0 Socket.qml\nSplitParser 1.0 SplitParser.qml\n",
-    "stubs/Quickshell/Io/Process.qml": "import QtQuick\nItem { property var command; property var environment; property bool running; property var stdout; property var next\n"
+    "stubs/Quickshell/Io/Process.qml": "import QtQuick\nItem { property var command; property var environment; property bool running; property var stdout; property var next; signal exited(int code, int status)\n"
         "    function exec(what) { if (running) next = what; else { command = what; running = true } }\n" # as Quickshell: what runs is ended, says what it has, and then the next starts
         "    function ended(said) { running = false; stdout.text = said; stdout.streamFinished(); if (next) { command = next; next = undefined; running = true } } }\n",
     "stubs/Quickshell/Io/FileView.qml": "import QtQuick\nItem { property string path; property bool watchChanges; property bool printErrors; property bool atomicWrites; signal loaded(); signal loadFailed(); signal fileChanged(); function reload() {} function text() { return '' } function setText(t) {} }\n",
@@ -148,6 +148,10 @@ Item {
     function anew() { const old = hanging.sheet, was = old.morph.value; hanging.show("test", [{ label: "New" }], { x: 600, y: 300 }); return JSON.stringify([was, old.morph.value, old.there, old.open, hanging.sheet !== old, hanging.leaves.filter(l => l.held).length]) }
     function hung() { let n = 0; const find = o => { if (o.unfold) ++n; for (const c of o.data || []) find(c) }; find(hanging); return n }
     function unhang() { hanging.close() }
+    function walks() {
+        const end = way => { hanging.show("test", [{ label: "First" }, { label: "Middle" }, { line: true }, { label: "Last" }], { x: 600, y: 300 }); hanging.sheet.walk(way); return hanging.sheet.items[hanging.sheet.current].label }
+        const both = [end(1), end(-1)]; hanging.close(); return both.join()
+    }
     function spread(view, count, x) { order.downloadsView = view; const one = pile.files[0]; pile.files = Array.from({ length: count }, () => Object.assign({}, one, { name: "A name of some length " + count })); pile.from = Qt.rect(x, 700, 60, 60); pile.open = true }
     function beyond() {
         const out = [], a = loads.area, look = o => { if (o.visible === false || o.opacity === 0) return; if (o.box) { const p = o.mapToItem(pile, 0, 0, o.width, o.height); if (p.x < Math.max(0, a.x) || p.y < Math.max(0, a.y) || p.x + p.width > a.x + a.width || p.y + p.height > a.y + a.height) out.push([p.x, p.y, p.width, p.height, a.x, a.y, a.width, a.height].map(Math.round)) } for (const c of o.children || []) look(c) }
@@ -224,6 +228,7 @@ scene.file("picture"); scene.file("text"); scene.answer("= image/png\n"); scene.
 say("a file's menu lists the apps for that file, not for the one before", seen == ["text: writer (default)"], seen)
 scene.file("text"); scene.file("folder"); scene.answer(text); QTest.qWait(500); seen = json.loads(scene.menusShown())
 say("the menu of a folder is not taken away by the file before", seen == ["folder: none"], seen)
+say("the arrow up in a menu begins with the last row, the one down with the first", scene.walks() == "First,Last", scene.walks())
 # The end of a drag is told to the picture it began with. When that was gone, the Downloads could not be seen again.
 loads = stage / "home/Downloads"
 for view_of in ("grid", "list"):

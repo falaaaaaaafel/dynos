@@ -22,6 +22,7 @@ layout(std140, binding = 0) uniform buf {
     float drop;                           // how far down the shadow lies
     float soft;                           // width of its edge
     float shadow;
+    float itself;                         // 1: the app is shown itself, on top of this
 };
 layout(binding = 1) uniform sampler2D source;
 
@@ -34,8 +35,8 @@ void main() {
     float cover = clamp(over + 0.5, 0.0, 1.0), rim = clamp(over + ring + 0.5, 0.0, 1.0);
     vec4  body = place.y < bar ? paper : texture(source, clamp((place - app.xy) / app.zw, 0.0, 1.0)); // past the edge: the edge
     vec2  into = place - app.xy;
-    // An app that does not reach into the corners is shown itself, on top of this.
-    if (app.x > 0.0 && into.x > 0.0 && into.y > 0.0 && into.x < app.z && into.y < app.w) body = paper;
+    // An app that does not reach into the corners is shown itself.
+    if (itself > 0.5 && into.x > 0.0 && into.y > 0.0 && into.x < app.z && into.y < app.w) body = paper;
     else body += paper * (1.0 - body.a);
     vec4  lit = ring > 0.0 ? accent * rim : vec4(0.0);
     vec4  sum = vec4(0.0, 0.0, 0.0, shadow / (1.0 + exp(-under / soft)));

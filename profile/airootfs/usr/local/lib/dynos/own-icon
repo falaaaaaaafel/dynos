@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Makes the picture that was copied last the icon of an app in the Dock.
+
+Usage: own-icon APP-ID    says the path of the new icon, or ends with 3 if no picture was copied
+
+A picture may be copied itself, or as a file in Vault. It is copied into ~/.local/share/dynos/icons, where shape-icon gives it the shape of
+all other icons; what it was made of stays as it is. Needs wl-clipboard, and what shape-icon needs."""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+KINDS = ["image/png", "image/svg+xml", "image/jpeg", "image/webp", "image/avif", "image/bmp", "image/tiff"]
+ENDINGS = (".png", ".svg", ".jpg", ".jpeg", ".webp", ".avif", ".bmp", ".tif", ".tiff", ".ico", ".icns")
+MOST = 32 * 1024 * 1024     # a picture that is larger is no icon
+
+
+def paste(*words):
+    try: done = subprocess.run(["wl-paste", *words], capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired): return b""
+    return done.stdout if done.returncode == 0 else b""
+
+
+def copied():
+    kinds = paste("--list-types").decode(errors="replace").split()
+    if "text/uri-list" in kinds:
+        for line in paste("--no-newline", "--type", "text/uri-list").decode(errors="replace").splitlines():
+            where = urlsplit(line.strip())
+            file = Path(unquote(where.path))
+            if where.scheme == "file" and file.suffix.lower() in ENDINGS and file.is_file() and file.stat().st_size <= MOST: return file.read_bytes()
+    kind = next((k for k in KINDS if k in kinds), "")
+    data = paste("--type", kind) if kind else b""
+    return data if 0 < len(data) <= MOST else b""
+
+
+def main():
+    if len(sys.argv) != 2 or not sys.argv[1]: sys.exit(__doc__)
+    picture = copied()
+    if not picture: sys.exit(3)
+    folder = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "dynos/icons"
+    folder.mkdir(parents=True, exist_ok=True)
+    # A name of its own each time: whoever shows the old one would not look at a file again that has the same name.
+    to = folder / f"{re.sub(r'[^A-Za-z0-9._+-]', '_', sys.argv[1])[:120]}-{time.time_ns():x}.png"
+    with tempfile.TemporaryDirectory() as box:
+        (Path(box) / "picture").write_bytes(picture)
+        try: done = subprocess.run([str(Path(__file__).resolve().parent / "shape-icon"), str(Path(box) / "picture"), str(Path(box) / "icon.png")], capture_output=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired): sys.exit(4)
+        made = Path(box) / "icon.png"
+        if done.returncode or not made.is_file() or not made.stat().st_size: sys.exit(4)
+        to.write_bytes(made.read_bytes())
+    print(to)
+
+
+if __name__ == "__main__": main()

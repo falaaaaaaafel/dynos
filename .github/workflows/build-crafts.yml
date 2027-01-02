@@ -108,7 +108,7 @@ jobs:
           cd packages/crafts
           set -a; . apps/${{ matrix.app }}.conf; set +a
           own=$(cat PKGBUILD build.sh prepare.py words.py rust_text.py theme/* apps/${{ matrix.app }}.conf desktop/org.dynos-crafts.$name.* \
-                icons/org.dynos-crafts.$name.svg patches/egui/* patches/libs/*.patch dynos/Cargo.toml dynos/src/* \
+                icons/org.dynos-crafts.$name.svg patches/winit/* patches/egui/* patches/libs/*.patch dynos/Cargo.toml dynos/src/* $(find ribbon -type f | sort) \
                 $(ls patches/$app/* patches/libs/$app/* 2>/dev/null) | sha256sum | cut -c1-20)
           echo "key=crafts-${{ matrix.app }}-$own" >> "$GITHUB_OUTPUT"
       - id: ready

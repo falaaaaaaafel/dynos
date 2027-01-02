@@ -2,6 +2,7 @@
 // was told and makes the file it should. So this proves what we ask for, not what ffmpeg does with it.
 #include "../core/Archive.hpp"
 #include "../core/Convert.hpp"
+#include "../core/Fit.hpp"
 #include "../core/Names.hpp"
 #include "Ground.hpp"
 
@@ -124,6 +125,7 @@ class ToolsTest : public QObject {
         QStringList ids;
         for (const auto& t : png)
             ids << t.toMap()["id"].toString();
+        ids.removeIf([](const QString& id) { return id == "txt" || id.startsWith("fit:"); }); // only where the programs for them are
         QCOMPARE(ids, (QStringList{"jpg", "webp", "avif", "heic", "tiff", "gif", "bmp", "ico", "pdf"}));
         ids.clear();
         for (const auto& t : Convert::targets({"image/png", "image/svg+xml"})) // only what both can become
@@ -236,6 +238,99 @@ class ToolsTest : public QObject {
         QCOMPARE(become("s.flac", {{"to", "mp3"}}).troubles, QStringList{"ffmpeg is not installed."});
         QCOMPARE(Convert::targets({"audio/flac"}).first().toMap()["missing"].toString(), "ffmpeg is not installed.");
         qputenv("PATH", path);
+    }
+    void offers() {                                            // what needs a program is offered only where it is
+        Ground g;
+        const auto path = qgetenv("PATH");
+        const auto ids  = [](const QStringList& mimes) { QStringList all; for (const auto& t : Convert::targets(mimes)) all << t.toMap()["id"].toString(); return all; };
+        qputenv("PATH", Files::bytes(g.folder("bin")));
+        QVERIFY(!ids({"image/png"}).contains("txt") && !ids({"image/png"}).contains("fit:200000") && !ids({"application/pdf"}).contains("docx") && !ids({"image/png", "image/png"}).contains("one.pdf"));
+        for (const auto* name : {"magick", "tesseract", "qpdf", "gs", "soffice", "pdftoppm", "xpdfimport"}) {
+            g.write(QStringLiteral("bin/") + name, "#!/bin/sh\n");
+            ::chmod(Files::bytes(g.path(QStringLiteral("bin/") + name)), 0755);
+        }
+        QVERIFY(ids({"image/png"}).contains("txt") && ids({"image/png"}).contains("fit:200000") && !ids({"image/png"}).contains("one.pdf"));
+        QVERIFY(ids({"image/png", "application/pdf"}).contains("one.pdf") && ids({"image/png", "application/pdf"}).contains("fit:2000000"));
+        QVERIFY(ids({"application/pdf"}).contains("docx") && !ids({"application/pdf", "text/plain"}).contains("fit:200000"));
+        QVERIFY(ids({"application/vnd.openxmlformats-officedocument.presentationml.presentation"}).contains("png"));
+        QCOMPARE(Fit::label(200'000), "200 KB");
+        QCOMPARE(Fit::label(200'001), "201 KB");
+        QCOMPARE(Fit::label(1'000'000), "1 MB");
+        QCOMPARE(Fit::label(1'410'000), "1.5 MB");
+        qputenv("PATH", path);
+    }
+    // With the real programs, where they are.
+    void smaller() {
+        if (!Tools::missing({"magick", "gs", "qpdf"}).isEmpty())
+            QSKIP("the programs are not here");
+        Ground g;
+        Watch  w;
+        const auto size = [&](const QString& name) { return QFileInfo(g.path(name)).size(); };
+        Tools::run({"magick", {"-size", "2400x1800", "-seed", "7", "plasma:fractal", "-attenuate", "0.5", "+noise", "Gaussian", "-quality", "95", g.path("photo.jpg")}}, w);
+        const auto was = g.read("photo.jpg");
+        for (const auto most : Fit::LIMITS) {
+            const auto out = act(::order(Order::Convert, {g.path("photo.jpg")}, {}, {}, {{"to", QStringLiteral("fit:%1").arg(most)}}));
+            QCOMPARE(out.troubles, QStringList());
+            QCOMPARE(out.made, QStringList{g.path("photo smaller.jpg")});
+            QVERIFY2(size("photo smaller.jpg") <= most && size("photo smaller.jpg") > most / 2, qPrintable(QStringLiteral("%1 for %2").arg(size("photo smaller.jpg")).arg(most)));
+            QVERIFY(undo(out).troubles.isEmpty() && !g.there("photo smaller.jpg"));
+        }
+        QCOMPARE(g.read("photo.jpg"), was);
+        // below the limit already: nothing is made, and nothing is wrong
+        Tools::run({"magick", {"-size", "40x40", "xc:red", g.path("small.jpg")}}, w);
+        const auto none = act(::order(Order::Convert, {g.path("small.jpg")}, {}, {}, {{"to", "fit:200000"}}));
+        QVERIFY(none.made.isEmpty() && none.troubles.isEmpty() && none.steps.isEmpty());
+
+        // Several into one PDF, and that one smaller.
+        Tools::run({"magick", {"-size", "300x500", "xc:#00ff0080", g.path("green.png")}}, w);
+        QVERIFY(QFile::rename(g.path("green.png"), g.path("with \"quotes\" %d.png"))); // magick itself would count there
+        const auto one = act(::order(Order::Convert, {g.path("photo.jpg"), g.path("with \"quotes\" %d.png"), g.path("small.jpg")}, {}, {}, {{"to", "one.pdf"}}));
+        QCOMPARE(one.troubles, QStringList());
+        QCOMPARE(one.made, QStringList{g.path("photo and 2 more.pdf")});
+        QCOMPARE(Tools::run({"qpdf", {"--show-npages", one.made.first()}}, w).trimmed(), "3");
+        QVERIFY(g.clean());
+        const auto less = act(::order(Order::Convert, one.made, {}, {}, {{"to", "fit:500000"}}));
+        QCOMPARE(less.troubles, QStringList());
+        QVERIFY(QFileInfo(less.made.value(0)).size() <= 500'000 && g.clean());
+        QCOMPARE(Tools::run({"qpdf", {"--show-npages", less.made.first()}}, w).trimmed(), "3");
+
+        // What cannot get that small says so, with the number.
+        Tools::run({"magick", {"-size", "1000x1400", "-seed", "3", "xc:gray", "+noise", "Random", "-units", "PixelsPerInch", "-density", "96", "-compress", "jpeg", "-duplicate", "5", g.path("noise.pdf")}}, w);
+        const auto no = act(::order(Order::Convert, {g.path("noise.pdf")}, {}, {}, {{"to", "fit:200000"}}));
+        QVERIFY(no.made.isEmpty() && no.troubles.size() == 1 && no.troubles.first().contains("does not get below 200 KB") && g.clean());
+    }
+    void reading() {
+        if (!Tools::missing({"magick", "tesseract", "pdftoppm", "pdftotext"}).isEmpty())
+            QSKIP("the programs are not here");
+        Ground g;
+        Watch  w;
+        Tools::run({"magick", {"-background", "white", "-fill", "black", "-pointsize", "48", "label:The quick brown fox\njumps over the lazy dog", "-bordercolor", "white", "-border", "40", g.path("words.png")}}, w);
+        const auto picture = act(::order(Order::Convert, {g.path("words.png")}, {}, {}, {{"to", "txt"}}));
+        QCOMPARE(picture.troubles, QStringList());
+        QVERIFY2(g.read("words.txt").contains("quick brown fox"), g.read("words.txt"));
+        Tools::run({"magick", {g.path("words.png"), g.path("words.png"), g.path("scan.pdf")}}, w);
+        const auto scan = act(::order(Order::Convert, {g.path("scan.pdf")}, {}, {}, {{"to", "txt"}}));
+        QCOMPARE(scan.troubles, QStringList());
+        QCOMPARE(g.read("scan.txt").count("lazy dog"), 2);
+        QVERIFY(g.clean());
+    }
+    void offices() {
+        if (!Tools::missing({"soffice", "pandoc", "pdftoppm"}).isEmpty() || qEnvironmentVariableIsEmpty("VAULT_OFFICE"))
+            QSKIP("takes a while: VAULT_OFFICE=1");
+        Ground g;
+        g.write("note.md", "# A report\n\nWith a paragraph.\n");
+        const auto pdf = act(::order(Order::Convert, {g.path("note.md")}, {}, {}, {{"to", "pdf"}}));
+        QCOMPARE(pdf.troubles, QStringList());
+        QCOMPARE(pdf.made, QStringList{g.path("note.pdf")});
+        const auto word = act(::order(Order::Convert, pdf.made, {}, {}, {{"to", "docx"}}));
+        QCOMPARE(word.troubles, QStringList());
+        QCOMPARE(word.made, QStringList{g.path("note.docx")});
+        Watch w;
+        Tools::run({"pandoc", {"-t", "pptx", "-o", g.path("talk.pptx")}, "# One\n\nfirst\n\n# Two\n\nsecond\n"}, w);
+        const auto slides = act(::order(Order::Convert, {g.path("talk.pptx")}, {}, {}, {{"to", "png"}}));
+        QCOMPARE(slides.troubles, QStringList());
+        QCOMPARE(QDir(g.path("talk")).entryList(QDir::Files | QDir::Hidden), (QStringList{"talk 1.png", "talk 2.png"}));
+        QVERIFY(g.clean());
     }
     void stoppingAProgram() {
         Ground g;

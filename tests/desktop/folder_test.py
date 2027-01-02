@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Are folders one drawing everywhere, with the corner of dynOS, the light of the app icons and the colour of the user? The real
 FilePicture of the desktop and FileIcon of Vault, drawn by Qt without a screen.   usage: folder_test.py [picture.png]   Needs PySide6."""
-import math, os, sys, tempfile
+import time, math, os, sys, tempfile
 from pathlib import Path
 os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software"); os.environ.pop("QT_QPA_GENERIC_PLUGINS", None)
 try:
@@ -37,8 +37,13 @@ Grid {
 }""" % (ACCENTS, SIDE, SIDE, SIDE))
     view = QQuickView(); view.setColor(QColor("transparent")); view.setSource(QUrl.fromLocalFile(str(scene / "Scene.qml"))); view.show()
     ok("the scene loads", view.status() == QQuickView.Status.Ready, [e.toString() for e in view.errors()])
-    for _ in range(20): app.processEvents()
-    seen = view.grabWindow(); n = seen.width() / (7 * SIDE)
+    # Folders and signs are pictures that load by themselves, later on a busy computer: until all signs are there and nothing changes any more.
+    end = time.monotonic() + 10; before = None
+    while time.monotonic() < end:
+        for _ in range(20): app.processEvents()
+        seen = view.grabWindow(); n = seen.width() / (7 * SIDE); dot = lambda c, r, x: seen.pixelColor(int((c * SIDE + x * SIDE / 128) * n), int((r + 80 / 128) * SIDE * n))
+        if seen == before and all(dot(c, r, 24) != dot(c, r, 64) for r in range(4) for c in (1, 3, 5)): break
+        before = seen; time.sleep(0.1)
     if len(sys.argv) > 1: seen.save(sys.argv[1])
 ok("without a complaint", not [s for s in said if "plugin" not in s], said)
 at = lambda column, row, x, y: seen.pixelColor(int((column * SIDE + x * SIDE / 128) * n), int((row * SIDE + y * SIDE / 128) * n))

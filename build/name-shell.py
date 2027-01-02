@@ -14,6 +14,7 @@ OWN = '"--hint=boolean:suppress-sound:true", '
 
 WORDS = {
     "components/data/PowerRules.js": [('"--app-name=DynoShell"', OWN + '"--app-name=Battery"')],
+    "components/data/Moments.js": [('"--app-name=DynoShell"', OWN + '"--app-name=Reminders"')],
     "components/data/ReminderModel.js": [('"--app-name=DynoShell"', OWN + '"--app-name=Reminders"')],
     "components/data/Recording.js": [
         ('"--app-name=DynoShell"', OWN + '"--app-name=Screen Recording"'),

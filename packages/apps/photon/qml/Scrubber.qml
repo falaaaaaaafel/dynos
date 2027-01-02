@@ -24,7 +24,7 @@ Item {
     property bool went: false             // it played before it was taken
     property real told: 0
 
-    implicitHeight: tall ? 96 : 28
+    implicitHeight: tall ? 96 : waves ? 28 : 20
     enabled: player.open && !live
     activeFocusOnTab: true
     Accessible.role: Accessible.Slider
@@ -85,8 +85,8 @@ Item {
             visible: scrubber.waves
             LoudnessCurve { width: rail.width; height: rail.height; loudness: scrubber.loudness; film: scrubber.player.cutter.active ? scrubber.player.cutter.film : ({}); colour: scrubber.look.text; mirrored: true }
         }
-        Rectangle { visible: !scrubber.waves; y: (parent.height - height) / 2; width: parent.width; height: 4; radius: 2; color: Qt.alpha(scrubber.look.text, 0.2) }
-        Rectangle { visible: !scrubber.waves; y: (parent.height - height) / 2; width: head.at; height: 4; radius: 2; color: Qt.alpha(scrubber.look.text, 0.85) }
+        Rectangle { visible: !scrubber.waves; y: (parent.height - height) / 2; width: parent.width; height: 5; radius: 2.5; color: Qt.alpha(scrubber.look.text, 0.22) }
+        Rectangle { visible: !scrubber.waves; y: (parent.height - height) / 2; width: head.at; height: 5; radius: 2.5; color: scrubber.look.text }
     }
     Repeater {                            // chapters and cuts
         model: scrubber.notches
@@ -111,9 +111,9 @@ Item {
         visible: !scrubber.live
         x: Math.round(at - width / 2)
         anchors.verticalCenter: parent.verticalCenter
-        width: 4
-        height: scrubber.waves ? parent.height : 16
-        radius: 2
+        width: scrubber.waves ? 4 : 16 // a line over the curve, a knob on the rail
+        height: scrubber.waves ? parent.height : 11
+        radius: width / 2 < height / 2 ? width / 2 : height / 2
         color: "#ffffff"
         border { width: 0.5; color: Qt.rgba(0, 0, 0, 0.35) }
         scale: hand.pressed ? 1.12 : 1

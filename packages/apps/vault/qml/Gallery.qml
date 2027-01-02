@@ -49,19 +49,20 @@ FocusScope {
             readonly property bool picked: (view.turn, view.list.isPicked(index))
             width: 72
             height: 84
-            Rectangle { anchors { fill: parent; margins: 3; bottomMargin: 9 } radius: Corner.free(height); color: one.picked ? (view.pane.active ? view.pane.look.accent : view.pane.look.hover) : "transparent" }
+            Rectangle { anchors { fill: parent; margins: 3; bottomMargin: 9 } radius: Corner.free(height); color: one.picked ? view.pane.look.chosen : "transparent" }
             FileIcon { anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 10 } size: 58; entry: one.entry.path ? one.entry : null; look: view.pane.look; home: view.pane.vault.home; pale: view.pane.vault.cut.indexOf(one.entry.path) >= 0 }
             TapHandler {
+                id: touch
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onTapped: (p, button) => {
                     view.forceActiveFocus()
                     view.pane.looked()
-                    if (button === Qt.LeftButton) return view.choose(one.index, (p.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) !== 0, (p.modifiers & Qt.ShiftModifier) !== 0)
+                    if (button === Qt.LeftButton) return view.choose(one.index, (touch.point.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) !== 0, (touch.point.modifiers & Qt.ShiftModifier) !== 0)
                     if (!one.picked) view.choose(one.index)
                     const at = one.mapToItem(null, p.position.x, p.position.y)
                     view.pane.menu(one.index, at.x, at.y)
                 }
-                onDoubleTapped: view.pane.open(one.index)
+                onDoubleTapped: view.pane.open(one.index, (touch.point.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) !== 0)
             }
         }
         Rectangle { parent: strip; anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: view.pane.look.line }

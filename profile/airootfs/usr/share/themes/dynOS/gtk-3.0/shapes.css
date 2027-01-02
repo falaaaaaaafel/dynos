@@ -84,10 +84,20 @@ tooltip.background { border: 1px solid @line; border-radius: 9px; background: @s
 tooltip, tooltip * { color: @ink; text-shadow: none; }
 
 /* Sidebars and lists */
+/* Mass has a tree for its disks, and a bar above it */
+leaflet > box:first-child > headerbar, leaflet > box:first-child treeview.view { background: @side; }
+leaflet > box:first-child treeview.view:selected { color: @ink; background: @chosen; }
 .sidebar, placessidebar list, stacksidebar list, .sidebar list, .sidebar .view { background: @side; border-color: @line; }
-.sidebar row, placessidebar row, stacksidebar row { min-height: 28px; margin: 0 8px; border-radius: 8px; }
+.sidebar row, placessidebar row, stacksidebar row, .navigation-sidebar row { min-height: 32px; margin: 0 8px; border-radius: 8px; }
+.sidebar row.row-big, .sidebar row:disabled { min-height: 0; } /* Resonance makes the first 56 px high itself, and the second are the lines between its groups */
 .sidebar row:hover, placessidebar row:hover { background: @control; }
-.sidebar row:selected, placessidebar row:selected, stacksidebar row:selected { color: #ffffff; background: @accent; }
+.sidebar row:selected, placessidebar row:selected, stacksidebar row:selected, .navigation-sidebar row:selected { color: @ink; background: @chosen; }
+.sidebar row:selected label, placessidebar row:selected label, stacksidebar row:selected label, .navigation-sidebar row:selected label { font-weight: 600; }
+.sidebar row image, placessidebar row image, .navigation-sidebar row image { color: @accent; }
+/* Rows in a card */
+list.content, list.boxed-list { background: @card; border: none; border-radius: 12px; }
+list.content > row, list.boxed-list > row { background: none; border-color: @line; }
+list.content > row:hover, list.boxed-list > row.activatable:hover { background: @control; }
 treeview.view header button, columnview > header > button { min-height: 18px; padding: 3px 8px; color: @quiet; font-weight: 600; background: @paper; border-radius: 0; border-bottom: 1px solid @line; }
 frame > border, .frame { border-color: @line; border-radius: 10px; }
 separator { background: @line; }
@@ -107,22 +117,22 @@ notebook > header.right > tabs > tab:checked, notebook > header.right > tabs > t
 notebook > stack:not(:only-child) { background: @paper; }
 
 /* Switches, marks, sliders, bars */
-switch { min-width: 40px; min-height: 22px; font-size: 1px; background: @down; border: none; border-radius: 9999px; box-shadow: none; }
-switch:checked { background: #34c759; }
+switch { min-width: 36px; min-height: 16px; font-size: 1px; background: @down; border: none; border-radius: 9999px; box-shadow: none; }
+switch:checked { background: @accent; }
 switch:disabled { background: @down; }
 switch:disabled slider { background: #ffffff; }
-switch slider { min-width: 20px; min-height: 18px; margin: 2px; background: #ffffff; border: none; border-radius: 9999px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+switch slider { min-width: 16px; min-height: 14px; margin: 1px; background: #ffffff; border: none; border-radius: 9999px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
 check, radio { min-width: 14px; min-height: 14px; color: #ffffff; background: @paper; border: 1px solid alpha(@ink, 0.32); box-shadow: none; }
 check:disabled, radio:disabled, switch:disabled { opacity: 0.45; }
 check { border-radius: 4.5px; }
 check:checked, radio:checked, check:indeterminate, radio:indeterminate { color: #ffffff; background: @accent; border-color: transparent; }
 scale trough { background: @down; border: none; border-radius: 9999px; }
-scale.horizontal trough { min-height: 4px; }
-scale.vertical trough { min-width: 4px; }
+scale.horizontal trough { min-height: 6px; }
+scale.vertical trough { min-width: 6px; }
 scale highlight, progressbar progress, scale > trough > highlight, progressbar > trough > progress { background: @accent; border: none; border-radius: 9999px; }
-scale slider, scale > trough > slider { min-width: 16px; min-height: 16px; margin: -7px; background: #ffffff; border: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); border-radius: 9999px; }
-progressbar trough { min-height: 5px; background: @down; border: none; border-radius: 9999px; }
-progressbar progress { min-height: 5px; }
+scale slider, scale > trough > slider { min-width: 16px; min-height: 16px; margin: -6px; background: #ffffff; border: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); border-radius: 9999px; }
+progressbar trough { min-height: 6px; background: @down; border: none; border-radius: 9999px; }
+progressbar progress { min-height: 6px; }
 levelbar block { border: none; }
 levelbar block.filled { background: @accent; }
 levelbar block.empty { background: @down; }
@@ -130,5 +140,5 @@ levelbar trough { background: none; border: none; }
 scale:disabled trough, scale:disabled highlight, scale:disabled > trough > highlight { background: alpha(@down, 0.6); }
 scale:disabled slider, scale:disabled > trough > slider { background: @knob; }
 scrollbar { background: transparent; border: none; }
-scrollbar slider { min-width: 6px; min-height: 6px; background: rgba(128, 128, 128, 0.55); border: 3px solid transparent; border-radius: 9999px; }
+scrollbar slider { min-width: 7px; min-height: 7px; background: rgba(128, 128, 128, 0.55); border: 3px solid transparent; border-radius: 9999px; }
 scrollbar slider:hover { background: rgba(128, 128, 128, 0.8); }

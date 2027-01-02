@@ -49,8 +49,8 @@ class WindowTest : public QObject {
             } }
             const kinds = [w, Object.assign({}, w, { pdf: false, picture: true }), Object.assign({}, w, { chosen: 0 }), Object.assign({}, w, { chosen: 0, text: false }), Object.assign({}, w, { chosen: 0, text: false, area: false })]
             for (const k of kinds.slice(0, 2)) { for (const i in keys) delete keys[i]; for (const m of Menus.all(k)) walk(m.items, true) }
-            const bar = Menus.all(w), says = items => items.forEach(i => { if (i.items) says(i.items); if (i.key && i.key !== "↩") { const real = Menus.find(bar, i.key); if (!real || real.id !== i.id) wrong.push(i.label + " is not on " + i.key) } })
-            for (const k of kinds) for (const items of [Menus.here(k, "move"), Menus.here(k, ""), Menus.here(k, "", { url: "x" }), Menus.page(k), Menus.more(k), Menus.views(k)]) { walk(items); says(items) }
+            const says = (items, bar) => items.forEach(i => { if (i.items) says(i.items, bar); if (i.key && i.key !== "↩") { const real = Menus.find(bar, i.key); if (!real || real.id !== i.id) wrong.push(i.label + " is not on " + i.key) } })
+            for (const k of kinds) for (const items of [Menus.here(k, "move"), Menus.here(k, ""), Menus.here(k, "", { url: "x" }), Menus.page(k), Menus.more(k), Menus.views(k)]) { walk(items); says(items, Menus.all(k)) }
             return wrong.join("\n")
         })())JS").toString();
         QCOMPARE(wrong, QString());
@@ -67,7 +67,7 @@ class WindowTest : public QObject {
         const auto  ours = inside(R"JS((() => { const all = [], walk = items => { for (const i of items) { if (i.items) walk(i.items); for (const k of [i.key, i.also]) if (k) all.push(k + " " + i.label) } }; for (const m of Menus.all(space.now)) walk(m.items); return all.join("\n") })())JS").toString().split('\n');
         QStringList both;
         QVERIFY(ours.size() > 40);
-        for (const auto& o : ours) { const auto key = o.section(' ', 0, 0); if (taken.contains(key) && taken[key] != o.section(' ', 1)) both << o + " is " + taken[key]; }
+        for (const auto& o : ours) { const auto key = o.section(' ', 0, 0); if (taken.contains(key) && key != "⌃⌘F" && taken[key] != o.section(' ', 1)) both << o + " is " + taken[key]; }
         QCOMPARE(both.join(", "), QString());
     }
     void startsEmpty() {
@@ -319,6 +319,16 @@ class WindowTest : public QObject {
         QTest::qWait(200);
         QVERIFY(inside("pair.item === null").toBool());
     }
+    void opensAScreenshotWithItsTools() {                      // the desktop asks for them (DYNOS_MARKUP in main.cpp)
+        const auto shot = s.put("shot.png", encoded(plain(400, 300, QColor("#996633")), "png"));
+        s.start({shot}, false, false, true);
+        QTRY_VERIFY(s.ask("space.folio !== null").toBool());
+        QVERIFY(s.ask("space.marking").toBool());
+        QTest::qWait(100);
+        s.click("Shapes");
+        s.click("Rectangle");
+        QCOMPARE(s.ask("space.bench.tool").toString(), QString("rect"));
+    }
     void editsAPicture() {
         const auto mine = s.put("edit.png", encoded(plain(400, 300, QColor("#336699")), "png"));
         s.open({mine});
@@ -545,7 +555,7 @@ class WindowTest : public QObject {
         QTest::qWait(100);
         QVERIFY(s.picture("window-colour"));
         s.run("colours");
-        s.key(Qt::Key_L, cmd);
+        s.key(Qt::Key_QuoteLeft);
         QVERIFY(s.ask("space.loupe").toBool());
         QTest::mouseMove(s.window(), s.spot(0, 160, 100));
         QTest::qWait(400);

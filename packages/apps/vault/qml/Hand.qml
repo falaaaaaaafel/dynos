@@ -77,6 +77,7 @@ Item {
         held = false
         over = null
         const all = paths
+        vault.letGo(hand)
         stack.grabToImage(picture => vault.drag(hand, all, picture))
         entries = []
     }
@@ -90,7 +91,9 @@ Item {
         onPositionChanged: d => look(d)
         onExited: hand.over = null
         onDropped: d => {
-            const t = hand.over, local = d.urls.map(String).filter(u => u.startsWith("file:")).map(u => decodeURIComponent(u.replace(/^file:\/\/[^/]*/, "")))
+            const t = hand.over, files = d.urls.map(String).filter(u => u.startsWith("file:")).map(u => decodeURIComponent(u.replace(/^file:\/\/[^/]*/, "")))
+            // Qt asks the portal which files they are, and has none if that does not answer: then lines of text that are paths.
+            const local = files.length || d.urls.length ? files : (d.text || "").split("\n").filter(l => l.startsWith("/"))
             hand.over = null
             if (!t || !local.length) return
             // We move them ourselves; told that it was a copy, the other side leaves its files alone.

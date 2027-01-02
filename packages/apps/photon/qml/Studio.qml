@@ -36,9 +36,9 @@ FocusScope {
     Keys.onEscapePressed: back()
     // Its menus are short, and their keys are those of the other windows.
     readonly property var menus: [
-        { title: "File", items: [{ id: "record:film", label: "New Film Recording", key: "⌥⌘N", off: runs || undefined }, { id: "record:sound", label: "New Audio Recording", key: "⌥⇧⌘N", off: runs || undefined }, { id: "record:screen", label: "New Screen Recording", key: "⇧⌘N", off: runs || undefined }, { line: true }, { id: "close", label: "Close Window", key: "⌘W" }] },
+        { title: "File", items: [{ id: "record:film", label: "New Movie Recording", key: "⇧⌘N", off: runs || undefined }, { id: "record:sound", label: "New Audio Recording", key: "⌃⌥⌘N", off: runs || undefined }, { id: "record:screen", label: "New Screen Recording", key: "⌃⌘N", off: runs || undefined }, { line: true }, { id: "close", label: "Close", key: "⌘W" }] },
         { title: "Recording", items: [{ id: "record", label: busy ? "Stop Recording" : counting ? "Cancel" : "Start Recording", key: "↩" }, { id: "pause", label: recorder.state === "paused" ? "Go On" : "Pause", key: "Space", off: recorder.state !== "recording" && recorder.state !== "paused" || undefined }, { line: true }, { id: "system", label: "Sound of the Computer", checked: shot.system === true, off: runs || undefined }, { id: "mirror", label: "Mirror the Film", checked: shot.mirror === true, off: runs || kind !== "film" || undefined }] },
-        { title: "Window", items: [{ id: "minimize", label: "Minimise", key: "⌘M" }] }
+        { title: "Window", items: [{ id: "minimize", label: "Minimize", key: "⌘M" }] }
     ]
     readonly property bool runs: busy || counting
     function run(id) {

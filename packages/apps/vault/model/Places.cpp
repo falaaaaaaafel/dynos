@@ -13,12 +13,10 @@ namespace {
         return r;
     }
     const QList<std::pair<QStandardPaths::StandardLocation, const char*>> USUAL = {
-        {QStandardPaths::DesktopLocation, "monitor"}, {QStandardPaths::DocumentsLocation, "file-text"}, {QStandardPaths::DownloadLocation, "download"},
+        {QStandardPaths::DesktopLocation, "desktop"}, {QStandardPaths::DocumentsLocation, "file"}, {QStandardPaths::DownloadLocation, "circle-arrow-down"},
         {QStandardPaths::PicturesLocation, "image"},  {QStandardPaths::MusicLocation, "music"},         {QStandardPaths::MoviesLocation, "film"},
     };
     QString glyphOf(const QString& path) {
-        if (path == QDir::homePath())
-            return "house";
         for (const auto& [where, glyph] : USUAL)
             if (path == QStandardPaths::writableLocation(where))
                 return glyph;
@@ -38,32 +36,44 @@ Places::Places(QObject* parent) : QObject(parent) {
 
 QStringList Places::favourites() const {
     const QSettings s;
-    if (s.contains("favourites"))
-        return s.value("favourites").toStringList();
-    QStringList all{QDir::homePath()};                         // the first time
+    if (s.contains("favourites")) {
+        auto kept = s.value("favourites").toStringList();
+        kept.removeAll(QDir::homePath());                      // it has a place of its own
+        return kept;
+    }
+    QStringList all;                                           // the first time
     for (const auto& [where, glyph] : USUAL)
         if (const auto path = QStandardPaths::writableLocation(where); path != QDir::homePath() && !all.contains(path))
             all << path;
     return all;
 }
 
+QVariantList Places::usual() const {
+    QVariantList all;
+    for (const auto& [where, glyph] : USUAL)
+        if (const auto path = QStandardPaths::writableLocation(where); path != QDir::homePath() && QFileInfo(path).isDir())
+            all << row(path, QFileInfo(path).fileName(), glyph, path);
+    return all;
+}
+
 QVariantList Places::sections() const {
-    QVariantList mine{row("recent:", "Recents", "clock", "recent:")}, places{row("/", "Computer", "hard-drive", "/")}, net, searches, tags;
+    const QVariantList recent{row("recent:", "Recents", "clock", "recent:")};
+    QVariantList       mine, places{row(QDir::homePath(), "Home", "house", QDir::homePath()), row("/", "Computer", "hard-drive", "/")}, searches, tags;
     for (const auto& path : favourites())
         if (QFileInfo(path).isDir())                           // on a disk that is not there now it stays, unseen
-            mine << row(path, path == QDir::homePath() ? QStringLiteral("Home") : QFileInfo(path).fileName(), glyphOf(path), path, {{"own", true}});
+            mine << row(path, QFileInfo(path).fileName(), glyphOf(path), path, {{"own", true}});
     for (const auto& d : m_drives.all())
         places << row(d.id, d.name, d.glyph, d.mount, {{"ejects", d.ejects}});
-    places << row("trash:", "Trash", "trash-2", "trash:");
     for (const auto& r : m_network.all())
-        net << row(r.uri, r.name, r.uri.startsWith("mtp:") || r.uri.startsWith("gphoto2:") || r.uri.startsWith("afc:") ? "smartphone" : "server", "", {{"ejects", r.mounted}});
+        places << row(r.uri, r.name, r.uri.startsWith("mtp:") || r.uri.startsWith("gphoto2:") || r.uri.startsWith("afc:") ? "smartphone" : "server", "", {{"ejects", r.mounted}});
+    places << row("trash:", "Trash", "trash-2", "trash:");
     const auto kept = QSettings().value("searches").toList();
     for (const auto& s : kept)
         searches << row(s.toMap()["location"].toString(), s.toMap()["name"].toString(), "folder-search", s.toMap()["location"].toString(), {{"search", true}});
     for (const auto& c : Tags::colours())
         tags << row("tag:" + c.toMap()["name"].toString(), c.toMap()["name"].toString(), "circle", "tag:" + c.toMap()["name"].toString(), {{"tint", c.toMap()["colour"]}});
     QVariantList all;
-    for (const auto& [id, title, rows] : {std::tuple{"favourites", "Favourites", mine}, {"places", "Locations", places}, {"network", "Network", net}, {"searches", "Smart Folders", searches}, {"tags", "Tags", tags}})
+    for (const auto& [id, title, rows] : {std::tuple{"recent", "", recent}, {"favourites", "Favorites", mine}, {"places", "Locations", places}, {"searches", "Smart Folders", searches}, {"tags", "Tags", tags}})
         if (!rows.isEmpty())
             all << QVariantMap{{"id", id}, {"title", title}, {"rows", rows}};
     return all;

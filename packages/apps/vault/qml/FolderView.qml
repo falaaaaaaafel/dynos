@@ -19,7 +19,7 @@ FocusScope {
     readonly property var board: face ? face.board : null
     readonly property var main: vault.listing()
     readonly property bool trash: location === "trash:"
-    signal opened(var entries)
+    signal opened(var entries, bool apart)
     signal menu(int index, real x, real y)
     signal headMenu(real x, real y)
     signal named(string path, string name)
@@ -39,7 +39,7 @@ FocusScope {
         go(way[way.length - 2].path)
         list.pickPaths([from])
     }
-    function open(i) { const e = list.get(i); if (e.path) opened(list.isPicked(i) ? list.chosen() : [e]) }
+    function open(i, apart) { const e = list.get(i); if (e.path) opened(list.isPicked(i) && !apart ? list.chosen() : [e], apart === true) }
     function rename() { if (board) board.rename() }
     function target(x, y) { const p = mapToItem(loader, x, y); return face ? face.target(p.x, p.y) : null }
 
@@ -76,7 +76,7 @@ FocusScope {
             home: pane.vault.home
             cut: pane.vault.cut
             face: IconCell {}
-            onOpened: i => pane.open(i)
+            onOpened: (i, apart) => pane.open(i, apart)
             onMenu: (i, x, y) => pane.menu(i, x, y)
             onNamed: (path, name) => pane.named(path, name)
             onLooked: pane.looked()
@@ -105,7 +105,7 @@ FocusScope {
                 home: pane.vault.home
                 cut: pane.vault.cut
                 face: LineCell { columns: sheet.shown; unfolds: pane.main.folder !== "" }
-                onOpened: i => pane.open(i)
+                onOpened: (i, apart) => pane.open(i, apart)
                 onMenu: (i, x, y) => pane.menu(i, x, y)
                 onNamed: (path, name) => pane.named(path, name)
                 onLooked: pane.looked()

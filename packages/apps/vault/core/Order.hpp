@@ -13,19 +13,20 @@ struct Step {
         Trashed,                                               // a is in the Trash, held as b
         Dropped,                                               // the empty folder a is gone; it had the tags `before` and the permissions `after`
         Tagged,                                                // the tags of a were `before` and are `after`
-        Allowed                                                // the same with its permissions
+        Allowed,                                               // the same with its permissions
+        Founded                                                // b is a new folder for others: undoing takes it away only if it is empty
     } kind;
     QByteArray a, b;
     QVariant   before, after;
 };
 
 struct Order {
-    enum Verb { Copy, Move, Duplicate, Link, NewFolder, NewFile, Rename, Trash, Restore, Delete, EmptyTrash, Compress, Extract, Convert, Tag, Allow, Reverse };
+    enum Verb { Copy, Move, Duplicate, Link, NewFolder, NewFile, Rename, Trash, Restore, Delete, EmptyTrash, Compress, Extract, Convert, Tag, Allow, Tidy, Untidy, Reverse };
     Verb        verb;
     QStringList what;                                          // paths
     QString     into;                                          // a folder
     QStringList names;                                         // new names; tags
-    QVariantMap how;                                           // for Convert, Compress, Tag and Allow
+    QVariantMap how;                                           // for Convert, Compress, Tag, Allow and Tidy
     QList<Step> steps;                                         // for Reverse
     QString     title;                                         // what Undo says it is about: "Copy of 3 items"
 

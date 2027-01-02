@@ -45,7 +45,7 @@ class WindowTest : public QObject {
                 if (i.line || i.heading) continue
                 if (!i.id || !Deeds.ACTS[i.id.indexOf(":") < 0 ? i.id : i.id.slice(0, i.id.indexOf(":"))]) wrong.push("nobody does " + i.id + " (" + i.label + ")")
                 if (!i.label) wrong.push(i.id + " has no name")
-                for (const k of bar ? [i.key, i.also] : []) if (k) { if (keys[k]) wrong.push(k + " twice"); keys[k] = true }
+                for (const k of bar ? [i.key].concat(i.also || []) : []) if (k) { if (keys[k]) wrong.push(k + " twice"); keys[k] = true }
             } }
             for (const m of all) walk(m.items, true)
             walk(Menus.short(theatre.state))
@@ -56,6 +56,23 @@ class WindowTest : public QObject {
             return wrong.join("\n")
         })())JS").toString();
         QCOMPARE(wrong, QString());
+    }
+    // A shortcut that the desktop keeps for itself never arrives here, unless it does the same there.
+    void nothingOfTheDesktop() {
+        QFile list(QStringLiteral(DYNOS_SHELL "/menus/Shortcuts.js"));
+        QVERIFY(list.open(QIODevice::ReadOnly));
+        QStringList taken;
+        static const QRegularExpression row(QStringLiteral("\\[\"[^\"]+\", \"([^\"]+)\", \"SUPER[^\"]*\"\\]"));
+        for (auto it = row.globalMatch(QString::fromUtf8(list.readAll())); it.hasNext();)
+            taken << it.next().captured(1);
+        QVERIFY(taken.contains("⌥⌘C"));
+        for (const auto& same : {"⌃⌘F", "⌘M"})
+            taken.removeAll(QString::fromUtf8(same));
+        open({g.film("a.mp4")});
+        const auto ours = s.inside("(() => { const all = []; for (const m of Menus.all(theatre.state)) for (const i of m.items) for (const k of [i.key].concat(i.also || [])) if (k) all.push(k); return all })()").toStringList();
+        QVERIFY(ours.size() > 30);
+        for (const auto& k : ours)
+            QVERIFY2(!taken.contains(k), qPrintable(k));
     }
     void nobodyReadsCtrl() {                                   // a law of dynOS: ⌘, and ⌃ where it must be
         open({g.film("a.mp4")});

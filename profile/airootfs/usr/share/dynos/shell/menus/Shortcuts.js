@@ -18,20 +18,25 @@ const COLUMNS = [
     ],
     [
         { title: "Windows", rows: [
-            ["Halves", "⌃⌘ arrows", "SUPER + CTRL + left"], ["Quarters", "⌃⇧⌘ arrows", "SUPER + CTRL + SHIFT + left"], ["Zoom", "⌥⌘↩", "SUPER + ALT + return"],
+            ["Halves", "⌃⌘ arrows", "SUPER + CTRL + left"], ["Quarters", "⌃⇧⌘ arrows", "SUPER + CTRL + SHIFT + left"],
+            ["Thirds", "⌃⌘1 ⌃⌘2 ⌃⌘3", "SUPER + CTRL + 1"], ["Two thirds", "⌃⌘4 ⌃⌘5", "SUPER + CTRL + 4"], ["Zoom", "⌥⌘↩", "SUPER + ALT + return"],
             ["Center", "⌥⌘C", "SUPER + ALT + C"], ["Full screen", "⌃⌘F", "SUPER + CTRL + F"], ["Minimize", "⌘M", "SUPER + M"],
             ["Move", "⌘ drag", "SUPER + mouse:272"], ["Resize", "⌘ right drag", "SUPER + mouse:273"]] },
         { title: "Desktops", rows: [
             ["Mission Control", "F3", "F3"], ["Windows of the app", "⌃↓", "CTRL + down"], ["Desktop beside this one", "⌃← ⌃→", "CTRL + left"],
-            ["Desktop 1 to 9", "⌃1 … ⌃9", "CTRL + 1"], ["Show the desktop", "F11", "F11"], ["Hide or show the Dock", "⌥⌘D", "SUPER + ALT + D"]] }
+            ["Desktop 1 to 9", "⌃1 … ⌃9", "CTRL + 1"], ["Show the desktop", "F11", "F11"], ["Hide or show the Dock", "⌥⌘D", "SUPER + ALT + D"],
+            ["The Island with the keys", "⌃⌘I", "SUPER + CTRL + I"], ["Hide or show the Island", "⌃⇧⌘I", "SUPER + CTRL + SHIFT + I"]] },
+        { title: "Pictures", rows: [
+            ["Picture of the screen", "⇧⌘3", "SUPER + SHIFT + 3"], ["Picture of a part", "⇧⌘4", "SUPER + SHIFT + 4"], ["Record the screen", "⇧⌘5", "SUPER + SHIFT + 5"],
+            ["Picture to the clipboard", "add ⌥", "SUPER + SHIFT + ALT + 3"], ["Copy text from the screen", "⇧⌘2", "SUPER + SHIFT + 2"], ["Copy a color", "⇧⌥⌘C", "SUPER + SHIFT + ALT + C"]] }
     ],
     [
         { title: "System", rows: [
             ["Dynio", "fn⌘", ""], ["Files", "⌥⌘Space", "SUPER + ALT + space"], ["Drop-down terminal", "⌥⌘T", "SUPER + ALT + T"], ["Emoji & symbols", "⌃⌘Space", "SUPER + CTRL + space"],
-            ["Picture of the screen", "⇧⌘3", "SUPER + SHIFT + 3"], ["Picture of a part", "⇧⌘4", "SUPER + SHIFT + 4"], ["Record the screen", "⇧⌘5", "SUPER + SHIFT + 5"],
-            ["Picture to the clipboard", "add ⌥", "SUPER + SHIFT + ALT + 3"], ["Magnify the screen", "⌥⌘+ ⌥⌘−", "SUPER + ALT + equal"], ["Magnifier on and off", "⌥⌘8", "SUPER + ALT + 8"], ["Lock the screen", "⌥⌘Q", "SUPER + ALT + Q"], ["Log out", "⇧⌘Q", "SUPER + SHIFT + Q"]] },
+            ["Quick note", "⌥⌘N", "SUPER + ALT + N"], ["Magnify the screen", "⌥⌘+ ⌥⌘−", "SUPER + ALT + equal"], ["Magnifier on and off", "⌥⌘8", "SUPER + ALT + 8"], ["Lock the screen", "⌥⌘Q", "SUPER + ALT + Q"], ["Log out", "⇧⌘Q", "SUPER + SHIFT + Q"]] },
         { title: "Text", rows: [
             ["Start, end of the line", "⌘← ⌘→", "super+left"], ["Start, end of the text", "⌘↑ ⌘↓", "super+up"], ["A word further", "⌥← ⌥→", "alt+left"],
-            ["Delete the word", "⌥⌫", "alt+backspace"], ["Delete the line", "⌘⌫", "super+backspace"], ["Cancel", "⌘.", "super+period"]] }
+            ["Delete the word", "⌥⌫", "alt+backspace"], ["Delete the line", "⌘⌫", "super+backspace"], ["Cancel", "⌘.", "super+period"],
+            ["Paste without its look", "⇧⌥⌘V", "SUPER + SHIFT + ALT + V"], ["Dictate, while held", "⇧⌘Space", "SUPER + SHIFT + space"], ["Fix, shorten, translate", "⇧⌥⌘W", "SUPER + SHIFT + ALT + W"]] }
     ]
 ]

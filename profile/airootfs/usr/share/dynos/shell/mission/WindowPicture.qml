@@ -6,7 +6,7 @@ import "../physics/Optics.js" as Optics
 
 // A window at any size, as it looks on the desktop: what its app draws, with the round corner, the room around it, the bar
 // that the compositor puts on top, and its shadow (look/window.frag). The app itself is shown as it comes, without a copy;
-// only an app that fills its window to the corners goes through one, to be cut.
+// only an app that fills its window to the corners goes through one, to be cut. So does one that draws its bar itself (`row`).
 Item {
     id: shown
     required property var look
@@ -24,7 +24,7 @@ Item {
     function renew() { if (inner.item && inner.item.captureFrame) inner.item.captureFrame() }
 
     readonly property real part: width / Math.max(1, wide)
-    readonly property bool own: edge.side <= 0 && !full // the app reaches into the corners
+    readonly property bool own: (edge.side <= 0 || edge.row > 0) && !full // the app reaches into the corners
 
     Loader {
         id: inner
@@ -58,6 +58,7 @@ Item {
         readonly property color paper: shown.look.paper
         readonly property real ring: 3 * shown.chosen
         readonly property color accent: shown.look.accent
+        readonly property real itself: shown.own ? 0 : 1
         readonly property real drop: 9 * shown.part
         readonly property real soft: 9 * shown.part
         readonly property real shadow: shown.full || !shown.alone ? 0 : shown.active ? 0.44 : 0.3
@@ -69,12 +70,12 @@ Item {
         fragmentShader: Qt.resolvedUrl("../look/window.frag.qsb")
     }
 
-    // The bar has its real size and is made smaller as a whole.
+    // The bar has its real size and is made smaller as a whole. One that the app draws has all but the lights.
     Item {
         z: 2
-        visible: shown.edge.bar > 0
+        visible: height > 0
         width: shown.wide
-        height: shown.edge.bar
+        height: shown.edge.bar || shown.edge.row || 0
         scale: shown.part
         transformOrigin: Item.TopLeft
         Row {
@@ -87,6 +88,7 @@ Item {
             }
         }
         Text {
+            visible: shown.edge.bar > 0
             anchors.centerIn: parent
             width: Math.min(implicitWidth, parent.width - 2 * (2 * Corner.SIDE + Corner.LIGHTS))
             elide: Text.ElideRight

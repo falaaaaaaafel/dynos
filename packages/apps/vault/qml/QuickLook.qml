@@ -14,6 +14,7 @@ Item {
     readonly property var details: space.vault.details()
     readonly property var list: space.pane ? space.pane.list : null
     readonly property var entry: details.entry || {}
+    readonly property string opener: { if (!open || !entry.path || entry.folder) return ""; const a = space.vault.apps(entry.mime).find(a => a.standard); return a ? a.name : "" }
     Component.onDestruction: details.close() // else a large folder is measured to the end for nobody
     readonly property bool there: card.there
 
@@ -45,9 +46,9 @@ Item {
         x: Math.round((quick.width - width) / 2)
         y: Math.round((quick.height - height) / 2) + 12
         MouseArea { anchors.fill: parent }
-        GlassButton { id: shut; x: 8; y: 8; look: quick.look; flat: true; glyph: "x"; hint: "Close"; onClicked: quick.hide() }
+        GlassButton { id: shut; x: 8; y: 8; look: quick.look; glyph: "x"; hint: "Close"; onClicked: quick.hide() }
         Text { anchors { left: shut.right; right: act.left; margins: 8; verticalCenter: shut.verticalCenter } text: quick.entry.name || ""; elide: Text.ElideMiddle; color: quick.look.text; font { family: quick.look.font; pixelSize: 14; weight: Font.DemiBold } }
-        GlassButton { id: act; anchors { right: parent.right; rightMargin: 8 } y: 8; look: quick.look; text: "Open"; onClicked: { quick.hide(); quick.space.run("open") } }
+        GlassButton { id: act; anchors { right: parent.right; rightMargin: 8 } y: 8; look: quick.look; text: quick.opener ? "Open with " + quick.opener : "Open"; onClicked: { quick.hide(); quick.space.run("open") } }
         Preview {
             anchors { left: parent.left; right: parent.right; top: shut.bottom; bottom: facts.visible ? facts.top : parent.bottom; margins: 12; topMargin: 8 }
             look: quick.look

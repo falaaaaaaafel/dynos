@@ -46,15 +46,22 @@ Item {
     function binReady() { apps.data.concat([...apps.resources]).find(o => o.command && o.command[0] === "mkdir").exited(0) }
     function done(there) { Quickshell.there = JSON.parse(there); shaping().running = false; shaping().exited(0) }
     id: world
-    Item { id: wm; property var windows: []; property var window: null; property var minimized: []; property string active: ""
+    Item { id: wm; property var windows: []; property var window: null; property var desktop: null; property var urgent: []; property var minimized: []; property string active: ""
         property var asked: []; function raise(a) { asked.push(a); minimized = minimized.filter(m => m !== a); active = a } function tell(what) { const a = what.split(" ")[1]; asked.push(what); minimized = minimized.concat([a]); active = "" } }
     function windows(what) { wm.windows = JSON.parse(what).map(w => ({ address: w[0], class: w[1], title: w[0] })); wm.minimized = []; wm.active = ""; wm.asked = [] }
     function away(all) { wm.minimized = JSON.parse(all) }
     function click(id) { wm.asked = []; apps.open(id); return wm.asked.join(" ") }
+    function marks() { return JSON.stringify(apps.dock.filter(d => d.running).map(d => [d.id, d.windows, d.front, d.urgent])) }
+    function front(at) { wm.window = wm.windows[at] || null; wm.active = wm.window ? wm.window.address : "" }
+    function calls(a) { wm.urgent = a ? [a] : [] }
+    function hideHere(id) { wm.asked = []; wm.desktop = { id: 1 }; wm.windows = wm.windows.map((w, i) => Object.assign({ workspace: { id: 1 + i % 2 } }, w)); apps.hide(id, true); const said = wm.asked.join(" "); wm.desktop = null; return said }
     function hide(id) { wm.asked = []; apps.hide(id); return wm.asked.join(" ") }
+    function grouped(groups, pinned) { prefs.kept.dockGroups = JSON.parse(groups); prefs.kept.pinned = JSON.parse(pinned) }
+    function places() { return JSON.stringify(apps.dock.filter(d => d.kind === "app" && d.id !== "apps").map(d => [d.id, d.name, d.windows, (d.parts || []).length])) }
+    function place(id) { return apps.placeOf(id) }
     function tiles() { return apps.dock.filter(d => d.kind === "window").map(d => d.id).join(" ") }
     function into(on) { prefs.kept.minimizeIntoApp = on }
-    Item { id: prefs; property QtObject kept: QtObject { property list<string> pinned: ["notes", "maps"]; property bool dockRecents: true; property bool minimizeIntoApp: true } }
+    Item { id: prefs; property QtObject kept: QtObject { property list<string> pinned: ["notes", "maps"]; property var dockGroups: []; property bool dockRecents: true; property bool minimizeIntoApp: true } }
     Apps { id: apps; compositor: wm; settings: prefs; pictures: [home + "/packaged", home + "/renamed", home + "/own"] }
     function read(ids) { DesktopEntries.read(JSON.parse(ids)) }
     function start(id) { try { apps.launch(id) } catch (e) { return String(e) } return Quickshell.started[Quickshell.started.length - 1] || "" }
@@ -68,7 +75,7 @@ def ok(what, seen, wanted):
 
 app = QGuiApplication([])
 with tempfile.TemporaryDirectory() as box:
-    box = Path(box); shutil.copytree(SHELL / "desktop", box / "desktop")
+    box = Path(box); [shutil.copytree(SHELL / name, box / name) for name in ("desktop", "dock", "look", "physics")]
     for name in ("Quickshell/Io", "Quickshell/Hyprland"): (box / "stubs" / name).mkdir(parents=True)
     for name, text in STUBS.items(): (box / "stubs" / name).write_text(text)
     (box / "World.qml").write_text(WORLD)
@@ -87,6 +94,10 @@ with tempfile.TemporaryDirectory() as box:
     read("notes"); ok("one that was removed leaves the Dock", world.dock(), '["NOTES"]')
     read("notes", "maps"); ok("and is back when it is installed again", world.dock(), '["NOTES","MAPS"]')
     ok("and starts", world.start("maps"), "maps --run")
+    # Two in one place
+    world.windows('[["0x1","notes"],["0x2","notes"],["0x3","maps"]]'); world.grouped('[{"id":"group:1","apps":["notes","maps"]}]', '["group:1"]')
+    ok("a group has one place, and its apps none of their own", [json.loads(world.places()), world.place("maps")], [[["group:1", "NOTES and MAPS", 3, 2]], "group:1"])
+    world.grouped("[]", '["notes", "maps"]'); ok("and afterwards each has its own again", [p[0] for p in json.loads(world.places())], ["notes", "maps"])
     # Windows that are put away
     world.windows('[["0x1","notes"],["0x2","notes"],["0x3","maps"]]'); world.away('["0x1"]')
     ok("a window that was put away lies in the icon of its app, not beside it", world.tiles(), "")
@@ -94,6 +105,9 @@ with tempfile.TemporaryDirectory() as box:
     ok("a click brings forward what is up", world.click("notes"), "0x2"); ok("and once that is in front, what was put away", world.click("notes"), "0x1")
     world.away('["0x1","0x2"]'); ok("with none up, the last used one comes back, then the next", [world.click("notes"), world.click("notes")], ["0x1", "0x2"])
     world.away("[]"); ok("a hidden app goes as a whole", world.hide("notes"), "minimize 0x1 minimize 0x2"); ok("and comes back as a whole, the last used on top", world.click("notes"), "0x2 0x1")
+    world.windows('[["0x1","notes"],["0x2","notes"],["0x3","maps"]]'); world.front(0); world.calls("0x3")
+    ok("the Dock knows how many windows, which app is in front and which one calls", json.loads(world.marks()), [["notes", 2, True, False], ["maps", 1, False, True]]); world.front(-1); world.calls("")
+    ok("a click that puts an app away leaves its windows on other desktops alone", world.hideHere("notes"), "minimize 0x1")
     world.windows("[]")
     # Their pictures: shape-icon is asked once for what has none, and again only when an app comes or goes
     ok("apps without a picture in our shape lie on a plate, and theirs are asked for", [world.picture("maps"), world.asked()], ["maps on a plate", "/usr/local/lib/dynos/shape-icon --mine"])

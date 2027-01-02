@@ -15,22 +15,14 @@ Item {
     readonly property var doc: space.doc
     readonly property var folio: space.folio
     readonly property string side: folio && !space.pdf && (space.side === "contents" || space.side === "marks") ? "pages" : space.side
-    readonly property var kinds: Menus.SIDES.filter(s => space.pdf ? s[0] !== "found" || space.searching : s[0] === "pages" || s[0] === "notes" || s[0] === "found" && space.searching)
 
     component Quiet: Text { width: parent ? parent.width - 16 : 0; x: 8; topPadding: 10; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: bar.look.quiet; font { family: bar.look.font; pixelSize: 12 } }
 
-    Row {
-        id: heads
-        visible: bar.folio !== null
-        anchors.horizontalCenter: parent.horizontalCenter
-        height: 32
-        Repeater { model: bar.kinds; GlassButton { required property var modelData; width: 36; height: 30; look: bar.look; flat: true; glyph: modelData[3]; hint: modelData[1]; on: bar.side === modelData[0]; onClicked: { if (modelData[0] !== bar.side) bar.space.run("side:" + modelData[0]) } } }
-    }
     Carry { id: carry; space: bar.space }
 
     // ---- pages ----------------------------------------------------------------------------------------------------------------------
     Loader {
-        anchors { fill: parent; topMargin: 36 }
+        anchors { fill: parent; topMargin: 4 }
         active: bar.folio !== null && bar.side === "pages"
         sourceComponent: Item {
             ListView {
@@ -87,7 +79,7 @@ Item {
 
     // ---- contents ---------------------------------------------------------------------------------------------------------------------
     Loader {
-        anchors { fill: parent; topMargin: 36 }
+        anchors { fill: parent; topMargin: 4 }
         active: bar.folio !== null && bar.side === "contents"
         sourceComponent: Item {
             id: contents
@@ -130,7 +122,7 @@ Item {
                     Keys.onSpacePressed: go()
                     Keys.onRightPressed: contents.folds = Object.assign({}, contents.folds, { [modelData.at]: true })
                     Keys.onLeftPressed: contents.folds = Object.assign({}, contents.folds, { [modelData.at]: false })
-                    Glyph { parent: row; visible: row.modelData.more; x: 5 + row.modelData.depth * 14; anchors.verticalCenter: parent.verticalCenter; name: "chevron-right"; size: 12; line: 2.4; color: row.chosen ? "#ffffff" : bar.look.quiet; rotation: row.modelData.open ? 90 : 0; TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; margin: 5; onTapped: contents.folds = Object.assign({}, contents.folds, { [row.modelData.at]: !row.modelData.open }) } }
+                    Glyph { parent: row; visible: row.modelData.more; x: 5 + row.modelData.depth * 14; anchors.verticalCenter: parent.verticalCenter; name: "chevron-right"; size: 12; line: 2.4; color: bar.look.quiet; rotation: row.modelData.open ? 90 : 0; TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; margin: 5; onTapped: contents.folds = Object.assign({}, contents.folds, { [row.modelData.at]: !row.modelData.open }) } }
                 }
             }
             Scroller { anchors.fill: heads_; view: heads_ }
@@ -171,7 +163,7 @@ Item {
         TapHandler { acceptedButtons: Qt.RightButton; onTapped: p => { const at = card.mapToItem(null, p.position.x, p.position.y); card.menued(at.x, at.y) } }
     }
     Loader {
-        anchors { fill: parent; topMargin: 36 }
+        anchors { fill: parent; topMargin: 4 }
         active: bar.folio !== null && bar.side === "notes"
         sourceComponent: Item {
             Quiet { visible: notes.count === 0; text: "Highlights, notes and drawings appear here." }
@@ -203,10 +195,10 @@ Item {
         }
     }
     Loader {
-        anchors { fill: parent; topMargin: 36 }
+        anchors { fill: parent; topMargin: 4 }
         active: bar.doc !== null && bar.side === "marks"
         sourceComponent: Item {
-            Quiet { visible: marks.count === 0; text: "Press ⌘B to bookmark the current page." }
+            Quiet { visible: marks.count === 0; text: "Press ⌘D to bookmark the current page." }
             ListView {
                 id: marks
                 anchors.fill: parent
@@ -235,7 +227,7 @@ Item {
         }
     }
     Loader {
-        anchors { fill: parent; topMargin: 36 }
+        anchors { fill: parent; topMargin: 4 }
         active: bar.folio !== null && bar.side === "found"
         sourceComponent: Item {
             id: found

@@ -165,7 +165,7 @@ def occurs(repeat, first, day):
     """Whether a reminder that started on the day `first` falls on `day`. The 31st becomes the last day of a shorter month."""
     last = (day.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
     same = day.day == min(first.day, last.day)
-    return day >= first and {"daily": True, "weekly": (day - first).days % 7 == 0, "monthly": same,
+    return day >= first and {"daily": True, "weekdays": day.weekday() < 5, "weekly": (day - first).days % 7 == 0, "monthly": same,
                              "yearly": same and day.month == first.month}.get(repeat, day == first)
 
 

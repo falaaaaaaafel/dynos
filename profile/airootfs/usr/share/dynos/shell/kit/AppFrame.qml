@@ -18,10 +18,12 @@ Item {
     property bool active: true
     property bool full: false
     property bool glass: false
-    readonly property real rim: glass ? Corner.RIM : 0
-    readonly property real pageCorner: glass ? Corner.inside(Corner.ofWindow(Math.min(width, height)), rim) : 0
+    property bool bare: false             // no sheet of paper: everything lies on the glass, as in a small tool
+    readonly property bool papered: glass && !bare
+    readonly property real rim: papered ? Corner.RIM : 0
+    readonly property real pageCorner: papered ? Corner.inside(Corner.ofWindow(Math.min(width, height)), rim) : 0
     readonly property Item page: port
-    readonly property rect solidPart: glass ? Qt.rect(port.x, port.y + Math.ceil(pageCorner), port.width, Math.max(0, port.height - 2 * Math.ceil(pageCorner))) : Qt.rect(0, 0, width, height)
+    readonly property rect solidPart: glass && bare ? Qt.rect(0, 0, 0, 0) : glass ? Qt.rect(port.x, port.y + Math.ceil(pageCorner), port.width, Math.max(0, port.height - 2 * Math.ceil(pageCorner))) : Qt.rect(0, 0, width, height)
     property string title: ""
     property string subtitle: ""
     property real sideWidth: 210
@@ -30,11 +32,12 @@ Item {
     property alias sidebar: side.data
     property alias tools: tools.data      // right of the title
     property alias leading: leading.data  // left of it, for example Back and Forward
+    property alias beside: beside.data    // over the sidebar, at its end: what the sidebar shows
     default property alias content: body.data
-    readonly property Look barLook: Look { dark: frame.look.dark; accent: frame.look.accent; solid: frame.look.solid; ground: frame.glass ? null : strip; inlaid: frame.glass }
+    readonly property Look barLook: Look { dark: frame.look.dark; accent: frame.look.accent; solid: frame.look.solid; ground: frame.glass ? null : strip; inlaid: frame.glass; bar: true }
     readonly property Look sheetLook: Look { dark: frame.look.dark; accent: frame.look.accent; solid: frame.look.solid; ground: whole }
     property bool sheets: false           // a menu is open over the window: only then its picture is taken
-    readonly property color paper: look.paper
+    readonly property color paper: glass && bare ? "transparent" : look.paper
     signal close()
     signal minimize()
     signal zoom(bool full)
@@ -96,12 +99,14 @@ Item {
             onMinimize: frame.minimize()
             onZoom: f => frame.zoom(f)
         }
-        Row { id: leading; x: Math.max(drawer.x + drawer.width + 12, lights.x + lights.width + Corner.SIDE); spacing: 8; anchors.verticalCenter: parent.verticalCenter }
+        readonly property real free: lights.x + lights.width + Corner.SIDE
+        Row { id: beside; x: Math.max(drawer.x + drawer.width - width - Corner.RIM, bar.free); spacing: 8; anchors.verticalCenter: parent.verticalCenter }
+        Row { id: leading; x: Math.max(drawer.x + drawer.width + Corner.RIM, beside.width ? beside.x + beside.width + Corner.RIM : bar.free); spacing: 8; anchors.verticalCenter: parent.verticalCenter }
         Column {
-            anchors { left: leading.right; leftMargin: leading.width ? 12 : 0; right: tools.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+            anchors { left: leading.right; leftMargin: leading.width ? 12 : frame.sideShown ? Corner.PLATE : 0; right: tools.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
             Text { width: parent.width; text: frame.title; elide: Text.ElideRight; color: frame.look.text; opacity: frame.active ? 1 : 0.5; font { family: frame.look.font; pixelSize: 15; weight: Font.DemiBold } }
             Text { width: parent.width; visible: text !== ""; text: frame.subtitle; elide: Text.ElideRight; color: frame.look.quiet; font { family: frame.look.font; pixelSize: 11 } }
         }
-        Row { id: tools; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } spacing: 8 }
+        Row { id: tools; anchors { right: parent.right; rightMargin: Corner.RIM; verticalCenter: parent.verticalCenter } spacing: 8 }
     }
 }

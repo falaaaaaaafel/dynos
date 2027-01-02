@@ -101,9 +101,10 @@ Scope {
         else if (verb === "place") desk.act.place(...rest.split(",").map(Number))
         else if (verb === "run") start(...rest.split(" "))
     }
+    function perform(id) { const one = Actions.find(id); if (one) act(one[4]) }
     function choose(hit, how) {
         const at = hit.id.indexOf(":"), sort = hit.id.slice(0, at), rest = hit.id.slice(at + 1)
-        if (hit.kind !== "answer" && hit.kind !== "web" && hit.kind !== "run") say({ do: "used", id: hit.id, q: view.search.text })
+        if (hit.kind !== "answer" && hit.kind !== "web" && hit.kind !== "run" && sort !== "remind") say({ do: "used", id: hit.id, q: view.search.text })
         if (hit.kind === "run" && how === "open") { view.run = { q: rest, text: "", done: false, code: 0 }; say({ do: "run", q: rest }); return }
         close()
         if (how === "copy" || hit.kind === "answer") return hit.kind === "clip" ? say({ do: "clip", id: rest }) : copy(hit.kind === "answer" ? hit.value : hit.path || hit.sign || (sort === "web" || sort === "run" ? rest : hit.title))
@@ -118,11 +119,13 @@ Scope {
         case "web": return start("xdg-open", rest)
         case "ask": return start("dynio", "ask", rest)
         case "timer": return desk.dynoshell("clock", "timer", rest)
+        case "note": return desk.dynoshell("tools", "jot", rest)
+        case "remind": { const [moment, every, ...what] = rest.split("|"); return desk.dynoshell("time", "remind", moment, every, what.join("|")) }
         case "volume": return start("wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", rest + "%")
         case "brightness": return start("brightnessctl", "--class=backlight", "set", Math.max(1, rest) + "%")
         case "quit": return desk.apps.quit(rest)
         case "hide": return desk.apps.hide(rest)
-        case "do": { const one = Actions.find(rest); if (one) act(one[4]) }
+        case "do": return perform(rest)
         }
     }
 

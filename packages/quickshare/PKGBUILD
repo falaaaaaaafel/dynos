@@ -1,0 +1,33 @@
+# Quick Share with Android phones: the protocol, for dynos-quickshare (airootfs/usr/local/bin), which asks the person and saves the files.
+# The library is that of Packet (GPL-3.0), a maintained fork of rquickshare. It is built without its Bluetooth part, which would turn
+# the radio on by itself and listen all the time.
+# names.patch: the names that a sender gives are never part of a path (the library wrote to "../../.bashrc" when told to, once a person had
+#              said yes), two files of one name do not overwrite each other, and a no is told apart from a broken connection.
+# It runs only while the share panel is open, something is sent, or receiving is on; it listens on the network only for the last.
+_commit=c9ac93f5584a4265e8da679ad689df5be1e80c6b
+pkgname=dynos-quickshare
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Quick Share with Android phones on the same Wi-Fi, for dynOS'
+arch=(x86_64)
+url=https://github.com/nozwock/rquickshare
+license=(GPL-3.0-only)
+depends=(gcc-libs glibc)
+makedepends=(cargo git protobuf)
+optdepends=('bluez: phones show themselves as soon as the share panel opens')
+options=(!lto !debug)
+source=("rquickshare::git+$url.git#commit=$_commit" names.patch Cargo.toml Cargo.lock main.rs)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP)
+
+prepare() {
+    mkdir -p src && cp main.rs src/
+    patch -d rquickshare -Np1 --no-backup-if-mismatch -i "$srcdir/names.patch"
+    cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() { cargo build --frozen --release; }
+
+package() {
+    install -Dm755 "${CARGO_TARGET_DIR:-target}/release/dynos-quickshared" -t "$pkgdir/usr/bin"
+    install -Dm644 rquickshare/LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+}

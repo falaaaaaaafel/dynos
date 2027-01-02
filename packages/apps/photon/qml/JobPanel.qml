@@ -85,7 +85,7 @@ Item {
                         component Key: GlassButton { look: panel.look; flat: true; width: 30; height: 30 }
                         Key { visible: job.jobState === "working" || job.jobState === "paused"; glyph: job.jobState === "paused" ? "play" : "pause"; hint: job.jobState === "paused" ? "Go On" : "Pause"; onClicked: panel.queue.pause(job.jobId) }
                         Key { visible: job.jobState === "done"; glyph: "copy"; hint: "Copy File"; onClicked: { photon.copyFile(job.path); panel.theatre.say("Copied") } }
-                        Key { visible: job.jobState === "done"; glyph: "folder-search"; hint: "Show in Its Folder"; onClicked: photon.show(job.path) }
+                        Key { visible: job.jobState === "done"; glyph: "folder-search"; hint: "Show in Vault"; onClicked: photon.show(job.path) }
                         Key { glyph: "x"; hint: job.busy ? "Stop" : "Remove from List"; onClicked: panel.queue.stop(job.jobId) }
                     }
                 }

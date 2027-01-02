@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""Quick Share with Android phones on the same Wi-Fi, for the person at the screen: no app on the phone, no code to scan. The protocol is
+in dynos-quickshared (packages/quickshare); this asks before anything comes in, and puts files away as dynos-airdrop does.
+usage: dynos-quickshare on | off | status            receiving, for ten minutes; it is never on by itself. status is JSON
+       dynos-quickshare browse                       phones nearby, a line of JSON whenever that changes, until its input ends
+       dynos-quickshare send ID NAME FILE...         a line of JSON for every step
+       dynos-quickshare receive                      runs while it is on (dynos-quickshare.service)"""
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+TOOL = os.environ.get("DYNOS_QUICKSHARED") or "dynos-quickshared"
+UNIT = "dynos-quickshare.service"
+STAYS = 600    # seconds that this computer can be seen; what is on its way then still arrives
+ANSWER = 60    # seconds for the question: a phone does not wait longer
+NOTES = ("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications")
+# What a phone listens for over Bluetooth to show itself: "somebody nearby is sharing" (service data of fe2c). No name, nothing of this computer.
+SHARING = ("0000fe2c-0000-1000-8000-00805f9b34fb", bytes([252, 18, 142, 1, 66, 0, 0, 0, 0, 0, 0, 0, 0, 0, 191, 45, 91, 160, 225, 216, 117, 36, 202, 0]))
+ADVERT = """<node><interface name="org.bluez.LEAdvertisement1"><method name="Release"/>
+  <property name="Type" type="s" access="read"/><property name="ServiceData" type="a{sv}" access="read"/></interface></node>"""
+
+
+def airdrop():
+    """How names are checked and files are put into Downloads is the same there."""
+    where = str(Path(__file__).resolve().with_name("dynos-airdrop"))
+    spec = importlib.util.spec_from_loader("dynos_airdrop", SourceFileLoader("dynos_airdrop", where))
+    module, sys.dont_write_bytecode = importlib.util.module_from_spec(spec), True
+    spec.loader.exec_module(module)
+    return module
+
+
+def say(**what):
+    print(json.dumps(what, ensure_ascii=False), flush=True)
+
+
+def run(*command):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return subprocess.CompletedProcess(command, 1, "", "")
+
+
+def plain(text, most=80):
+    """A name that somebody else chose, for a line of text."""
+    return re.sub(r"[\x00-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2066-\u2069]", "", str(text or "")).strip()[:most]
+
+
+def size(bytes_):
+    for unit, step in (("GB", 1e9), ("MB", 1e6), ("KB", 1e3)):
+        if bytes_ >= step:
+            return f"{bytes_ / step:.1f}".removesuffix(".0") + f" {unit}" if bytes_ < 10 * step else f"{bytes_ / step:.0f} {unit}"
+    return f"{max(0, int(bytes_))} bytes"
+
+
+def name():
+    return run("hostnamectl", "--pretty").stdout.strip() or os.uname().nodename
+
+
+def status():
+    if not shutil.which(TOOL):
+        return say(state="missing", why="Quick Share is not installed.")
+    say(state="on" if run("systemctl", "--user", "is-active", "--quiet", UNIT).returncode == 0 else "off", why="")
+
+
+# ---- sending --------------------------------------------------------------------------------------------------------------------
+def advertise():
+    """Asks the phones nearby to show themselves. Only when Bluetooth is on already: it is not turned on for this."""
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+        objects = bus.call_sync("org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", None, None, Gio.DBusCallFlags.NO_AUTO_START, 3000, None).unpack()[0]
+        radio = next(path for path, has in objects.items() if "org.bluez.LEAdvertisingManager1" in has and has.get("org.bluez.Adapter1", {}).get("Powered"))
+        values = {"Type": GLib.Variant("s", "broadcast"), "ServiceData": GLib.Variant("a{sv}", {SHARING[0]: GLib.Variant("ay", SHARING[1])})}
+        bus.register_object("/org/dynos/QuickShare", Gio.DBusNodeInfo.new_for_xml(ADVERT).interfaces[0], lambda *all_: all_[-1].return_value(None), lambda *all_: values[all_[4]], None)
+        # It ends with the connection, and that with this program.
+        bus.call(
+            "org.bluez", radio, "org.bluez.LEAdvertisingManager1", "RegisterAdvertisement", GLib.Variant("(oa{sv})", ("/org/dynos/QuickShare", {})), None, Gio.DBusCallFlags.NONE, 5000, None, None
+        )
+    except (GLib.Error, StopIteration):
+        pass
+
+
+def browse():
+    loop = GLib.MainLoop()
+    try:
+        child = subprocess.Popen([TOOL, "browse"], stdin=subprocess.PIPE)
+    except OSError:
+        say(error="Quick Share is not installed.")
+        return 1
+    advertise()
+    GLib.child_watch_add(GLib.PRIORITY_DEFAULT, child.pid, lambda *_: loop.quit())
+    for number in (2, 15):
+        GLib.unix_signal_add(GLib.PRIORITY_HIGH, number, loop.quit)
+    GLib.io_add_watch(sys.stdin.fileno(), GLib.PRIORITY_DEFAULT, GLib.IOCondition.HUP | GLib.IOCondition.IN, lambda *_: os.read(0, 512) != b"" or loop.quit())
+    loop.run()
+    child.stdin.close()
+    return 0
+
+
+def send(key, who, paths):
+    """Folders go as an archive. The name of each file is the one that it has here."""
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="quickshare-", dir=cache) as work:
+        files = []
+        try:
+            for number, path in enumerate(map(Path, paths)):
+                whole = path.resolve(strict=True)
+                if whole.is_dir():
+                    place = Path(work) / str(number)
+                    place.mkdir()
+                    with open(place / (whole.name + ".zip"), "wb") as out, airdrop().packed(whole) as archive:
+                        shutil.copyfileobj(archive, out)
+                    whole = place / (whole.name + ".zip")
+                files.append(str(whole))
+        except OSError as error:
+            say(error=error.strerror or str(error))
+            return 1
+        try:
+            return subprocess.run([TOOL, "send", key, who, *files], stdin=subprocess.DEVNULL).returncode
+        except OSError:
+            say(error="Quick Share is not installed.")
+            return 1
+
+
+# ---- receiving ------------------------------------------------------------------------------------------------------------------
+class Receiver:
+    def __init__(self):
+        self.other = airdrop()
+        self.loop, self.notes = GLib.MainLoop(), Gio.bus_get_sync(Gio.BusType.SESSION)
+        self.asked, self.coming, self.shown, self.over = {}, {}, {}, False
+        self.notes.signal_subscribe(NOTES[0], NOTES[2], None, NOTES[1], None, Gio.DBusSignalFlags.NONE, self.pressed)
+        for number in (2, 15):
+            GLib.unix_signal_add(GLib.PRIORITY_HIGH, number, self.loop.quit)
+        GLib.timeout_add_seconds(int(os.environ.get("DYNOS_QUICKSHARE_STAYS", STAYS)), self.late)
+
+    def notify(self, title, text, actions=(), stays=False):
+        hints = {"urgency": GLib.Variant("y", 2 if stays else 1), "category": GLib.Variant("s", "transfer")}
+        words = [word for action in actions for word in action]
+        try:
+            return self.notes.call_sync(*NOTES, "Notify", GLib.Variant("(susssasa{sv}i)", ("Quick Share", 0, "dynos-airdrop", title, GLib.markup_escape_text(text), words, hints, 0 if stays else -1)),
+                                        GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]
+        except GLib.Error:
+            return 0
+
+    def close(self, number):
+        self.notes.call(*NOTES, "CloseNotification", GLib.Variant("(u)", (number,)), None, Gio.DBusCallFlags.NONE, 5000, None, None)
+
+    def late(self):
+        self.over = True
+        if not self.asked and not self.coming:
+            self.loop.quit()
+        return False
+
+    def tell(self, **what):
+        try:
+            self.child.stdin.write(json.dumps(what).encode() + b"\n")
+            self.child.stdin.flush()
+        except OSError:
+            self.loop.quit()
+
+    def heard(self, line):
+        try:
+            said = json.loads(line)
+        except ValueError:
+            return
+        if "ask" in said:
+            self.ask(said)
+        elif "done" in said and said["done"] in self.coming:
+            self.deliver(said["done"], *self.coming.pop(said["done"]))
+        elif "ended" in said:
+            self.ended(said["ended"])
+        elif "error" in said:
+            print(said["error"], file=sys.stderr, flush=True)
+        elif "port" in said:
+            print("ready", said["port"], flush=True)
+        if self.over and not self.asked and not self.coming:
+            self.loop.quit()
+
+    def ask(self, said):
+        """Who, what, how much, and the number that the phone shows too. Names with a way in them are not even asked about."""
+        key, names, total = said["ask"], [str(n) for n in said.get("files") or []], int(said.get("size") or 0)
+        who = plain(said.get("from"), 40) or "A phone"
+        place = self.other.downloads()
+        place.mkdir(parents=True, exist_ok=True)
+        if not names or any(not self.other.safe(n) or "/" in n or "\\" in n for n in names):
+            return self.tell(id=key, yes=False)
+        if total > shutil.disk_usage(self.folder).free * 0.9:
+            self.tell(id=key, yes=False)
+            return self.notify(f"{who} would like to share", f"{plain(self.other.things(names))} needs {size(total)}. There is not enough room on the disk.")
+        text = f"{plain(self.other.things(names))}, {size(total)}. Code: {plain(said.get('code'), 8) or 'none'}"
+        number = self.notify(f"{who} would like to share", text, (("accept", "Accept"), ("decline", "Decline")), stays=True)
+        if not number:
+            return self.tell(id=key, yes=False)
+        timer = GLib.timeout_add_seconds(int(os.environ.get("DYNOS_QUICKSHARE_WAIT", ANSWER)), lambda: self.answer(number, False, True) and False)
+        self.asked[number] = (key, who, names, timer)
+
+    def answer(self, number, yes, late=False):
+        key, who, names, timer = self.asked.pop(number)
+        if not late:
+            GLib.source_remove(timer)
+        if yes:
+            self.coming[key] = (who, names)
+        self.tell(id=key, yes=yes)
+        self.close(number)
+
+    def ended(self, key):
+        for number in [n for n, asked in self.asked.items() if asked[0] == key]:
+            _, who, names, timer = self.asked.pop(number)
+            GLib.source_remove(timer)
+            self.close(number)
+            self.notify(f"{who} stopped sharing", plain(self.other.things(names)))
+        if key in self.coming:
+            who, names = self.coming.pop(key)
+            self.notify(f"Nothing arrived from {who}", "Ask for it once more, and keep both on the same Wi-Fi.")
+            self.parts(key, names, gone=True)
+
+    def parts(self, key, names, gone=False):
+        """The files of one sharing in our own folder: the connection and their number."""
+        all_ = [self.folder / f"{key.replace(':', '-')}.{number}" for number in range(len(names))]
+        if gone:
+            for at in all_:
+                at.unlink(missing_ok=True)
+        return all_
+
+    def deliver(self, key, who, names):
+        files = []
+        try:
+            files = [os.open(at, os.O_RDONLY | os.O_NOFOLLOW) for at in self.parts(key, names)]
+            made = self.other.save(self.other.downloads(), names, files)
+        except OSError as error:
+            self.notify("Quick Share could not save", f"{plain(self.other.things(names))} from {who}: {error.strerror or error}.")
+            return
+        finally:
+            for file in files:
+                os.close(file)
+            self.parts(key, names, gone=True)
+        actions = ([("open", "Open")] if len(made) == 1 else []) + [("show", "Show in Vault")]
+        number = self.notify(f"From {who}", f"{plain(self.other.things([at.name for at in made]))} in Downloads", actions)
+        if number:
+            self.shown[number] = made
+        print(f"received {len(made)}", flush=True)
+
+    def pressed(self, bus, sender, path, interface, signal, words):
+        number, what = words.unpack()[:2] if signal in ("ActionInvoked", "NotificationClosed") else (0, "")
+        if number in self.asked:
+            self.answer(number, signal == "ActionInvoked" and what in ("accept", "default"))
+        elif number in self.shown:
+            made = self.shown.pop(number)
+            if signal == "ActionInvoked":
+                uris = GLib.Variant("(ass)", ([at.as_uri() for at in made], ""))
+                if what == "open":
+                    subprocess.Popen(["xdg-open", str(made[0])], stdin=subprocess.DEVNULL)
+                else:
+                    self.notes.call("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1", "ShowItems", uris, None, Gio.DBusCallFlags.NONE, 10000, None, None)
+
+    def run(self):
+        # Beside Downloads, on the same disk; only for this person, and gone with this.
+        place = self.other.downloads()
+        place.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".quickshare-", dir=place) as folder:
+            self.folder = Path(folder)
+            try:
+                self.child = subprocess.Popen([TOOL, "receive", folder, name()], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+            except OSError:
+                print("Quick Share is not installed.", file=sys.stderr)
+                return 1
+            channel = GLib.IOChannel.unix_new(self.child.stdout.fileno())
+            GLib.io_add_watch(channel, GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN | GLib.IOCondition.HUP, self.read)
+            self.loop.run()
+            self.child.stdin.close()
+            try:
+                self.child.wait(5)
+            except subprocess.TimeoutExpired:
+                self.child.kill()
+        return 0
+
+    def read(self, channel, condition):
+        line = self.child.stdout.readline()
+        if not line:
+            self.loop.quit()
+            return False
+        self.heard(line)
+        return True
+
+
+def main():
+    what, words = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+    if what == "on":
+        return run("systemctl", "--user", "start", UNIT).returncode
+    if what == "off":
+        return run("systemctl", "--user", "stop", UNIT).returncode
+    if what == "status":
+        return status()
+    if what == "browse":
+        return browse()
+    if what == "send" and len(words) > 2:
+        return send(words[0], words[1], words[2:])
+    if what == "receive":
+        return Receiver().run()
+    sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

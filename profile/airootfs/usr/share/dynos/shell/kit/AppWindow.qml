@@ -12,10 +12,12 @@ Window {
     property bool glass: !look.solid && visibility !== Window.FullScreen // the sidebar and the bar
     property alias tools: frame.tools
     property alias leading: frame.leading
+    property alias beside: frame.beside
     property alias sidebar: frame.sidebar
     property alias heading: frame.title
     property alias subtitle: frame.subtitle
     default property alias content: frame.content
+    property string keeps: "window"       // the name its size is kept under; "": not at all
 
     title: heading
     visible: true
@@ -33,10 +35,10 @@ Window {
         learn()
         if (desk.covers) desk.covers(window, solidPart)
         if (desk.cut) desk.cut(frame.page, pageCorner)
-        const s = desk.remembered("window", null)
+        const s = keeps ? desk.remembered(keeps, null) : null
         if (s && s.width >= minimumWidth && s.height >= minimumHeight) { width = s.width; height = s.height }
     }
-    onClosing: if (visibility === Window.Windowed) desk.remember("window", Qt.size(width, height))
+    onClosing: if (keeps && visibility === Window.Windowed) desk.remember(keeps, Qt.size(width, height))
 
     AppFrame {
         id: frame

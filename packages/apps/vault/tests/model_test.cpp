@@ -214,16 +214,18 @@ class ModelTest : public QObject {
                         all << r.toMap()["name"].toString();
             return all;
         };
-        QVERIFY(rows("favourites").startsWith("Recents"));
-        QCOMPARE(rows("places"), (QStringList{"Computer", "Trash"}));
+        QCOMPARE(rows("recent"), QStringList{"Recents"});
+        QCOMPARE(rows("places").first(), "Home");
+        QCOMPARE(rows("places").last(), "Trash");
+        QCOMPARE(rows("places"), (QStringList{"Home", "Computer", "Trash"}));
         QCOMPARE(rows("tags").size(), 7);
         const auto one = g.folder("One"), two = g.folder("Two");
         p.addFavourite(one);
         p.addFavourite(two, 0);
-        QCOMPARE(rows("favourites").mid(0, 2), (QStringList{"Recents", "Two"}));
+        QCOMPARE(rows("favourites").first(), "Two");
         QCOMPARE(rows("favourites").last(), "One");
         p.addFavourite(one, 0);                                // again: to another place
-        QCOMPARE(rows("favourites").mid(0, 3), (QStringList{"Recents", "One", "Two"}));
+        QCOMPARE(rows("favourites").mid(0, 2), (QStringList{"One", "Two"}));
         p.dropFavourite(one);
         p.dropFavourite(two);
         QVERIFY(!rows("favourites").contains("One"));

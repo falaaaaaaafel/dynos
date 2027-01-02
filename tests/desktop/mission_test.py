@@ -41,6 +41,9 @@ Item {
         onPicked: address => scene.log = scene.log.concat(["picked " + address])
         onCarriedTo: (address, id) => scene.log = scene.log.concat(["carried " + address + " " + id])
     }
+    component Framed: WindowPicture { visible: false; look: theme; wide: 600; high: 400; width: 300; height: 200 }
+    Framed { id: bare; edge: ({ side: 0, top: 0, bar: 0, row: 0 }) } Framed { id: barred; edge: ({ side: 10, top: 52, bar: 52, row: 0 }) } Framed { id: rowed; edge: ({ side: 8, top: 0, bar: 0, row: 52 }) }
+    function cut() { return [bare.own, barred.own, rowed.own].join() }
     FrameAnimation { running: true; onTriggered: if (view.there) scene.seen.push([view.covering, view.away, view.revealed, view.amount, where("0x0").x]) }
     function item(address) { for (const c of view.children) if (c.modelData && c.modelData.address === address) return c; return null }
     function where(address) { const c = item(address); return c ? Qt.rect(c.x, c.y, c.width, c.height) : Qt.rect(-1, -1, 0, 0) }
@@ -71,6 +74,7 @@ def calm(): return until(lambda: scene.get("still")) and (QTest.qWait(40) or Tru
 
 
 home = [40, 90, 600, 400]
+say("an app that reaches into the corners is cut, and one that draws its bar on the glass too", scene.cut() == "true,false,true", scene.cut())
 scene.begin(); scene.hold(0.6); QTest.qWait(120)
 say("without the pictures nothing shows", not scene.get("covering") and scene.said() == "", scene.get("covering"))
 scene.setProperty("taken", True)

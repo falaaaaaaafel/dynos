@@ -26,7 +26,7 @@ import urllib.parse
 from collections import namedtuple
 from datetime import datetime
 
-from . import facts
+from . import desk, facts
 
 FREE, EFFECT, LOOKUP, ASK = "free", "effect", "lookup", "ask"
 Tool = namedtuple("Tool", "about params level doing")
@@ -67,6 +67,7 @@ TOOLS = {
     "forget": Tool("", {}, ASK, "Forgetting"),
     "now": Tool("", {"what": choice("time", "date", "battery")}, FREE, "Checking"),
     "voice": Tool("", {"name": TEXT}, FREE, "Changing voice"),
+    "desk": Tool("", {"action": TEXT, "app?": TEXT, "text?": TEXT}, FREE, ""),
     "nothing": Tool("", {}, FREE, ""),
 }
 # What people call an app by what it is: (the app of dynOS, its category in .desktop files, words).
@@ -401,6 +402,17 @@ class Tools:
         else:
             await self.run("systemctl", {"sleep": "suspend", "restart": "reboot", "shut down": "poweroff"}[action])
         return done
+
+    async def desk(self, action, app="", text=""):
+        """Windows, desktops, the tools of the screen and notes (desk.py)."""
+        said, command = desk.command(action, text)
+        if app:
+            if not await self._windows(self._find_app(app)):
+                raise OSError(f"{app} is not open.")
+            await self.open_app(app)
+            await asyncio.sleep(0.15)                # until the desktop knows which window is in front now
+        await self.run(*command)
+        return said
 
     def now(self, what):
         moment = datetime.now()

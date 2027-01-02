@@ -201,6 +201,7 @@ class Reminders(unittest.TestCase):
         self.assertEqual(falls("weekly"), [date(2026, 2, 7), date(2026, 2, 28), date(2026, 3, 28)])
         self.assertEqual(falls("monthly"), [date(2026, 2, 28), date(2026, 3, 31), date(2027, 1, 31)])
         self.assertEqual(falls("yearly"), [date(2027, 1, 31)])
+        self.assertEqual(falls("weekdays"), [date(2026, 3, 31)])
         self.assertEqual((falls("none"), len(falls("daily"))), ([], 5))
 
     def test_spans(self):

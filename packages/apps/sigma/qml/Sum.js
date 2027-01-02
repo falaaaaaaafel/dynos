@@ -74,7 +74,7 @@ function functions(degrees) {
     return {
         sin: sin, cos: cos, tan: function (x) { var c = cos(x); if (c === 0) throw new Error("Not defined"); return defined(degrees && ((x % 180) + 180) % 180 === 45 ? 1 : degrees && ((x % 180) + 180) % 180 === 135 ? -1 : sin(x) / c) },
         asin: function (x) { return real(Math.asin(x)) / to }, acos: function (x) { return real(Math.acos(x)) / to }, atan: function (x) { return Math.atan(x) / to },
-        sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh, ln: function (x) { return logOf(x, Math.log) }, log: function (x) { return logOf(x, Math.log10) }, lg: function (x) { return logOf(x, Math.log10) }, log2: function (x) { return logOf(x, Math.log2) },
+        sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh, asinh: Math.asinh, acosh: function (x) { return real(Math.acosh(x)) }, atanh: function (x) { return defined(real(Math.atanh(x))) }, ln: function (x) { return logOf(x, Math.log) }, log: function (x) { return logOf(x, Math.log10) }, lg: function (x) { return logOf(x, Math.log10) }, log2: function (x) { return logOf(x, Math.log2) },
         exp: Math.exp, sqrt: root, "√": root, cbrt: Math.cbrt, abs: Math.abs, floor: Math.floor, ceil: Math.ceil, round: Math.round
     }
 }

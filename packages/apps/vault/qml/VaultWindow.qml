@@ -8,12 +8,15 @@ AppWindow {
     property alias space: space
     signal newWindow(string location)
     signal preferred(var prefs)
-    width: 960
-    height: 620
+    signal about(string path)
+    signal settings()
+    width: 920
+    height: 560
     minimumWidth: 268
     minimumHeight: 320
     title: heading + " – Vault"
-    heading: space.pane && space.pane.list ? space.pane.list.title : ""
+    heading: space.title(space.pane)
+    frame.sideWidth: 180
     frame.sideShown: space.sidebar && width > 560
     leading: Leading { look: window.frame.barLook; space: space }
     tools: Tools { id: tools; look: window.frame.barLook; space: space }
@@ -34,6 +37,10 @@ AppWindow {
         onClosed: window.close()
         onMinimized: window.frame.minimize()
         onZoomed: window.frame.zoom(false)
+        onScreened: window.frame.zoom(true)
+        filled: window.visibility === Window.FullScreen
+        onAboutWanted: path => window.about(path)
+        onSettingsWanted: window.settings()
         onSidebarChanged: desk.remember("sidebar", String(sidebar))
     }
     // The Touch Bar names what is chosen, and shows what can be done with it.

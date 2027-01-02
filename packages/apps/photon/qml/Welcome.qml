@@ -58,7 +58,7 @@ Item {
                 columns: width > 560 ? 4 : 2
                 spacing: 12
                 Repeater {
-                    model: [["open", "film", "Open a File", "⌘O"], ["record:film", "camera", "Record a Film", "⌥⌘N"], ["record:sound", "mic", "Record a Sound", "⌥⇧⌘N"], ["record:screen", "monitor", "Record the Screen", "⇧⌘N"]]
+                    model: [["open", "film", "Open a File", "⌘O"], ["record:film", "camera", "Record a Movie", "⇧⌘N"], ["record:sound", "mic", "Record a Sound", "⌃⌥⌘N"], ["record:screen", "monitor", "Record the Screen", "⌃⌘N"]]
                     Rectangle {
                         id: deed
                         required property var modelData

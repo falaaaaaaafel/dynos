@@ -21,6 +21,10 @@ SHOWN = ROOT / "usr/local/share/icons/hicolor/scalable/apps"  # the same picture
 WORDS, OUR_WORDS = ROOT / "usr/share/locale", ROOT / "usr/share/locale/en_US.UTF-8/LC_MESSAGES"  # asked first; no package has files there
 MARK, OUR_MARK = "X-dynOS-Name=true", b"X-dynOS-Name: true"
 NOTHING = "application-x-executable"
+GLASS = ROOT / "usr/share/dynos/gtk/glass"  # how a GTK 4 app looks on glass: its .css
+SERVICES = ROOT / "usr/share/dbus-1/services"
+BROWSERS, FIRST = ("chromium", "chrome", "brave", "msedge"), ROOT / "usr/lib/chromium/initial_preferences"  # the family of Chromium (Lights.hpp), and how a new account of it begins
+EMPTY = "/org/gtk/libgtk/theme/Empty/gtk.css"  # an empty file in GTK itself, which the css of DynoShell reads while there is glass (TitleBars.js)
 
 
 def changed(text, name, kind, picture, more="", before=""):
@@ -38,7 +42,7 @@ def changed(text, name, kind, picture, more="", before=""):
         if base in ("Name", "GenericName", "Keywords") or key == "Icon" and picture or key == "NoDisplay" and not name or key == "DBusActivatable" and before:
             continue
         if before and line.startswith("Exec="):
-            line = f"Exec={before} {line[5:]}"
+            line = f"Exec={before} {itself(line[5:])}"
         out.append(line)
         if line.strip() == "[Desktop Entry]":
             out.append(MARK)
@@ -49,6 +53,19 @@ def changed(text, name, kind, picture, more="", before=""):
     else:
         out[at:at] = [f"Name={old}", "NoDisplay=true"] + ([f"Icon={picture}"] if picture else [])
     return "\n".join(out) + "\n"
+
+
+def itself(command):
+    """The program that `gapplication launch APP` has D-Bus start. D-Bus knows nothing of what stands before the command."""
+    asked = re.match(r"gapplication launch (\S+)", command); service = asked and SERVICES / f"{asked[1]}.service"
+    program = service and service.is_file() and re.search(r"^Exec=(\S+)", service.read_text(), re.M)
+    return program[1] + command[asked.end():] if program else command
+
+
+def on_glass(app, before):
+    """What stands before the command of an app that has a file in GLASS: that file is then read in the place of the empty one, in this app alone."""
+    file = GLASS / f"{app}.css"
+    return f"env G_RESOURCE_OVERLAYS={EMPTY}=/{file.relative_to(ROOT)} {before.removeprefix('env ')}".strip() if file.is_file() else before
 
 
 def dressed(text, picture):
@@ -91,6 +108,18 @@ def renamed(domain, old, name):
     return found
 
 
+def begin_alike():
+    """A browser of Chromium's family begins like Chromium here: with our lights in its row of tabs and no second bar. What the browser or its owner put there stays."""
+    for folder in {file.parent for place in ("opt/*", "opt/*/*", "usr/lib/*") for file in ROOT.glob(f"{place}/chrome_100_percent.pak")} - {FIRST.parent}:
+        file = folder / FIRST.name
+        if FIRST.is_file() and any((folder / name).is_file() for name in BROWSERS) and not file.exists() and not file.is_symlink(): file.symlink_to("/" + str(FIRST.relative_to(ROOT)))
+    for place in ("opt/*", "opt/*/*", "usr/lib/*"):  # the browser is gone, our link is left
+        for file in ROOT.glob(f"{place}/{FIRST.name}"):
+            if file.is_symlink() and not (file.parent / "chrome_100_percent.pak").exists():
+                file.unlink()
+                if not any(file.parent.iterdir()): file.parent.rmdir()
+
+
 def main():
     wanted, titles = {}, []
     for line in CONF.read_text(encoding="utf-8").splitlines():
@@ -110,7 +139,7 @@ def main():
             if picture and "true" not in (said[name].get("NoDisplay"), said[name].get("Hidden")): ready[OURS / name] = dressed(text, picture)
             continue
         title, kind, _, more, domain, before = wanted[name]
-        ready[OURS / name] = changed(text, title, kind, picture, more, before or "")
+        ready[OURS / name] = changed(text, title, kind, picture, more, on_glass(name[:-8], before or "") if title else "")
         shown, old = said[name].get("Icon", ""), said[name].get("Name", "")
         if name in drawn and shown != picture and re.fullmatch(r"[\w.-]+", shown): links[SHOWN / f"{shown}.svg"] = Path("/") / PICTURES.relative_to(ROOT) / f"{picture}.svg"
         if title and old:
@@ -128,6 +157,7 @@ def main():
         SHOWN.mkdir(parents=True, exist_ok=True)
         if not link.exists() and not link.is_symlink(): link.symlink_to(to)
     put(TITLES, "".join(titles))
+    begin_alike()
 
 
 main()

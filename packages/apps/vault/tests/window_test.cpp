@@ -4,6 +4,7 @@
 #include "Stage.hpp"
 
 #include <QMimeData>
+#include <QSignalSpy>
 #include <QtEndian>
 
 class WindowTest : public QObject {
@@ -39,9 +40,10 @@ class WindowTest : public QObject {
     void everyEntryDoesSomething() {
         s.open(s.set("a", {"Box/", "a.txt", "b.zip"}), 3);
         const auto wrong = inside(R"JS((() => {
-            const wrong = [], keys = {}, w = { picks: 2, folder: "/a", entries: [{ tags: [] }], folders: true, archives: true, converts: true, formats: ["zip"], templates: [{ path: "/t", name: "t" }], colours: vault.colours(), terminal: true, airdrop: true, prints: true, tabs: 2, canPaste: true, search: true }
+            const wrong = [], keys = {}, w = { picks: 2, folder: "/a", entries: [{ tags: [], name: "a.txt" }], folders: true, archives: true, converts: true, formats: ["zip"], templates: [{ path: "/t", name: "t" }], colours: vault.colours(), terminal: true, airdrop: true, prints: true, tidies: true, downloads: true, tabs: 2, canPaste: true, search: true }
             const walk = (items, bar) => { for (const i of items) {
                 if (i.items) walk(i.items, bar)
+                else if (i.dots) walk(i.dots)
                 else if (i.line || i.heading) continue
                 else if (!Deeds.ACTS[i.id.indexOf(":") < 0 ? i.id : i.id.slice(0, i.id.indexOf(":"))]) wrong.push("nobody does " + i.id)
                 for (const k of bar ? [i.key, i.also] : []) if (k) { if (keys[k]) wrong.push(k + " twice"); keys[k] = true }
@@ -57,6 +59,23 @@ class WindowTest : public QObject {
         })())JS").toString();
         QCOMPARE(wrong, QString());
     }
+    // A shortcut that the desktop keeps for itself never arrives here, unless it does the same there.
+    void nothingOfTheDesktop() {
+        QFile list(QStringLiteral(DYNOS_SHELL "/menus/Shortcuts.js"));
+        QVERIFY(list.open(QIODevice::ReadOnly));
+        QStringList taken;
+        static const QRegularExpression row(QStringLiteral("\\[\"[^\"]+\", \"([^\"]+)\", \"SUPER[^\"]*\"\\]"));
+        for (auto it = row.globalMatch(QString::fromUtf8(list.readAll())); it.hasNext();)
+            taken << it.next().captured(1);
+        QVERIFY(taken.contains("⌥⌘C"));
+        for (const auto& same : {"⌃⌘F", "⌘M"})
+            taken.removeAll(QString::fromUtf8(same));
+        s.open(s.set("a", {"a.txt"}), 1);
+        const auto ours = inside("(() => { const all = []; for (const m of Menus.all(space.now)) for (const i of m.items) for (const k of [i.key, i.also]) if (k) all.push(k); return all })()").toStringList();
+        QVERIFY(ours.size() > 30);
+        for (const auto& k : ours)
+            QVERIFY2(!taken.contains(k), qPrintable(k));
+    }
     void contextMenu() {
         s.open(s.set("b", {"a.txt", "b.txt"}), 2);
         s.click(s.spot("a.txt"), Qt::RightButton);
@@ -64,7 +83,7 @@ class WindowTest : public QObject {
         s.click("Duplicate");
         s.settled();
         QCOMPARE(s.names("b"), (QStringList{"a copy.txt", "a.txt", "b.txt"}));
-        QVERIFY(!sheet());
+        QTRY_VERIFY(!sheet());
         s.click(s.spot("b.txt"), Qt::RightButton);
         QTest::qWait(200);
         s.click("Tags");
@@ -80,6 +99,47 @@ class WindowTest : public QObject {
         s.click("New Folder");
         s.settled();
         QVERIFY(g.there("b/New Folder"));
+    }
+    void dots() {                                              // the colors in the menu of a file
+        s.open(s.set("dots", {"a.txt"}), 1);
+        s.ask("space.pane.list.pick(0)");
+        const auto items = s.ask("JSON.stringify(space.actions())").toString();
+        QVERIFY(items.contains("\"dots\""));
+        s.ask("space.run('tag:Blue')");
+        s.settled();
+        if (Tags::set(g.path("dots/a.txt"), {"Blue"}).isEmpty())
+            QVERIFY(s.ask("JSON.stringify(space.actions())").toString().contains("\"on\":true"));
+    }
+    void infoHasItsOwnWindow() {
+        s.open(s.set("info", {"a.txt", "b.txt"}), 2);
+        s.ask("space.pane.list.pickAll()");
+        s.key(Qt::Key_I, Qt::ControlModifier);
+        QTRY_COMPARE(s.ask("app.notes.length").toInt(), 2);
+        QVERIFY(!s.ask("space.inspector").toBool());
+        QTRY_COMPARE(s.ask("app.notes.map(n => n.title).sort().join()").toString(), QString("a.txt Info,b.txt Info"));
+        s.ask("app.notes[0].close()");
+        QTRY_COMPARE(s.ask("app.notes.length").toInt(), 1);
+        s.ask("app.about(app.notes[0].path)");                 // the one that is there comes forward
+        QCOMPARE(s.ask("app.notes.length").toInt(), 1);
+    }
+    void bars() {                                              // both are off until somebody asks for them
+        s.open(s.set("bars", {"a.txt"}), 1);
+        const auto height = [&] { return s.ask("space.pane.height").toReal(); };
+        const auto all    = height();
+        s.ask("space.run('path-bar')");
+        QVERIFY(height() < all);
+        const auto one = height();
+        s.ask("space.run('status-bar')");
+        QVERIFY(height() < one);
+        s.ask("space.run('path-bar')");
+        s.ask("space.run('status-bar')");
+        QCOMPARE(height(), all);
+    }
+    void titleOfASearch() {
+        s.open(s.set("find", {"a.txt"}), 1);
+        s.ask("space.find()");
+        s.ask("space.search({ text: 'a' })");
+        QTRY_COMPARE(s.ask("space.title(space.pane)").toString(), QString("Searching “find”"));
     }
     void headings() {
         s.set("c", {"b.txt", "c.txt"});
@@ -104,7 +164,7 @@ class WindowTest : public QObject {
     void sidebar() {
         s.open(s.set("d", {"Plans/", "Bills/", "a.txt"}), 3);
         const auto row = [&](const QString& name) { return s.word(name, s.ask("space.sidebarItem").value<QQuickItem*>()); };
-        const auto favourites = [&] { return s.ask("vault.places.sections[0].rows.map(r => r.name)").toStringList(); };
+        const auto favourites = [&] { return s.ask("vault.places.sections[1].rows.map(r => r.name)").toStringList(); };
         s.click("Downloads");
         QCOMPARE(s.ask("space.pane.location").toString(), QDir::homePath() + "/Downloads");
         s.key(Qt::Key_BracketLeft, cmd);
@@ -149,6 +209,21 @@ class WindowTest : public QObject {
         s.settled();
         QCOMPARE(s.names("e/Box"), QStringList{"a b.txt"});
         QVERIFY(g.there("e2/a b.txt"));
+    }
+    // Out of the window the desktop carries them, and the window never hears that the button was let go.
+    void toOtherPrograms() {
+        s.open(s.set("out", {"a.txt", "b.txt"}), 2);
+        const auto from = s.spot("a.txt");
+        QSignalSpy held(s.ask("space.hand").value<QObject*>(), SIGNAL(heldChanged()));
+        QTest::mousePress(s.window(), Qt::LeftButton, {}, from);
+        for (const int x : {from.x() - 20, from.x() - 60, -4, -12, -20, -28, -36, -44}) { // the last ones come while the picture is taken
+            QTest::mouseMove(s.window(), {x, from.y()});
+            QTest::qWait(x < 0 ? 1 : 16);
+        }
+        QTest::qWait(200);
+        QCOMPARE(held.count(), 2);                             // lifted once, and handed on once
+        s.click(s.spot("b.txt"));                              // the next click counts
+        QCOMPARE(s.ask("space.pane.list.paths()").toStringList(), QStringList{g.path("out/b.txt")});
     }
     void runningJobs() {
         s.set("f", {"In/"});

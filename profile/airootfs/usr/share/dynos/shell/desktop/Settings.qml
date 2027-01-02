@@ -28,8 +28,9 @@ Item {
             property string accent: "#0a84ff"
             property bool solid: false
             property real clearness: 0.8           // of the glass, 0 to 1: of every window and panel, and of the island
-            property real bend: 0.6                // how much the edge of the glass bends what is behind it, 0 to 1
+            property real bend: 1                  // how much the edge of the glass bends what is behind it, 0 to 1
             property real blur: 0.25               // how soft the glass makes it, 0 (not at all) to 1
+            property real dockBlur: -1             // the same for the glass of the Dock alone; below 0: as soft as the other glass
             property real gravity: 9.80665
             property real friction: 0.35
             property real amount: 1
@@ -40,6 +41,13 @@ Item {
             property string dockEdge: "bottom"
             property bool dockHides: false
             property bool dockRecents: true
+            property bool dockClickMinimizes: true // a click on the app in front puts its windows away
+            property var dockGroups: []            // apps that share a place: [{ id, apps }], the id lies in `pinned` (dock/Groups.js)
+            property var dockIcons: ({})           // icons of apps that were chosen: { id: file } (dock/OwnIcon.js)
+            property var dockFolders: []           // folders beside the Downloads: [{ path, view, sort }] (dock/Folders.js)
+            property bool dockPreviews: true       // the windows of an app over its icon, when the pointer rests there (panels/Previews.qml)
+            property bool dockWheel: true          // the wheel over an icon is the volume of its app (panels/AppVolume.qml)
+            property bool dockDims: false          // apps that are not open are a little fainter
             property string minimizeEffect: "genie"
             property bool minimizeIntoApp: true    // into the icon of the app; off: each window gets a place of its own beside the Trash
             property bool sounds: true
@@ -58,6 +66,9 @@ Item {
             property string cornerTopRight: ""
             property string cornerBottomLeft: ""
             property string cornerBottomRight: ""
+            property bool cornersInFullScreen: false // also over an app that fills the screen
+            property bool roundScreen: false       // the screen itself has round corners (panels/RoundScreen.qml)
+            property bool driveTells: true         // a word when a disk is plugged in, and when it may be unplugged (desktop/Drives.qml)
         }
     }
 
@@ -82,11 +93,12 @@ Item {
         if (c.hslSaturation < 0.2) return "slate"
         return [["blue", 210], ["teal", 188], ["green", 135], ["yellow", 48], ["orange", 35], ["red", 3], ["pink", 349], ["purple", 280]].reduce((a, b) => far(b[1]) < far(a[1]) ? b : a)[0]
     }
-    readonly property var told: [["color-scheme", dark ? "prefer-dark" : "default"], ["gtk-theme", dark ? "dynOS-dark" : "dynOS"], ["accent-color", named]]
+    readonly property string system: "org.gnome.desktop.interface"       // Spectra has a switch of its own, which is on by default whatever the look
+    readonly property var told: [[system, "color-scheme", dark ? "prefer-dark" : "default"], [system, "gtk-theme", dark ? "dynOS-dark" : "dynOS"], [system, "accent-color", named], ["org.gnome.shotwell.preferences.ui:/org/gnome/shotwell/preferences/ui/", "use-dark-theme", String(dark)]]
     onToldChanged: if (known) tell.restart()
     property bool known: false            // DynoShell's file has been read
     onKnownChanged: tell.restart()
-    Timer { id: tell; interval: 200; onTriggered: { for (const [key, value] of settings.told) Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", key, value]) } }
+    Timer { id: tell; interval: 200; onTriggered: { for (const words of settings.told) Quickshell.execDetached(["gsettings", "set", ...words]) } }
 
     readonly property string look: JSON.stringify({ dark: dark, accent: String(kept.accent), solid: kept.solid, bend: kept.bend, blur: kept.blur, physics: { gravity: kept.gravity, friction: kept.friction, amount: kept.amount, tempo: kept.tempo } })
     onLookChanged: if (ready) out.setText(look)

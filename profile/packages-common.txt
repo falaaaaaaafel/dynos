@@ -52,6 +52,7 @@ xdg-desktop-portal-hyprland
 xdg-desktop-portal-gtk
 xdg-user-dirs
 qt6-wayland
+qt6-multimedia
 grim
 slurp
 satty
@@ -130,6 +131,7 @@ gnome-font-viewer
 bitwarden
 # The apps of dynOS and its voice assistant (packages/apps, packages/dynio)
 dynos-apps
+dynos-quickshare
 dynio
 dynio-models
 # Formats of images for Prism: HEIC of iPhones, AVIF, JPEG XL; and letters that a Chinese, Japanese or Korean PDF does not bring itself

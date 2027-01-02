@@ -24,6 +24,7 @@ class Ground {
         qputenv("HOME", Files::bytes(m_dir.path() + "/home"));
         qputenv("XDG_DATA_HOME", Files::bytes(m_dir.path() + "/home/.local/share"));
         qputenv("XDG_CACHE_HOME", Files::bytes(m_dir.path() + "/home/.cache"));
+        qputenv("XDG_STATE_HOME", Files::bytes(m_dir.path() + "/home/.local/state"));
         qputenv("XDG_CONFIG_HOME", Files::bytes(m_dir.path() + "/home/.config"));
         qputenv("COPYFILE_DISABLE", "1");                      // the Mac's bsdtar would add files of its own
         QDir().mkpath(m_dir.path() + "/home");

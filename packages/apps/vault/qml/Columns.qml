@@ -90,9 +90,9 @@ FocusScope {
                         above: view.pane.above
                         home: view.pane.vault.home
                         cut: view.pane.vault.cut
-                        face: LineCell { unfolds: false; leads: true }
+                        face: LineCell { unfolds: false; leads: true; striped: false }
                         onLooked: { view.at = column.index; view.pane.looked() }
-                        onOpened: i => view.pane.open(i)
+                        onOpened: (i, apart) => view.pane.open(i, apart)
                         onMenu: (i, x, y) => view.pane.menu(i, x, y)
                         onNamed: (path, name) => view.pane.named(path, name)
                     }

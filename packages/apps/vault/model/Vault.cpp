@@ -4,6 +4,7 @@
 #include "../core/Files.hpp"
 #include "../core/Names.hpp"
 #include "../core/Tags.hpp"
+#include "../core/Tidy.hpp"
 #include "../core/Tools.hpp"
 #include "Apps.hpp"
 #include "Recent.hpp"
@@ -110,6 +111,11 @@ void Vault::take(const QStringList& urls, const QString& into, const QString& ve
     else
         m_jobs.start(verb.isEmpty() ? usual(what, into) : verb, what, into);
 }
+void Vault::letGo(const QQuickItem* in) const {
+    if (auto* window = in->window())
+        if (auto* holder = window->mouseGrabberItem())
+            holder->ungrabMouse();
+}
 bool Vault::drag(QQuickItem* from, const QStringList& paths, QObject* picture) {
     auto* drag = new QDrag(from);
     drag->setMimeData(pack(paths));
@@ -142,8 +148,13 @@ void Vault::openWith(const QString& app, const QStringList& paths, bool always) 
         emit problem(why);
     Recent::add(paths);
 }
+void Vault::setOpener(const QString& app, const QString& path) { Apps::setStandard(app, entry(path)["mime"].toString()); }
 bool Vault::hasTerminal() const { return Tools::missing({"dynos-quantum"}).isEmpty(); }
 void Vault::terminal(const QString& folder) { QProcess::startDetached("dynos-quantum", {}, folder); }
+QString Vault::original(const QString& path) const {
+    const auto to = QFileInfo(path).symLinkTarget();
+    return QFileInfo::exists(to) ? to : QString();
+}
 bool Vault::hasAirDrop() const { return Tools::missing({"t2drop", "dynos-airdrop"}).isEmpty(); }
 void Vault::airDrop(const QStringList& paths) { QProcess::startDetached("dynos-airdrop", QStringList{"share"} + paths); }
 bool Vault::canPrint(const QStringList& mimes) const {
@@ -162,6 +173,38 @@ void Vault::print(const QStringList& paths) {
 
 // ---- what the sheets and menus ask ---------------------------------------------------------------------------------------
 QVariantList Vault::targets(const QStringList& mimes) const { return Convert::targets(mimes); }
+QString Vault::downloads() const {
+    const auto folder = QDir::cleanPath(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+    return folder == home() || !QFileInfo(folder).isDir() ? QString() : folder;
+}
+QVariantMap Vault::tidying(const QString& by, int days) const {
+    constexpr qsizetype SHOWN = 4;                             // names of each folder; the others are counted
+    QVariantList        groups;
+    QStringList         what, folders;
+    try {
+        const auto all = Tidy::plan(downloads(), by == "year" ? Tidy::By::KindAndYear : Tidy::By::Kind, days);
+        for (qsizetype i = 0; i < all.size();) {
+            QStringList names;
+            qint64      size  = 0;
+            const auto  start = i;
+            for (; i < all.size() && all[i].folder == all[start].folder; ++i) {
+                what << all[i].path;
+                folders << all[i].folder;
+                size += all[i].size;
+                if (names.size() < SHOWN)
+                    names << all[i].name;
+            }
+            groups << QVariantMap{{"folder", all[start].folder}, {"files", names}, {"count", i - start}, {"more", i - start - names.size()}, {"sizeText", Say::size(size)}};
+        }
+    } catch (const Trouble& t) {
+        return {{"wrong", t.what}, {"groups", QVariantList()}, {"what", QStringList()}, {"folders", QStringList()}};
+    }
+    return {{"wrong", ""}, {"groups", groups}, {"what", what}, {"folders", folders}};
+}
+int Vault::untidies() const {
+    const auto marks = Tidy::Record(Tidy::Record::usual()).marks();
+    return int(std::count_if(marks.begin(), marks.end(), [](const Tidy::Mark& m) { return !m.folder; }));
+}
 QStringList Vault::formats() const { return Tools::missing({"bsdtar"}).isEmpty() ? Archive::formats() : QStringList(); }
 bool Vault::isArchive(const QString& mime) const { return Archive::is(mime); }
 QString Vault::wrongName(const QString& name) const { return Names::wrong(name); }

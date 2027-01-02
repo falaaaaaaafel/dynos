@@ -4,19 +4,22 @@ import "../look"
 import "../physics"
 import "../physics/Newton.js" as Newton
 import "../look/Corner.js" as Corner
+import "Marks.js" as Marks
+import "Turn.js" as Turn
 
 // The Dock, without knowing where its things come from. It stands still: nothing in it swings past its place (every spring has
 // ζ = 1), what lands on it does not move it, and while the pointer goes along it only the icons change, never its two ends.
 Item {
     id: dock
 
-    // [{ id, kind: "app" | "line" | "stack" | "window" | "trash", name, source, plate, running, badge, progress, starting }]
+    // [{ id, kind: "app" | "line" | "stack" | "window" | "trash", name, source, plate, running, windows, front, urgent, badge, progress, starting }]
     property var items: []
     property real base: 52                // size of an icon
     property real magnified: 1.55         // how much larger under the pointer, 1: not at all
     property int sharp: Math.ceil(base * magnified / 32) * 64 // dots of the pictures: in steps, for each other size reads them all again
     property string edge: "bottom"        // or left, right
     property bool shown: true
+    property bool dims: false             // apps that are not open are a little fainter
     property real margin: 6               // between the Dock and the edge of the screen
     property Item sky: dock               // where an icon is drawn that is carried around
     property point skyAt: Qt.point(0, 0)  // where the sky begins, seen from here
@@ -28,7 +31,14 @@ Item {
     signal takenOut(string id)
     signal pointed(string id, rect place) // "" when the pointer has left
     signal filesDropped(string id, var urls)
+    signal sprung(string id)              // a file was held over an app that is open
     signal sized(real base)               // the separator was pulled
+    signal turned(string id, int steps)   // the wheel over an app, up is more
+    property bool wheels: false           // somebody listens to that
+    property bool hushed: false           // something else says the name of what is below the pointer
+    property var word: null               // { id, text }: said instead of what the app does, for a moment
+    onWordChanged: if (word) quiet.restart()
+    Timer { id: quiet; interval: 1400; onTriggered: dock.word = null }
 
     readonly property bool upright: edge !== "bottom"
     readonly property real gap: base * 0.08
@@ -251,21 +261,19 @@ Item {
         clear: 0.85
     }
 
-    // A small dot below what is running. On the glass, so it stays when the icon jumps.
+    // What is running has its marks below it (Marks.js). On the glass, so they stay when the icon jumps.
     Repeater {
         model: rows
-        Rectangle {
+        Mark {
             required property string key
             required property int index
             readonly property var tile: tiles.count > index ? tiles.itemAt(index) : null
-            visible: !!(dock.info[key] && dock.info[key].running) && tile !== null
-            width: 4
-            height: 4
-            radius: 2
-            color: dock.look.text
-            opacity: 0.75
-            x: !tile ? 0 : dock.edge === "left" ? glass.x + 3 : dock.edge === "right" ? glass.x + glass.width - 7 : tile.x + tile.width / 2 - 2
-            y: !tile ? 0 : dock.upright ? tile.y + tile.height / 2 - 2 : glass.y + glass.height - 6
+            one: tile && dock.info[key] || null
+            look: dock.look
+            base: dock.base
+            upright: dock.upright
+            x: !tile ? 0 : dock.edge === "left" ? glass.x + 3 : dock.edge === "right" ? glass.x + glass.width - 3 - width : tile.x + tile.width / 2 - width / 2
+            y: !tile ? 0 : dock.upright ? tile.y + tile.height / 2 - height / 2 : glass.y + glass.height - 2 - height
         }
     }
 
@@ -279,21 +287,33 @@ Item {
     Pane {
         id: label
         extra: true
-        readonly property var tile: dock.under ? dock.tileOf(dock.under) : null
-        readonly property var name: dock.under && dock.info[dock.under] ? dock.info[dock.under].name || "" : ""
+        readonly property string key: dock.aim || dock.under
+        readonly property var one: dock.info[key] || null
+        readonly property var tile: one ? dock.tileOf(key) : null
+        readonly property string name: !one ? "" : one.kind === "line" ? "Add to Dock" : one.name || ""
         look: dock.look
-        visible: tile !== null && name !== "" && dock.pressed === ""
-        width: words.implicitWidth + 22
+        readonly property string told: dock.word && dock.word.id === key ? dock.word.text : ""
+        visible: tile !== null && name !== "" && dock.pressed === "" && (!dock.hushed || told !== "")
+        width: words.implicitWidth + (state.text ? state.implicitWidth + 7 : 0) + 22
         height: 26
         radius: 9
         x: !tile ? 0 : dock.edge === "left" ? tile.x + tile.width + 14 : dock.edge === "right" ? tile.x - width - 14 : tile.x + tile.width / 2 - width / 2
         y: !tile ? 0 : dock.upright ? tile.y + tile.height / 2 - height / 2 : tile.y - height - 10
         Text {
             id: words
-            anchors.centerIn: parent
+            x: 11
+            anchors.verticalCenter: parent.verticalCenter
             text: label.name
             color: dock.look.text
             font { family: dock.look.font; pixelSize: 13 }
+        }
+        Text {
+            id: state
+            x: words.x + words.width + 7
+            anchors.verticalCenter: parent.verticalCenter
+            text: label.told || (dock.aim ? "" : Marks.wordsOf(label.one))
+            color: dock.look.quiet
+            font: words.font
         }
     }
 
@@ -308,6 +328,7 @@ Item {
         z: 10
         sharp: Math.ceil(dock.base * 2.5)
         dark: dock.look.dark
+        Parts { id: carriedParts; anchors.fill: parent; dark: dock.look.dark; sharp: 64 }
         transform: Rotation { id: turn; origin.x: carriedIcon.width / 2; origin.y: 0 }
     }
     Beat {
@@ -343,6 +364,8 @@ Item {
         }
     }
 
+    // What may be carried, and among which others it goes: apps among apps, own folders among those.
+    function kin(id) { const one = dock.info[id]; return !one ? "" : one.kind === "app" ? "app" : one.own ? "own" : "" }
     function indexAt(along) {
         for (let i = 0; i < rows.count; ++i) {
             const t = tiles.itemAt(i), a = dock.upright ? t.y : t.x, w = dock.upright ? t.height : t.width
@@ -362,7 +385,7 @@ Item {
         property real sizing: 0           // the size it had when the separator was taken
 
         function along(m) { return dock.upright ? m.y + y : m.x + x }
-        function idAt(m) { return rows.count ? rows.get(dock.indexAt(along(m))).key : "" }
+        function idAt(m) { return dock.keyAt(along(m)) }
 
         onPositionChanged: m => {
             if (sizing) {
@@ -378,12 +401,13 @@ Item {
                 dock.pointed(dock.under, t ? Qt.rect(t.x, t.y, t.width, t.height) : Qt.rect(0, 0, 0, 0))
             }
             const c = dock.carried
-            if (pressed && !c && dock.pressed && Math.hypot(m.x - down.x, m.y - down.y) > 8 && (dock.info[dock.pressed] || {}).kind === "app") {
+            if (pressed && !c && dock.pressed && Math.hypot(m.x - down.x, m.y - down.y) > 8 && dock.kin(dock.pressed) !== "") {
                 const tile = dock.tileOf(dock.pressed)
                 tile.sim.held = true
                 tile.sim.air = null
                 carriedIcon.source = dock.info[dock.pressed].source || ""
                 carriedIcon.plate = dock.info[dock.pressed].plate !== false
+                carriedParts.parts = dock.info[dock.pressed].parts || []
                 turn.angle = 0
                 dock.carried = { id: dock.pressed, x: m.x + x, y: m.y + y, px: m.x + x, py: m.y + y, vx: 0, vy: 0, hang: { angle: 0, speed: 0 } }
                 dock.pointer = -1
@@ -396,7 +420,7 @@ Item {
                 mouse.far = off > dock.base * 1.2
                 const tile = dock.tileOf(c.id)
                 const to = dock.indexAt(along(m)), was = tile ? tile.index : -1
-                if (!mouse.far && tile && to !== was && to >= 0 && !["line", "trash", undefined].includes((dock.info[rows.get(to).key] || {}).kind)) {
+                if (!mouse.far && tile && to !== was && to >= 0 && dock.kin(rows.get(to).key) === dock.kin(c.id)) {
                     rows.move(was, to, 1)
                     dock.wake()
                 }
@@ -447,6 +471,14 @@ Item {
             } else if (id && containsMouse && idAt(m) === id)
                 dock.chosen(id, m.button, m.modifiers)
         }
+        property real rest: 0             // of a notch
+        onWheel: w => {
+            const one = dock.info[dock.under]
+            if (!dock.wheels || !one || one.kind !== "app" || !one.running) return
+            const now = Turn.turned(rest, w.angleDelta.y)
+            rest = now.rest
+            if (now.steps) dock.turned(dock.under, now.steps)
+        }
         onExited: if (!pressed) {
             dock.pointer = -1
             dock.under = ""
@@ -454,14 +486,35 @@ Item {
         }
     }
 
+    // Files are carried over it, and stay above one of its things for a while.
+    property string aim: ""               // what they are above
+    // The separator is thin; whoever brings a folder gets a little more of it (`near`).
+    function keyAt(along, near) {
+        for (let i = 0; near && i < rows.count; ++i) {
+            const t = tiles.itemAt(i), middle = !t || !t.line ? NaN : dock.upright ? t.y + t.height / 2 : t.x + t.width / 2
+            if (Math.abs(along - middle) < dock.base * 0.3) return rows.get(i).key
+        }
+        return rows.count ? rows.get(dock.indexAt(along)).key : ""
+    }
+    function fileOver(along) {
+        dock.pointer = along
+        const id = keyAt(along, true)
+        if (id === dock.aim) return
+        dock.aim = id
+        if (Marks.springs(dock.info[id])) held.restart(); else held.stop()
+    }
+    function fileGone() { dock.aim = ""; held.stop(); dock.pointer = -1 }
+    Timer { id: held; interval: Marks.HELD; onTriggered: if (dock.aim) dock.sprung(dock.aim) }
     DropArea {
         anchors.fill: mouse
         keys: ["text/uri-list"]
-        onPositionChanged: d => dock.pointer = dock.upright ? d.y + y : d.x + x
-        onExited: dock.pointer = -1
+        function along(d) { return dock.upright ? d.y + y : d.x + x }
+        onPositionChanged: d => dock.fileOver(along(d))
+        onExited: dock.fileGone()
         onDropped: d => {
-            const id = rows.get(dock.indexAt(dock.upright ? d.y + y : d.x + x)).key
-            dock.pointer = -1
+            const id = dock.keyAt(along(d), true)
+            dock.fileGone()
+            if (!id) return
             dock.land(id)
             dock.filesDropped(id, d.urls)
         }

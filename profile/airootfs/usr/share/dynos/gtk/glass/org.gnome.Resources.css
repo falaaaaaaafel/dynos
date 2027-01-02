@@ -1,0 +1,2 @@
+@import url("file:///usr/share/dynos/gtk/glass.css");
+window:not(.fullscreen) .content-pane columnview.view { border-radius: var(--sheet-round); }

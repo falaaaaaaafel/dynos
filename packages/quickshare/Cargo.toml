@@ -1,0 +1,23 @@
+[package]
+name = "dynos-quickshare"
+version = "1.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+
+[[bin]]
+name = "dynos-quickshared"
+path = "src/main.rs"
+
+[dependencies]
+# PKGBUILD puts the library of Packet beside this, at a fixed commit. Without its Bluetooth part: that would turn the radio on by itself.
+rqs_lib = { path = "rquickshare/core_lib", default-features = false }
+anyhow = "1"
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "io-util", "io-std"] }
+tokio-util = "0.7"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -57,7 +57,7 @@ Sheet {
             Menu { label: "Font"; value: sheet.set.family || host.font; items: sheet.open ? host.fonts.map(f => ({ label: f, checked: f === (sheet.set.family || host.font), act: () => sheet.store.set("family", f) })) : [] }
             Stepper { label: "Size"; text: sheet.store.all.size; onStep: by => sheet.room.size(by) }
             Choice { label: "Lines"; name: "spacing"; of: [[1, "Close"], [1.15, "Normal"], [1.3, "Wide"]] }
-            Menu { label: "Colours"; value: sheet.set.theme; items: Themes.names().map(n => ({ label: n, checked: n === sheet.set.theme, act: () => sheet.store.set("theme", n) })) }
+            Menu { label: "Colors"; value: sheet.set.theme; items: Themes.names().map(n => ({ label: n, checked: n === sheet.set.theme, act: () => sheet.store.set("theme", n) })) }
             Stepper { label: "Opacity"; text: Math.round(100 - sheet.set.clear * 100) + " %"; onStep: by => sheet.store.set("clear", Math.max(0, Math.min(0.6, Math.round(sheet.set.clear * 20 - by) / 20))) }
             Choice { label: "Cursor"; name: "shape"; of: [[1, "Block"], [2, "Line"], [3, "Bar"]] }
             Toggle { label: "Cursor blinks"; name: "blink" }

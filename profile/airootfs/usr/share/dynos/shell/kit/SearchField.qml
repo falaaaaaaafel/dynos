@@ -1,5 +1,6 @@
 import QtQuick
 import "../look"
+import "../look/Corner.js" as Corner
 
 // The capsule to search in.
 Item {
@@ -15,7 +16,7 @@ Item {
     signal cancelled()
 
     implicitWidth: 200
-    implicitHeight: 32
+    implicitHeight: look.bar === true ? Corner.CONTROL : 32
 
     Pane { anchors.fill: parent; look: field.look; radius: height / 2; shadow: 0; contrast: 4.5 }
     Rectangle { anchors.fill: parent; radius: height / 2; color: "transparent"; visible: input.activeFocus; border { width: 2; color: field.look.accent } }

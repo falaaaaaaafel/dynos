@@ -69,7 +69,7 @@ class Stage {
     QString put(const QString& name, const QByteArray& bytes) const { QFile f(path(name)); if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size()) return {}; return path(name); }
 
     // `given`: what the command line would say. The look is without glass, which nobody can draw here.
-    void start(const QStringList& given, bool dark = false, bool calm = false) {
+    void start(const QStringList& given, bool dark = false, bool calm = false, bool marks = false) {
         QGuiApplication::setOrganizationName("dynos");
         QGuiApplication::setApplicationName("prism");
         QGuiApplication::setQuitOnLastWindowClosed(false);
@@ -93,6 +93,7 @@ class Stage {
         m_engine->rootContext()->setContextProperty("desk", m_desk.get());
         m_engine->rootContext()->setContextProperty("prism", m_prism.get());
         m_engine->rootContext()->setContextProperty("given", given);
+        m_engine->rootContext()->setContextProperty("marks", marks);
         if (glass()) QCoreApplication::instance()->installEventFilter(&m_away);
         QGuiApplication::styleHints()->setTabFocusBehavior(Qt::TabFocusAllControls); // as on Linux
         m_engine->load(QUrl::fromLocalFile(at + "/apps/prism/Main.qml"));

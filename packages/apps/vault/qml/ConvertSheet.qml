@@ -15,6 +15,9 @@ Sheet {
     readonly property var target: all.find(t => t.id === to) || {}
     readonly property var groups: all.map(t => t.group).filter((g, i, list) => list.indexOf(g) === i)
     readonly property bool film: group === "Video"
+    // Of a limit of size: how many are above it. The others stay as they are.
+    readonly property int above: target.most ? files.filter(f => f.size > target.most).length : 0
+    readonly property string told: !target.most || above === files.length ? "" : above === 0 ? (files.length === 1 ? "It is " + files[0].sizeText + " and needs no smaller copy." : "All of them are below this already.") : (files.length - above) + " of " + files.length + " are below this already and stay as they are."
     signal started(var files, var how)
 
     function ask(entries) {
@@ -27,7 +30,7 @@ Sheet {
         open = true
     }
     title: files.length === 1 ? "Convert “" + files[0].name + "”" : "Convert " + files.length + " Items"
-    buttons: [{ id: "", label: "Cancel" }, { id: "go", label: "Convert", accent: true, off: !target.id || target.missing !== "" }]
+    buttons: [{ id: "", label: "Cancel" }, { id: "go", label: "Convert", accent: true, off: !target.id || target.missing !== "" || (target.most > 0 && above === 0) }]
     onCancelled: open = false
     onPressed: id => { open = false; if (id) started(files.map(f => f.path), { to: to, quality: quality, size: target.size ? Number(size) : 0, metadata: metadata }) }
 
@@ -61,6 +64,7 @@ Sheet {
                 }
             }
         }
+        Text { width: parent.width; visible: text !== ""; text: [sheet.target.missing ? "" : sheet.target.note || "", sheet.told].filter(t => t).join(" "); wrapMode: Text.Wrap; color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 12 } }
         Text { width: parent.width; visible: !!sheet.target.missing; text: sheet.target.missing || ""; wrapMode: Text.Wrap; color: sheet.look.red; font { family: sheet.look.font; pixelSize: 12 } }
         Item {
             width: parent.width

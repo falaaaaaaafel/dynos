@@ -52,6 +52,7 @@ Scope {
                         Keys.onUpPressed: sheet.current = Math.max(0, sheet.current - 1)
                         Keys.onDownPressed: sheet.current = Math.min(sheet.things.length - 1, sheet.current + 1)
                         delegate: SideRow {
+                            choice: true
                             required property var modelData
                             required property int index
                             readonly property string app: modelData.app === undefined ? "" : sheet.desk.apps.idOf({ class: modelData.app })

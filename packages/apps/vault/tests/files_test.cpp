@@ -1,4 +1,5 @@
 // What must never go wrong: the files of the user. Everything happens in a temporary folder.
+#include "../core/Tidy.hpp"
 #include "Ground.hpp"
 
 #include <QElapsedTimer>
@@ -283,6 +284,73 @@ class FilesTest : public QObject {
         QCOMPARE(act(order(Order::NewFolder, {}, g.path("shut"), {"n"})).troubles.size(), 1);
         ::chmod(Files::bytes(g.path("shut")), 0700);
         QVERIFY(g.clean());
+    }
+    void tidying() {
+        QCOMPARE(Tidy::folderOf("image/png"), "Pictures");
+        QCOMPARE(Tidy::folderOf("application/pdf"), "Documents");
+        QCOMPARE(Tidy::folderOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), "Documents");
+        QCOMPARE(Tidy::folderOf("application/vnd.oasis.opendocument.text"), "Documents");
+        QCOMPARE(Tidy::folderOf("application/vnd.android.package-archive"), "Installers");
+        QCOMPARE(Tidy::folderOf("application/zip"), "Archives");
+        QCOMPARE(Tidy::folderOf("application/x-compressed-tar"), "Archives");
+        QCOMPARE(Tidy::folderOf("text/plain"), "Documents");
+        QCOMPARE(Tidy::folderOf("text/x-python"), "Code");
+        QCOMPARE(Tidy::folderOf("application/octet-stream"), "Other");
+
+        Ground g;
+        for (const auto* name : {"a.png", "b.png", "-rf.pdf", "odd \"one\"\n$HOME.mp3", "film.mkv", "half.iso.crdownload", "fox.zip", "fox.zip.part", ".hidden.png", "plain"})
+            g.write(QStringLiteral("d/") + name, name);
+        g.write("d/Own/inside.png", "inside");
+        g.write("d/Pictures/a.png", "older");                  // the name is taken there
+        QFile::link("a.png", g.path("d/link.png"));
+        const auto was  = Ground::portrait(g.path("d"));
+        const auto now  = QDateTime::currentDateTime(), soon = now.addSecs(2 * Tidy::settles);
+        QVERIFY(Tidy::plan(g.path("d"), Tidy::By::Kind, 0, now).isEmpty());               // all of it may still be written
+        QVERIFY(Tidy::plan(g.path("d"), Tidy::By::Kind, 7, now.addDays(6)).isEmpty());
+        QCOMPARE(Tidy::plan(g.path("d"), Tidy::By::Kind, 7, now.addDays(8)).size(), 6);
+        const auto plan = Tidy::plan(g.path("d"), Tidy::By::Kind, 0, soon);
+        QStringList what, folders;
+        for (const auto& f : plan) {
+            what << f.path;
+            folders << f.folder;
+        }
+        QCOMPARE(folders, (QStringList{"Documents", "Movies", "Music", "Other", "Pictures", "Pictures"}));
+        QCOMPARE(Tidy::plan(g.path("d"), Tidy::By::KindAndYear, 0, soon).first().folder, QString::number(now.date().year()) + "/Documents");
+
+        // All of it, and back with Undo.
+        const auto done = act(order(Order::Tidy, what, g.path("d"), folders));
+        QCOMPARE(done.troubles, QStringList());
+        QCOMPARE(done.made.size(), 6);
+        QCOMPARE(g.read("d/Pictures/a.png"), "older");
+        QCOMPARE(g.read("d/Pictures/a 2.png"), "a.png");
+        QVERIFY(g.there("d/fox.zip") && g.there("d/half.iso.crdownload") && g.there("d/link.png") && !g.there("d/film.mkv"));
+        QCOMPARE(undo(done).troubles, QStringList());
+        QCOMPARE(Ground::apart(Ground::portrait(g.path("d")), was), QString());
+
+        // Again, and back from what is written down: that is all there is after a restart.
+        QCOMPARE(act(order(Order::Tidy, what, g.path("d"), folders)).troubles, QStringList());
+        const auto marks = Tidy::Record(Tidy::Record::usual()).marks();
+        QCOMPARE(std::count_if(marks.begin(), marks.end(), [](const auto& m) { return !m.folder; }), 6);
+        QCOMPARE(act(order(Order::Untidy, {})).troubles, QStringList());
+        QCOMPARE(Ground::apart(Ground::portrait(g.path("d")), was), QString());
+        QVERIFY(Tidy::Record(Tidy::Record::usual()).marks().isEmpty());
+
+        // What has come since stays where it is, and a place that is taken is not written over.
+        QCOMPARE(act(order(Order::Tidy, what, g.path("d"), folders)).troubles, QStringList());
+        g.write("d/Music/mine.mp3", "mine");
+        g.write("d/b.png", "another b");
+        act(order(Order::Untidy, {}));
+        QCOMPARE(g.read("d/Music/mine.mp3"), "mine");
+        QCOMPARE(g.read("d/b.png"), "another b");
+        QCOMPARE(g.read("d/Pictures/b.png"), "b.png");
+        QVERIFY(!g.there("d/Movies") && g.there("d/film.mkv"));
+        QVERIFY(g.clean());
+
+        // A file that went away in the meantime is one trouble, and the others move.
+        g.write("e/x.png", "x");
+        const auto some = act(order(Order::Tidy, {g.path("e/gone.png"), g.path("e/x.png")}, g.path("e"), {"Pictures", "Pictures"}));
+        QCOMPARE(some.troubles.size(), 1);
+        QCOMPARE(g.read("e/Pictures/x.png"), "x");
     }
 };
 

@@ -13,6 +13,7 @@ Item {
     property var info: ({})               // what it showed last, for as long as it takes to leave
     onNowChanged: if (now) info = now
     readonly property bool line: info.kind === "line"
+    readonly property bool faint: dock.dims && info.kind === "app" && info.running === false && !info.always && dock.under !== key
     property var sim: null                // its state in the world of Newton (DockView.newSim)
     property real tall: 1                 // squash, its volume stays the same
     property real wide: 1
@@ -33,13 +34,15 @@ Item {
         plate: tile.info.plate !== false
         dark: tile.dock.look.dark
         sharp: tile.dock.sharp
-        opacity: tile.sim && tile.sim.held ? 0 : tile.dock.pressed === tile.key ? 0.7 : 1
+        opacity: tile.sim && tile.sim.held ? 0 : tile.dock.pressed === tile.key ? 0.7 : tile.faint ? 0.62 : 1
         transform: Scale {
             origin.x: picture.width / 2
             origin.y: picture.height * 0.91
             xScale: tile.wide
             yScale: tile.tall
         }
+
+        Parts { anchors.fill: parent; parts: tile.info.parts || []; dark: picture.dark; sharp: Math.max(64, picture.sharp / 2) } // of a group
 
         Rectangle {                       // a download, a copy, an update
             visible: tile.info.progress >= 0

@@ -57,7 +57,7 @@ Rectangle {
             signal opened(string path)
             signal wantsPassword(string uri)
             readonly property var sections: [
-                { id: "favourites", title: "Favourites", rows: [["Recents", "clock"], ["Home", "house"], ["Desktop", "monitor"], ["Documents", "file-text"], ["Downloads", "download"]].map(r => ({ id: r[0], name: r[0], glyph: r[1], location: r[0] === "Home" ? files.home : r[0], tint: "", ejects: false })) },
+                { id: "favourites", title: "Favorites", rows: [["Desktop", "desktop"], ["Documents", "file"], ["Downloads", "circle-arrow-down"]].map(r => ({ id: r[0], name: r[0], glyph: r[1], location: r[0] === "Home" ? files.home : r[0], tint: "", ejects: false })) },
                 { id: "places", title: "Locations", rows: [["Computer", "hard-drive", false], ["HOLIDAY", "usb", true], ["Trash", "trash-2", false]].map(r => ({ id: r[0], name: r[0], glyph: r[1], location: r[0], tint: "", ejects: r[2] })) },
                 { id: "tags", title: "Tags", rows: files.colours().map(c => ({ id: c.name, name: c.name, glyph: "circle", location: c.name, tint: c.colour, ejects: false })) }]
         }

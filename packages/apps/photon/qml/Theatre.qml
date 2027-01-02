@@ -40,7 +40,7 @@ FocusScope {
     signal preferred(var prefs)
 
     // ---- settings: the same for all windows
-    readonly property var usual: ({ starts: true, resumes: true, folder: false, shapes: true, curve: true, loud: false, closes: false, scope: "histogram" })
+    readonly property var usual: ({ starts: true, resumes: true, folder: false, shapes: true, curve: false, loud: false, closes: false, scope: "histogram" })
     property var prefs: Object.assign({}, usual, JSON.parse(store.remembered("prefs", "{}")))
     function prefer(some) { prefs = Object.assign({}, prefs, some); store.remember("prefs", JSON.stringify(prefs)); preferred(prefs) }
     onPrefsChanged: { player.resumes = prefs.resumes; if (!prefs.loud && player.volume > 1) player.volume = 1 }
@@ -111,7 +111,7 @@ FocusScope {
         return !w ? "" : w.external ? w.file : String(player.words.filter(o => !o.external).findIndex(o => o.id === w.id))
     }
     function askAddress() {
-        ask.put({ title: "Open Address", text: "A direct link to a film, a sound or a stream, also in your own network.", fields: [{ id: "to", value: /^\w+:\/\/\S+$/.test(store.pasted()) ? store.pasted().trim() : "" }], buttons: [{ id: "", label: "Cancel" }, { id: "go", label: "Open", accent: true }] },
+        ask.put({ title: "Open Location", text: "A direct link to a film, a sound or a stream, also in your own network.", fields: [{ id: "to", value: /^\w+:\/\/\S+$/.test(store.pasted()) ? store.pasted().trim() : "" }], buttons: [{ id: "", label: "Cancel" }, { id: "go", label: "Open", accent: true }] },
             (id, got) => { if (!id) return; const wrong = app.wrongAddress(got.to); if (wrong) say(wrong); else openMore([got.to.trim()]) })
     }
     function askTime() {
@@ -409,7 +409,7 @@ FocusScope {
             opacity: theatre.light
             width: Math.min(implicitWidth, theatre.width - 24)
             x: over.edge + Math.round((theatre.width - width) / 2)
-            y: over.height - height - (theatre.width < 560 ? 12 : 18)
+            y: over.height - height - (theatre.width < 560 ? 12 : 28)
             look: lowLook
             theatre: theatre
         }

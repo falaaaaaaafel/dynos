@@ -76,7 +76,7 @@ Scope {
                 width: 320
                 Repeater {
                     model: scope.desk.apps.running
-                    SideRow { required property string modelData; width: 320; look: scope.desk.look; text: scope.desk.apps.nameOf(modelData); picture: scope.desk.apps.iconOf(modelData); plate: !scope.desk.apps.ours(modelData); chosen: list.current === modelData; onClicked: list.current = modelData }
+                    SideRow { required property string modelData; choice: true; width: 320; look: scope.desk.look; text: scope.desk.apps.nameOf(modelData); picture: scope.desk.apps.iconOf(modelData); plate: !scope.desk.apps.ours(modelData); chosen: list.current === modelData; onClicked: list.current = modelData }
                 }
             }
         }

@@ -1,7 +1,7 @@
 .pragma library
 
 // Every menu of Photon, as items for MenuSheet and for the menu bar of the desktop. `id` is what Theatre.run() does, `key`
-// how it is reached from the keyboard, `also` another key for the same. `s` is what the window shows now: Theatre.state.
+// how it is reached from the keyboard, `also` another key, or several, for the same. `s` is what the window shows now: Theatre.state.
 const LINE = { line: true }
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
 const ASPECTS = [["", "As in the Film"], ["16:9", "16:9"], ["4:3", "4:3"], ["2.39:1", "2.39:1"], ["1:1", "1:1"], ["9:16", "9:16"]]
@@ -35,22 +35,22 @@ function all(s) {
     const no = !s.open, still = !s.film, cut = no || !s.can
     return [
         { title: "File", items: join(
-            [item("new-window", "New Window", "⌘N"), item("record:film", "New Film Recording", "⌥⌘N"), item("record:sound", "New Audio Recording", "⌥⇧⌘N"), item("record:screen", "New Screen Recording", "⇧⌘N")],
-            [item("open", "Open…", "⌘O"), item("folder", "Open Folder…", "⇧⌘O"), item("address", "Open Address…", "⌘L"), sub("Open Recent", recent(s)), item("add", "Add to Playlist…", "⌥⌘O", no)],
+            [item("new-window", "New Window", "⌘N"), item("record:film", "New Movie Recording", "⇧⌘N"), item("record:sound", "New Audio Recording", "⌃⌥⌘N"), item("record:screen", "New Screen Recording", "⌃⌘N")],
+            [item("open", "Open File…", "⌘O"), item("folder", "Open Folder…", "⇧⌘O"), item("address", "Open Location…", "⌘U", false, "⌘L"), sub("Open Recent", recent(s)), item("add", "Add to Playlist…", "⌥⌘O", no)],
             [item("save", "Save", "⌘S", !s.unsaved), item("save-as", "Save As…", "⇧⌘S", cut), item("revert", "Revert to Original", "", !s.edited), item("export", "Export…", "⇧⌘E", no || s.remote)],
-            [item("save-picture", "Save This Picture", "⌥⌘S", still), item("copy-file", "Copy File", "⌥⌘C", no || s.remote), item("show", "Show in Its Folder", "", no || s.remote)],
-            [item("close", "Close Window", "⌘W")]) },
+            [item("save-picture", "Save This Picture", "⌥⌘S", still), item("copy-file", "Copy File", "⌃⌘C", no || s.remote), item("show", "Show in Vault", "", no || s.remote)],
+            [item("close", "Close", "⌘W")]) },
         { title: "Edit", items: join(
             [item("undo", s.undo ? "Undo " + s.undo : "Undo", "⌘Z", !s.undo), item("redo", s.redo ? "Redo " + s.redo : "Redo", "⇧⌘Z", !s.redo)],
             [item("copy-picture", "Copy Picture", "⌘C", still)],
-            [tick("edit", "Edit Clips", "⌘E", s.editing, cut), item("trim", "Trim", "⌘T", cut), item("split", "Split Clip", "⌘Y", cut), item("delete", "Delete", "⌫", !s.editing || !s.chosen), item("append", "Add Clip to End…", "", cut)],
-            [item("rotate:-90", "Rotate Left", "⇧⌘L", cut || still), item("rotate:90", "Rotate Right", "⇧⌘R", cut || still), item("flip:x", "Flip Horizontally", "⇧⌘H", cut || still), item("flip:y", "Flip Vertically", "⇧⌘V", cut || still), item("crop", "Crop…", "⌘K", cut || still)],
+            [item("rotate:-90", "Rotate Left", "⇧⌘L", cut || still), item("rotate:90", "Rotate Right", "⇧⌘R", cut || still), item("flip:x", "Flip Horizontal", "⇧⌘H", cut || still), item("flip:y", "Flip Vertical", "⇧⌘V", cut || still), item("crop", "Crop…", "⌘K", cut || still)],
+            [item("edit", s.editing ? "Hide Clips" : "Show Clips", "⌘E", cut), item("trim", "Trim…", "⌘T", cut), item("split", "Split Clip", "⌘Y", cut), item("delete", "Delete", "⌫", !s.editing || !s.chosen), item("append", "Add Clip to End…", "", cut)],
             [item("title", "Add Title", "⇧⌘T", cut || still), item("hide", "Blur a Part", "⇧⌘B", cut || still)],
             [tick("silence", "Remove Sound", "", s.silent, cut), item("replace-sound", s.sound ? "Use Its Own Sound" : "Replace Sound…", "", cut), item("mute-range", "Mute from Start to End Mark", "", cut || !s.range)],
             [item("settings", "Settings…", "⌘,")]) },
         { title: "View", items: join(
-            [item("full", s.full ? "Leave Full Screen" : "Full Screen", "⌘F", false, "F"), tick("float", "Float on Top", "⌥⌘P", s.floats)],
-            [item("size:half", "Half Size", "⌘0", still || s.full), item("size:actual", "Actual Size", "⌘1", still || s.full), item("size:double", "Double Size", "⌘2", still || s.full), item("size:fit", "Fit to Screen", "⌘3", still || s.full), item("size:bigger", "Larger", "⌘+", still || s.full, "⌘="), item("size:smaller", "Smaller", "⌘−", still || s.full, "⌘-")],
+            [item("full", s.full ? "Exit Full Screen" : "Enter Full Screen", "⌃⌘F", false, ["⌘F", "F"]), tick("float", "Float on Top", "⌥⌘P", s.floats)],
+            [item("size:half", "Half Size", "⌘0", still || s.full), item("size:actual", "Actual Size", "⌘1", still || s.full), item("size:double", "Double Size", "⌘2", still || s.full), item("size:fit", "Fit to Screen", "⌘3", still || s.full), item("size:bigger", "Increase Size", "⌘+", still || s.full, "⌘="), item("size:smaller", "Decrease Size", "⌘−", still || s.full, "⌘-")],
             [tick("fill", "Fill the Window", "", s.fill, still), tick("bars", "Cut Off Black Bars", "", s.bars, still || s.remote), sub("Shape", choice("aspect", ASPECTS, s.aspect), still)],
             [tick("playlist", "Playlist", "⌥⌘L", s.playlist), tick("panel:info", "Info", "⌘I", s.panel === "info", no), tick("panel:picture", "Picture", "⌥⌘1", s.panel === "picture", still), tick("panel:sound", "Sound", "⌥⌘2", s.panel === "sound", no), tick("panel:words", "Subtitles", "⌥⌘3", s.panel === "words", still)],
             [tick("curve", "Loudness Curve", "", s.curve)]) },
@@ -98,6 +98,7 @@ function pressed(e) {
     if (!sign) return ""
     const command = (e.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) !== 0, option = (e.modifiers & Qt.AltModifier) !== 0, shift = (e.modifiers & Qt.ShiftModifier) !== 0
     if ((sign === "←" || sign === "→") && (command || option)) return "⌥" + sign
-    return (option ? "⌥" : "") + (shift && sign !== "+" ? "⇧" : "") + (command ? "⌘" : "") + (PLAIN[sign] || sign)
+    const both = (e.modifiers & Qt.ControlModifier) !== 0 && (e.modifiers & Qt.MetaModifier) !== 0
+    return (both ? "⌃" : "") + (option ? "⌥" : "") + (shift && sign !== "+" ? "⇧" : "") + (command ? "⌘" : "") + (PLAIN[sign] || sign)
 }
-function find(menus, key) { for (const m of menus) for (const i of m.items) if (key && (i.key === key || i.also === key)) return i; return null }
+function find(menus, key) { for (const m of menus) for (const i of m.items) if (key && (i.key === key || [].concat(i.also || []).indexOf(key) >= 0)) return i; return null }

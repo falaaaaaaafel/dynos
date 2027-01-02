@@ -22,6 +22,7 @@ QtObject {
     readonly property var steps: [
         ["a window with a shell", () => app.windows.length === 1 && begun(room.pane), () => {
             is([room.tabs.length, room.tab.count, room.title], [1, 1, "Home"], "one tab, one pane")
+            is(/^Home — \w+ — \d+×\d+$/.test(room.heading), true, "its title says the folder, the shell and the size: " + room.heading)
             room.run("tab"); room.run("right"); room.run("down")
         }],
         ["tabs and panes", () => begun(room.pane), () => {

@@ -4,6 +4,7 @@
 #include "Files.hpp"
 #include "Names.hpp"
 #include "Tags.hpp"
+#include "Tidy.hpp"
 #include "Trash.hpp"
 
 #include <QDir>
@@ -57,9 +58,14 @@ namespace {
                     return Trash::empty(m_watch);
                 case Order::Compress: return made(Archive::compress(m_what, m_into, m_order.names.value(0), m_order.how["format"].toString(), m_watch));
                 case Order::Extract: return each([this](const Bytes& path) { made(Archive::extract(path, m_into.isEmpty() ? Files::parent(path) : m_into, m_watch)); });
-                case Order::Convert: return each([this](const Bytes& path) { for (const auto& file : Convert::run(path, m_into, m_order.how, m_watch)) made(file); });
+                case Order::Convert:
+                    if (m_order.how["to"] == "one.pdf")
+                        return made(Convert::bind(m_what, m_into, m_watch));
+                    return each([this](const Bytes& path) { for (const auto& file : Convert::run(path, m_into, m_order.how, m_watch)) made(file); });
                 case Order::Tag: return each([this](const Bytes& path) { tag(path); });
                 case Order::Allow: return each([this](const Bytes& path) { allow(path, m_order.how["mode"].toInt()); });
+                case Order::Tidy: return tidy();
+                case Order::Untidy: return untidy();
                 case Order::Reverse: return reverse();
             }
         }
@@ -343,6 +349,62 @@ namespace {
             m_out.steps << Step{Step::Allowed, path, {}, int(s.st_mode & 07777), mode & 07777};
         }
 
+        // ---- tidying the Downloads -----------------------------------------------------------------------------
+        // `what` and `names` are the files and their folders as the sheet has shown them: what came since then stays.
+        void tidy() {
+            ::Tidy::Record record(m_order.how.value("record", ::Tidy::Record::usual()).toString());
+            m_watch.count = int(m_order.what.size());
+            record.begin();
+            const auto found = [&](const Bytes& folder) {
+                if (Files::look(folder))
+                    return;
+                record.add({true, {}, folder});
+                if (::mkdir(folder, 0777))
+                    throw Files::trouble(folder, errno);
+                m_out.steps << Step{Step::Founded, {}, folder, {}, {}};
+            };
+            for (qsizetype i = 0; i < m_order.what.size() && i < m_order.names.size(); ++i) {
+                const auto from = Files::bytes(m_order.what[i]);
+                attempt(from, [&] {
+                    auto folder = m_into;
+                    for (const auto& part : m_order.names[i].split('/', Qt::SkipEmptyParts)) {
+                        if (const auto why = Names::wrong(part); !why.isEmpty())
+                            throw Trouble{why};
+                        found(folder += '/' + Files::bytes(part));
+                    }
+                    const auto to = freeIn(folder, Files::text(Files::name(from)), false);
+                    record.add({false, from, to});
+                    Files::rename(from, to);                   // never over something else
+                    m_out.steps << Step{Step::Moved, from, to, {}, {}};
+                    m_out.made << Files::text(to);
+                    ++m_watch.items;
+                });
+            }
+        }
+        void untidy() {
+            ::Tidy::Record record(m_order.how.value("record", ::Tidy::Record::usual()).toString());
+            const auto     marks = record.marks();
+            QList<::Tidy::Mark> left;
+            m_watch.count = int(marks.size());
+            for (auto m = marks.crbegin(); m != marks.crend(); ++m) {
+                const auto was = m_out.troubles.size();
+                attempt(m->b, [&] {
+                    if (m->folder)
+                        drop(m->b);                            // one that holds something else now stays
+                    else {
+                        Files::makeFolders(Files::parent(m->a));
+                        Files::rename(m->b, m->a);
+                        m_out.steps << Step{Step::Moved, m->b, m->a, {}, {}};
+                        m_out.made << Files::text(m->a);
+                    }
+                    ++m_watch.items;
+                });
+                if (m_out.troubles.size() > was)
+                    left.prepend(*m);
+            }
+            record.keep(left);
+        }
+
         // ---- undo and redo -------------------------------------------------------------------------------------
         void reverse() {
             m_watch.count = m_order.steps.size();
@@ -372,6 +434,9 @@ namespace {
                     ::chmod(s.a, s.after.toInt());
                     Tags::set(Files::text(s.a), s.before.toStringList());
                     return made(s.a);
+                case Step::Founded:
+                    drop(s.b);
+                    return;
                 case Step::Tagged: return tag(s.a, s.after.toStringList(), s.before.toStringList());
                 case Step::Allowed: return allow(s.a, s.before.toInt());
             }
@@ -386,6 +451,6 @@ namespace {
     };
 }
 
-bool Order::quick() const { return verb != Copy && verb != Move && verb != Duplicate && verb != EmptyTrash && verb != Delete && verb != Compress && verb != Extract && verb != Convert; }
+bool Order::quick() const { return verb != Copy && verb != Move && verb != Duplicate && verb != EmptyTrash && verb != Delete && verb != Compress && verb != Extract && verb != Convert && verb != Tidy && verb != Untidy; }
 
 Outcome carryOut(const Order& order, Watch& watch) { return Work(order, watch).run(); }

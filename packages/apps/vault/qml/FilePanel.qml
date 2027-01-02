@@ -11,7 +11,7 @@ Item {
     readonly property var details: vault.details()
     readonly property var entry: details.entry || {}
     Component.onDestruction: details.close() // else a large folder is measured to the end for nobody
-    readonly property var facts: !entry.path ? [] : [{ label: "Kind", value: entry.kindText }, { label: "Size", value: details.sizeText || "–" }].concat(details.facts || [], [{ label: "Created", value: entry.createdText }, { label: "Modified", value: entry.dateText }])
+    readonly property var facts: !entry.path ? [] : [{ label: "Created", value: entry.createdText }, { label: "Modified", value: entry.dateText }].concat(details.facts || [])
 
     // Not for each file that the arrow keys run past.
     onPathChanged: soon.restart()
@@ -19,7 +19,7 @@ Item {
 
     Preview {
         id: preview
-        width: panel.beside ? words.x - 20 : parent.width
+        width: panel.beside ? words.x - 40 : parent.width
         height: panel.beside ? parent.height : Math.max(80, Math.min(parent.height - words.height - 16, width / Math.max(0.8, panel.details.ratio || 1.2)))
         look: panel.look
         details: panel.details
@@ -32,7 +32,11 @@ Item {
         y: panel.beside ? 8 : preview.height + 16
         width: panel.beside ? 230 : parent.width
         spacing: 6
-        Text { width: parent.width; text: panel.entry.name || ""; wrapMode: Text.WrapAtWordBoundaryOrAnywhere; maximumLineCount: 3; elide: Text.ElideRight; color: panel.look.text; font { family: panel.look.font; pixelSize: 15; weight: Font.DemiBold } bottomPadding: 4 }
-        Repeater { model: panel.facts; Fact { required property var modelData; width: words.width; look: panel.look; label: modelData.label; value: modelData.value } }
+        Words { text: panel.entry.name || ""; wrapMode: Text.WrapAtWordBoundaryOrAnywhere; maximumLineCount: 3; color: panel.look.text; font.weight: Font.DemiBold }
+        Words { text: [panel.entry.kindText, panel.details.sizeText].filter(t => t).join(" – ") }
+        Words { visible: panel.facts.length > 0; topPadding: 8; text: "Information"; color: panel.look.text; font.weight: Font.DemiBold }
+        Repeater { model: panel.facts; Fact { required property var modelData; lined: true; width: words.width; look: panel.look; label: modelData.label; value: modelData.value } }
     }
+    component Words: Text { width: parent.width; elide: Text.ElideRight; color: panel.look.quiet; font { family: panel.look.font; pixelSize: 13 } }
+    Rectangle { visible: panel.beside; x: words.x - 20; width: 1; height: parent.height; color: panel.look.line }
 }

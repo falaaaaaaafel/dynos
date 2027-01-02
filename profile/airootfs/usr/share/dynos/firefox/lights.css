@@ -84,4 +84,42 @@
     & #unifiedToolbarContainer { inline-size: 100vw !important; }
     & :is(#tabs-toolbar, #toolbar-menubar) { margin-inline-start: var(--spaces-total-width) !important; }
   }
+
+  /* Round as in the other windows: a tab and the address are capsules, a button a circle, a menu is as round as those of the
+     desktop. Half of a height and not more: Firefox reckons with these numbers, and the address opens into its list with them. */
+  :root {
+    --toolbarbutton-border-radius: 16px !important;
+    --tab-border-radius: 14px !important;
+    --urlbar-border-radius: 16px !important;
+  }
+  menupopup {
+    --panel-border-radius: 13px !important;
+    --panel-padding: 5px !important;
+    --menuitem-border-radius: 8px !important;
+    --menuitem-padding-inline: 10px !important;
+  }
+  #unifiedToolbarContent .unified-toolbar button { border-radius: 14px !important; }
+  #unifiedToolbarContent :is(global-search-bar, search-bar) { --button-border-radius: 14px !important; }
+  .spaces-toolbar-button { border-radius: 8px !important; }
+}
+
+/* The buttons of Thunderbird's pages are capsules, its fields and the rows of its lists are as round as rows. */
+@-moz-document url-prefix("about:3pane"), url-prefix("about:message"), url-prefix("about:addressbook"), url-prefix("chrome://messenger/content/messengercompose/") {
+  :root {
+    --button-border-radius: 14px !important;
+    --input-text-border-radius: 8px !important;
+    --autocomplete-item-radius: 8px !important;
+    --border-radius-medium: 8px !important;
+  }
+}
+
+/* Thunderbird's folders are rows as in every sidebar (kit/SideRow.qml): 32 px high, 8 px from the edge, the open one gray with bold words. */
+@-moz-document url-prefix("about:3pane") {
+  #folderTree {
+    --treeitem-background-active: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.17)) !important;
+    --treeitem-background-selected: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.17)) !important;
+    --treeitem-text-active: currentColor !important;
+  }
+  #folderTree li > .container { min-block-size: 32px !important; margin-inline: 8px !important; border-radius: 8px !important; }
+  #folderTree li.selected > .container > .name { font-weight: 600 !important; }
 }

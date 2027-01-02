@@ -16,6 +16,7 @@ namespace {
         {Order::NewFolder, "folder", "Making", "New Folder"}, {Order::NewFile, "file", "Making", "New File"}, {Order::Rename, "rename", "Renaming", "Rename"}, {Order::Trash, "trash", "Moving to the Trash:", "Move to Trash"},
         {Order::Restore, "restore", "Putting back", "Put Back"}, {Order::Delete, "delete", "Deleting", "Delete"}, {Order::EmptyTrash, "empty", "Emptying the Trash", "Empty Trash"}, {Order::Compress, "compress", "Compressing", "Compress"},
         {Order::Extract, "extract", "Extracting", "Extract"}, {Order::Convert, "convert", "Converting", "Convert"}, {Order::Tag, "tag", "Tagging", "Change of Tags"}, {Order::Allow, "allow", "Changing", "Change of Permissions"},
+        {Order::Tidy, "tidy", "Tidying", "Tidying"}, {Order::Untidy, "untidy", "Putting back the Downloads", "Putting Back"},
     };
     const Words* words(Order::Verb verb) {
         for (const auto& w : WORDS)

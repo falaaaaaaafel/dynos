@@ -1,13 +1,13 @@
 /* Apps made with GTK 4 and libadwaita in the colours and shapes of dynOS: the same as shell/look/Look.qml. The user's
    gtk.css reads this file (TitleBars.js in the DynoShell patch). */
 :root {
-  --ink: #1d1d1f; --paper: #ffffff; --desk: #f5f5f7; --side: #f2f2f5; --sheet: #fbfbfd; --card: #ffffff;
-  --line: rgb(0 0 0 / 12%); --quiet: rgb(61 61 66 / 60%); --control: rgb(0 0 0 / 6%); --over: rgb(0 0 0 / 10%); --down: rgb(0 0 0 / 17%); --knob: #ffffff;
+  --ink: #1d1d1f; --paper: #ffffff; --desk: #ffffff; --side: #f2f2f5; --sheet: #fbfbfd; --card: rgb(0 0 0 / 3.5%);
+  --line: rgb(0 0 0 / 12%); --quiet: rgb(61 61 66 / 60%); --control: rgb(0 0 0 / 6%); --over: rgb(0 0 0 / 10%); --down: rgb(0 0 0 / 17%); --knob: #ffffff; --chosen: rgb(0 0 0 / 10%); --pill: rgb(0 0 0 / 5%);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --ink: #f5f5f7; --paper: #1e1e20; --desk: #232326; --side: #29292c; --sheet: #2c2c2f; --card: rgb(255 255 255 / 7%);
-    --line: rgb(255 255 255 / 14%); --quiet: rgb(235 235 245 / 60%); --control: rgb(255 255 255 / 9%); --over: rgb(255 255 255 / 14%); --down: rgb(255 255 255 / 22%); --knob: rgb(255 255 255 / 22%);
+    --ink: #f5f5f7; --paper: #1e1e20; --desk: #1e1e20; --side: #29292c; --sheet: #2c2c2f; --card: rgb(255 255 255 / 7%);
+    --line: rgb(255 255 255 / 14%); --quiet: rgb(235 235 245 / 60%); --control: rgb(255 255 255 / 9%); --over: rgb(255 255 255 / 14%); --down: rgb(255 255 255 / 22%); --knob: rgb(255 255 255 / 22%); --chosen: rgb(255 255 255 / 17%); --pill: rgb(255 255 255 / 9%);
   }
 }
 :root {
@@ -22,31 +22,138 @@
   --destructive-bg-color: #ff3b30; --destructive-color: #ff3b30; --success-bg-color: #34c759;
 }
 
-/* How high the bar is and where its lights stand comes from the law of the bar, which DynoShell writes (TitleBars.js). */
+/* How high the bar is and where its lights stand comes from the law of the bar, which DynoShell writes (TitleBars.js). The other sizes are those
+   of macOS 27, as the apps of dynOS have them (shell/kit): what is pressed in a bar stands in capsules of glass, a row of a sidebar is 32 px high and
+   gray when chosen, a switch is 36 by 16. Only looks are set here: what an app shows, and where, stays its own. */
 /* In Xwayland GTK rounds the window and draws a line or a frame around it, but the compositor gives the window its edge. */
 window.csd, window.solid-csd { margin: 0; padding: 0; border-radius: 0; outline: none; box-shadow: none; }
+
+/* Buttons */
 button, menubutton > button, splitbutton > button, dropdown > button { min-height: 20px; padding: 4px 12px; border-radius: 9999px; font-weight: 500; }
 button.image-button, menubutton > button.image-button { min-width: 20px; padding: 4px 6px; }
 button.flat, headerbar button.flat { border-radius: 9999px; }
+button.pill { min-height: 20px; padding: 4px 18px; }
 .math-buttons grid > button, .math-buttons grid > menubutton > button, .math-buttons grid > stack > button { padding: 2px 4px; border-radius: 12px; } /* keys of one width, in Calculator */
 .linked:not(.vertical) > button:not(:first-child):not(:last-child) { border-radius: 0; }
 .linked:not(.vertical) > button:first-child:not(:only-child) { border-radius: 9999px 0 0 9999px; }
 .linked:not(.vertical) > button:last-child:not(:only-child) { border-radius: 0 9999px 9999px 0; }
 entry, spinbutton { min-height: 26px; border-radius: 8px; }
 entry.search, searchbar entry { border-radius: 9999px; }
+searchbar > revealer > box { padding: 4px 12px 8px; }
 
+/* The bar: one capsule for the controls at its end, and one for each at its beginning. What is pressed or on is gray in it. */
+headerbar box.start > button:not(.suggested-action):not(.destructive-action), headerbar box.start > menubutton > button, headerbar box.start > splitbutton,
+headerbar box.start > :not(windowcontrols) > button:not(.suggested-action):not(.destructive-action), headerbar box.start > :not(windowcontrols) > menubutton > button { background-color: var(--pill); }
+headerbar box.end { background-color: var(--pill); border-radius: 9999px; border-spacing: 0; }
+headerbar box.end > box { border-spacing: 0; }
+headerbar box.end button:not(.suggested-action):not(.destructive-action) { background-color: transparent; }
+headerbar box.start > button:hover, headerbar box.start > menubutton > button:hover, headerbar box.start > :not(windowcontrols) > button:not(.suggested-action):hover,
+headerbar box.end button:not(.suggested-action):not(.destructive-action):hover { background-color: var(--over); }
+headerbar button:checked:not(.suggested-action), headerbar button:active:not(.suggested-action), headerbar box.end button:checked:not(.suggested-action) { background-color: var(--chosen); }
+headerbar entry, headerbar searchentry { padding: 0 12px; background-color: var(--pill); border-radius: 9999px; }
+
+/* Parts to choose from: a track, and a chip on it. In the bar the track is its glass. */
+toggle-group, stackswitcher, viewswitcher.narrow, viewswitcher.wide { border-radius: 9999px; }
+toggle-group { min-height: 0; padding: 2px; background-color: var(--control); }
+toggle-group > toggle { min-height: 20px; padding: 2px 12px; border-radius: 9999px; }
+toggle-group > toggle:checked { background-color: var(--knob); box-shadow: 0 1px 2px rgb(0 0 0 / 16%); }
+toggle-group > separator { background: none; }
+stackswitcher { padding: 2px; background-color: var(--control); }
+stackswitcher > button { min-height: 18px; padding: 3px 12px; background: none; box-shadow: none; }
+stackswitcher > button:checked { background-color: var(--knob); box-shadow: 0 1px 2px rgb(0 0 0 / 16%); }
+headerbar viewswitcher { min-height: 0; margin: 0; padding: 0; background-color: var(--pill); border-radius: 9999px; } /* no higher than the other controls: the lights stay in the middle */
+headerbar viewswitcher button { padding: 0; background: none; box-shadow: none; }
+headerbar viewswitcher button > stack > box { padding: 0 2px; }
+headerbar viewswitcher button:hover { background-color: var(--control); }
+headerbar viewswitcher button:checked { background-color: var(--chosen); }
+headerbar viewswitcher button > stack > box.wide indicatorbin { min-width: 0; margin-right: -22px; opacity: 0; } /* words alone, as on macOS */
+
+/* Menus: a row is 24 px high and blue under the pointer */
 popover > contents { padding: 5px; border-radius: 13px; }
+popover.menu > contents { padding: 0; }
+popover.menu > contents > stack > box, popover.menu > contents > scrolledwindow > viewport > stack > box { padding: 5px; }
 popover.menu modelbutton, popover modelbutton { min-height: 20px; padding: 2px 10px; border-radius: 8px; }
 popover.menu modelbutton:hover, popover modelbutton:hover, popover.menu modelbutton:selected, popover.menu modelbutton:focus { color: #ffffff; background-color: var(--accent-bg-color); }
+popover.menu modelbutton:hover accelerator, popover.menu modelbutton:selected accelerator { color: inherit; }
 popover.menu separator { margin: 5px 10px; }
+popover.menu > arrow { background: none; border: none; box-shadow: none; }
+popover listview > row { min-height: 20px; padding: 2px 10px; border-radius: 8px; }
+popover listview > row.activatable:hover, popover listview > row:selected:hover { color: #ffffff; background-color: var(--accent-bg-color); }
+popover listview > row:selected:not(:hover) { background: none; }
 tooltip { border-radius: 9px; }
 
-.navigation-sidebar > row, .navigation-sidebar row { min-height: 30px; border-radius: 8px; }
-.navigation-sidebar > row:selected, .navigation-sidebar row:selected { color: #ffffff; background-color: var(--accent-bg-color); }
-.boxed-list, .card { border-radius: 14px; }
-switch { min-width: 40px; min-height: 22px; }
-switch:checked { background-color: #34c759; }
-switch > slider { min-width: 20px; min-height: 18px; margin: 2px; }
+/* Sidebars: places with a small icon in the color of the system, the chosen one gray with bold words (kit/SideRow.qml) */
+.sidebar-pane { --shade-color: transparent; }
+.navigation-sidebar { background: none; padding-top: 0; }
+.navigation-sidebar > row { min-height: 32px; margin: 0 8px; padding: 0 8px; border-radius: 8px; box-shadow: none; }
+.navigation-sidebar > row:selected, .navigation-sidebar row.activatable:selected, .navigation-sidebar row.activatable:selected:hover { color: inherit; background-color: var(--chosen); box-shadow: none; }
+.navigation-sidebar row.activatable:hover:not(:selected) { background: none; }
+.navigation-sidebar > row:selected label { font-weight: 600; }
+.navigation-sidebar > row:selected label.caption, .navigation-sidebar > row:selected .caption label { font-weight: 400; }
+.navigation-sidebar row image { color: var(--accent-bg-color); opacity: 1; }
+.navigation-sidebar > separator { margin: 6px 10px; }
+.navigation-sidebar > header, .navigation-sidebar > .header .heading { font-size: 11px; font-weight: 600; color: var(--quiet); }
+
+/* Lists: rows in a card, 38 px high, with lines that leave its edge free */
+list.boxed-list, list.content, list.boxed-list-separate > row, .card { border-radius: 12px; box-shadow: none; }
+list.boxed-list > row, list.content > row, row.expander list.nested > row { border-bottom-color: var(--line); background-clip: border-box; }
+list.boxed-list > row > box.header, list.content > row > box.header { min-height: 38px; }
+row > box.header { min-height: 38px; margin-left: 10px; margin-right: 10px; }
+row > box.header > box.title { margin-top: 4px; margin-bottom: 4px; border-spacing: 1px; }
+row label.subtitle { font-size: 11px; }
+row.button > box { min-height: 34px; }
+row image.dropdown-arrow { min-width: 20px; min-height: 20px; padding: 0; border-radius: 9999px; background-color: var(--over); -gtk-icon-size: 12px; } /* a menu in a row: its word, and a gray circle */
+preferencespage > scrolledwindow > viewport > clamp > box { margin: 20px; border-spacing: 20px; }
+preferencesgroup > box > box.header .heading, .heading { font-weight: 600; }
+
+/* Tables: small bold names of the columns, low rows, and the chosen one is a blue bar with round ends */
+columnview > header > button, treeview.view > header > button { min-height: 20px; padding: 3px 8px; border-radius: 0; background: none; border-color: var(--line); }
+columnview > header > button > box, treeview.view > header > button > box { font-size: 11px; font-weight: 600; }
+columnview > listview > row { border-radius: 8px; }
+columnview > listview > row:selected, columnview > listview > row.activatable:selected:hover { color: #ffffff; background-color: var(--accent-bg-color); }
+columnview > listview > row > cell { padding: 4px 8px; }
+treeview.view:selected { color: #ffffff; background-color: var(--accent-bg-color); }
+
+/* Switches, sliders, marks, bars */
+switch { min-width: 36px; min-height: 16px; padding: 0; border-radius: 9999px; background-color: var(--down); }
+switch:checked { background-color: var(--accent-bg-color); }
+switch > slider { min-width: 21px; min-height: 14px; margin: 1px -4px 1px 1px; border-radius: 9999px; background-color: #ffffff; box-shadow: 0 1px 2px rgb(0 0 0 / 20%); } /* GTK gives it half of the switch: what it is wider hangs over */
+switch:checked > slider { margin: 1px 1px 1px -4px; }
+scale > trough { border-radius: 9999px; }
+scale.horizontal > trough, scale.horizontal > trough > highlight { min-height: 6px; }
+scale.vertical > trough, scale.vertical > trough > highlight { min-width: 6px; }
+scale > trough > slider { background-color: #ffffff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 12%), 0 1px 4px rgb(0 0 0 / 22%); border-radius: 9999px; }
+scale.horizontal:not(.marks-before):not(.marks-after):not(.color) > trough > slider { min-width: 20px; min-height: 16px; margin: -5px -2px; }
+check, radio { min-width: 12px; min-height: 12px; padding: 2px; -gtk-icon-size: 12px; box-shadow: inset 0 0 0 1px var(--down); background-color: var(--control); }
+check { border-radius: 5px; }
+progressbar > trough, progressbar > trough > progress { min-height: 6px; }
+scrollbar > range > trough > slider { min-width: 7px; min-height: 7px; }
+
+/* Tabs: a gray track, and the open one is a chip on it */
 tabbar tab, tabbar .tab { border-radius: 9999px; }
-headerbar viewswitcher { min-height: 0; } /* no higher than the other controls: the lights stay in the middle */
+tabbar .box { box-shadow: none; }
+tabbar tabbox { min-height: 28px; padding: 2px; border-radius: 9999px; background-color: var(--control); }
+tabbar tabbox > tabboxchild { border-radius: 9999px; }
+tabbar tab { min-height: 20px; padding: 2px 8px; }
+tabbar tab:selected { background-color: var(--knob); box-shadow: 0 1px 2px rgb(0 0 0 / 14%); }
+tabbar tabbox > separator { background: none; }
+
+/* Words: no heading is larger than a Mac has it, and an empty window says so quietly */
+.title-1 { font-size: 22px; font-weight: 700; }
+.title-2 { font-size: 17px; font-weight: 700; }
+.title-3 { font-size: 15px; font-weight: 600; }
+.title-4 { font-size: 13px; font-weight: 600; }
+statuspage > scrolledwindow > viewport > box { border-spacing: 16px; }
+statuspage > scrolledwindow > viewport > box > clamp > box { border-spacing: 10px; }
+statuspage > scrolledwindow > viewport > box > clamp > box > .icon { -gtk-icon-size: 56px; }
+statuspage > scrolledwindow > viewport > box > clamp > box > box { border-spacing: 4px; }
+statuspage > scrolledwindow > viewport > box > clamp > box > box > .title, statuspage.compact > scrolledwindow > viewport > box > clamp > box > box > .title { font-size: 20px; font-weight: 700; }
+statuspage > scrolledwindow > viewport > box > clamp > box > box > .description { color: var(--quiet); }
+
+/* Sheets and questions: 24 px round, as every sheet of dynOS, and the answers are capsules */
+floating-sheet > sheet, dialog-host > dialog.alert sheet { border-radius: 24px; }
+window.messagedialog .message-area, dialog.alert .message-area { padding-top: 24px; padding-bottom: 6px; border-spacing: 12px; }
+window.messagedialog .message-area.has-heading.has-body, dialog.alert .message-area.has-heading.has-body { border-spacing: 6px; }
+window.messagedialog .response-area, dialog.alert .response-area { padding: 16px; padding-top: 10px; border-spacing: 8px; }
+window.messagedialog .response-area > button, dialog.alert .response-area > button { min-height: 28px; padding: 2px 16px; border-radius: 9999px; }
 toast { border-radius: 9999px; }

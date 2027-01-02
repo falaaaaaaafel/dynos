@@ -213,5 +213,11 @@ with tempfile.TemporaryDirectory() as home:
         check("it leaves the service when it ends", wait(lambda: program.poll() is not None) and wait(lambda: "UnregisterAgent" in bus.log), bus.log)
     finally:
         program.kill()
+# The panel gets the files in one word that qs does not take apart: it reads [ to ] as a list of its own.
+with tempfile.TemporaryDirectory() as place:
+    fake = pathlib.Path(place, "qs"); fake.write_text('#!/bin/sh\nfor word; do last=$word; done; printf %s "$last" > "$SAID"\n'); fake.chmod(0o755)
+    subprocess.run([sys.executable, str(PROGRAM), "share", "/a b", "/c"], env=dict(os.environ, PATH=f"{place}:{os.environ['PATH']}", SAID=f"{place}/said"))
+    said = pathlib.Path(place, "said").read_text()
+    check("the panel gets all files as one word", json.loads(said) == ["/a b", "/c"] and not said.startswith("["), said)
 print("All passed." if not bad else f"{bad} failed")
 sys.exit(bad > 0)

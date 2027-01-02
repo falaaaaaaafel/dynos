@@ -40,6 +40,12 @@ Item {
     readonly property Tab tab: tabs[current] ?? null
     readonly property TermPane pane: tab ? tab.active : null
     readonly property string title: tab ? tab.title : "Quantum"
+    readonly property string heading: {   // of a window with one tab: where, what runs, and how many columns and rows
+        const s = pane ? pane.session : null
+        if (!s) return title
+        const what = s.program || s.shell, grid = pane.term.grid
+        return [tab.name || (s.title === s.program || s.title === s.shell ? s.place : s.title), what, grid.width + "×" + grid.height].filter(w => w).join(" — ")
+    }
     property var servers: []
     readonly property bool menusAway: host.menus && window !== null // the desktop shows the menus
 
@@ -101,6 +107,12 @@ Item {
         tab.activate(id)
         if (window) window.requestActivate()
     }
+    function closeOthers() {
+        const all = Array.from(tabs).filter(t => t !== tab), names = all.reduce((some, t) => some.concat(t.busy()), [])
+        const go = () => all.forEach(t => removeTab(t))
+        if (!names.length) return go()
+        ask.put({ title: names.length > 1 ? names.length + " programs still run" : "“" + names[0] + "” still runs", yes: "Close", danger: true, then: go })
+    }
     function askToClose() {
         const names = busy()
         ask.put({ title: names.length > 1 ? names.length + " programs still run" : "“" + names[0] + "” still runs", yes: "Close", danger: true, then: () => room.closeWanted(true) })
@@ -110,7 +122,7 @@ Item {
     // ---- what can be done -------------------------------------------------------------------------------------
     readonly property var menus: Actions.menus({
         profiles: Object.keys(app.settings.profiles), servers: servers, closed: app.closed.length > 0, panes: tab ? tab.count : 0, tabs: Array.from(tabs).map(t => t.title), current: current,
-        selected: pane ? pane.term.selected !== "" : false, together: tab ? tab.together : false, zoomed: tab ? tab.zoomed : false,
+        selected: pane ? pane.term.selected !== "" : false, together: tab ? tab.together : false, zoomed: tab ? tab.zoomed : false, full: full,
         themes: Themes.names(), theme: settings.theme, strip: settings.strip, warmth: settings.warmth })
     readonly property var actions: Actions.flat(menus)
 
@@ -137,11 +149,13 @@ Item {
         case "rename": return ask.put({ title: "Name of the tab", field: tab.title, yes: "Rename", then: name => tab.name = name.trim() })
         case "close": return tab.close(pane)
         case "closeWindow": return closeWanted(false)
+        case "closeOthers": return closeOthers()
+        case "ownWindow": return tearOff(tab)
         case "copy": return t.copy(false)
         case "copyColours": return t.copy(true)
         case "paste": return pane.paste(desk.pasted())
         case "all": return t.selectAll()
-        case "find": return find.begin()
+        case "find": case "seek": return find.begin() // it begins with what is selected
         case "next": return find.step(-1)
         case "previous": return find.step(1)
         case "clear": return pane.clear()
@@ -159,6 +173,7 @@ Item {
         case "palette": case "palette2": return palette.begin()
         case "minimize": return desk.minimize()
         case "full": return zoom(true)
+        case "zoom": return zoom(false)
         case "zoomPane": return tab.zoom()
         case "equal": return tab.equal()
         case "nextPane": return tab.step(1)
@@ -235,7 +250,7 @@ Item {
         Row {
             id: tools
             anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-            GlassButton { flat: true; look: room.look; glyph: "plus"; hint: "New Tab"; activeFocusOnTab: false; onClicked: room.run("tab") }
+            GlassButton { visible: room.tabs.length > 1; flat: true; look: room.look; glyph: "plus"; hint: "New Tab"; activeFocusOnTab: false; onClicked: room.run("tab") }
             GlassButton {
                 id: more
                 visible: !room.menusAway

@@ -5,8 +5,8 @@ How dynOS draws glass, and what was learned from hyprglass.
 ## Ours
 
 One pane is a drop lying on a level surface. Its shape follows from surface tension and gravity (`dynos/Optics.hpp`,
-`physics/Optics.js`), light goes through it by Snell's law with the real index of crown glass for each colour, and the
-edge mirrors by Fresnel's formulas (`dynos/liquidglass.glsl`). There are two places that draw it:
+`physics/Optics.js`), it takes colour by how thick it is (Beer and Lambert), its edge bends what is behind it into a hook, and
+mirrors by Fresnel's formulas with the real index of crown glass (`dynos/liquidglass.glsl`). There are two places that draw it:
 
 | Where | Who draws it | Files |
 |---|---|---|
@@ -17,8 +17,8 @@ edge mirrors by Fresnel's formulas (`dynos/liquidglass.glsl`). There are two pla
 There is no plug-in: the code is part of our compositor and of our apps.
 
 There is one setting for all of it, in `~/.config/dynos/desktop.json`, on Constants > Appearance: `clearness`, `blur` (0 is none, 1 a Gaussian of
-8 pixels; it comes as 0.25), `bend` (how strongly the edge bends what is behind it) and `solid` (no glass at all). The desktop shell hands it
-to the compositor (`hyprctl dynos glass default dark 0.5 7 1 0.6 0.25`) and, in `~/.local/state/dynos/look.json`, to our apps, whose menus,
+8 pixels; it comes as 0.25), `bend` (how strongly the edge bends what is behind it, 0 to 1; it comes as 1) and `solid` (no glass at all). The desktop shell hands it
+to the compositor (`hyprctl dynos glass default dark 0.5 7 1 1 0.25`) and, in `~/.local/state/dynos/look.json`, to our apps, whose menus,
 dialogs and buttons draw their own (`common/Desk.cpp`, `look/GlassGround.qml`). The Island has no glass of its own, it only says where its
 surfaces are.
 
@@ -31,9 +31,23 @@ It is clear and not milky, and one glass from edge to edge: as soft and as reada
 soft middle; there was one, and it looked like a frame around a picture. What is behind is bent near the edge, as by a lens. How wide that
 edge is comes from the corner (`wideOf`): a little in a button or a menu, 1.8 times as much in a window or a panel as round as one. What
 shows its curve is the light on it: brighter where the edge turns to the lamp, darker where it turns away, by a power of the slope, so that
-it fades inwards without an end, and hardly any of it is left where words begin. `bend` lifts the pane from what is behind it, by 5 to 28
-pixels. The level middle lies lower, so nothing jumps where the edge ends, and light is never moved further than 22 pixels, 40 in a window:
-that is as far as a pane looks around itself when something changes.
+it fades inwards without an end, and none of it is left where words begin.
+
+The bend itself is a law of its own and not the path of a ray through the drop (`glassBend`). At the rim of a window the light comes from 72
+pixels further in, and the less the deeper one looks, with the third power of what is left of the 46 pixels that bend. So what is seen runs
+outwards first, turns in a wide arc 26 pixels from the rim, and runs in again: a straight line behind the glass comes back 40 pixels and
+ends in a round hook. The path of a ray makes such a hook too, but half as large, and a pane that is high above everything shows the same
+place for 8 pixels, which is a smear. In a small pane the bend reaches to the middle, so the Dock bends as a window does in proportion to
+its height: icons of twice the size make it bend twice as far, up to what a window has. Where a corner is tighter than that edge is wide,
+each of its two edges bends on its own and fades where the other begins, or the direction would jump on the diagonal and break every line.
+`bend` is how much of all this there is: 0 is a level pane, 1, as it comes, the whole. Light is never moved further than `GLASS_MOVES`: that
+is as far as a pane looks around itself when something changes.
+
+With a strong bend the glass is clear from the rim to where words begin, 16 pixels in a window and 5 in a menu: there it takes no dark or
+light colour for the sake of text, and dark glass gathers light, so the hook is seen over a dark wallpaper too. What is pressed together
+there is looked at five times for each pixel, and red a little further out than blue, as a prism does it. Both grow with the third power of
+`bend` (`glassStrong`), so in the middle of the slider the glass is a calm one.
+
 A fine line of light runs along the rim, brightest towards the lamp at the upper left and, weaker, across from it. The glass takes just as
 much of its own light or dark colour as the text on it needs (WCAG contrast, 7 unless a panel says something else), each pixel by itself:
 a rule that looks for the brightest light around here puts a dark cloud around it. The curve of that rule is nearly straight for the eye, or
@@ -101,8 +115,8 @@ lets the shell tell where its panes are and draws several panes of a panel in on
 | | hyprglass | dynOS |
 |---|---|---|
 | Shape of the edge | exponential falloff, or a quarter ellipse ("lens edge") | the drop's own surface, worked out for each size |
-| Bending | strength in pixels; Snell in "lens edge" only | Snell at both surfaces, always |
-| Colour fringe | an amount one chooses | the dispersion of BK7 glass |
+| Bending | strength in pixels; Snell in "lens edge" only | one law, in proportion to the size of the pane |
+| Colour fringe | an amount one chooses | fine, and only where the picture is pressed together |
 | Readable text | an extra layer, measured on an 8 x 8 grid, off by default | guaranteed for each pixel, always on |
 | Odd shapes | follows any outline (distance field from the panel's alpha) | rounded boxes, capsules, circles |
 | Glass over glass, video | watches what is drawn below | the compositor's own damage tracking |

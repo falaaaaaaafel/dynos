@@ -1,0 +1,7 @@
+[Unit]
+Description=Quick Share: can be seen by Android phones for ten minutes, and asks before anything comes in
+PartOf=dynos-session.target
+
+[Service]
+ExecStart=/usr/local/bin/dynos-quickshare receive
+Slice=background.slice

@@ -1,10 +1,11 @@
 """What may run without asking, and what the tools do."""
 import asyncio
 import os
+import re
 import unittest
 
 from fakes import HOME, Computer
-from dynio import state, tools
+from dynio import desk, state, tools
 
 # One call for every tool, with whether it asks: when only the user has spoken, after private text, after text from the web.
 RULES = [
@@ -17,6 +18,7 @@ RULES = [
     ("read", {"source": "clipboard"}, 0, 0, 0), ("find_files", {"name": "x"}, 0, 0, 0), ("remind", {"text": "", "at": "x"}, 0, 0, 0),
     ("reminders", {"action": "list"}, 0, 0, 0), ("calculate", {"expression": "1+1"}, 0, 0, 0), ("time_in", {"place": "London"}, 0, 0, 0),
     ("dates", {"start": "today"}, 0, 0, 0), ("memories", {}, 0, 0, 0), ("now", {"what": "time"}, 0, 0, 0), ("voice", {"name": "Bohrin"}, 0, 0, 0), ("nothing", {}, 0, 0, 0),
+    ("desk", {"action": "left"}, 0, 0, 0),
 ]
 
 
@@ -145,6 +147,29 @@ class Doing(unittest.TestCase):
         self.assertEqual(self.do("setting", {"name": "do not disturb", "value": "get"}, qs="true\n"), "Do not disturb is on.")
         with self.assertRaises(ValueError):
             self.do("setting", {"name": "volume", "value": "900"}, wpctl="Volume: 0.45")
+
+    def test_windows_and_desktops(self):
+        """Each thing has a name that the desktop knows, and an app is brought to the front before it is moved."""
+        actions = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../profile/airootfs/usr/share/dynos/shell/panels/Actions.js")
+        if os.path.exists(actions):  # a package is built from its own folder alone
+            with open(actions, encoding="utf-8") as f:
+                known = set(re.findall(r'^    \["([\w-]+)"', f.read(), re.M))
+            self.assertLessEqual(set(desk.DOES) - set(desk.ISLAND), known)
+        self.assertEqual(self.do("desk", {"action": "left"}), "On the left.")
+        self.assertEqual(self.computer.ran, [("qs", "-p", "/usr/share/dynos/shell", "ipc", "call", "desktop", "perform", "left")])
+        self.assertEqual(self.do("desk", {"action": "right", "app": "terminal"}, hyprctl='[{"class": "org.dynos.Quantum", "address": "0xabc1"}]'), "On the right.")
+        self.assertEqual([c[0] for c in self.computer.ran], ["hyprctl", "hyprctl", "hyprctl", "qs"])
+        with self.assertRaisesRegex(OSError, "is not open"):
+            self.do("desk", {"action": "right", "app": "terminal"}, hyprctl="[]")
+        self.assertEqual(self.do("desk", {"action": "desktop 3"}), "Desktop 3.")
+        self.assertEqual(self.computer.ran[-1], ("hyprctl", "eval", "hl.dispatch(hl.dsp.focus({ workspace = 3 }))"))
+        self.do("desk", {"action": "to desktop 2"})
+        self.assertEqual(self.computer.ran[-1], ("hyprctl", "eval", "hl.dispatch(hl.dsp.window.move({ workspace = 2 }))"))
+        self.do("desk", {"action": "jot", "text": "milk; $(reboot)"})
+        self.assertEqual(self.computer.ran[-1][-2:], ("jot", "milk; $(reboot)"))           # one argument, never a shell
+        for wrong in ("format", "desktop 3 }) os.execute(", "jot"):
+            with self.assertRaises(ValueError):
+                self.do("desk", {"action": wrong})
 
     def test_files(self):
         for name, text in (("Trip to Bali.txt", "Fly on 3 March."), (".secret.txt", "key"), ("photo.png", "a\0b")):

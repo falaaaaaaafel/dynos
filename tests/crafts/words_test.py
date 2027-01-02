@@ -59,6 +59,7 @@ class Names(unittest.TestCase):
             "Open in VectorCraft…": "Open in Vector…",
             "“{name}” is not a DeckCraft file": "“{name}” is not a Parallax file",
             "WordCraft": "Theorem",
+            r"About\nGridCraft": r"About\nTensor",
         }.items():
             self.assertEqual(words.names(text), wanted)
 

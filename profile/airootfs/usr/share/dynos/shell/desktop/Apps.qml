@@ -2,6 +2,10 @@ import QtQuick
 import Qt.labs.folderlistmodel
 import Quickshell
 import Quickshell.Io
+import "../dock/Folders.js" as Folders
+import "../dock/Groups.js" as Groups
+import "../dock/OwnIcon.js" as OwnIcon
+import "../look/FileIcons.js" as FileIcons
 
 // Apps: which window belongs to which, what lies in the Dock, and starting them.
 Item {
@@ -41,17 +45,21 @@ Item {
         const name = entry ? "dynos-app-" + entry.id.replace(/[^A-Za-z0-9._+-]/g, "_") : "", none = "dynos-app-application-x-executable"
         return name && there(name) ? name : !there(own) && there(none) ? none : ""     // `none`: it names a picture that nobody has
     }
+    readonly property string icons: share + "/dynos/icons"
+    function ownOf(id) { const file = OwnIcon.of(settings.kept.dockIcons, id, icons); return file && fileOf(file.slice(icons.length + 1, -4)) === file ? file : "" } // only while it is there
     function iconOf(id) {
+        const own = ownOf(id)
+        if (own) return urlOf(own)
         const entry = entryOf(id)
         const name = shaped(id) || entry && entry.icon || id
         return Quickshell.iconPath(Quickshell.iconPath(name, true) === "" && fileOf(name) || name, "application-x-executable")
     }
-    function ours(id) { return shaped(id) !== "" }
+    function ours(id) { return ownOf(id) !== "" || shaped(id) !== "" }
     // The icon theme is read once: it does not know the picture of an app that was installed after the start. These folders say when they change.
     property var pictures: ["/usr/share/icons/hicolor/scalable/apps", "/usr/local/share/icons/hicolor/scalable/apps", share + "/icons/hicolor/512x512/apps"]
     readonly property var files: {
         const found = {}
-        for (const folder of [packaged, renamed, homely]) for (let i = 0; i < folder.count; i++) found[folder.get(i, "fileName").replace(/\.[^.]*$/, "")] = folder.get(i, "filePath")
+        for (const folder of [packaged, renamed, homely, chosen]) for (let i = 0; i < folder.count; i++) found[folder.get(i, "fileName").replace(/\.[^.]*$/, "")] = folder.get(i, "filePath")
         return found
     }
     function fileOf(name) { return name[0] === "/" ? name : files[name] || "" }
@@ -59,6 +67,7 @@ Item {
     Pictures { id: packaged; folder: apps.urlOf(apps.pictures[0]) }
     Pictures { id: renamed; folder: apps.urlOf(apps.pictures[1]) }
     Pictures { id: homely }                  // made first, below: a folder that is not there is not watched
+    Pictures { id: chosen }                  // the same
     function urlOf(path) { return "file://" + path.split("/").map(encodeURIComponent).join("/") }
     readonly property var drawnHere: /(^|\/)(org\.dynos[.-]|dynos-)[^\/]*$/
     // name-apps gives the apps of the computer their pictures when they are installed. Those of this user alone, from Flathub and from
@@ -69,8 +78,10 @@ Item {
     function shape() { if (!shaping.running && asked !== mine) { asked = mine; shaping.running = true } }
     onMineChanged: shape()
     Process { id: shaping; command: ["/usr/local/lib/dynos/shape-icon", "--mine"]; onExited: { apps.made++; apps.shape() } }
-    function windowsOf(id) { return compositor.windows.filter(w => idOf(w) === id) }
+    function windowsOf(id) { const mine = Groups.members(settings.kept.dockGroups, id); return compositor.windows.filter(w => mine.includes(idOf(w))) }
+    function placeOf(id) { const group = Groups.of(settings.kept.dockGroups, id); return group && settings.kept.pinned.includes(group.id) ? group.id : id } // where it is in the Dock
 
+    readonly property string front: compositor.window ? idOf(compositor.window) : ""
     readonly property string active: compositor.window ? idOf(compositor.window) : "org.dynos.Vault"
     readonly property var all: [...DesktopEntries.applications.values].filter(e => !e.noDisplay).sort((a, b) => a.name.localeCompare(b.name))
     readonly property var running: {
@@ -118,33 +129,44 @@ Item {
         return mine[(mine.indexOf(compositor.active) + way + mine.length) % mine.length] || ""
     }
     property var hidden: ({})             // id: the windows that went when it was hidden
-    function hide(id) {
-        const up = windowsOf(id).filter(w => !compositor.minimized.includes(w.address)).map(w => w.address)
+    function hide(id, here) {             // here: only those on this desktop
+        const up = windowsOf(id).filter(w => !compositor.minimized.includes(w.address) && (!here || !compositor.desktop || w.workspace.id === compositor.desktop.id)).map(w => w.address)
         if (up.length) hidden[id] = up
         for (const address of up) compositor.tell("minimize " + address)
     }
+    function hideOthers(id) { for (const other of running) if (other !== id) hide(other) }
     function quit(id) { for (const w of windowsOf(id)) compositor.close(w.address) }
+    function end(id) { for (const w of windowsOf(id)) compositor.kill(w.address) } // at once, what was not saved is lost
 
     // What lies in the Trash: its picture shows whether there is anything. A folder that is not there yet cannot be watched.
     readonly property string share: Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share"
     readonly property string bin: share + "/Trash"
     FolderListModel { id: trash; showHidden: true; sortField: FolderListModel.Unsorted }
-    Process { command: ["mkdir", "-p", "-m", "700", apps.bin, apps.bin + "/files", apps.bin + "/info", apps.pictures[2]]; running: true; onExited: { trash.folder = apps.urlOf(apps.bin + "/files"); homely.folder = apps.urlOf(apps.pictures[2]) } }
+    Process { command: ["mkdir", "-p", "-m", "700", apps.bin, apps.bin + "/files", apps.bin + "/info", apps.pictures[2], apps.icons]; running: true; onExited: { trash.folder = apps.urlOf(apps.bin + "/files"); chosen.folder = apps.urlOf(apps.icons); homely.folder = apps.urlOf(apps.pictures[2]) } }
 
     readonly property var dock: {
-        const line = n => ({ id: "line" + n, kind: "line" })
+        const line = n => ({ id: "line" + n, kind: "line" }), count = {}
+        for (const w of compositor.windows) { const id = idOf(w); count[id] = (count[id] || 0) + 1 }
+        const calls = new Set(compositor.windows.filter(w => (compositor.urgent || []).includes(w.address)).map(idOf))
         const app = id => {
             const said = badges[id.toLowerCase()] || { count: 0, percent: -1 }
-            return { id: id, kind: "app", name: nameOf(id), source: iconOf(id), plate: !ours(id), running: running.includes(id), starting: starting[id] !== undefined, progress: said.percent / 100, badge: said.count > 999 ? "999+" : said.count ? String(said.count) : "" }
+            return { id: id, kind: "app", name: nameOf(id), source: iconOf(id), plate: !ours(id), running: running.includes(id), windows: count[id] || 0, front: id === front, urgent: !!said.urgent || calls.has(id), starting: starting[id] !== undefined, progress: said.percent / 100, badge: said.count > 999 ? "999+" : said.count ? String(said.count) : "" }
         }
-        const pinned = settings.kept.pinned.filter(id => entryOf(id)), extra = running.filter(id => !pinned.includes(id)).reverse()
-        const late = settings.kept.dockRecents ? recents.filter(id => !running.includes(id) && !pinned.includes(id) && entryOf(id)).slice(0, 3) : []
+        const groups = Groups.clean(settings.kept.dockGroups), members = id => (groups.find(g => g.id === id) || { apps: [] }).apps.filter(a => entryOf(a) || running.includes(a))
+        const group = id => {
+            const all = members(id).map(app), calling = all.some(a => a.urgent), calls_ = all.reduce((n, a) => n + (parseInt(a.badge, 10) || 0), 0)
+            return { id: id, kind: "app", group: true, name: Groups.nameOf(all.map(a => a.name)), source: "", plate: true, parts: all.slice(0, Groups.SHOWN).map(a => ({ source: a.source, plate: a.plate })), running: all.some(a => a.running),
+                windows: all.reduce((n, a) => n + a.windows, 0), front: all.some(a => a.front), urgent: calling, starting: false, progress: -1, badge: calls_ > 999 ? "999+" : calls_ ? String(calls_) : "" }
+        }
+        const pinned = settings.kept.pinned.filter(id => Groups.is(id) ? members(id).length : entryOf(id)), shown = pinned.concat(...pinned.filter(Groups.is).map(members)), extra = running.filter(id => !shown.includes(id)).reverse()
+        const late = settings.kept.dockRecents ? recents.filter(id => !running.includes(id) && !shown.includes(id) && entryOf(id)).slice(0, 3) : []
         const away = settings.kept.minimizeIntoApp ? [] : compositor.windows.filter(w => compositor.minimized.includes(w.address))
-        const grid = { id: "apps", kind: "app", name: "Horizon", source: Qt.resolvedUrl("../look/horizon.png"), plate: false, running: false, starting: false, progress: -1, badge: "" }
-        const first = pinned.map(app)
+        const grid = { id: "apps", kind: "app", name: "Horizon", source: Qt.resolvedUrl("../look/horizon.png"), plate: false, always: true, running: false, starting: false, progress: -1, badge: "" }
+        const first = pinned.map(id => Groups.is(id) ? group(id) : app(id))
         first.splice(1, 0, grid)          // beside the files, as on a Mac
         return first.concat(extra.length + late.length ? [line(1)] : [], extra.map(app), late.map(app), [line(2)],
             away.map(w => ({ id: w.address, kind: "window", name: w.title, source: iconOf(idOf(w)), plate: !ours(idOf(w)), progress: -1, badge: "" })),
+            Folders.clean(settings.kept.dockFolders).map(f => ({ id: Folders.idOf(f.path), kind: "stack", own: true, name: Folders.nameOf(f.path, settings.home), source: FileIcons.of({ folder: true, name: Folders.nameOf(f.path, settings.home), path: f.path }, 64, settings.home, settings.dark === true, String(settings.kept.accent)), plate: false, progress: -1, badge: "" })),
             [{ id: "downloads", kind: "stack", name: "Downloads", source: Quickshell.iconPath("dynos-downloads"), plate: false, progress: -1, badge: "" },
              { id: "trash", kind: "trash", name: "Trash", source: Quickshell.iconPath(trash.count ? "dynos-trash-full" : "dynos-trash"), plate: false, progress: -1, badge: "" }])
     }

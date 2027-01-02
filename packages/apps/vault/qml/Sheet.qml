@@ -11,7 +11,8 @@ FocusScope {
     property bool open: false
     property string title: ""
     property string text: ""
-    property real wide: 420
+    property bool brief: false            // only words: a small card, its buttons as wide as each other
+    property real wide: brief ? 280 : 420
     property var buttons: []              // [{ id, label, accent, danger, off }], the last one is the usual
     property alias extra: extra.data      // left of the buttons
     default property alias content: body.data
@@ -43,8 +44,8 @@ FocusScope {
             id: column
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: Corner.PAD }
             spacing: 14
-            Text { width: parent.width; visible: text !== ""; text: sheet.title; wrapMode: Text.Wrap; color: sheet.look.text; font { family: sheet.look.font; pixelSize: 15; weight: Font.DemiBold } }
-            Text { width: parent.width; visible: text !== ""; text: sheet.text; wrapMode: Text.Wrap; maximumLineCount: 12; elide: Text.ElideRight; color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 13 } }
+            Text { width: parent.width; visible: text !== ""; text: sheet.title; wrapMode: Text.Wrap; color: sheet.look.text; font { family: sheet.look.font; pixelSize: sheet.brief ? 13 : 15; weight: Font.Bold } }
+            Text { width: parent.width; visible: text !== ""; text: sheet.text; wrapMode: Text.Wrap; maximumLineCount: 12; elide: Text.ElideRight; color: sheet.brief ? sheet.look.text : sheet.look.quiet; font { family: sheet.look.font; pixelSize: sheet.brief ? 12 : 13 } }
             Item { id: body; width: parent.width; height: childrenRect.height; visible: height > 0 }
             Item {
                 width: parent.width
@@ -55,7 +56,7 @@ FocusScope {
                     spacing: 8
                     Repeater {
                         model: sheet.buttons
-                        GlassButton { required property var modelData; look: sheet.look; text: modelData.label; accent: modelData.accent === true; enabled: !modelData.off; onClicked: sheet.pressed(modelData.id) }
+                        GlassButton { required property var modelData; width: sheet.brief ? (column.width - 8 * (sheet.buttons.length - 1)) / sheet.buttons.length : implicitWidth; look: sheet.look; text: modelData.label; accent: modelData.accent === true; enabled: !modelData.off; onClicked: sheet.pressed(modelData.id) }
                     }
                 }
             }

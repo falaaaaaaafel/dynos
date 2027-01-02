@@ -22,6 +22,7 @@ layout(std140, binding = 0) uniform buf {
     float shine;
     float shadow;
     float broad;                          // how much wider than usual the bent edge is
+    float bend;                           // and how much it bends, 0..1
 };
 layout(binding = 1) uniform sampler2D soft; // what is behind, blurred
 
@@ -50,12 +51,21 @@ void main() {
         int   i = int(min(t, 30.999));
         float slope = mix(entry(slopeA, slopeB, i), entry(slopeA, slopeB, i + 1), f), thick = mix(entry(riseA, riseB, i), entry(riseA, riseB, i + 1), f);
         slope = atan(tan(slope) * steeper);
-        float inwards = glassWithin(glassBend(slope, thick, gap), 22.0 * broad).g;
+        float press;
+        vec2  inwards = glassBend(at, halfPane, radius, depth, outward, GLASS_MOVES, bend, press);
         vec2  px = part.zw / size, here = part.xy + qt_TexCoord0 * part.zw;
         float aside = (thick + gap) * tan(max(3.14159265 - 2.0 * slope, 0.0) * 0.5); // where the edge mirrors from
-        vec3  around = toLight(filled(texture(soft, clamp(here + outward * min(aside, 22.0 * broad) * px, 0.0, 1.0))));
-        vec3  below = toLight(filled(texture(soft, here - outward * inwards * px)));
-        vec3  seen = glassShow(below, around, outward, slope, thick / wide, vec4(toLight(body.rgb), body.a), inkLight, contrast, shine, broad);
+        vec3  around = toLight(filled(texture(soft, clamp(here + outward * min(aside, glassFar(halfPane, GLASS_MOVES)) * px, 0.0, 1.0))));
+        vec2  from = here - inwards * px;
+        vec3  behind = filled(texture(soft, from));
+        float apart = glassApart(press);
+        if (apart > 0.05) { // as in glassrim.frag
+            vec2 next = outward * apart * px;
+            behind = behind * GLASS_HERE + filled(texture(soft, from + next)) * GLASS_OUTER + filled(texture(soft, from - next)) * GLASS_INNER
+                   + filled(texture(soft, from + 2.0 * next)) * GLASS_OUTER2 + filled(texture(soft, from - 2.0 * next)) * GLASS_INNER2;
+        }
+        vec3  below = toLight(behind);
+        vec3  seen = glassShow(below, around, outward, slope, thick / wide, vec4(toLight(body.rgb), body.a), inkLight, contrast, shine, vec2(broad, bend));
         colour = vec4(toScreen(seen), 1.0) * cover;
     }
     colour += vec4(0.0, 0.0, 0.0, dark) * (1.0 - cover);

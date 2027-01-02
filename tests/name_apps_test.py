@@ -18,6 +18,11 @@ ok("every named app has its picture", wanted <= there, sorted(wanted - there))
 ok("no picture is left over", there <= wanted, sorted(there - wanted))
 ok("no two pictures are the same", len({p.read_bytes() for p in pictures.glob("*.svg")}) == len(there))
 for p in pictures.glob("*.svg"): xml.dom.minidom.parse(str(p))
+glass = {p.stem for p in (ROOT / "usr/share/dynos/gtk/glass").glob("*.css")}
+told = re.search(r'name = "dynos-own-glass", match = { class = "\^\((.*?)\)\$" }', (ROOT / "usr/share/dynos/hyprland.lua").read_text())
+ok("the apps on glass are those that the compositor knows", glass and told and set(told[1].replace("\\\\", "").split("|")) == glass <= set(apps), [sorted(glass), told and told[1]])
+def start(app, before):   # what stands before its command
+    return " ".join(w for w in (f"env G_RESOURCE_OVERLAYS=/org/gtk/libgtk/theme/Empty/gtk.css=/usr/share/dynos/gtk/glass/{app}.css" if app in glass else "", before.removeprefix("env ") if app in glass else before, "") if w) + " " * bool(before or app in glass)
 
 with tempfile.TemporaryDirectory() as d:
     box = Path(d); source, ours = box / "usr/share/applications", box / "usr/local/share/applications"
@@ -41,12 +46,23 @@ with tempfile.TemporaryDirectory() as d:
         text = (ours / f"{app}.desktop").read_text(); main = text.split("[Desktop Action")[0]
         if value == ["hidden"]: good = "NoDisplay=true" in main
         else: good = all(re.search(f"^{k}={re.escape(v)}$", main, re.M) for k, v in zip(("Name", "GenericName", "Icon"), value)) and "Name[de]" not in main and (f"Old {app}" in main or value[0] in ("Quark", "Meridian")) and all(w in main for w in value[3:4])
-        if not good or "Name=New Window" not in text or f"\nExec={value[5] + ' ' if len(value) > 5 else ''}run %U\n" not in main: bad.append(app)
+        if not good or "Name=New Window" not in text or f"\nExec={start(app, value[5] if len(value) > 5 else '')}run %U\n" not in main: bad.append(app)
     ok("each app has its name, its picture and its old name to search for", not bad, bad)
     ok("it calls itself by its new name", [english("iotas", t) for t in said["iotas"]] == ["Quark", "Welcome to Quark", "Open {0} in Quark", "Quark", "https://iotas.example/Iotas", "Note"], [english("iotas", t) for t in said["iotas"]])
     ok("a name that is an ordinary word stays a word", [english("gnome-maps", t) for t in said["gnome-maps"]] == ["Meridian", "About Meridian", "Maps are drawn by many", "Heatmaps"])
     theirs = words / "en_US/LC_MESSAGES/shotwell.mo"; ok("English texts that came with an app stay", theirs.is_file() and not list(theirs.parent.glob("iotas*")))
-    text = (ours / "org.gnome.Resources.desktop").read_text(); ok("Entropy is started with our names last, and not by D-Bus", re.search(r"^Exec=env XDG_DATA_DIRS=\S*:/usr/local/share \S", text, re.M) and "DBusActivatable" not in text, text)
+    text = (ours / "org.gnome.Resources.desktop").read_text(); ok("Entropy is started with our names last, and not by D-Bus", re.search(r"^Exec=env (\S+ )?XDG_DATA_DIRS=\S*:/usr/local/share \S", text, re.M) and "DBusActivatable" not in text, text)
+    # What D-Bus starts does not hear what stands before the command, so the program itself is started.
+    service = box / "usr/share/dbus-1/services/org.gnome.Maps.service"; service.parent.mkdir(parents=True); service.write_text("[D-BUS Service]\nName=org.gnome.Maps\nExec=/usr/share/gnome-maps/org.gnome.Maps --gapplication-service\n")
+    f = source / "org.gnome.Maps.desktop"; kept = f.read_text(); f.write_text(kept.replace("Exec=run %U", "Exec=gapplication launch org.gnome.Maps %U")); run(); text = (ours / f.name).read_text()
+    ok("Meridian is started itself, so it lies on glass", f"\nExec={start('org.gnome.Maps', '')}/usr/share/gnome-maps/org.gnome.Maps %U\n" in text, text); f.write_text(kept); run()
+    # The family of Chromium begins as Chromium does here; Electron and what somebody put there himself stay as they are.
+    first = box / "usr/lib/chromium/initial_preferences"; first.parent.mkdir(parents=True); first.write_text("{}"); family = [box / p for p in ("opt/google/chrome/chrome", "opt/brave-bin/brave", "opt/code/code", "usr/lib/electron39/electron", "opt/microsoft/msedge/msedge")]
+    for p in family: p.parent.mkdir(parents=True); p.write_text(""); (p.parent / "chrome_100_percent.pak").write_text("")
+    (family[4].parent / first.name).write_text("mine"); run(); run(); links = [p.parent / first.name for p in family]
+    ok("a browser like Chromium begins like it", [str(l.readlink()) if l.is_symlink() else l.exists() for l in links] == ["/usr/lib/chromium/initial_preferences"] * 2 + [False] * 2 + [True] and links[4].read_text() == "mine", links)
+    for p in family[:2]: p.unlink(); (p.parent / "chrome_100_percent.pak").unlink()
+    run(); ok("and nothing is left of it when the browser is gone", not any(p.parent.exists() for p in family[:2]) and family[2].exists() and first.exists() and links[4].exists())
     titles = (box / "usr/local/share/dynos/names").read_text().splitlines(); ok("titles of windows get the names too", "iotas\tIotas\tQuark" in titles and "maps\tMaps\tMeridian" in titles and all(l.count("\t") == 2 for l in titles), titles)
     shown = box / "usr/local/share/icons/hicolor/scalable/apps"; link = shown / "org.gnome.Lollypop.svg"
     ok("an app that shows its own picture shows ours", link.is_symlink() and str(link.readlink()) == "/usr/share/icons/hicolor/scalable/apps/dynos-resonance.svg", sorted(p.name for p in shown.iterdir()))

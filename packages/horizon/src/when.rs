@@ -27,7 +27,7 @@ impl Day {
         let m = if mp < 10 { mp + 3 } else { mp - 9 };
         (yoe + era * 400 + i64::from(m <= 2), m, doy - (153 * mp + 2) / 5 + 1)
     }
-    fn name(self) -> &'static str { ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"][self.0.rem_euclid(7) as usize] }
+    pub fn name(self) -> &'static str { ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"][self.0.rem_euclid(7) as usize] }
     pub fn long(self) -> String { let (y, m, d) = self.parts(); format!("{}, {d} {} {y}", self.name(), MONTHS[m as usize - 1].0) }
     fn months(self, by: i64) -> Option<Day> { let (y, m, d) = self.parts(); let all = y * 12 + m - 1 + by; let (y, m) = (all.div_euclid(12), all.rem_euclid(12) + 1); Day::of(y, m, d.min(length(y, m))) }
     /// 1 to 53, as in ISO 8601.
@@ -39,7 +39,7 @@ const MONTHS: [(&str, &[&str]); 12] = [("January", &["jan", "januari"]), ("Febru
 fn month(word: &str) -> Option<i64> { MONTHS.iter().position(|(n, o)| n.eq_ignore_ascii_case(word) || o.contains(&word)).map(|i| i as i64 + 1) }
 
 /// A date as people write it. Without a year it is the next one.
-fn day(text: &str, today: Day) -> Option<Day> {
+pub fn day(text: &str, today: Day) -> Option<Day> {
     let text = text.trim().trim_end_matches('?').trim();
     let (year, ..) = today.parts();
     match text {
@@ -83,7 +83,7 @@ fn far(days: i64) -> String {
 }
 
 /// "3 weeks", "45 hari": how far, or in months.
-fn span(text: &str) -> Option<(i64, i64)> {
+pub fn span(text: &str) -> Option<(i64, i64)> {
     let (mut days, mut months, mut any) = (0i64, 0i64, false);
     let mut words = text.split_whitespace().filter(|w| !matches!(*w, "and" | "dan"));
     while let Some(w) = words.next() {
@@ -154,10 +154,10 @@ impl Zones {
     }
 }
 
-struct Clock { day: Day, minutes: i64, behind: i64 }
+pub struct Clock { pub day: Day, pub minutes: i64, pub behind: i64 }
 
 /// What a clock there shows. Only one thread asks, and nothing else here reads the zone while it is another one.
-fn there(zone: Option<&str>, at: i64) -> Clock {
+pub fn there(zone: Option<&str>, at: i64) -> Clock {
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     let t = at as libc::time_t;
     unsafe {
@@ -176,10 +176,10 @@ unsafe extern "C" { fn tzset(); }
 pub fn today(now: i64) -> Day { there(None, now).day }
 pub fn hour(now: i64) -> i64 { there(None, now).minutes / 60 }
 
-fn clock(minutes: i64) -> String { format!("{:02}:{:02}", minutes / 60, minutes % 60) }
+pub fn clock(minutes: i64) -> String { format!("{:02}:{:02}", minutes / 60, minutes % 60) }
 
 /// 3pm, 15:30, 7.15 am, noon, jam 9
-fn of_day(text: &str) -> Option<i64> {
+pub fn of_day(text: &str) -> Option<i64> {
     let text = text.trim();
     let text = text.strip_prefix("jam ").or_else(|| text.strip_prefix("pukul ")).unwrap_or(text);
     match text { "noon" => return Some(720), "midnight" => return Some(0), _ => {} }

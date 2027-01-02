@@ -6,7 +6,7 @@ the sentence needs more than this. It only takes a sentence that fits a pattern 
 import re
 from datetime import datetime, timedelta
 
-from . import facts
+from . import desk, facts
 
 ONES = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
                                    "seventeen eighteen nineteen".split())}
@@ -18,7 +18,7 @@ AFTER = r"(?: (?:please|for me|now|right now|thanks|thank you|dong|ya|sekarang|s
 OPEN = r"(?:open|launch|start|run|buka|bukakan|bukain|jalankan)"
 ON, OFF = r"(?:on|enable|activate|nyalakan|hidupkan|aktifkan|nyalain)", r"(?:off|disable|deactivate|matikan|nonaktifkan|matiin)"
 SWITCHES = {"wifi": r"(?:the )?(?:wi-?fi|wireless)", "bluetooth": r"(?:the )?bluetooth", "dark mode": r"(?:the )?(?:dark mode|dark theme|mode gelap|tema gelap)",
-            "do not disturb": r"(?:the )?(?:do not disturb|dnd|jangan ganggu|mode jangan ganggu|mode senyap)"}
+            "do not disturb": r"(?:the )?(?:do not disturb|dnd|jangan ganggu|mode jangan ganggu|mode senyap|focus mode|focus|mode fokus|fokus)"}
 LEVELS = {"volume": (r"(?:the )?(?:volume|sound|suara|suaranya|volumenya)", "louder", "quieter|softer"),
           "brightness": (r"(?:the )?(?:screen )?(?:brightness|screen|display|kecerahan|kecerahan layar|layar|layarnya)", "brighter", "dimmer|darker")}
 MORE = r"(?:turn up|raise|increase|naikkan|naikan|tambah|besarkan|keraskan|kencangkan|terangkan)"
@@ -147,7 +147,7 @@ def parse(text, is_app=lambda name: False, now=None):
         from .voices import find
         if find(m[1]):
             return "voice", {"name": find(m[1]).name}
-    m = re.fullmatch(r"(?i)(?:.*?\b)?(?:remember|ingat|ingatlah|catat)(?: that| bahwa| kalau)? (.+)", said) if re.match(r"(?:remember|ingat|ingatlah|catat) (?!me )", s) else None
+    m = re.fullmatch(r"(?i)(?:.*?\b)?(?:remember|ingat|ingatlah|catat)(?: that| bahwa| kalau)? (.+)", said) if re.match(r"(?:remember|ingat|ingatlah|catat (?:bahwa|kalau)) (?!me )", s) else None
     if m and not re.match(r"(?i)(?:when|how|who|what|where|the time|to )", m[1]):
         return "remember", {"fact": m[1]}
     if full(r"what do you (?:remember|know)(?: about me)?|apa (?:saja )?yang kamu ingat(?: tentang saya)?"):
@@ -164,6 +164,9 @@ def parse(text, is_app=lambda name: False, now=None):
             return "open_page", {"address": m[1]}
         if is_app(_app(m[1])):
             return "open_app", {"name": _app(m[1])}
+    found = desk.parse(n, re.sub("(?i)^" + POLITE, "", said), is_app)
+    if found:
+        return "desk", found
 
     found = _question(n, now)
     if found:

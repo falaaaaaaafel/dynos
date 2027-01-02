@@ -49,7 +49,8 @@ ShellRoot {
     MenuServer {
         id: served
         menus: Menus.join(Menus.of({ id: catalogue.active, name: catalogue.nameOf(catalogue.active), windows: catalogue.windowsOf(catalogue.active), active: wm.window ? wm.active : "",
-            minimized: wm.minimized, full: !!wm.window && wm.window.fullscreen > 0 }, os.act), wm.window ? handed.titlesOf(wm.active) : null)
+            minimized: wm.minimized, full: !!wm.window && wm.window.fullscreen > 0, kept: !!wm.window && wm.window.pinned,
+            displays: wm.window ? Menus.displays(Quickshell.screens, os.screen.name) : [] }, os.act), wm.window ? handed.titlesOf(wm.active) : null)
         system: () => Menus.system(os.act)
         load: (menu, done) => handed.items(menu.entry, menu, done)
     }
@@ -60,26 +61,31 @@ ShellRoot {
     Switcher { id: switcher; desk: os }
     Horizon { id: horizon; desk: os }
     Corners { desk: os }
+    RoundScreen { desk: os }
     Questions { id: questions; desk: os }
     AirDrop { id: airdrop; desk: os; name: "dynos-airdrop" }
     Permission { desk: os }
     Share { id: sharing; desk: os }
 
     // The compositor draws the glass and moves the windows: it gets the same look and the same physics.
-    readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.clearness, prefs.kept.bend, prefs.kept.blur, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.tempo, prefs.kept.minimizeEffect, prefs.kept.edgeTiling])
+    readonly property string worldly: JSON.stringify([theme.dark, theme.solid, prefs.kept.clearness, prefs.kept.bend, prefs.kept.blur, prefs.kept.dockBlur, prefs.kept.gravity, prefs.kept.friction, prefs.kept.amount, prefs.kept.tempo, prefs.kept.minimizeEffect, prefs.kept.edgeTiling])
     onWorldlyChanged: inform()
     Component.onCompleted: { Quickshell.watchFiles = false; inform() }     // an update changes these files: it is for the next login
     function inform() {
-        const k = prefs.kept, shade = theme.dark ? "dark" : "light", clear = Math.max(0, Math.min(1, k.clearness)), edge = " 1 " + Math.max(0.01, Math.min(1, k.bend)) + " " + Math.max(0, Math.min(1, k.blur)) // at a bend of 0 there would be no edge at all
+        const k = prefs.kept, shade = theme.dark ? "dark" : "light", clear = Math.max(0, Math.min(1, k.clearness)), edge = " 1 " + Math.max(0.01, Math.min(1, k.bend)) + " " // at a bend of 0 there would be no edge at all
+        const blur = Math.max(0, Math.min(1, k.blur)), dockBlur = k.dockBlur < 0 ? blur : Math.min(1, k.dockBlur)
         Object.assign(Newton.world, { gravity: k.gravity, friction: k.friction, amount: k.amount, tempo: k.tempo })
         for (const what of ["gravity", "friction", "amount", "tempo"]) wm.tell("physics " + what + " " + k[what])
         hurry(k.tempo)
         wm.tell("effect " + k.minimizeEffect + " 0")
         wm.tell("edges " + (k.edgeTiling ? "on" : "off"))
-        wm.tell("glass default " + shade + " " + clear + " 7" + edge)
-        // Nothing is read on the Dock itself, so in the light it may be clear. In the dark it is dark, whatever picture is below.
-        wm.tell("glass dynos-dock " + shade + " " + (theme.dark ? 0.6 * clear + " 9.5" : Math.min(1, clear + 0.05) + " 1") + edge)
-        wm.tell("glass dynos-switcher " + shade + " " + clear + " 4.5" + edge)
+        wm.tell("sheets " + (theme.solid ? "off" : "on")) // the office apps, whose glass is drawn by the compositor alone
+        wm.tell("glass default " + shade + " " + clear + " 7" + edge + blur)
+        // Nothing is read on the Dock itself, so in the light it may be clear. In the dark it is dark, whatever picture is below, as far as
+        // the glass is soft: who wants none of the blur wants to see through it, and through smoke nothing is seen.
+        const soft = Math.min(1, dockBlur / 0.25), smoke = (1 - 0.4 * soft) * clear + " " + (1 + 8.5 * soft)
+        wm.tell("glass dynos-dock " + shade + " " + (theme.dark ? smoke : Math.min(1, clear + 0.05) + " 1") + edge + dockBlur)
+        wm.tell("glass dynos-switcher " + shade + " " + clear + " 4.5" + edge + blur)
     }
 
     // The movements that the compositor takes from hyprland.lua: a desktop on its spring (dynos/Spaces.hpp), and how long a window fades.
@@ -115,7 +121,7 @@ ShellRoot {
         recents: () => catalogue.recents.filter(id => catalogue.entryOf(id)).map(id => ({ label: catalogue.nameOf(id), run: () => catalogue.open(id) })),
         focus: address => wm.raise(address),
         hide: () => catalogue.hide(catalogue.active),
-        hideOthers: () => { for (const id of catalogue.running) if (id !== catalogue.active) catalogue.hide(id) },
+        hideOthers: () => catalogue.hideOthers(catalogue.active),
         showAll: () => { for (const a of wm.minimized) wm.tell("restore " + a) },
         quit: () => catalogue.quit(catalogue.active),
         emoji: () => os.island("input"),
@@ -124,6 +130,9 @@ ShellRoot {
         placeBack: () => wm.placeBack(wm.active),
         center: () => wm.dispatch("hl.dsp.window.center()"),
         place: (x, y, w, h) => wm.place(wm.active, x, y, w, h),
+        keep: yes => wm.keep(wm.active, yes),
+        keepOrNot: () => { if (wm.window) wm.keep(wm.active, !wm.window.pinned) },
+        carry: display => wm.carry(wm.active, display),
         fullScreen: () => wm.dispatch("hl.dsp.window.fullscreen({ mode = \"fullscreen\" })"),
         apps: () => horizon.toggle(),
         mission: () => overview.toggle("all"),
@@ -153,7 +162,7 @@ ShellRoot {
     function search(words) { horizon.toggle(); if (horizon.open && words) horizon.find(words) }
     function options() {                  // Option on its own: the menus, and away again
         handed.again()
-        if (sheets.open) return sheets.close()
+        if (sheets.open) return sheets.owner === "dock" ? undefined : sheets.close() // that of the Dock has other rows while ⌥ is held
         if (served.open) return served.hide()
         served.show(Math.min(1, served.menus.length - 1))
     }
@@ -162,6 +171,7 @@ ShellRoot {
         function mission(what: string): void { overview.toggle(what || "all") }
         function horizon(find: string): void { os.search(find) }
         function apps(find: string): void { os.search(find) } // its name before
+        function perform(action: string): void { horizon.perform(action) } // Dynio, when it is told to (Actions.js)
         function menu(which: int): void { served.show(which) }
         function systemMenu(): void { served.show(-1) }
         function about(): void { questions.about() }

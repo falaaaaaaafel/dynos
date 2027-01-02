@@ -2,7 +2,7 @@
 """The bar of a window and its three lights: one law (shell/look/Corner.js, 5), and everybody who writes the numbers down again
 has the same ones. Then a picture of a window of dynOS is measured: are the lights where the law puts them?
 usage: bar_test.py [DYNOSHELL, changed or not]       Needs PySide6."""
-import math, os, re, subprocess, sys, tempfile
+import colorsys, json, math, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,10 +50,55 @@ pads = lambda name: int(re.search(name, css).group(1))
 ok("in Firefox: the first light", pads(r"padding-inline: (\d+)px 0 !important;\s*/\* and 4 px") + 4 + room == SIDE)
 ok("in Firefox: the middle of the bar", pads(r"block-size: (\d+)px !important;") / 2 + room == BAR / 2)
 ok("in Firefox: its size and the gap", pads(r"\n    width: (\d+)px") == LIGHT and 2 * pads(r"padding: 0 (\d+)px !important;\s*/\* no gap") == GAP)
+glass = (SHARE / "dynos/gtk/glass.css").read_text()
+edge, more_edge = (float(re.search(found, glass).group(1)) for found in (r"\) headerbar > windowhandle > box \{[^}]* padding: (\d+)px;", r"windowcontrols[.start]+:not\(\.empty\) \{ margin-left: (\d+)px"))  # what is pressed begins at the first, the lights after both
+ok("in GTK apps on glass: the first light and the middle of the bar", re.search(r"min-height: (\d+)px", glass).group(1) == f"{BAR:g}" and (edge, edge + more_edge) == (GAP, SIDE))
+ok("and their sheet lies in the glass as those of dynOS do", set(re.findall(r"margin: 0 (\d+)px (\d+)px (\d+)px", glass + "".join(f.read_text() for f in (SHARE / "dynos/gtk/glass").glob("*.css")))) == {(f"{GAP:g}",) * 3} and re.search(r"--sheet-round: (\d+)px", glass).group(1) == f"{law['WINDOW'] - GAP:g}")
+ok("each of them has the glass", all(f.read_text().startswith('@import url("file:///usr/share/dynos/gtk/glass.css");\n') for f in (SHARE / "dynos/gtk/glass").glob("*.css")))
 for f in sorted((SHARE / "dynos/lights").glob("*.svg")): ok(f"in lights/{f.name}", f'r="{LIGHT / 2:g}"' in f.read_text())
 ok("in the quick test", re.search(r"BAR, SIDE, LIGHT, GAP = (.*?)  ", (ROOT / "tests/bars/measure.py").read_text()).group(1) == ", ".join(f"{v:g}" for v in (BAR, SIDE, LIGHT, GAP)))
 loose = [f"{p.relative_to(ROOT)}: {m}" for p in [*(ROOT / "packages/apps").rglob("*.qml"), *(SHARE / "dynos/shell").rglob("*.qml")] for m in re.findall(r"barHeight: \d+|TrafficLights \{[^}]*?\bx: \d+", p.read_text())]
 ok("no app of dynOS has numbers of its own", not loose, " ".join(loose))
+
+# Chromium draws the strip of its tabs and the lights itself, from what it reads in the styles that DynoShell writes (TitleBars.js)
+wishes = json.loads((ROOT / "profile/airootfs/usr/lib/chromium/initial_preferences").read_text())
+ok("Chromium has a bar of its own, in the colours of the system", wishes["browser"]["custom_chrome_frame"] is True and wishes["extensions"]["theme"]["system_theme"] == 1)
+if len(sys.argv) > 1:
+    with tempfile.TemporaryDirectory() as folder:
+        island = Path(sys.argv[1])
+        if "function gtkCss(text, version, glass)" not in (island / "components/data/TitleBars.js").read_text():
+            island = Path(folder) / "dynoshell"; shutil.copytree(sys.argv[1], island, ignore=shutil.ignore_patterns(".git"))
+            for change in sorted((ROOT / "packages/dynoshell").glob("*.patch")): subprocess.run(["patch", "-p1", "-E", "-s", "-i", str(change)], cwd=island, check=True)
+        for name in ("WindowOptions", "WindowActions", "WindowRules", "Owned"):  # each in a room of its own, as QML has them
+            text = (island / f"components/data/{name}.js").read_text(); rooms = re.findall(r'^\.import "\w+\.js" as (\w+)', text, re.M)
+            names = re.findall(r"^(?:var|function) (\w+)", text, re.M)
+            js.evaluate(f"var {name} = (function () {{ {re.sub(r'^[.](pragma|import).*$', '', text, flags=re.M)}\n return {{ {', '.join(f'{n}: {n}' for n in names)} }} }})()")
+        said = js.evaluate(bare(island / "components/data/TitleBars.js")); ok("the styles can be made", not said.isError(), said.toString() if said.isError() else "")
+        styles = {v: js.evaluate(f"gtkCss('{{\"on\":true}}', {v})").toString() for v in (3, 4)}
+        # The glass of GTK apps is read in the place of an empty file, by GTK 4 alone, and not while windows are solid.
+        empty = "resource://" + js.evaluate("EMPTY").toString(); shine = {v: js.evaluate(f"gtkCss('{{\"on\":true}}', {v}, true)").toString() for v in (3, 4)}
+        ok("GTK apps get glass while windows are glass", shine[4] == f'@import url("{empty}");\n' + styles[4] and shine[3] == styles[3] and empty not in styles[4])
+        ok("name-apps names the same file", f'EMPTY = "{js.evaluate("EMPTY").toString()}"' in (ROOT / "profile/airootfs/usr/local/lib/dynos/name-apps").read_text())
+    # Where Chromium 159 puts a light that asks for no margin: measured in pictures. Two are 22 px apart; of a margin above it takes no less than 0.
+    for version, x, y in ((3, 28, 25), (4, 18, 30)):
+        seen = []
+        for n, name in enumerate(("close", "minimize", "maximize")):
+            above, right, below, left = map(float, re.search(rf"^windowcontrols button\.titlebutton(?:\.{name})+ {{[^}}]* margin: (\S+?)(?:px)? (\S+?)(?:px)? (\S+?)(?:px)? (\S+?)(?:px)?; min-width: 16px", styles[version], re.M).groups())
+            x += left; seen.append((x + 22 * n, y + (max(0, above) - below) / 2)); x += right
+        ok(f"in Chromium with GTK {version}", seen == [(middle + n * (LIGHT + GAP), BAR / 2) for n in range(3)], seen)
+    # Its tabs have no outlines where the strip stands out from a window by 1.3 to 1 or more.
+    def light(c): return sum(k * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for k, v in zip((0.2126, 0.7152, 0.0722), c))
+    def read(text, name): return tuple(int(re.search(rf"(?:--|@define-color ){name}:? #(\w{{6}})", text).group(1)[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    four = (SHARE / "dynos/gtk/4.css").read_text(); parts = four.split("@media (prefers-color-scheme: dark)")
+    grounds = {(3, "light"): (SHARE / "themes/dynOS/gtk-3.0/gtk.css").read_text(), (3, "dark"): (SHARE / "themes/dynOS-dark/gtk-3.0/gtk.css").read_text(), (4, "light"): parts[0], (4, "dark"): parts[1]}
+    for (version, kind), text in grounds.items():
+        asked = re.findall(r"^(headerbar\.header-bar\.titlebar, headerbar\.header-bar\.titlebar:backdrop) \{ background: shade\(mix\((.+?), (.+?), ([\d.]+)\), ([\d.]+)\); \}$", styles[version], re.M)
+        if len(asked) != 1 or styles[version].count("header-bar") != 2: ok(f"the strip of tabs with GTK {version}", False, asked); continue
+        _, ground, ink, much, shade = asked[0]; ground_of, ink_of = read(text, "desk"), read(text, "ink")
+        h, l, s = colorsys.rgb_to_hls(*(g + (i - g) * float(much) for g, i in zip(ground_of, ink_of)))  # mix() and shade() of GTK
+        strip = colorsys.hls_to_rgb(h, min(1, l * float(shade)), min(1, s * float(shade))); a, b = sorted((light(strip), light(ground_of)))
+        ok(f"the strip of tabs with GTK {version}, {kind}", (b + 0.05) / (a + 0.05) >= 1.3 and (ground, ink) == (("@theme_bg_color", "@theme_fg_color") if version == 3 else ("var(--window-bg-color)", "var(--window-fg-color)")),
+           f"#{''.join(f'{round(c * 255):02x}' for c in strip)}, {(b + 0.05) / (a + 0.05):.2f} to 1")
 
 # A picture of a window
 if len(sys.argv) > 1:

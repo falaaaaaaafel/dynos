@@ -11,6 +11,7 @@ class Places : public QObject {
   public:
     explicit Places(QObject* parent = nullptr);
     QVariantList     sections() const;
+    Q_INVOKABLE QVariantList usual() const;                    // the folders every home has, as rows
     Q_INVOKABLE void open(const QString& id);                  // a disk, a server or a phone: `opened` tells where it is
     Q_INVOKABLE void eject(const QString& id);
     Q_INVOKABLE void addFavourite(const QString& path, int at = -1);

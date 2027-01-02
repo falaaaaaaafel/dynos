@@ -15,7 +15,7 @@ Rectangle {
     signal wide(string id, real width)
     signal menu(real x, real y)
 
-    implicitHeight: Corner.STRIP
+    implicitHeight: 2 * Corner.LIGHT + 4   // one small line of words
     color: look.dark ? "#1e1e20" : "#ffffff"
 
     component Head: Item {

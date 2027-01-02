@@ -17,6 +17,7 @@ Item {
     property var files: []                // of Stack.fileOf, in order
     property string wanted: "auto"
     property string title: ""
+    property bool folder: true            // false: a group of apps, which no window of Vault shows
     property string edge: "bottom"
     property rect from: Qt.rect(0, 0, 0, 0) // the icon in the Dock
     property real ceiling: 60               // what is above belongs to the island
@@ -56,7 +57,7 @@ Item {
         else if (e.key === Qt.Key_Down) move(-up)
         else if (e.key === Qt.Key_Right && view === "grid") move(1)
         else if (e.key === Qt.Key_Left && view === "grid") move(-1)
-        else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) { if (at >= 0 && at < shown) chosen(files[at]); else folderChosen() }
+        else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) { if (at >= 0 && at < shown) chosen(files[at]); else if (folder) folderChosen() }
         else e.accepted = false
     }
 
@@ -75,7 +76,7 @@ Item {
             if (m.button === Qt.RightButton) menuHere(m.x, m.y); else tapped()
         }
         function menuHere(x, y) { const p = mapToItem(hold.of, x, y); if (file) hold.of.menuWanted(file, p.x, p.y) }
-        drag.target: file ? ghost : null
+        drag.target: file && !file.app ? ghost : null
         drag.threshold: 6
         Item {
             id: ghost
@@ -173,7 +174,7 @@ Item {
                 color: stack.look.text
                 font { family: stack.look.font; pixelSize: 15; weight: Font.DemiBold }
             }
-            GlassButton { anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter } look: stack.plain; glyph: "arrow-up-right"; text: "Open in Vault"; onClicked: stack.folderChosen() }
+            GlassButton { visible: stack.folder; anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter } look: stack.plain; glyph: "arrow-up-right"; text: "Open in Vault"; onClicked: stack.folderChosen() }
         }
         Text {
             visible: stack.files.length === 0

@@ -1,5 +1,6 @@
 import QtQuick
 import "../../shell/kit"
+import "Menus.js" as Menus
 
 // A window of Prism: the frame that all apps share, and what belongs into it.
 AppWindow {
@@ -16,6 +17,7 @@ AppWindow {
     heading: space.folio ? space.folio.title : "Prism"
     subtitle: !space.folio ? "" : space.folio.count > 1 ? (space.pdf ? "Page " + space.folio.labelOf(space.folio.current) + " of " + space.folio.count : (space.folio.current + 1) + " of " + space.folio.count) + (space.folio.dirty ? ", edited" : "") : space.folio.dirty ? "Edited" : ""
     frame.sideShown: space.sidebar && width > 620 && space.folio !== null
+    beside: GlassButton { id: sides; visible: space.width > 380 && space.folio !== null; look: window.frame.barLook; glyph: "panel-left"; opens: true; hint: "Sidebar"; onClicked: { const p = mapToItem(null, 0, height + 6); space.popup(Menus.sides(space.now), p.x, p.y, id => space.run(id)) } }
     leading: Leading { look: window.frame.barLook; space: space }
     tools: Tools { id: tools; look: window.frame.barLook; space: space }
     sidebar: Sidebar { anchors.fill: parent; look: window.look; space: space }
@@ -37,7 +39,7 @@ AppWindow {
         onMinimized: window.frame.minimize()
         onZoomed: window.frame.zoom(false)
         onFulled: window.visibility = window.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
-        onSidebarChanged: desk.remember("sidebar", String(sidebar))
+        onSideWantedChanged: desk.remember("sidebar", String(sideWanted))
     }
     Component.onCompleted: desk.offer(window, () => JSON.stringify(space.menus), id => space.ordered(id))
 }

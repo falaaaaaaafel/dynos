@@ -371,6 +371,7 @@ void        Prism::pickScreen() {
 // ---- one Prism for all windows ------------------------------------------------------------------------------------------------------------------------------
 namespace {
     constexpr auto NAME = "org.dynos.Prism", PATH = "/org/dynos/Prism";
+    const auto MARKS = QStringLiteral("markup:");              // no path: it goes before them
 }
 class PrismInstance : public QObject {
     Q_OBJECT
@@ -381,7 +382,7 @@ class PrismInstance : public QObject {
     void Open(const QStringList& paths) {
         QVariantList all;
         for (const auto& p : paths) if (p.startsWith('/')) all << QUrl::fromLocalFile(p);
-        emit m_prism.wanted(all);
+        emit m_prism.wanted(all, paths.contains(MARKS));
     }
 
   private:
@@ -393,12 +394,12 @@ QStringList Bus::absolute(const QStringList& given) {
         if (const auto p = g.startsWith("file:") ? QUrl(g).toLocalFile() : g; !p.isEmpty() && !p.contains("://")) all << QDir::cleanPath(QDir::current().absoluteFilePath(p));
     return all;
 }
-bool Bus::handedOver(const QStringList& given) {
+bool Bus::handedOver(const QStringList& given, bool marks) {
     auto bus = QDBusConnection::sessionBus();
     if (!bus.isConnected() || bus.registerService(NAME))
         return false;
     auto open = QDBusMessage::createMethodCall(NAME, PATH, NAME, "Open");
-    open << absolute(given);
+    open << (marks ? QStringList{MARKS} : QStringList{}) + absolute(given);
     return bus.call(open, QDBus::Block, 3000).type() == QDBusMessage::ReplyMessage; // it does not answer: then we do it
 }
 void Bus::serve(Prism& prism) {

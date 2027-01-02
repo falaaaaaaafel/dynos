@@ -16,12 +16,16 @@ Item {
     property string start: ""             // "": what the settings say
     property var picks: []                // chosen when the window opens
     property bool front: true             // questions about running jobs come up here
-    property bool wantsInfo: false
     property bool wantsLook: false        // at what is chosen, as soon as it is there
     signal newWindow(string location)
+    signal settingsWanted()
     signal closed()
     signal minimized()
     signal zoomed()
+    signal screened()                     // the whole screen, or no longer
+    property bool filled: false
+    signal aboutWanted(string path)       // a window that says everything about it
+    function infoOf(paths) { paths.forEach(p => { if (p) aboutWanted(p) }) }
     signal changedFiles()
 
     readonly property var jobs: vault.jobs
@@ -29,17 +33,24 @@ Item {
     readonly property alias tabs: tabs
     readonly property alias pages: pages
     readonly property alias hand: hand
+    readonly property alias conversion: conversion
     readonly property var page: pages.count > tab ? pages.itemAt(tab) : null
     readonly property var pane: page ? page.pane : null
+    function title(pane) {                // of its window and of its tab
+        if (!pane || !pane.list) return ""
+        const root = pane.location.startsWith("search:") ? vault.query(pane.location).root || "" : ""
+        return root ? "Searching “" + (root === vault.home ? "Home" : root.slice(root.lastIndexOf("/") + 1) || "Computer") + "”" : pane.list.title
+    }
     readonly property string location: pane ? pane.location : ""
     readonly property real above: frame.barHeight + (strip.visible ? strip.height : 0) + (filters.visible ? filters.height : 0)
     property bool sidebar: store.remembered("sidebar", "true") === "true"
-    property bool inspector: wantsInfo
+    property bool inspector: store.remembered("preview", "false") === "true"
+    onInspectorChanged: store.remember("preview", String(inspector))
     readonly property real aside: inspector ? 264 : 0
     readonly property bool narrow: width < 420 + aside
     property var usual: Object.assign({ view: "icons", size: 64, sort: "name", backwards: false, grouping: "", foldersFirst: true, hidden: false, columns: ["modified", "size", "kind"].map(c => ({ id: c, width: Menus.COLUMNS[c] })) }, JSON.parse(store.remembered("options", "{}")))
     // What the settings say. Vault has one mind: Main.qml gives a change to the other windows as well.
-    property var prefs: Object.assign({ start: "", everywhere: false, ownViews: false, warns: true }, JSON.parse(store.remembered("prefs", "{}")))
+    property var prefs: Object.assign({ start: "", everywhere: false, ownViews: false, warns: true, inTabs: true, away: [], pathBar: false, statusBar: false }, JSON.parse(store.remembered("prefs", "{}")))
     signal preferred(var prefs)
     function prefer(some) { prefs = Object.assign({}, prefs, some); store.remember("prefs", JSON.stringify(prefs)); preferred(prefs) }
     function first() { const at = vault.home + "/" + prefs.start; return prefs.start.includes(":") ? prefs.start : prefs.start && vault.entry(at).folder ? at : vault.home }
@@ -52,13 +63,13 @@ Item {
         const l = pane ? pane.list : null, entries = l ? l.chosen() : [], o = pane ? pane.options : {}
         return { picks: l ? l.picks : 0, entries: entries, folder: l ? l.folder : "", trash: location === "trash:", search: location.startsWith("search:"), folders: entries.length > 0 && entries.every(e => e.folder), archives: entries.length > 0 && entries.every(e => vault.isArchive(e.mime)),
             converts: entries.length > 0 && entries.every(e => !e.folder) && vault.targets(entries.map(e => e.mime)).length > 0, canPaste: vault.canPaste, undo: jobs.undoText, redo: jobs.redoText, view: pane ? pane.view : "icons", sort: o.sort, backwards: o.backwards === true, grouping: o.grouping || "",
-            foldersFirst: o.foldersFirst !== false, hidden: o.hidden === true, sidebar: sidebar, split: page ? page.split : false, tabs: tabs.count, back: pane ? pane.back.length > 0 : false, ahead: pane ? pane.ahead.length > 0 : false, up: location.startsWith("/") && location !== "/",
-            formats: vault.formats(), templates: vault.templates(), colours: vault.colours(), terminal: vault.hasTerminal(), airdrop: vault.hasAirDrop(), prints: entries.length > 0 && entries.every(e => !e.folder) && vault.canPrint(entries.map(e => e.mime)) }
+            foldersFirst: o.foldersFirst !== false, hidden: o.hidden === true, sidebar: sidebar, preview: inspector, pathBar: prefs.pathBar, statusBar: prefs.statusBar, full: filled, split: page ? page.split : false, tabs: tabs.count, back: pane ? pane.back.length > 0 : false, ahead: pane ? pane.ahead.length > 0 : false, up: location.startsWith("/") && location !== "/",
+            formats: vault.formats(), templates: vault.templates(), colours: vault.colours(), terminal: vault.hasTerminal(), downloads: l !== null && l.folder !== "" && l.folder === vault.downloads(), tidies: vault.downloads() !== "", airdrop: vault.hasAirDrop(), prints: entries.length > 0 && entries.every(e => !e.folder) && vault.canPrint(entries.map(e => e.mime)) }
     }
     readonly property var menus: Menus.all(now)
 
     function run(id) { Deeds.run(space, id) }
-    readonly property bool asks: questions.open || conversion.open || names.open || shortcuts.open || settings.open
+    readonly property bool asks: questions.open || conversion.open || names.open || tidying.open || shortcuts.open
     function ordered(id) {                // from outside, or with a key while something else than the files has the keys
         const at = Window.activeFocusItem, writes = at !== null && at.cursorPosition !== undefined
         if (!asks && (!writes || Menus.harmless(id))) run(id)
@@ -90,11 +101,13 @@ Item {
     function rename(path, name) { const why = vault.wrongName(name); if (why) tell([why]); else jobs.start("rename", [path], "", [name]) }
     function renameMany(paths) { names.ask(paths) }
     function convert(entries) { conversion.ask(entries) }
+    function tidy() { tidying.ask() }
     function tag(name, paths, on) { jobs.start("tag", paths, "", [], on ? { add: name } : { drop: name }) }
-    function open(entries) {
+    function apart(location) { if (prefs.inTabs) newTab(location); else newWindow(location) } // in a tab or a window of its own
+    function open(entries, apart_) {      // apart_: ⌘ was held
         const folders = entries.filter(e => e.folder), files = entries.filter(e => !e.folder)
         if (pane.trash) return quickLook()
-        if (folders.length === 1) pane.go(folders[0].path); else folders.slice(0, 20).forEach(e => newTab(e.path))
+        if (apart_ && folders.length) folders.forEach(e => apart(e.path)); else if (folders.length === 1) pane.go(folders[0].path); else folders.slice(0, 20).forEach(e => newTab(e.path))
         if (files.length) vault.open(files.map(e => e.path))
     }
     function trash() {
@@ -190,7 +203,7 @@ Item {
         menu.open = true
     }
     function actions() { return now.picks ? Menus.chosen(now, now.picks && !now.folders ? vault.apps(now.entries[0].mime) : []) : Menus.space(now) }
-    function orders() { return [{ label: "Sort By", heading: true }].concat(Menus.sorts(now), [{ line: true }, { label: "Group By", heading: true }], Menus.choice("group", Menus.GROUPS, now.grouping), width > 620 ? [] : [{ line: true }, { label: "View", heading: true }], width > 620 ? [] : Menus.choice("view", Menus.VIEWS, now.view)) }
+    function orders() { return Menus.choice("group", Menus.GROUPS, now.grouping).concat([{ line: true }, { label: "Sort By", items: Menus.sorts(now) }]) }
     function onMenu(i, x, y) { popup(actions(), x, y, run) }
     function onHeadMenu(x, y) { popup(Menus.heads(pane.options.columns), x, y, run) }
     function onPlace(id, row) {
@@ -203,7 +216,6 @@ Item {
     }
     function showJobs(x, y) { const p = over.mapFromItem(null, x, y); activity.end = p.x; activity.y = p.y; activity.open = true }
     function showKeys() { shortcuts.open = true }
-    function showSettings() { settings.open = true }
 
     Keys.onPressed: e => {
         const key = Menus.pressed(e), item = Menus.find(menus, key)
@@ -251,7 +263,7 @@ Item {
         parent: space.frame
         anchors.fill: parent
         z: 10
-        readonly property bool glass: menu.there || quick.there || questions.there || conversion.there || names.there || shortcuts.there || settings.there || activity.visible
+        readonly property bool glass: menu.there || quick.there || questions.there || conversion.there || names.there || tidying.there || shortcuts.there || activity.visible
         Binding { target: space.frame; property: "sheets"; value: over.glass }
         readonly property var sheetLook: space.frame.sheetLook
 
@@ -275,8 +287,8 @@ Item {
         }
         ConvertSheet { id: conversion; look: over.sheetLook; vault: space.vault; onStarted: (files, how) => space.jobs.start("convert", files, "", [], how); onOpenChanged: if (!open && space.pane) space.pane.forceActiveFocus() }
         RenameSheet { id: names; look: over.sheetLook; vault: space.vault; onStarted: (files, to) => space.jobs.start("rename", files, "", to); onOpenChanged: if (!open && space.pane) space.pane.forceActiveFocus() }
+        TidySheet { id: tidying; look: over.sheetLook; vault: space.vault; onStarted: (verb, files, into, folders) => space.jobs.start(verb, files, into, folders); onOpenChanged: if (!open && space.pane) space.pane.forceActiveFocus() }
         KeySheet { id: shortcuts; look: over.sheetLook; menus: space.menus; onOpenChanged: if (!open && space.pane) space.pane.forceActiveFocus() }
-        SettingsSheet { id: settings; look: over.sheetLook; space: space; onOpenChanged: if (!open && space.pane) space.pane.forceActiveFocus() }
         Ask { id: questions; look: over.sheetLook }
         Hand { id: hand; look: space.look; vault: space.vault; targetAt: space.targetAt; onDropped: (target, paths, verb) => space.dropped(target, paths, verb); onSprung: path => space.pane.go(path) }
     }

@@ -1,0 +1,44 @@
+/* A GTK 4 app on glass, as the apps of dynOS are: the window is one pane, its bar and its sidebar lie on that, and what it shows is a
+   sheet with a rim of glass around it. Only the apps that have a file in glass/ get this (name-apps gives them that file), and
+   only when they start while the glass is on (TitleBars.js of DynoShell). The compositor draws the glass, for the windows that
+   hyprland.lua calls dynos-own-glass. `backdrop-filter` would ask for it too, but GTK then blurs its own window in every frame:
+   seven seconds of typing took 1.9 s of an Iris Plus 645 instead of 0.1 s. In full screen the app is as it was. */
+window.csd.background:not(.fullscreen):not(.dialog):not(.messagedialog) { background: none; }
+
+/* What lies on glass is no glass again, only a breath of light (Look.qml, inlay). */
+window.csd:not(.fullscreen) headerbar { --pill: rgb(255 255 255 / 55%); }
+@media (prefers-color-scheme: dark) { window.csd:not(.fullscreen) headerbar { --pill: rgb(255 255 255 / 12%); } }
+
+/* The bar: as high as the law of the bar wants it, without the room that the compositor gives other windows. What is pressed in it is 36 px high and
+   8 px from the top and from the side (CONTROL and RIM in shell/look/Corner.js); the first light has its 20. */
+window:not(.fullscreen):not(.dialog):not(.messagedialog) headerbar,
+window:not(.fullscreen):not(.dialog):not(.messagedialog) .top-bar,
+window:not(.fullscreen):not(.dialog):not(.messagedialog) .bottom-bar { background: none; box-shadow: none; }
+window:not(.fullscreen):not(.dialog):not(.messagedialog) headerbar { min-height: 52px; }
+window:not(.fullscreen):not(.dialog):not(.messagedialog) headerbar > windowhandle > box { min-height: 36px; padding: 8px; }
+window:not(.fullscreen):not(.dialog):not(.messagedialog) headerbar windowcontrols.start.start.start.start.start.start.start.start.start.start:not(.empty) { margin-left: 12px; }
+window:not(.fullscreen):not(.dialog):not(.messagedialog) headerbar button:not(.close):not(.minimize):not(.maximize),
+window:not(.fullscreen):not(.dialog):not(.messagedialog) headerbar entry { min-height: 36px; }
+window:not(.fullscreen):not(.dialog):not(.messagedialog) headerbar button.image-button:not(.close):not(.minimize):not(.maximize) { min-width: 36px; }
+window:not(.fullscreen):not(.dialog):not(.messagedialog) headerbar box.end button:not(.suggested-action):not(.destructive-action),
+window:not(.fullscreen):not(.dialog):not(.messagedialog) headerbar viewswitcher button:not(.close):not(.minimize):not(.maximize) { min-height: 28px; margin: 4px; } /* inside a capsule that others share */
+window:not(.fullscreen):not(.dialog):not(.messagedialog) headerbar box.end button.image-button:not(.close):not(.minimize):not(.maximize) { min-width: 28px; }
+window:not(.fullscreen):not(.dialog):not(.messagedialog) headerbar image { -gtk-icon-size: 16px; }
+
+/* The sheet: 8 px from the edge of the window (RIM in shell/look/Corner.js), and as round as its corner less that. What fills it to the corners has to be as
+   round itself: the files in glass/ say what that is in their app. */
+:root { --sheet-round: 24px; }
+window:not(.fullscreen):not(.dialog):not(.messagedialog) toolbarview > :not(.top-bar):not(.bottom-bar) { margin: 0 8px 8px 8px; border-radius: var(--sheet-round); background-color: var(--window-bg-color); }
+
+/* A dialog lies on the window as a sheet of its own, and there is no sheet within a sheet or in a sidebar. */
+window:not(.fullscreen):not(.dialog):not(.messagedialog) sheet headerbar { --pill: var(--control); }
+window:not(.fullscreen):not(.dialog):not(.messagedialog) sheet headerbar > windowhandle > box { padding: 8px; }
+window:not(.fullscreen):not(.dialog):not(.messagedialog) sheet toolbarview > :not(.top-bar):not(.bottom-bar),
+window:not(.fullscreen):not(.dialog):not(.messagedialog) toolbarview toolbarview > :not(.top-bar):not(.bottom-bar),
+window:not(.fullscreen):not(.dialog):not(.messagedialog) .sidebar-pane toolbarview > :not(.top-bar):not(.bottom-bar) { margin: 0; border-radius: 0; background: none; }
+
+/* The sidebar: its rows keep as far from the edge and from the sheet as those of dynOS. */
+.sidebar-pane { background: none; box-shadow: none; }
+window:not(.fullscreen):not(.dialog):not(.messagedialog) .sidebar-pane toolbarview > :not(.top-bar):not(.bottom-bar) { margin-bottom: 8px; }
+window:not(.fullscreen) .sidebar-pane .navigation-sidebar { background: none; padding: 0 1px 0 12px; }
+window:not(.fullscreen) .sidebar-pane .navigation-sidebar > row { margin: 0; }

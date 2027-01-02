@@ -54,6 +54,8 @@ ok("three fingers drag, a short press with Command is a click", last(plain, "inp
 ok("four fingers swipe, none with three", {"4 horizontal", "4 up", "4 down", "4 pinch", "4 horizontal SUPER", "4 vertical SUPER", "2 pinch SUPER"} == set(gestures(plain)), gestures(plain))
 binds = {s[1]: s[2] for s in plain if s[0] == "bind"}
 ok("Command moves a window, Option too resizes it", binds.get("SUPER + mouse:272") == "dsp.window.drag()" and binds.get("SUPER + ALT + mouse:272") == "dsp.window.resize()", binds)
+ok("a click with Option or Command is told, and goes on to whoever it was for", {(s[1], *s[2:]) for s in plain if s[0] == "bind" and "dynos-click" in s[2]} == {("ALT + mouse:272", "dsp.event(dynos-click option)", "goes on"),
+    ("SUPER + mouse:272", "dsp.event(dynos-click command)", "goes on"), ("SUPER + ALT + mouse:272", "dsp.event(dynos-click option command)", "goes on")}, [s for s in plain if "mouse:272" in str(s)])
 said = events(plain)
 ok("up is Mission Control and never the windows of the app", "dsp.event(dynos-gesture vertical update 0.2500)" in said and "dsp.event(dynos-gesture vertical update 0.0000)" in said, said)
 ok("down is the windows of the app", "dsp.event(dynos-gesture vertical update -0.6250)" in said, said)

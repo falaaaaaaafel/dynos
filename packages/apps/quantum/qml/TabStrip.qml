@@ -12,8 +12,9 @@ Item {
     property real middle: width / 2       // of the window, for the title
     readonly property var tabs: room.tabs
     readonly property int count: tabs.length
-    readonly property real gap: 4
-    readonly property real wide: Math.min(200, (width - gap * (count - 1)) / Math.max(1, count))
+    readonly property real gap: 2
+    readonly property real rim: 3         // of the track around the tabs
+    readonly property real wide: (width - 2 * rim - gap * (count - 1)) / Math.max(1, count) // they share all the room there is
 
     Text {
         visible: rail.count === 1
@@ -21,7 +22,7 @@ Item {
         width: Math.min(implicitWidth, Math.max(60, most))
         x: Math.max(0, Math.min(rail.width - width, rail.middle - width / 2))
         anchors.verticalCenter: parent.verticalCenter
-        text: rail.room.title
+        text: rail.room.heading
         elide: Text.ElideMiddle
         color: rail.room.look.text
         opacity: rail.room.active ? 1 : 0.5
@@ -60,6 +61,14 @@ Item {
         })
     }
 
+    Rectangle {                           // one capsule holds them all
+        visible: rail.count > 1 && !rail.tight
+        anchors.verticalCenter: parent.verticalCenter
+        width: parent.width
+        height: 30 + 2 * rail.rim
+        radius: height / 2
+        color: rail.room.look.dark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(0, 0, 0, 0.06)
+    }
     Repeater {
         model: order
         Item {
@@ -81,7 +90,7 @@ Item {
             z: taken ? 2 : current ? 1 : 0
             property real start: 0
 
-            Body { id: slide; size: body.width; material: Newton.GLASS; goal: body.taken ? body.x : body.index * (rail.wide + rail.gap) }
+            Body { id: slide; size: body.width; material: Newton.GLASS; goal: body.taken ? body.x : rail.rim + body.index * (rail.wide + rail.gap) }
             property int was: index
             onIndexChanged: {             // pushed by the one that comes: equal bodies pass their speed on
                 if (!taken && index !== was) slide.kick(Newton.collide(1, rail.push, 1, 0, Newton.world.restitution)[1] * desk.amount)
@@ -92,7 +101,7 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 radius: height / 2
-                color: rail.room.look.hover
+                color: !body.current && !body.torn ? rail.room.look.hover : rail.room.look.dark ? Qt.rgba(1, 1, 1, 0.2) : "#ffffff"
                 opacity: body.current || body.torn ? 1 : over.hovered ? 0.5 : 0
             }
             Text {
@@ -152,7 +161,7 @@ Item {
                     body.last = Qt.point(at.x, at.y)
                     body.pace = pace
                     rail.push = pace.x
-                    const to = Math.max(0, Math.min(rail.count - 1, Math.round(body.x / (rail.wide + rail.gap))))
+                    const to = Math.max(0, Math.min(rail.count - 1, Math.round((body.x - rail.rim) / (rail.wide + rail.gap))))
                     if (!body.torn && to !== body.index) rail.room.moveTab(body.index, to)
                 }
             }

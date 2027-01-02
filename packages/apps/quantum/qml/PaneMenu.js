@@ -13,7 +13,7 @@ function items(pane, kind, text) {
         out.push(line)
     }
     return out.concat([
-        { id: "copy", label: "Copy", key: "⌘C", off: chosen === "" }, { id: "copyColours", label: "Copy with Colours", key: "⌥⌘C", off: chosen === "" }, { id: "paste", label: "Paste", key: "⌘V" }, line,
+        { id: "copy", label: "Copy", key: "⌘C", off: chosen === "" }, { id: "copyColours", label: "Copy with Colors", key: "⌃⌘C", off: chosen === "" }, { id: "paste", label: "Paste", key: "⌘V" }, line,
         { id: "right", label: "Split Right", key: "⌘D" }, { id: "down", label: "Split Down", key: "⇧⌘D" }, line,
         { id: "clear", label: "Clear", key: "⌘K" }, { id: "close", label: "Close Pane", key: "⌘W" }])
 }

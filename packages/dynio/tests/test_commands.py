@@ -50,6 +50,37 @@ UNDERSTOOD = {
     ("calculate", "5 miles in km"): ["What is 5 miles in km?", "Convert five miles to km"],
     ("calculate", "100 dollars in rupiah"): ["How much is 100 dollars in rupiah?"],
     ("calculate", "100 dolar in rupiah"): ["Berapa 100 dolar dalam rupiah?"],
+    ("desk", "left"): ["Put this window on the left", "move the window to the left half", "Window left", "left half", "snap it to the left side of the screen", "Taruh jendela ini di kiri",
+                       "geser jendela ke sebelah kiri", "setengah kiri"],
+    ("desk", "right", "firefox"): ["Put Firefox on the right", "move the Firefox window to the right half", "Pindahkan Firefox ke kanan"],
+    ("desk", "center"): ["Center this window", "put it in the middle", "Taruh jendela di tengah"],
+    ("desk", "full"): ["Full screen", "make this window full screen", "exit full screen", "Layar penuh", "jadikan jendela ini layar penuh"],
+    ("desk", "minimize"): ["Minimize this window", "minimise the window", "Kecilkan jendela ini"],
+    ("desk", "minimize", "spotify"): ["Minimize Spotify"],
+    ("desk", "zoom"): ["Maximize the window", "zoom this window", "Perbesar jendela"],
+    ("desk", "back"): ["Put the window back", "restore this window", "Kembalikan jendela"],
+    ("desk", "hide-others"): ["Hide others", "hide the other windows", "Sembunyikan jendela lain", "sembunyikan semua aplikasi lainnya"],
+    ("desk", "show-all"): ["Show all windows", "Tampilkan semua jendela"],
+    ("desk", "desktop"): ["Show the desktop", "hide all windows", "Tampilkan desktop"],
+    ("desk", "mission"): ["Mission Control", "open mission control", "Lihat semua jendela"],
+    ("desk", "desktop 2"): ["Desktop two", "switch to desktop 2", "Pindah ke desktop dua"],
+    ("desk", "desktop after"): ["Next desktop", "go to the next desktop", "Desktop berikutnya"],
+    ("desk", "desktop before"): ["Previous desktop", "Desktop sebelumnya"],
+    ("desk", "to desktop 3"): ["Move this window to desktop three", "Pindahkan jendela ini ke desktop tiga"],
+    ("desk", "to desktop 3", "firefox"): ["Send Firefox to desktop 3"],
+    ("desk", "capture-area"): ["Take a screenshot of a part of the screen", "Tangkapan layar sebagian"],
+    ("desk", "capture-text"): ["Copy text from the screen", "Salin teks dari layar"],
+    ("desk", "color"): ["Pick a color", "open the color picker", "Ambil warna dari layar"],
+    ("desk", "record"): ["Record the screen", "start recording", "Rekam layar"],
+    ("desk", "stop"): ["Stop recording", "stop the recording", "Hentikan rekaman"],
+    ("desk", "mirror"): ["Open the camera mirror", "How do I look?", "Buka cermin"],
+    ("desk", "prompter"): ["Start the teleprompter"],
+    ("desk", "note"): ["Show my notes", "Buka catatan"],
+    ("desk", "jot", "call Budi about the Report"): ["Note: call Budi about the Report", "make a note to call Budi about the Report", "Please take a note, call Budi about the Report",
+                                                    "Write this down: call Budi about the Report"],
+    ("desk", "jot", "beli susu"): ["Catat beli susu", "Tolong buat catatan untuk beli susu", "catatan: beli susu"],
+    ("remember", "Dewi suka teh"): ["Catat bahwa Dewi suka teh"],
+    ("setting", "do not disturb", "off"): ["Turn off focus mode", "Matikan mode fokus"],
     ("nothing",): ["Never mind", "stop", "batal", "sudah"],
 }
 TIMES = {
@@ -66,7 +97,9 @@ TIMES = {
 LEFT_TO_THE_MODEL = ["Why is the sky blue?", "Open the door in this story", "What is the capital of France?", "Write an email about the timer", "Turn off the lights in my novel",
                      "Kenapa langit biru?", "Ceritakan tentang volume kubus", "What do you think about dark mode?", "remember when we met", "open source is great",
                      "What is 5?", "What is 7 bananas in a basket?", "How long until dinner?", "How many days until 31 February?", "What is the weather balloon in Roswell about?",
-                     "What is 2 in a row?", "translate good morning into Indonesian", "", "Remind me to breathe"]
+                     "What is 2 in a row?", "translate good morning into Indonesian", "", "Remind me to breathe",
+                     "Move the meeting to the right day", "Put the vase on the left", "Center of the universe", "Zoom in on the history of Rome", "Note the difference between affect and effect",
+                     "Minimize my taxes", "What is a teleprompter?", "Kecilkan risiko", "Who is left?", "Take notes on the French Revolution", "Restore my faith in people"]
 
 
 class Commands(unittest.TestCase):

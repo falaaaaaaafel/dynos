@@ -11,7 +11,7 @@ Item {
     property real radius: Corner.free(Math.min(width, height))
     property real power: Corner.powerOf(radius, Math.min(width, height)) // 2: round, more: squarer
     property real clear: 0.8              // 0..1
-    property real bend: ground ? ground.bend : look.bend // 0..1: how high it floats (Glass.cpp)
+    property real bend: ground ? ground.bend : look.bend // 0..1: how much its edge bends what is behind it (liquidglass.glsl)
     property real shine: 1
     property real shadow: 0.2
     property color body: look.glassBody
@@ -67,6 +67,7 @@ Item {
         readonly property size size: Qt.size(width, height)
         readonly property real room: glass.room
         readonly property real gap: 5 + 23 * glass.bend
+        readonly property real bend: glass.bend
         readonly property real broad: glass.broad
         readonly property real wide: 2 * Optics.capillary() * glass.broad * Math.sin(Optics.ANGLE / 2)
         readonly property real inkLight: glass.light(glass.look.text)

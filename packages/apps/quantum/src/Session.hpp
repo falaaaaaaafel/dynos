@@ -9,6 +9,8 @@
 class Session : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString title READ title NOTIFY changed)          // what it is called, in a few words
+    Q_PROPERTY(QString place READ place NOTIFY changed)          // where it is: the folder in one word, and the computer if it is another
+    Q_PROPERTY(QString shell MEMBER m_shell NOTIFY changed)      // what was begun in it: the shell, or the command
     Q_PROPERTY(QString folder MEMBER m_folder NOTIFY changed)
     Q_PROPERTY(QString host MEMBER m_host NOTIFY changed)        // empty: this computer
     Q_PROPERTY(QString branch MEMBER m_branch NOTIFY changed)
@@ -31,6 +33,7 @@ class Session : public QObject {
     Screen&       screen() { return m_screen; }
     const Screen& screen() const { return m_screen; }
     QString       title() const;
+    QString       place() const;
     bool          running() const { return m_pty.running(); }
     bool          watched() const { return m_watched; }
     void          setWatched(bool on);
@@ -61,7 +64,7 @@ class Session : public QObject {
     void        look();                                          // at the programs
 
     QStringList m_command;
-    QString     m_folder, m_here, m_scripts, m_title, m_name, m_host, m_branch, m_program, m_failure;
+    QString     m_folder, m_here, m_scripts, m_title, m_name, m_host, m_branch, m_program, m_shell, m_failure;
     std::unique_ptr<Ears> m_ears;
     Screen      m_screen;
     Pty         m_pty;

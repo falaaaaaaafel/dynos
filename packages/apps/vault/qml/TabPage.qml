@@ -30,7 +30,7 @@ Item {
         hand: page.space.hand
         above: page.space.above + (page.split ? 24 : 0)
         options: page.options
-        onOpened: entries => page.space.open(entries)
+        onOpened: (entries, apart) => page.space.open(entries, apart)
         onMenu: (i, x, y) => page.space.onMenu(i, x, y)
         onHeadMenu: (x, y) => page.space.onHeadMenu(x, y)
         onNamed: (path, name) => page.space.rename(path, name)
