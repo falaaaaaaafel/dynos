@@ -42,6 +42,7 @@ namespace Dynos {
         CRegion   fresh; // has to be worked out anew
         CRegion   needs; // what of the screen that takes: it has to be there when the pane is drawn, whatever lies on top of it
         CRegion   solid; // nothing behind it is seen through the pane other than by its picture
+        CRegion   hidden; // the surface that lies on it covers it there
         float     there = 1; // less: a panel that fades (SPanel)
         SP<SPanePlan> next; // another pane of the same surface; `needs` and `solid` of the first are those of all
     };
@@ -55,6 +56,8 @@ namespace Dynos {
 
     void        refreshGlass(Render::CRenderContext& ctx, const SP<SPanePlan>& plan);
     void        paintGlass(Render::CRenderContext& ctx, const SP<SPanePlan>& plan, float alpha, const CRegion& where);
+    // The pane of a window whose app lies on it as a sheet (Room.hpp). False: there is none that could be kept.
+    bool        layGlass(Render::CRenderContext& ctx, const SP<SPanePlan>& plan, const CBox& window, float alpha);
 
     // The pane of a menu that opens or closes. Without a plan it is a plain one, as high contrast has it.
     void        paintMorph(Render::CRenderContext& ctx, const SMorphed& morph, const SP<SPanePlan>& plan, float alpha, const CRegion& damage);

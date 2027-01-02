@@ -1,0 +1,65 @@
+The ribbon and the menus show the icons of dynOS (ribbon/), also where WordCraft writes an icon as text.
+
+diff --git a/crates/ui-egui/src/icons.rs b/crates/ui-egui/src/icons.rs
+index 3739072..7fe0429 100644
+--- a/crates/ui-egui/src/icons.rs
++++ b/crates/ui-egui/src/icons.rs
+@@ -2,9 +2,11 @@
+ //! the framework's catalog, plus the Insert › Icons library glyph.
+ 
+ use std::borrow::Cow;
++use std::sync::OnceLock;
+ 
+ use craft::behavior::IconId;
+ mod glyphs;
++mod office;
+ 
+ use craft::ui::primitives::{AppIcons, Glyph, IconSpec, register_app_icons};
+ use craft::ui::style::UiTokens;
+@@ -376,9 +378,28 @@ pub static WORDCRAFT_ICONS: AppIcons = AppIcons::new("wordcraft", Some(1.25), WO
+ 
+ /// Registers the app icon set beside the framework's catalog; runs before the first pass.
+ pub fn register() {
++    if craft_dynos::here() {
++        register_app_icons(&office::ICONS);
++        // What has no other drawing stays. A name that both sets had would be refused with a line in the log.
++        static REST: OnceLock<Vec<(&str, &[u8])>> = OnceLock::new();
++        static KEPT: OnceLock<AppIcons> = OnceLock::new();
++        let rest = REST.get_or_init(|| {
++            WORDCRAFT_ICONS_TABLE.iter().filter(|(name, _)| office::ICONS.icons.iter().all(|(other, _)| other != name)).copied().collect()
++        });
++        register_app_icons(KEPT.get_or_init(|| AppIcons::new("wordcraft", WORDCRAFT_ICONS.stroke_width, rest)));
++        return;
++    }
+     register_app_icons(&WORDCRAFT_ICONS);
+ }
+ 
++/// The icon that is drawn as text for `name`. In dynOS every icon is an SVG document: there is none.
++fn text_icon(name: &str) -> Option<&'static glyphs::TextIcon> {
++    if craft_dynos::here() {
++        return None;
++    }
++    glyphs::ICONS.iter().find(|icon| icon.0 == name)
++}
++
+ /// The app icons whose names the framework's catalog also has. The catalog wins a clash, so the
+ /// app registers its own drawings of these as `wordcraft.<name>`, and [`id`] names them so.
+ /// The icon art's fixed inks, the same in every theme: the red, green, orange and pink the SVG
+@@ -431,7 +452,7 @@ pub fn id(name: &'static str) -> IconId {
+ /// The icon `name` shows in a ribbon button or group: the icon is drawn as text in the interface font
+ /// when it shows a letter or a symbol (see `glyphs`), else it is the SVG document of [`id`].
+ pub fn spec(name: &'static str) -> IconSpec<'static> {
+-    match glyphs::ICONS.iter().find(|icon| icon.0 == name) {
++    match text_icon(name) {
+         Some(icon) => IconSpec::glyph(icon),
+         None => IconSpec::svg(id(name)),
+     }
+@@ -470,7 +491,7 @@ pub fn for_command(id: &str) -> IconSpec<'static> {
+     };
+     // A text glyph is found by the plain name (`pilcrow`); the app's own SVG of a catalog name
+     // (`wordcraft.pilcrow`) applies only to the SVG fallback.
+-    if let Some(icon) = glyphs::ICONS.iter().find(|icon| icon.0 == name) {
++    if let Some(icon) = text_icon(&name) {
+         return IconSpec::glyph(icon);
+     }
+     match OWN_OVER_CATALOG.iter().find(|(plain, _)| *plain == name) {

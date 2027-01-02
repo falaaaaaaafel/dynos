@@ -1,6 +1,7 @@
 //! What an app of the Craft suite needs to be at home in dynOS. Nothing here changes an app until [`start`] is called, so
 //! the tests of the projects themselves see their own look.
 
+pub mod bar;
 pub mod encode;
 pub mod look;
 pub mod menus;

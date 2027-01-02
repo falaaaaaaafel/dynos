@@ -7,6 +7,7 @@
 #include "../helpers/math/Math.hpp"
 #include "../render/blur/Provider.hpp"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 
@@ -44,7 +45,7 @@ namespace Dynos {
         float clear    = 0.8F; // 0: like milk or smoke, 1: like a window pane
         float contrast = 7.F;  // of the text on it (WCAG 2), whatever is behind; 1: there is no text on it
         float shine    = 1.F;
-        float bend     = 0.6F; // how much its edge bends what is behind: how high the glass floats. 0: level up to its edge, for glass that is only a part of a window
+        float bend     = 1.F;  // how much its edge bends what is behind: how far it moves that, as a part of GLASS_MOVES. 0: level up to its edge, for glass that is only a part of a window
         float blur     = 0.25F; // how soft the glass makes what is behind it. 0: not at all, 1: as a Gaussian of 8 logical pixels
         bool  operator==(const SGlassLook&) const = default;
     };
@@ -56,6 +57,8 @@ namespace Dynos {
     // How far from the edge of a pane of the half width `half` its surface is steeper than `slope`, in logical pixels. Nothing: everywhere.
     double                            wideOf(double radius, double power); // how much wider than usual the bent edge is (Optics.hpp); in logical pixels
     std::optional<double>             steepUntil(double half, double wide, float slope);
-    inline constexpr float            GLASS_MOVES = 22; // the farthest that light is moved, in logical pixels, times wideOf
-    inline constexpr float            GLASS_REACH = 22 * 1.8F + 2; // for any pane
+    inline constexpr float            GLASS_MOVES = 72; // the farthest that light is moved or mirrored, in logical pixels: at the rim of a large pane (liquidglass.glsl)
+    inline constexpr float            GLASS_ZONE  = 46; // how far from the rim it is moved at all there
+    inline double                     movesOf(double half) { return GLASS_MOVES * std::clamp(half / GLASS_ZONE, 0.0, 1.0); } // and in a pane of this half width
+    inline constexpr float            GLASS_REACH = GLASS_MOVES + 2;
 }

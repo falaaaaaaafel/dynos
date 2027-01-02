@@ -153,7 +153,7 @@ static int shareOf(float sigma) {
 
 // How far from a change behind it the glass can look different.
 static double reachOf(const SKey& key) {
-    return shareOf(key.sigma) * (KERNEL + 4) + (GLASS_MOVES * wideOf(key.radius / key.scale, key.power) + 2) * key.scale;
+    return shareOf(key.sigma) * (KERNEL + 4) + (movesOf(std::min(key.box.w, key.box.h) / 2 / key.scale) + 2) * key.scale;
 }
 
 // No further than this from the pane is the screen looked at. What is beyond counts as if it were like the last pixel.
@@ -294,7 +294,8 @@ static eGlass wanted(CRenderContext& ctx, CSurfacePassElement& element, double a
     const CBox SURFACE = element.getTexBox().scale(SCALE).round();
     if (SURFACE.w <= 1 || SURFACE.h <= 1)
         return eGlass::NONE;
-    out.box        = element.hasBody() ? element.getDrawBox().scale(SCALE).round() : SURFACE;
+    const bool SHEET = element.onSheet();
+    out.box        = SHEET ? element.getBodyBox().scale(SCALE).round() : element.hasBody() ? element.getDrawBox().scale(SCALE).round() : SURFACE;
     CBox      pane = element.hasBody() ? element.getBodyBox().scale(SCALE).round() : SURFACE;
     pane.y -= std::round(above * SCALE);
     pane.h += std::round(above * SCALE);
@@ -302,7 +303,10 @@ static eGlass wanted(CRenderContext& ctx, CSurfacePassElement& element, double a
     const float A = DATA.alpha * DATA.fadeAlpha * (OWNER ? OWNER->m_alphaModifier : 1.F);
     out.alpha     = (*PIGNOREOPACITY ? DATA.fadeAlpha : A * DATA.fadeAlpha) * (OWNER ? OWNER->m_overallOpacity : 1.F);
     out.cut       = DATA.discardMode & DISCARD_ALPHA;
-    if (A >= 1.F && std::round(DATA.surface->m_current.size.x * SCALE) == SURFACE.w && std::round(DATA.surface->m_current.size.y * SCALE) == SURFACE.h) {
+    if (SHEET) {
+        if (still(modif))
+            out.hidden = inner(element.opaqueRegion(ctx), SCALE, {});
+    } else if (A >= 1.F && std::round(DATA.surface->m_current.size.x * SCALE) == SURFACE.w && std::round(DATA.surface->m_current.size.y * SCALE) == SURFACE.h) {
         CRegion rest{CBox{{}, DATA.surface->m_current.size}};
         if (rest.subtract(DATA.surface->m_current.opaque).empty())
             return eGlass::NONE; // nothing would be seen of it
@@ -532,6 +536,7 @@ SFrameGlass Dynos::planGlass(CRenderContext& ctx, const std::vector<IPassElement
             auto plan   = makeShared<SPanePlan>();
             plan->pane  = *it;
             plan->there = there;
+            plan->hidden = want.hidden;
             plan->fresh = pane.stale.copy().intersect(SCREEN).intersect(want.box).subtract(covered[i]).subtract(want.hidden);
             simplify(plan->fresh, 12);
             if (!plan->fresh.empty())
@@ -685,7 +690,7 @@ void Dynos::refreshGlass(CRenderContext& ctx, const SP<SPanePlan>& plan) {
 
     // What each step needs of the one before.
     const CRegion ALL     = squares(CRegion{NEAR}, SHARE, 2).intersect(CBox{{}, SIZE});
-    CRegion       blurred = squares(plan->fresh.copy().expand(std::ceil(GLASS_MOVES * wideOf(KEY.radius / KEY.scale, KEY.power) * KEY.scale) + 2), SHARE, 3).intersect(ALL);
+    CRegion       blurred = squares(plan->fresh.copy().expand(std::ceil(movesOf(std::min(KEY.box.w, KEY.box.h) / 2 / KEY.scale) * KEY.scale) + 2), SHARE, 3).intersect(ALL);
     simplify(blurred, 4);
     CRegion across = blurred.copy().expand(KERNEL + 1).intersect(ALL);
     simplify(across, 4);
@@ -788,6 +793,24 @@ void Dynos::paintGlass(CRenderContext& ctx, const SP<SPanePlan>& plan, float alp
         fill(ctx, shader, PART);
     }
     gl.blend(BEFORE);
+}
+
+bool Dynos::layGlass(CRenderContext& ctx, const SP<SPanePlan>& plan, const CBox& window, float alpha) {
+    if (!plan)
+        return false;
+    auto&   data  = ctx.m_data;
+    CRegion where = data.damage.copy();
+    CBox    whole = window;
+    data.renderModif.applyToBox(whole);
+    where.intersect(whole).subtract(plan->hidden);
+    if (!data.clipBox.empty())
+        where.intersect(data.clipBox);
+    refreshGlass(ctx, plan);
+    const bool MODIF         = std::exchange(data.renderModif.enabled, false); // the pane is where it is on the screen
+    paintGlass(ctx, plan, alpha, where);
+    data.renderModif.enabled = MODIF;
+    g_pHyprOpenGL->disableScissor();
+    return true;
 }
 
 void Dynos::paintMorph(CRenderContext& ctx, const SMorphed& morph, const SP<SPanePlan>& plan, float alpha, const CRegion& damage) {

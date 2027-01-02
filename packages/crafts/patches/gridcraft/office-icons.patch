@@ -1,0 +1,711 @@
+The ribbon and the menus show the icons of dynOS (ribbon/), drawn by the framework from its cache and not anew for every picture. Some
+commands that had the icon of another one get their own, as in Excel.
+
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index e5480eb..6bf0904 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -106,6 +106,7 @@ impl SheetApp {
+     /// Sets up fonts and visuals for a specific persisted interface language.
+     pub fn setup_context_for_language(ctx: &egui::Context, dark: bool, language: i18n::Language) {
+         craft_ui::fonts::load(ctx, theme::font_definitions_for_language(language));
++        crate::icons::register();
+         theme::apply(ctx, dark);
+     }
+ 
+diff --git a/crates/ui-egui/src/backstage.rs b/crates/ui-egui/src/backstage.rs
+index 87eb0d3..902f7dc 100644
+--- a/crates/ui-egui/src/backstage.rs
++++ b/crates/ui-egui/src/backstage.rs
+@@ -17,7 +17,7 @@ use serde_json::{Value as Json, json};
+ 
+ use crate::SheetApp;
+ use crate::i18n::{self, Language};
+-use crate::icons::{self, Icon};
++use crate::icons::{self, Icon, Place};
+ use crate::theme::{self, Tokens};
+ 
+ mod options;
+@@ -89,11 +89,11 @@ impl Page {
+             Page::New => Icon::NewFile,
+             Page::Open => Icon::OpenFolder,
+             Page::Info => Icon::Info,
+-            Page::SaveAs => Icon::Save,
++            Page::SaveAs => Icon::In(Place::SaveAs),
+             Page::Print => Icon::Print,
+-            Page::Export => Icon::Share,
++            Page::Export => Icon::In(Place::Export),
+             Page::Options => Icon::Settings,
+-            Page::Account => Icon::Info,
++            Page::Account => Icon::In(Place::Account),
+         }
+     }
+ }
+@@ -434,7 +434,7 @@ fn recent_list(app: &mut SheetApp, ui: &mut Ui, bs: &mut Backstage, out: &mut Ou
+         if resp.hovered() {
+             p.rect_filled(rect, 4.0, t.hover);
+         }
+-        icons::paint(p, Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), vec2(20.0, 20.0)), Icon::Book, t.text);
++        icons::paint(p, Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), vec2(20.0, 20.0)), Icon::In(Place::Workbook), t.text);
+         // A long name or folder stops short of the column instead of running under it.
+         let room = if modified_w > 0.0 { rect.right() - modified_w - 14.0 } else { rect.right() };
+         let text = p.with_clip_rect(Rect::from_min_max(rect.min, pos2(room, rect.bottom())).intersect(p.clip_rect()));
+@@ -647,7 +647,7 @@ fn info(app: &mut SheetApp, ui: &mut Ui, bs: &mut Backstage) {
+         vec![pr.title.clone(), pr.subject.clone(), pr.author.clone(), pr.company.clone(), pr.keywords.clone(), pr.description.clone()]
+     };
+     ui.horizontal(|ui| {
+-        icons::paint(ui.painter(), Rect::from_min_size(ui.cursor().min, vec2(28.0, 28.0)), Icon::Book, t.text);
++        icons::paint(ui.painter(), Rect::from_min_size(ui.cursor().min, vec2(28.0, 28.0)), Icon::In(Place::Workbook), t.text);
+         ui.add_space(38.0);
+         ui.vertical(|ui| {
+             ui.label(RichText::new(&title).font(theme::ui_bold(16.0)).color(t.text));
+@@ -746,7 +746,7 @@ fn save_as(app: &mut SheetApp, ui: &mut Ui, bs: &mut Backstage, out: &mut Outcom
+ 
+ fn export(app: &mut SheetApp, ui: &mut Ui, out: &mut Outcome) {
+     let lang = app.ui.language;
+-    if action_row(ui, Icon::Paper, lang.tr("Create PDF"), lang.tr("Save the sheet as a PDF document that keeps its page layout.")).clicked()
++    if action_row(ui, Icon::In(Place::Pdf), lang.tr("Create PDF"), lang.tr("Save the sheet as a PDF document that keeps its page layout.")).clicked()
+         && export_as(app, "pdf")
+     {
+         out.close = true;
+@@ -755,7 +755,7 @@ fn export(app: &mut SheetApp, ui: &mut Ui, out: &mut Outcome) {
+     section(ui, lang, "Change File Type");
+     for (fmt, icon, title, detail) in [
+         ("csv", Icon::TextColumns, "CSV (Comma delimited)", "Save the active sheet as comma-separated text."),
+-        ("html", Icon::Link, "Web Page (.html)", "Save the workbook as a web page."),
++        ("html", Icon::In(Place::WebPage), "Web Page (.html)", "Save the workbook as a web page."),
+     ] {
+         if action_row(ui, icon, lang.tr(title), lang.tr(detail)).clicked() && export_as(app, fmt) {
+             out.close = true;
+diff --git a/crates/ui-egui/src/icons.rs b/crates/ui-egui/src/icons.rs
+index 3888478..e45cfab 100644
+--- a/crates/ui-egui/src/icons.rs
++++ b/crates/ui-egui/src/icons.rs
+@@ -8,6 +8,15 @@ use egui::{Color32, Painter, Pos2, Rect, Stroke, pos2, vec2};
+ 
+ use crate::theme::{Cat, Tokens};
+ 
++mod office;
++
++/// Registers the drawings of dynOS with the framework; runs before the first pass.
++pub fn register() {
++    if craft_dynos::here() {
++        craft_ui::primitives::register_app_icons(&office::ICONS);
++    }
++}
++
+ /// The glyph on a Function Library book ([`Icon::FnBook`]).
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+ pub enum FnGlyph {
+@@ -29,6 +38,93 @@ pub enum FnGlyph {
+     Dots,
+ }
+ 
++/// A command that GridCraft shows with the icon of another one. In dynOS each has a drawing of its own, as in Excel; elsewhere
++/// it looks as before ([`Place::usual`]).
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++pub enum Place {
++    FontGrow,
++    FontShrink,
++    GetData,
++    ClearFilter,
++    Reapply,
++    FlashFill,
++    WhatIf,
++    ResizeTable,
++    ToRange,
++    SwitchRowColumn,
++    SelectData,
++    DeleteObject,
++    NamesFromCells,
++    ErrorCheck,
++    Watch,
++    FullSize,
++    ZoomSelection,
++    NewWindow,
++    ArrangeAll,
++    SwitchWindows,
++    Statistics,
++    Accessibility,
++    DeleteComment,
++    ShowComments,
++    ProtectBook,
++    EditRanges,
++    IconLibrary,
++    RecommendedCharts,
++    StatisticCharts,
++    HierarchyCharts,
++    HeaderFooter,
++    SelectObjects,
++    InkToShape,
++    Palette,
++    Agents,
++    Journal,
++    Updates,
++    About,
++    BarChart,
++    SaveAs,
++    Export,
++    Account,
++    Workbook,
++    Pdf,
++    WebPage,
++    Warning,
++    Notice,
++}
++
++impl Place {
++    fn usual(self) -> Icon {
++        match self {
++            Place::FontGrow => Icon::Plus,
++            Place::FontShrink => Icon::Minus,
++            Place::GetData => Icon::Folder,
++            Place::ClearFilter => Icon::Eraser,
++            Place::Reapply | Place::SwitchRowColumn => Icon::Redo,
++            Place::FlashFill => Icon::FillDown,
++            Place::WhatIf | Place::Statistics => Icon::Calc,
++            Place::ResizeTable | Place::ToRange | Place::SelectData | Place::NamesFromCells | Place::ArrangeAll => Icon::Table,
++            Place::DeleteObject | Place::DeleteComment => Icon::Delete,
++            Place::ErrorCheck | Place::Accessibility | Place::EditRanges => Icon::Validation,
++            Place::Watch | Place::FullSize => Icon::Search,
++            Place::ZoomSelection => Icon::Zoom,
++            Place::NewWindow => Icon::NewFile,
++            Place::SwitchWindows | Place::ProtectBook | Place::Workbook => Icon::Book,
++            Place::ShowComments => Icon::Comment,
++            Place::IconLibrary | Place::HierarchyCharts => Icon::Theme,
++            Place::RecommendedCharts | Place::StatisticCharts | Place::BarChart => Icon::Chart,
++            Place::HeaderFooter => Icon::PageLayout,
++            Place::SelectObjects | Place::InkToShape => Icon::Shapes,
++            Place::Palette | Place::Agents | Place::Journal | Place::Updates | Place::About => Icon::Script,
++            Place::SaveAs => Icon::Save,
++            Place::Export => Icon::Share,
++            Place::Account => Icon::Info,
++            Place::Pdf => Icon::Paper,
++            Place::WebPage => Icon::Link,
++            Place::Warning => Icon::Lock,
++            Place::Notice => Icon::Note,
++        }
++    }
++}
++
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+ pub enum Icon {
+     Paste,
+@@ -189,6 +285,8 @@ pub enum Icon {
+     RunTo,
+     /// Stop: a square.
+     StopSquare,
++    /// A command that has an icon of its own only in dynOS.
++    In(Place),
+ }
+ 
+ struct G<'a> {
+@@ -292,15 +390,40 @@ fn has_accent_part(icon: Icon) -> bool {
+ 
+ /// Draws `icon` into `rect` (square-ish), in colour `c`, with the current theme's palette.
+ pub fn paint(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
++    if craft_dynos::here() {
++        return paint_office(p, rect, icon, c, None);
++    }
++    paint_own(p, rect, icon, c);
++}
++
++/// Draws `icon` as GridCraft draws it, also in dynOS: a picture to insert has to look like what comes into the sheet.
++pub fn paint_own(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
+     paint_with(p, rect, icon, c, &Palette::of(&Tokens::get(p.ctx())));
+ }
+ 
+ /// Draws `icon` like [`paint`], with an accent colour: the icon's coloured part when it has one
+ /// (the spine and glyph of [`Icon::FnBook`]), otherwise the whole icon. `None` is [`paint`].
+ pub fn paint_accent(p: &Painter, rect: Rect, icon: Icon, c: Color32, accent: Option<Color32>) {
++    if craft_dynos::here() {
++        return paint_office(p, rect, icon, c, accent);
++    }
+     paint_with(p, rect, icon, c, &Palette { accent, ..Palette::of(&Tokens::get(p.ctx())) });
+ }
+ 
++/// Draws the icon that dynOS has for `icon`. The framework keeps each drawing as a picture, made once for a size.
++fn paint_office(p: &Painter, rect: Rect, icon: Icon, c: Color32, accent: Option<Color32>) {
++    let (ink, part) = match accent {
++        Some(accent) if has_accent_part(icon) => (c, Some(accent)),
++        Some(accent) => (accent, None),
++        // In another colour than that of text (switched off, on a filled row, of a category) the whole icon has that one.
++        None => {
++            let t = Tokens::get(p.ctx());
++            (c, (c == t.text || c == t.text_dim).then_some(t.accent))
++        }
++    };
++    craft_ui::primitives::paint_app_icon(p, rect, office::drawing(icon), ink, part);
++}
++
+ /// Draws `icon` on the sheet, which stays white in both themes, so with the light palette.
+ pub fn paint_on_sheet(p: &Painter, rect: Rect, icon: Icon, c: Color32) {
+     paint_with(p, rect, icon, c, &Palette::of(&Tokens::light()));
+@@ -324,6 +447,7 @@ fn paint_with(p: &Painter, rect: Rect, icon: Icon, c: Color32, pal: &Palette) {
+     let purple = pal.cat(Cat::Purple);
+     let yellow = pal.cat(Cat::Amber);
+     match icon {
++        Icon::In(place) => paint_with(p, rect, place.usual(), c, pal),
+         Icon::Paste => {
+             g.rect(3.0, 2.5, 9.0, 12.0, Some(yellow), None);
+             g.rect(5.0, 1.5, 5.0, 2.5, Some(pal.cat(Cat::Slate)), None);
+diff --git a/crates/ui-egui/src/quick_analysis.rs b/crates/ui-egui/src/quick_analysis.rs
+index 50cd7fc..42c6846 100644
+--- a/crates/ui-egui/src/quick_analysis.rs
++++ b/crates/ui-egui/src/quick_analysis.rs
+@@ -11,7 +11,7 @@ use serde_json::{Value as Json, json};
+ 
+ use crate::SheetApp;
+ use crate::grid::{Drag, Geo};
+-use crate::icons::{self, Icon};
++use crate::icons::{self, Icon, Place};
+ use crate::theme::{self, Cat, Tokens};
+ 
+ /// Side of the corner button, and its gap to the selection's corner (clear of the fill handle).
+@@ -112,9 +112,9 @@ pub fn tiles(tab: Tab, range: &str, sheet_name: &str, by_rows: bool) -> Vec<Tile
+             tile("Clustered Column", Glyph::Icon(Icon::ChartBar), chart("column")),
+             tile("Line", Glyph::Icon(Icon::ChartLine), chart("line")),
+             tile("Pie", Glyph::Icon(Icon::ChartPie), chart("pie")),
+-            tile("Bar", Glyph::Icon(Icon::Chart), chart("bar")),
++            tile("Bar", Glyph::Icon(Icon::In(Place::BarChart)), chart("bar")),
+             tile("Scatter", Glyph::Icon(Icon::ChartScatter), chart("scatter")),
+-            tile("Recommended Charts", Glyph::Icon(Icon::Chart), Run("insert.recommendedCharts", json!({"range": range}))),
++            tile("Recommended Charts", Glyph::Icon(Icon::In(Place::RecommendedCharts)), Run("insert.recommendedCharts", json!({"range": range}))),
+         ],
+         Tab::Totals => vec![
+             tile("Sum", Glyph::Icon(Icon::Sum), total("sum")),
+diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
+index d42f912..f6005e1 100644
+--- a/crates/ui-egui/src/ribbon.rs
++++ b/crates/ui-egui/src/ribbon.rs
+@@ -5,7 +5,7 @@ use gridcraft_engine::model::{HAlign, Style, VAlign};
+ use serde_json::json;
+ 
+ use crate::SheetApp;
+-use crate::icons::{self, Icon};
++use crate::icons::{self, Icon, Place};
+ use crate::keytips::keytip_table;
+ use crate::theme::{self, Cat, Tokens};
+ use crate::widgets::{
+diff --git a/crates/ui-egui/src/ribbon/automate.rs b/crates/ui-egui/src/ribbon/automate.rs
+index f254665..a076250 100644
+--- a/crates/ui-egui/src/ribbon/automate.rs
++++ b/crates/ui-egui/src/ribbon/automate.rs
+@@ -1,5 +1,5 @@
+ use super::controls::{control_keytip, sep};
+-use super::{Icon, SheetApp, Ui, big_button, json};
++use super::{Icon, Place, SheetApp, Ui, big_button, json};
+ use crate::theme::Tokens;
+ use crate::widgets::{big_split_button, small_button, small_toggle_button};
+ use egui::vec2;
+@@ -70,27 +70,27 @@ pub(super) fn automate(app: &mut SheetApp, ui: &mut Ui) {
+         }
+     });
+     sep(ui);
+-    let __k = big_button(ui, Icon::Script, "Command\nPalette", "Search and run any command", false);
++    let __k = big_button(ui, Icon::In(Place::Palette), "Command\nPalette", "Search and run any command", false);
+     control_keytip(app, ui, &__k, "commandSearch");
+     if __k.clicked() {
+         app.open_dialog("commandSearch", json!({}));
+     }
+-    let __k = big_button(ui, Icon::Script, "Agent\nControl", "How agents drive GridCraft (MCP / control channel)", false);
++    let __k = big_button(ui, Icon::In(Place::Agents), "Agent\nControl", "How agents drive GridCraft (MCP / control channel)", false);
+     control_keytip(app, ui, &__k, "agents");
+     if __k.clicked() {
+         app.open_dialog("agents", json!({}));
+     }
+-    let __k = big_button(ui, Icon::Script, "Action\nJournal", "Every command run in this session (replayable)", false);
++    let __k = big_button(ui, Icon::In(Place::Journal), "Action\nJournal", "Every command run in this session (replayable)", false);
+     control_keytip(app, ui, &__k, "journal");
+     if __k.clicked() {
+         app.open_dialog("journal", json!({}));
+     }
+-    let __k = big_button(ui, Icon::Script, "Check for\nUpdates…", "Look for a newer GridCraft release", false);
++    let __k = big_button(ui, Icon::In(Place::Updates), "Check for\nUpdates…", "Look for a newer GridCraft release", false);
+     control_keytip(app, ui, &__k, "checkForUpdates");
+     if __k.clicked() {
+         app.run_or_alert("app.checkForUpdates", json!({}));
+     }
+-    let __k = big_button(ui, Icon::Script, "About\nGridCraft", "Version, contributors and the AI models that helped", false);
++    let __k = big_button(ui, Icon::In(Place::About), "About\nGridCraft", "Version, contributors and the AI models that helped", false);
+     control_keytip(app, ui, &__k, "about");
+     if __k.clicked() {
+         app.open_dialog("about", json!({}));
+diff --git a/crates/ui-egui/src/ribbon/contextual.rs b/crates/ui-egui/src/ribbon/contextual.rs
+index 89e3eb3..3d9a54b 100644
+--- a/crates/ui-egui/src/ribbon/contextual.rs
++++ b/crates/ui-egui/src/ribbon/contextual.rs
+@@ -1,6 +1,6 @@
+ use super::controls::{act, anchor_keytip, control_keytip, keytip, menu_items, sep};
+ use super::galleries::{paint_table_swatch, table_gallery};
+-use super::{Color32, Icon, Sense, SheetApp, Stroke, StrokeKind, Tokens, Ui, big_button, icon_button, json, keytip_table, vec2};
++use super::{Color32, Icon, Place, Sense, SheetApp, Stroke, StrokeKind, Tokens, Ui, big_button, icon_button, json, keytip_table, vec2};
+ 
+ /// Draws the Table Design tab: rename, resize, remove duplicates, convert to range, slicer, table options and the style strip.
+ pub(super) fn table_design(app: &mut SheetApp, ui: &mut Ui) {
+@@ -20,7 +20,7 @@ pub(super) fn table_design(app: &mut SheetApp, ui: &mut Ui) {
+             act(app, "table.rename", json!({"table": tname, "name": name}));
+         }
+     });
+-    let __k = big_button(ui, Icon::Table, "Resize\nTable", "Resize Table", false);
++    let __k = big_button(ui, Icon::In(Place::ResizeTable), "Resize\nTable", "Resize Table", false);
+     control_keytip(app, ui, &__k, "dialog:tableResize");
+     if __k.clicked() {
+         app.open_dialog("tableResize", json!({}));
+@@ -31,7 +31,7 @@ pub(super) fn table_design(app: &mut SheetApp, ui: &mut Ui) {
+     if __k.clicked() {
+         act(app, "data.removeDuplicates", json!({}));
+     }
+-    let __k = big_button(ui, Icon::Table, "Convert\nto Range", "Convert to Range", false);
++    let __k = big_button(ui, Icon::In(Place::ToRange), "Convert\nto Range", "Convert to Range", false);
+     control_keytip(app, ui, &__k, "table.convertToRange");
+     if __k.clicked() {
+         act(app, "table.convertToRange", json!({"table": tname}));
+@@ -134,12 +134,12 @@ pub(super) fn chart_design(app: &mut SheetApp, ui: &mut Ui) {
+             ],
+         );
+     });
+-    let __k = big_button(ui, Icon::Redo, "Switch\nRow/Column", "Switch Row/Column", false);
++    let __k = big_button(ui, Icon::In(Place::SwitchRowColumn), "Switch\nRow/Column", "Switch Row/Column", false);
+     control_keytip(app, ui, &__k, "chart.switchRowColumn");
+     if __k.clicked() {
+         act(app, "chart.switchRowColumn", json!({"chart": id}));
+     }
+-    if big_button(ui, Icon::Table, "Select\nData", "Select Data", false).clicked() {
++    if big_button(ui, Icon::In(Place::SelectData), "Select\nData", "Select Data", false).clicked() {
+         app.open_dialog("selectData", json!({"chart": id}));
+     }
+     let ct = big_button(ui, Icon::ChartBar, "Change\nChart Type", "Change Chart Type", true);
+@@ -177,7 +177,7 @@ pub(super) fn chart_design(app: &mut SheetApp, ui: &mut Ui) {
+     if __k.clicked() {
+         app.open_dialog("chartTitle", json!({"chart": id}));
+     }
+-    let __k = big_button(ui, Icon::Delete, "Delete\nChart", "Delete chart", false);
++    let __k = big_button(ui, Icon::In(Place::DeleteObject), "Delete\nChart", "Delete chart", false);
+     control_keytip(app, ui, &__k, "chart.delete");
+     if __k.clicked() {
+         act(app, "chart.delete", json!({"chart": id}));
+diff --git a/crates/ui-egui/src/ribbon/data.rs b/crates/ui-egui/src/ribbon/data.rs
+index 1cecdb2..4b85644 100644
+--- a/crates/ui-egui/src/ribbon/data.rs
++++ b/crates/ui-egui/src/ribbon/data.rs
+@@ -1,8 +1,8 @@
+ use super::controls::{act, control_keytip, keytip, menu_items, sep};
+-use super::{Icon, SheetApp, Ui, big_button, json, keytip_table, small_button};
++use super::{Icon, Place, SheetApp, Ui, big_button, json, keytip_table, small_button};
+ 
+ pub(super) fn data(app: &mut SheetApp, ui: &mut Ui) {
+-    let gd = big_button(ui, Icon::Folder, "Get Data\n(Text/CSV)", "Import a text or CSV file", false);
++    let gd = big_button(ui, Icon::In(Place::GetData), "Get Data\n(Text/CSV)", "Import a text or CSV file", false);
+     control_keytip(app, ui, &gd, "data.getData");
+     if gd.clicked() {
+         app.open_dialog("open", json!({}));
+@@ -31,12 +31,12 @@ pub(super) fn data(app: &mut SheetApp, ui: &mut Ui) {
+         act(app, "data.filter", json!({}));
+     }
+     ui.vertical(|ui| {
+-        let __k = small_button(ui, Icon::Eraser, "Clear", "Clear Filter", false);
++        let __k = small_button(ui, Icon::In(Place::ClearFilter), "Clear", "Clear Filter", false);
+         control_keytip(app, ui, &__k, "data.clearFilter");
+         if __k.clicked() {
+             act(app, "data.clearFilter", json!({}));
+         }
+-        let __k = small_button(ui, Icon::Redo, "Reapply", "Reapply", false);
++        let __k = small_button(ui, Icon::In(Place::Reapply), "Reapply", "Reapply", false);
+         control_keytip(app, ui, &__k, "data.reapply");
+         if __k.clicked() {
+             act(app, "data.reapply", json!({}));
+@@ -53,7 +53,7 @@ pub(super) fn data(app: &mut SheetApp, ui: &mut Ui) {
+     if __k.clicked() {
+         app.open_dialog("textToColumns", json!({}));
+     }
+-    let __k = big_button(ui, Icon::FillDown, "Flash\nFill", "Flash Fill", false);
++    let __k = big_button(ui, Icon::In(Place::FlashFill), "Flash\nFill", "Flash Fill", false);
+     control_keytip(app, ui, &__k, "edit.flashFill");
+     if __k.clicked() {
+         act(app, "edit.flashFill", json!({}));
+@@ -79,7 +79,7 @@ pub(super) fn data(app: &mut SheetApp, ui: &mut Ui) {
+         );
+     });
+     sep(ui);
+-    let wi = big_button(ui, Icon::Calc, "What-If\nAnalysis", "What-If Analysis", true);
++    let wi = big_button(ui, Icon::In(Place::WhatIf), "What-If\nAnalysis", "What-If Analysis", true);
+     for sequence in
+         keytip_table::group_extension(app.keytips.prefix().unwrap_or_default(), &["dialog:goalSeek", "data.scenarioManager", "data.dataTable"])
+     {
+diff --git a/crates/ui-egui/src/ribbon/formulas.rs b/crates/ui-egui/src/ribbon/formulas.rs
+index c61b8aa..fa410cb 100644
+--- a/crates/ui-egui/src/ribbon/formulas.rs
++++ b/crates/ui-egui/src/ribbon/formulas.rs
+@@ -1,5 +1,5 @@
+ use super::controls::{act, anchor_keytip, control_keytip, invoke, keytip, menu_items, popup_command, sep};
+-use super::{Cat, Icon, SheetApp, Tokens, Ui, big_button, big_split_button, json, keytip_table, small_button, small_split_button};
++use super::{Cat, Icon, Place, SheetApp, Tokens, Ui, big_button, big_split_button, json, keytip_table, small_button, small_split_button};
+ use crate::function_library;
+ use crate::icons::FnGlyph;
+ use crate::widgets::small_button_accent;
+@@ -142,7 +142,7 @@ pub(super) fn formulas(app: &mut SheetApp, ui: &mut Ui) {
+                 app.open_dialog("pasteName", json!({}));
+             }
+         });
+-        let __k = small_button(ui, Icon::Table, "Create from Selection", "Create from Selection", false);
++        let __k = small_button(ui, Icon::In(Place::NamesFromCells), "Create from Selection", "Create from Selection", false);
+         control_keytip(app, ui, &__k, "formulas.createFromSelection");
+         if __k.clicked() {
+             act(app, "formulas.createFromSelection", json!({}));
+@@ -170,7 +170,7 @@ pub(super) fn formulas(app: &mut SheetApp, ui: &mut Ui) {
+         if __k.clicked() {
+             act(app, "formulas.showFormulas", json!({}));
+         }
+-        let (ec, ec_arrow) = small_split_button(ui, Icon::Validation, "Error Checking", "Error Checking");
++        let (ec, ec_arrow) = small_split_button(ui, Icon::In(Place::ErrorCheck), "Error Checking", "Error Checking");
+         control_keytip(app, ui, &ec, "dialog:errorChecking");
+         if ec.clicked() {
+             app.open_dialog("errorChecking", json!({}));
+@@ -208,7 +208,7 @@ pub(super) fn formulas(app: &mut SheetApp, ui: &mut Ui) {
+             app.open_dialog("evaluateFormula", json!({}));
+         }
+     });
+-    if big_button(ui, Icon::Search, "Watch\nWindow", "Watch Window", false).clicked() {
++    if big_button(ui, Icon::In(Place::Watch), "Watch\nWindow", "Watch Window", false).clicked() {
+         app.grid.pane = Some("watch".into());
+     }
+     sep(ui);
+diff --git a/crates/ui-egui/src/ribbon/home.rs b/crates/ui-egui/src/ribbon/home.rs
+index c9c8a49..420e4c4 100644
+--- a/crates/ui-egui/src/ribbon/home.rs
++++ b/crates/ui-egui/src/ribbon/home.rs
+@@ -4,7 +4,7 @@ use super::controls::{
+ };
+ use super::galleries::{cell_style_gallery, table_gallery};
+ use super::{
+-    HAlign, Icon, Key, Modifiers, Rect, SheetApp, Style, Tokens, Ui, VAlign, big_button, color_palette, icon_button, json, keytip_table,
++    HAlign, Icon, Place, Key, Modifiers, Rect, SheetApp, Style, Tokens, Ui, VAlign, big_button, color_palette, icon_button, json, keytip_table,
+     small_button, small_split_button, split_button, theme, toggle_button, vec2,
+ };
+ 
+@@ -110,12 +110,12 @@ pub(super) fn home(app: &mut SheetApp, ui: &mut Ui) {
+         ui.horizontal(|ui| {
+             font_combo(app, ui, &st);
+             size_combo(app, ui, &st);
+-            let __k = icon_button(ui, Icon::Plus, t.text, "Increase Font Size", vec2(22.0, 23.0));
++            let __k = icon_button(ui, Icon::In(Place::FontGrow), t.text, "Increase Font Size", vec2(22.0, 23.0));
+             control_keytip(app, ui, &__k, "home.increaseFontSize");
+             if __k.clicked() {
+                 act(app, "home.increaseFontSize", json!({}));
+             }
+-            let __k = icon_button(ui, Icon::Minus, t.text, "Decrease Font Size", vec2(22.0, 23.0));
++            let __k = icon_button(ui, Icon::In(Place::FontShrink), t.text, "Decrease Font Size", vec2(22.0, 23.0));
+             control_keytip(app, ui, &__k, "home.decreaseFontSize");
+             if __k.clicked() {
+                 act(app, "home.decreaseFontSize", json!({}));
+diff --git a/crates/ui-egui/src/ribbon/insert.rs b/crates/ui-egui/src/ribbon/insert.rs
+index d1f21af..8daf444 100644
+--- a/crates/ui-egui/src/ribbon/insert.rs
++++ b/crates/ui-egui/src/ribbon/insert.rs
+@@ -1,6 +1,6 @@
+ use super::controls::{act, anchor_keytip, control_keytip, invoke, popup_command, sep};
+ use super::{
+-    Icon, Sense, SheetApp, Stroke, StrokeKind, Tokens, Ui, big_button, big_split_button, icons, json, small_button, small_toggle_button, vec2,
++    Icon, Place, Sense, SheetApp, Stroke, StrokeKind, Tokens, Ui, big_button, big_split_button, icons, json, small_button, small_toggle_button, vec2,
+ };
+ 
+ /// Draws the Insert tab: PivotTable, Table, Pictures, Shapes, Icons, charts, slicer, sparklines, form controls (button, slider, spin button), checkbox, links, comments, text box, header/footer and symbols.
+@@ -44,7 +44,7 @@ pub(super) fn insert(app: &mut SheetApp, ui: &mut Ui) {
+             }
+         }
+     });
+-    let icn = big_button(ui, Icon::Theme, "Icons", "Insert an icon", true);
++    let icn = big_button(ui, Icon::In(Place::IconLibrary), "Icons", "Insert an icon", true);
+     anchor_keytip(app, ui, &icn, &["insert.icons"]);
+     egui::Popup::menu(&icn).show(|ui| {
+         ui.set_width(260.0);
+@@ -54,7 +54,7 @@ pub(super) fn insert(app: &mut SheetApp, ui: &mut Ui) {
+                 if resp.hovered() {
+                     ui.painter().rect_filled(r, 4.0, Tokens::get(ui.ctx()).hover);
+                 }
+-                icons::paint(ui.painter(), r.shrink(6.0), *icon, Tokens::get(ui.ctx()).text);
++                icons::paint_own(ui.painter(), r.shrink(6.0), *icon, Tokens::get(ui.ctx()).text);
+                 if resp.on_hover_text(*name).clicked() {
+                     act(app, "insert.icons", json!({"name": name}));
+                     ui.close();
+@@ -66,7 +66,7 @@ pub(super) fn insert(app: &mut SheetApp, ui: &mut Ui) {
+         });
+     });
+     sep(ui);
+-    let __k = big_button(ui, Icon::Chart, "Recommended\nCharts", "Recommended Charts", false);
++    let __k = big_button(ui, Icon::In(Place::RecommendedCharts), "Recommended\nCharts", "Recommended Charts", false);
+     control_keytip(app, ui, &__k, "insert.recommendedCharts");
+     if __k.clicked() {
+         // Menu-style: with no chart type, run_or_alert opens the Insert Chart dialog.
+@@ -125,9 +125,9 @@ pub(super) fn insert(app: &mut SheetApp, ui: &mut Ui) {
+                     "insert.chart.scatter",
+                     vec![("Scatter", "scatter", ""), ("Scatter with Lines", "scatter", "lines"), ("Bubble", "bubble", "")],
+                 ),
+-                (Icon::Chart, "Statistic", "insert.chart.statistic", vec![("Histogram", "histogram", ""), ("Box & Whisker", "boxWhisker", "")]),
++                (Icon::In(Place::StatisticCharts), "Statistic", "insert.chart.statistic", vec![("Histogram", "histogram", ""), ("Box & Whisker", "boxWhisker", "")]),
+                 (
+-                    Icon::Theme,
++                    Icon::In(Place::HierarchyCharts),
+                     "Hierarchy & more",
+                     "insert.chart.hierarchy",
+                     vec![
+@@ -216,7 +216,7 @@ pub(super) fn insert(app: &mut SheetApp, ui: &mut Ui) {
+     anchor_keytip(app, ui, &wa, &["insert.wordArt"]);
+     // Menu invocation shows the style gallery; the command itself never opens a dialog.
+     egui::Popup::menu(&wa).show(|ui| crate::wordart::gallery(app, ui));
+-    let __k = big_button(ui, Icon::PageLayout, "Header &\nFooter", "Header & Footer", false);
++    let __k = big_button(ui, Icon::In(Place::HeaderFooter), "Header &\nFooter", "Header & Footer", false);
+     control_keytip(app, ui, &__k, "dialog:headerFooter");
+     if __k.clicked() {
+         // As in Excel: Page Layout view, editing the header in place (the dialog is under Page Setup).
+@@ -263,7 +263,7 @@ pub(super) fn insert(app: &mut SheetApp, ui: &mut Ui) {
+ 
+ pub(super) fn draw(app: &mut SheetApp, ui: &mut Ui) {
+     let tool = app.session.draw_tool.clone();
+-    let __k = big_button(ui, Icon::Shapes, "Select\nObjects", "Select and move ink and shapes", false);
++    let __k = big_button(ui, Icon::In(Place::SelectObjects), "Select\nObjects", "Select and move ink and shapes", false);
+     control_keytip(app, ui, &__k, "draw.lasso");
+     if __k.clicked() {
+         act(app, "draw.lasso", json!({}));
+@@ -288,7 +288,7 @@ pub(super) fn draw(app: &mut SheetApp, ui: &mut Ui) {
+         act(app, "draw.eraser", json!({}));
+     }
+     sep(ui);
+-    let __k = big_button(ui, Icon::Shapes, "Ink to\nShape", "Convert the last ink stroke to a shape", false);
++    let __k = big_button(ui, Icon::In(Place::InkToShape), "Ink to\nShape", "Convert the last ink stroke to a shape", false);
+     control_keytip(app, ui, &__k, "draw.inkToShape");
+     if __k.clicked() {
+         act(app, "draw.inkToShape", json!({}));
+diff --git a/crates/ui-egui/src/ribbon/review.rs b/crates/ui-egui/src/ribbon/review.rs
+index 95ee305..403c5c3 100644
+--- a/crates/ui-egui/src/ribbon/review.rs
++++ b/crates/ui-egui/src/ribbon/review.rs
+@@ -1,5 +1,5 @@
+ use super::controls::{act, anchor_keytip, control_keytip, menu_items, sep};
+-use super::{Icon, SheetApp, Stroke, StrokeKind, Tokens, Ui, big_button, json, small_button};
++use super::{Icon, Place, SheetApp, Stroke, StrokeKind, Tokens, Ui, big_button, json, small_button};
+ 
+ pub(super) fn review(app: &mut SheetApp, ui: &mut Ui) {
+     let __k = big_button(ui, Icon::Spell, "Spelling", "Spelling (F7)", false);
+@@ -7,12 +7,12 @@ pub(super) fn review(app: &mut SheetApp, ui: &mut Ui) {
+     if __k.clicked() {
+         app.open_dialog("spelling", json!({}));
+     }
+-    let __k = big_button(ui, Icon::Calc, "Workbook\nStatistics", "Workbook Statistics", false);
++    let __k = big_button(ui, Icon::In(Place::Statistics), "Workbook\nStatistics", "Workbook Statistics", false);
+     control_keytip(app, ui, &__k, "statistics");
+     if __k.clicked() {
+         app.open_dialog("statistics", json!({}));
+     }
+-    let __k = big_button(ui, Icon::Validation, "Check\nAccessibility", "Check Accessibility", false);
++    let __k = big_button(ui, Icon::In(Place::Accessibility), "Check\nAccessibility", "Check Accessibility", false);
+     control_keytip(app, ui, &__k, "dialog:accessibility");
+     if __k.clicked() {
+         app.open_dialog("accessibility", json!({}));
+@@ -23,7 +23,7 @@ pub(super) fn review(app: &mut SheetApp, ui: &mut Ui) {
+     if __k.clicked() {
+         app.open_dialog("comment", json!({"threaded": true}));
+     }
+-    let __k = big_button(ui, Icon::Delete, "Delete", "Delete Comment", false);
++    let __k = big_button(ui, Icon::In(Place::DeleteComment), "Delete", "Delete Comment", false);
+     control_keytip(app, ui, &__k, "review.deleteComment");
+     if __k.clicked() {
+         act(app, "review.deleteComment", json!({}));
+@@ -39,7 +39,7 @@ pub(super) fn review(app: &mut SheetApp, ui: &mut Ui) {
+         }
+     });
+     let shown = app.session.comments_pane;
+-    let r = big_button(ui, Icon::Comment, "Show\nComments", "Comments pane", false);
++    let r = big_button(ui, Icon::In(Place::ShowComments), "Show\nComments", "Comments pane", false);
+     if shown {
+         ui.painter().rect_stroke(r.rect, 5.0, Stroke::new(2.0, Tokens::get(ui.ctx()).accent), StrokeKind::Inside);
+     }
+@@ -71,12 +71,12 @@ pub(super) fn review(app: &mut SheetApp, ui: &mut Ui) {
+     if __k.clicked() {
+         app.open_dialog("protectSheet", json!({}));
+     }
+-    let __k = big_button(ui, Icon::Book, "Protect\nWorkbook", "Protect Workbook structure", false);
++    let __k = big_button(ui, Icon::In(Place::ProtectBook), "Protect\nWorkbook", "Protect Workbook structure", false);
+     control_keytip(app, ui, &__k, "review.protectWorkbook");
+     if __k.clicked() {
+         crate::backstage::protect_workbook(app);
+     }
+-    if big_button(ui, Icon::Validation, "Allow Edit\nRanges", "Allow Edit Ranges", false).clicked() {
++    if big_button(ui, Icon::In(Place::EditRanges), "Allow Edit\nRanges", "Allow Edit Ranges", false).clicked() {
+         app.open_dialog("allowEditRanges", json!({}));
+     }
+ }
+diff --git a/crates/ui-egui/src/ribbon/view.rs b/crates/ui-egui/src/ribbon/view.rs
+index e803d11..abc4844 100644
+--- a/crates/ui-egui/src/ribbon/view.rs
++++ b/crates/ui-egui/src/ribbon/view.rs
+@@ -1,5 +1,5 @@
+ use super::controls::{act, checkbox_on, control_keytip, invoke, keytip, menu_items, popup_command, sep};
+-use super::{Icon, Rect, SheetApp, Tokens, Ui, big_button, json, keytip_table, pos2, theme, vec2};
++use super::{Icon, Place, Rect, SheetApp, Tokens, Ui, big_button, json, keytip_table, pos2, theme, vec2};
+ 
+ /// Draws the View tab: view modes, ruler/gridlines/formula-bar/headings toggles, zoom, freeze panes, theme, animations, interface size and language.
+ pub(super) fn view(app: &mut SheetApp, ui: &mut Ui) {
+@@ -58,24 +58,24 @@ pub(super) fn view(app: &mut SheetApp, ui: &mut Ui) {
+     if __k.clicked() {
+         app.open_dialog("zoom", json!({}));
+     }
+-    let __k = big_button(ui, Icon::Search, "100%", "Zoom to 100%", false);
++    let __k = big_button(ui, Icon::In(Place::FullSize), "100%", "Zoom to 100%", false);
+     control_keytip(app, ui, &__k, "view.zoom");
+     if __k.clicked() || invoke(app, "view.zoom") {
+         act(app, "view.zoom", json!({"percent": 100}));
+     }
+-    let __k = big_button(ui, Icon::Zoom, "Zoom to\nSelection", "Zoom to Selection", false);
++    let __k = big_button(ui, Icon::In(Place::ZoomSelection), "Zoom to\nSelection", "Zoom to Selection", false);
+     control_keytip(app, ui, &__k, "view.zoomToSelection");
+     if __k.clicked() {
+         let r = app.grid.cells_rect.unwrap_or(Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 700.0)));
+         act(app, "view.zoomToSelection", json!({"viewWidth": r.width(), "viewHeight": r.height()}));
+     }
+     sep(ui);
+-    let __k = big_button(ui, Icon::NewFile, "New\nWindow", "New Window", false);
++    let __k = big_button(ui, Icon::In(Place::NewWindow), "New\nWindow", "New Window", false);
+     control_keytip(app, ui, &__k, "view.newWindow");
+     if __k.clicked() {
+         act(app, "view.newWindow", json!({}));
+     }
+-    let __k = big_button(ui, Icon::Table, "Arrange\nAll", "Arrange All", false);
++    let __k = big_button(ui, Icon::In(Place::ArrangeAll), "Arrange\nAll", "Arrange All", false);
+     control_keytip(app, ui, &__k, "view.arrangeAll");
+     if __k.clicked() {
+         app.open_dialog("arrangeAll", json!({}));
+@@ -166,7 +166,7 @@ pub(super) fn view(app: &mut SheetApp, ui: &mut Ui) {
+ /// View › Switch Windows: the open workbooks, the active one checked and unsaved ones marked;
+ /// choosing one brings it forward.
+ fn switch_windows(app: &mut SheetApp, ui: &mut Ui) {
+-    let anchor = big_button(ui, Icon::Book, "Switch\nWindows", "Switch Windows", true);
++    let anchor = big_button(ui, Icon::In(Place::SwitchWindows), "Switch\nWindows", "Switch Windows", true);
+     anchor.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), "Switch Windows"));
+     control_keytip(app, ui, &anchor, "view.switchWindows");
+     let forced = std::mem::take(&mut app.open_switch_windows) | invoke(app, "view.switchWindows");
+diff --git a/crates/ui-egui/src/widgets.rs b/crates/ui-egui/src/widgets.rs
+index fda454a..5136ae9 100644
+--- a/crates/ui-egui/src/widgets.rs
++++ b/crates/ui-egui/src/widgets.rs
+@@ -6,7 +6,7 @@ use egui::{Align2, Color32, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2,
+ use crate::SheetApp;
+ pub use crate::code_editor::{Lang, code_editor};
+ use crate::i18n;
+-use crate::icons::{self, Icon};
++use crate::icons::{self, Icon, Place};
+ use crate::theme::{self, Cat, Tokens};
+ 
+ /// Translates a label or tooltip for the language of the frame being drawn (English if untranslated).
+@@ -676,8 +676,8 @@ pub fn notice_bar(app: &mut SheetApp, ui: &mut Ui) {
+                 ui.painter(),
+                 r,
+                 match notice.kind {
+-                    crate::NoticeKind::Warning => Icon::Lock,
+-                    crate::NoticeKind::Info => Icon::Note,
++                    crate::NoticeKind::Warning => Icon::In(Place::Warning),
++                    crate::NoticeKind::Info => Icon::In(Place::Notice),
+                 },
+                 border,
+             );

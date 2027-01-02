@@ -163,7 +163,7 @@ void Dynos::bindGlass(Render::CRenderContext& ctx, WP<CShader> shader, const Ren
     shader->setUniform2fv(SHADER_GLASS_PANE, Newton::SPane::N, at);
     shader->setUniformFloat4(SHADER_GLASS_MEASURES, PANE.reach * SCALE, Newton::capillary(GRAVITY, WIDE) * SCALE, (LOOK.bend > 0 ? 5.F + 23.F * LOOK.bend : 0.F) * SCALE,
                              std::min(LOOK.blur / SGlassLook{}.blur, 1.F));
-    shader->setUniformFloat4(SHADER_GLASS_LOOK, TEXT, LOOK.contrast, LOOK.shine, GLASS_MOVES * WIDE * SCALE);
-    shader->setUniformFloat(SHADER_GLASS_WIDE, WIDE);
+    shader->setUniformFloat4(SHADER_GLASS_LOOK, TEXT, LOOK.contrast, LOOK.shine, GLASS_MOVES * SCALE);
+    shader->setUniformFloat2(SHADER_GLASS_WIDE, WIDE, LOOK.bend);
     shader->setUniformFloat4(SHADER_ACRYLIC_TINT, BODY, BODY, BODY, 0.55F - 0.5F * LOOK.clear);
 }

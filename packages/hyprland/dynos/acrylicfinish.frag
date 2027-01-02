@@ -20,8 +20,8 @@ uniform int acrylicTransferFunction;
 uniform float acrylicLuminanceScale;
 uniform vec2 glassPane[32];        // {slope, thickness} from the edge inwards, at reach * (i / 31)^2
 uniform vec4 glassMeasures;        // reach, capillary length, gap below the pane, how much of the picture behind is blurred (acrylicfinish.frag)
-uniform float glassWide;
-uniform vec4 glassLook;            // light of the text, contrast, shine, how far beside the pane the edge mirrors
+uniform vec2 glassWide;            // how much wider than usual the bent edge is, and how much it bends, 0..1
+uniform vec4 glassLook;            // light of the text, contrast, shine, GLASS_MOVES in pixels
 uniform float noise;
 uniform float brightness;
 
@@ -48,9 +48,9 @@ void main() {
 
     if (acrylicEnabled != 0) {
         vec2  halfPane = acrylicExtent.zw * 0.5, at = gl_FragCoord.xy - acrylicExtent.xy - halfPane, outward;
-        // Further from every straight edge than the slope reaches, and than a corner can come in (1 - 1/sqrt(2) of its radius).
+        // Further from every straight edge than the slope can be seen and than light is moved, and than a corner can come in (1 - 1/sqrt(2) of its radius).
         vec2  edge  = halfPane - abs(at);
-        bool  level = min(edge.x, edge.y) > glassMeasures.x + 0.3 * acrylicRadius && glassPane[31].x < 0.01;
+        bool  level = min(edge.x, edge.y) > max(min(glassMeasures.x, GLASS_ENDS * glassMeasures.y), GLASS_ZONE / GLASS_MOVES * glassLook.w) + 0.3 * acrylicRadius && glassPane[31].x < 0.01;
         float steeper = 1.0, depth = level ? min(edge.x, edge.y) : glassDepth(at, halfPane, acrylicRadius, acrylicRoundingPower, glassMeasures.y, outward, steeper);
         float cover = clamp(depth + 0.5, 0.0, 1.0) * clamp(acrylicStrength, 0.0, 1.0);
 
@@ -65,13 +65,14 @@ void main() {
             float slope = atan(tan(here.x) * steeper);
 
             vec3 soft = mix(lightOf(beside), lightOf(colour), glassMeasures.w), around = soft;
-            if (slope > 0.01) {
+            if (!level) {
                 vec2 px = 0.5 / vec2(textureSize(tex, 0)), way = outward.x * right + outward.y * down;
-                float inwards = glassWithin(glassBend(slope, here.y, glassMeasures.z), glassLook.w).g;
-                vec2  from    = clamp(v_texcoord - way * inwards, px, 1.0 - px);
+                float press;
+                vec2  inwards = glassBend(at, halfPane, acrylicRadius, depth, outward, glassLook.w, glassWide.y, press);
+                vec2  from    = clamp(v_texcoord - inwards.x * right - inwards.y * down, px, 1.0 - px);
                 soft = mix(lightOf(texture(sharpTex, from)), lightOf(texture(tex, from)), glassMeasures.w);
                 float aside = (here.y + glassMeasures.z) * tan(max(GLASS_PI - 2.0 * slope, 0.0) * 0.5);
-                around = lightOf(texture(tex, clamp(v_texcoord + way * min(aside, glassLook.w), px, 1.0 - px)));
+                around = lightOf(texture(tex, clamp(v_texcoord + way * min(aside, glassFar(halfPane, glassLook.w)), px, 1.0 - px)));
             }
             vec3 seen = level ? glassLevel(soft, here.y / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y)
                               : glassShow(soft, around, outward, slope, here.y / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y, glassLook.z, glassWide);

@@ -1,0 +1,78 @@
+The app's own title row is the title bar of its window: 52 points high, on the glass of the window, with the lights that the compositor draws in it, and everything below it lies as one sheet with round corners.
+
+diff --git a/apps/wordcraft/src/main.rs b/apps/wordcraft/src/main.rs
+--- a/apps/wordcraft/src/main.rs
++++ b/apps/wordcraft/src/main.rs
+@@ -189,6 +189,10 @@ impl eframe::App for App {
+         }
+         self.before_input(ctx);
+     }
++    /// In dynOS the title bar has no ground of its own: the glass of the window shows there.
++    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
++        if craft_dynos::here() { [0.0; 4] } else { egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32() }
++    }
+     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+         self.logic_pass(ctx, Some(frame));
+     }
+@@ -838,6 +842,8 @@ fn main() -> eframe::Result {
+             .with_title_shown(false),
+         ..Default::default()
+     };
++    // The document windows of dynOS take this from the root: what they paint nothing on lets the glass behind them through.
++    options.viewport = options.viewport.with_transparent(craft_dynos::here());
+     if let Some(icon) = app_icon() {
+         options.viewport = options.viewport.with_icon(icon);
+     }
+@@ -948,11 +954,17 @@ fn main() -> eframe::Result {
+                 .build(),
+         );
+         let shell = ShellInfo::current().backend(if x11 { Backend::X11 } else { Backend::from_env() });
++        let backend = shell.backend;
+         let mut spec = InstallSpec::new(shell, Arc::new(SystemWindows))
+             .app_id(wordcraft_ui_egui::os_window::app_id())
+             .system(SystemReader::start(wake))
+             .clipboard(Clipboard::new(SystemClipboard::new().decoder(decode_png)))
+             .placement(placement);
++        if craft_dynos::here() {
++            // The app's own row is the title bar of a document window, with the lights of the window in it.
++            use craft::window::policy::{TitleBarPref, decide_for};
++            spec = spec.frame(decide_for(craft::window::Prefix::default(), backend, TitleBarPref::Integrated));
++        }
+         // The runtime and eframe must agree on the root.
+         if windowless_in_app.load(std::sync::atomic::Ordering::Relaxed) {
+             spec = spec.windowless_root();
+diff --git a/crates/ui-egui/src/chrome/title_bar.rs b/crates/ui-egui/src/chrome/title_bar.rs
+--- a/crates/ui-egui/src/chrome/title_bar.rs
++++ b/crates/ui-egui/src/chrome/title_bar.rs
+@@ -110,7 +110,8 @@ fn autosave(app: &mut WordApp, ui: &mut Ui) -> egui::Rect {
+     let tip = block.as_ref().map_or_else(|| tl!("AutoSave saves every change to the file (needs a saved document)").to_string(), |b| b.reason());
+     // The small switch, as the old title bar drew it.
+     // The label is muted while AutoSave is off (#7681); craft keeps the full ink where muted would fall below text contrast.
+-    let ink = if on { AfterInk::Normal } else { AfterInk::Muted };
++    // On glass a muted label is hard to read: the switch itself says that it is off.
++    let ink = if on || craft_dynos::here() { AfterInk::Normal } else { AfterInk::Muted };
+     let out = with_env(
+         ui,
+         |o| {
+diff --git a/crates/ui-egui/src/chrome/status_bar.rs b/crates/ui-egui/src/chrome/status_bar.rs
+--- a/crates/ui-egui/src/chrome/status_bar.rs
++++ b/crates/ui-egui/src/chrome/status_bar.rs
+@@ -51,7 +51,7 @@
+     if let (Some((page, whole)), Some(group), Ok(mut a)) = (page.get(), group.get(), app.try_borrow_mut()) {
+         // The texts scroll under the controls, and one shown only in part isn't drawn; the page is always shown, so
+         // the controls have the bar less the whole page and the bar's pads and gaps.
+-        let room = bar.output.response.rect.width() - whole - STATUS_FIT_GAP;
++        let room = bar.output.response.rect.width() - whole - STATUS_FIT_GAP - if craft_dynos::here() { ROUND_CORNERS } else { 0.0 };
+         // When the readouts after the page fit at their least, the bar narrows them instead of scrolling them, the
+         // page last: a page it cut means this step leaves the readouts too little room, whatever the room says.
+         let width = if page.width() + 0.5 < whole { group.width().max(room + 1.0) } else { group.width() };
+@@ -64,6 +64,9 @@
+ /// The room the status bar keeps beside the page and the controls: its pads at both ends and the gaps before and
+ /// after its end region.
+ const STATUS_FIT_GAP: f32 = 32.0;
++
++/// What the pads at both ends have more in dynOS, where they keep clear of the round corners of the window.
++const ROUND_CORNERS: f32 = 20.0;
+ 
+ /// A status item: a ghost button of `text`, with an optional tooltip.
+ fn item(ui: &mut Ui, text: String, tip: Option<String>) -> ButtonOutput {

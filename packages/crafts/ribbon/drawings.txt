@@ -1,0 +1,274 @@
+# How a drawing is put together: name = icon words + icon words. The words are explained in make.py (piece).
+# The ribbon of Office is mostly in the colour of the text, with the part that says what happens in blue, what goes away in red.
+# Drawings without a line here are the Fluent icon of their name in the colour of the text.
+
+# Text
+font_color = text_color only=1 at=-4.5,-0.9,1.45 + own/bar-red
+text_highlight = highlight at=1,-0.9,0.9 + own/bar-yellow
+text_fill = text_color only=1 at=-4.5,-0.9,1.45 + own/bar-accent
+text_color_letter = text_color only=1 at=-4.5,0.9,1.45
+phonetic_guide = text_color only=1 at=-1.2,6.3,1.12 + text_whole_word only=1,2 accent=all at=4.6,-0.1,0.54
+character_border = square + text_color only=1 at=0,3.75,1
+enclose_characters = circle + text_color only=1 at=0,3.5,1
+font_missing = text_color only=1 at=-5,0,1.1 + warning_20_filled orange=all at=9,9,0.55
+paragraph_mark = text_paragraph_direction_right only=1 at=-2.25,-0.5,1
+hyphenation = text_whole_word only=2 at=-2,0,1 + own/hyphen + text_whole_word only=1 at=1.8,0,1
+text_warp = text_color only=1 at=0.5,4.1,0.95 + own/text-warp
+text_effects = text_effects accent=all
+font_decrease = font_decrease accent=1
+font_increase = font_increase accent=1
+font_space_tracking_out = font_space_tracking_out accent=3
+text_clear_formatting = text_clear_formatting accent=3
+text_subscript = text_subscript accent=2
+text_superscript = text_superscript accent=1
+text_edit_style = text_edit_style accent=2
+text_font = text_font accent=2
+text_add = text_add accent=2
+text_drop_cap = text_drop_cap accent=1
+text_footnote = text_footnote accent=1
+text_grammar_wand = text_grammar_wand accent=2,5
+text_proofing_tools = text_proofing_tools accent=4
+text_replace = text_replace accent=2
+text_word_count = text_word_count accent=3,4,5,6
+text_number_format = text_number_format accent=4,5,6
+translate = translate accent=2
+local_language = local_language accent=3
+read_aloud = read_aloud accent=2,3
+immersive_reader = immersive_reader accent=2,3,4
+
+# Paragraphs
+text_bullet_list_ltr = text_bullet_list_ltr accent=1,3,5
+text_bullet_list_square = text_bullet_list_square accent=2,4,6
+text_bullet_list_square_edit = text_bullet_list_square_edit accent=6
+text_bullet_list_tree = text_bullet_list_tree accent=1,3,5
+text_number_list_ltr = text_number_list_ltr accent=1,3,5
+text_list_abc_uppercase_ltr = text_list_abc_uppercase_ltr accent=1,3,5
+text_indent_decrease_ltr = text_indent_decrease_ltr accent=2
+text_indent_increase_ltr = text_indent_increase_ltr accent=2
+text_indent_increase_rtl = text_indent_increase_rtl accent=2
+text_paragraph_direction_left = text_paragraph_direction_left accent=2
+text_paragraph_direction_right = text_paragraph_direction_right accent=2
+text_line_spacing = text_line_spacing accent=1,4
+text_add_space_before = text_add_space_before accent=1
+text_add_space_after = text_add_space_after accent=3
+text_sort_ascending = text_sort_ascending accent=2
+text_sort_descending = text_sort_descending accent=2
+text_direction_rotate_45_right = text_direction_rotate_45_right accent=2,3
+text_direction_vertical = text_direction_vertical accent=1,3
+text_wrap = text_wrap accent=2
+text_position_square = text_position_square accent=2
+text_position_tight = text_position_tight accent=2
+text_box_settings = text_box_settings accent=4
+shading = color_fill only=1,2 at=-1.2,0.4,1.1 + own/bar-yellow
+color_fill = color_fill accent=3
+color_fill_plain = color_fill only=1,2 at=-1.5,2,1.15
+color_background = color_background accent=3
+shape_outline = color_line only=1 at=-1.5,-0.3,1.1 + own/bar-accent
+pen_above_bar = color_line only=1 at=-1.5,-0.3,1.1
+dialog_launcher = own/dialog-launcher
+
+# Cells and numbers
+cell_align_top = own/cell-align-top
+cell_align_middle = own/cell-align-middle
+cell_align_bottom = own/cell-align-bottom
+currency_dollar = currency_dollar_euro only=1 at=4.5,0,1
+decimal_increase = decimal_arrow_left accent=4
+decimal_decrease = decimal_arrow_right accent=4
+conditional_formatting = table + own/condition-cells
+format_as_table = table_edit only=1 + own/header-cells + table_cell_cross_brush only=2 accent=2 at=3.2,3,0.82
+cell_styles = table_cell_cross_brush accent=2
+fill_down = own/fill-down
+sort_and_filter = text_sort_ascending only=1,3 at=-1,0,1 + own/funnel
+row_group = own/row-group
+row_ungroup = own/row-ungroup
+subtotal = own/subtotal-lines + autosum accent=all at=6.6,6.2,0.72
+arrow_minimize_range = own/range-collapse
+arrow_maximize_range = own/range-expand
+
+# Tables
+pivot_table = pivot accent=5
+table_remove_duplicates = table_dismiss red=2
+relative_references = table_cursor accent=2
+table_cell_cross_brush = table_cell_cross_brush accent=2
+table_cells_merge = table_cells_merge accent=2
+table_cells_split = table_cells_split accent=2
+table_cursor = table_cursor accent=2
+table_delete_row = table_delete_row red=2
+table_dismiss = table_dismiss red=2
+table_edit = table_edit accent=2
+table_error = table_dismiss only=1 + document_error only=2 red=2 at=9,0,1
+table_insert_row = table_insert_row accent=2
+table_lightning = table_lightning orange=2
+table_link = table_link accent=2,3,4
+table_lock = table_lock accent=2
+table_resize_column = table_resize_column accent=2
+table_settings = table_settings accent=2
+table_sparkle = table_sparkle accent=1,3
+table_split = table_split accent=2
+table_stack_above = table_stack_above accent=1
+table_stack_below = table_stack_below accent=2
+table_stack_left = table_stack_left accent=1
+table_stack_right = table_stack_right accent=2
+table_switch = table_switch accent=1
+column_triple_edit = column_triple_edit accent=4
+auto_fit_height = auto_fit_height accent=2
+auto_fit_width = auto_fit_width accent=3
+
+# Functions and charts
+book_more = book_letter only=1 + own/book-dots
+book_clock = book_clock accent=2,3
+book_coins = book_coins accent=2,3,4
+book_letter = book_letter accent=2
+book_question_mark = book_question_mark accent=2,3
+book_search = book_search accent=2
+book_star = book_star accent=2
+book_theta = book_theta accent=2
+book_database = book_database accent=3,4
+data_bar_vertical = data_bar_vertical accent=2
+data_bar_vertical_add = data_bar_vertical_add accent=4
+data_bar_vertical_edit = data_bar_vertical_edit accent=4
+data_bar_vertical_star = data_bar_vertical_star accent=4
+data_pie = data_pie accent=1
+data_scatter = data_scatter accent=2,3,4
+data_bar_horizontal = data_bar_horizontal accent=2
+database_arrow_down = database_arrow_down accent=2
+filter_sync = filter_sync accent=1
+filter_dismiss = filter_dismiss red=1
+document_pdf = document_pdf red=2,3,4
+data_trending = data_trending accent=2
+chart_multiple = chart_multiple accent=3,4,5
+number_symbol_square = number_symbol_square accent=2
+
+# Forms and macros
+button_form = button accent=2
+slider_form = own/slider
+spin_form = own/spin
+combo_box = own/combo-box
+drop_down_list = own/drop-down-list
+checkbox_checked = checkbox_checked accent=2
+form_new = form_new accent=5
+record_macro = table_dismiss only=1 + own/record-dot
+window_play = window_play accent=2
+arrow_step_in = arrow_step_in accent=1
+
+# Pages and documents
+document_print_area = document_header only=1 + own/print-area
+watermark = document_header only=1 + text_color accent=1 only=1 at=0,4.2,1
+document_100 = document_100 accent=2,3,4
+document_add = document_add accent=2
+document_arrow_left = document_arrow_left accent=2
+document_arrow_right = document_arrow_right accent=2
+document_border = document_border accent=2
+document_bullet_list = document_bullet_list accent=2,4,6
+document_checkmark = document_checkmark accent=2
+document_cube = document_cube accent=2
+document_data = document_data accent=2,3,4
+document_dismiss = document_dismiss red=2
+document_edit = document_edit accent=2
+document_endnote = document_endnote accent=2,3,4,5
+document_error = document_error red=2
+document_footer = document_footer accent=2
+document_globe = document_globe accent=2,3,4,5,6,7
+document_header = document_header accent=2
+document_header_footer = document_header_footer accent=2,3
+document_image = document_image accent=2,3
+document_lock = document_lock accent=2
+document_margins = document_margins accent=2,3
+document_page_break = document_page_break accent=2,3,4,5,6
+document_page_number = document_page_number accent=2
+document_search = document_search accent=2
+document_settings = document_settings accent=2
+document_sync = document_sync accent=2
+document_table = document_table accent=2
+document_table_arrow_right = document_table_arrow_right accent=3
+document_text_link = document_text_link accent=4,5,7
+document_text_toolbox = document_text_toolbox accent=2,6
+document_theme = document_theme accent=2 red=3 orange=4 green=5
+document_width = document_width accent=2,3
+orientation = orientation accent=4
+square_width_height = square_width_height accent=1,2
+color = color red=2 orange=3 green=4 accent=5,6
+save_edit = save_edit accent=2
+share = share accent=1
+square_text_arrow_repeat_all = square_text_arrow_repeat_all accent=4,5
+notepad_edit = notepad_edit accent=4
+close_view = dismiss_square red=2
+
+# Pictures, shapes and ink
+caption = image at=3,0.2,0.7 + own/caption-lines
+image = image accent=2
+image_alt_text = image_alt_text accent=1
+image_arrow_counterclockwise = image_arrow_counterclockwise accent=1
+image_arrow_forward = image_arrow_forward accent=1
+image_border = image_border accent=1
+image_globe = image_globe accent=1,2,3,5,6,7
+draw_image = draw_image accent=3
+draw_shape = draw_shape accent=2
+draw_text = draw_text accent=2
+ink_to_math = pi at=0,0.2,0.6 + draw_text only=2 accent=2
+pen_add = pen at=-0.4,0,0.86 + slide_add only=2 accent=2 at=5.7,5.9,0.72
+shapes = shapes accent=2
+shapes_brush = shapes_brush accent=3
+paint_brush_sparkle = paint_brush_sparkle accent=2,3
+design_ideas = design_ideas accent=2
+cube = cube accent=2
+flip_horizontal = flip_horizontal accent=2
+flip_vertical = flip_vertical accent=2
+rotate_left = rotate_left accent=1
+rotate_right = rotate_right accent=1
+position_forward = position_forward accent=1
+position_backward = position_backward accent=1
+position_to_front = position_to_front accent=2
+position_to_back = position_to_back accent=2
+group = group accent=1,2,4,5
+group_dismiss = group_dismiss red=4
+select_object = select_object accent=1,2,6,7
+resize_large = resize_large accent=3
+crop_interim = crop_interim accent=2
+square_add = square_add accent=2
+apps_add_in = apps_add_in accent=1
+video_clip = video_clip accent=2
+screenshot_record = screenshot_record red=4,6
+filmstrip_split = filmstrip_split accent=1
+split_horizontal = split_horizontal accent=2
+speaker_2 = speaker_2 accent=2,3
+signature = signature accent=2
+
+# Slides
+slide_add = slide_add accent=2
+slide_delete = slide_add only=1 + table_dismiss only=2 red=2
+slide_reset = slide_add only=1 + image_arrow_counterclockwise only=1 accent=1 at=9,9,1
+slide_content = slide_content accent=2
+slide_multiple_arrow_right = slide_multiple_arrow_right accent=3
+slide_play = slide_play accent=2
+slide_record = slide_record red=4,6
+slide_search = slide_search accent=3
+slide_settings = slide_settings accent=2
+slide_size = slide_size accent=2,3
+slide_text_edit = slide_text_edit accent=4
+slide_text_title = slide_text_title accent=2
+effect_entrance = star_20_filled green=all
+effect_emphasis = star_20_filled yellow=all
+effect_exit = star_20_filled red=all
+effect_path = own/effect-path
+star_add = star_add accent=2
+guides = own/guides
+play_circle = play_circle accent=2
+
+# Comments, people and links
+comment_add = comment_add accent=1
+comment_arrow_left = comment_arrow_left accent=1
+comment_arrow_right = comment_arrow_right accent=1
+comment_checkmark = comment_checkmark accent=1
+comment_dismiss = comment_dismiss red=1
+note_add = note_add accent=1
+bookmark_add = bookmark_add accent=1
+link_dismiss = link_dismiss red=4
+contact_card = contact_card accent=2,4
+people_edit = people_edit accent=3
+people_list = people_list accent=4,5,6
+person_prohibited = person_prohibited red=2
+calendar_clock = calendar_clock accent=2
+accessibility_checkmark = accessibility_checkmark accent=2
+panel_right_cursor = panel_right_cursor accent=2
+window_new = window_new accent=2

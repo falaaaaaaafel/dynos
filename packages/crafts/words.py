@@ -67,13 +67,16 @@ def is_sentence(text):
     """Whether a literal is words for a person and not a chord, an identifier or a table of chords."""
     if re.search(r"[^\W\d_a-zA-Z]", text):
         return True
+    # A label in two lines, `About\nGridCraft`, has no space.
+    if r"\n" in text and any(name in text for name in NAMES):
+        return True
     if " " not in text.strip():
         return False
     parts = re.split(r" / | \| |, ?", text.strip())
     return not all(re.fullmatch(r"(?:(?:Mod|Ctrl|Cmd|Alt|Shift|Physical|Control|Command)\+)*\S+", part) for part in parts)
 
 
-NAME = re.compile(r"(?<![\w/\-])(?<!\w\.)([Aa]n? )?(" + "|".join(NAMES) + r")(?!\w|\.(?:app|exe|desktop)\b| contributors| website)")
+NAME = re.compile(r"(?:(?<![\w/\-])|(?<=\\n))(?<!\w\.)([Aa]n? )?(" + "|".join(NAMES) + r")(?!\w|\.(?:app|exe|desktop)\b| contributors| website)")
 # The apps of dynOS are parts of dynOS. About still says which project an app is based on, and who made that.
 FAMILY = re.compile(r" ?\bPart of (?:the )?ArtCraft(?: family(?: of creative apps)?)?\.(?: (?=\w))?")
 # What the engine writes into files, what an agent may send and the names of stored settings: data, not words for a person.

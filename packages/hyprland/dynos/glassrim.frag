@@ -23,17 +23,18 @@ void main() {
         fragColor = vec4(0.0);
         return;
     }
-    vec2 from = place - here.outward * glassWithin(glassBend(here.slope, here.thick, glassMeasures.z), glassLook.w).g;
-    vec3 soft = glassSoft(from);
-    // With hardly any blur a steep edge draws thin lines behind it out into splinters. There, and only there, they are laid over each other.
-    if (glassFrom.z > 0.0 && here.slope > GLASS_LEVEL) {
-        vec2 aside = vec2(-here.outward.y, here.outward.x) * 0.06 * glassLook.w * smoothstep(GLASS_LEVEL, 0.9, here.slope);
-        soft = 0.28 * soft + 0.22 * (glassSoft(from + aside) + glassSoft(from - aside)) + 0.14 * (glassSoft(from + 2.0 * aside) + glassSoft(from - 2.0 * aside));
+    float press;
+    vec2  from  = place - glassBent(place, here, press);
+    float apart = glassApart(press);
+    vec3  soft = glassSoft(from);
+    if (glassFrom.z > 0.0 && apart > 0.05) {
+        vec2 next = here.outward * apart;
+        soft = soft * GLASS_HERE + glassSoft(from + next) * GLASS_OUTER + glassSoft(from - next) * GLASS_INNER + glassSoft(from + 2.0 * next) * GLASS_OUTER2 + glassSoft(from - 2.0 * next) * GLASS_INNER2;
     }
     vec3 around = soft;
     if (here.slope > GLASS_LEVEL) {
         float aside = (here.thick + glassMeasures.z) * tan(max(GLASS_PI - 2.0 * here.slope, 0.0) * 0.5);
-        around      = textureLod(tex, glassPlace(place + here.outward * min(aside, glassLook.w)) / vec2(textureSize(tex, 0)), 0.0).rgb;
+        around      = textureLod(tex, glassPlace(place + here.outward * min(aside, glassFar(acrylicExtent.zw * 0.5, glassLook.w))) / vec2(textureSize(tex, 0)), 0.0).rgb;
         around     *= around;
     }
     vec3 seen = glassEncode(glassShow(soft, around, here.outward, here.slope, here.thick / (glassMeasures.y * GLASS_WIDE), acrylicTint, glassLook.x, glassLook.y, glassLook.z, glassWide));

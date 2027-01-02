@@ -11,19 +11,19 @@ uniform float acrylicRoundingPower;
 uniform vec4 acrylicTint;          // the body of the glass, linear light, and how much of it a wide pane shows
 uniform vec2 glassPane[32];        // {slope, thickness} from the edge inwards, at reach * (i / 31)^2
 uniform vec4 glassMeasures;        // reach, capillary length, gap below the pane, how much of the picture behind is blurred (acrylicfinish.frag)
-uniform float glassWide;           // how much wider than usual the bent edge is
-uniform vec4 glassLook;            // light of the text, contrast, shine, how far beside the pane the edge mirrors
+uniform vec2 glassWide;            // how much wider than usual the bent edge is, and how much it bends, 0..1
+uniform vec4 glassLook;            // light of the text, contrast, shine, GLASS_MOVES in pixels
 
 struct SHere {
     float depth, slope, thick;
     vec2  outward;
 };
 
-// Further from every straight edge than the slope reaches, and than a corner can come in (1 - 1/sqrt(2) of its radius): nothing is bent
+// Further from every straight edge than the slope can be seen and than light is moved, and than a corner can come in (1 - 1/sqrt(2) of its radius): nothing is bent
 // there and the edge has no part in it, so glassLevel gives the same light for a fraction of the work. That is most of a window.
 bool glassFlat(vec2 place) {
     vec2 edge = acrylicExtent.zw * 0.5 - abs(place - acrylicExtent.xy - acrylicExtent.zw * 0.5);
-    return min(edge.x, edge.y) > glassMeasures.x + 0.3 * acrylicRadius && glassPane[31].x < 0.01;
+    return min(edge.x, edge.y) > max(min(glassMeasures.x, GLASS_ENDS * glassMeasures.y), GLASS_ZONE / GLASS_MOVES * glassLook.w) + 0.3 * acrylicRadius && glassPane[31].x < 0.01;
 }
 
 SHere glassHere(vec2 place) {
@@ -41,6 +41,11 @@ SHere glassHere(vec2 place) {
         here.thick = glassPane[31].y;
     }
     return here;
+}
+
+vec2 glassBent(vec2 place, SHere here, out float press) { // how far inwards its light comes from
+    vec2 halfPane = acrylicExtent.zw * 0.5;
+    return glassBend(place - acrylicExtent.xy - halfPane, halfPane, acrylicRadius, here.depth, here.outward, glassLook.w, glassWide.y, press);
 }
 
 vec2 glassPlace(vec2 place) { // on the screen -> in the blurred pictures

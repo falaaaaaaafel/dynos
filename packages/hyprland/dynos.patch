@@ -405,6 +405,66 @@ index 3247f6a..87e688d 100644
 +        void                           damageMorph();
      };
  }
+diff --git a/src/desktop/state/WindowFadeout.cpp b/src/desktop/state/WindowFadeout.cpp
+index b5e387f..739e4cd 100644
+--- a/src/desktop/state/WindowFadeout.cpp
++++ b/src/desktop/state/WindowFadeout.cpp
+@@ -10,6 +10,7 @@
+ #include "../../output/Monitor.hpp"
+ #include "../../render/Framebuffer.hpp"
+ #include "../../render/Renderer.hpp"
++#include "../../dynos/Room.hpp"
+ 
+ #include <algorithm>
+ #include <cmath>
+@@ -33,7 +34,7 @@ static bool shouldBlurWindow(PHLWINDOW window) {
+ 
+     auto surface = window->wlSurface();
+     if (surface && surface->m_hasBackgroundEffect)
+-        return !surface->m_blurRegion.empty();
++        return !surface->m_blurRegion.empty() || Dynos::ownGlass(window);
+ 
+     return true;
+ }
+@@ -79,6 +80,12 @@ SP<CWindowFadeout> CWindowFadeout::create(PHLWINDOW window, SP<Render::IFramebuf
+     fadeout->m_rounding      = window->presentation().rounding();
+     fadeout->m_roundingPower = window->presentation().roundingPower();
+     fadeout->m_blur          = shouldBlurWindow(window);
++    if (const auto GLASS = Dynos::glassAround(window); GLASS) { // dynOS
++        fadeout->m_around = *GLASS;
++        fadeout->m_blur   = true;
++    }
++    if (Dynos::groundOf(window)) // that is in the picture
++        fadeout->m_blur = false;
+     fadeout->m_blurXray      = window->m_ruleApplicator->xray().valueOr(*PBLURXRAY != 0);
+ 
+     static auto PDIMAROUND = CConfigValue<Config::FLOAT>("decoration:dim_around");
+@@ -150,9 +157,12 @@ SFadeoutRenderEffects CWindowFadeout::effects() const {
+ 
+     const auto MONITOR = m_monitor.lock();
+     if (m_blur && MONITOR) {
++        CBox         glass = {m_realPosition->value(), m_realSize->value()};
++        const double SIZE  = m_sourceSize.x > 0 ? glass.w / m_sourceSize.x : 1; // dynOS: with the window
++        glass.addExtents({m_around.topLeft * SIZE, m_around.bottomRight * SIZE});
+         effects.preBlur = SFadeoutPreBlur{
+-            .box           = CBox{m_realPosition->value(), m_realSize->value()}.translate(-MONITOR->m_position).scale(MONITOR->m_scale).round(),
+-            .round         = m_rounding,
++            .box           = glass.translate(-MONITOR->m_position).scale(MONITOR->m_scale).round(),
++            .round         = sc<int>(std::lround(m_rounding * SIZE * MONITOR->m_scale)),
+             .roundingPower = m_roundingPower,
+             .xray          = m_blurXray,
+             .alpha         = std::sqrt(std::max(alpha(), 0.F)),
+diff --git a/src/desktop/state/WindowFadeout.hpp b/src/desktop/state/WindowFadeout.hpp
+index 8ec69a3..d63bd9e 100644
+--- a/src/desktop/state/WindowFadeout.hpp
++++ b/src/desktop/state/WindowFadeout.hpp
+@@ -29,5 +29,6 @@ namespace Desktop {
+         bool              m_blurXray      = false;
+         int               m_rounding      = 0;
+         float             m_roundingPower = 2.F;
++        Hyprutils::Math::SBoxExtents m_around; // dynOS: how far its glass goes on around the app (dynos/Room.hpp)
+     };
+ }
 diff --git a/src/desktop/view/LayerSurface.cpp b/src/desktop/view/LayerSurface.cpp
 index 17b756c..8f5254f 100644
 --- a/src/desktop/view/LayerSurface.cpp
@@ -626,7 +686,7 @@ index 871658b..1b88660 100644
  
  PHLANIMVAR<Vector2D>& CGeometricMovableAnimated::positionAnimation() {
 diff --git a/src/desktop/view/window/Window.cpp b/src/desktop/view/window/Window.cpp
-index 0c96988..7a1e58b 100644
+index 0c96988..458ba95 100644
 --- a/src/desktop/view/window/Window.cpp
 +++ b/src/desktop/view/window/Window.cpp
 @@ -16,6 +16,9 @@
@@ -648,6 +708,15 @@ index 0c96988..7a1e58b 100644
          return false;
  
      const bool DONT_BLUR = m_ruleApplicator->noBlur().valueOrDefault() || m_ruleApplicator->RGBX().valueOrDefault() || this->presentation().opaque(presentation);
+@@ -638,7 +641,7 @@ bool CWindow::shouldBlur(const Render::SWindowRenderPresentation& presentation)
+ 
+     auto surface = wlSurface();
+     if (surface && surface->m_hasBackgroundEffect)
+-        return !surface->m_blurRegion.empty();
++        return !surface->m_blurRegion.empty() || Dynos::ownGlass(m_self.lock());
+ 
+     return true;
+ }
 @@ -897,10 +900,13 @@ void CWindow::requestClientFullscreen(const SClientFullscreenRequest& request) {
              if (!BACKEND_REQUEST || !m_fullscreenPolicy->consumeExpectedMaximizeEcho(request.maximized.value())) {
                  const auto WINDOW       = m_self.lock();
@@ -1781,7 +1850,7 @@ index f3fa66e..0496cde 100644
          if (!surf || !state)
              return;
 diff --git a/src/render/ElementRenderer.cpp b/src/render/ElementRenderer.cpp
-index e6ffe0f..1b2fff0 100644
+index e6ffe0f..21feae9 100644
 --- a/src/render/ElementRenderer.cpp
 +++ b/src/render/ElementRenderer.cpp
 @@ -1,3 +1,6 @@
@@ -1800,7 +1869,7 @@ index e6ffe0f..1b2fff0 100644
      }};
  
      if (!m_data.texture) {
-@@ -257,9 +262,22 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -257,9 +262,47 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
  
      auto        PSURFACE = Desktop::View::CWLSurface::fromResource(m_data.surface);
  
@@ -1808,7 +1877,7 @@ index e6ffe0f..1b2fff0 100644
 +    const float ALPHA         = m_data.alpha * m_data.fadeAlpha * (PSURFACE ? PSURFACE->m_alphaModifier : 1.F) * (m_data.morph ? m_data.morph->ink : 1.F);
      const float OVERALL_ALPHA = PSURFACE ? PSURFACE->m_overallOpacity : 1.F;
 -    const bool  BLUR          = m_data.blur && (!TEXTURE->m_opaque || ALPHA < 1.F || OVERALL_ALPHA < 1.F);
-+    const bool  BLUR          = m_data.blur && !m_data.morph && (!TEXTURE->m_opaque || ALPHA < 1.F || OVERALL_ALPHA < 1.F);
++    const bool  BLUR          = m_data.blur && !m_data.morph && !element->onSheet() && (!TEXTURE->m_opaque || ALPHA < 1.F || OVERALL_ALPHA < 1.F);
 +
 +    // dynOS: a menu that opens is a pane of glass at first, and what lies on it comes later.
 +    if (m_data.morph) {
@@ -1822,10 +1891,35 @@ index e6ffe0f..1b2fff0 100644
 +            return;
 +        }
 +    }
++
++    // dynOS: the glass of the window comes first, and the app lies on it as a sheet with corners of its own (dynos/Room.hpp).
++    if (m_data.ground && element->hasBody() && m_data.surfaceCounter == 0)
++        drawElement(ctx,
++                    makeShared<CRectPassElement>(CRectPassElement::SRectData{.box           = element->getBodyBox().scale(m_data.pMonitor->m_scale).round(),
++                                                                             .color         = m_data.ground->modifyA(m_data.alpha * m_data.fadeAlpha * OVERALL_ALPHA),
++                                                                             .round         = m_data.dontRound ? 0 : m_data.rounding,
++                                                                             .roundingPower = m_data.roundingPower}),
++                    m_renderData.damage.copy());
++    else if (m_data.blur && element->bringsGlass()) {
++        static auto PBLURIGNOREOPACITY = CConfigValue<Config::INTEGER>("decoration:blur:ignore_opacity");
++        const CBox  WINDOW             = element->getBodyBox().scale(m_data.pMonitor->m_scale).round();
++        const float STRENGTH           = (*PBLURIGNOREOPACITY ? m_data.fadeAlpha : m_data.alpha * m_data.fadeAlpha) * OVERALL_ALPHA;
++        if (!Dynos::layGlass(ctx, element->glass, WINDOW, STRENGTH))
++            drawElement(ctx,
++                        makeShared<CRectPassElement>(CRectPassElement::SRectData{.box            = WINDOW,
++                                                                                 .color          = CHyprColor(0, 0, 0, 0),
++                                                                                 .round          = m_data.dontRound ? 0 : std::max(m_data.rounding - 1, 0),
++                                                                                 .roundingPower  = m_data.roundingPower,
++                                                                                 .blur           = true,
++                                                                                 .blurA          = STRENGTH,
++                                                                                 .blurPatternBox = WINDOW,
++                                                                                 .blurOwner      = m_data.pWindow}),
++                        m_renderData.damage.copy());
++    }
  
      auto        windowBox = element->getTexBox();
  
-@@ -273,13 +291,16 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -273,13 +316,16 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
          return;
      }
  
@@ -1844,7 +1938,7 @@ index e6ffe0f..1b2fff0 100644
  
      auto    cancelRender = false;
      CRegion clipRegion;
-@@ -292,6 +313,29 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -292,6 +338,29 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
          }
      }
  
@@ -1853,7 +1947,7 @@ index e6ffe0f..1b2fff0 100644
 +    const CBox          SURFACE_BOX = windowBox;
 +    std::optional<CBox> roundBox;
 +    if (element->hasBody()) {
-+        roundBox = element->getBodyBox().scale(m_data.pMonitor->m_scale).round();
++        roundBox = (element->onSheet() ? CBox{m_data.pos - m_data.pMonitor->m_position, {m_data.w, m_data.h}} : element->getBodyBox()).scale(m_data.pMonitor->m_scale).round();
 +        CBox drawn = element->getDrawBox();
 +        drawn.scale(m_data.pMonitor->m_scale).round();
 +        if (clipRegion.empty() && drawn != windowBox) {
@@ -1874,20 +1968,21 @@ index e6ffe0f..1b2fff0 100644
      const auto surfaceDamage = [&m_renderData, &windowBox] {
          if (m_renderData.renderingTransformedSource)
              return m_renderData.damage.copy();
-@@ -318,6 +362,12 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -316,6 +385,13 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+     if (m_data.dontRound) {
+         rounding      = 0;
          roundingPower = 2.0f;
-     }
- 
++    } else if (element->onSheet())
++        rounding = m_data.sheet;
++
 +    if (m_data.morph) { // dynOS
 +        roundBox      = Dynos::SMorphed::pixels(m_data.morph->clip, m_data.pMonitor->m_scale);
 +        rounding      = std::lround(m_data.morph->clipRadius * m_data.pMonitor->m_scale);
 +        roundingPower = m_data.morph->power;
-+    }
-+
+     }
+ 
      const bool WINDOWOPAQUE =
-         m_data.pWindow && m_data.pWindow->wlSurface()->resource() == m_data.surface ? m_data.pWindow->presentation().opaque(m_data.workspacePresentation) : false;
-     const bool CANDISABLEBLEND = ALPHA >= 1.f && OVERALL_ALPHA >= 1.f && rounding <= 0 && WINDOWOPAQUE;
-@@ -332,7 +382,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -332,7 +408,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
      // to what we do for misaligned surfaces (blur the entire thing and then render shit without blur)
      if (m_data.surfaceCounter == 0 && !m_data.popup) {
          if (BLUR) {
@@ -1896,7 +1991,7 @@ index e6ffe0f..1b2fff0 100644
              blurPatternBox.scale(m_data.pMonitor->m_scale).round();
  
              drawElement(ctx,
-@@ -344,6 +394,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -344,6 +420,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .overallA              = OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -1905,7 +2000,7 @@ index e6ffe0f..1b2fff0 100644
                              .blur                  = true,
                              .blurPatternBox        = blurPatternBox,
                              .blockBlurOptimization = m_data.blockBlurOptimization,
-@@ -356,6 +408,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -356,6 +434,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .clipRegion            = clipRegion,
                              .currentLS             = m_data.pLS,
                              .blurOwner             = m_data.pWindow,
@@ -1913,7 +2008,7 @@ index e6ffe0f..1b2fff0 100644
                              .workspacePresentation = m_data.workspacePresentation,
                          }),
  
-@@ -368,6 +421,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -368,6 +447,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .a                     = ALPHA * OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -1922,7 +2017,7 @@ index e6ffe0f..1b2fff0 100644
                              .discardActive         = false,
                              .allowCustomUV         = true,
                              .surface               = m_data.surface,
-@@ -391,6 +446,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -391,6 +472,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .overallA              = OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -1931,7 +2026,7 @@ index e6ffe0f..1b2fff0 100644
                              .blur                  = true,
                              .blockBlurOptimization = true,
                              .allowCustomUV         = true,
-@@ -401,6 +458,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -401,6 +484,7 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .discardOpacity        = m_data.discardOpacity,
                              .clipRegion            = clipRegion,
                              .currentLS             = m_data.pLS,
@@ -1939,7 +2034,7 @@ index e6ffe0f..1b2fff0 100644
                              .workspacePresentation = m_data.workspacePresentation,
                          }),
                          surfaceDamage());
-@@ -412,6 +470,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
+@@ -412,6 +496,8 @@ void IElementRenderer::drawSurface(CRenderContext& ctx, WP<CSurfacePassElement>
                              .a                     = ALPHA * OVERALL_ALPHA,
                              .round                 = rounding,
                              .roundingPower         = roundingPower,
@@ -1948,7 +2043,7 @@ index e6ffe0f..1b2fff0 100644
                              .discardActive         = false,
                              .allowCustomUV         = true,
                              .surface               = m_data.surface,
-@@ -457,6 +517,19 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -457,6 +543,19 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
  
      m_renderData.surface = element->m_data.surface;
  
@@ -1968,7 +2063,7 @@ index e6ffe0f..1b2fff0 100644
      const auto transformClipRegion = [&element, &m_renderData] {
          CRegion clipRegion = element->m_data.clipRegion.copy();
          m_renderData.renderModif.applyToRegion(clipRegion);
-@@ -491,11 +564,13 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -491,11 +590,13 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
          const auto& surface = element->m_data.surface;
          const auto& box     = element->m_data.box;
          CRegion     inverseOpaque;
@@ -1986,7 +2081,7 @@ index e6ffe0f..1b2fff0 100644
  
              if (inverseOpaque.empty()) {
                  element->m_data.blur = false;
-@@ -503,6 +578,8 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -503,6 +604,8 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
                  draw(ctx, element, damage);
                  return;
              }
@@ -1995,7 +2090,7 @@ index e6ffe0f..1b2fff0 100644
          } else
              inverseOpaque = {0, 0, element->m_data.box.width, element->m_data.box.height};
  
-@@ -511,7 +588,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -511,7 +614,9 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
  
          //   vvv TODO: layered blur fbs?
          SP<IFramebuffer> blurredFB;
@@ -2006,7 +2101,7 @@ index e6ffe0f..1b2fff0 100644
              inverseOpaque.translate(box.pos());
              m_renderData.renderModif.applyToRegion(inverseOpaque);
              inverseOpaque.intersect(element->m_data.damage);
-@@ -519,7 +598,7 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -519,7 +624,7 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
              m_renderData.renderModif.applyToBox(patternBox);
              std::optional<SBlurShape> shape;
              if (!element->m_data.blurShapeInvalid) {
@@ -2015,7 +2110,7 @@ index e6ffe0f..1b2fff0 100644
                  m_renderData.renderModif.applyToBox(shapeBox);
                  if (std::abs(shapeBox.rot) < 0.0001F)
                      shape = SBlurShape{
-@@ -527,7 +606,11 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
+@@ -527,7 +632,11 @@ void IElementRenderer::drawTex(CRenderContext& ctx, WP<CTexPassElement> element,
                          .radius        = std::max(sc<float>(element->m_data.round), 0.F),
                          .roundingPower = element->m_data.roundingPower,
                      };
@@ -2027,7 +2122,7 @@ index e6ffe0f..1b2fff0 100644
              blurredFB = g_pHyprRenderer->blurMainFramebuffer(
                  ctx, element->m_data.a, inverseOpaque,
                  {.patternBox = patternBox, .owner = element->m_data.blurOwner, .shape = shape, .workspacePresentation = element->m_data.workspacePresentation});
-@@ -645,6 +728,8 @@ void IElementRenderer::drawTransformedWindow(CRenderContext& ctx, WP<CTransforme
+@@ -645,6 +754,8 @@ void IElementRenderer::drawTransformedWindow(CRenderContext& ctx, WP<CTransforme
  
      const auto      PWINDOW           = element->m_data.window.lock();
      bool            applyTransformers = PWINDOW && !element->m_data.standalone && !element->m_data.renderingSnapshot;
@@ -2253,7 +2348,7 @@ index ffaa353..8d24d7b 100644
              SMotionBlurData        motionBlur;
          };
 diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
-index a748a54..3ffa222 100644
+index a748a54..177a36b 100644
 --- a/src/render/Renderer.cpp
 +++ b/src/render/Renderer.cpp
 @@ -1,3 +1,7 @@
@@ -2264,15 +2359,24 @@ index a748a54..3ffa222 100644
  #include "Renderer.hpp"
  #include "../Compositor.hpp"
  #include "../helpers/math/Math.hpp"
-@@ -662,6 +666,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -662,6 +666,16 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
      renderdata.roundingPower = standalone || renderdata.dontRound ? 2.0f : pWindow->presentation().roundingPower();
      renderdata.blur          = !standalone && !ctx.m_renderingSnapshot && pWindow->shouldBlur(presentation);
      renderdata.pWindow       = pWindow;
 +    renderdata.room          = standalone || renderdata.dontRound ? Dynos::Room{} : Dynos::roomOf(pWindow);
++    // dynOS: this app lies as a sheet on the glass of its window
++    if (const auto GLASS = standalone || renderdata.dontRound ? std::nullopt : Dynos::glassAround(pWindow); GLASS) {
++        renderdata.room  = *GLASS;
++        renderdata.sheet = std::max(renderdata.rounding - GLASS->bottomRight.x * pMonitor->m_scale, 1.0);
++        renderdata.row   = Titlebars::inside(pWindow);
++        renderdata.blur  = !ctx.m_renderingSnapshot;
++    }
++    if (renderdata.ground = renderdata.dontRound ? std::nullopt : Dynos::groundOf(pWindow, standalone); renderdata.ground) // whoever gets a picture of it gets no glass
++        renderdata.blur = false;
  
      if (standalone) {
          renderdata.alpha     = 1.f;
-@@ -700,11 +705,22 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -700,11 +714,22 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
  
      // render window decorations first, if not fullscreen full
      if (mode == RENDER_PASS_ALL || mode == RENDER_PASS_MAIN) {
@@ -2296,7 +2400,7 @@ index a748a54..3ffa222 100644
          const bool      windowBlurUsesLive = windowBlur && !shouldUseNewBlurOptimizations(ctx, nullptr, pWindow);
          const auto      backdropScope      = makeShared<SBackdropScope>();
  
-@@ -718,7 +734,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -718,7 +743,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
              pWindow->effects().preWindowRender(ctx, &renderdata);
          }
  
@@ -2305,15 +2409,18 @@ index a748a54..3ffa222 100644
              for (auto const& wd : pWindow->presentation().decorations()) {
                  if (wd->getDecorationLayer() != DECORATION_LAYER_BOTTOM)
                      continue;
-@@ -740,6 +756,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -738,8 +763,9 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+         if ((pWindow->backend().isX11() && *PXWLUSENN) || pWindow->m_ruleApplicator->nearestNeighbor().valueOrDefault())
+             renderdata.useNearestNeighbor = true;
  
-         if (!TRANSFORMEDWINDOW && pWindow->wlSurface()->small() && !pWindow->wlSurface()->m_fillIgnoreSmall && renderdata.blur) {
+-        if (!TRANSFORMEDWINDOW && pWindow->wlSurface()->small() && !pWindow->wlSurface()->m_fillIgnoreSmall && renderdata.blur) {
++        if (!TRANSFORMEDWINDOW && pWindow->wlSurface()->small() && !pWindow->wlSurface()->m_fillIgnoreSmall && renderdata.blur && renderdata.sheet <= 0) {
              CBox wb = {renderdata.pos.x - pMonitor->m_position.x, renderdata.pos.y - pMonitor->m_position.y, renderdata.w, renderdata.h};
 +            wb.addExtents(renderdata.room);
              wb.scale(pMonitor->m_scale).round();
              CRectPassElement::SRectData data;
              data.color                 = CHyprColor(0, 0, 0, 0);
-@@ -757,8 +774,8 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -757,8 +783,8 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
  
          renderdata.surfaceCounter = 0;
          pWindow->wlSurface()->resource()->breadthfirst(
@@ -2324,7 +2431,7 @@ index a748a54..3ffa222 100644
                      return;
  
                  if (s->m_current.size.x < 1 || s->m_current.size.y < 1)
-@@ -775,7 +792,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -775,7 +801,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
  
          renderdata.useNearestNeighbor = false;
  
@@ -2333,7 +2440,7 @@ index a748a54..3ffa222 100644
              for (auto const& wd : pWindow->presentation().decorations()) {
                  if (wd->getDecorationLayer() != DECORATION_LAYER_OVER)
                      continue;
-@@ -784,6 +801,9 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -784,6 +810,9 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
              }
          }
  
@@ -2343,7 +2450,7 @@ index a748a54..3ffa222 100644
          if (TRANSFORMEDWINDOW) {
              passRedirect.reset();
  
-@@ -797,6 +817,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -797,6 +826,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
              }
  
              CBox blurBox = {renderdata.pos.x - pMonitor->m_position.x, renderdata.pos.y - pMonitor->m_position.y, renderdata.w, renderdata.h};
@@ -2351,7 +2458,15 @@ index a748a54..3ffa222 100644
              blurBox.scale(pMonitor->m_scale).round();
  
              addPassElement(ctx,
-@@ -858,7 +879,9 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -833,6 +863,7 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+             renderdata.dontRound       = true; // don't round popups
+             renderdata.pMonitor        = pMonitor;
+             renderdata.squishOversized = false; // don't squish popups
++            renderdata.sheet           = 0;     // dynOS
+             renderdata.popup           = true;
+ 
+             static CConfigValue PBLURIGNOREA = CConfigValue<Config::FLOAT>("decoration:blur:popups_ignorealpha");
+@@ -858,7 +889,9 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
                      const auto     pos    = popup->coordsRelativeToParent();
                      const Vector2D oldPos = renderdata.pos;
                      renderdata.pos += pos;
@@ -2362,7 +2477,7 @@ index a748a54..3ffa222 100644
  
                      popup->wlSurface()->resource()->breadthfirst(
                          [this, &ctx, &renderdata](SP<CWLSurfaceResource> s, const Vector2D& offset, void* data) {
-@@ -874,9 +897,12 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
+@@ -874,9 +907,12 @@ void IHyprRenderer::renderWindow(CRenderContext& ctx, PHLWINDOW pWindow, PHLMONI
                              renderdata.mainSurface = false;
                              addPassElement(ctx, makeUnique<CSurfacePassElement>(renderdata));
                              renderdata.surfaceCounter++;
@@ -2375,7 +2490,7 @@ index a748a54..3ffa222 100644
                      renderdata.pos = oldPos;
                  },
                  &renderdata);
-@@ -1106,7 +1132,9 @@ void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pM
+@@ -1106,7 +1142,9 @@ void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pM
                  renderdata.texture     = SURF->m_current.texture;
                  renderdata.surface     = SURF;
                  renderdata.mainSurface = false;
@@ -2385,7 +2500,7 @@ index a748a54..3ffa222 100644
                  renderdata.surfaceCounter++;
              },
              &renderdata);
-@@ -1615,7 +1643,7 @@ SP<ITexture> IHyprRenderer::loadAsset(const std::string& filename) {
+@@ -1615,7 +1653,7 @@ SP<ITexture> IHyprRenderer::loadAsset(const std::string& filename) {
  }
  
  SP<ITexture> IHyprRenderer::getBlurTexture(PHLMONITORREF pMonitor) {
@@ -2394,7 +2509,7 @@ index a748a54..3ffa222 100644
  }
  
  SP<ITexture> IHyprRenderer::getBlurTexture(CRenderContext& ctx) {
-@@ -1639,8 +1667,8 @@ bool IHyprRenderer::shouldUseNewBlurOptimizations(CRenderContext& ctx, PHLLS pLa
+@@ -1639,8 +1677,8 @@ bool IHyprRenderer::shouldUseNewBlurOptimizations(CRenderContext& ctx, PHLLS pLa
      static auto PBLURNEWOPTIMIZE = CConfigValue<Config::INTEGER>("decoration:blur:new_optimizations");
      static auto PBLURXRAY        = CConfigValue<Config::INTEGER>("decoration:blur:xray");
  
@@ -2405,7 +2520,7 @@ index a748a54..3ffa222 100644
  
      if (blurProviderRequiresLiveBlur())
          return false;
-@@ -1652,10 +1680,10 @@ bool IHyprRenderer::shouldUseNewBlurOptimizations(CRenderContext& ctx, PHLLS pLa
+@@ -1652,10 +1690,10 @@ bool IHyprRenderer::shouldUseNewBlurOptimizations(CRenderContext& ctx, PHLLS pLa
          return false;
  
      if ((*PBLURNEWOPTIMIZE && pWindow && !pWindow->isFloating() && !pWindow->onSpecialWorkspace()) || *PBLURXRAY)
@@ -2418,7 +2533,7 @@ index a748a54..3ffa222 100644
  
      return false;
  }
-@@ -2027,7 +2055,7 @@ SP<IFramebuffer> IHyprRenderer::blurMainFramebuffer(CRenderContext& ctx, float s
+@@ -2027,7 +2065,7 @@ SP<IFramebuffer> IHyprRenderer::blurMainFramebuffer(CRenderContext& ctx, float s
          LOG(Log::ERR, "BUG THIS: null fb texture while attempting to blur main fb?! (introspection off?!)");
          if (ctx.sceneResources())
              return ctx.sceneResources()->blurTexture() ? ctx.sceneResources()->blurFramebuffer() : nullptr;
@@ -2427,7 +2542,7 @@ index a748a54..3ffa222 100644
      }
  
      auto guard = bindTempFB(ctx, renderTarget); // blurFramebuffer messes with FB bindings
-@@ -2038,7 +2066,7 @@ void IHyprRenderer::beginBackdropScope(CRenderContext& ctx, SP<SBackdropScope> s
+@@ -2038,7 +2076,7 @@ void IHyprRenderer::beginBackdropScope(CRenderContext& ctx, SP<SBackdropScope> s
      RASSERT(scope, "Cannot begin a null backdrop scope");
  
      SP<IFramebuffer> backdrop;
@@ -2436,7 +2551,7 @@ index a748a54..3ffa222 100644
          backdrop = getWorkBuffer(ctx);
          if (backdrop) {
              const auto                   renderTarget = ctx.m_data.currentFB;
-@@ -2051,7 +2079,9 @@ void IHyprRenderer::beginBackdropScope(CRenderContext& ctx, SP<SBackdropScope> s
+@@ -2051,7 +2089,9 @@ void IHyprRenderer::beginBackdropScope(CRenderContext& ctx, SP<SBackdropScope> s
              bindFB(ctx, backdrop);
  
              CRegion copyDamage = scope->damage.copy();
@@ -2447,7 +2562,7 @@ index a748a54..3ffa222 100644
              copyDamage.intersect(CBox{{}, ctx.m_data.pMonitor->m_transformedSize});
  
              ctx.m_data.damage             = copyDamage;
-@@ -2091,7 +2121,7 @@ void IHyprRenderer::preBlurForCurrentMonitor(CRenderContext& ctx, const CRegion&
+@@ -2091,7 +2131,7 @@ void IHyprRenderer::preBlurForCurrentMonitor(CRenderContext& ctx, const CRegion&
      const auto blurredFB   = blurMainFramebuffer(ctx, 1, fakeDamage);
      const auto blurredTex  = blurredFB ? blurredFB->getTexture() : nullptr;
      const auto resources   = ctx.sceneResources();
@@ -2456,7 +2571,7 @@ index a748a54..3ffa222 100644
      if (!blurredTex || !destination || !destination->isAllocated())
          return;
  
-@@ -3015,6 +3045,8 @@ void IHyprRenderer::damageSurface(SP<CWLSurfaceResource> pSurface, double x, dou
+@@ -3015,6 +3055,8 @@ void IHyprRenderer::damageSurface(SP<CWLSurfaceResource> pSurface, double x, dou
          damageBox.scale(scale);
  
      damageBox.translate({x, y});
@@ -2465,7 +2580,7 @@ index a748a54..3ffa222 100644
  
      const auto EXTENTS = damageBox.getExtents();
  
-@@ -3653,6 +3685,16 @@ void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desk
+@@ -3653,6 +3695,16 @@ void IHyprRenderer::renderFadeouts(CRenderContext& ctx, PHLMONITOR monitor, Desk
          data.ignoreAlpha           = EFFECTS.textureBlur.ignoreAlpha;
          data.blockBlurOptimization = EFFECTS.textureBlur.blockBlurOptimization;
  
@@ -2842,10 +2957,10 @@ index 75738fb..75523ff 100644
 +    SP<Dynos::SPanePlan> glass; // dynOS: what is behind it is blurred by dynos/Panes.cpp then, and not as live blur
  };
 diff --git a/src/render/pass/SurfacePassElement.cpp b/src/render/pass/SurfacePassElement.cpp
-index a67f1e5..b4b8e3b 100644
+index a67f1e5..84848ca 100644
 --- a/src/render/pass/SurfacePassElement.cpp
 +++ b/src/render/pass/SurfacePassElement.cpp
-@@ -74,13 +74,38 @@ CBox CSurfacePassElement::getTexBox() {
+@@ -74,17 +74,42 @@ CBox CSurfacePassElement::getTexBox() {
              windowBox.height = m_data.h - m_data.localPos.y;
      }
  
@@ -2866,7 +2981,7 @@ index a67f1e5..b4b8e3b 100644
 +
 +CBox CSurfacePassElement::getDrawBox() {
 +    const CBox OWN = getTexBox();
-+    if (!hasBody() || m_data.room == Hyprutils::Math::SBoxExtents{})
++    if (!hasBody() || onSheet() || m_data.room == Hyprutils::Math::SBoxExtents{})
 +        return OWN;
 +    const CBox BODY = getBodyBox();
 +    if (m_data.mainSurface)
@@ -2884,7 +2999,12 @@ index a67f1e5..b4b8e3b 100644
      auto        PSURFACE = Desktop::View::CWLSurface::fromResource(m_data.surface);
  
      const float ALPHA = m_data.alpha * m_data.fadeAlpha * (PSURFACE ? PSURFACE->m_alphaModifier * PSURFACE->m_overallOpacity : 1.F);
-@@ -98,6 +123,9 @@ bool CSurfacePassElement::needsLiveBlur(Render::CRenderContext& ctx) {
+-    const bool  BLUR  = m_data.blur && (!m_data.texture || !m_data.texture->m_opaque || ALPHA < 1.F);
++    const bool  BLUR  = m_data.blur && (bringsGlass() || !m_data.texture || !m_data.texture->m_opaque || ALPHA < 1.F);
+ 
+     if (!m_data.pLS && !m_data.pWindow)
+         return BLUR;
+@@ -98,10 +123,13 @@ bool CSurfacePassElement::needsLiveBlur(Render::CRenderContext& ctx) {
  }
  
  bool CSurfacePassElement::needsPrecomputeBlur(Render::CRenderContext& ctx) {
@@ -2894,13 +3014,20 @@ index a67f1e5..b4b8e3b 100644
      auto        PSURFACE = Desktop::View::CWLSurface::fromResource(m_data.surface);
  
      const float ALPHA = m_data.alpha * m_data.fadeAlpha * (PSURFACE ? PSURFACE->m_alphaModifier * PSURFACE->m_overallOpacity : 1.F);
-@@ -115,10 +143,16 @@ bool CSurfacePassElement::needsPrecomputeBlur(Render::CRenderContext& ctx) {
+-    const bool  BLUR  = m_data.blur && (!m_data.texture || !m_data.texture->m_opaque || ALPHA < 1.F);
++    const bool  BLUR  = m_data.blur && (bringsGlass() || !m_data.texture || !m_data.texture->m_opaque || ALPHA < 1.F);
+ 
+     if (!m_data.pLS && !m_data.pWindow)
+         return BLUR;
+@@ -115,10 +143,18 @@ bool CSurfacePassElement::needsPrecomputeBlur(Render::CRenderContext& ctx) {
  }
  
  std::optional<CBox> CSurfacePassElement::boundingBox(Render::CRenderContext& ctx) {
 -    return getTexBox();
 +    if (m_data.morph) // dynOS
 +        return m_data.morph->clip.copy().expand(1);
++    if (bringsGlass())
++        return getBodyBox();
 +
 +    return getDrawBox();
  }
@@ -2912,16 +3039,42 @@ index a67f1e5..b4b8e3b 100644
      auto        PSURFACE = Desktop::View::CWLSurface::fromResource(m_data.surface);
  
      const float ALPHA = m_data.alpha * m_data.fadeAlpha * (PSURFACE ? PSURFACE->m_alphaModifier * PSURFACE->m_overallOpacity : 1.F);
+@@ -126,6 +162,22 @@ CRegion CSurfacePassElement::opaqueRegion(Render::CRenderContext& ctx) {
+     if (ALPHA < 1.F)
+         return {};
+ 
++    if (onSheet()) { // dynOS: all of it but its round corners
++        if (!m_data.texture)
++            return {};
++        const CBox OWN = getTexBox(), APP = {m_data.pos - m_data.pMonitor->m_position, Vector2D{m_data.w, m_data.h}};
++        CRegion    opaque = m_data.surface->m_current.opaque.copy().intersect(CBox{{}, m_data.surface->m_current.size});
++        if (m_data.row > 0) // it is, and the app does not say so
++            opaque = std::abs(OWN.y - APP.y) < 1 && std::abs(OWN.h - APP.h) < 1 ? CRegion{OWN} : CRegion{};
++        else if (m_data.texture->m_opaque || m_data.surface->m_current.size.x < 1 || m_data.surface->m_current.size.y < 1)
++            opaque = m_data.texture->m_opaque ? CRegion{OWN} : CRegion{};
++        else
++            opaque.scale(OWN.size() / m_data.surface->m_current.size).translate(OWN.pos());
++        const double ROUND = std::ceil(m_data.sheet / m_data.pMonitor->m_scale);
++        const double TOP = APP.y + m_data.row, HIGH = APP.h - m_data.row;
++        return opaque.intersect(CRegion{CBox{APP.x + ROUND, TOP, APP.w - 2 * ROUND, HIGH}}.add(CBox{APP.x, TOP + ROUND, APP.w, HIGH - 2 * ROUND}));
++    }
++
+     if (m_data.surface && m_data.surface->m_current.size == Vector2D{m_data.w, m_data.h}) {
+         CRegion    opaqueSurf = m_data.surface->m_current.opaque.copy().intersect(CBox{{}, {m_data.w, m_data.h}});
+         const auto texBox     = getTexBox();
 diff --git a/src/render/pass/SurfacePassElement.hpp b/src/render/pass/SurfacePassElement.hpp
-index 86f402e..6e6f04f 100644
+index 86f402e..6f2df57 100644
 --- a/src/render/pass/SurfacePassElement.hpp
 +++ b/src/render/pass/SurfacePassElement.hpp
-@@ -48,11 +48,15 @@ class CSurfacePassElement : public IPassElement {
+@@ -48,11 +48,18 @@ class CSurfacePassElement : public IPassElement {
  
          CBox                              clipBox = {}; // scaled coordinates
  
 +        // dynOS: how far the window goes on around what the app draws (dynos/Room.hpp)
 +        Hyprutils::Math::SBoxExtents      room;
++        float                             sheet = 0; // dynOS: the app is a sheet with these corners on the glass of its window
++        float                             row   = 0; // dynOS: and this much at its top is see-through: its own title bar
++        std::optional<CHyprColor>         ground;    // dynOS: a plain colour in place of that glass
 +
          uint8_t                           discardMode    = DISCARD_OPAQUE;
          float                             discardOpacity = 0.f;
@@ -2932,7 +3085,7 @@ index 86f402e..6e6f04f 100644
      };
  
      CSurfacePassElement(const SRenderData& data);
-@@ -69,6 +73,10 @@ class CSurfacePassElement : public IPassElement {
+@@ -69,6 +76,10 @@ class CSurfacePassElement : public IPassElement {
          return "CSurfacePassElement";
      }
  
@@ -2943,13 +3096,15 @@ index 86f402e..6e6f04f 100644
      virtual ePassElementType type() {
          return EK_SURFACE;
      };
-@@ -76,6 +84,9 @@ class CSurfacePassElement : public IPassElement {
+@@ -76,6 +87,11 @@ class CSurfacePassElement : public IPassElement {
      SRenderData m_data;
  
      CBox        getTexBox();
 +    CBox        getDrawBox();       // dynOS: the same, and the room beside it where it lies at the edge of the app
 +    CBox        getBodyBox() const; // dynOS: the app and its room. Its corners are the round ones.
 +    bool        hasBody() const { return m_data.pWindow && !m_data.popup; }
++    bool        onSheet() const { return m_data.sheet > 0 && hasBody(); }
++    bool        bringsGlass() const { return onSheet() && m_data.surfaceCounter == 0; } // that of its window, whatever it covers itself
  
    private:
      bool m_texBoxCached = false;
@@ -3033,7 +3188,7 @@ index 1c614bd..448d955 100644
      if (discardOpaque == 1 && pixColor[3] * alpha == 1.0)
          discard;
 diff --git a/src/render/shaders/glsl/surface.frag b/src/render/shaders/glsl/surface.frag
-index ceeab12..18f43ce 100644
+index ceeab12..538bf67 100644
 --- a/src/render/shaders/glsl/surface.frag
 +++ b/src/render/shaders/glsl/surface.frag
 @@ -7,6 +7,10 @@
@@ -3047,7 +3202,7 @@ index ceeab12..18f43ce 100644
  #if USE_BLUR
  uniform vec2      uvSize;
  uniform vec2      uvOffset;
-@@ -67,6 +71,119 @@ layout(location = 0) out vec4 fragColor;
+@@ -67,6 +71,195 @@ layout(location = 0) out vec4 fragColor;
  #if USE_MIRROR
  layout(location = 1) out vec4 mirrorColor;
  #endif
@@ -3098,13 +3253,84 @@ index ceeab12..18f43ce 100644
 +    sure   = all(lessThan(max(max(max(a, b), max(c, d)), e) - min(min(min(a, b), min(c, d)), e), vec4(0.03)));
 +    return median(a, b, c, d, e);
 +}
++float unlike(vec4 a, vec4 b) {
++    vec4 d = abs(a - b);
++    return max(max(d.r, d.g), max(d.b, d.a));
++}
 +// Where the edge itself is of one colour, that colour goes on, whatever stands a little further in: above the tabs of a browser is
-+// the bar. Two rows are asked, for a single line at the edge is no paper.
++// the bar. Two rows are asked, for a single line at the edge is no paper. The second may be a little different: the shadow of a bubble.
 +bool calm(vec2 place, vec2 along, vec2 inward, vec4 own) {
-+    vec4 a = look(place - along * 3.0), b = look(place - along * 1.2 + inward * 0.1), c = look(place - along * 0.35), d = look(place + inward * 0.1), e = look(place + along * 0.35), f = look(place + along * 1.2 + inward * 0.1),
-+         g = look(place + along * 3.0);
-+    vec4 apart = max(max(max(a, b), max(c, d)), max(max(e, f), max(g, own))) - min(min(min(a, b), min(c, d)), min(min(e, f), min(g, own)));
-+    return max(max(apart.r, apart.g), max(apart.b, apart.a)) < 0.03;
++    vec4 a = look(place - along * 3.0), b = look(place - along * 0.35), c = look(place + along * 0.35), d = look(place + along * 3.0);
++    if (max(max(unlike(a, own), unlike(b, own)), max(unlike(c, own), unlike(d, own))) > 0.03 || max(max(unlike(a, d), unlike(b, c)), max(unlike(a, c), unlike(b, d))) > 0.03)
++        return false;
++    return max(unlike(look(place - along * 1.2 + inward * 0.1), own), max(unlike(look(place + inward * 0.1), own), unlike(look(place + along * 1.2 + inward * 0.1), own))) < 0.06;
++}
++// What comes straight from far inside goes straight on: a hairline between two parts of an app. No letter is as long. Only at the sides,
++// for below a page a letter of a headline stands upright.
++bool straight(vec2 place, vec2 inward, vec4 own) {
++    return max(max(unlike(look(place + inward * 0.3), own), unlike(look(place + inward * 0.8), own)),
++               max(unlike(look(place + inward * 1.5), own), max(unlike(look(place + inward * 2.2), own), unlike(look(place + inward * 3.0), own)))) < 0.03;
++}
++// One paper ends here and another begins, as the strip of a browser and the bar below it: to one side all is like this place, and to the other
++// all is like something else. Words are neither. Two rows are asked, for a single line at the edge is no paper.
++bool between(vec2 place, vec2 along, vec2 inward, vec4 own) {
++    for (float way = -1.0; way < 2.0; way += 2.0) {
++        vec2 on = along * way;
++        if (max(max(unlike(look(place + on * 0.35), own), unlike(look(place + on * 0.8 + inward * 0.25), own)), max(unlike(look(place + on * 1.2), own), unlike(look(place + on * 1.6 + inward * 0.25), own))) > 0.03)
++            continue;
++        vec4 other = look(place - on * 1.6);
++        if (unlike(other, own) > 0.01 && max(unlike(look(place - on * 1.3 + inward * 0.1), other), unlike(look(place - on * 2.0), other)) < 0.03)
++            return true;
++    }
++    // The row where they meet is a mixture of both: a round corner that ends here. Each side is asked at four places, for three can all meet a letter.
++    vec4 a = look(place - along * 0.5), b = look(place + along * 0.5);
++    if (unlike(a, b) < 0.01 || any(lessThan(own, min(a, b) - 0.01)) || any(greaterThan(own, max(a, b) + 0.01)))
++        return false;
++    for (float way = -1.0; way < 2.0; way += 2.0) {
++        vec2 on    = along * way;
++        vec4 paper = way < 0.0 ? a : b;
++        if (max(unlike(look(place + on * 0.7), paper), max(unlike(look(place + on * 0.9 + inward * 0.1), paper), unlike(look(place + on * 1.3 + inward * 0.25), paper))) > 0.03)
++            return false;
++    }
++    return true;
++}
++// What is wide at the edge goes on as it is: the bar of a browser beside a round button, the page beside a bubble, a letter of a headline as
++// large as the room. The words of a page are all narrower. How far it goes to both sides is counted, and how deep it is is asked in its middle,
++// so that all of it does the same: what took turns from dot to dot was seen as stripes.
++bool wide(vec2 place, vec2 along, vec2 inward, vec4 own, bool side) {
++    float before = 0.0, after = 0.0;
++    while (before < 0.95 && unlike(look(place - along * (before + 0.1)), own) < 0.05)
++        before += 0.1;
++    while (after < 0.95 && unlike(look(place + along * (after + 0.1)), own) < 0.05)
++        after += 0.1;
++    if (before + after < 0.85)
++        return false;
++    vec2 middle = place + along * (after - before) * 0.5;
++    if (max(unlike(look(middle + inward * 0.2), own), max(unlike(look(middle + inward * 0.4), own), unlike(look(middle + inward * 0.6), own))) < 0.05)
++        return true;
++    if (!side || unlike(look(middle + inward * 0.1), own) > 0.09)
++        return false;
++    // Beside a bubble there is only a narrow strip of the page, in its shadow, but it is longer than any letter. A very narrow one has to be
++    // longer still: the line that marks a chosen row at the side is no page.
++    float need = unlike(look(middle + inward * 0.2), own) > 0.09 ? 5.2 : 2.3, far = 0.0;
++    for (float way = -1.0; way < 2.0; way += 2.0) {
++        vec4 last = own;
++        for (float on = 0.3; on < need + 0.3 && far < need; on += 0.3) {
++            vec4 next = look(place + along * way * on);
++            if (unlike(next, last) > 0.05)
++                break;
++            last = next;
++            far += 0.3;
++        }
++    }
++    return far >= need;
++}
++// The same for the dots between two that are wide, which are a mixture of both.
++bool wideBoth(vec2 place, vec2 along, vec2 inward, vec4 own, bool side) {
++    vec4 a = look(place - along * 0.15), b = look(place + along * 0.15);
++    if (unlike(a, b) < 0.05 || any(lessThan(own, min(a, b) - 0.01)) || any(greaterThan(own, max(a, b) + 0.01)))
++        return false;
++    return wide(place - along * 0.15, along, inward, a, side) && wide(place + along * 0.15, along, inward, b, side);
 +}
 +vec4 onward(vec2 place, vec4 own) {
 +    vec2  gone = (v_texcoord - place) / uvRoom;
@@ -3114,10 +3340,15 @@ index ceeab12..18f43ce 100644
 +    bool side   = abs(gone.x) > abs(gone.y);
 +    vec2 along  = side ? vec2(0.0, uvRoom.y) : vec2(uvRoom.x, 0.0);
 +    vec2 inward = side ? vec2(-sign(gone.x) * uvRoom.x, 0.0) : vec2(0.0, -sign(gone.y) * uvRoom.y);
-+    bool sure  = calm(place, along, inward, own);
++    bool sure   = calm(place, along, inward, own);
++    if (!sure && ((side && straight(place, inward, own)) || between(place, along, inward, own)))
++        return own;
 +    vec4 paper = own;
-+    if (!sure)
++    if (!sure) {
 +        paper = paperOf(place, along, inward, 0.0, sure);
++        if ((!sure || unlike(paper, own) > 0.02) && (wide(place, along, inward, own, side) || wideBoth(place, along, inward, own, side)))
++            return own;
++    }
 +    if (!sure) {
 +        // Words stand in lines, so between two lines there is nothing but paper: the row whose places are most alike. Five letters
 +        // are alike too, but they are not like what is there most.
@@ -3167,7 +3398,7 @@ index ceeab12..18f43ce 100644
  void main() {
  #if USE_MOTION_BLUR
      vec4 pixColor = motionBlurSample(tex, motionPrevBox, motionCurrBox, motionSourceBox, motionSourceTexOrigin, motionSourceTexSize, motionSamples, USE_RGBA == 1);
-@@ -75,10 +192,16 @@ void main() {
+@@ -75,10 +268,16 @@ void main() {
          clamp(motionBlurSample(blurAlphaMatte, motionPrevBox, motionCurrBox, motionSourceBox, motionSourceTexOrigin, motionSourceTexSize, motionSamples, true).r, 0.0, 1.0);
  #endif
  #else

@@ -1,0 +1,218 @@
+# Tensor: the app's name for an icon, and the drawing that dynOS shows for it (svg/, made by make.py).
+# A line with "-" keeps the app's own. Every icon of the app has a line: prepare.py stops when one is missing or too many.
+
+# Home: clipboard, font, alignment, number
+Paste                 clipboard_paste
+Cut                   cut
+Copy                  copy
+Brush                 paint_brush
+Bold                  text_bold
+Italic                text_italic
+Underline             text_underline
+Strike                text_strikethrough
+Borders               border_bottom
+BorderAll             border_all
+BorderNone            border_none
+BorderOutside         border_outside
+BorderThick           border_outside_thick
+Fill                  color_fill_plain
+FontColor             text_color_letter
+AlignTop              cell_align_top
+AlignMiddle           cell_align_middle
+AlignBottom           cell_align_bottom
+AlignLeft             text_align_left
+AlignCenter           text_align_center
+AlignRight            text_align_right
+Orientation           text_direction_rotate_45_right
+IndentDec             text_indent_decrease_ltr
+IndentInc             text_indent_increase_ltr
+Wrap                  text_wrap
+Merge                 table_cells_merge
+Currency              currency_dollar
+Percent               text_percent
+Comma                 comma
+DecInc                decimal_increase
+DecDec                decimal_decrease
+
+# Home: styles, cells, editing
+CondFormat            conditional_formatting
+FormatTable           format_as_table
+CellStyles            cell_styles
+Insert                table_insert_row
+Delete                table_delete_row
+Format                table_settings
+Sum                   autosum
+FillDown              fill_down
+Eraser                eraser
+SortFilter            sort_and_filter
+Find                  search
+QuickAnalysis         table_lightning
+
+# Insert
+Table                 table
+PivotTable            pivot_table
+Chart                 data_bar_vertical
+ChartBar              data_bar_vertical
+ChartLine             data_line
+ChartPie              data_pie
+ChartScatter          data_scatter
+Picture               image
+Shapes                shapes
+Link                  link
+Comment               comment_add
+Note                  note_add
+TextBox               textbox
+WordArt               text_effects
+Symbol                omega
+Equation              pi
+Sparkline             data_trending
+Checkbox              checkbox_checked
+Button                button_form
+Slider                slider_form
+Spin                  spin_form
+
+# Draw
+Pen                   pen
+
+# Page layout
+Theme                 document_theme
+Margins               document_margins
+Orient                orientation
+SheetRtl              text_paragraph_direction_left
+Paper                 square_width_height
+PrintArea             document_print_area
+Gridlines             table
+PageBreak             document_page_break
+
+# Formulas
+Fx                    math_formula
+Function              math_formula
+FnBook(Star)          book_star
+FnBook(Coins)         book_coins
+FnBook(Question)      book_question_mark
+FnBook(Letter)        book_letter
+FnBook(Clock)         book_clock
+FnBook(Magnifier)     book_search
+FnBook(Theta)         book_theta
+FnBook(Dots)          book_more
+Book                  book
+Name                  tag
+Trace                 flow
+Calc                  calculator
+
+# Data
+SortAsc               text_sort_ascending
+SortDesc              text_sort_descending
+Filter                filter
+TextColumns           column_triple_edit
+Duplicates            table_remove_duplicates
+Validation            table_simple_checkmark
+Group                 row_group
+Ungroup               row_ungroup
+Subtotal              subtotal
+
+# Review and view
+Spell                 text_proofing_tools
+Lock                  table_lock
+Freeze                table_freeze_column_and_row
+Zoom                  zoom_in
+Normal                table
+PageLayout            document_one_page
+Settings              settings
+
+# Header and footer
+Header                document_header
+Footer                document_footer
+PageNumber            document_page_number
+PageCount             document_multiple
+Calendar              calendar_ltr
+Clock                 clock
+FileName              document_text
+
+# Macros
+Script                script
+Macro                 window_play
+Record                record_macro
+Relative              relative_references
+Play                  play
+Step                  arrow_step_in
+Continue              video_play_pause
+RunTo                 arrow_next
+StopSquare            stop
+
+# File menu, title bar and everywhere
+Home                  home
+NewFile               document_add
+OpenFolder            folder_open
+Folder                folder
+Save                  save
+Info                  info
+Print                 print
+Share                 share
+Back                  arrow_circle_left
+Undo                  arrow_undo
+Redo                  arrow_redo
+More                  more_horizontal
+Search                search
+Appearance            dark_theme
+Chevron               chevron_down
+ChevronUp             chevron_up
+Left                  chevron_left
+Right                 chevron_right
+Close                 dismiss
+Check                 checkmark
+Plus                  add
+Minus                 subtract
+Sheet                 document_table
+SheetList             text_bullet_list_ltr
+Collapse              arrow_minimize_range
+Expand                arrow_maximize_range
+
+# Commands that the app shows with the icon of another one; in dynOS each has its own (icons::Place)
+In(FontGrow)          font_increase
+In(FontShrink)        font_decrease
+In(GetData)           database_arrow_down
+In(ClearFilter)       filter_dismiss
+In(Reapply)           filter_sync
+In(FlashFill)         table_lightning
+In(WhatIf)            table_calculator
+In(ResizeTable)       table_resize_column
+In(ToRange)           table_simple
+In(SwitchRowColumn)   table_switch
+In(SelectData)        table_select_range
+In(DeleteObject)      delete
+In(NamesFromCells)    tag_multiple
+In(ErrorCheck)        table_error
+In(Watch)             eye
+In(FullSize)          document_100
+In(ZoomSelection)     zoom_fit
+In(NewWindow)         window_new
+In(ArrangeAll)        layout_row_two
+In(SwitchWindows)     window_multiple
+In(Statistics)        document_data
+In(Accessibility)     accessibility_checkmark
+In(DeleteComment)     comment_dismiss
+In(ShowComments)      comment_multiple
+In(ProtectBook)       document_lock
+In(EditRanges)        table_edit
+In(IconLibrary)       leaf_two
+In(RecommendedCharts) chart_multiple
+In(StatisticCharts)   data_histogram
+In(HierarchyCharts)   data_treemap
+In(HeaderFooter)      document_header_footer
+In(SelectObjects)     cursor
+In(InkToShape)        draw_shape
+In(Palette)           search
+In(Agents)            bot
+In(Journal)           history
+In(Updates)           arrow_sync
+In(About)             info
+In(BarChart)          data_bar_horizontal
+In(SaveAs)            save_edit
+In(Export)            document_arrow_right
+In(Account)           person
+In(Workbook)          document_table
+In(Pdf)               document_pdf
+In(WebPage)           globe
+In(Warning)           warning
+In(Notice)            info

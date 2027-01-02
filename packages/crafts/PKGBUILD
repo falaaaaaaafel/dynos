@@ -72,6 +72,8 @@ package() {
         install -Dm644 "$inter/OFL.txt" "$notes/Inter-OFL.txt"
     fi
     install -Dm644 LICENSE-MIT LICENSE-APACHE NOTICE ATTRIBUTION.md -t "$notes/"
+    # The icons of the three office apps are Microsoft's Fluent UI System Icons.
+    if [[ -f $startdir/ribbon/$CRAFT.txt ]]; then install -Dm644 "$startdir/ribbon/LICENSE" "$notes/Fluent-UI-System-Icons-MIT.txt"; fi
     [[ ! -d licenses ]] || cp -r licenses "$notes/parts"
     python -B "$startdir/prepare.py" "$CRAFT" "$srcdir/work" --note > "$notes/CHANGES"
     chmod -R u=rwX,go=rX "$notes"

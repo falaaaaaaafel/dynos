@@ -1,0 +1,18 @@
+An app stays open when the trackpad or the mouse goes away while it still has something to say, as when the computer wakes up.
+
+diff --git a/src/platform_impl/linux/wayland/seat/pointer/mod.rs b/src/platform_impl/linux/wayland/seat/pointer/mod.rs
+--- a/src/platform_impl/linux/wayland/seat/pointer/mod.rs
++++ b/src/platform_impl/linux/wayland/seat/pointer/mod.rs
+@@ -44,7 +44,11 @@
+         pointer: &WlPointer,
+         events: &[PointerEvent],
+     ) {
+-        let seat = pointer.winit_data().seat();
++        // The seat has let go of this pointer, and what it still sent came in the same batch: it has no data any more.
++        let seat = match pointer.data::<WinitPointerData>() {
++            Some(data) => data.seat(),
++            None => return,
++        };
+         let seat_state = match self.seats.get(&seat.id()) {
+             Some(seat_state) => seat_state,
+             None => {

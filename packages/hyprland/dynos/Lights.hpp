@@ -19,7 +19,8 @@ namespace Dynos {
 
     // Does this app, which draws its own title bar, draw our lights into it?
     //   Firefox, Thunderbird   /usr/share/dynos/firefox/lights.css, only for those of the system
-    //   Chromium               asks GTK (initial_preferences); its relatives ask for that only if their owner wants it
+    //   Chromium, its family   asks GTK (initial_preferences, which name-apps gives the family too); who leaves the look of GTK gets its own buttons, but never
+    //                          two bars. Not what is built on Electron: that may have no buttons at all.
     //   GTK                    gtk.css, which DynoShell writes (TitleBars.js)
     inline bool drawsLights(const Program& app) {
         constexpr std::string_view GONE   = " (deleted)";      // it was updated while it runs
@@ -29,6 +30,9 @@ namespace Dynos {
 
         if (exe == "/usr/lib/firefox/firefox" || exe == "/usr/lib/thunderbird/thunderbird" || exe == "/usr/lib/chromium/chromium")
             return !app.there("/.flatpak-info");
+        for (const std::string_view browser : {"chromium", "chrome", "brave", "msedge"})
+            if (exe.substr(folder.size()) == browser && app.there(folder + "chrome_100_percent.pak"))
+                return !app.there("/.flatpak-info");
         // These load GTK too, but only to open files with it.
         if (loaded("/libxul.so") || loaded("/libcef.so") || loaded("/libjvm.so") || loaded("/libQt5Core.so") || loaded("/libQt6Core.so") || app.there(folder + "chrome_100_percent.pak"))
             return false;

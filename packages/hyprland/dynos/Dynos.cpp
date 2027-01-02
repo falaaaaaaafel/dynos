@@ -567,6 +567,12 @@ static std::string onCommand(const std::string& request) {
         edges(what == "on");
         return "ok";
     }
+    if (verb == "sheets") { // the glass of Theorem, Tensor and Parallax (Room.hpp)
+        if (what != "on" && what != "off")
+            return "sheets on | off";
+        sheets(what == "on");
+        return "ok";
+    }
     if (verb == "part") { // "part 0x… 0 0 0.5 1": the left half
         const auto  WINDOW = what == "active" ? Desktop::focusState()->window() : Desktop::viewState()->query().selector("address:" + what).runWindow();
         std::string first;
@@ -594,7 +600,7 @@ static std::string onCommand(const std::string& request) {
         verb == "minimize" ? minimize(WINDOW, BOX) : restore(WINDOW, BOX);
         return "ok";
     }
-    return "usage: hyprctl dynos state | menus | keys reload | press <shortcut> | effect genie|scale|none [seconds] | physics <what> <number> | edges on|off | glass <panel|window|default> light|dark [clearness] [contrast] [shine] [bend] [blur] | throw active|<address> <x> <y> | places <address|default> x y w h; … | "
+    return "usage: hyprctl dynos state | menus | keys reload | press <shortcut> | effect genie|scale|none [seconds] | physics <what> <number> | edges on|off | sheets on|off | glass <panel|window|default> light|dark [clearness] [contrast] [shine] [bend] [blur] | throw active|<address> <x> <y> | places <address|default> x y w h; … | "
            "part active|<address> zoom|back|<x> <y> <width> <height> | minimize|restore [active|<address>] [x y w h]";
 }
 

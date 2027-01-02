@@ -19,6 +19,7 @@ int main() {
     const auto  middle = [&](double w, double h) { return SArea{FREE.x + (FREE.w - w) / 2, FREE.y + (FREE.h - h) / 2, w, h}; };
 
     say("Firefox that lost its size has no wish", noWish(500, 200, 500, 200) && noWish(500, 200, 500, 200.5) && noWish(200, 200, 500, 120));
+    say("nor has who asks for what nobody has said", noWish(200, 200, 1, 1) && !noWish(200, 240, 1, 1));
     say("a calculator has one", !noWish(300, 420, 280, 360) && !noWish(300, 420, 1, 1));
     const auto U = usual(FREE);
     say("the usual size is large and fits", U.w > 1000 && U.h > 600 && U.w < FREE.w && U.h < FREE.h);

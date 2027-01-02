@@ -1,0 +1,40 @@
+An app that draws its controls itself can paint an icon of its own set in its own colours.
+
+diff --git a/crates/ui-contract/src/primitives/icon.rs b/crates/ui-contract/src/primitives/icon.rs
+index 7995439..8059a20 100644
+--- a/crates/ui-contract/src/primitives/icon.rs
++++ b/crates/ui-contract/src/primitives/icon.rs
+@@ -273,6 +273,20 @@ pub fn paint_icon(painter: &Painter, tokens: &UiTokens, direction: Direction, re
+     paint(painter, tokens, direction, rect, spec, false, false);
+ }
+ 
++/// Paints the icon `name` of a registered [`AppIcons`](super::AppIcons) set centred in `rect`, for an app that draws its controls
++/// itself: what has no class in `ink`; with `accent` the accent parts in that colour and the fixed parts as drawn, without it
++/// every part in `ink`.
++pub fn paint_app_icon(painter: &Painter, rect: Rect, name: &'static str, ink: Color32, accent: Option<Color32>) {
++    let Some(entry) = svg_set::lookup(name) else {
++        log_once(format!("icon:{name}"), || log::error!("icon {name:?} is not registered"));
++        return;
++    };
++    let side = rect.width().min(rect.height());
++    let inks = accent.map_or_else(|| LayerInks::single(ink), |accent| LayerInks { ink, accent, fixed: None });
++    let icon = SvgIcon { entry, set: IconSet::default(), mirrored: false, stroke: 0.0 };
++    icon.paint_layers(painter, Rect::from_center_size(rect.center(), vec2(side, side)), inks);
++}
++
+ /// Paints `spec`'s glyph centred in the square of `rect`'s shorter side; `Draw::icon` adds the badge. `single_ink` paints
+ /// every layer of an app icon in the one colour: the icon of a component in its disabled state. `on_dark` is whether
+ /// the icon stands on a strong fill or scrim (the surface's ink is `Ink::OnDark`): its accent parts then paint in the
+diff --git a/crates/ui-contract/src/primitives/mod.rs b/crates/ui-contract/src/primitives/mod.rs
+index 3df36f8..da70c93 100644
+--- a/crates/ui-contract/src/primitives/mod.rs
++++ b/crates/ui-contract/src/primitives/mod.rs
+@@ -43,7 +43,7 @@ pub use focus_ring::{FocusKind, FocusRing};
+ pub use handle::{Handle, HandleShape};
+ pub use host::HostStyle;
+ pub(crate) use icon::SvgIcon;
+-pub use icon::{Glyph, IconMark, IconSet, IconSource, IconSpec, Mirror, has_icon, icon_names, paint_icon};
++pub use icon::{Glyph, IconMark, IconSet, IconSource, IconSpec, Mirror, has_icon, icon_names, paint_app_icon, paint_icon};
+ pub use ime_surface::ImeSurface;
+ pub use kit::{
+     Checker, CheckerArea, GridAxis, GridCrowding, GridInk, GridLines, GridLook, GridStroke, MAX_LINES, RulerFace, Tick, TickEdge, TickRank, dashed,

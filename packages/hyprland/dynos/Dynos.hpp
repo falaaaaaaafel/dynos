@@ -3,6 +3,7 @@
 #pragma once
 
 #include "../desktop/DesktopTypes.hpp"
+#include "../helpers/Color.hpp"
 #include "../helpers/math/Math.hpp"
 
 #include <cstdint>
@@ -45,5 +46,7 @@ namespace Dynos {
 namespace Titlebars {
     void start();
     void stop();
-    bool above(PHLWINDOW window); // is there a bar?
+    double above(PHLWINDOW window);  // how high its bar is; 0: it has none
+    double inside(PHLWINDOW window); // the app draws a bar of this height itself and leaves the place of the lights free; 0: it does not
+    CHyprColor colourOf(PHLWINDOW window); // of a bar, as it is now
 }

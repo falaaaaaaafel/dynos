@@ -91,6 +91,38 @@ for scale in (1, 2):
         else: p.fillRect(0, 0, W, 1, QColor(line))
         p.end(); out, r = draw(page, 10, scale); rows = range(0, r - s) if strip else range(0, 2 * s)
         dark = min(out.pixelColor(x, y).red() for y in rows for x in range(50 * s, out.width() - 50 * s)); ok(f"at scale {scale}: {name}", dark > 252, dark)
+    # A browser: the strip with its tabs, a bar with round corners that reach the edge, a hairline, and the page. Each goes on beside itself, and
+    # where one ends and the next begins there is no smear.
+    for name, strip, bar, line in (("dark", "#39393c", "#242425", "#4a4a4c"), ("light", "#d4d4d9", "#f4f4f6", "#c9c9ce")):
+        page = QImage(W * s, H * s, QImage.Format_RGBA8888); page.fill(QColor(strip)); p = QPainter(page); p.setRenderHint(QPainter.Antialiasing); p.scale(s, s); p.setPen(Qt.NoPen)
+        p.setBrush(QColor(bar)); p.drawRoundedRect(QRectF(0, 70, W, 60), 8, 8); p.fillRect(0, 90, W, 30, QColor(bar)); p.fillRect(0, 119, W, 1, QColor(line)); p.fillRect(0, 120, W, H - 120, QColor("#ffffff")); p.end()
+        out, r = draw(page, 10, scale); sides = [*range(0, r), *range(out.width() - r, out.width())]
+        uneven = lambda y: max(max(v) - min(v) for v in zip(*((c.red(), c.blue()) for c in (out.pixelColor(x, y) for x in sides))))
+        odd = {y // s - 10 for y in range(r + 50 * s, r + 150 * s) if uneven(y) > 4}; ok(f"at scale {scale}: beside a {name} browser there is no smear", len(odd) == 0, sorted(odd))
+        ends = [out.pixelColor(x, r + y * s).red() for x in sides for y in (60, 100)]; ok(f"at scale {scale}: and each part has its own colour there", max(abs(a - QColor(c).red()) for a, c in zip(ends, (strip, bar) * len(sides))) <= 2)
+        gone = sum(abs(out.pixelColor(x, r + 119 * s).red() - QColor(line).red()) > 3 for x in sides); ok(f"at scale {scale}: and its hairline goes on to the end of the window", gone == 0, gone)
+        if len(sys.argv) > 2: out.save(sys.argv[2].replace(".png", f"-browser-{name}-{scale}.png"))
+    # A bubble with its shadow and a round button close to the side: beside itself goes on what is at the edge, and not what stands before it.
+    for name, strip, bar, bubble in (("dark", "#39393c", "#242425", "#a8c7fa"), ("light", "#d4d4d9", "#f4f4f6", "#3a5f9a")):
+        page = QImage(W * s, H * s, QImage.Format_RGBA8888); page.fill(QColor(strip)); p = QPainter(page); p.setRenderHint(QPainter.Antialiasing); p.scale(s, s); p.setPen(Qt.NoPen)
+        p.fillRect(0, 40, W, 40, QColor(bar)); p.fillRect(0, 79, W, 1, QColor("#808084")); p.fillRect(0, 80, W, H - 80, QColor("#ffffff")); p.setBrush(QColor("#45464f")); p.drawEllipse(QRectF(W - 39.5, 43.5, 33, 33))
+        for i in range(6): p.setBrush(QColor(0, 0, 0, 5)); p.drawRoundedRect(QRectF(W - 163 - i * .7, 90 - i * .7, 160 + i * 1.4, 110 + i * 1.4), 10 + i, 10 + i)
+        p.setBrush(QColor(bubble)); p.drawRoundedRect(QRectF(W - 163, 90, 160, 110), 10, 10); p.end(); out, r = draw(page, 10, scale); edge = W * s - 1
+        far = lambda a, b: max(abs(a.red() - b.red()), abs(a.green() - b.green()), abs(a.blue() - b.blue()))
+        odd = {y // s for y in range(36 * s, 216 * s) for d in (3, 5, 7, 9) if far(out.pixelColor(r + edge + d * s, r + y), page.pixelColor(edge, y)) > 12 and min(abs(y / s - e) for e in (40, 79.5)) > 1.6}
+        ok(f"at scale {scale}: a bubble and a button near the side of a {name} browser leave no stain", not odd, sorted(odd))
+    # A bubble closer still, in a deeper shadow; and the line that marks a chosen row, which is no page.
+    page = QImage(W * s, H * s, QImage.Format_RGBA8888); page.fill(QColor("#ffffff")); p = QPainter(page); p.setRenderHint(QPainter.Antialiasing); p.scale(s, s); p.setPen(Qt.NoPen); p.fillRect(0, 0, W, 60, QColor("#242425"))
+    for i in range(7): p.setBrush(QColor(0, 0, 0, 5)); p.drawRoundedRect(QRectF(W - 162 - i * .5, 66 - i * .5, 159.5 + i, 130 + i), 10, 10)
+    p.setBrush(QColor("#aac7ff")); p.drawRoundedRect(QRectF(W - 162, 66, 159.5, 130), 10, 10); p.fillRect(0, 100, 2, 40, QColor("#0a84ff")); p.end(); out, r = draw(page, 10, scale); edge = W * s - 1
+    odd = sorted({y // s for y in range(64 * s, 220 * s) for d in (3, 5, 7, 9) if abs(out.pixelColor(r + edge + d * s, r + y).red() - page.pixelColor(edge, y).red()) > 10}); ok(f"at scale {scale}: nor does one that almost touches the side", not odd, odd)
+    blue = sum(out.pixelColor(r - 6 * s, r + y).red() < 200 for y in range(95 * s, 145 * s)) / s; ok(f"at scale {scale}: the line of a chosen row is not drawn out", blue == 0, blue)
+    # Large letters that the edge cuts go on as they are: to dissolve them took turns from dot to dot, which were stripes.
+    page = QImage(W * s, H * s, QImage.Format_RGBA8888); page.fill(QColor("#ffffff")); p = QPainter(page); p.setRenderHint(QPainter.TextAntialiasing); p.scale(s, s); f = QFont("Helvetica"); f.setPixelSize(92); f.setBold(True); p.setFont(f); p.setPen(QColor("#202022"))
+    p.drawText(60, H + 28, "Aa Hn"); p.end(); out, r = draw(page, 10, scale); rows = [[out.pixelColor(r + x, r + H * s - 1 + d * s).red() for x in range(50 * s, W * s - 50 * s)] for d in (0, 3, 6, 9)]
+    stripes = [sum(abs(a - b) > 90 for a, b in zip(rows[0], row)) / s for row in rows[1:]]; turns = [sum((a > 140) != (b > 140) for a, b in zip(row, row[1:])) for row in rows]
+    ok(f"at scale {scale}: large letters go on without stripes", max(stripes) <= 11 and max(turns) <= turns[0] + 2, (stripes, turns)) # a bowl that has only just begun dissolves
+    if len(sys.argv) > 2: out.save(sys.argv[2].replace(".png", f"-large-{scale}.png"))
 # Apps that round their own corners leave a hole there; one that is see-through all over is left as it is.
 def own_corners(round_by, see=1.0):
     im = QImage(W, H, QImage.Format_RGBA8888_Premultiplied); im.fill(Qt.transparent); p = QPainter(im); p.setRenderHint(QPainter.Antialiasing); path = QPainterPath(); path.addRoundedRect(0, 0, W, H, round_by, round_by); p.setClipPath(path)

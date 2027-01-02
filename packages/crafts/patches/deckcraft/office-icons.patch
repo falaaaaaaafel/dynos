@@ -1,0 +1,96 @@
+The ribbon and the menus show the icons of dynOS (ribbon/). Replace and Picture Border no longer share the icon of another command.
+
+diff --git a/crates/ui-egui/src/icons.rs b/crates/ui-egui/src/icons.rs
+index d2addb2..904fb91 100644
+--- a/crates/ui-egui/src/icons.rs
++++ b/crates/ui-egui/src/icons.rs
+@@ -73,6 +73,7 @@ macro_rules! icons {
+ 
+ mod draw;
+ mod geometry;
++mod office;
+ 
+ use draw::draw;
+ 
+@@ -342,6 +343,9 @@ icons! {
+     FitSmall => "fit-small",
+     ZoomIn => "zoom-in",
+     ZoomOut => "zoom-out",
++    // Commands that DeckCraft shows with the icon of another one; only in dynOS the two look different.
++    Replace => "replace",
++    PictureBorder => "picture-border",
+ }
+ 
+ /// Registers the application's SVG documents once, before the first UI pass.
+@@ -350,7 +354,14 @@ pub fn register() {
+     static DOCS: OnceLock<Vec<(&'static str, Vec<u8>)>> = OnceLock::new();
+     static ENTRIES: OnceLock<Vec<(&'static str, &'static [u8])>> = OnceLock::new();
+     static SET: OnceLock<AppIcons> = OnceLock::new();
+-    let docs = DOCS.get_or_init(|| Icon::ALL.iter().map(|&icon| (icon.registered_name(), geometry::document(icon))).collect());
++    if craft_dynos::here() {
++        register_app_icons(&office::ICONS);
++    }
++    // In dynOS only what has no other drawing is made here. A name that both sets had would be refused with a line in the log.
++    let other = |icon: &Icon| craft_dynos::here() && office::ICONS.icons.iter().any(|(name, _)| *name == icon.registered_name());
++    let docs = DOCS.get_or_init(|| {
++        Icon::ALL.iter().filter(|icon| !other(icon)).map(|&icon| (icon.registered_name(), geometry::document(icon))).collect()
++    });
+     let entries = ENTRIES.get_or_init(|| docs.iter().map(|(name, bytes)| (*name, bytes.as_slice())).collect());
+     register_app_icons(SET.get_or_init(|| AppIcons::new("deckcraft", Some(geometry::BASE_STROKE), entries.as_slice())));
+ }
+diff --git a/crates/ui-egui/src/icons/draw.rs b/crates/ui-egui/src/icons/draw.rs
+index 5d973fd..23a9427 100644
+--- a/crates/ui-egui/src/icons/draw.rs
++++ b/crates/ui-egui/src/icons/draw.rs
+@@ -240,7 +240,7 @@ fn draw_clipboard_to_drawing(p: &Pen, icon: Icon) -> bool {
+             p.rect((7.5, 7.5, 16.5, 16.5), 1.0, t(B), B);
+             p.rect((12.5, 12.5, 21.5, 21.5), 1.0, B, B);
+         }
+-        I::QuickStyles => {
++        I::QuickStyles | I::PictureBorder => {
+             p.rect((3.0, 3.0, 11.0, 11.0), 1.5, B, N);
+             p.rect((13.0, 3.0, 21.0, 11.0), 1.5, N, O);
+             p.rect((3.0, 13.0, 11.0, 21.0), 1.5, t(G), G);
+@@ -669,7 +669,7 @@ fn draw_motion_to_view(p: &Pen, icon: Icon) -> bool {
+         }
+ 
+         // ----- Review -----
+-        I::Spelling => {
++        I::Spelling | I::Replace => {
+             p.text("abc", (11.5, 7.0), 12.0, K);
+             p.line_w(&[(6.0, 16.0), (10.0, 20.0), (19.5, 11.0)], G, 1.3);
+         }
+diff --git a/crates/ui-egui/src/ribbon/home.rs b/crates/ui-egui/src/ribbon/home.rs
+index fc9b50f..d24583b 100644
+--- a/crates/ui-egui/src/ribbon/home.rs
++++ b/crates/ui-egui/src/ribbon/home.rs
+@@ -484,7 +484,7 @@ pub(crate) fn home(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
+     row.group(RibbonGroup::new("home.editing", Word::plain(tl!("Editing")), Icon::Search.id().into()), |ui| {
+         Stack::new().gap(Gap::None).show(ui, |ui, _| {
+             Button::command("app.find").label(Word::plain(tl!("Find"))).icon(Icon::Search.id()).show(ui);
+-            Button::command("app.replace").label(Word::plain(tl!("Replace"))).icon(Icon::Spelling.id()).show(ui);
++            Button::command("app.replace").label(Word::plain(tl!("Replace"))).icon(Icon::Replace.id()).show(ui);
+             if Button::new(Word::plain(tl!("Replace Fonts…")))
+                 .icon(Icon::Fonts.id())
+                 .enabled(commands::resolve(ui.ctx(), "font.replace").enabled)
+diff --git a/crates/ui-egui/src/ribbon/picture_format.rs b/crates/ui-egui/src/ribbon/picture_format.rs
+index 30dbcaa..4f74021 100644
+--- a/crates/ui-egui/src/ribbon/picture_format.rs
++++ b/crates/ui-egui/src/ribbon/picture_format.rs
+@@ -182,14 +182,14 @@ pub(crate) fn picture_format(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
+     let border_key = "ribbon.pictureFormat.pictureBorder";
+     // Answers outlive the menu body. Taking them outside group measurement consumes each once across repeated passes.
+     apply_line_answer(app, border_key);
+-    row.group(RibbonGroup::new("picture.border", tl!("Picture Border"), Icon::QuickStyles.id().into()), |ui| {
++    row.group(RibbonGroup::new("picture.border", tl!("Picture Border"), Icon::PictureBorder.id().into()), |ui| {
+         SplitButton::<()>::command(
+             CommandRef::with_params("shape.line", json!({"color": "#000000", "width": 1.0})),
+             SplitMenu::Body(Box::new(|ui, cx| line_menu(app, ui, cx, border_key))),
+         )
+         .label(tl!("Picture Border"))
+         .arrangement(Arrangement::Stacked)
+-        .icon(IconSpec::svg(Icon::QuickStyles.id()).with_mark(IconMark::weighted_bar(DataColor::from(Color32::BLACK), 3.5)))
++        .icon(IconSpec::svg(Icon::PictureBorder.id()).with_mark(IconMark::weighted_bar(DataColor::from(Color32::BLACK), 3.5)))
+         .show(ui);
+         Button::command(CommandRef::with_params("picture.style", json!({"style": "none"})))
+             .label(tl!("Reset Style"))

@@ -193,8 +193,12 @@ namespace {
             return DECORATION_CUSTOM;
         }
 
+        // On a window of glass (Room.hpp) there is nothing below the title and the lights but that glass, which comes with the app.
         eDecorationLayer getDecorationLayer() override {
-            return DECORATION_LAYER_UNDER;
+            return onPane() ? DECORATION_LAYER_OVER : DECORATION_LAYER_UNDER;
+        }
+        bool onPane() const {
+            return Dynos::glassAround(m_window.lock()).has_value();
         }
 
         uint64_t getDecorationFlags() override {
@@ -209,11 +213,12 @@ namespace {
         // whether the app changed its mind about drawing its own bar.
         void updateWindow(PHLWINDOW) override {
             aim(Desktop::focusState()->window());
-            const bool WAS = m_shown;
+            const bool WAS = m_shown, WAS_INSIDE = m_inside;
             decide();
-            if (WAS == m_shown || g_leaving)
+            if ((WAS == m_shown && WAS_INSIDE == m_inside) || g_leaving)
                 return;
-            m_shown = WAS; // not in the middle of Hyprland's own update
+            m_shown  = WAS; // not in the middle of Hyprland's own update
+            m_inside = WAS_INSIDE;
             later([self = m_self] {
                 if (self)
                     self->refresh();
@@ -221,7 +226,7 @@ namespace {
         }
 
         void damageEntire() override {
-            if (m_shown)
+            if (m_shown || m_inside)
                 g_pHyprRenderer->damageBox(onScreen().expand(1));
         }
 
@@ -294,7 +299,12 @@ namespace {
                 return {};
             const auto WINDOW = m_window.lock();
             CBox       box    = m_assigned;
-            box.translate(g_pDecorationPositioner->getEdgeDefinedPoint(DECORATION_EDGE_TOP, m_window)).translate(floatingOffset(WINDOW));
+            if (m_inside) { // from one edge of the window to the other, over the app
+                box   = Dynos::bodyOf(WINDOW);
+                box.h = g_options.height;
+            } else
+                box.translate(g_pDecorationPositioner->getEdgeDefinedPoint(DECORATION_EDGE_TOP, m_window));
+            box.translate(floatingOffset(WINDOW));
             if (WINDOW->m_workspace && !pinned(WINDOW))
                 box.translate(WINDOW->m_workspace->m_renderOffset->value());
             return box;
@@ -315,7 +325,7 @@ namespace {
 
         bool mayBlur() const {
             static auto BLUR = CConfigValue<Config::INTEGER>("decoration:blur:enabled");
-            return *BLUR && validMapped(m_window) && !noBlur(m_window.lock());
+            return *BLUR && validMapped(m_window) && !noBlur(m_window.lock()) && !onPane();
         }
         bool mayBlur(Frame frame) const {
             return mayBlur() && !snapshot(frame);
@@ -343,11 +353,12 @@ namespace {
         }
 
         // A tag on the window says that there is a bar above it and how high it
-        // is, so that DynoShell leaves room for it when it places the window.
+        // is, so that DynoShell leaves room for it when it places the window. Another
+        // one says that the app draws that bar itself, for the pictures of Mission Control.
         void tag() {
             if (!valid(m_window))
                 return;
-            const std::string TAG = m_shown ? std::format("dynoshell-bar-{}", std::lround(g_options.height)) : "";
+            const std::string TAG = m_shown || m_inside ? std::format("{}-{}", m_shown ? "dynoshell-bar" : "dynos-row", std::lround(g_options.height)) : "";
             if (TAG == m_tag)
                 return;
             auto& keeper = m_window->m_ruleApplicator->m_tagKeeper;
@@ -356,6 +367,18 @@ namespace {
             if (!TAG.empty())
                 keeper.applyTag("+" + TAG);
             m_tag = TAG;
+        }
+
+        // Whether a press here is for the bar. In a bar that the app draws only the lights are ours.
+        bool takes(const Vector2D& at) const {
+            if (!m_shown && !m_inside)
+                return false;
+            const auto BOX = onScreen();
+            return BOX.containsPoint(at) && (!m_inside || buttonAt(g_options, shape(BOX), at.x - BOX.x, at.y - BOX.y) != BUTTON_NONE);
+        }
+
+        const Color& colour() const {
+            return barColor();
         }
 
         void hover(bool on, const Vector2D& at) {
@@ -421,7 +444,7 @@ namespace {
         }
 
         void arrangeMenu() {
-            if (!validMapped(m_window) || !m_shown || g_press.bar)
+            if (!validMapped(m_window) || (!m_shown && !m_inside) || g_press.bar)
                 return;
             const auto BOX = onScreen();
             g_menuOf       = m_self;
@@ -438,7 +461,8 @@ namespace {
 
         WP<CTitlebar>       m_self;
         PHLWINDOWREF        m_window;
-        bool                m_shown = false;
+        bool                m_shown  = false;
+        bool                m_inside = false; // not shown: the app draws its bar itself, all but the lights
         bool                m_onGlass = false; // as onGlass() was told last
         bool                m_whole   = false; // the same
         bool                m_stale   = false; // HyprGlass has to look at the desktop again
@@ -466,7 +490,7 @@ namespace {
         }
 
         void decide() {
-            m_shown = false;
+            m_shown = m_inside = false;
             if (!g_on || !valid(m_window))
                 return;
             const auto WINDOW = m_window.lock();
@@ -474,6 +498,13 @@ namespace {
             m_app             = APP ? std::optional<App>(*APP) : std::nullopt;
             const auto SHOW   = APP ? APP->show : SHOW_AUTO;
 
+            // Theorem, Tensor and Parallax have a row with the name of the file and what is needed most. It is their title bar, as in every
+            // office app, and a second one above it would only say the name again (packages/crafts). They ask for no bar then.
+            if (windowClass(WINDOW).starts_with("org.dynos-crafts.") && !noBorder(WINDOW) && !fullscreen(WINDOW) && !Dynos::picture(WINDOW) &&
+                WINDOW->m_ruleApplicator->decorate().valueOrDefault() && !isPanel(WINDOW) && drawsItsOwn(WINDOW)) {
+                m_inside = true;
+                return;
+            }
             if (SHOW == SHOW_NEVER || windowClass(WINDOW).starts_with("org.dynos.") || noBorder(WINDOW) || fullscreen(WINDOW) || Dynos::picture(WINDOW) || !WINDOW->m_ruleApplicator->decorate().valueOrDefault())
                 return;
             if (g_options.floatingOnly && !floating(WINDOW) && SHOW != SHOW_ALWAYS)
@@ -524,6 +555,7 @@ namespace {
             postEvent("dynotitlebar", std::format("menu,{},{},{}", address(m_window.lock()), std::lround(x), std::lround(y)));
         }
 
+      public:
         void press(const IPointer::SButtonEvent& event, const Vector2D& at) {
             const auto WINDOW = m_window.lock();
             const auto BOX    = onScreen();
@@ -562,6 +594,7 @@ namespace {
                 damageButtons();
         }
 
+      private:
         CBox                m_assigned;
         std::string         m_tag;
         bool                m_buttonsHovered = false;
@@ -974,7 +1007,7 @@ namespace {
     };
 
     void CTitlebar::draw(DYNO_FRAME_AND PHLMONITOR, const float& alpha DYNO_FRAME_END) {
-        if (!m_shown || !validMapped(m_window))
+        if ((!m_shown && !m_inside) || !validMapped(m_window))
             return;
         addToPass(frame, makeUnique<CTitlebarPass>(m_self, alpha));
 
@@ -982,7 +1015,7 @@ namespace {
         if (!atRest(m_window.lock()))
             return;
         const auto AT = g_pInputManager->getMouseCoordsInternal();
-        if (const bool BELOW = onScreen().containsPoint(AT) && barUnder(AT) == m_self; BELOW != m_belowPointer) {
+        if (const bool BELOW = takes(AT) && barUnder(AT) == m_self; BELOW != m_belowPointer) {
             m_belowPointer = BELOW;
             later([] { pointerAgain(); });
         }
@@ -1036,7 +1069,9 @@ namespace {
         auto         color          = hyprColor(barColor());
         color.a *= alpha;
 
-        if (apart || (onGlass && square)) {
+        if (onPane()) {
+            // The glass is there already, and the app begins below the bar.
+        } else if (apart || (onGlass && square)) {
             // It ends in a straight line where the window begins. The picture of a window that
             // wobbles has no stencil either.
             CBox cut = visible;
@@ -1065,7 +1100,7 @@ namespace {
         noScissor(frame);
 
         // One pane has no seam.
-        if (g_options.line && !whole && palette().line.a > 0) {
+        if (g_options.line && !whole && !onPane() && palette().line.a > 0) {
             auto line = hyprColor(palette().line);
             line.a *= alpha;
             const double THICK = std::max(1.0, std::floor(SCALE));
@@ -1073,7 +1108,7 @@ namespace {
         }
 
         // The title first, so it can never cover a button.
-        if (g_options.title) {
+        if (g_options.title && !m_inside) {
             const Color&   TEXT = focused() ? palette().text : palette().textIdle;
             const TitleKey KEY  = {.text = Compat::title(WINDOW), .color = TEXT, .scale = SCALE};
             const int      ROOM = std::floor(titlePlace(g_options, shape(GLOBAL), 0).room * SCALE);
@@ -1215,7 +1250,7 @@ namespace {
 
         CBox box = {found->pos.x - found->pMonitor->m_position.x, found->pos.y - found->pMonitor->m_position.y, found->w, found->h};
         box.addExtents(found->room);
-        if (BAR->m_shown) {
+        if (BAR->m_shown && found->sheet <= 0) { // the room of a sheet has the bar in it
             box.y -= g_options.height;
             box.h += g_options.height;
         }
@@ -1275,10 +1310,10 @@ namespace {
         if (!g_on || g_pInputManager->m_lastFocusOnLS)
             return {};
         // Cheap first: most of the time the pointer is on no bar at all.
-        if (std::ranges::none_of(g_bars, [&](const auto& bar) { return bar && bar->m_shown && bar->onScreen().containsPoint(at); }))
+        if (std::ranges::none_of(g_bars, [&](const auto& bar) { return bar && bar->takes(at); }))
             return {};
         auto* bar = barOf(windowAt(at));
-        return bar && bar->m_shown && bar->onScreen().containsPoint(at) ? bar->m_self : WP<CTitlebar>{};
+        return bar && bar->takes(at) ? bar->m_self : WP<CTitlebar>{};
     }
 
     // Hyprland shows an arrow on a bar each time the pointer moves there. In between the app below
@@ -1308,6 +1343,19 @@ namespace {
         g_hovered = under;
         if (under)
             under->hover(true, at);
+    }
+
+    // The lights in the bar of an app: it hears nothing of a press there. With Command held the press is for the whole window.
+    bool onLights(const IPointer::SButtonEvent& event) {
+        if (event.state == WL_POINTER_BUTTON_STATE_RELEASED)
+            return g_press.bar && g_press.bar->m_inside && event.button == BTN_LEFT;
+        const auto KEYBOARD = g_pSeatManager->m_keyboard.lock();
+        const auto AT       = g_pInputManager->getMouseCoordsInternal();
+        const auto BAR      = barUnder(AT);
+        if (!BAR || !BAR->m_inside || (KEYBOARD && (KEYBOARD->m_modifiersState.depressed & (1 << 6))) || g_layoutManager->dragController()->target())
+            return false;
+        BAR->press(event, AT);
+        return true;
     }
 
     void onButton(const IPointer::SButtonEvent& event) {
@@ -1362,7 +1410,7 @@ namespace {
             if (!bar || !valid(bar->m_window))
                 continue;
             const auto WINDOW = bar->m_window.lock();
-            const auto BOX    = bar->m_shown ? bar->onScreen() : CBox{};
+            const auto BOX    = bar->m_shown || bar->m_inside ? bar->onScreen() : CBox{};
             out += std::format("{}{{\"address\": \"{}\", \"class\": {}, \"bar\": {}, \"faded\": {:.2f}, \"box\": [{}, {}, {}, {}]}}", any ? ", " : "", address(WINDOW), jsonString(windowClass(WINDOW)),
                                bar->m_shown, bar->faded(), std::lround(BOX.x), std::lround(BOX.y), std::lround(BOX.w), std::lround(BOX.h));
             any = true;
@@ -1426,7 +1474,11 @@ void Titlebars::start() {
         last = w;
     }));
     g_listeners.push_back(events.input.mouse.move.listen([](Vector2D at, Event::SCallbackInfo&) { onMove(at); }));
-    g_listeners.push_back(events.input.mouse.button.listen([](IPointer::SButtonEvent event, Event::SCallbackInfo&) { onButton(event); }));
+    g_listeners.push_back(events.input.mouse.button.listen([](IPointer::SButtonEvent event, Event::SCallbackInfo& info) {
+        const bool OURS = onLights(event);
+        onButton(event);
+        info.cancelled = info.cancelled || OURS;
+    }));
 
     g_listeners.push_back(events.layer.opened.listen([](PHLLS layer) { onLayer(layer, true); }));
     g_listeners.push_back(events.layer.closed.listen([](PHLLS layer) { onLayer(layer, false); }));
@@ -1458,9 +1510,21 @@ void Titlebars::start() {
 
 }
 
-bool Titlebars::above(PHLWINDOW window) {
+double Titlebars::above(PHLWINDOW window) {
     const auto* BAR = barOf(window);
-    return BAR && BAR->m_shown;
+    return BAR && BAR->m_shown ? g_options.height : 0;
+}
+
+double Titlebars::inside(PHLWINDOW window) {
+    const auto* BAR = barOf(window);
+    return BAR && BAR->m_inside ? g_options.height : 0;
+}
+
+CHyprColor Titlebars::colourOf(PHLWINDOW window) {
+    const auto* BAR    = barOf(window);
+    auto        colour = BAR ? hyprColor(BAR->colour()) : CHyprColor(0xFF2B2B2D);
+    colour.a           = 1;
+    return colour;
 }
 
 void Titlebars::stop() {

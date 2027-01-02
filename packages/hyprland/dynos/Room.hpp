@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../desktop/DesktopTypes.hpp"
+#include "../helpers/Color.hpp"
 #include "../helpers/math/Math.hpp"
 
 #include <optional>
@@ -19,6 +20,15 @@ namespace Dynos {
     CBox     wholeOf(PHLWINDOW window);                            // the same with a bar above: where a person sees the window end
     Vector2D intoApp(PHLWINDOW window, const Vector2D& at);        // from the room to the nearest place of the app
     CRegion  withRoom(SP<CWLSurfaceResource> surface, CRegion damage); // an edge that changes, changes the room beside it
+
+    // Theorem, Tensor and Parallax draw a page and nothing else, in a window without glass of its own. That window gets the look of the
+    // other apps of dynOS: it is one pane of glass from edge to edge, with its bar on it, and the app lies on it as a sheet with a rim
+    // around and corners that follow those of the window. Here is how far the pane goes on around such an app; nothing for any other.
+    std::optional<Room> glassAround(PHLWINDOW window);
+    void                sheets(bool on); // off: who wants no glass in the apps gets a plain window
+    bool                ownGlass(PHLWINDOW window); // an app of GTK that is drawn to lie on glass, and gets it without asking (gtk/glass.css)
+    // An app that counts on glass behind it, and there is none now: this colour lies there.
+    std::optional<CHyprColor> groundOf(PHLWINDOW window, bool alone = false);
 
     // A menu, a list or a hint of an old app (X11) is a window of its own, but nobody would call it one: it gets no glass, no
     // room and no lights. How round it is: like every other menu if it fills its box, and as it is if it draws its own shape.

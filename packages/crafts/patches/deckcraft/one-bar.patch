@@ -1,0 +1,27 @@
+The app's own title row is the title bar of its window: 52 points high, on the glass of the window, with the lights that the compositor draws in it, and everything below it lies as one sheet with round corners.
+
+diff --git a/apps/deckcraft/src/main.rs b/apps/deckcraft/src/main.rs
+--- a/apps/deckcraft/src/main.rs
++++ b/apps/deckcraft/src/main.rs
+@@ -65,6 +65,10 @@ struct App {
+ }
+ 
+ impl eframe::App for App {
++    /// In dynOS the title bar has no ground of its own: the glass of the window shows there.
++    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
++        if craft_dynos::here() { [0.0; 4] } else { egui::Color32::from_rgba_unmultiplied(12, 12, 12, 180).to_normalized_gamma_f32() }
++    }
+     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+         self.app.logic(ctx);
+     }
+@@ -383,7 +387,9 @@ fn main() -> eframe::Result {
+     };
+     #[cfg(not(all(unix, not(target_os = "macos"))))]
+     let backend = Backend::from_env();
+-    let decision = decide_for(PREFIX, backend, if cfg!(target_os = "macos") { TitleBarPref::Integrated } else { TitleBarPref::System });
++    // In dynOS the app's own row is the title bar, with the lights of the window in it, as on macOS.
++    let own_bar = cfg!(target_os = "macos") || craft_dynos::here();
++    let decision = decide_for(PREFIX, backend, if own_bar { TitleBarPref::Integrated } else { TitleBarPref::System });
+     let spec = AppSpec::new(
+         deckcraft_ui_egui::os_window::app_id(),
+         deckcraft_ui_egui::os_window::name_for(deckcraft_ui_egui::os_window::identity()),

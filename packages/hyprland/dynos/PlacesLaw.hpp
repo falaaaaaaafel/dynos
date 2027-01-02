@@ -68,7 +68,10 @@ namespace Dynos {
 
     // An app that asks for the least it can be, or for less than that, has no wish at all. Firefox asks for 200 x 200 and can be no
     // smaller than 500 x 120: it takes every window for maximized here, because it is told so, and never notes a size.
+    // 200 x 200 is also what GTK and Mozilla ask for when nobody has said anything: Thunderbird on a small screen, which hopes to be maximized.
     inline bool noWish(double w, double h, double leastW, double leastH) {
+        if (w == 200 && h == 200)
+            return true;
         return leastW > 1 && leastH > 1 && (w < leastW - 1 || h < leastH - 1 || (w <= leastW + 1 && h <= leastH + 1));
     }
     inline SArea usual(const SArea& free) {

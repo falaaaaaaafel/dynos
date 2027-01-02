@@ -11,6 +11,32 @@ VectorCraft), Kinetic (motion, EffectCraft).
 - Every changed default is behind `craft_dynos::here()`; elsewhere the apps behave as their authors meant.
 - `patches/libs` is for the shared libraries, `patches/libs/APP` where one app has another version of them.
 
+### The icons of the three office apps
+
+`ribbon/` holds them: `theorem.txt`, `tensor.txt`, `parallax.txt` name a drawing for every icon of the app, `catalog.txt` for the
+general signs of the shared library. `svg/` holds the drawings, made by `make.py` from Microsoft's Fluent UI System Icons (MIT) after
+`drawings.txt` (colours, compositions) and `own/` (drawn by hand). `prepare.py` puts them into the source and stops when an app has an
+icon without a line, or a line has no icon: after a new version of an app, add or remove the lines it names. `office-icons.patch` of each
+app registers them. To change one: edit its line, run `make.py` with the package it names, commit `svg/` too.
+`python3 tests/crafts/icons_test.py` checks the tables and drawings in a second.
+
+### The one bar of the three office apps
+
+Theorem, Tensor and Parallax have no bar of the system in dynOS: their own row is the title bar. It is 52 points high, has no ground of
+its own and lies on the glass of the window; what is below it is one opaque sheet with round corners.
+
+- The sizes stand in `dynos/src/bar.rs`: 52 high, the first 80 points left free for the lights, corners of 24. `bar()` is `None` outside
+  dynOS and in full screen, where the app draws its row as its authors meant. The compositor (`packages/hyprland/dynos`) draws the
+  lights, the glass and the rim: a change here needs the same change there.
+- The compositor knows such a window by its class `org.dynos-crafts.*` and by its asking for no decoration. Dialogs and windows of tools
+  ask for the bar of the system and keep it. The four studio apps do so for every window.
+- `one-bar.patch` of each app is the window (no decoration, see-through) and what is the app's own. For Theorem and Parallax the row
+  itself is in the shared libraries: `patches/libs/wordcraft` and `patches/libs/deckcraft`, named by `libs_patches=` in `apps/NAME.conf`,
+  because each of the two has another version of them. Tensor draws its row itself.
+- The libraries draw the grounds of ribbon, pages and panels in many places. Instead of changing each, `shell/sheet.rs` goes over the
+  rectangles of the finished frame: what touches the upper corners of the sheet gets round ones, what reaches into the row is cut.
+- `window_test.py` measures it: no bar of the system, nothing in the 80 points of the lights, the sheet from point 52 on, corner round.
+
 ## Build and test
 
 All of it runs on GitHub, nothing on a computer of one's own:

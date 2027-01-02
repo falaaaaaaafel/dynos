@@ -22,7 +22,10 @@ int main() {
     is("Chromium", true, "/usr/lib/chromium/chromium", {"libgtk-3.so.0"}, {"/usr/lib/chromium/chrome_100_percent.pak"});
     is("another Firefox", false, "/opt/zen-browser-bin/zen-bin", {"libxul.so", "libgtk-3.so.0"});
     is("Firefox in a sandbox", false, "/app/lib/firefox/firefox", {"firefox/libxul.so", "libgtk-3.so.0"}, {"/.flatpak-info"});
-    is("Chrome", false, "/opt/google/chrome/chrome", {"libgtk-3.so.0"}, {"/opt/google/chrome/chrome_100_percent.pak"});
+    is("Chrome", true, "/opt/google/chrome/chrome", {"libgtk-3.so.0"}, {"/opt/google/chrome/chrome_100_percent.pak"});
+    is("Brave", true, "/opt/brave-bin/brave", {"libgtk-3.so.0"}, {"/opt/brave-bin/chrome_100_percent.pak"});
+    is("Chrome in a sandbox", false, "/app/extra/chrome", {"libgtk-3.so.0"}, {"/app/extra/chrome_100_percent.pak", "/.flatpak-info"});
+    is("an app on Electron", false, "/opt/visual-studio-code/code", {"libgtk-3.so.0"}, {"/opt/visual-studio-code/chrome_100_percent.pak"});
     is("Electron", false, "/usr/lib/electron39/electron", {"libgtk-3.so.0"}, {"/usr/lib/electron39/chrome_100_percent.pak"});
     is("Steam", false, "/home/u/.local/share/Steam/ubuntu12_64/steamwebhelper", {"libcef.so", "libgtk-3.so.0"});
     is("Qt with the file window of GTK", false, "/usr/bin/telegram-desktop", {"libQt6Core.so.6", "libgtk-3.so.0"});

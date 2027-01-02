@@ -1,0 +1,19 @@
+The ends of a status bar stay clear of the round lower corners of a window in dynOS.
+
+diff --git a/crates/ui-widgets/src/bars/bar.rs b/crates/ui-widgets/src/bars/bar.rs
+--- a/crates/ui-widgets/src/bars/bar.rs
++++ b/crates/ui-widgets/src/bars/bar.rs
+@@ -161,7 +161,12 @@
+             BarKind::Options => Gap::Item,
+             BarKind::Status => Gap::Section,
+         };
+-        let pad = if kind == BarKind::Options { Pad::Regular } else { Pad::Control };
++        let pad = match kind {
++            BarKind::Options => Pad::Regular,
++            // It lies at the lower edge of a window with round corners: its ends stay clear of them.
++            BarKind::Status if craft_dynos::here() => Pad::Roomy,
++            _ => Pad::Control,
++        };
+         let size = if kind == BarKind::Status { ControlSize::Sm } else { ControlSize::Md };
+         let mut props = ContainerProps::new()
+             .surface(SurfaceKind::Chrome)

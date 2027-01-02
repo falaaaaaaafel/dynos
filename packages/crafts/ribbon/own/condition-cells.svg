@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
+<path class="fixed" fill="#D13B3B" d="M8 4h4v3h-4z"/>
+<path class="accent" fill="currentColor" d="M8 8h4v4h-4zM13 8h3v4h-3z"/>
+<path class="fixed" fill="#F2C811" d="M8 13h4v3h-4z"/>
+</svg>

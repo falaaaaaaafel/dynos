@@ -1,0 +1,16 @@
+A window that closes keeps its last picture, so that it fades out with what is in it and not as an empty plate.
+
+diff --git a/crates/eframe/src/native/wgpu_integration.rs b/crates/eframe/src/native/wgpu_integration.rs
+--- a/crates/eframe/src/native/wgpu_integration.rs
++++ b/crates/eframe/src/native/wgpu_integration.rs
+@@ -863,7 +863,9 @@
+ 
+         egui_winit.handle_platform_output_with_event_loop(window, event_loop, platform_output);
+ 
+-        let vsync_secs = if is_visible {
++        // What the app gives back when it is asked to close is often empty. The window keeps its last picture instead: that one fades out.
++        let is_last = viewport_id == ViewportId::ROOT && integration.should_close();
++        let vsync_secs = if is_visible && !is_last {
+             let clipped_primitives = egui_ctx.tessellate(shapes, pixels_per_point);
+ 
+             let mut screenshot_commands = vec![];

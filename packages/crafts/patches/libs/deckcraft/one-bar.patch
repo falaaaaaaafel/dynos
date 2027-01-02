@@ -1,0 +1,236 @@
+The title row of a shell and its window in dynOS: no bar of the system, no ground of its own, room for the lights of the window, and a sheet with round corners below it, pages included.
+
+diff --git a/crates/ui-contract/src/runtime/egui/viewports.rs b/crates/ui-contract/src/runtime/egui/viewports.rs
+--- a/crates/ui-contract/src/runtime/egui/viewports.rs
++++ b/crates/ui-contract/src/runtime/egui/viewports.rs
+@@ -63,6 +63,7 @@ pub(crate) fn show_immediate<T>(ctx: &Context, id: ViewportId, spec: &Spec<'_>,
+     }
+     builder = match spec.chrome {
+         WindowChrome::Integrated => builder.with_decorations(false),
++        WindowChrome::Inset if craft_dynos::here() => builder.with_decorations(false).with_transparent(true),
+         WindowChrome::Inset => builder.with_decorations(true).with_fullsize_content_view(true).with_title_shown(false).with_titlebar_shown(false),
+         _ => builder.with_decorations(true),
+     };
+diff --git a/crates/ui-contract/src/runtime/windows/host.rs b/crates/ui-contract/src/runtime/windows/host.rs
+--- a/crates/ui-contract/src/runtime/windows/host.rs
++++ b/crates/ui-contract/src/runtime/windows/host.rs
+@@ -460,6 +460,10 @@ impl WindowHost {
+             _ => frame_in(&self.ctx, viewport),
+         };
+         match frame {
++            Frame::Inset(_) if craft_dynos::here() => {
++                let bar = craft_dynos::bar::measures(self.ctx.zoom_factor());
++                Frame::Inset(craft_window::policy::MacInset { leading: bar.lights, centre_from_top: bar.height / 2.0, lights_right: false })
++            }
+             Frame::Inset(inset) if !inset.lights_right => {
+                 let right = PerViewport::<Record>::with_existing(&self.ctx, viewport, |record| record.lights.lights_right()).unwrap_or(false);
+                 Frame::Inset(inset.with_lights_right(right))
+@@ -468,6 +472,14 @@ impl WindowHost {
+         }
+     }
+ 
++    /// The title bar of the running viewport's window in dynOS, where the app's own bar lies on the glass of the window
++    /// and everything below it is a sheet with round corners. `None` elsewhere, under a bar of the system and in full
++    /// screen.
++    pub fn one_bar(&self) -> Option<craft_dynos::bar::Bar> {
++        let full_screen = shell_of(&self.ctx, pass::current_viewport(&self.ctx)).window.state == WindowState::Fullscreen;
++        craft_dynos::bar::bar(self.ctx.zoom_factor(), full_screen).filter(|_| matches!(self.frame(), Frame::Inset(_)))
++    }
++
+     /// The room the macOS traffic lights take over the running viewport's content: `leading` wide at the end they sit
+     /// at, twice their centre's distance from the top high. `None` for any other frame and in full screen, where the
+     /// lights are not over the content.
+diff --git a/crates/ui-contract/src/runtime/windows/spec.rs b/crates/ui-contract/src/runtime/windows/spec.rs
+--- a/crates/ui-contract/src/runtime/windows/spec.rs
++++ b/crates/ui-contract/src/runtime/windows/spec.rs
+@@ -224,6 +224,10 @@ fn installed_frame(ctx: &Context, kind: WindowKind) -> Option<Frame> {
+     if kind == WindowKind::Tool {
+         return Some(tool_frame(os_of(ctx), base_shell(ctx).runtime));
+     }
++    // In dynOS a dialog has the bar of every other window.
++    if kind == WindowKind::Dialog && craft_dynos::here() {
++        return None;
++    }
+     shared(ctx, |shared| shared.root_frame.clone())
+ }
+ 
+diff --git a/crates/ui-shell/src/shell/app_shell.rs b/crates/ui-shell/src/shell/app_shell.rs
+--- a/crates/ui-shell/src/shell/app_shell.rs
++++ b/crates/ui-shell/src/shell/app_shell.rs
+@@ -125,6 +125,11 @@ fn show_slot<S>(ui: &mut Ui, place: &SlotPlace, add: &mut SlotFn<'_, S>, app: &m
+     let pane = if by_content { pane.at_content_extent(room) } else { pane.extent(extent).at(room) };
+     // Every slot is a chrome pane: it paints the surface under its bar or rail and the rule toward the body.
+     let mut region = ShellRegion::chrome(pane).id_salt(("slot", key));
++    // The title bar of dynOS has no ground and no rule: it lies on the glass of the window.
++    if key == keys::TITLE && WindowHost::of(ui.ctx()).one_bar().is_some() {
++        region.props = region.props.edge_rule(false);
++        region.props.surface = None;
++    }
+     // A slot sized by its content stacks it from the slot's outer edge: a top pane's own layout centres one line in its
+     // height, which would lay a strip and the row under it side by side.
+     if by_content {
+@@ -828,6 +833,7 @@ impl<'a, S> AppShell<'a, S> {
+             let ctx = ui.ctx();
+             WindowHost::of(ctx).act(pass::current_viewport(ctx), WindowAction::SetTitle(title));
+         }
++        let one_bar = if embedded { None } else { WindowHost::of(ui.ctx()).one_bar() };
+         let env = Env::of(ui);
+         let outer = env.get::<ShellEntry>().0;
+         let words = env.words::<ShellWords>();
+@@ -871,7 +877,8 @@ impl<'a, S> AppShell<'a, S> {
+             }
+             // A page takes no part in the reveal: the toggles are taken, so they are not replayed once it closes.
+             let paged = page.is_some();
+-            let covers_title = paged && page_kind != PageKind::BelowTitle;
++            // In dynOS the lights of the window stay in its title bar, so a page shows below it as well.
++            let covers_title = paged && page_kind != PageKind::BelowTitle && (one_bar.is_none() || page_kind == PageKind::Presentation);
+             let toggles = take_chrome_toggles(&ctx, viewport, &window);
+             if !paged {
+                 kept.reveal.apply(&toggles, host_only, allow_reveal, mode == ScreenMode::Standard);
+@@ -907,7 +914,7 @@ impl<'a, S> AppShell<'a, S> {
+                     .map(|(placed, _)| Claim {
+                         key: placed.slot.key(),
+                         edge: placed.edge,
+-                        extent: placed.extent(&tokens, &kept.measured),
++                        extent: one_bar.filter(|_| placed.title).map_or_else(|| placed.extent(&tokens, &kept.measured), |bar| bar.height),
+                         overlay: !paged && covers(&placed.slot, only || (bars && placed.bars)),
+                     })
+                     .collect();
+@@ -1023,7 +1030,7 @@ impl<'a, S> AppShell<'a, S> {
+                         let place = SlotPlace {
+                             key,
+                             edge: placed.edge,
+-                            extent: placed.extent(&tokens, &measured_before),
++                            extent: one_bar.filter(|_| placed.title).map_or_else(|| placed.extent(&tokens, &measured_before), |bar| bar.height),
+                             room: if floats {
+                                 regions.body
+                             } else if by_content {
+@@ -1155,6 +1162,9 @@ impl<'a, S> AppShell<'a, S> {
+             None => root.show(ui, shell_body),
+         };
+         let response = shown.output.response;
++        if let Some(bar) = one_bar {
++            super::sheet::lay(ui.ctx(), response.layer_id, response.rect, bar.height, bar.radius);
++        }
+         match shown.inner {
+             Some(parts) => AppShellOutput {
+                 response,
+diff --git a/crates/ui-shell/src/shell/mod.rs b/crates/ui-shell/src/shell/mod.rs
+--- a/crates/ui-shell/src/shell/mod.rs
++++ b/crates/ui-shell/src/shell/mod.rs
+@@ -24,6 +24,7 @@ pub(crate) mod options_place;
+ mod reveal;
+ mod screen_mode;
+ pub(crate) mod screen_mode_button;
++mod sheet;
+ 
+ pub use app_shell::{AppShell, AppShellOutput, ChromeState, PageKind, ShellDialogsCx, ShellRegion, ShellRegionOutput, WindowDialogs, chrome_state};
+ pub use canvas_shell::{CanvasPanel, CanvasPanelOutput, slots};
+diff --git a/crates/ui-shell/src/shell/sheet.rs b/crates/ui-shell/src/shell/sheet.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/ui-shell/src/shell/sheet.rs
+@@ -0,0 +1,68 @@
++//! The sheet of a window of dynOS: everything below its title bar, with round upper corners on the glass of the window.
++
++use egui::{Context, LayerId, Rect, Shape, layers::ShapeIdx};
++
++/// How far an edge may lie from the sheet's and still be the sheet's own, in points.
++const NEAR: f32 = 0.5;
++
++/// Lays what `layer` of the window at `window` painted so far as a sheet below the title bar, which is `bar` high: what
++/// was painted under both of them starts below the bar, and what starts in an upper corner of the sheet gets that corner
++/// round by `radius`. Which slot, page or body lies there makes no difference.
++pub(super) fn lay(ctx: &Context, layer: LayerId, window: Rect, bar: f32, radius: f32) {
++    let sheet = window.with_min_y(window.top() + bar);
++    ctx.graphics_mut(|graphics| {
++        let list = graphics.entry(layer);
++        for index in 0..list.next_idx().0 {
++            list.mutate_shape(ShapeIdx(index), |clipped| fit(&mut clipped.shape, sheet, radius.round() as u8));
++        }
++    });
++}
++
++fn fit(shape: &mut Shape, sheet: Rect, radius: u8) {
++    match shape {
++        Shape::Vec(shapes) => shapes.iter_mut().for_each(|shape| fit(shape, sheet, radius)),
++        Shape::Rect(ground) => {
++            let left = (ground.rect.left() - sheet.left()).abs() < NEAR;
++            let right = (ground.rect.right() - sheet.right()).abs() < NEAR;
++            if left && right && ground.rect.top() < sheet.top() - NEAR && ground.rect.bottom() > sheet.top() + NEAR {
++                ground.rect.min.y = sheet.top();
++            }
++            if (ground.rect.top() - sheet.top()).abs() < NEAR {
++                if left {
++                    ground.corner_radius.nw = radius;
++                }
++                if right {
++                    ground.corner_radius.ne = radius;
++                }
++            }
++        }
++        _ => {}
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use egui::{Color32, CornerRadius, Pos2, pos2};
++
++    fn laid([left, top, right, bottom]: [f32; 4]) -> (Rect, CornerRadius) {
++        let window = Rect::from_min_max(Pos2::ZERO, pos2(800.0, 600.0));
++        let mut shape = Shape::Vec(vec![Shape::rect_filled(Rect::from_min_max(pos2(left, top), pos2(right, bottom)), 0, Color32::WHITE)]);
++        fit(&mut shape, window.with_min_y(52.0), 24);
++        let Shape::Vec(shapes) = shape else { unreachable!() };
++        let [Shape::Rect(ground)] = &shapes[..] else { unreachable!() };
++        (ground.rect, ground.corner_radius)
++    }
++
++    #[test]
++    fn only_what_lies_in_the_corners_is_round() {
++        let both = CornerRadius { nw: 24, ne: 24, sw: 0, se: 0 };
++        assert_eq!(laid([0.0, 0.0, 800.0, 600.0]), (Rect::from_min_max(pos2(0.0, 52.0), pos2(800.0, 600.0)), both), "the ground of the window");
++        assert_eq!(laid([0.0, 52.0, 800.0, 90.0]).1, both, "the first bar");
++        assert_eq!(laid([0.0, 52.0, 200.0, 600.0]).1, CornerRadius { ne: 0, ..both }, "the side of a page");
++        assert_eq!(laid([200.0, 52.0, 800.0, 600.0]).1, CornerRadius { nw: 0, ..both }, "the page beside it");
++        for other in [[0.0, 90.0, 800.0, 600.0], [100.0, 10.0, 130.0, 40.0], [100.0, 52.0, 130.0, 80.0]] {
++            assert_eq!(laid(other), (Rect::from_min_max(pos2(other[0], other[1]), pos2(other[2], other[3])), CornerRadius::ZERO));
++        }
++    }
++}
+diff --git a/crates/ui-shell/src/shell/title_bar/bar.rs b/crates/ui-shell/src/shell/title_bar/bar.rs
+--- a/crates/ui-shell/src/shell/title_bar/bar.rs
++++ b/crates/ui-shell/src/shell/title_bar/bar.rs
+@@ -235,6 +235,10 @@ impl<'a> TitleBar<'a> {
+         mut leading: impl FnMut(&mut Ui, &mut BodyCx<'_>) + 'a,
+         trailing: impl FnMut(&mut Ui, &mut BodyCx<'_>) + 'a,
+     ) -> TitleBarOutput {
++        // In dynOS the bar lies on the glass of the window.
++        if WindowHost::of(ui.ctx()).one_bar().is_some() {
++            self.props.surface = None;
++        }
+         let native_hidden =
+             !self.title_when_native && matches!(self.frame.clone().unwrap_or_else(|| WindowHost::of(ui.ctx()).frame()), Frame::Native);
+         self.title = Some(title.clone());
+diff --git a/crates/window/src/policy.rs b/crates/window/src/policy.rs
+--- a/crates/window/src/policy.rs
++++ b/crates/window/src/policy.rs
+@@ -224,6 +224,8 @@ fn integrated_frame(
+     };
+     match os {
+         Os::Mac => Frame::Inset(MacInset::default()),
++        // dynOS: the lights that the compositor draws lie in the app's bar, as on macOS (`craft_dynos::bar`).
++        _ if craft_dynos::here() => Frame::Inset(MacInset::default()),
+         Os::Windows => captions(CaptionFamily::Windows),
+         // Linux and every other system.
+         _ => {
+@@ -293,6 +295,8 @@ pub(crate) fn desktop_layout(os: Os, kind: DesktopKind) -> Layout {
+ pub fn apply(builder: egui::ViewportBuilder, frame: &Frame) -> egui::ViewportBuilder {
+     match frame {
+         Frame::Native => builder.with_decorations(true),
++        // The bar has no ground of its own: the glass that the compositor draws behind the window shows there.
++        Frame::Inset(_) if craft_dynos::here() => builder.with_decorations(false).with_transparent(true),
+         Frame::Inset(_) => builder.with_decorations(true).with_fullsize_content_view(true).with_title_shown(false).with_titlebar_shown(false),
+         Frame::Integrated(_) => builder.with_decorations(false),
+     }
