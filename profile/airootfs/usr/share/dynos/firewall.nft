@@ -1,0 +1,59 @@
+#!/usr/bin/nft -f
+# What may come in from the network: only what was asked for, and the few things of dynOS that others start (AirDrop, Quick Share, the
+# screen of the iPhone). What goes out is free. Loaded by dynos-firewall.service; openings of a person: dynos-firewall open PORT.
+# It replaces only its own table, in one step. Docker, Waydroid and NetworkManager have tables of their own, and nothing here stands
+# between two other computers (no "forward").
+table inet dynos
+delete table inet dynos
+table inet dynos {
+    # Ports that a person opened (firewall*.nft, see below).
+    set open { type inet_service; flags interval; }
+    # Ports of this computer that asked everybody in the network a moment ago ("is there a printer?"). The answers come from addresses
+    # that nobody knew before, so the kernel does not see that they belong together.
+    set asked { type inet_service; flags dynamic, timeout; timeout 30s; size 4096; }
+
+    chain in {
+        type filter hook input priority filter; policy drop;
+        iif lo accept
+        # Only the first packet of a connection asks to come in. All others belong to one that is there, or are refused by the kernel.
+        tcp flags & (fin | syn | rst | ack) != syn accept
+        ct state established,related accept
+
+        # What a network needs to work at all.
+        icmp type { destination-unreachable, time-exceeded, parameter-problem, echo-request } accept
+        icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem, echo-request, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, mld-listener-query, mld-listener-report, mld-listener-done, mld2-listener-report } accept
+        meta l4proto igmp accept
+        udp sport 67 udp dport 68 accept
+        ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+
+        # Names and services in the network (Bonjour), and answers to a question to everybody.
+        udp dport 5353 accept
+        udp dport @asked accept
+
+        # AirDrop, only over its own radio link. Quick Share, while it is on (packages/quickshare/main.rs has the number).
+        iifname "awdl*" tcp dport 8770 accept
+        tcp dport 8772 accept
+        # The screen of the iPhone (uxplay -p) and its app (phoneuse), while they run.
+        tcp dport { 7000, 7001, 7100, 8778 } accept
+        udp dport { 6000, 6001, 7011 } accept
+
+        # This computer gives its network to others: a hotspot (NetworkManager uses these addresses), and Android apps.
+        udp sport 68 udp dport 67 accept
+        ip daddr 10.42.0.0/16 meta l4proto { tcp, udp } th dport 53 accept
+        iifname { "waydroid0", "lxcbr0" } meta l4proto { tcp, udp } th dport 53 accept
+        # Machines and containers that somebody runs in here.
+        iifname "docker*" accept
+        iifname "br-*" accept
+        iifname "podman*" accept
+        iifname "virbr*" accept
+
+        tcp dport @open accept
+        udp dport @open accept
+    }
+
+    chain out {
+        type filter hook output priority filter; policy accept;
+        ct state new meta l4proto udp fib daddr type { multicast, broadcast } update @asked { udp sport }
+    }
+}
+include "/var/lib/dynos/firewall*.nft"

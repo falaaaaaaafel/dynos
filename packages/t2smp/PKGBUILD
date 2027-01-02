@@ -1,0 +1,21 @@
+# The kernel module that takes the cores of a T2 Mac off before sleep and on again afterwards. That of KaiT2en, in whose place this one
+# comes (same name, higher number), does the second half inside the kernel's list of who is told about sleep, where it waits for itself:
+# waking up took 4.5 s longer after the first sleep and 7 s after every other one. t2smp.c says how. To go when KaiT2en has it.
+pkgname=t2smp-dkms
+_version=0.1
+pkgver=0.1.r3.6915384.dynos1
+pkgrel=1
+pkgdesc='KaiT2en SMP module, with cores that are back at once after sleep'
+arch=(x86_64)
+url=https://github.com/kaiT2en/KaiT2en-Fedora
+license=(GPL-2.0-only)
+groups=(kait2en-modules)
+depends=(dkms)
+provides=(t2smp)
+conflicts=(t2smp)
+options=(!strip !debug)
+
+package() {
+    install -d "$pkgdir/usr/src/t2smp-$_version"
+    install -m644 "$startdir"/{t2smp.c,Makefile,dkms.conf} "$pkgdir/usr/src/t2smp-$_version/"
+}

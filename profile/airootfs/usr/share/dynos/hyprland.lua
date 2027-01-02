@@ -102,6 +102,19 @@ DYNOS_QUIT = quit
 for _, key in ipairs({ "Caps_Lock", "Num_Lock" }) do
     bind(key, hl.dsp.event("dynos-lock-key"), { release = true, non_consuming = true, ignore_mods = true, locked = true })
 end
+-- The lid has a magnet, and the sensor under it speaks to the compositor itself: the screen is dark before the lid is down, and does not
+-- wait for the sleep that follows a second later. Opened, it is on with the first thing the compositor does. In that second a finger that
+-- leaves the trackpad would light it again: for three seconds of being awake it may not. Next to another screen the lid changes nothing.
+local function lid(shut)
+    if shut and #hl.get_monitors() > 1 then return end
+    local function touch(lights) hl.config({ misc = { key_press_enables_dpms = lights, mouse_move_enables_dpms = lights } }) end
+    touch(not shut)
+    if shut then hl.timer(function() touch(true) end, { timeout = 3000, type = "oneshot" }) end
+    hl.dispatch(hl.dsp.dpms({ action = shut and "off" or "on" }))
+end
+DYNOS_LID = lid
+bind("switch:on:Lid Switch", function() lid(true) end, { locked = true })
+bind("switch:off:Lid Switch", function() lid(false) end, { locked = true })
 bind("SUPER + Q", function() quit() end)
 bind("SUPER + H", ask("hide"))
 bind("SUPER + ALT + H", ask("hideOthers"))
@@ -200,13 +213,15 @@ local function swipe(direction, what, own)
 end
 
 if chosen.swipe ~= "off" then hl.gesture({ fingers = fingers, direction = "horizontal", action = "workspace" }) end
-swipe("up", chosen.up, follows("vertical", 640, up, 0, nil))     -- Mission Control
-swipe("down", chosen.down, follows("vertical", 640, up, nil, 0)) -- the windows of the app
+local far = fingers == 4 and 480 or 640 -- 30 mm: the steps of four fingers are not accelerated (packages/libinput), those of three are
+swipe("up", chosen.up, follows("vertical", far, up, 0, nil))     -- Mission Control
+swipe("down", chosen.down, follows("vertical", far, up, nil, 0)) -- the windows of the app
 if chosen.pinch == nil then
     hl.gesture({ fingers = 4, direction = "pinch", action = follows("pinch", 1, function(e) return (e.scale or 1) - 1 end) })
 elseif chosen.pinch ~= "off" and does[chosen.pinch] then
     hl.gesture({ fingers = 4, direction = "pinch", action = does[chosen.pinch] })
 end
+hl.gesture({ fingers = 5, direction = "pinch", action = follows("pinch", 1, function(e) return (e.scale or 1) - 1 end) }) -- the whole hand: Horizon, always
 hl.gesture({ fingers = fingers, direction = "horizontal", mods = "SUPER", action = flick(takes("r+1"), takes("r-1"), "x") })
 hl.gesture({ fingers = fingers, direction = "vertical", mods = "SUPER", action = flick(toggles("control-centre"), toggles("notifications"), "y") })
 hl.gesture({ fingers = 2, direction = "pinch", mods = "SUPER", action = "cursor_zoom", mode = "live" })

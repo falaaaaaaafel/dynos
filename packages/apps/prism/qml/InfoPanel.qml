@@ -39,7 +39,7 @@ Item {
                     width: column.width
                     spacing: 6
                     bottomPadding: 8
-                    Text { text: group.modelData.name; color: panel.look.quiet; font { family: panel.look.font; pixelSize: 11; weight: Font.DemiBold } }
+                    Text { textFormat: Text.PlainText; text: group.modelData.name; color: panel.look.quiet; font { family: panel.look.font; pixelSize: 11; weight: Font.DemiBold } }
                     Repeater { model: group.modelData.rows; Fact { required property var modelData; width: group.width; look: panel.look; label: modelData.name; value: modelData.value } }
                 }
             }

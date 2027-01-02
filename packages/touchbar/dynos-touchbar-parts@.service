@@ -1,0 +1,43 @@
+# Opens the devices of the Touch Bar for the person in front of the Mac, and of the keyboard it only tells fn and Command. It is an
+# account of its own for as long as it runs, in the one group that may open them.
+[Unit]
+Description=Devices of the Touch Bar
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/bin/dynos-touchbar --parts
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+# Its own words are worth reading, and that it started and stopped is not.
+SyslogLevel=warning
+LogLevelMax=warning
+DynamicUser=yes
+SupplementaryGroups=kait2en-touchbar
+DevicePolicy=closed
+DeviceAllow=char-drm rw
+DeviceAllow=char-input r
+# Opened by systemd: where Steam is installed the group may not.
+OpenFile=/dev/uinput:keys
+DeviceAllow=/dev/uinput rw
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ProtectClock=no
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077

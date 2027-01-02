@@ -6,6 +6,7 @@ usage: dynos-airdrop on | off | toggle | status      the switch in Control Cente
        dynos-airdrop browse                          who is nearby, a line of JSON whenever that changes, until its input ends
        dynos-airdrop send ID FILE...                 a line of JSON for every step
        dynos-airdrop receive                         runs while it is on (dynos-airdrop.service)"""
+import errno
 import json
 import os
 import shutil
@@ -31,6 +32,7 @@ AGENT = """<node><interface name="org.t2drop.Agent1">
 </interface></node>"""
 UNIT, RADIO = "dynos-airdrop.service", "dynos-wifi-driver@{}.service"
 ANSWER = 100   # seconds: the service waits 120
+SPARE = 512 << 20  # bytes that stay free on the disk
 PATIENCE = 12  # seconds that the question waits for a desktop which does not answer, as one that starts again
 WHY = {
     "BluetoothOff": "Bluetooth is off.",
@@ -55,7 +57,7 @@ def reason(error):
         return WHY[name]
     if name in ("ServiceUnknown", "NameHasNoOwner"):
         return "AirDrop is not installed."
-    Gio.DBusError.strip_remote_error(error)
+    error.message = error.message.removeprefix(f"GDBus.Error:{Gio.DBusError.get_remote_error(error)}: ")     # strip_remote_error changes a copy
     if any(word in error.message for word in SILENT):
         return "No answer. Set AirDrop there to Everyone for 10 Minutes, keep its screen on, and try again."
     if any(word in error.message for word in ("not browsing", "session ended")):
@@ -145,12 +147,15 @@ def free(folder, name):
     return at
 
 
-def save(folder, names, files):
-    """Copies what came into the folder, beside what is there. All of it or nothing. The new things at the top."""
+def save(folder, names, files, folders=None):
+    """Copies what came into the folder, beside what is there. All of it or nothing. The new things at the top.
+    `folders`: those that an earlier part of the same transfer made, for it comes 250 files at a time."""
     if len(names) != len(files) or not all(safe(name) for name in names):
         raise OSError("the files have names that are not allowed")
     folder.mkdir(parents=True, exist_ok=True)
-    folders, made = {}, []
+    if shutil.disk_usage(folder).free - sum(os.fstat(file).st_size for file in files) < SPARE:
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+    folders, made, written = {} if folders is None else folders, [], []
     try:
         for name, source in zip(names, files):
             top, _, rest = name.partition("/")
@@ -163,14 +168,17 @@ def save(folder, names, files):
             target = os.open(at, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
             if not rest:
                 made.append(at)
+            written.append(at)
             with os.fdopen(target, "wb") as out:
                 os.lseek(source, 0, os.SEEK_SET)
                 while part := os.read(source, 1 << 20):
                     out.write(part)
         return made
     except OSError:
-        for at in made:
-            shutil.rmtree(at, ignore_errors=True) if at.is_dir() else at.unlink(missing_ok=True)
+        for at in written:
+            at.unlink(missing_ok=True)
+        for top in [top for top, at in folders.items() if at in made]:
+            shutil.rmtree(folders.pop(top), ignore_errors=True)
         raise
 
 
@@ -180,6 +188,7 @@ class Receiver:
     def __init__(self):
         self.bus, self.notes = system_bus(), Gio.bus_get_sync(Gio.BusType.SESSION)
         self.loop, self.open, self.shown, self.asking, self.owner, self.failed = GLib.MainLoop(), {}, {}, {}, None, 0
+        self.parts = {}                   # of each transfer: the folders that it made so far
         self.bus.register_object(self.PATH, Gio.DBusNodeInfo.new_for_xml(AGENT).interfaces[0], self.called, None, None)
         self.notes.signal_subscribe(NOTES[0], NOTES[2], None, NOTES[1], None, Gio.DBusSignalFlags.NONE, self.pressed)
         Gio.bus_watch_name_on_connection(self.bus, DROP, Gio.BusNameWatcherFlags.NONE, self.came, self.went)
@@ -221,10 +230,13 @@ class Receiver:
         if method == "Ended":
             self.ended(*words.unpack())
             return call.return_value(None)
-        who, names, places = words.unpack()[1:]
+        key, who, names, places = words.unpack()
         got = call.get_message().get_unix_fd_list()
         files = [got.get(place) for place in places] if got else []
-        threading.Thread(target=self.deliver, args=(call, who, names, files), daemon=True).start()
+        folders = self.parts.setdefault(key, {})
+        for old in list(self.parts)[:-8]:
+            del self.parts[old]
+        threading.Thread(target=self.deliver, args=(call, who, names, files, folders), daemon=True).start()
 
     # ---- the question
     def ask(self, call, key, who, names):
@@ -281,9 +293,9 @@ class Receiver:
                 subprocess.Popen(["xdg-open", str(made[0])] if what == "open" else ["dbus-send", "--session", *show])
 
     # ---- what came
-    def deliver(self, call, who, names, files):
+    def deliver(self, call, who, names, files, folders):
         try:
-            made = save(downloads(), names, files)
+            made = save(downloads(), names, files, folders)
         except OSError as error:
             why = error.strerror or str(error)
             GLib.idle_add(call.return_dbus_error, "org.t2drop.Error.Failed", why)
@@ -296,6 +308,8 @@ class Receiver:
 
     def delivered(self, call, who, made):
         call.return_value(None)
+        if not made:                      # more of a folder that was told already
+            return
         actions = ([("open", "Open")] if len(made) == 1 else []) + [("show", "Show in Vault")]
         number = notify(f"From {who}", f"{things([at.name for at in made])} in Downloads", actions)
         if number:

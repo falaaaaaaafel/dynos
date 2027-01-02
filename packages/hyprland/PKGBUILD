@@ -8,13 +8,13 @@
 # The title bars come from DynoShell: import_titlebars.py turns its plugin into dynos/titlebar*.cpp.
 pkgname=hyprland
 pkgver=0.57.2
-pkgrel=6.33
+pkgrel=6.34
 pkgdesc='The compositor of dynOS: Hyprland with Command keys, physics, and title bars built in'
 arch=(x86_64)
 url=https://github.com/hyprwm/Hyprland
 license=(BSD-3-Clause)
 depends=(aquamarine cairo glib2 glibc glslang hyprcursor hyprgraphics hyprland-guiutils hyprlang hyprutils hyprwire lcms2
-         libcanberra libcap libdrm libei libgcc libglvnd libinput 'libstdc++' libx11 libxcb libxcomposite libxcursor libxfixes
+         libcanberra libcap libdrm libei libgcc libglvnd libinput libjpeg-turbo 'libstdc++' libx11 libxcb libxcomposite libxcursor libxfixes
          libpipewire libxkbcommon libxrender lua mesa muparser opengl-driver pango pixman re2 sdbus-cpp tomlplusplus util-linux-libs
          wayland wayland-protocols xcb-proto xcb-util xcb-util-errors xcb-util-image xcb-util-keysyms
          xcb-util-renderutil xcb-util-wm xorg-xwayland)
@@ -51,7 +51,7 @@ build() {
         wayland-scanner client-header "$x" "wall/$(basename "$x" .xml).h"; wayland-scanner private-code "$x" "wall/$(basename "$x" .xml).c"
     done
     gcc -O2 -Wall -Iwall "$startdir/wallpaper.c" wall/*.c -o wallpaper $(pkg-config --cflags --libs wayland-client) -lm
-    g++ -std=c++26 -O2 -Wall "$startdir/wallpaper-paint.cpp" -o wallpaper-paint $(pkg-config --cflags --libs hyprgraphics cairo)
+    g++ -std=c++26 -O2 -Wall "$startdir/wallpaper-paint.cpp" -o wallpaper-paint $(pkg-config --cflags --libs hyprgraphics cairo libjpeg)
 }
 
 check() {
@@ -69,11 +69,12 @@ check() {
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/places-test.cpp" -o places-test && ./places-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/morph-test.cpp" -o morph-test && ./morph-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/quick-test.cpp" -o quick-test && ./quick-test
+    python3 -B "$startdir/tests/drives_test.py" "$srcdir/hyprland-source/drives"
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/kinds-test.cpp" -o kinds-test && ./kinds-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/names-test.cpp" -o names-test && ./names-test
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/keys-test.cpp" "$own/KeyMap.cpp" -o keys-test && ./keys-test "${KEYS_CONF:-$startdir/keys.conf}"
     g++ -std=c++26 -O2 -Wall -I"$own" "$startdir/tests/opening-test.cpp" -lhyprutils -o opening-test && ./opening-test
-    g++ -std=c++26 -O2 -Wall "$startdir/tests/paint-test.cpp" -o paint-test $(pkg-config --cflags --libs cairo) && ./paint-test "$srcdir/hyprland-source/wallpaper-paint"
+    g++ -std=c++26 -O2 -Wall "$startdir/tests/paint-test.cpp" -o paint-test $(pkg-config --cflags --libs cairo libjpeg) && ./paint-test "$srcdir/hyprland-source/wallpaper-paint"
 }
 
 package() {

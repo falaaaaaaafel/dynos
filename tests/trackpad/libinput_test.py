@@ -43,5 +43,21 @@ try:
     s = said(lambda: swipe("left", [3, 6, 9], leaves=[0, 60, 120, 180])); ok("they leave one after the other: no drag, no scroll", s and s[-1].startswith("SWIPE_END 4") and "cancel" not in s[-1] and not any("BUTTON" in x or "SCROLL" in x for x in s), s)
     for name, sec, far in (("slow", 0.8, 30), ("quick", 0.12, 45), ("short", 0.25, 8)):
         s = said(lambda: swipe("right", [3, 6], n=3, seconds=sec, far=far)); ok(f"three fingers drag, {name}", s.count("BUTTON pressed") == 1 and s.count("BUTTON released") == 1, s)
+    def hand(name, count=1, way=-1, **how):
+        log.flush(); at = os.path.getsize(log.name); began = time.time(); p.pinch(**how); time.sleep(0.7)
+        with open(log.name) as f: f.seek(at); lines = f.read().splitlines()
+        begins = [l for l in lines if re.search(r"GESTURE_PINCH_BEGIN\s.*\s5(\s|$)", l)]; sizes = [float(m[1]) for m in (re.search(r"GESTURE_PINCH_UPDATE.*?\s5\s.*?(\d+\.\d+) @", l) for l in lines) if m]
+        others = [l for l in lines if re.search("SWIPE_UPDATE|POINTER_BUTTON|SCROLL|POINTER_MOTION", l)]
+        last = sizes[-1] if sizes else 1; steps = [abs(b - a) for a, b in zip(sizes, sizes[1:])]
+        ok(name, len(begins) == count and (not count or (last < 0.75 if way < 0 else last > 1.25) and max(steps, default=0) < 0.15), (len(begins), round(last, 2), round(max(steps, default=0), 2), lines[-6:]))
+        return others
+    hand("a hand closes"); hand("a hand opens", close=1.5, way=1)
+    for late in (20, 60, 110, 160, 220):
+        o = hand(f"its thumb lands {late} ms later", lands=(0, 5, 9, 14, late)); ok("  and nothing is scrolled", not any("SCROLL" in l for l in o), o[-3:])
+    hand("all five one after the other", lands=(0, 30, 60, 90, 120), seconds=0.3); hand("the thumb first", lands=(60, 50, 70, 80, 0))
+    hand("the thumb rests", thumb=0.0); hand("slowly", seconds=0.9); hand("quickly", seconds=0.1); hand("while the hand moves", drift=(12, -10))
+    hand("after it has rested", rest=0.6)
+    o = hand("they leave one after the other", leaves=(0, 50, 90, 130, 170)); ok("  and do nothing else", not o, o[-3:])
+    hand("five fingers that only move are nothing", count=0, close=1.0, drift=(40, 0)); hand("nor are five that rest", count=0, close=0.99)
 finally: run.terminate(); p.close()
 print("All passed." if not bad else f"{bad} failed."); sys.exit(bad > 0)

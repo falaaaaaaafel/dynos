@@ -56,13 +56,13 @@ Sheet {
                     required property var modelData
                     width: list.width
                     height: 22
-                    Text { id: old; x: 6; width: parent.width / 2 - 20; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideMiddle; text: line.modelData.from; color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 12 } }
+                    Text { id: old; x: 6; width: parent.width / 2 - 20; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideMiddle; textFormat: Text.PlainText; text: line.modelData.from; color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 12 } }
                     Glyph { anchors { left: old.right; verticalCenter: parent.verticalCenter } name: "chevron-right"; size: 12; color: sheet.look.quiet }
-                    Text { anchors { left: old.right; leftMargin: 20; right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } elide: Text.ElideMiddle; text: line.modelData.to; color: line.modelData.wrong ? sheet.look.red : line.modelData.to === line.modelData.from ? sheet.look.quiet : sheet.look.text; font: old.font }
+                    Text { anchors { left: old.right; leftMargin: 20; right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } elide: Text.ElideMiddle; textFormat: Text.PlainText; text: line.modelData.to; color: line.modelData.wrong ? sheet.look.red : line.modelData.to === line.modelData.from ? sheet.look.quiet : sheet.look.text; font: old.font }
                 }
             }
             Scroller { anchors.fill: list; view: list }
         }
-        Text { width: parent.width; visible: sheet.wrong !== null; text: sheet.wrong ? sheet.wrong.wrong : ""; wrapMode: Text.Wrap; color: sheet.look.red; font { family: sheet.look.font; pixelSize: 12 } }
+        Text { width: parent.width; visible: sheet.wrong !== null; textFormat: Text.PlainText; text: sheet.wrong ? sheet.wrong.wrong : ""; wrapMode: Text.Wrap; color: sheet.look.red; font { family: sheet.look.font; pixelSize: 12 } }
     }
 }

@@ -61,6 +61,6 @@ Sheet {
         Check { width: parent.width; look: sheet.look; text: sheet.pdf ? "Remove metadata (title, author, apps)" : "Remove metadata (camera, location, date)"; on: sheet.clean; onToggled: on => sheet.clean = on }
         Check { visible: sheet.format === "pdf" && !sheet.squeeze; width: parent.width; look: sheet.look; text: "Require Password to Open"; on: sheet.locks; onToggled: on => { sheet.locks = on; if (on) word.input.forceActiveFocus() } }
         Field { id: word; visible: sheet.locks && sheet.format === "pdf"; width: parent.width; look: sheet.look; label: "Password"; secret: true; onSubmitted: sheet.submit() }
-        Text { width: parent.width; topPadding: 2; wrapMode: Text.Wrap; text: sheet.looking ? "Estimating size…" : sheet.tells; color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 12; features: ({ tnum: 1 }) } }
+        Text { width: parent.width; topPadding: 2; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: sheet.looking ? "Estimating size…" : sheet.tells; color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 12; features: ({ tnum: 1 }) } }
     }
 }

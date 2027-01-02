@@ -22,8 +22,8 @@ MorphPane {
         id: words
         anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
         width: Math.min(implicitWidth, notice.width - 32 - (notice.label ? button.implicitWidth + 10 : 0))
-        Text { width: Math.min(implicitWidth, 430); wrapMode: Text.Wrap; text: notice.title; color: notice.look.text; font { family: notice.look.font; pixelSize: 13; weight: Font.Medium } }
-        Text { visible: text !== ""; width: Math.min(implicitWidth, 430); wrapMode: Text.Wrap; text: notice.text; color: notice.look.quiet; font { family: notice.look.font; pixelSize: 12 } }
+        Text { width: Math.min(implicitWidth, 430); wrapMode: Text.Wrap; textFormat: Text.PlainText; text: notice.title; color: notice.look.text; font { family: notice.look.font; pixelSize: 13; weight: Font.Medium } }
+        Text { visible: text !== ""; width: Math.min(implicitWidth, 430); wrapMode: Text.Wrap; textFormat: Text.PlainText; text: notice.text; color: notice.look.quiet; font { family: notice.look.font; pixelSize: 12 } }
     }
     GlassButton { id: button; visible: notice.label !== ""; anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } height: 28; look: notice.inner; text: notice.label; onClicked: { notice.open = false; if (notice.act) notice.act() } }
     HoverHandler { id: over }

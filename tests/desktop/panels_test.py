@@ -80,6 +80,8 @@ Item {
 
     Mission { id: overview; desk: desk }
     readonly property Item view: overview.children.find(c => c.places !== undefined) || overview.data[0]
+    property QtObject horizon: QtObject { property bool open: false; property int times: 0; function show() { open = true; times++ } function close() { open = false; times++ } }
+    function pinched(list) { const amounts = JSON.parse(list); overview.gesture("pinch", "start", 0); const seen = amounts.map(a => { overview.gesture("pinch", "update", a); return [horizon.open, view.shown || view.there] }); overview.gesture("pinch", "end", amounts[amounts.length - 1]); return JSON.stringify([seen, horizon.times]) }
     function mission(what, amount) { if (what === "open") overview.open("all"); else if (what === "close") view.close(); else overview.gesture("vertical", what, amount) }
     function kept() {
         const seen = []
@@ -178,6 +180,10 @@ opened("a", "b", "c")
 say("Mission Control that was never open holds nothing", kept() == [0, 0, False], kept())
 scene.mission("open", 0); say("open, it shows the windows, and the wallpaper stays the one behind it", until(lambda: kept() == [3, 0, True]), kept())
 scene.mission("close", 0); say("closed, it holds nothing again", until(lambda: kept() == [0, 0, False]), kept())
+seen = json.loads(scene.pinched("[-0.05, -0.1, -0.3, -0.02, 0.2]")); say("fingers together open Horizon at once, and only once, whatever they do then", seen == [[[False, False]] + [[True, False]] * 4, 1], seen)
+seen = json.loads(scene.pinched("[-0.2, -0.5]")); say("together again: it stays", seen[0] == [[True, False]] * 2, seen)
+seen = json.loads(scene.pinched("[0.05, 0.12, 0.4]")); say("apart they close it, and do not show the desktop with the same movement", seen[0] == [[True, False], [False, False], [False, False]], seen)
+seen = json.loads(scene.pinched("[0.05, 0.3]")); say("apart without it: the desktop", seen[0][-1] == [False, True], seen); scene.mission("close", 0); until(lambda: not kept()[2])
 scene.mission("start", 0); scene.mission("update", 0.4); QTest.qWait(60); scene.mission("update", 0.0); QTest.qWait(200); scene.mission("update", 0.5); QTest.qWait(60)
 say("fingers that went back and on again find the windows", scene.most() == 3, scene.most())
 scene.mission("update", 0.0); scene.mission("end", 0); until(lambda: not kept()[2])

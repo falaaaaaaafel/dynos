@@ -5,7 +5,7 @@
 set -Eeuo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd); built=$(realpath "$1"); mkdir -p "$2"; results=$(realpath "$2"); shift 2
 trap 'chmod -R a+rwX "$results"' EXIT
-tools=(sway grim wtype dbus systemd desktop-file-utils mesa vulkan-swrast imagemagick libwebp librsvg poppler ghostscript ffmpeg ttf-liberation noto-fonts noto-fonts-emoji inter-font python)
+tools=(sway swaybg grim wtype dbus systemd desktop-file-utils mesa vulkan-swrast imagemagick libwebp librsvg poppler ghostscript ffmpeg ttf-liberation noto-fonts noto-fonts-emoji inter-font python)
 declare -A sample=([theorem]=letter-saved.docx [tensor]=book-saved.xlsx [parallax]=talk.pptx [chroma]=saved.psd [momentum]=cut.fcproj [vector]=drawing.svg [kinetic]=motion.ecproj)
 for app in "$@"; do
     if [[ $app == theorem || $app == tensor || $app == parallax ]]; then tools+=(libreoffice-fresh python-docx python-openpyxl); break; fi

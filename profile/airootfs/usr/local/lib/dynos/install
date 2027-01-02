@@ -69,7 +69,8 @@ for d in /var/lib/iwd /etc/NetworkManager/system-connections; do
 step 75 "Creating your account"
 ln -sf "/usr/share/zoneinfo/$zone" "$t/etc/localtime"
 arch-chroot "$t" userdel -rf liveuser || true
-groups=wheel; for g in video audio input lp users; do grep -q "^$g:" "$t/etc/group" && groups+=,$g; done
+# Not in "input": whoever is in it can read each key that is pressed, with any program, also passwords. The desktop gets its devices from logind.
+groups=wheel; for g in video audio lp users; do grep -q "^$g:" "$t/etc/group" && groups+=,$g; done
 arch-chroot "$t" useradd -m -s /bin/bash -G "$groups" -c "$full_name" "$user"
 printf '%s:%s\n' "$user" "$password" | arch-chroot "$t" chpasswd; unset password
 

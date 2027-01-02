@@ -24,6 +24,8 @@ const AGAIN: Duration = Duration::from_secs(15);
 const STEP: Duration = Duration::from_millis(200);
 /// More than any disk: a size like that is a mistake or a trick.
 const MOST: u64 = 1 << 50;
+/// Where phones come in: the firewall lets this one through (usr/share/dynos/firewall.nft).
+const PORT: u16 = 8772;
 
 fn say(what: Value) {
     println!("{what}");
@@ -101,7 +103,9 @@ async fn send(address: String, name: String, files: Vec<String>) -> Result<()> {
 }
 
 async fn receive(folder: String, name: String) -> Result<()> {
-    let mut service = RQS::new(Visibility::Visible, None, Some(folder.into()), Some(name));
+    // Another program has it, or a second person who is logged in: then any port, which a firewall may close.
+    let port = std::net::TcpListener::bind(("0.0.0.0", PORT)).is_ok().then_some(PORT.into());
+    let mut service = RQS::new(Visibility::Visible, port, Some(folder.into()), Some(name));
     let mut heard = service.message_sender.subscribe();
     let (_orders, _nearby) = service.run().await?;
     say(json!({"port": service.port_number}));

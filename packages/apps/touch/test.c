@@ -166,6 +166,7 @@ static void put(const char *name, const char *text, int mode) {
 int main(int argc, char **argv) {
     char text[900];
     int claimed = -1, reading = -1;
+    long fastest = 1000;
     if (argc < 2) return 2;
     setvbuf(stdout, NULL, _IONBF, 0);
     snprintf(folder, sizeof folder, "%s", "/tmp/dynos-touch-XXXXXX");
@@ -190,8 +191,10 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 20; i++) {
         p = begin(early, 0);
         check("a finger that lay there already", ask(NULL, 0, 0) == PAM_SUCCESS && took < 1500);
+        if (took < fastest) fastest = took;
         end(p);
     }
+    check("and nothing waits once it is known", fastest < 15);
 
     p = begin(silent, 0);
     check("the right password", ask("right\n", 200, 0) == PAM_SUCCESS && took < 1500);

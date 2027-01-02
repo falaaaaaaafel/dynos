@@ -36,6 +36,7 @@ Item {
                 anchors { left: parent.left; right: parent.right; leftMargin: 28; rightMargin: 28; verticalCenter: parent.verticalCenter }
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideMiddle
+                textFormat: Text.PlainText
                 text: tab.page ? tabs.space.title(tab.page.pane) : ""
                 color: tab.here ? tabs.look.text : tabs.look.quiet
                 font { family: tabs.look.font; pixelSize: 12; weight: tab.here ? Font.DemiBold : Font.Medium }

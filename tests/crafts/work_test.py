@@ -13,7 +13,7 @@ import time
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from window_test import APPS, FAILED, FIRST_NAME, App, Desktop, check, out, press, until  # noqa: E402
+from window_test import APPS, FAILED, FIRST_NAME, App, Desktop, check, items, out, press, until  # noqa: E402
 
 WORDS = "Written in the window"
 
@@ -22,7 +22,7 @@ def keys(*parts):
     """`ctrl+s` is a shortcut, `=text` is typed, anything else the name of a key."""
     for part in parts:
         if part.startswith("="):
-            subprocess.run(["wtype", "-d", "15", part[1:]], check=False)
+            subprocess.run(["wtype", "-d", "80", part[1:]], check=False)
         else:
             *held, key = part.split("+")
             subprocess.run(["wtype", *[word for name in held for word in ("-M", name)], "-k", key, *[word for name in held for word in ("-m", name)]], check=False)
@@ -42,7 +42,8 @@ def theorem_kept(file):
 
 
 def tensor(_app):
-    keys(*["Down"] * 20, "=" + "=6*7", "Return")
+    # The first sign opens the cell. Tensor loses what comes before the cell is open.
+    keys(*["Down"] * 20, "=" + "=", "=" + "6*7", "Return")
 
 
 def tensor_kept(file):
@@ -52,8 +53,8 @@ def tensor_kept(file):
 
 
 def parallax(_app):
-    # The first box of the slide, its text, and out of it again.
-    keys("Tab", "F2", "=" + WORDS, "Escape", "Escape")
+    # All boxes of the slide, the text of the first, and out of it again. Tab would go to the buttons: nobody has clicked on the slide.
+    keys("ctrl+a", "F2", "=" + WORDS, "Escape", "Escape")
 
 
 def parallax_kept(file):
@@ -114,7 +115,9 @@ def vector_kept(file):
 
 
 def kinetic(app):
-    app.bus("Choose", "ss", "edit.duplicate", "")
+    # The names of its entries are numbers, and most need a layer that was chosen. This one adds a layer and asks nothing.
+    new = next(entry for _above, entry in items(app.menus()) if entry["label"] == "Null Object")
+    app.bus("Choose", "ss", new["id"], "")
 
 
 def kinetic_kept(file):
@@ -133,6 +136,7 @@ def main():
         shutil.copy(os.path.join(os.path.dirname(source), "clip.mp4"), folder)
     before = open(file, "rb").read()
     desktop = Desktop(folder)
+    desktop.keyboard(True)
     desktop.set_look(dark=False)
     window = App(desktop, program, app + "-work", [file])
     if not check("it opens the file", bool(window.window()), f"{window.start:.1f} s"):

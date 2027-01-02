@@ -3,11 +3,12 @@
 # the radio on by itself and listen all the time.
 # names.patch: the names that a sender gives are never part of a path (the library wrote to "../../.bashrc" when told to, once a person had
 #              said yes), two files of one name do not overwrite each other, and a no is told apart from a broken connection.
-# It runs only while the share panel is open, something is sent, or receiving is on; it listens on the network only for the last.
+# It runs only while the share panel is open, something is sent, or receiving is on; it listens on the network only for the last, at the
+# port that the firewall of dynOS lets through (8772).
 _commit=c9ac93f5584a4265e8da679ad689df5be1e80c6b
 pkgname=dynos-quickshare
 pkgver=1.0.0
-pkgrel=1
+pkgrel=2
 pkgdesc='Quick Share with Android phones on the same Wi-Fi, for dynOS'
 arch=(x86_64)
 url=https://github.com/nozwock/rquickshare

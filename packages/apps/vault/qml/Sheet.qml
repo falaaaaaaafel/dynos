@@ -44,8 +44,8 @@ FocusScope {
             id: column
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: Corner.PAD }
             spacing: 14
-            Text { width: parent.width; visible: text !== ""; text: sheet.title; wrapMode: Text.Wrap; color: sheet.look.text; font { family: sheet.look.font; pixelSize: sheet.brief ? 13 : 15; weight: Font.Bold } }
-            Text { width: parent.width; visible: text !== ""; text: sheet.text; wrapMode: Text.Wrap; maximumLineCount: 12; elide: Text.ElideRight; color: sheet.brief ? sheet.look.text : sheet.look.quiet; font { family: sheet.look.font; pixelSize: sheet.brief ? 12 : 13 } }
+            Text { width: parent.width; visible: text !== ""; textFormat: Text.PlainText; text: sheet.title; wrapMode: Text.Wrap; color: sheet.look.text; font { family: sheet.look.font; pixelSize: sheet.brief ? 13 : 15; weight: Font.Bold } }
+            Text { width: parent.width; visible: text !== ""; textFormat: Text.PlainText; text: sheet.text; wrapMode: Text.Wrap; maximumLineCount: 12; elide: Text.ElideRight; color: sheet.brief ? sheet.look.text : sheet.look.quiet; font { family: sheet.look.font; pixelSize: sheet.brief ? 12 : 13 } }
             Item { id: body; width: parent.width; height: childrenRect.height; visible: height > 0 }
             Item {
                 width: parent.width

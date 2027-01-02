@@ -173,6 +173,7 @@ FocusScope {
                 visible: modelData.title !== ""
                 x: Corner.PAD
                 y: modelData.head + 12
+                textFormat: Text.PlainText
                 text: modelData.title
                 color: board.look.quiet
                 font { family: board.look.font; pixelSize: 12; weight: Font.DemiBold }

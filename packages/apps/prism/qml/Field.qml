@@ -15,7 +15,7 @@ Item {
 
     implicitWidth: 260
     implicitHeight: 28
-    Text { width: field.lead - 10; anchors.verticalCenter: parent.verticalCenter; text: field.label; elide: Text.ElideRight; color: field.look.text; font { family: field.look.font; pixelSize: 13 } }
+    Text { width: field.lead - 10; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: field.label; elide: Text.ElideRight; color: field.look.text; font { family: field.look.font; pixelSize: 13 } }
     Rectangle {
         anchors { fill: parent; leftMargin: field.lead }
         radius: Corner.free(height)

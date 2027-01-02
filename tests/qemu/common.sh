@@ -9,7 +9,7 @@ test_t2() {  # user. The virtual machine says it is a MacBookPro15,4, so the cho
     check "graphical session is marked as ready" "systemctl --user -M $1@ is-active graphical-session.target"
     [[ $V == full ]] || return 0
     check "MacBookPro15,4 speaker settings are selected" 'cmp /usr/share/t2-dsp/pipewire/15_4.conf /etc/pipewire/pipewire.conf.d/51-t2-dsp.conf'
-    check "Touch Bar is enabled for this account" "id -nG $1 | grep -qw kait2en-touchbar && systemctl --global is-enabled kait2en-touchbar.service"
+    check "Touch Bar is enabled for this account" "systemctl --global is-enabled kait2en-touchbar.service && systemctl is-active dynos-touchbar-parts.socket && ! id -nG $1 | grep -qw kait2en-touchbar"
     check "lock screen does not hold up the password" '! grep -v "^#" /etc/pam.d/hyprlock | grep -q pam_fprintd'
 }
 check() { if timeout 60 bash -c "$2" >/dev/null 2>&1; then echo "OK     $1"; else echo "FAILED $1"; failed=$((failed+1)); fi; }

@@ -2,12 +2,14 @@
 //   paint-test ./wallpaper-paint
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
 #include <cairo/cairo.h>
+#include <jpeglib.h>
 
 static std::string        painter;
 static int                wrong = 0;
@@ -34,6 +36,46 @@ static std::vector<uint32_t> paint(int w, int h, const char* fill, const char* c
         d &= 0xffffff;
     munmap(all, SIZE);
     close(MEMORY);
+    return dots;
+}
+
+// The other way round, and the JPEG read again. Nothing when there is none.
+static std::vector<uint8_t> keep(int w, int h, uint32_t left, uint32_t right, const char* file, int& code) {
+    const int  MEMORY = memfd_create("test", 0);
+    const auto SIZE   = size_t(w) * h * 4;
+    if (ftruncate(MEMORY, SIZE))
+        return {};
+    auto all = static_cast<uint32_t*>(mmap(nullptr, SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, MEMORY, 0));
+    for (int i = 0; i < w * h; ++i)
+        all[i] = i % w < w / 2 ? left : right;
+    const auto PID = fork();
+    if (!PID) {
+        dup2(MEMORY, 0);
+        execl(painter.c_str(), "wallpaper-paint", std::to_string(w).c_str(), std::to_string(h).c_str(), file, nullptr);
+        _exit(127);
+    }
+    int end = 0;
+    waitpid(PID, &end, 0);
+    code = WIFEXITED(end) ? WEXITSTATUS(end) : -1;
+    munmap(all, SIZE);
+    close(MEMORY);
+    const auto IN = std::fopen(file, "rb");
+    if (!IN)
+        return {};
+    jpeg_decompress_struct d;
+    jpeg_error_mgr         errors;
+    d.err = jpeg_std_error(&errors);
+    jpeg_create_decompress(&d);
+    jpeg_stdio_src(&d, IN);
+    jpeg_read_header(&d, TRUE);
+    jpeg_start_decompress(&d);
+    std::vector<uint8_t> dots(size_t(d.output_width) * d.output_height * 3);
+    while (d.output_scanline < d.output_height) {
+        JSAMPROW row = dots.data() + size_t(d.output_scanline) * d.output_width * 3;
+        jpeg_read_scanlines(&d, &row, 1);
+    }
+    jpeg_destroy_decompress(&d);
+    std::fclose(IN);
     return dots;
 }
 
@@ -66,6 +108,20 @@ int main(int, char** words) {
     check("no picture: the colour, half as bright", !code && ((a[0] >> 16) + 1) / 2 == 4 && (a[0] & 0xff) == 0x18);
     a = paint(4, 4, "fill", "#102030", "0", "/nowhere.jpg", code);
     check("a picture that is not there is said so", code == 4);
+    const char* KEPT = "paint-test.jpg";
+    const auto  NEAR = [](const std::vector<uint8_t>& dots, size_t i, uint32_t c) {
+        return dots.size() > i * 3 + 2 && std::abs(dots[i * 3] - int(c >> 16)) < 6 && std::abs(dots[i * 3 + 1] - int(c >> 8 & 255)) < 6 && std::abs(dots[i * 3 + 2] - int(c & 255)) < 6;
+    };
+    const auto DARKER = [](uint32_t c, double part) { return uint32_t((c >> 16) * part) << 16 | uint32_t((c >> 8 & 255) * part) << 8 | uint32_t((c & 255) * part); };
+    auto j = keep(64, 32, RED, 0x204030, KEPT, code);
+    check("kept for the lock screen: as large, and each colour where it was", !code && j.size() == 64 * 32 * 3 && NEAR(j, 64 * 5 + 5, DARKER(RED, 0.94)) && NEAR(j, 64 * 20 + 60, DARKER(0x204030, 0.94)));
+    j = keep(64, 32, BLUE, BLUE, KEPT, code);
+    check("and another one takes its place", !code && NEAR(j, 64 * 5 + 5, DARKER(BLUE, 0.94)));
+    j = keep(64, 32, 0xffffff, 0xffffff, KEPT, code);
+    check("a white one is so much darker that white letters can be read", !code && NEAR(j, 64 * 5 + 5, 0x999999));
+    j = keep(64, 32, BLUE, BLUE, "/nowhere/x.jpg", code);
+    check("a folder that is not there is said so", code == 6 && j.empty());
+    unlink(KEPT);
     unlink(PICTURE);
     return wrong;
 }

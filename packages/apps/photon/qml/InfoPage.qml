@@ -22,7 +22,7 @@ Column {
             required property var modelData
             width: page.width
             spacing: 4
-            Text { text: part.modelData.title; bottomPadding: 1; color: page.look.text; font { family: page.look.font; pixelSize: 12; weight: Font.DemiBold } }
+            Text { textFormat: Text.PlainText; text: part.modelData.title; bottomPadding: 1; color: page.look.text; font { family: page.look.font; pixelSize: 12; weight: Font.DemiBold } }
             Repeater { model: part.modelData.rows; V.Fact { required property var modelData; width: part.width; look: page.look; label: modelData[0]; value: modelData[1] } }
         }
     }

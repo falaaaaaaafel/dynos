@@ -44,13 +44,17 @@ pub struct Panel {
     pub height: usize,
 }
 
-fn card() -> Option<PathBuf> {
-    fs::read_dir("/sys/class/drm").ok()?.flatten().find_map(|entry| {
+/// The panel, and nobody else draws on it: who asks for that has to be the one who opened it.
+pub fn card() -> Result<File> {
+    let path = fs::read_dir("/sys/class/drm").ok().and_then(|all| all.flatten().find_map(|entry| {
         let name = entry.file_name().into_string().ok()?;
         name.strip_prefix("card")?.parse::<u32>().ok()?;
         let driver = fs::read_link(entry.path().join("device/driver")).ok()?;
         matches!(driver.file_name()?.to_str()?, "t2bdrm" | "appletbdrm" | "adp").then(|| Path::new("/dev/dri").join(name))
-    })
+    })).ok_or("the Touch Bar shows no picture yet")?;
+    let card = Card(OpenOptions::new().read(true).write(true).open(path)?);
+    card.acquire_master_lock()?;
+    Ok(card.0)
 }
 
 /// Is the request for so many columns made of whole USB packets? The driver (t2bdrm: 48 bytes, the picture with 12 before it, 80
@@ -84,12 +88,10 @@ fn named<T: ResourceHandle>(card: &Card, handle: T, name: &str) -> Result<proper
 }
 
 impl Panel {
-    pub fn open() -> Result<Self> {
-        let path = card().ok_or("the Touch Bar shows no picture yet")?;
-        let card = Card(OpenOptions::new().read(true).write(true).open(path)?);
+    pub fn new(card: File) -> Result<Self> {
+        let card = Card(card);
         card.set_client_capability(ClientCapability::UniversalPlanes, true)?;
         card.set_client_capability(ClientCapability::Atomic, true)?;
-        card.acquire_master_lock()?;
         let all = card.resource_handles()?;
         let connector = all.connectors().iter().filter_map(|c| card.get_connector(*c, true).ok()).find(|c| c.state() == connector::State::Connected).ok_or("nothing is connected")?;
         let mode = *connector.modes().first().ok_or("no mode")?;
@@ -155,10 +157,14 @@ pub struct Lamp {
     now: Option<u32>,
 }
 
+pub fn light() -> Result<File> {
+    let place = ["t2tb_backlight", "appletb_backlight"].iter().map(|n| Path::new("/sys/class/backlight").join(n).join("brightness")).find(|p| p.exists()).ok_or("no lamp")?;
+    Ok(OpenOptions::new().write(true).open(place)?)
+}
+
 impl Lamp {
-    pub fn open() -> Result<Self> {
-        let place = ["t2tb_backlight", "appletb_backlight"].iter().map(|n| Path::new("/sys/class/backlight").join(n).join("brightness")).find(|p| p.exists()).ok_or("no lamp")?;
-        Ok(Self { file: OpenOptions::new().write(true).open(place)?, now: None })
+    pub fn new(file: File) -> Self {
+        Self { file, now: None }
     }
     pub fn set(&mut self, value: u32) -> Result<()> {
         if self.now != Some(value) {
@@ -180,9 +186,12 @@ pub struct Clicks {
     pressed: Instant,
 }
 
+pub fn clicks() -> Result<File> {
+    Ok(OpenOptions::new().write(true).open("/sys/module/t2_trackpad_actuator/parameters/play")?)
+}
+
 impl Clicks {
-    pub fn open() -> Self {
-        let file = OpenOptions::new().write(true).open("/sys/module/t2_trackpad_actuator/parameters/play").ok();
+    pub fn new(file: Option<File>) -> Self {
         let to = file.and_then(|mut file| {
             let (to, all) = mpsc::channel::<(&'static [u8], Instant)>();
             // It sleeps in the kernel until something is to be felt.
@@ -254,26 +263,46 @@ pub struct Raw {
 
 const SIZE: usize = std::mem::size_of::<libc::input_event>();
 
-impl Events {
-    fn open(path: &Path) -> Result<Self> {
-        Ok(Self { file: OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path)? })
+impl Raw {
+    /// As the kernel writes it, at no time.
+    pub fn bytes(&self) -> [u8; SIZE] {
+        let mut all = [0; SIZE];
+        all[SIZE - 8..SIZE - 6].copy_from_slice(&self.kind.to_ne_bytes());
+        all[SIZE - 6..SIZE - 4].copy_from_slice(&self.code.to_ne_bytes());
+        all[SIZE - 4..].copy_from_slice(&self.value.to_ne_bytes());
+        all
     }
+}
+
+/// A file that does not wait when there is nothing to read.
+impl From<File> for Events {
+    fn from(file: File) -> Self {
+        Self { file }
+    }
+}
+
+fn open_events(path: &Path) -> Result<File> {
+    Ok(OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path)?)
+}
+
+impl Events {
     pub fn fd(&self) -> RawFd {
         self.file.as_raw_fd()
     }
-    /// All that wait. An error means that the device is gone.
+    /// All that wait. An error means that the device is gone; what it said before comes first.
     pub fn read(&mut self) -> std::io::Result<Vec<Raw>> {
         let (mut all, mut bytes) = (vec![], [0u8; SIZE * 64]);
         loop {
             match self.file.read(&mut bytes) {
-                Ok(0) => return Err(std::io::ErrorKind::UnexpectedEof.into()),
+                Ok(0) if all.is_empty() => return Err(std::io::ErrorKind::UnexpectedEof.into()),
+                Ok(0) => return Ok(all),
                 Ok(count) => all.extend(bytes[..count].chunks_exact(SIZE).map(|e| {
                     let e = &e[SIZE - 8..];
                     Raw { kind: u16::from_ne_bytes([e[0], e[1]]), code: u16::from_ne_bytes([e[2], e[3]]), value: i32::from_ne_bytes([e[4], e[5], e[6], e[7]]) }
                 })),
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return Ok(all),
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(e) => return Err(e),
+                Err(e) => return if all.is_empty() { Err(e) } else { Ok(all) },
             }
         }
     }
@@ -285,7 +314,7 @@ pub const COMMAND: [u16; 2] = [125, 126];
 /// The keyboard, of which the kernel hands over fn and Command and no other key: this program never learns what is typed,
 /// and does not wake for it.
 pub fn modifiers() -> Result<Events> {
-    let events = Events::open(&node(|n| n.contains("Apple Internal Keyboard / Trackpad") && !n.contains("virtual")).ok_or("no keyboard")?)?;
+    let events = Events::from(open_events(&node(|n| n.contains("Apple Internal Keyboard / Trackpad") && !n.contains("virtual")).ok_or("no keyboard")?)?);
     #[repr(C)]
     struct Mask {
         kind: u32,
@@ -372,8 +401,12 @@ impl Fingers {
     }
 }
 
-pub fn digitizer() -> Result<Digitizer> {
-    let events = Events::open(&node(|n| n.contains("Touch Bar Display")).ok_or("no digitizer")?)?;
+pub fn touch() -> Result<File> {
+    open_events(&node(|n| n.contains("Touch Bar Display")).ok_or("no digitizer")?)
+}
+
+pub fn digitizer(file: File) -> Result<Digitizer> {
+    let events = Events::from(file);
     let mut range = [0i32; 6];
     // SAFETY: EVIOCGABS fills six integers.
     if unsafe { libc::ioctl(events.fd(), read_io(0x40 + 0x35, 24), &mut range) } < 0 {
@@ -387,16 +420,21 @@ pub fn digitizer() -> Result<Digitizer> {
 pub struct Keys(File);
 
 impl Keys {
+    /// Esc, and F1 to F12.
+    pub const HAS: [u16; 13] = [1, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 87, 88];
+
     pub fn open() -> Result<Self> {
-        let file = OpenOptions::new().write(true).open("/dev/uinput")?;
+        Self::new(OpenOptions::new().write(true).open("/dev/uinput")?)
+    }
+    pub fn new(file: File) -> Result<Self> {
         let call = |number: u64, value: libc::c_int| -> Result<()> {
             // SAFETY: UI_SET_EVBIT and UI_SET_KEYBIT take a number.
             let said = unsafe { libc::ioctl(file.as_raw_fd(), (1u64 << 30 | 4 << 16 | 0x55 << 8 | number) as libc::c_ulong, value) };
             if said < 0 { Err(std::io::Error::last_os_error().into()) } else { Ok(()) }
         };
         call(100, 1)?;
-        for key in [1].into_iter().chain(59..=68).chain(87..=88) {
-            call(101, key)?;
+        for key in Self::HAS {
+            call(101, key.into())?;
         }
         // struct uinput_setup: bus, maker, product, version, name, effects. The name is the one that the old program gave it.
         let mut setup = [0u8; 92];
@@ -413,12 +451,8 @@ impl Keys {
         Ok(Self(file))
     }
     pub fn key(&mut self, key: u16, down: bool) {
-        let mut bytes = [0u8; SIZE * 2];
-        let at = SIZE - 8;
-        bytes[at..at + 2].copy_from_slice(&1u16.to_ne_bytes());
-        bytes[at + 2..at + 4].copy_from_slice(&key.to_ne_bytes());
-        bytes[at + 4..at + 8].copy_from_slice(&i32::from(down).to_ne_bytes());
-        let _ = self.0.write_all(&bytes);
+        let all = [Raw { kind: 1, code: key, value: down.into() }, Raw { kind: 0, code: 0, value: 0 }];
+        let _ = self.0.write_all(&all.map(|e| e.bytes()).concat());
     }
 }
 

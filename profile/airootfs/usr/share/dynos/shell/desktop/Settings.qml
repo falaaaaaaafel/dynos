@@ -31,7 +31,7 @@ Item {
             property real clearness: 0.8           // of the glass, 0 to 2: of every window and panel, and of the island (look/Tint.js)
             property real bend: 1                  // how much the edge of the glass bends what is behind it, 0 to 1
             property real blur: 0.25               // how soft the glass makes it, 0 (not at all) to 1
-            property real blurCards: 1             // and below a card that lies on it, if that is more
+            property real blurCards: 1             // how frosted it is below a card that lies on it; no blur, so it costs nothing
             property real dockBlur: -1             // the same for the glass of the Dock alone; below 0: as soft as the other glass
             property real gravity: 9.80665
             property real friction: 0.35

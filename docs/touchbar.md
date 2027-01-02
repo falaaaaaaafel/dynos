@@ -1,8 +1,17 @@
 # The Touch Bar
 
 `packages/touchbar` draws the bar of a MacBook Pro with a T2 chip. It runs in the service of `t2-touchbar` (KaiT2en), which brings
-the panel, the devices and the rules for who may use them; a file beside that service (`dynos.conf`) puts our program in. Remove
-the file, and the bar of `t2-touchbar` is there again.
+the panel and the devices; a file beside that service (`dynos.conf`) puts our program in.
+
+## Who can read the keyboard
+
+Nobody but the desktop. The bar needs fn and Command, which are keys of the keyboard, and `t2-touchbar` gives the whole keyboard to a
+group for that: every program of a member can then read what is typed, passwords too. On dynOS nobody is in that group. A small
+service of the system (`dynos-touchbar-parts`, the same program with `--parts`) opens the devices for the bar of whoever sits in front
+of the Mac. It hands over the panel, the digitizer, the lamp and the clicks; of the keyboard it only says when fn or Command goes down
+or up, and it presses no key but Esc and F1 to F12. It has an account of its own, no network and no view of the home folders.
+
+To have the bar of `t2-touchbar` again, remove `dynos-touchbar` and join its group: `sudo usermod -aG kait2en-touchbar NAME`.
 
 ## What it shows
 
@@ -39,7 +48,7 @@ Nothing is asked again and again. The bar sleeps until one of these says somethi
 | D-Bus | players, the sensor for the finger, the light of the keys, what is chosen in Vault |
 | the island, over `dynos-bar.sock` | the levels, the timer, the screenshot bar, Do Not Disturb, the lock, whether somebody is there |
 | Firefox, over `dynos-tabs.sock` | the names of the tabs, never those of a private window |
-| the keyboard | fn and Command only; the kernel is told to keep every other key from this program |
+| the keyboard, over `/run/dynos-touchbar` | fn and Command only; no other key reaches this program |
 
 `~/.config/dynos/touchbar.json` holds the settings and counts as soon as it is written:
 

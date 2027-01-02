@@ -53,7 +53,7 @@ Item {
                     height: parent.height
                     Glyph { visible: crumb.index > 0; x: 0; anchors.verticalCenter: parent.verticalCenter; name: "chevron-right"; size: 10; line: 2.6; color: foot.look.quiet }
                     FileIcon { id: icon; x: crumb.index ? 16 : 0; anchors.verticalCenter: parent.verticalCenter; size: 16; look: foot.look; home: foot.space.vault.home; entry: crumb.modelData.kindText ? crumb.modelData : foot.space.vault.entry(crumb.modelData.path) }
-                    Text { id: word; x: icon.x + 21; width: Math.min(implicitWidth, 170); elide: Text.ElideMiddle; anchors.verticalCenter: parent.verticalCenter; text: crumb.modelData.name; color: over.hovered || crumb.aimed ? foot.look.text : foot.look.quiet; font { family: foot.look.font; pixelSize: 12; underline: crumb.aimed } }
+                    Text { id: word; x: icon.x + 21; width: Math.min(implicitWidth, 170); elide: Text.ElideMiddle; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: crumb.modelData.name; color: over.hovered || crumb.aimed ? foot.look.text : foot.look.quiet; font { family: foot.look.font; pixelSize: 12; underline: crumb.aimed } }
                     HoverHandler { id: over }
                     TapHandler { onDoubleTapped: if (crumb.folder) foot.space.run("go:" + crumb.modelData.path); else foot.space.run("open") }
                 }
@@ -70,6 +70,7 @@ Item {
             anchors.centerIn: parent
             width: Math.min(implicitWidth, parent.width - 2 * (foot.inset + (size.visible ? size.width + 14 : 0)))
             elide: Text.ElideRight
+            textFormat: Text.PlainText
             text: foot.counts && foot.pane && foot.pane.list ? (foot.space.turn, foot.pane.list.summary()) : ""
             color: foot.look.quiet
             font { family: foot.look.font; pixelSize: 11; features: ({ tnum: 1 }) }

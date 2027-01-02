@@ -92,6 +92,7 @@ Item {
                 leftPadding: 8
                 rightPadding: 8
                 horizontalAlignment: column.id === "size" ? Text.AlignRight : Text.AlignLeft
+                textFormat: Text.PlainText
                 text: column.id === "tags" ? (cell.entry.tags || []).join(", ") : cell.entry[{ size: "sizeText", modified: "dateText", created: "createdText", kind: "kindText", where: "where" }[column.id]] || ""
                 elide: Text.ElideRight
                 color: cell.faint

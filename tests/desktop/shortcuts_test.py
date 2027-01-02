@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2] / "profile/airootfs/usr/share/dynos"
 listed = (ROOT / "shell/menus/Shortcuts.js").read_text(); lua = (ROOT / "hyprland.lua").read_text(); keys = (ROOT / "keys.conf").read_text()
 wanted = [json.loads(f'"{w}"') for w in re.findall(r'\["(?:[^"\\]|\\.)*", "(?:[^"\\]|\\.)*", "((?:[^"\\]|\\.)*)"\]', listed)]
-bound = set(re.findall(r'^\s*(?:for .* do )?bind\("([^"]+)"[,)]', lua, re.M)) | {m + k for m, table in re.findall(r'bind\("([^"]+ \+ )" \.\. key, ask\("place-" \.\. place\)\)', lua) and
+bound = {b for b in re.findall(r'^\s*(?:for .* do )?bind\("([^"]+)"[,)]', lua, re.M) if not b.startswith("switch:")} | {m + k for m, table in re.findall(r'bind\("([^"]+ \+ )" \.\. key, ask\("place-" \.\. place\)\)', lua) and
          [(p, None) for p in re.findall(r'bind\("([^"]+ \+ )" \.\. key', lua)] for k in ("left", "right", "up", "down")} | {f"CTRL + {n}" for n in range(1, 10) if '"CTRL + " .. i' in lua}
 taken = {"SUPER + CTRL + F": "⌘F finds, ⌥⌘F replaces", "SUPER + CTRL + space": "⌘Space searches, ⌥⌘Space opens the files", "SUPER + CTRL + arrow": "⌘ and ⌥⌘ with an arrow belong to text and tabs",
          "SUPER + CTRL + SHIFT + arrow": "the same", "CTRL + down": "the same", "CTRL + left": "the same", "CTRL + right": "the same", "CTRL + number": "⌘ and a number belong to tabs",

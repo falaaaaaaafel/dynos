@@ -50,7 +50,7 @@ namespace Dynos {
         float     there = 1; // less: a panel that fades (SPanel)
         Vector2D  shift;     // from what is being drawn to the screen, which the pane is laid out for: a portrait begins at another pixel (Overview.hpp)
         SP<Render::IFramebuffer> from; // what is behind the pane, where it is not what has been drawn so far
-        SP<SPanePlan> cards; // the same pane, but softer: what is seen of it below the cards of the surface
+        SP<SPanePlan> cards; // the frosted plate on it: only below the cards of the surface
         SP<SPanePlan> next; // another pane of the same surface; `needs` and `solid` of the first are those of all
     };
 
@@ -64,7 +64,7 @@ namespace Dynos {
 
     void        refreshGlass(Render::CRenderContext& ctx, const SP<SPanePlan>& plan);
     void        paintGlass(Render::CRenderContext& ctx, const SP<SPanePlan>& plan, float alpha, const CRegion& where);
-    // The softer pane, where something that lets light through lies on it: a card, a button, a row that is chosen. The surface itself tells where
+    // The frosted plate, where something that lets light through lies on the pane: a card, a button, a row that is chosen. The surface itself tells where
     // that is, so no app has to say it. `laid`: where its picture `surface` is on the screen; the place in there is that of the context.
     void        paintCards(Render::CRenderContext& ctx, const SP<SPanePlan>& plan, const SP<Render::ITexture>& surface, const CBox& laid, float alpha, const CRegion& where);
     // The pane of a window whose app lies on it as a sheet (Room.hpp). False: there is none that could be kept.

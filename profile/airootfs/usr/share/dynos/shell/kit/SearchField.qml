@@ -33,7 +33,7 @@ Item {
         Keys.forwardTo: field.before ? [field.before] : []
         onAccepted: field.submitted(text)
         Keys.onEscapePressed: { if (!field.keeps) text = ""; field.cancelled() }
-        Text { visible: input.text === ""; text: field.hint; color: field.look.quiet; font: input.font }
+        Text { visible: input.text === ""; textFormat: Text.PlainText; text: field.hint; color: field.look.quiet; font: input.font }
     }
     Glyph {
         id: wipe

@@ -19,7 +19,7 @@ Item {
             width: ListView.view.width
             height: 44
             Rectangle { anchors { fill: parent; margins: 1 } radius: 8; color: tape.look.hover; visible: over.hovered }
-            Text { x: 8; y: 6; width: parent.width - 16; horizontalAlignment: Text.AlignRight; elide: Text.ElideLeft; text: row.modelData.sum; color: tape.look.quiet; font { family: tape.look.font; pixelSize: 11 } }
+            Text { x: 8; y: 6; width: parent.width - 16; horizontalAlignment: Text.AlignRight; elide: Text.ElideLeft; textFormat: Text.PlainText; text: row.modelData.sum; color: tape.look.quiet; font { family: tape.look.font; pixelSize: 11 } }
             Text { x: 8; y: 21; width: parent.width - 16; horizontalAlignment: Text.AlignRight; elide: Text.ElideLeft; text: row.modelData.shown; color: tape.look.text; font { family: tape.look.font; pixelSize: 14; weight: Font.Medium } }
             HoverHandler { id: over }
             TapHandler { id: touch; onTapped: touch.point.modifiers & Qt.AltModifier ? tape.view.recall(row.modelData.sum) : tape.view.type(row.modelData.plain) }

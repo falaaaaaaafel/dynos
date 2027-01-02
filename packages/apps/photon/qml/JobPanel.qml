@@ -57,7 +57,7 @@ Item {
                         DragHandler { id: carry; target: null; enabled: job.jobState === "done" }
                         TapHandler { enabled: job.jobState === "done"; onDoubleTapped: panel.theatre.openHere([job.path]) }
                     }
-                    Text { id: title; anchors { left: parent.left; leftMargin: 8; right: keys.left; rightMargin: 6 } y: 6; text: job.name; elide: Text.ElideMiddle; color: panel.look.text; font { family: panel.look.font; pixelSize: 13; weight: Font.Medium } }
+                    Text { id: title; anchors { left: parent.left; leftMargin: 8; right: keys.left; rightMargin: 6 } y: 6; textFormat: Text.PlainText; text: job.name; elide: Text.ElideMiddle; color: panel.look.text; font { family: panel.look.font; pixelSize: 13; weight: Font.Medium } }
                     Rectangle {
                         id: way
                         visible: job.busy
@@ -74,6 +74,7 @@ Item {
                         y: job.busy ? 32 : 24
                         wrapMode: job.jobState === "failed" ? Text.Wrap : Text.NoWrap
                         elide: job.jobState === "failed" ? Text.ElideNone : Text.ElideRight
+                        textFormat: Text.PlainText
                         text: job.jobState === "failed" ? job.trouble : job.jobState === "done" ? photon.size(job.size) : job.jobState === "stopped" ? "Stopped" : job.jobState === "waiting" ? "Waiting" : job.jobState === "paused" ? "Paused" : job.says + (job.remaining >= 0 ? ", " + photon.clock(job.remaining) + " left" : "")
                         color: job.jobState === "failed" ? panel.look.red : panel.look.quiet
                         font { family: panel.look.font; pixelSize: 11; features: ({ tnum: 1 }) }

@@ -104,8 +104,8 @@ Item {
         Row { id: leading; x: Math.max(drawer.x + drawer.width + Corner.RIM, beside.width ? beside.x + beside.width + Corner.RIM : bar.free); spacing: 8; anchors.verticalCenter: parent.verticalCenter }
         Column {
             anchors { left: leading.right; leftMargin: leading.width ? 12 : frame.sideShown ? Corner.PLATE : 0; right: tools.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
-            Text { width: parent.width; text: frame.title; elide: Text.ElideRight; color: frame.look.text; opacity: frame.active ? 1 : 0.5; font { family: frame.look.font; pixelSize: 15; weight: Font.DemiBold } }
-            Text { width: parent.width; visible: text !== ""; text: frame.subtitle; elide: Text.ElideRight; color: frame.look.quiet; font { family: frame.look.font; pixelSize: 11 } }
+            Text { width: parent.width; textFormat: Text.PlainText; text: frame.title; elide: Text.ElideRight; color: frame.look.text; opacity: frame.active ? 1 : 0.5; font { family: frame.look.font; pixelSize: 15; weight: Font.DemiBold } }
+            Text { width: parent.width; visible: text !== ""; textFormat: Text.PlainText; text: frame.subtitle; elide: Text.ElideRight; color: frame.look.quiet; font { family: frame.look.font; pixelSize: 11 } }
         }
         Row { id: tools; anchors { right: parent.right; rightMargin: Corner.RIM; verticalCenter: parent.verticalCenter } spacing: 8 }
     }

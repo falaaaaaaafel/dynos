@@ -142,6 +142,7 @@ Item {
                     anchors.centerIn: parent
                     width: Math.min(implicitWidth, 250)
                     elide: Text.ElideMiddle
+                    textFormat: Text.PlainText
                     text: blade.file ? blade.file.name : stack.files.length > stack.shown ? stack.files.length - stack.shown + " More in Vault" : "Open in Vault"
                     color: blade.on ? "#ffffff" : stack.look.text
                     font { family: stack.look.font; pixelSize: 13 }
@@ -170,6 +171,7 @@ Item {
             height: 56
             Text {
                 anchors { left: parent.left; leftMargin: 26; verticalCenter: parent.verticalCenter }
+                textFormat: Text.PlainText
                 text: stack.title
                 color: stack.look.text
                 font { family: stack.look.font; pixelSize: 15; weight: Font.DemiBold }
@@ -217,6 +219,7 @@ Item {
                     height: grid.list ? parent.height : 32
                     verticalAlignment: grid.list ? Text.AlignVCenter : Text.AlignTop
                     horizontalAlignment: grid.list ? Text.AlignLeft : Text.AlignHCenter
+                    textFormat: Text.PlainText
                     text: cell.file ? cell.file.name : ""
                     // Two lines among icons, where the ending is on the picture; in a list the ending has to stay.
                     wrapMode: grid.list ? Text.NoWrap : Text.Wrap

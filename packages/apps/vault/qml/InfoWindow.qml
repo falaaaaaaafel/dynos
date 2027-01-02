@@ -80,7 +80,7 @@ AppWindow {
                         Item {
                             width: parent.width
                             height: 18
-                            Text { width: parent.width - big.width - 8; elide: Text.ElideMiddle; text: window.entry.name || ""; color: window.look.text; font { family: window.look.font; pixelSize: 13; weight: Font.Bold } }
+                            Text { width: parent.width - big.width - 8; elide: Text.ElideMiddle; textFormat: Text.PlainText; text: window.entry.name || ""; color: window.look.text; font { family: window.look.font; pixelSize: 13; weight: Font.Bold } }
                             Text { id: big; anchors.right: parent.right; text: window.details.sizeText || ""; color: window.look.text; font { family: window.look.font; pixelSize: 13; weight: Font.Bold } }
                         }
                         Text { width: parent.width; elide: Text.ElideRight; text: window.entry.dateText ? "Modified: " + window.entry.dateText : ""; color: window.look.quiet; font { family: window.look.font; pixelSize: 11 } }
@@ -102,7 +102,7 @@ AppWindow {
                 Part {
                     name: "Name & Extension"
                     Field { id: field; width: parent.width; look: window.look; enabled: window.entry.writable !== false; text: window.entry.name || ""; onSubmitted: window.renamed(text.trim()); input.onActiveFocusChanged: if (!input.activeFocus) window.renamed(text.trim()) }
-                    Text { visible: text !== ""; width: parent.width; wrapMode: Text.Wrap; text: window.wrong; color: window.look.red; font { family: window.look.font; pixelSize: 11 } }
+                    Text { visible: text !== ""; width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: window.wrong; color: window.look.red; font { family: window.look.font; pixelSize: 11 } }
                 }
                 Part {
                     name: "Open with"

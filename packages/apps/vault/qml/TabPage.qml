@@ -47,6 +47,7 @@ Item {
         y: page.space.above + 4
         width: page.half
         horizontalAlignment: Text.AlignHCenter
+        textFormat: Text.PlainText
         text: of && of.list ? of.list.title : ""
         color: page.pane === of ? page.look.text : page.look.quiet
         font { family: page.look.font; pixelSize: 12; weight: page.pane === of ? Font.DemiBold : Font.Normal }

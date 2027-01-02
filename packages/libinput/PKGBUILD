@@ -1,13 +1,20 @@
-# The trackpad. The recipe is Arch's (libinput 1.33.1-1), without the tools. What dynOS adds, fingers.patch, is about fingers
-# that do not land and leave all at once, which real ones never do:
-#   - one that lands up to 0.25 s after the other three of a swipe of four makes it that swipe. Before, the three were a drag
-#     already, or the last one, often the little finger and so the lowest, was taken for a thumb, and the swipe was lost;
-#   - those that leave last neither drag nor scroll;
-#   - a quick movement of three fingers is a drag, too. Before, it was a swipe that nobody waits for.
-# tests/trackpad/libinput_test.py tries it with a trackpad that is not there.
+# The trackpad. The recipe is Arch's (libinput 1.33.1-1), without the tools. What dynOS adds, fingers.patch, is about the fingers
+# of a hand, which do not land or leave all at once, and are neither equally quick nor quite parallel:
+#   - one that lands up to 0.25 s after the others belongs to the same gesture. Before, three fingers went on for 0.1 s and then
+#     four began anew, or the last one, often the little finger and so the lowest, was taken for a thumb, and the swipe was lost;
+#   - what three or more do is seen from the hand as a whole: its way (1 mm is enough), or how much closer together it came. Before,
+#     two fingers had to go 2.5 mm each, and that way was lost. Now it comes with the first steps;
+#   - a swipe goes on with the fingers that are left, so its speed at the end is that of the hand; those that leave last neither
+#     drag nor scroll;
+#   - four fingers are not accelerated: what they hold goes as far as they do. Three move what a pointer moves, as before;
+#   - a thumb that rests, or touches the trackpad on the way, changes nothing;
+#   - five fingers are a hand that closes or opens, a pinch of five. Before, libinput did nothing with them;
+#   - two fingers scroll as soon as both have set out the same way, and zoom when they come together or part, also when the hand
+#     drifts meanwhile or one of them is quicker.
+# tests/trackpad: libinput_test.py tries the order of fingers, human_test.py many imperfect hands, each on a trackpad that is not there.
 pkgname=libinput
 pkgver=1.33.1
-pkgrel=1.1
+pkgrel=1.2
 pkgdesc='Input device management and event handling library, for fingers that land one after the other'
 arch=(x86_64)
 url=https://wayland.freedesktop.org/libinput/doc/latest/

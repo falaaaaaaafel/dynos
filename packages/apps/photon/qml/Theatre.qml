@@ -328,7 +328,7 @@ FocusScope {
         width: Math.min(420, parent.width - 48)
         spacing: 12
         Glyph { anchors.horizontalCenter: parent.horizontalCenter; name: "circle-alert"; size: 30; line: 1.5; color: theatre.look.quiet }
-        Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: theatre.player.trouble; color: theatre.look.text; font { family: theatre.look.font; pixelSize: 14 } }
+        Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: theatre.player.trouble; color: theatre.look.text; font { family: theatre.look.font; pixelSize: 14 } }
         GlassButton { anchors.horizontalCenter: parent.horizontalCenter; look: theatre.look; flat: true; text: "Open Another…"; onClicked: theatre.run("open") }
     }
 

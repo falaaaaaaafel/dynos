@@ -37,6 +37,6 @@ Item {
         Words { visible: panel.facts.length > 0; topPadding: 8; text: "Information"; color: panel.look.text; font.weight: Font.DemiBold }
         Repeater { model: panel.facts; Fact { required property var modelData; lined: true; width: words.width; look: panel.look; label: modelData.label; value: modelData.value } }
     }
-    component Words: Text { width: parent.width; elide: Text.ElideRight; color: panel.look.quiet; font { family: panel.look.font; pixelSize: 13 } }
+    component Words: Text { textFormat: Text.PlainText; width: parent.width; elide: Text.ElideRight; color: panel.look.quiet; font { family: panel.look.font; pixelSize: 13 } }
     Rectangle { visible: panel.beside; x: words.x - 20; width: 1; height: parent.height; color: panel.look.line }
 }

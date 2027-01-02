@@ -72,6 +72,7 @@ Item {
             Text {
                 id: count
                 anchors.centerIn: parent
+                textFormat: Text.PlainText
                 text: tile.info.badge || ""
                 color: "white"
                 font { family: tile.dock.look.font; pixelSize: parent.height * 0.66; weight: Font.Medium }

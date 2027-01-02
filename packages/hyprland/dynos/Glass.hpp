@@ -47,7 +47,7 @@ namespace Dynos {
         float shine    = 1.F;
         float bend     = 1.F;  // how much its edge bends what is behind: how far it moves that, as a part of GLASS_MOVES. 0: level up to its edge, for glass that is only a part of a window
         float blur     = 0.25F; // how soft the glass makes what is behind it. 0: not at all, 1: as a Gaussian of 8 logical pixels
-        float cards    = 0.F;  // how soft it is below a card that lies on it, if that is more: what is behind is then not read together with the card
+        float cards    = 0.F;  // how frosted it is below a card that lies on it: what is behind is then not read together with the card
         bool  operator==(const SGlassLook&) const = default;
     };
     void                              setGlassLook(const std::string& name, const SGlassLook& look);

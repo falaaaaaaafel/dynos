@@ -59,6 +59,7 @@ Item {
             id: words
             anchors.verticalCenter: parent.verticalCenter
             visible: text !== ""
+            textFormat: Text.PlainText
             text: button.text
             color: button.on && !button.inBar || button.accent ? "#ffffff" : button.look.text
             font { family: button.look.font; pixelSize: 13; weight: Font.Medium }

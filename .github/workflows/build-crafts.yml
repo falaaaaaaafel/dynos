@@ -134,8 +134,11 @@ jobs:
         name: Build
         run: |
           mkdir -p built sccache
-          docker run --rm -v "$PWD:/dynos" -e SCCACHE_DIR=/dynos/sccache archlinux:latest \
-            bash -c 'pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm --needed base-devel git && bash /dynos/packages/crafts/build.sh /dynos/built ${{ matrix.app }}'
+          # The build may not take the memory of the machine's own programs, or GitHub loses the machine and its log. Where "fat" does
+          # not fit into this, only the compiler is stopped, and PKGBUILD links with "thin" instead. The end of the log says how much it was.
+          docker run --rm --memory=13g --memory-swap=25g -v "$PWD:/dynos" -e SCCACHE_DIR=/dynos/sccache archlinux:latest \
+            bash -c 'trap "head /sys/fs/cgroup/memory.swap.peak /sys/fs/cgroup/memory.events" EXIT
+                     pacman-key --init && pacman-key --populate && pacman -Syu --noconfirm --needed base-devel git && bash /dynos/packages/crafts/build.sh /dynos/built ${{ matrix.app }}'
       - if: ${{ !cancelled() && steps.ready.outputs.cache-hit != 'true' }}
         run: sudo chown -R "$USER" built sccache; ls -lh built built/cli; du -sh sccache; df -h /
       # Also after a failed build: the next one starts where this one stopped.

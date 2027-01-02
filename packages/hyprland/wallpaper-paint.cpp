@@ -1,15 +1,75 @@
 // Paints a wallpaper into the shared memory on descriptor 0 (XRGB, WIDTH x HEIGHT) and ends.
 //   wallpaper-paint WIDTH HEIGHT SCALE FILL COLOUR DIM PATH
 // FILL: fill, fit, stretch, center (one dot of the picture is one of the screen), tile.   DIM: 0 to 1, black over it.
+//   wallpaper-paint WIDTH HEIGHT FILE      the other way round: what lies in the memory becomes a JPEG, for the lock screen: as much darker
+// as the white letters on it need. FILE is the one from before or the new one, never half of it.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <sys/mman.h>
+#include <unistd.h>
+#include <jpeglib.h>
 #include <hyprgraphics/image/Image.hpp>
 
+// How light the picture is where the lock screen writes: the day and the time above, the name and the password below.
+static double lightBelowLetters(const unsigned char* dots, const int W, const int H) {
+    const auto PART = [&](double x1, double y1, double x2, double y2) {
+        double sum = 0;
+        int    n   = 0;
+        for (int y = y1 * H; y < y2 * H; y += 4)
+            for (int x = x1 * W; x < x2 * W; x += 4, ++n) {
+                const auto* DOT = dots + (size_t(y) * W + x) * 4;
+                sum += 0.0722 * DOT[0] + 0.7152 * DOT[1] + 0.2126 * DOT[2];
+            }
+        return n ? sum / n / 255 : 0;
+    };
+    return std::max(PART(0.3, 0.05, 0.7, 0.3), PART(0.35, 0.55, 0.65, 0.8));
+}
+
+static int keep(const int W, const int H, const std::string& file) {
+    const auto DOTS = mmap(nullptr, size_t(W) * H * 4, PROT_READ, MAP_SHARED, 0, 0);
+    if (DOTS == MAP_FAILED)
+        return 3;
+    const double  PART = std::clamp(0.58 / std::max(lightBelowLetters(static_cast<unsigned char*>(DOTS), W, H), 0.01), 0.6, 0.94);
+    unsigned char darker[256];
+    for (int i = 0; i < 256; ++i)
+        darker[i] = std::lround(i * PART);
+    std::string row(size_t(W) * 4, 0);
+
+    const auto NEXT = file + "." + std::to_string(getpid());
+    const auto OUT  = std::fopen(NEXT.c_str(), "wb");
+    if (!OUT)
+        return 6;
+    jpeg_compress_struct c; // what cannot be written ends the program (jpeg_std_error), and the file from before stays
+    jpeg_error_mgr       errors;
+    c.err = jpeg_std_error(&errors);
+    jpeg_create_compress(&c);
+    jpeg_stdio_dest(&c, OUT);
+    c.image_width = W, c.image_height = H, c.input_components = 4, c.in_color_space = JCS_EXT_BGRX;
+    jpeg_set_defaults(&c);
+    jpeg_set_quality(&c, 95, TRUE);
+    c.comp_info[0].h_samp_factor = c.comp_info[0].v_samp_factor = 1; // colours as fine as light
+    jpeg_start_compress(&c, TRUE);
+    while (c.next_scanline < c.image_height) {
+        const auto* FROM = static_cast<unsigned char*>(DOTS) + size_t(c.next_scanline) * W * 4;
+        std::transform(FROM, FROM + row.size(), row.begin(), [&](unsigned char v) { return darker[v]; });
+        auto LINE = reinterpret_cast<JSAMPROW>(row.data());
+        jpeg_write_scanlines(&c, &LINE, 1);
+    }
+    jpeg_finish_compress(&c);
+    const bool WHOLE = !std::ferror(OUT);
+    if (std::fclose(OUT) || !WHOLE || std::rename(NEXT.c_str(), file.c_str())) {
+        unlink(NEXT.c_str());
+        return 6;
+    }
+    return 0;
+}
+
 int main(int count, char** words) {
+    if (count == 4)
+        return keep(std::atoi(words[1]), std::atoi(words[2]), words[3]);
     if (count != 8)
         return 2;
     const int         W = std::atoi(words[1]), H = std::atoi(words[2]);

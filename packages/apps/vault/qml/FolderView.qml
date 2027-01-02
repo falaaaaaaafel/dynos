@@ -136,6 +136,7 @@ FocusScope {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
+            textFormat: Text.PlainText
             text: pane.list.error || (pane.list.busy ? "Searching" : pane.trash ? "The Trash is empty" : pane.location.startsWith("/") ? "Empty folder" : pane.location === "recent:" ? "No recent files" : "Nothing found")
             color: pane.look.quiet
             font { family: pane.look.font; pixelSize: 15; weight: Font.Medium }

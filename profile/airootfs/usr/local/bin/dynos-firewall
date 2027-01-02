@@ -1,0 +1,18 @@
+#!/bin/bash
+# What may come in from the network (usr/share/dynos/firewall.nft). Everything else is free: what goes out, and what answers it.
+#   dynos-firewall                      whether it is on, and what was opened
+#   dynos-firewall open 5173            other devices may reach a program of this Mac at this port, until it is closed; also 1714-1764
+#   dynos-firewall close 5173
+#   dynos-firewall off | on
+# Changes ask for permission.
+set -u
+case "${1:-status} $#" in
+    "status 0" | "status 1")
+        if [[ -e /var/lib/dynos/firewall-off ]]; then echo "The firewall is off."
+        elif systemctl is-active --quiet dynos-firewall.service; then echo "The firewall is on."
+        else echo "The firewall is not running. Restart this Mac, or see: systemctl status dynos-firewall"; fi
+        open=$(sed -n 's/^add element inet dynos open { \(.*\) }$/\1/p' /var/lib/dynos/firewall.nft 2>/dev/null)
+        echo "Ports that you opened: ${open:-none}" ;;
+    "on 1" | "off 1" | "open 2" | "close 2") exec pkexec /usr/local/lib/dynos/settings firewall "$@" ;;
+    *) sed -n '2,/^# Changes/s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac

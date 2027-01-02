@@ -27,6 +27,6 @@ Item {
         border { width: check.activeFocus ? 2 : 1; color: check.activeFocus || check.on ? check.look.accent : check.look.quiet }
         Glyph { visible: check.on; anchors.centerIn: parent; name: "check"; size: 12; line: 3.2; color: "#ffffff" }
     }
-    Text { id: words; x: 24; anchors.verticalCenter: parent.verticalCenter; width: check.width - x; wrapMode: Text.Wrap; text: check.text; color: check.look.text; font { family: check.look.font; pixelSize: 13 } }
+    Text { id: words; x: 24; anchors.verticalCenter: parent.verticalCenter; width: check.width - x; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: check.text; color: check.look.text; font { family: check.look.font; pixelSize: 13 } }
     TapHandler { onTapped: check.toggled(!check.on) }
 }

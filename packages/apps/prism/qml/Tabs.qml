@@ -31,6 +31,7 @@ Item {
                 anchors { left: parent.left; right: parent.right; leftMargin: 26; rightMargin: 26; verticalCenter: parent.verticalCenter }
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideMiddle
+                textFormat: Text.PlainText
                 text: tab.folio.title
                 color: tab.here ? tabs.look.text : tabs.look.quiet
                 font { family: tabs.look.font; pixelSize: 12; weight: tab.here ? Font.DemiBold : Font.Normal }

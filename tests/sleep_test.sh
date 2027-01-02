@@ -13,6 +13,12 @@ DYNOS_PCI=$box "$hook" pre suspend; say $? "a card that cannot wake anything is 
 [ "$(cat "$box/wifi/power/wakeup")" = disabled ]; say $? "the Wi-Fi card may not wake the computer"
 [ "$(cat "$box/usb/power/wakeup")$(cat "$box/lan/power/wakeup")" = enabledenabled ]; say $? "USB and the cable still may"
 
+hook=$air/usr/lib/systemd/system-sleep/dynos-sleep-log; mkdir "$box/BAT0"; echo 4000 > "$box/BAT0/charge_full"; echo 2000 > "$box/BAT0/charge_now"; echo Discharging > "$box/BAT0/status"
+night() { DYNOS_RUN=$box DYNOS_POWER=$box DYNOS_LOG=cat "$hook" "$1" suspend; }
+night pre; echo "$(($(date +%s) - 7200)) 2000" > "$box/dynos-sleep"; echo 1960 > "$box/BAT0/charge_now"
+[ "$(night post)" = "slept 120.0 min, battery 50.00 % -> 49.00 % (Discharging), 0.50 % an hour" ]; say $? "a night leaves one line: how long, and what it cost"
+[ -z "$(night post)" ]; say $? "no line without a sleep"
+
 declare -A file_permissions; . "$root/profile/profiledef.sh"
 lost=0
 while read -r file; do

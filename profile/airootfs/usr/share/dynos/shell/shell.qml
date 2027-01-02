@@ -20,6 +20,7 @@ ShellRoot {
     readonly property alias apps: catalogue
     readonly property alias menus: sheets
     readonly property alias mission: overview
+    readonly property alias horizon: horizon
     readonly property alias look: theme
     readonly property alias lying: files
     readonly property alias reopen: back

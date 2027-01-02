@@ -38,7 +38,7 @@ Item {
         Accessible.name: field.hint
         Accessible.passwordEdit: !field.shown
         onAccepted: field.submitted()
-        Text { visible: input.text === ""; text: field.hint; color: field.look.quiet; font: input.font }
+        Text { visible: input.text === ""; textFormat: Text.PlainText; text: field.hint; color: field.look.quiet; font: input.font }
     }
     Glyph {
         id: finger

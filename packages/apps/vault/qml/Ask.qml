@@ -53,8 +53,8 @@ Sheet {
                 Column {
                     anchors { left: picture.right; leftMargin: 12; right: parent.right; verticalCenter: picture.verticalCenter }
                     spacing: 2
-                    Text { text: file.modelData.note; color: ask.look.text; font { family: ask.look.font; pixelSize: 13; weight: Font.Medium } }
-                    Text { width: parent.width; elide: Text.ElideRight; text: file.modelData.entry.dateText + (file.modelData.entry.folder ? "" : ", " + file.modelData.entry.sizeText); color: ask.look.quiet; font { family: ask.look.font; pixelSize: 12 } }
+                    Text { textFormat: Text.PlainText; text: file.modelData.note; color: ask.look.text; font { family: ask.look.font; pixelSize: 13; weight: Font.Medium } }
+                    Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: file.modelData.entry.dateText + (file.modelData.entry.folder ? "" : ", " + file.modelData.entry.sizeText); color: ask.look.quiet; font { family: ask.look.font; pixelSize: 12 } }
                 }
             }
         }

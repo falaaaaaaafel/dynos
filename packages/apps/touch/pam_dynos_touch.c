@@ -107,8 +107,8 @@ static void *listen(void *data) {
         }
         if (!strcmp(f->result, "verify-match")) {
             f->known = true;
-            // Again and again: the first may come just before the other thread starts to read.
-            while (!f->answered) { pthread_kill(f->asker, SIGUSR1); rest(20); }
+            // Again and again: the first may come just before the other thread starts to read. Not a moment longer than it takes.
+            while (!f->answered) { pthread_kill(f->asker, SIGUSR1); poll(&(struct pollfd){f->stop, POLLIN, 0}, 1, 20); }
             return NULL;
         }
         if (!strcmp(f->result, "verify-no-match")) {

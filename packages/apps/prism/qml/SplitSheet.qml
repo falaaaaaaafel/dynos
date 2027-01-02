@@ -29,6 +29,6 @@ Sheet {
         spacing: 10
         Segments { width: parent.width; look: sheet.look; items: [{ id: "count", label: "By Page Count" }, { id: "chapters", label: "By Chapter", off: sheet.chapters.length < 2 }, { id: "marks", label: "By Bookmark", off: sheet.marks.length < 1 }]; chosen: sheet.how; onPicked: id => sheet.how = id }
         Field { id: each; visible: sheet.how === "count"; width: parent.width; look: sheet.look; label: "Pages per File"; lead: 130; text: "1"; onSubmitted: sheet.submit() }
-        Text { width: parent.width; wrapMode: Text.Wrap; maximumLineCount: 6; elide: Text.ElideRight; text: sheet.parts.length < 2 ? "This makes only one file." : sheet.parts.length + " files: " + sheet.parts.slice(0, 5).map(p => "“" + p.name + "”").join(", ") + (sheet.parts.length > 5 ? " and more." : "."); color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 12 } }
+        Text { width: parent.width; wrapMode: Text.Wrap; maximumLineCount: 6; elide: Text.ElideRight; textFormat: Text.PlainText; text: sheet.parts.length < 2 ? "This makes only one file." : sheet.parts.length + " files: " + sheet.parts.slice(0, 5).map(p => "“" + p.name + "”").join(", ") + (sheet.parts.length > 5 ? " and more." : "."); color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 12 } }
     }
 }

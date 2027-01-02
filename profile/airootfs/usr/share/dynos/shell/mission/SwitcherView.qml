@@ -52,6 +52,7 @@ MorphPane {
         readonly property var app: switcher.apps[switcher.current] || null
         anchors { bottom: parent.bottom; bottomMargin: 12 }
         x: Math.max(14, Math.min(parent.width - width - 14, 14 + slide.value + switcher.side / 2 - width / 2))
+        textFormat: Text.PlainText
         text: app ? app.name : ""
         color: switcher.look.text
         font { family: switcher.look.font; pixelSize: 14; weight: Font.Medium }

@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+"""Where this computer is, for the prayer times and the weather. It asks Apple's service, as a Mac does, where the Wi-Fi access
+points nearby are: it gets their addresses and nothing else, and the place is worked out here. What is not known there is asked of
+beaconDB (https://beacondb.net), with how strong they are as well; and with none that it knows it goes by the internet address.
+Names of networks are never sent. The place is rounded to about a kilometre and kept in the keyring, encrypted; it is in no file
+and in no log.
+usage: dynos-place find       looks, keeps the place and prints it: a line of JSON, or {"error": "…"} and what was kept stays
+       dynos-place read       what is kept, or {}: also when the keyring is locked. It asks nobody anything
+       dynos-place forget     takes it out of the keyring"""
+import http.client
+import json
+import math
+import os
+import re
+import signal
+import struct
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import gi
+
+gi.require_version("Secret", "1")
+from gi.repository import Gio, GLib, Secret  # noqa: E402
+
+TEST = os.environ.get("DYNOS_PLACE_TEST")        # the address of a stand-in for both services, for the tests only
+APPLE = (TEST or "https://gs-loc.apple.com") + "/clls/wloc"
+BEACONDB = (TEST or "https://api.beacondb.net") + "/v1/geolocate"
+CARDS = Path(os.environ.get("DYNOS_PLACE_CARDS", "/sys/class/net") if TEST else "/sys/class/net")
+SCAN, ANSWER, KEYS = 4, 10, 5                    # seconds to wait: for the access points, the service and the keyring
+ENOUGH, MOST = 5, 30                             # access points
+OLD = 30                                         # seconds: what was seen before that may be from another town, before the computer slept
+COARSE = 5000                                    # metres: no Wi-Fi reaches so far, so it was the internet address
+TOGETHER = 1000                                  # metres: access points that are heard at once are not further apart
+KEPT = Secret.Schema.new("org.dynos.Place", Secret.SchemaFlags.NONE, {"kind": Secret.SchemaAttributeType.STRING})
+WHAT = {"kind": "place"}
+
+
+class Trouble(Exception):
+    """Why there is no place, in words for the person. `offline`: nothing was sent."""
+    def __init__(self, words, offline=False):
+        super().__init__(words)
+        self.offline = offline
+
+
+def say(what):
+    print(json.dumps(what), flush=True)
+
+
+# ---- the keyring: never a question for its password, and never a wait for one ----------------------------------------
+
+def within(call, *words):
+    """A call to the keyring that is given up after some seconds."""
+    stop = Gio.Cancellable()
+    clock = threading.Timer(KEYS, stop.cancel)
+    clock.daemon = True
+    clock.start()
+    try:
+        return call(*words, stop)
+    finally:
+        clock.cancel()
+
+
+def keyring():
+    return within(Secret.Service.get_sync, Secret.ServiceFlags.OPEN_SESSION)
+
+
+def kept(service):
+    """The items of ours that can be read without a question."""
+    return [item for item in within(service.search_sync, KEPT, WHAT, Secret.SearchFlags.ALL | Secret.SearchFlags.LOAD_SECRETS) if not item.get_locked()]
+
+
+def read():
+    try:
+        for item in kept(keyring()):
+            secret = item.get_secret()
+            if secret:
+                return checked(json.loads(secret.get_text()))
+    except (GLib.Error, ValueError, TypeError, KeyError, ArithmeticError):
+        pass
+    return {}
+
+
+def keep(place):
+    """Whether it is kept. Without an open keyring it is not: then the place is only known until the desktop ends."""
+    try:
+        service = keyring()
+        home = within(Secret.Collection.for_alias_sync, service, Secret.COLLECTION_DEFAULT, Secret.CollectionFlags.NONE)
+        if home is None or home.get_locked():
+            return False
+        return within(Secret.password_store_sync, KEPT, WHAT, Secret.COLLECTION_DEFAULT, "Place of this computer (dynOS)", json.dumps(place))
+    except GLib.Error:
+        return False
+
+
+def forget():
+    try:
+        service = keyring()
+        for item in kept(service):
+            within(item.delete_sync)
+        if within(service.search_sync, KEPT, WHAT, Secret.SearchFlags.ALL):
+            raise Trouble("The keyring is locked.")
+    except GLib.Error:
+        raise Trouble("The keyring does not answer.")
+    return {}
+
+
+# ---- the access points -----------------------------------------------------------------------------------------------
+
+def run(*command, seconds=3):
+    try:
+        return subprocess.run(command, capture_output=True, timeout=seconds, env=dict(os.environ, LC_ALL="C")).stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def points(dump):
+    """{address: dBm} from `iw dev … scan dump`. Left out: who does not want to be on the map (_nomap), and phones that share
+    their connection, which make up an address and move about; and what was not seen just now, but for the one in use."""
+    found, now = {}, time.clock_gettime(time.CLOCK_BOOTTIME)      # it counts the time asleep as well; "ms ago" does not
+    for part in re.split(r"^BSS ", dump, flags=re.M)[1:]:
+        address = re.match(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", part, re.I)
+        strength = re.search(r"^\s*signal: (-?\d+(?:\.\d+)?) dBm", part, re.M)
+        name = re.search(r"^\s*SSID: (.*)$", part, re.M)
+        if not address or not strength or name and name[1].strip().lower().endswith("_nomap"):
+            continue
+        seen, ago = re.search(r"^\s*last seen: (\d+(?:\.\d+)?)s \[boottime\]", part, re.M), re.search(r"^\s*last seen: (\d+) ms ago", part, re.M)
+        age = now - float(seen[1]) if seen else int(ago[1]) / 1000 if ago else 0
+        if age > OLD and "-- associated" not in part.split("\n", 1)[0]:
+            continue
+        first = int(part[:2], 16)
+        if first & 3 or address[0] == "00:00:00:00:00:00":      # made up by software, or for many
+            continue
+        found[address[0].lower()] = round(float(strength[1]))
+    return found
+
+
+def nearby():
+    """Without a question for the administrator: what the card saw last, after NetworkManager was asked to look again."""
+    cards = sorted(at.parent.name for at in CARDS.glob("*/wireless"))
+    if not cards:
+        return {}
+    until, found = time.monotonic() + SCAN, {}
+    run("nmcli", "dev", "wifi", "rescan")
+    while True:
+        for card in cards:
+            found.update(points(run("iw", "dev", card, "scan", "dump")))
+        if len(found) >= ENOUGH or time.monotonic() >= until:
+            return dict(sorted(found.items(), key=lambda one: -one[1])[:MOST])
+        time.sleep(0.5)
+
+
+# ---- the question ----------------------------------------------------------------------------------------------------
+
+class Straight(urllib.request.HTTPRedirectHandler):
+    """The addresses go to this one service and not where it points to."""
+    def redirect_request(self, *all_):
+        return None
+
+
+def number(value, least, most):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not least <= value <= most:
+        raise ValueError("not a place")
+    return value
+
+
+def checked(place):
+    """A place as it is kept and printed: nothing else, and only what can be true."""
+    return {"latitude": round(number(place["latitude"], -90, 90), 2), "longitude": round(number(place["longitude"], -180, 180), 2), "accuracy": round(number(place["accuracy"], 0, 2e7)),
+            "at": round(number(place["at"], 0, 1e14)), "from": "wifi" if place["from"] == "wifi" else "address"}
+
+
+def post(service, body, kind, most):
+    """What a service answers. Trouble when it does not."""
+    request = urllib.request.Request(service, body, {"Content-Type": kind, "User-Agent": "dynOS"})
+    try:
+        with urllib.request.build_opener(Straight).open(request, timeout=ANSWER) as answer:
+            return answer.read(most)
+    except urllib.error.HTTPError as error:       # before OSError, which it is too
+        raise Trouble("This place is not on the map yet." if error.code == 404 else "The service for the place does not answer now.")
+    except (OSError, http.client.HTTPException):
+        raise Trouble("There is no connection to the service for the place.", offline=True)
+
+
+# Apple's service has no public description; this is what others have found out about it. It speaks Protocol Buffers: fields of a
+# number and a kind, 0 for a whole number and 2 for bytes, which may be fields again.
+
+def field(number, value):
+    def whole(n):
+        out = bytearray()
+        while n > 127:
+            out.append(n & 127 | 128)
+            n >>= 7
+        return bytes(out) + bytes([n])
+    return whole(number << 3) + whole(value) if isinstance(value, int) else whole(number << 3 | 2) + whole(len(value)) + value
+
+
+def fields(data):
+    """[(number, value)]. ValueError when it is something else."""
+    at, out = 0, []
+
+    def whole():
+        nonlocal at
+        value = shift = 0
+        while True:
+            if at >= len(data) or shift > 63:
+                raise ValueError("cut off")
+            one = data[at]
+            at += 1
+            value |= (one & 127) << shift
+            shift += 7
+            if one < 128:
+                return value
+    while at < len(data):
+        key = whole()
+        kind = key & 7
+        if kind == 0:
+            value = whole() & (1 << 64) - 1
+            out.append((key >> 3, value - (1 << 64) if value >> 63 else value))
+            continue
+        size = {1: lambda: 8, 2: whole, 5: lambda: 4}.get(kind, lambda: len(data) + 1)()
+        if size > len(data) - at:
+            raise ValueError("cut off")
+        out.append((key >> 3, data[at:at + size]))
+        at += size
+    return out
+
+
+def where(answer, found):
+    """{address: (latitude, longitude)} of those that were asked for and are known."""
+    known = {}
+    for number, point in fields(answer[10:]):
+        if number != 2 or not isinstance(point, bytes):
+            continue
+        said = dict(fields(point))
+        address, place = said.get(1), said.get(2)
+        if not isinstance(address, bytes) or not isinstance(place, bytes):
+            continue
+        address = ":".join(part.zfill(2) for part in address.decode("ascii", "replace").lower().split(":"))      # it writes 0 for 00
+        place = dict(fields(place))
+        latitude, longitude = place.get(1), place.get(2)
+        if address in found and isinstance(latitude, int) and isinstance(longitude, int) and abs(latitude) <= 90e8 and abs(longitude) <= 180e8 and (latitude or longitude) and latitude != -180e8:
+            known[address] = latitude / 1e8, longitude / 1e8
+    return known
+
+
+def apart(one, other):
+    """Metres; exact enough for a few kilometres, and far stays far."""
+    east = (one[1] - other[1] + 540) % 360 - 180
+    return 111195 * math.hypot(one[0] - other[0], east * math.cos(math.radians((one[0] + other[0]) / 2)))
+
+
+def middle(known, found):
+    """(latitude, longitude, metres) from the most access points that lie together, the strong ones first: one that was moved here
+    from another town is still known there. None when they do not agree."""
+    groups = {frozenset(b for b in known if apart(known[a], known[b]) <= TOGETHER) for a in known}
+    if not groups:
+        return None
+    best = max(groups, key=lambda group: (len(group), sum(found[a] for a in group)))
+    if any(len(group) == len(best) and not group & best for group in groups):
+        return None
+    weight = {a: 10 ** (found[a] / 20) for a in best}
+    total, first = sum(weight.values()), known[min(best)]
+    latitude = sum(known[a][0] * weight[a] for a in best) / total
+    longitude = first[1] + sum(((known[a][1] - first[1] + 540) % 360 - 180) * weight[a] for a in best) / total
+    here = latitude, (longitude + 540) % 360 - 180
+    return *here, max([100 if len(best) > 1 else TOGETHER] + [apart(here, known[a]) for a in best])
+
+
+def ask_apple(found):
+    """The place, or None when it knows too little of these."""
+    def text(words):
+        return struct.pack(">H", len(words)) + words
+    wanted = b"".join(field(2, field(1, address.encode())) for address in sorted(found)) + field(3, 0) + field(4, 1)      # 4: only these, not all around them
+    answer = post(APPLE, b"\0\1" + text(b"en_US") + text(b"com.apple.locationd") + text(b"14.5.23F79") + struct.pack(">II", 1, len(wanted)) + wanted,
+                  "application/x-www-form-urlencoded", 1 << 20)
+    try:
+        here = middle(where(answer, found), found)
+        return here and checked({"latitude": here[0], "longitude": here[1], "accuracy": here[2], "at": time.time() * 1000, "from": "wifi"})
+    except (ValueError, TypeError, ArithmeticError, RecursionError):
+        raise Trouble("The service for the place gave an answer that makes no sense.")
+
+
+def ask_beacondb(found):
+    question = {"considerIp": True}
+    if len(found) > 1:                            # the service needs two: one alone could tell where somebody lives
+        question["wifiAccessPoints"] = [{"macAddress": address, "signalStrength": strength} for address, strength in found.items()]
+    answer = post(BEACONDB, json.dumps(question).encode(), "application/json", 65536)
+    try:
+        said = json.loads(answer)
+        at, accuracy = said["location"], said["accuracy"]
+        place = checked({"latitude": at["lat"], "longitude": at["lng"], "accuracy": accuracy, "at": time.time() * 1000,
+                         "from": "wifi" if len(found) > 1 and not said.get("fallback") and accuracy < COARSE else "address"})
+        if place["latitude"] == place["longitude"] == 0:
+            raise ValueError("no place at all")
+        return place
+    except (KeyError, TypeError, AttributeError, ValueError, ArithmeticError, RecursionError):
+        raise Trouble("The service for the place gave an answer that makes no sense.")
+
+
+def find():
+    found, place, offline = nearby(), None, True
+    if len(found) > 1:
+        try:
+            place, offline = ask_apple(found), False
+        except Trouble as error:
+            offline = error.offline
+    if place is None:
+        try:
+            place = ask_beacondb(found)
+        except Trouble as error:
+            raise Trouble(str(error), error.offline and offline)
+    keep(place)
+    return place
+
+
+def main():
+    jobs = {"find": find, "read": read, "forget": forget}
+    if len(sys.argv) != 2 or sys.argv[1] not in jobs:
+        print(__doc__)
+        return 2
+    signal.signal(signal.SIGALRM, signal.SIG_DFL)
+    signal.alarm(55 if sys.argv[1] == "find" else 20)             # whatever hangs: the desktop does not wait for ever
+    try:
+        say(jobs[sys.argv[1]]())
+    except Trouble as error:
+        say({"error": str(error), **({"offline": True} if error.offline else {})})
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

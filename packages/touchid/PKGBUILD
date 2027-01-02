@@ -1,0 +1,46 @@
+# The bridge between the Touch ID sensor in the T2 and fprintd, of KaiT2en, in whose place this package comes. dynos.patch:
+#   It hears from fprintd itself when a finger is wanted, instead of looking four times a second, and waits for the answer to a command
+#   instead of 150 ms each: the sensor looks for a finger after a few milliseconds, not after half a second.
+#   A bad read is followed by the next at once, not after a second. A sleep with the screen locked no longer ends Touch ID until the next
+#   one, and neither do three minutes of waiting. A finger that nobody waits for is not kept for the next question.
+#   fprintd stays (its drop-in), and the trackpad is not read along. t2-touchid-pam, its hook and the install file are those of KaiT2en-Arch.
+# To go when KaiT2en has the same.
+_commit=fbe569a5b8b92467114ed172363be9ef3d7bc50e
+pkgname=t2-touchid
+pkgver=0.1.0.r15.6915384.dynos1
+pkgrel=1
+pkgdesc='T2 Touch ID bridge for fprintd, quick and without pauses'
+arch=(x86_64)
+url=https://github.com/kaiT2en/KaiT2en-Fedora
+license=(GPL-3.0-or-later)
+groups=(kait2en-tools)
+depends=(fprintd libinput t2-services)
+makedepends=(cargo git)
+checkdepends=(dbus)
+backup=(etc/kait2en/t2-touchid.conf)
+install=t2-touchid.install
+options=(!lto !debug)
+source=("kait::git+$url.git#commit=$_commit" dynos.patch t2-touchid-pam t2-touchid-pam.hook)
+sha256sums=(SKIP SKIP SKIP SKIP)
+_in=kait/t2-services/t2-touchid
+
+prepare() {
+    patch -d kait -Np1 --no-backup-if-mismatch -i "$srcdir/dynos.patch"
+    cd "$_in"; cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() { make -C "$_in" build CARGO_FLAGS='--frozen' TARGET_DIR="$srcdir/target"; }
+
+# The second time against the real fprintd, on a bus of its own.
+check() {
+    cd "$_in"
+    cargo test --release --frozen --target-dir "$srcdir/target"
+    dbus-run-session -- cargo test --release --frozen --target-dir "$srcdir/target" -- --ignored
+}
+
+package() {
+    make -C "$_in" install PREFIX=/usr DESTDIR="$pkgdir" SYSCONFDIR=/etc TARGET_DIR="$srcdir/target"
+    install -Dm644 t2-touchid-pam.hook -t "$pkgdir/usr/share/libalpm/hooks"
+    install -Dm755 t2-touchid-pam -t "$pkgdir/usr/share/libalpm/scripts"
+    install -Dm644 kait/LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+}

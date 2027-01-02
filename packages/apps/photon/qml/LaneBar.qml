@@ -25,7 +25,7 @@ Rectangle {
     Accessible.role: Accessible.Button
     Accessible.name: text
     Glyph { id: sign; x: 5; anchors.verticalCenter: parent.verticalCenter; visible: bar.width > 90 || bar.width > 24 && bar.width <= 44; name: bar.glyph; size: 12; color: bar.chosen ? "#ffffff" : bar.look.text }
-    Text { anchors { left: sign.visible ? sign.right : parent.left; leftMargin: sign.visible ? 4 : 7; right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } visible: bar.width > 44; elide: Text.ElideRight; text: bar.text.replace(/\n/g, " "); color: bar.chosen ? "#ffffff" : bar.look.text; font { family: bar.look.font; pixelSize: 11 } }
+    Text { anchors { left: sign.visible ? sign.right : parent.left; leftMargin: sign.visible ? 4 : 7; right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } visible: bar.width > 44; elide: Text.ElideRight; textFormat: Text.PlainText; text: bar.text.replace(/\n/g, " "); color: bar.chosen ? "#ffffff" : bar.look.text; font { family: bar.look.font; pixelSize: 11 } }
     MouseArea {
         anchors.fill: parent
         preventStealing: true

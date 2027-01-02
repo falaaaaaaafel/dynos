@@ -17,8 +17,9 @@ for p in "${packages[@]}"; do
         esac
     done < <(pacman -Qlq "$p" | grep -E '/systemd/(system|user)/[^/]+\.(service|socket|timer)$')
 done
-# Touch Bar device access for existing users.
-if getent group kait2en-touchbar >/dev/null; then
+# Who is in the group of the Touch Bar can read the keyboard. dynos-touchbar needs nobody in it (packages/touchbar); the bar of
+# t2-touchbar alone does.
+if getent group kait2en-touchbar >/dev/null && [[ ! -e /usr/lib/systemd/system/dynos-touchbar-parts.socket ]]; then
     while IFS=: read -r name _ uid _; do
         (( uid >= 1000 && uid < 60000 )) && usermod -aG kait2en-touchbar "$name"
     done < /etc/passwd

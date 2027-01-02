@@ -38,7 +38,12 @@ bash tests/efi_when_used_test.sh >"$t/efi" 2>&1 && ok "the EFI partition waits u
 bash tests/sleep_test.sh >"$t/sleep" 2>&1 && ok "sleep holds, and what has to run may run" || { fail "sleep holds, and what has to run may run"; cat "$t/sleep"; }
 bash tests/bluetooth_start_test.sh >"$t/bluetooth" 2>&1 && ok "Bluetooth is asked again" || { fail "Bluetooth is asked again"; cat "$t/bluetooth"; }
 python3 -B tests/settings_helper_test.py >"$t/helper" 2>&1 && ok "Touch ID and keyboard light, the parts outside the shell: $(grep -c ^OK "$t/helper") tests passed" || { fail "Touch ID and keyboard light"; grep -v "^OK" "$t/helper"; }
+python3 -B tests/firewall_test.py >"$t/firewall" 2>&1 && ok "the firewall: $(grep -c ^OK "$t/firewall") tests passed$(grep "^NOT TESTED" "$t/firewall" | sed 's/^/; /' | tr -d '\n')" || { fail "the firewall"; grep -v "^OK" "$t/firewall"; }
+python3 -B tests/sandbox_test.py >"$t/sandbox" 2>&1 && ok "what services may do: $(grep -c ^OK "$t/sandbox") tests passed$(grep "^NOT TESTED" "$t/sandbox" | sed 's/^/; /' | tr -d '\n')" || { fail "what services may do"; grep -v "^OK" "$t/sandbox"; }
 python3 -B tests/elsewhere_test.py >"$t/elsewhere" 2>&1 && ok "apps from elsewhere: $(grep -c ^OK "$t/elsewhere") tests passed" || { fail "apps from elsewhere"; grep -v "^OK" "$t/elsewhere"; }
+# The place waits for services that do not answer, more than a minute in all: it runs next to the rest, and is asked at the end.
+if [[ $(uname) == Linux ]] && command -v gnome-keyring-daemon dbus-run-session >/dev/null && python3 -c 'import gi; gi.require_version("Secret", "1")' 2>/dev/null; then
+    { python3 -B tests/place_test.py >"$t/place" 2>&1; echo $? >"$t/place.end"; } & place=$!; fi
 python3 -B tests/update_test.py >"$t/update" 2>&1 && ok "updates, and taking them back: $(grep -c ^OK "$t/update") tests passed" || { fail "updates"; grep -v "^OK" "$t/update"; }
 [[ $(uname) != Linux ]] || { python3 -B tests/session_test.py >"$t/session" 2>&1 && ok "log in: $(grep -c ^OK "$t/session") tests passed" || { fail "log in"; cat "$t/session"; }; }
 
@@ -73,6 +78,7 @@ done
 for d in $(bash -c 'for f in packages/*/PKGBUILD; do ( . "$f"; printf "%s\n" "${depends[@]}" "${makedepends[@]}" ); done' | sort -u); do
     { cat "$t/available"; names "$t/kait2en"; } | grep -qx "$d" || case $d in opengl-driver|ncurses|glib2|openssl|wayland|dbus|git|cmake|cargo) ;; *) fail "local package dependency does not exist: $d";; esac; done
 
+[[ -z ${place:-} ]] || { wait "$place" 2>/dev/null; [[ $(cat "$t/place.end") == 0 ]] && ok "where the computer is: $(grep -c ^OK "$t/place") tests passed" || { fail "where the computer is"; grep -v "^OK" "$t/place"; }; }
 # 4. Files that refer to each other
 A=profile/airootfs
 while read -r p; do case $p in *dynoshell*) continue;; esac; [[ -e $A${p%/} ]] || fail "profiledef refers to a missing file: $p"

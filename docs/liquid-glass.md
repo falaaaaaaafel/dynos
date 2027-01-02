@@ -19,7 +19,7 @@ There is no plug-in: the code is part of our compositor and of our apps.
 There is one setting for all of it, in `~/.config/dynos/desktop.json`, on Constants > Appearance: `clearness`
 (there it is the slider Tint, the other way round: 0 is milk or smoke, 1, as it comes, no more colour than text needs, 2 none at all, and then text
 may be hard to read over some pictures: `look/Tint.js`), `blur` (0 is none, 1 a Gaussian of
-8 pixels; it comes as 0.25), `blurCards` (the same below a card that lies on the glass, where that is more; it comes as 1), `bend` (how strongly the edge bends what is behind it, 0 to 1; it comes as 1) and `solid` (no glass at all). The desktop shell hands it
+8 pixels; it comes as 0.25), `blurCards` (how frosted the glass is below a card that lies on it; it comes as 1), `bend` (how strongly the edge bends what is behind it, 0 to 1; it comes as 1) and `solid` (no glass at all). The desktop shell hands it
 to the compositor (`hyprctl dynos glass default dark 0.5 7 1 1 0.25 1`) and, in `~/.local/state/dynos/look.json`, to our apps, whose menus,
 dialogs and buttons draw their own (`common/Desk.cpp`, `look/GlassGround.qml`). The Island has no glass of its own, it only says where its
 surfaces are.
@@ -69,10 +69,15 @@ A pane keeps its finished picture (`Panes.cpp`), and only what has changed behin
 4. *edge*: the rim pixel for pixel, with all of the optics.
 5. Onto the screen: one look per pixel.
 
-Below a card the glass is softer than beside it (`blurCards`), so words on it are not read together with what is behind. No app has to say where its
-cards are: the compositor keeps the same pane a second time, softer, and lays it over the first wherever the surface itself has something that lets
-light through (`paintCards`; from an alpha of 0.015 on, all of it from 0.055). A card, a button and a chosen row are found that way in every app. Panes
-less than 80 pixels high hold no cards and have no second one, nor has the Dock. With `blurCards` at or below `blur` there is no second pane at all.
+Below a card the glass is frosted (`blurCards`), so words on it are not read together with what is behind, and what moves there does not move in the
+card. No app has to say where its cards are: the compositor lays a plate of one grey with a fine grain, which covers 86 % of the glass (`FROST`), wherever
+the surface itself has something that lets light through (`paintCards`; from an alpha of 0.015 on, all of it from 0.055). A card, a button and a chosen
+row are found that way in every app. Panes less than 80 pixels high hold no cards and get no plate, nor does the Dock.
+
+The other 14 % is a soft picture of what is behind, and it costs next to nothing: one pixel for a square of 8 × 8 (`SOFT`), so a sixty-fourth of the
+work of a blur at full size, and only where the glass has no blur of its own. In a window that moves the cards take 146 to 161 million cycles of the
+graphics card a second, no cards at all 129 to 142, and a second, blurred pane below them, as it was once, 148 to 167 instead of 98 to 108. Its squares lie still
+on the screen, so nothing shimmers when a window moves, and a picture that is kept is the same, to the pixel, as one that is drawn anew.
 
 The compositor remembers with each damage whose doing it is (`CCause`). A panel that only changes what is written on it leaves its glass as
 it is, and then only step 5 is done. A pane that changes its size on every frame gets pictures with room to grow, so no memory is asked for

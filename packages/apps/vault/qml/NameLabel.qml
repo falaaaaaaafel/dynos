@@ -41,6 +41,7 @@ Item {
         x: label.dots + (label.line ? 0 : 5)
         y: label.line ? (parent.height - height) / 2 : 1
         width: Math.min(implicitWidth, label.room - label.dots - 10)
+        textFormat: Text.PlainText
         text: { const w = label.room - label.dots - 10, one = measure.advanceWidth(label.text) <= w; return one ? label.text : measure.elidedText(label.text, Text.ElideMiddle, label.line ? w : w * 1.62) }
         color: label.ink
         horizontalAlignment: label.line ? Text.AlignLeft : Text.AlignHCenter

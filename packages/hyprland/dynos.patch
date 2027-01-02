@@ -1464,6 +1464,33 @@ index ed8bea0..ba31eba 100644
      uint64_t                  m_sessionID        = 0;
      uint64_t                  m_sessionSerial    = 0;
  
+diff --git a/src/managers/input/trackpad/TrackpadGestures.cpp b/src/managers/input/trackpad/TrackpadGestures.cpp
+index 87852b6..80d2c19 100644
+--- a/src/managers/input/trackpad/TrackpadGestures.cpp
++++ b/src/managers/input/trackpad/TrackpadGestures.cpp
+@@ -125,8 +125,9 @@ void CTrackpadGestures::gestureUpdate(const IPointer::SSwipeUpdateEvent& e) {
+ 
+     m_currentTotalDelta += e.delta;
+ 
+-    // 5 was chosen because I felt like that's a good number.
+-    if (!m_activeGesture && (std::abs(m_currentTotalDelta.x) < 5 && std::abs(m_currentTotalDelta.y) < 5)) {
++    // dynOS: three fingers and more have gone 1 mm before libinput says so (packages/libinput), so their way is clear with the first step.
++    const double CLEAR = e.fingers >= 3 ? 2 : 5;
++    if (!m_activeGesture && (std::abs(m_currentTotalDelta.x) < CLEAR && std::abs(m_currentTotalDelta.y) < CLEAR)) {
+         LOG(Log::TRACE, "CTrackpadGestures::gestureUpdate (swipe): gesture delta too small to start considering, waiting");
+         return;
+     }
+@@ -198,8 +199,8 @@ void CTrackpadGestures::gestureUpdate(const IPointer::SPinchUpdateEvent& e) {
+     if (m_gestureFindFailed)
+         return;
+ 
+-    // 0.1 was chosen because I felt like that's a good number.
+-    if (!m_activeGesture && std::abs(e.scale - 1.F) < 0.1) {
++    // dynOS: the same is true of a pinch with four or five fingers
++    if (!m_activeGesture && std::abs(e.scale - 1.F) < (e.fingers >= 4 ? 0.03 : 0.1)) {
+         LOG(Log::TRACE, "CTrackpadGestures::gestureUpdate (pinch): gesture delta too small to start considering, waiting");
+         return;
+     }
 diff --git a/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.cpp b/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.cpp
 index a0ff175..28ab9b4 100644
 --- a/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.cpp
@@ -1517,7 +1544,7 @@ index 67e3381..5baa16b 100644
          m_failed = !copyShm();
      else if (m_buffer->dmabuf().success)
 diff --git a/src/managers/screenshare/ScreenshareManager.cpp b/src/managers/screenshare/ScreenshareManager.cpp
-index dc74b89..207f921 100644
+index dc74b89..c569c1a 100644
 --- a/src/managers/screenshare/ScreenshareManager.cpp
 +++ b/src/managers/screenshare/ScreenshareManager.cpp
 @@ -1,4 +1,5 @@
@@ -1534,11 +1561,29 @@ index dc74b89..207f921 100644
  }
  
  UP<CScreenshareSession> CScreenshareManager::newSession(wl_client* client, PHLMONITOR monitor) {
+@@ -144,7 +146,9 @@ WP<CScreenshareSession> CScreenshareManager::getManagedSession(eScreenshareType
+             case SHARE_MONITOR: return session->m_session->m_monitor == monitor;
+             case SHARE_WINDOW: return session->m_session->m_window == window;
+             case SHARE_WORKSPACE: return session->m_session->m_workspace == ws;
+-            case SHARE_REGION: return session->m_session->m_monitor == monitor && session->m_session->m_captureBox == captureBox;
++            // dynOS: as it was asked for. Against the box in pixels nothing fits on a scaled screen: every picture of a recording was
++            // then a session of its own, and the first picture of a session draws the whole screen anew.
++            case SHARE_REGION: return session->m_session->m_monitor == monitor && session->m_session->m_askedBox == captureBox;
+             case SHARE_NONE:
+             default: return false;
+         }
 diff --git a/src/managers/screenshare/ScreenshareManager.hpp b/src/managers/screenshare/ScreenshareManager.hpp
-index fa1eabd..7f39d46 100644
+index fa1eabd..919fdfa 100644
 --- a/src/managers/screenshare/ScreenshareManager.hpp
 +++ b/src/managers/screenshare/ScreenshareManager.hpp
-@@ -86,6 +86,7 @@ namespace Screenshare {
+@@ -80,12 +80,14 @@ namespace Screenshare {
+         PHLWINDOWREF                m_window;
+         SP<CWorkspaceCaptureSource> m_workspace;
+         CBox                        m_captureBox = {}; // given capture area in logical coordinates (see xdg_output)
++        CBox                        m_askedBox   = {}; // dynOS: the same as the client gave it: m_captureBox is scaled to pixels afterwards
+ 
+         wl_client*                  m_client = nullptr;
+         std::string                 m_name   = "";
  
          std::vector<DRMFormat>      m_formats;
          Vector2D                    m_bufferSize = Vector2D(0, 0);
@@ -1547,7 +1592,7 @@ index fa1eabd..7f39d46 100644
          SP<Render::IFramebuffer>    m_tempFB;
          SP<Render::CSceneResources> m_sceneResources;
 diff --git a/src/managers/screenshare/ScreenshareSession.cpp b/src/managers/screenshare/ScreenshareSession.cpp
-index a316081..1cfbcb6 100644
+index a316081..f9c8e7c 100644
 --- a/src/managers/screenshare/ScreenshareSession.cpp
 +++ b/src/managers/screenshare/ScreenshareSession.cpp
 @@ -1,4 +1,5 @@
@@ -1565,6 +1610,15 @@ index a316081..1cfbcb6 100644
      m_listeners.windowDestroyed      = m_window->m_events.unmap.listen([this]() { stop(); });
      m_listeners.windowSizeChanged    = m_window->m_events.resize.listen([this]() {
          calculateConstraints();
+@@ -46,7 +49,7 @@ CScreenshareSession::CScreenshareSession(PHLWINDOW window, wl_client* client) :
+ }
+ 
+ CScreenshareSession::CScreenshareSession(PHLMONITOR monitor, CBox captureRegion, wl_client* client) :
+-    m_type(SHARE_REGION), m_monitor(monitor), m_captureBox(captureRegion), m_client(client) {
++    m_type(SHARE_REGION), m_monitor(monitor), m_captureBox(captureRegion), m_askedBox(captureRegion), m_client(client) {
+     if UNLIKELY (!m_monitor)
+         return;
+ 
 @@ -88,6 +91,10 @@ void CScreenshareSession::stop() {
          return;
      m_stopped = true;
@@ -1667,6 +1721,33 @@ index 9d4637f..e743917 100644
          std::array<CRegion, DAMAGE_RING_PREVIOUS_LEN> m_previous;
          size_t                                        m_previousIdx = 0;
      };
+diff --git a/src/output/Monitor.cpp b/src/output/Monitor.cpp
+index 7775fca..eb3328c 100644
+--- a/src/output/Monitor.cpp
++++ b/src/output/Monitor.cpp
+@@ -2233,6 +2233,10 @@ void CMonitor::setDPMS(bool on) {
+         commitDPMSState(true);
+     } else {
+         // disable the monitor. Begin the animation, then do dpms on its end.
++        // dynOS: a screen that goes dark shows no frame of a lock that has just begun, and who locks would wait five seconds for it
++        // before the computer may sleep. It is only asked again: when this screen is on again, it has to show the lock like any other
++        if (g_pSessionLockManager)
++            g_pSessionLockManager->onLockscreenRenderedOnMonitor(MONITOR_INVALID);
+         m_dpmsBlackOpacity->setCallbackOnEnd(nullptr);
+         m_dpmsBlackOpacity->setValueAndWarp(0.F);
+         *m_dpmsBlackOpacity = 1.F;
+@@ -2241,6 +2245,11 @@ void CMonitor::setDPMS(bool on) {
+                 if (!self)
+                     return;
+ 
++                // dynOS: what was drawn last is the first thing seen when the screen is on again. Without animations nothing black was drawn yet
++                static auto PANIMATIONS = CConfigValue<Config::INTEGER>("animations:enabled");
++                if (!*PANIMATIONS)
++                    g_pHyprRenderer->renderMonitor(m_self.lock());
++
+                 // commit DPMS to disable the monitor, it's fully black now
+                 commitDPMSState(false);
+             },
 diff --git a/src/output/MonitorResources.cpp b/src/output/MonitorResources.cpp
 index 4cc4d1b..0d600bb 100644
 --- a/src/output/MonitorResources.cpp

@@ -8,6 +8,9 @@ export QT_QPA_GENERIC_PLUGINS=dynos-keys                 # Qt apps show the keys
 export DYNOS_DYNIO=$XDG_RUNTIME_DIR/dynio.sock          # Dynio, for its panel in the island
 export QSG_ATLAS_WIDTH=1024 QSG_ATLAS_HEIGHT=1024      # small pictures of a Qt window share one of 4 MB: Qt makes one of 32 MB for each large window
 [[ -x /usr/lib/dynos/wallpaper ]] && export DYNOS_WALLPAPER=/usr/lib/dynos/wallpaper      # lays the wallpaper there for the island and keeps nothing
+export DYNOS_LOCK_PICTURES=$HOME/.local/state/dynos/lock                                  # and keeps its picture here, for the lock screen (hyprlock.conf)
+mkdir -p "$DYNOS_LOCK_PICTURES"; find "$DYNOS_LOCK_PICTURES" -maxdepth 1 -type f \( -name '*.jpg.*' -o -name '.*' \) -delete      # what was being written when the computer went off
+[[ -e $DYNOS_LOCK_PICTURES/none.conf ]] || : > "$DYNOS_LOCK_PICTURES/none.conf"           # hyprlock wants to find something there
 export RUSTICL_ENABLE=iris,radeonsi                     # OpenCL on the graphics chip: Mesa offers it only when asked
 if [[ ! -d $conf/quickshell/dynoshell ]]; then
     ( cd /usr/share/dynos/dynoshell && bash scripts/install.sh --yes --hyprland-config --no-autostart ) >"$log/dynoshell.log" 2>&1
@@ -17,6 +20,13 @@ elif ! cmp -s /usr/share/dynos/dynoshell/.dynos-build "$conf/quickshell/dynoshel
     find "${XDG_STATE_HOME:-$HOME/.local/state}/dynoshell/backups" -mindepth 1 -maxdepth 1 -type d -name 'dynoshell-2*' 2>/dev/null | LC_ALL=C sort | head -n -2 | while IFS= read -r old; do rm -rf -- "$old"; done
 fi
 [[ -e $conf/hypr/hyprlock.conf ]] || cp "$skel/hyprlock.conf" "$conf/hypr/hyprlock.conf"
+sed -i 's/^\(    animation = fadeOut, 1, \)3, smooth$/\11.5, smooth/' "$conf/hypr/hyprlock.conf"      # as dynOS brought it at first: nothing can be used before it has faded
+# Until January 2027 it showed the screen from before, blurred. Where that is as dynOS brought it, it becomes the wallpaper.
+lock=$(< "$conf/hypr/hyprlock.conf") old=$'background {\n    monitor =\n    path = screenshot\n    color = rgb(12151C)\n    blur_size = 10\n    blur_passes = 4\n    noise = 0\n    contrast = 1\n    brightness = 0.76\n    vibrancy = 0.15\n}'
+if [[ $lock == *"$old"* ]]; then
+    new=$(sed -n '/^# Behind it lies the wallpaper/,/^source = /p' "$skel/hyprlock.conf")
+    [[ -z $new ]] || printf '%s\n' "${lock/"$old"/"$new"}" > "$conf/hypr/hyprlock.conf"
+fi
 [[ -e $conf/hypr/hypridle.conf ]] || cp "$skel/hypridle.conf" "$conf/hypr/hypridle.conf"
 [[ -e $conf/hypr/xdph.conf ]] || cp "$skel/xdph.conf" "$conf/hypr/xdph.conf"
 # Timbre (Easy Effects) works on after its window is closed, as an app of a Mac does: without a second icon in the bar for it.

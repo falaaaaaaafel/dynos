@@ -9,6 +9,7 @@ for the office have only their own, on the glass of the window), the colours of 
 names the first authors' apps where dynOS has its own names, no offer of theirs, memory, start time, rest, and how long a frame
 of the interface takes. The test asks for the menus at once, as the island of dynOS does, so the pictures show what a person sees.
 WGPU_BACKEND=gl or vulkan chooses how the app draws."""
+import atexit
 import collections
 import glob
 import json
@@ -89,6 +90,18 @@ class Desktop:
             raise SystemExit("sway did not start:\n" + read(log)[-2000:])
         os.environ["SWAYSOCK"] = glob.glob(run + "/sway-ipc.*")[0]
         os.environ["WAYLAND_DISPLAY"] = os.path.basename(displays()[0])
+
+    def keyboard(self, there):
+        """Needed for every key. Each wtype brings a keyboard and takes it away again, and where that is the only one, an app learns of it
+        after the first keys are gone. This one stays and only sleeps. At rest it is away: a text cursor blinks only with one, and
+        each time it does costs a lot where there is no graphics card."""
+        if there:
+            self.sleeping = subprocess.Popen(["wtype", "-s", "3600000"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            atexit.register(self.sleeping.terminate)
+            time.sleep(.5)
+        else:
+            self.sleeping.terminate()
+            self.sleeping.wait()
 
     def new_user(self):
         """A home folder in which no app was used yet."""
@@ -185,6 +198,13 @@ class App:
     def window(self):
         return next(iter(self.desktop.windows(self.process)), {}) if self.alive() else {}
 
+    def border(self):
+        """What sway says of the window's border: "csd" where the app wants no title bar. It says so only while the window floats."""
+        out("swaymsg", f"[pid={self.process.pid}] floating enable")
+        border = until(lambda: self.window().get("type") == "floating_con" and self.window().get("border"), 5)
+        out("swaymsg", f"[pid={self.process.pid}] floating disable")
+        return border
+
     def memory(self):
         return round(int(re.search(r"^Pss:\s+(\d+)", read(f"/proc/{self.process.pid}/smaps_rollup"), re.M).group(1)) / 1024)
 
@@ -221,7 +241,8 @@ class App:
         return read(self.times).count("\n")
 
     def said(self):
-        return sorted(set(read(self.texts).splitlines()))
+        """Every text that was laid out. Long sentences are laid out word by word too: a name after "on" or "the" is a part of one."""
+        return sorted(set(re.sub(r"^(on|the)\n\w+Craft$", r"\1", read(self.texts), flags=re.M).splitlines()))
 
     def end(self):
         self.process.send_signal(signal.SIGTERM)
@@ -308,6 +329,9 @@ def main():
     desktop = Desktop(folder)
     result = {"app": app, "backend": os.environ.get("WGPU_BACKEND", "as it chooses")}
     desktop.set_look(dark=True)
+    if app in ONE_BAR:
+        # Without it the bar is compared with the wrong colour.
+        check("the desktop behind the windows has its colour", bool(until(lambda: pixels(desktop.picture("desktop"), 0, 0, 1, 1) == [[BEHIND]], 10, .3)))
     print("== a new window")
     first = App(desktop, program, app)
     if not check("the window opens", bool(first.window()), f"{first.start:.1f} s"):
@@ -318,7 +342,7 @@ def main():
     check("the window has the name of the app", first.window().get("app_id") == f"org.dynos-crafts.{name}", first.window().get("app_id"))
     until(first.menus, 20, .3)
     part = share(desktop.settled(app + "-dark"), COLOURS["dark"])
-    border = first.window().get("border")
+    border = first.border()
     if app in ONE_BAR:
         check("its own title row is the title bar", border == "csd", border)
         look_at_bar(desktop.settled(app + "-dark"))
@@ -327,6 +351,7 @@ def main():
     check("dark: the colours of dynOS", part > .08, f"{part:.0%} of the picture")
     result["memory_mb"] = first.memory()
     look_at_rest(first, result, "")
+    desktop.keyboard(True)
     result["interface"] = spread(under_keys(first, ("Down", "Up"), 60))
     check("a frame of the interface takes less than 8 ms", result["interface"]["frames"] > 20 and result["interface"]["median_ms"] < 8, result["interface"])
 
@@ -344,6 +369,7 @@ def main():
     said = first.said()
     check("texts were read", len(said) > 60, len(said))
     first.end()
+    desktop.keyboard(False)
 
     if file:
         print("== a file")
@@ -362,6 +388,7 @@ def main():
             until(lambda: share(desktop.picture(app + "-file-light"), COLOURS["light"]) > .08, 10, .5)
             desktop.settled(app + "-file-light")
             desktop.set_look(dark=True)
+            desktop.keyboard(True)
             look_at_menus(app + "-file", desktop, second)
         said += second.said()
         second.end()

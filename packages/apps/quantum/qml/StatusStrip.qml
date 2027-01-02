@@ -14,7 +14,7 @@ Item {
     readonly property var units: pane ? Units.others(pane.term.selected) : []
     Binding { target: strip.session; property: "watched"; value: true; when: strip.visible && strip.session !== null && Qt.application.state !== Qt.ApplicationSuspended; restoreMode: Binding.RestoreBinding }
 
-    component Word: Text { anchors.verticalCenter: parent.verticalCenter; color: strip.look.quiet; elide: Text.ElideMiddle; font { family: strip.look.font; pixelSize: 11; features: ({ "tnum": 1 }) } }
+    component Word: Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; color: strip.look.quiet; elide: Text.ElideMiddle; font { family: strip.look.font; pixelSize: 11; features: ({ "tnum": 1 }) } }
     component Sign: Glyph { anchors.verticalCenter: parent.verticalCenter; size: 12; line: 2; color: strip.look.quiet }
 
     function bytes(b) { return b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB" }

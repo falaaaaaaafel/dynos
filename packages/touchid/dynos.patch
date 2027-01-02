@@ -1,0 +1,1644 @@
+diff --git a/t2-services/shared/protocols/t2-bridgexpc/src/remote.rs b/t2-services/shared/protocols/t2-bridgexpc/src/remote.rs
+index 9154228..ac75ca6 100644
+--- a/t2-services/shared/protocols/t2-bridgexpc/src/remote.rs
++++ b/t2-services/shared/protocols/t2-bridgexpc/src/remote.rs
+@@ -75,6 +75,8 @@ impl Connection {
+         socket
+             .bind_device(Some(interface.as_bytes()))
+             .context("bind socket to CDC-NCM interface")?;
++        // A frame goes out in two writes; without this the second waits until the T2 has acknowledged the first.
++        socket.set_tcp_nodelay(true)?;
+         socket.set_read_timeout(Some(io_timeout))?;
+         socket.set_write_timeout(Some(Duration::from_secs(30)))?;
+         socket
+diff --git a/t2-services/t2-touchid/cli/mod.rs b/t2-services/t2-touchid/cli/mod.rs
+index 6ee3e05..ff32699 100644
+--- a/t2-services/t2-touchid/cli/mod.rs
++++ b/t2-services/t2-touchid/cli/mod.rs
+@@ -9,6 +9,8 @@ pub struct Config {
+     pub flags: u32,
+     /// Linux account that gets the enrolled fingers bound to it automatically.
+     pub bind_user: Option<String>,
++    /// Where fprintd keeps its prints.
++    pub store: String,
+ }
+ 
+ pub fn config() -> Result<Config> {
+@@ -38,5 +40,5 @@ pub fn config() -> Result<Config> {
+             other => bail!("unknown argument {other}"),
+         }
+     }
+-    Ok(Config { socket, user_id, flags, bind_user })
++    Ok(Config { socket, user_id, flags, bind_user, store: crate::fprint::STORE.to_owned() })
+ }
+diff --git a/t2-services/t2-touchid/daemon/asks.rs b/t2-services/t2-touchid/daemon/asks.rs
+new file mode 100644
+index 0000000..f88ef8a
+--- /dev/null
++++ b/t2-services/t2-touchid/daemon/asks.rs
+@@ -0,0 +1,94 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Copyright (C) 2026 dynOS contributors
++
++//! Hears from fprintd itself when it waits for a finger and when it no longer does: its device says so with the property
++//! `finger-needed`. The open socket says less. A lock screen keeps the device for as long as the screen is locked, also
++//! while nothing is being verified, and a scan that arrives then is kept for the next question.
++
++use std::collections::HashMap;
++use std::sync::Arc;
++use std::thread;
++use std::time::Duration;
++
++use zbus::blocking::{Connection, MessageIterator, fdo::DBusProxy};
++use zbus::message::Type;
++use zbus::zvariant::Value;
++
++use crate::bell::Bell;
++use crate::{IDLE_POLL, fprint, log};
++
++const FPRINT: &str = "net.reactivated.Fprint";
++const DEVICE: &str = "net.reactivated.Fprint.Device";
++const DEVICE_PATH: &str = "/net/reactivated/Fprint/Device/0";
++const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
++const NEEDED: &str = "finger-needed";
++
++pub fn watch(bell: &Arc<Bell>, socket: &str) {
++    let (bell, socket) = (Arc::clone(bell), socket.to_owned());
++    thread::spawn(move || {
++        loop {
++            if let Err(error) = listen(&bell) {
++                log(&format!("fprintd cannot be heard on the bus, looking at its socket instead: {error}"));
++            }
++            // As before there was a bus to listen to. It is tried again from time to time.
++            for _ in 0..40 {
++                bell.set_asking(fprint::device_is_open(&socket));
++                thread::sleep(IDLE_POLL);
++            }
++        }
++    });
++}
++
++fn listen(bell: &Bell) -> zbus::Result<()> {
++    let connection = Connection::system()?;
++    let messages = MessageIterator::from(&connection);
++    let bus = DBusProxy::new(&connection)?;
++    for rule in [
++        format!("type='signal',sender='{FPRINT}',interface='{PROPERTIES}',member='PropertiesChanged',arg0='{DEVICE}'"),
++        format!("type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='{FPRINT}'"),
++    ] {
++        bus.add_match_rule(rule.as_str().try_into()?)?;
++    }
++    let mut owner = bus.get_name_owner(FPRINT.try_into()?).ok().map(|name| name.to_string());
++    let mut asking = false;
++    if let Some(owner) = &owner
++        && let Ok(reply) = connection.call_method(Some(owner.as_str()), DEVICE_PATH, Some(PROPERTIES), "Get", &(DEVICE, NEEDED))
++        && let Ok(Value::Bool(needed)) = reply.body().deserialize::<Value<'_>>()
++    {
++        asking = needed;
++    }
++    bell.set_asking(asking);
++
++    for message in messages {
++        let message = message?;
++        let header = message.header();
++        if header.message_type() != Type::Signal {
++            continue;
++        }
++        let (sender, member) = (header.sender().map(|name| name.as_str()), header.member().map(|name| name.as_str()));
++        match member {
++            Some("NameOwnerChanged") if sender == Some("org.freedesktop.DBus") => {
++                let (name, _, new): (String, String, String) = message.body().deserialize()?;
++                if name == FPRINT {
++                    owner = (!new.is_empty()).then_some(new);
++                    bell.set_asking(false);
++                }
++            }
++            // Every program may send anybody a signal that looks like this one: only the word of fprintd counts.
++            Some("PropertiesChanged") if sender.is_some() && sender == owner.as_deref() => {
++                let body = message.body();
++                let Ok((_, changed, _)) = body.deserialize::<(&str, HashMap<&str, Value<'_>>, Vec<&str>)>() else {
++                    continue;
++                };
++                if let Some(Value::Bool(needed)) = changed.get(NEEDED) {
++                    bell.set_asking(*needed);
++                }
++            }
++            _ => {}
++        }
++    }
++    Err(zbus::Error::Failure("the bus is gone".into()))
++}
++
++/// Something that must be heard soon after it happens.
++pub const SOON: Duration = Duration::from_millis(30);
+diff --git a/t2-services/t2-touchid/daemon/bell.rs b/t2-services/t2-touchid/daemon/bell.rs
+new file mode 100644
+index 0000000..e2ff0af
+--- /dev/null
++++ b/t2-services/t2-touchid/daemon/bell.rs
+@@ -0,0 +1,112 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Copyright (C) 2026 dynOS contributors
++
++//! What the other threads tell the main loop, and the bell that wakes it at once. Without it the loop looked four times a
++//! second whether fprintd asks, and noticed a wake or a password only when its current wait was over.
++
++use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
++use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
++use std::time::{Duration, Instant};
++
++pub struct Bell {
++    bell: OwnedFd,
++    asking: AtomicBool,
++    sleeping: AtomicBool,
++    woken: AtomicBool,
++    cancelled: AtomicBool,
++}
++
++impl Bell {
++    pub fn new() -> std::io::Result<Self> {
++        let fd = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
++        if fd < 0 {
++            return Err(std::io::Error::last_os_error());
++        }
++        Ok(Self {
++            bell: unsafe { OwnedFd::from_raw_fd(fd) },
++            asking: AtomicBool::new(false),
++            sleeping: AtomicBool::new(false),
++            woken: AtomicBool::new(false),
++            cancelled: AtomicBool::new(false),
++        })
++    }
++
++    fn ring(&self) {
++        let one = 1u64;
++        unsafe { libc::write(self.bell.as_raw_fd(), (&raw const one).cast(), 8) };
++    }
++
++    /// fprintd waits for a finger right now. Only then may the sensor look for one, and only then may a match be reported:
++    /// libfprint keeps a scan that nobody waits for and gives it to whoever asks next.
++    pub fn set_asking(&self, asking: bool) {
++        if self.asking.swap(asking, SeqCst) != asking {
++            self.ring();
++        }
++    }
++    pub fn asking(&self) -> bool {
++        self.asking.load(SeqCst)
++    }
++
++    pub fn fall_asleep(&self) {
++        self.sleeping.store(true, SeqCst);
++        self.ring();
++    }
++    /// The Mac slept: the session with the sensor is dead.
++    pub fn wake_up(&self) {
++        self.woken.store(true, SeqCst);
++        self.sleeping.store(false, SeqCst);
++        self.ring();
++    }
++    pub fn sleeping(&self) -> bool {
++        self.sleeping.load(SeqCst)
++    }
++    pub fn woken(&self) -> bool {
++        self.woken.load(SeqCst)
++    }
++    pub fn take_woken(&self) -> bool {
++        self.woken.swap(false, SeqCst)
++    }
++
++    pub fn cancel(&self) {
++        self.cancelled.store(true, SeqCst);
++        self.ring();
++    }
++    pub fn cancelled(&self) -> bool {
++        self.cancelled.load(SeqCst)
++    }
++    pub fn take_cancelled(&self) -> bool {
++        self.cancelled.swap(false, SeqCst)
++    }
++
++    /// Everything that was rung so far is heard; what is read from the flags after this is at least as new.
++    pub fn hush(&self) {
++        let mut count = 0u64;
++        unsafe { libc::read(self.bell.as_raw_fd(), (&raw mut count).cast(), 8) };
++    }
++
++    /// Until somebody rings, at most `limit`.
++    pub fn wait(&self, limit: Duration) {
++        let mut on = libc::pollfd { fd: self.bell.as_raw_fd(), events: libc::POLLIN, revents: 0 };
++        unsafe { libc::poll(&mut on, 1, limit.as_millis().min(i32::MAX as u128) as i32) };
++        self.hush();
++    }
++
++    /// Until `done`, at most `limit`. Whether it is done.
++    pub fn wait_until(&self, limit: Duration, done: impl Fn(&Self) -> bool) -> bool {
++        let end = Instant::now() + limit;
++        while !done(self) {
++            let left = end.saturating_duration_since(Instant::now());
++            if left.is_zero() {
++                return false;
++            }
++            self.wait(left + Duration::from_millis(1));
++        }
++        true
++    }
++}
++
++impl AsFd for Bell {
++    fn as_fd(&self) -> BorrowedFd<'_> {
++        self.bell.as_fd()
++    }
++}
+diff --git a/t2-services/t2-touchid/daemon/fprint.rs b/t2-services/t2-touchid/daemon/fprint.rs
+index 4028b4c..4d3d78d 100644
+--- a/t2-services/t2-touchid/daemon/fprint.rs
++++ b/t2-services/t2-touchid/daemon/fprint.rs
+@@ -4,9 +4,10 @@
+ //! Client side of libfprint's virtual storage device socket. The device reads
+ //! one command per connection and closes it, so every command connects afresh.
+ 
+-use std::io::Write;
++use std::io::{Read, Write};
+ use std::os::unix::net::UnixStream;
+ use std::path::Path;
++use std::time::Duration;
+ 
+ use anyhow::Result;
+ use t2_biometrickit::Identity;
+@@ -30,10 +31,18 @@ fn socket_table_contains(sockets: &str, path: &str) -> bool {
+         .any(|line| line.split_whitespace().nth(7) == Some(path))
+ }
+ 
++/// How long a command may take to be read. libfprint is mostly through with it in less than a millisecond.
++const READ_WITHIN: Duration = Duration::from_millis(150);
++
++/// Send one command and wait until libfprint has read it: it then closes the
++/// connection. It handles one connection at a time and drops the one before,
++/// so the next command may only come after that.
+ pub fn send(path: &str, command: &str) -> Result<()> {
+     let mut stream = UnixStream::connect(path)?;
+     stream.write_all(command.as_bytes())?;
+     stream.flush()?;
++    stream.set_read_timeout(Some(READ_WITHIN))?;
++    let _ = stream.read(&mut [0u8; 16]);
+     Ok(())
+ }
+ 
+diff --git a/t2-services/t2-touchid/daemon/keyboard.rs b/t2-services/t2-touchid/daemon/keyboard.rs
+index a8e734a..fe92536 100644
+--- a/t2-services/t2-touchid/daemon/keyboard.rs
++++ b/t2-services/t2-touchid/daemon/keyboard.rs
+@@ -18,15 +18,17 @@ use std::{
+ 
+ use anyhow::{Context, Result, anyhow};
+ use input::{
+-    Libinput, LibinputInterface,
++    DeviceCapability, Libinput, LibinputInterface, SendEventsMode,
+     event::{
+-        Event, EventTrait,
++        DeviceEvent, Event, EventTrait,
+         keyboard::{KeyState, KeyboardEvent, KeyboardEventTrait},
+     },
+ };
+ use input_linux::Key;
+ use libc::{O_ACCMODE, O_RDONLY, O_RDWR, O_WRONLY, pollfd};
+ 
++use crate::bell::Bell;
++
+ struct Interface;
+ 
+ impl LibinputInterface for Interface {
+@@ -46,7 +48,7 @@ impl LibinputInterface for Interface {
+     }
+ }
+ 
+-pub fn watch_escape(verifying: Arc<AtomicBool>, cancel_requested: Arc<AtomicBool>) -> Result<()> {
++pub fn watch_escape(verifying: Arc<AtomicBool>, bell: Arc<Bell>) -> Result<()> {
+     let (ready_sender, ready_receiver) = mpsc::sync_channel(1);
+     thread::Builder::new()
+         .name("touch-id-keyboard".to_owned())
+@@ -59,7 +61,7 @@ pub fn watch_escape(verifying: Arc<AtomicBool>, cancel_requested: Arc<AtomicBool
+             if ready_sender.send(Ok(())).is_err() {
+                 return;
+             }
+-            if let Err(error) = listen(&mut input, &verifying, &cancel_requested) {
++            if let Err(error) = listen(&mut input, &verifying, &bell) {
+                 eprintln!("t2-touchid: keyboard monitor stopped: {error:#}");
+             }
+         })?;
+@@ -72,7 +74,7 @@ pub fn watch_escape(verifying: Arc<AtomicBool>, cancel_requested: Arc<AtomicBool
+ fn listen(
+     input: &mut Libinput,
+     verifying: &AtomicBool,
+-    cancel_requested: &AtomicBool,
++    bell: &Bell,
+ ) -> Result<()> {
+     loop {
+         let mut descriptor = pollfd {
+@@ -92,17 +94,34 @@ fn listen(
+             .dispatch()
+             .map_err(|error| anyhow!("dispatch keyboard input: {error}"))?;
+         for event in &mut *input {
++            // Only keys matter. A trackpad speaks a hundred times a second while a finger is on it; it is not read at all.
++            if let Event::Device(DeviceEvent::Added(added)) = &event
++                && !added.device().has_capability(DeviceCapability::Keyboard)
++            {
++                let _ = added.device().config_send_events_set_mode(SendEventsMode::DISABLED);
++            }
+             if let Event::Keyboard(KeyboardEvent::Key(key)) = event
+                 && key.key() == Key::Esc as u32
+                 && key.key_state() == KeyState::Pressed
+                 && verifying.load(Ordering::Acquire)
++                && !screen_is_locked()
+             {
+                 eprintln!(
+                     "t2-touchid: Escape observed during verification from {}",
+                     key.device().name()
+                 );
+-                cancel_requested.store(true, Ordering::Release);
++                bell.cancel();
+             }
+         }
+     }
+ }
++
++/// On the lock screen Escape clears the password or only wakes the display. hyprlock reads the keys itself, takes the finger
++/// and the password at the same time, and would not ask for a finger again after an error.
++fn screen_is_locked() -> bool {
++    std::fs::read_dir("/proc").is_ok_and(|processes| {
++        processes.flatten().any(|process| {
++            std::fs::read(process.path().join("comm")).is_ok_and(|name| name == b"hyprlock\n")
++        })
++    })
++}
+diff --git a/t2-services/t2-touchid/daemon/main.rs b/t2-services/t2-touchid/daemon/main.rs
+index fac553c..b60cc04 100644
+--- a/t2-services/t2-touchid/daemon/main.rs
++++ b/t2-services/t2-touchid/daemon/main.rs
+@@ -9,32 +9,48 @@
+ //! into match mode only while someone is actually standing in front of a
+ //! password prompt. Anything else would let a finger touched at an idle moment
+ //! satisfy a later sudo, because libfprint queues a scan that arrives while no
+-//! operation is pending.
++//! operation is pending. Within that time fprintd itself says when it waits for
++//! a finger (see asks.rs); the sensor is armed then and only then.
+ 
+ #[path = "../cli/mod.rs"]
+ mod cli;
+ use cli::{Config, config};
+ 
++mod asks;
++mod bell;
+ mod fprint;
+ mod keyboard;
+ mod resume;
+ mod signal;
+ 
+-use std::sync::atomic::{AtomicBool, Ordering};
++use std::os::fd::AsFd;
+ use std::sync::Arc;
++use std::sync::atomic::{AtomicBool, Ordering};
+ use std::thread::sleep;
+ use std::time::{Duration, Instant};
+ 
+ use anyhow::Result;
++use bell::Bell;
+ use signal::{Signal, State};
+-use t2_biometrickit::{Event, Identity, Session, proto};
++use t2_biometrickit::{Event, Identity, Link, Session, proto};
+ 
+ const IDLE_POLL: Duration = Duration::from_millis(250);
+ const MATCH_WINDOW: Duration = Duration::from_secs(10);
+-const EVENT_WAIT: Duration = Duration::from_millis(500);
+-/// libfprint handles one connection at a time and drops the previous one, so a
+-/// probe fired straight after a scan would discard the scan itself.
++/// A finger that is being read when the window ends gets this much longer.
++const LAST_FINGER: Duration = Duration::from_secs(2);
+ const SETTLE: Duration = Duration::from_millis(750);
++/// One touch answers one question. The finger needs a moment to leave the
++/// sensor; a question that follows at once is not for the same touch.
++const AFTER_MATCH: Duration = Duration::from_secs(1);
++/// A finger that is there this soon after the sensor was armed was there before.
++const RESTED: Duration = Duration::from_millis(150);
++/// The first try to reach the sensor again after a failure, twice as long each
++/// time until it is SETTLE: after a resume the link is back in a moment.
++const REACH_AGAIN: Duration = Duration::from_millis(50);
++/// So many attempts in a row that end with an error are more than a session that died.
++const FAILURES: u32 = 3;
++/// Before the sleep there is no time to wait for replies.
++const BEFORE_SLEEP: Duration = Duration::from_millis(300);
+ /// Between two commands; long enough that libfprint has read the first.
+ const BETWEEN: Duration = Duration::from_millis(150);
+ /// After resume the link needs a moment to carry traffic. While fprintd is
+@@ -66,22 +82,47 @@ const LAST_MACOS_UID: u32 = 520;
+ 
+ fn main() -> Result<()> {
+     let config = config()?;
++    let bell = Arc::new(Bell::new()?);
++    let verifying = Arc::new(AtomicBool::new(false));
++    if let Err(error) = keyboard::watch_escape(Arc::clone(&verifying), Arc::clone(&bell)) {
++        log(&format!("Escape key monitor unavailable: {error:#}"));
++    }
++    resume::watch(&bell);
++    asks::watch(&bell, &config.socket);
++    run(config, &bell, &verifying, &mut open_sensor)
++}
++
++/// Where the sensor was the last time, or wherever it is now. That it is
++/// still there saves a ping, two programs and a question to bridgeOS.
++fn open_sensor(last: Option<&Link>) -> Result<Session> {
++    let Some(link) = last else {
++        return Session::open(None, None);
++    };
++    Session::open_at(link).or_else(|error| {
++        let session = Session::open(None, None)?;
++        log(&format!("the sensor was no longer where it was: {error:#}"));
++        Ok(session)
++    })
++}
++
++fn run(
++    config: Config,
++    bell: &Bell,
++    verifying: &AtomicBool,
++    open: &mut dyn FnMut(Option<&Link>) -> Result<Session>,
++) -> Result<()> {
+     let mut session: Option<Session> = None;
++    let mut link: Option<Link> = None;
+     let mut identities: Vec<Identity> = Vec::new();
+     let mut stages_set = false;
+     let mut user_id = config.user_id;
+     let mut bind_pending = config.bind_user.is_some();
+     let mut prompt = Signal::new();
+-    let mut wait_for_fprintd_close = false;
+-    let verifying = Arc::new(AtomicBool::new(false));
+-    let cancel_requested = Arc::new(AtomicBool::new(false));
+-    if let Err(error) =
+-        keyboard::watch_escape(Arc::clone(&verifying), Arc::clone(&cancel_requested))
+-    {
+-        log(&format!("Escape key monitor unavailable: {error:#}"));
+-    }
+-    let resumed = resume::watch();
+     let mut unreachable_since: Option<Instant> = None;
++    let mut unreachable_why = String::new();
++    let mut again_in = REACH_AGAIN;
++    let mut missed: Option<Instant> = None;
++    let mut failures = 0;
+     log(&format!(
+         "watching {} for uid {} with flags {:#x}",
+         config.socket,
+@@ -90,28 +131,49 @@ fn main() -> Result<()> {
+     ));
+ 
+     loop {
+-        // The suspend kills the held session silently; drop it on resume so the
+-        // next prompt opens a fresh one instead of blocking on a dead socket.
+-        if resumed.swap(false, Ordering::Relaxed) && session.take().is_some() {
+-            log("dropping the sensor session after resume");
++        // The suspend kills the held session silently; drop it so the next
++        // prompt opens a fresh one instead of blocking on a dead socket.
++        if bell.take_woken() {
++            again_in = REACH_AGAIN;
++            unreachable_since = None;
++            if session.take().is_some() {
++                log("dropping the sensor session after resume");
++            }
++        }
++        if bell.sleeping() {
++            if let Some(mut session) = session.take() {
++                session.hurry(BEFORE_SLEEP);
++                let _ = session.cancel();
++                log("the sensor rests while this Mac sleeps");
++            }
++            prompt.set(State::Idle);
++            bell.wait(Duration::from_secs(60));
++            continue;
+         }
+ 
+         // A session is needed for both binding and matching, so keep one open
+         // and reopen it if it drops. Holding it does not arm the sensor; only
+         // start_match does that.
+         if session.is_none() {
+-            match Session::open(None, None) {
++            let began = Instant::now();
++            match open(link.as_ref()) {
+                 Ok(mut opened) => {
+                     log("BiometricKit session open");
++                    log(&format!("the sensor was ready after {} ms", began.elapsed().as_millis()));
++                    link = Some(opened.link().clone());
+                     (user_id, identities) = find_fingers(&mut opened, user_id);
+                     session = Some(opened);
+                 }
+                 Err(error) => {
+-                    log(&format!("cannot reach the sensor: {error:#}"));
++                    let why = format!("cannot reach the sensor: {error:#}");
++                    if why != unreachable_why {
++                        log(&why);
++                        unreachable_why = why;
++                    }
+                     // Only fall the prompt back to the password once the sensor
+                     // has stayed unreachable past the grace window; a link
+                     // returning after resume settles well within it.
+-                    if fprint::device_is_open(&config.socket) {
++                    if bell.asking() {
+                         let since = *unreachable_since.get_or_insert_with(Instant::now);
+                         if since.elapsed() >= REACH_GRACE {
+                             fprint::report_failure(&config.socket);
+@@ -120,11 +182,14 @@ fn main() -> Result<()> {
+                     } else {
+                         unreachable_since = None;
+                     }
+-                    sleep(SETTLE);
++                    bell.wait_until(again_in, |bell| bell.woken() || bell.sleeping());
++                    again_in = SETTLE.min(again_in * 2);
+                     continue;
+                 }
+             }
+             unreachable_since = None;
++            unreachable_why.clear();
++            again_in = REACH_AGAIN;
+         }
+ 
+         // Bind the enrolled fingers to the installing account. This drives
+@@ -142,26 +207,18 @@ fn main() -> Result<()> {
+             continue;
+         }
+ 
+-        if wait_for_fprintd_close {
+-            if fprint::device_is_open(&config.socket) {
+-                sleep(IDLE_POLL);
+-                continue;
+-            }
+-            log("fprintd closed the cancelled request");
+-            wait_for_fprintd_close = false;
+-            stages_set = false;
+-        }
+-
+-        // libfprint only listens while fprintd holds the device open, which is
+-        // the duration of one authentication attempt.
+-        if !fprint::device_is_open(&config.socket) {
++        // After a bad read fprintd starts anew, and for a moment does not ask.
++        let again = missed.is_some_and(|then| then.elapsed() < 2 * AFTER_MATCH);
++        if !bell.asking() && !(again && bell.wait_until(asks::SOON, Bell::asking)) {
+             stages_set = false;
+             prompt.set(State::Idle);
+-            sleep(IDLE_POLL);
++            bell.wait(Duration::from_secs(60));
+             continue;
+         }
+         log("fprintd is asking for a finger");
+-        prompt.set(State::Waiting);
++        if !again {
++            prompt.set(State::Waiting); // otherwise it still says that it wants to see the finger once more
++        }
+ 
+         // The SEP reports an empty inventory while its biometric keybag is
+         // still locked (no password has unlocked it since the T2 last
+@@ -173,25 +230,41 @@ fn main() -> Result<()> {
+         }
+ 
+         // One touch is enough: the finger is already enrolled in the SEP.
+-        // Sent once per opening; repeating it mid-enrolment resets its progress.
++        // Sent once per question; repeating it mid-enrolment resets its progress.
+         if !stages_set {
+             stages_set = fprint::send(&config.socket, "SET_ENROLL_STAGES 1").is_ok();
+         }
+ 
+-        if let Err(error) = serve(
+-            session.as_mut().unwrap(),
+-            &config,
+-            &identities,
+-            &mut prompt,
+-            &verifying,
+-            &cancel_requested,
+-            &mut wait_for_fprintd_close,
+-        ) {
+-            log(&format!("attempt failed: {error:#}"));
+-            prompt.set(State::Failed);
+-            fprint::report_failure(&config.socket);
+-            session = None;
+-            sleep(SETTLE);
++        let served = serve(session.as_mut().unwrap(), &config, &identities, &mut prompt, verifying, bell);
++        failures = if served.is_ok() { 0 } else { failures + 1 };
++        match served {
++            Ok(Served::Matched) => {
++                bell.wait_until(AFTER_MATCH, |bell| bell.woken() || bell.sleeping());
++            }
++            // Often the finger was only put down badly, or is still on its way:
++            // look again at once. A finger that simply stays there and was not
++            // known twice is looked at again about once a second, as it ever was.
++            Ok(Served::Missed { rested }) => {
++                if rested && again {
++                    bell.wait_until(AFTER_MATCH, |bell| bell.woken() || bell.sleeping());
++                }
++                missed = Some(Instant::now());
++            }
++            Ok(Served::Nobody) => {}
++            // The session died, with a sleep or by itself, and fprintd still
++            // waits: open it again. An error ends Touch ID on a lock screen for
++            // as long as the screen stays locked, so fprintd only hears of it
++            // when it happens again and again, or the sensor stays away (above).
++            Err(error) => {
++                log(&format!("attempt failed: {error:#}"));
++                session = None;
++                if failures >= FAILURES {
++                    prompt.set(State::Failed);
++                    fprint::report_failure(&config.socket);
++                }
++                let pause = if failures >= FAILURES { SETTLE } else { REACH_AGAIN };
++                bell.wait_until(pause, |bell| bell.woken() || bell.sleeping());
++            }
+         }
+     }
+ }
+@@ -238,7 +311,7 @@ fn find_fingers(session: &mut Session, configured: u32) -> (u32, Vec<Identity>)
+ /// identity straight away, so nobody has to sit at the sensor for it, which is
+ /// what makes unattended installations and updates work.
+ fn bind_missing(config: &Config, user: &str, identities: &[Identity]) -> bool {
+-    let store = std::path::Path::new(fprint::STORE);
++    let store = std::path::Path::new(&config.store);
+     let mut all_bound = true;
+     for (slot, identity) in identities.iter().enumerate() {
+         let id = fprint::print_id(identity);
+@@ -301,6 +374,16 @@ fn log(message: &str) {
+     eprintln!("t2-touchid: {message}");
+ }
+ 
++/// How one attempt ended.
++enum Served {
++    /// A finger was recognised and fprintd knows it.
++    Matched,
++    /// It was not. Whether it lay there already when the sensor was armed.
++    Missed { rested: bool },
++    /// No finger came, or nobody waits for one any more.
++    Nobody,
++}
++
+ /// One authentication attempt: arm the sensor and report the identity that
+ /// matched. The socket is deliberately not probed while the match runs,
+ /// because every connection is a command channel and probing would disturb the
+@@ -311,17 +394,19 @@ fn serve(
+     identities: &[Identity],
+     prompt: &mut Signal,
+     verifying: &AtomicBool,
+-    cancel_requested: &AtomicBool,
+-    wait_for_fprintd_close: &mut bool,
+-) -> Result<()> {
++    bell: &Bell,
++) -> Result<Served> {
+     // First of all, before anything can take time: fprintd drops a stored
+     // finger the moment it finds the device does not have it, so the bound
+     // ones have to be back in place before it looks.
+     for identity in identities {
+         let id = fprint::print_id(identity);
+-        if fprint::is_bound(std::path::Path::new(fprint::STORE), &id) {
+-            fprint::send(&config.socket, &format!("INSERT {id}"))?;
+-            sleep(BETWEEN);
++        if fprint::is_bound(std::path::Path::new(&config.store), &id)
++            && let Err(error) = fprint::send(&config.socket, &format!("INSERT {id}"))
++        {
++            log(&format!("fprintd closed the sensor: {error}"));
++            bell.wait_until(SETTLE, |bell| !bell.asking());
++            return Ok(Served::Nobody);
+         }
+     }
+ 
+@@ -330,52 +415,24 @@ fn serve(
+         prompt.set(State::Failed);
+         fprint::report_failure(&config.socket);
+         sleep(SETTLE);
+-        return Ok(());
++        return Ok(Served::Nobody);
+     }
+ 
+     // Nothing else is sent before the match: every command reaches libfprint's
+     // state machine, and changing the enrolment stage count part way through
+     // an enrolment throws its progress away.
+-    cancel_requested.store(false, Ordering::Relaxed);
++    bell.take_cancelled();
+     session.start_match(config.flags, proto::NO_CREDENTIAL_SET)?;
++    let armed = Instant::now();
+     verifying.store(true, Ordering::Release);
+     log("put your finger on the sensor");
+-
+-    let deadline = Instant::now() + MATCH_WINDOW;
+-    let mut outcome = None;
+-    let mut cancelled = false;
+-    while Instant::now() < deadline {
+-        let event = match session.next_event(EVENT_WAIT) {
+-            Ok(event) => event,
+-            Err(error) => {
+-                verifying.store(false, Ordering::Release);
+-                return Err(error.into());
+-            }
+-        };
+-        if cancel_requested.swap(false, Ordering::AcqRel) {
+-            cancelled = true;
+-            break;
+-        }
+-        match event {
+-            Some(Event::MatchResult { slot, bytes }) => {
+-                log(&format!("match result: slot {slot:?}, {bytes} bytes"));
+-                outcome = Some(slot);
+-                break;
+-            }
+-            Some(Event::FingerDown) => {
+-                log("finger down");
+-                prompt.set(State::Scanning);
+-            }
+-            Some(Event::FingerUp) => log("finger up"),
+-            Some(Event::Status(code)) => log(&format!("status {code}")),
+-            Some(Event::Other { kind, bytes }) => {
+-                log(&format!("event {kind:#x}, {bytes} bytes"))
+-            }
+-            Some(Event::Statistics(_)) | None => {}
+-        }
+-    }
++    let outcome = watch_sensor(session, prompt, bell, armed);
+     verifying.store(false, Ordering::Release);
+-    cancelled |= cancel_requested.swap(false, Ordering::AcqRel);
++    let cancelled = bell.take_cancelled();
++    let outcome = outcome?;
++    if bell.sleeping() || bell.woken() {
++        return Ok(Served::Nobody); // and the session with it, in a moment
++    }
+     session.cancel()?;
+ 
+     if cancelled {
+@@ -386,29 +443,86 @@ fn serve(
+                 log(&format!("could not report cancellation to fprintd: {error:#}"));
+             }
+         }
+-        *wait_for_fprintd_close = true;
+         prompt.set(State::Idle);
+-        return Ok(());
++        bell.wait_until(SETTLE, |bell| !bell.asking());
++        return Ok(Served::Nobody);
+     }
+ 
+     match outcome {
+-        Some(Some(slot)) => {
++        // libfprint would keep it for whoever asks next.
++        Some(_) if !bell.asking() => {
++            log("a finger, but nobody waits for it any more");
++            Ok(Served::Nobody)
++        }
++        Some(Finger { slot: Some(slot), .. }) => {
+             let id = fprint::print_id(&identities[slot]);
+-            fprint::send(&config.socket, &format!("SCAN {id}"))?;
++            if let Err(error) = fprint::send(&config.socket, &format!("SCAN {id}")) {
++                log(&format!("a finger, but fprintd closed the sensor: {error}"));
++                return Ok(Served::Nobody);
++            }
+             log(&format!("recognised finger {slot}, told fprintd"));
+             prompt.set(State::Matched);
+-            sleep(SETTLE);
++            Ok(Served::Matched)
+         }
+-        Some(None) => {
++        Some(Finger { slot: None, rested }) => {
+             // A retry keeps fprintd's prompt standing so the finger can simply
+             // be placed again. Reporting a no-match instead would spend one of
+             // pam_fprintd's few attempts on what is usually a bad read.
+             log("not recognised, asking for the finger again");
+             prompt.set(State::Retry);
+-            fprint::send(&config.socket, "RETRY 0")?;
+-            sleep(SETTLE);
++            let _ = fprint::send(&config.socket, "RETRY 0");
++            Ok(Served::Missed { rested })
++        }
++        None => {
++            if bell.asking() {
++                log("nothing recognised, arming again");
++            } else {
++                log("fprintd no longer asks");
++            }
++            Ok(Served::Nobody)
+         }
+-        None => log("nothing recognised, arming again"),
+     }
+-    Ok(())
+ }
++
++struct Finger {
++    /// Which of the enrolled ones, None: not one of them.
++    slot: Option<usize>,
++    rested: bool,
++}
++
++/// Until the SEP has judged a finger, or there is a reason to stop looking.
++fn watch_sensor(session: &mut Session, prompt: &mut Signal, bell: &Bell, armed: Instant) -> Result<Option<Finger>> {
++    let mut deadline = armed + MATCH_WINDOW;
++    let mut rested = false;
++    loop {
++        let left = deadline.saturating_duration_since(Instant::now());
++        if left.is_zero() || bell.sleeping() || bell.woken() || bell.cancelled() {
++            return Ok(None);
++        }
++        if !bell.asking() && !bell.wait_until(asks::SOON, Bell::asking) {
++            return Ok(None);
++        }
++        match session.next_event_or(bell.as_fd(), left)? {
++            Some(Event::MatchResult { slot, bytes }) => {
++                log(&format!("match result: slot {slot:?}, {bytes} bytes"));
++                return Ok(Some(Finger { slot, rested }));
++            }
++            Some(Event::FingerDown) => {
++                log("finger down");
++                rested = armed.elapsed() < RESTED;
++                deadline = deadline.max(Instant::now() + LAST_FINGER);
++                prompt.set(State::Scanning);
++            }
++            Some(Event::FingerUp) => log("finger up"),
++            Some(Event::Status(code)) => log(&format!("status {code}")),
++            Some(Event::Other { kind, bytes }) => {
++                log(&format!("event {kind:#x}, {bytes} bytes"))
++            }
++            Some(Event::Statistics(_)) => {}
++            None => bell.hush(),
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests;
+diff --git a/t2-services/t2-touchid/daemon/resume.rs b/t2-services/t2-touchid/daemon/resume.rs
+index 78aeb71..33c0710 100644
+--- a/t2-services/t2-touchid/daemon/resume.rs
++++ b/t2-services/t2-touchid/daemon/resume.rs
+@@ -1,32 +1,44 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ // Copyright (C) 2026 André Eikmeyer <andre.eikmeyer@kait2en.org>
+ 
+-//! Watches systemd-logind for resume from suspend. The bridge holds a
+-//! BiometricKit session that the suspend kills silently; without notice it
+-//! would block for the socket timeout on the first prompt after waking, longer
+-//! than the login screen waits. logind's PrepareForSleep(false) signal marks
+-//! the wake, so the bridge can drop the dead session and open a fresh one
+-//! before fprintd asks.
++//! Watches for sleep and waking. The bridge holds a BiometricKit session that
++//! the suspend kills silently; without notice it would block for the socket
++//! timeout on the first prompt after waking, longer than the login screen
++//! waits. logind's PrepareForSleep signal marks both ends, so the bridge can
++//! give the session up before the sleep and open a fresh one before fprintd
++//! asks.
++//!
++//! logind says it only when all that runs after a sleep has run. The clock
++//! knows at once: a timer that is cancelled when the clock is set is also
++//! cancelled by the kernel when the system resumes, and the clock that counts
++//! the sleep has then run ahead of the one that does not.
+ 
++use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+ use std::sync::Arc;
+-use std::sync::atomic::{AtomicBool, Ordering};
+ use std::thread;
++use std::time::Duration;
+ 
+-/// Returns a flag set to true on each resume. Best effort: if logind or the
+-/// bus is unavailable the flag simply never fires and the bridge falls back to
+-/// noticing the dead session by timeout.
+-pub fn watch() -> Arc<AtomicBool> {
+-    let flag = Arc::new(AtomicBool::new(false));
+-    let handle = Arc::clone(&flag);
++use crate::bell::Bell;
++
++/// Best effort: if logind or the bus is unavailable, or the timer, the other
++/// one still tells, and without both the bridge falls back to noticing the
++/// dead session by timeout.
++pub fn watch(bell: &Arc<Bell>) {
++    let clock = Arc::clone(bell);
++    thread::spawn(move || {
++        if let Err(error) = watch_clock(&clock) {
++            eprintln!("t2-touchid: the clock does not tell of a resume: {error}");
++        }
++    });
++    let bell = Arc::clone(bell);
+     thread::spawn(move || {
+-        if let Err(error) = run(&handle) {
++        if let Err(error) = run(&bell) {
+             eprintln!("t2-touchid: resume watch unavailable: {error}");
+         }
+     });
+-    flag
+ }
+ 
+-fn run(flag: &AtomicBool) -> zbus::Result<()> {
++fn run(bell: &Bell) -> zbus::Result<()> {
+     let connection = zbus::blocking::Connection::system()?;
+     let proxy = zbus::blocking::Proxy::new(
+         &connection,
+@@ -37,10 +49,54 @@ fn run(flag: &AtomicBool) -> zbus::Result<()> {
+     let signals = proxy.receive_signal("PrepareForSleep")?;
+     for message in signals {
+         // The argument is true when going to sleep, false when resuming.
+-        let sleeping: bool = message.body().deserialize().unwrap_or(true);
+-        if !sleeping {
+-            flag.store(true, Ordering::Relaxed);
++        match message.body().deserialize() {
++            Ok(true) => bell.fall_asleep(),
++            // If the clock was first there is a new session already.
++            Ok(false) if bell.sleeping() => bell.wake_up(),
++            _ => {}
+         }
+     }
+     Ok(())
+ }
++
++fn read_clock(clock: libc::clockid_t) -> Duration {
++    let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
++    unsafe { libc::clock_gettime(clock, &mut now) };
++    Duration::new(now.tv_sec as u64, now.tv_nsec as u32)
++}
++
++/// How long the system has slept since it started.
++fn slept() -> Duration {
++    let awake = read_clock(libc::CLOCK_MONOTONIC);
++    read_clock(libc::CLOCK_BOOTTIME).saturating_sub(awake)
++}
++
++fn watch_clock(bell: &Bell) -> std::io::Result<()> {
++    let check = |result: libc::c_int| if result < 0 { Err(std::io::Error::last_os_error()) } else { Ok(result) };
++    let timer = unsafe { OwnedFd::from_raw_fd(check(libc::timerfd_create(libc::CLOCK_REALTIME, libc::TFD_CLOEXEC))?) };
++    let mut before = slept();
++    loop {
++        let mut never: libc::itimerspec = unsafe { std::mem::zeroed() };
++        never.it_value.tv_sec = read_clock(libc::CLOCK_REALTIME).as_secs() as libc::time_t + 10 * 365 * 24 * 3600;
++        let flags = libc::TFD_TIMER_ABSTIME | libc::TFD_TIMER_CANCEL_ON_SET;
++        // Set again after a cancellation it may say ECANCELED once more, and is set all the same.
++        if let Err(error) = check(unsafe { libc::timerfd_settime(timer.as_raw_fd(), flags, &never, std::ptr::null_mut()) })
++            && error.raw_os_error() != Some(libc::ECANCELED)
++        {
++            return Err(error);
++        }
++        // It may have slept while the timer was not set.
++        let now = slept();
++        if now > before + Duration::from_millis(100) {
++            before = now;
++            bell.wake_up();
++        }
++        let mut count = 0u64;
++        if unsafe { libc::read(timer.as_raw_fd(), (&raw mut count).cast(), 8) } < 0 {
++            let error = std::io::Error::last_os_error();
++            if !matches!(error.raw_os_error(), Some(libc::ECANCELED | libc::EINTR)) {
++                return Err(error);
++            }
++        }
++    }
++}
+diff --git a/t2-services/t2-touchid/daemon/tests.rs b/t2-services/t2-touchid/daemon/tests.rs
+new file mode 100644
+index 0000000..454c509
+--- /dev/null
++++ b/t2-services/t2-touchid/daemon/tests.rs
+@@ -0,0 +1,490 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Copyright (C) 2026 dynOS contributors
++
++//! The whole bridge against a stand-in for the sensor that speaks BridgeXPC on the loopback, and against a stand-in for
++//! libfprint's socket; and, where there is one (`--ignored`, inside dbus-run-session), against the real fprintd.
++
++use std::io::Read;
++use std::net::{Ipv6Addr, TcpListener, TcpStream};
++use std::os::unix::net::UnixListener;
++use std::sync::Mutex;
++use std::sync::atomic::AtomicUsize;
++use std::thread;
++
++use t2_biometrickit::plist::Value;
++use t2_biometrickit::wire;
++
++use super::*;
++
++const KNOWN: [u8; 16] = *b"the right finger";
++const UNKNOWN: [u8; 16] = *b"a strange finger";
++
++/// What lies on the sensor, and what was done with it.
++#[derive(Default)]
++struct Sensor {
++    finger: Mutex<Option<[u8; 16]>>,
++    armed: AtomicBool,
++    arms: Mutex<Vec<Instant>>,
++    sessions: AtomicUsize,
++    dead: AtomicBool,
++}
++
++impl Sensor {
++    fn put(&self, finger: Option<[u8; 16]>) {
++        *self.finger.lock().unwrap() = finger;
++    }
++    fn arms(&self) -> usize {
++        self.arms.lock().unwrap().len()
++    }
++    fn armed(&self) -> bool {
++        self.armed.load(Ordering::SeqCst)
++    }
++
++    fn start() -> (Arc<Self>, Link) {
++        let listener = TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).unwrap();
++        let link = Link { interface: "lo".into(), host: Ipv6Addr::LOCALHOST, port: listener.local_addr().unwrap().port() };
++        let sensor = Arc::new(Self::default());
++        let this = Arc::clone(&sensor);
++        thread::spawn(move || {
++            for stream in listener.incoming() {
++                let this = Arc::clone(&this);
++                thread::spawn(move || this.serve(stream.unwrap()));
++            }
++        });
++        (sensor, link)
++    }
++
++    fn serve(&self, mut stream: TcpStream) -> Option<()> {
++        let number = self.sessions.fetch_add(1, Ordering::SeqCst) + 1;
++        self.dead.store(false, Ordering::SeqCst);
++        self.armed.store(false, Ordering::SeqCst);
++        stream.set_nodelay(true).ok()?;
++        wire::send(&mut stream, wire::HELO, br#"{"BridgeXPCVersion":1}"#).ok()?;
++        wire::receive(&mut stream).ok()?;
++        let mut since: Option<Instant> = None; // the finger lies there
++        let mut felt = false;
++        loop {
++            if self.sessions.load(Ordering::SeqCst) != number || self.dead.load(Ordering::SeqCst) {
++                return None;
++            }
++            stream.set_nonblocking(true).ok()?;
++            let something = stream.peek(&mut [0]);
++            stream.set_nonblocking(false).ok()?;
++            if matches!(something, Ok(0)) {
++                self.armed.store(false, Ordering::SeqCst);
++                return None;
++            }
++            if something.is_ok() {
++                let message = wire::receive_plist(&mut stream).ok()?;
++                let parts = message.as_array()?;
++                if parts[1].as_boolean()? {
++                    continue;
++                }
++                let question = parts[3].as_array()?;
++                let answer = match question[0].as_unsigned_integer()? {
++                    11 => vec![Value::Data(vec![7; 100])],
++                    3 => self.command(question[2].as_data()?),
++                    _ => vec![Value::Integer(0.into())],
++                };
++                (since, felt) = (None, false);
++                let reply = vec![Value::Integer(1.into()), Value::Boolean(true), parts[2].clone(), Value::Array(answer)];
++                wire::send_plist(&mut stream, &Value::Array(reply)).ok()?;
++                continue;
++            }
++            // As the real one: 40 ms until a finger is felt, a quarter of a second until it is judged.
++            let finger = *self.finger.lock().unwrap();
++            if let Some(finger) = finger.filter(|_| self.armed()) {
++                match since.get_or_insert_with(Instant::now).elapsed().as_millis() {
++                    ..40 => {}
++                    40..290 if felt => {}
++                    40..290 => {
++                        felt = true;
++                        say(&mut stream, proto::EVENT_STATUS, &proto::STATUS_FINGER_DOWN.to_le_bytes())?;
++                    }
++                    290.. => {
++                        self.armed.store(false, Ordering::SeqCst);
++                        say(&mut stream, proto::EVENT_MATCH, &[&[0u8; 9][..], &finger].concat())?;
++                    }
++                }
++            }
++            thread::sleep(Duration::from_millis(1));
++        }
++    }
++
++    fn command(&self, bytes: &[u8]) -> Vec<Value> {
++        let ok = || Value::Integer(0.into());
++        match u16::from_le_bytes([bytes[2], bytes[3]]) {
++            proto::READINESS => vec![ok(), Value::Data(vec![1])],
++            proto::USER_IDENTITIES => vec![ok(), Value::Data([&501u32.to_le_bytes()[..], &KNOWN].concat())],
++            proto::MATCH => {
++                self.arms.lock().unwrap().push(Instant::now());
++                self.armed.store(true, Ordering::SeqCst);
++                vec![ok()]
++            }
++            proto::CANCEL => {
++                self.armed.store(false, Ordering::SeqCst);
++                vec![ok()]
++            }
++            _ => vec![ok()],
++        }
++    }
++}
++
++fn say(stream: &mut TcpStream, kind: u32, what: &[u8]) -> Option<()> {
++    let mut data = vec![0u8; 24];
++    data[8..12].copy_from_slice(&kind.to_le_bytes());
++    data.extend_from_slice(what);
++    let body = Value::Array(vec![Value::Integer(9.into()), Value::Integer(0.into()), Value::Data(data)]);
++    let message = vec![Value::Integer(1.into()), Value::Boolean(false), Value::String("an event".into()), body];
++    wire::send_plist(stream, &Value::Array(message)).ok()
++}
++
++fn until(limit: u64, what: &str, done: impl Fn() -> bool) -> Duration {
++    let began = Instant::now();
++    while !done() {
++        assert!(began.elapsed() < Duration::from_millis(limit), "not within {limit} ms: {what}");
++        thread::sleep(Duration::from_millis(1));
++    }
++    began.elapsed()
++}
++
++struct Bridge {
++    sensor: Arc<Sensor>,
++    bell: Arc<Bell>,
++    said: Arc<Mutex<Vec<String>>>,
++}
++
++fn folder(name: &str) -> String {
++    let folder = std::env::temp_dir().join(format!("t2-touchid-{}-{name}", std::process::id()));
++    std::fs::create_dir_all(&folder).unwrap();
++    folder.to_str().unwrap().to_owned()
++}
++
++fn begin(socket: &str, store: &str, bell: &Arc<Bell>) -> Arc<Sensor> {
++    let (sensor, link) = Sensor::start();
++    let config = Config { socket: socket.into(), user_id: 501, flags: 0, bind_user: None, store: store.into() };
++    let bell = Arc::clone(bell);
++    thread::spawn(move || {
++        let verifying = AtomicBool::new(false);
++        run(config, &bell, &verifying, &mut |last| Session::open_at(last.unwrap_or(&link))).unwrap();
++    });
++    until(2000, "the first session", || sensor.sessions.load(Ordering::SeqCst) == 1);
++    sensor
++}
++
++impl Bridge {
++    /// With a socket that behaves as libfprint's: one command for each connection, which it closes when it was read.
++    fn start(name: &str) -> Self {
++        let folder = folder(name);
++        let socket = format!("{folder}/socket");
++        let _ = std::fs::remove_file(&socket);
++        let listener = UnixListener::bind(&socket).unwrap();
++        std::fs::write(format!("{folder}/print"), fprint::print_id(&Identity { slot: 0, user_id: 501, uuid: KNOWN })).unwrap();
++        let said = Arc::new(Mutex::new(Vec::new()));
++        let write = Arc::clone(&said);
++        thread::spawn(move || {
++            for stream in listener.incoming() {
++                let mut words = [0u8; 200];
++                let length = stream.unwrap().read(&mut words).unwrap();
++                write.lock().unwrap().push(String::from_utf8_lossy(&words[..length]).into_owned());
++            }
++        });
++        let bell = Arc::new(Bell::new().unwrap());
++        Self { sensor: begin(&socket, &folder, &bell), bell, said }
++    }
++    fn heard(&self, word: &str) -> usize {
++        self.said.lock().unwrap().iter().filter(|said| said.starts_with(word)).count()
++    }
++}
++
++#[test]
++fn a_finger_that_lies_there_already_is_enough() {
++    let all = Bridge::start("rests");
++    all.sensor.put(Some(KNOWN));
++    thread::sleep(Duration::from_millis(400));
++    assert_eq!((all.sensor.arms(), all.heard("")), (0, 0), "nobody asked");
++    all.bell.set_asking(true);
++    let armed = until(150, "armed", || all.sensor.arms() == 1);
++    let known = until(400, "recognised", || all.heard("SCAN") == 1);
++    println!("armed after {armed:?}, recognised {known:?} later");
++    let said = all.said.lock().unwrap();
++    assert_eq!(said.iter().map(|said| said.split(' ').next().unwrap()).collect::<Vec<_>>(), ["SET_ENROLL_STAGES", "INSERT", "SCAN"]);
++}
++
++#[test]
++fn nobody_asks_any_more() {
++    let all = Bridge::start("gone");
++    all.bell.set_asking(true);
++    until(150, "armed", || all.sensor.armed());
++    all.bell.set_asking(false);
++    until(200, "the sensor rests", || !all.sensor.armed());
++    all.sensor.put(Some(KNOWN));
++    thread::sleep(Duration::from_millis(500));
++    assert_eq!(all.heard("SCAN"), 0);
++    // The password came while the finger was being read.
++    all.bell.set_asking(true);
++    until(200, "armed", || all.sensor.arms() == 2);
++    thread::sleep(Duration::from_millis(200));
++    all.bell.set_asking(false);
++    thread::sleep(Duration::from_millis(500));
++    assert_eq!(all.heard("SCAN"), 0, "a scan that nobody waits for is kept for the next question");
++}
++
++#[test]
++fn a_bad_read_is_followed_by_another_at_once() {
++    let all = Bridge::start("bad");
++    all.sensor.put(Some(UNKNOWN));
++    all.bell.set_asking(true);
++    until(400, "not recognised", || all.heard("RETRY") == 1);
++    all.sensor.put(Some(KNOWN));
++    until(150, "armed again", || all.sensor.arms() == 2);
++    until(400, "recognised", || all.heard("SCAN") == 1);
++    assert_eq!(all.heard("ERROR"), 0);
++}
++
++#[test]
++fn a_strange_finger_that_stays_is_not_read_again_and_again() {
++    let all = Bridge::start("stays");
++    all.sensor.put(Some(UNKNOWN));
++    all.bell.set_asking(true);
++    thread::sleep(Duration::from_millis(3200));
++    // At 0, 0.3, then each 1.3 s.
++    assert!((3..=5).contains(&all.sensor.arms()), "{} times", all.sensor.arms());
++    assert_eq!(all.heard("SCAN"), 0);
++}
++
++#[test]
++fn one_touch_answers_one_question() {
++    let all = Bridge::start("once");
++    all.sensor.put(Some(KNOWN));
++    all.bell.set_asking(true);
++    until(500, "recognised", || all.heard("SCAN") == 1);
++    all.bell.set_asking(false);
++    thread::sleep(Duration::from_millis(50));
++    all.bell.set_asking(true);
++    thread::sleep(Duration::from_millis(800));
++    assert_eq!((all.heard("SCAN"), all.sensor.arms()), (1, 1));
++    until(500, "asked again", || all.sensor.arms() == 2);
++}
++
++#[test]
++fn sleep_and_waking() {
++    let all = Bridge::start("sleep");
++    all.bell.set_asking(true);
++    until(150, "armed", || all.sensor.armed());
++    all.bell.fall_asleep();
++    until(200, "the sensor rests", || !all.sensor.armed());
++    all.bell.set_asking(false);
++    thread::sleep(Duration::from_millis(100));
++    all.bell.wake_up();
++    all.bell.set_asking(true);
++    let armed = until(200, "armed after waking", || all.sensor.armed());
++    println!("armed {armed:?} after waking, {} sessions", all.sensor.sessions.load(Ordering::SeqCst));
++    // Nobody said that it slept: only the clock did.
++    all.sensor.dead.store(true, Ordering::SeqCst);
++    all.bell.wake_up();
++    until(200, "armed after the second", || all.sensor.arms() == 3 && all.sensor.armed());
++    all.sensor.put(Some(KNOWN));
++    until(400, "recognised", || all.heard("SCAN") == 1);
++    assert_eq!(all.heard("ERROR"), 0, "an error ends Touch ID on the lock screen");
++}
++
++#[test]
++fn a_session_that_dies_is_opened_again() {
++    let all = Bridge::start("dies");
++    all.bell.set_asking(true);
++    until(150, "armed", || all.sensor.armed());
++    all.sensor.dead.store(true, Ordering::SeqCst);
++    until(300, "armed again", || all.sensor.arms() == 2 && all.sensor.armed());
++    assert_eq!(all.heard("ERROR"), 0);
++}
++
++#[test]
++fn escape() {
++    let all = Bridge::start("escape");
++    all.bell.set_asking(true);
++    until(150, "armed", || all.sensor.armed());
++    all.bell.cancel();
++    until(150, "fprintd heard of it", || all.heard("ERROR 5") == 1);
++    assert!(!all.sensor.armed());
++}
++
++// ---- with the real fprintd ------------------------------------------------------------------------------------
++
++struct Polkit;
++#[zbus::interface(name = "org.freedesktop.PolicyKit1.Authority")]
++impl Polkit {
++    #[allow(clippy::type_complexity)]
++    fn check_authorization(
++        &self,
++        _subject: (String, std::collections::HashMap<String, zbus::zvariant::OwnedValue>),
++        _action: String,
++        _details: std::collections::HashMap<String, String>,
++        _flags: u32,
++        _cancellation: String,
++    ) -> ((bool, bool, std::collections::HashMap<String, String>),) {
++        ((true, false, Default::default()),)
++    }
++}
++
++struct Logind;
++#[zbus::interface(name = "org.freedesktop.login1.Manager")]
++impl Logind {
++    fn inhibit(&self, _what: String, _who: String, _why: String, _mode: String) -> zbus::zvariant::OwnedFd {
++        std::os::fd::OwnedFd::from(std::fs::File::open("/dev/null").unwrap()).into()
++    }
++    #[zbus(signal)]
++    async fn prepare_for_sleep(emitter: &zbus::object_server::SignalEmitter<'_>, start: bool) -> zbus::Result<()>;
++}
++
++/// Somebody who asks for a finger, as the lock screen or PAM does.
++struct Asker<'a> {
++    device: zbus::blocking::Proxy<'a>,
++    said: Arc<Mutex<Vec<(String, bool, Instant)>>>,
++}
++impl Asker<'_> {
++    fn new(bus: &zbus::blocking::Connection) -> Self {
++        let manager = zbus::blocking::Proxy::new(bus, "net.reactivated.Fprint", "/net/reactivated/Fprint/Manager", "net.reactivated.Fprint.Manager").unwrap();
++        let path: zbus::zvariant::OwnedObjectPath = manager.call("GetDefaultDevice", &()).unwrap();
++        let device = zbus::blocking::Proxy::new(bus, "net.reactivated.Fprint", path, "net.reactivated.Fprint.Device").unwrap();
++        let said = Arc::new(Mutex::new(Vec::new()));
++        for what in ["VerifyStatus", "EnrollStatus"] {
++            let (signals, said) = (device.receive_signal(what).unwrap(), Arc::clone(&said));
++            thread::spawn(move || {
++                for signal in signals {
++                    let (word, done): (String, bool) = signal.body().deserialize().unwrap();
++                    said.lock().unwrap().push((word, done, Instant::now()));
++                }
++            });
++        }
++        Self { device, said }
++    }
++    fn call(&self, what: &str, word: Option<&str>) {
++        match word {
++            Some(word) => self.device.call_method(what, &(word,)),
++            None => self.device.call_method(what, &()),
++        }
++        .unwrap_or_else(|error| panic!("{what}: {error}"));
++    }
++    fn hears(&self, limit: u64, word: &str) -> Duration {
++        let took = until(limit, word, || self.said.lock().unwrap().iter().any(|(said, ..)| said == word));
++        self.said.lock().unwrap().clear();
++        took
++    }
++    fn heard(&self) -> usize {
++        self.said.lock().unwrap().len()
++    }
++}
++
++#[test]
++#[ignore = "needs fprintd and a bus of its own: dbus-run-session -- cargo test -- --ignored"]
++fn with_fprintd() {
++    use std::process::{Command, Stdio};
++    let folder = folder("fprintd");
++    let (socket, store) = (format!("{folder}/fprint.sock"), format!("{folder}/store"));
++    std::fs::create_dir_all(&store).unwrap();
++    // This process may have threads by now, but this is the only test that is run here, and none of them looks.
++    unsafe { std::env::set_var("DBUS_SYSTEM_BUS_ADDRESS", std::env::var("DBUS_SESSION_BUS_ADDRESS").expect("a bus of its own")) };
++    let system = zbus::blocking::connection::Builder::system()
++        .unwrap()
++        .serve_at("/org/freedesktop/PolicyKit1/Authority", Polkit)
++        .unwrap()
++        .serve_at("/org/freedesktop/login1", Logind)
++        .unwrap()
++        .name("org.freedesktop.PolicyKit1")
++        .unwrap()
++        .name("org.freedesktop.login1")
++        .unwrap()
++        .build()
++        .unwrap();
++    let sleep_now = |start: bool| {
++        system.emit_signal(None::<&str>, "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "PrepareForSleep", &(start,)).unwrap();
++    };
++
++    let bell = Arc::new(Bell::new().unwrap());
++    resume::watch(&bell);
++    asks::watch(&bell, &socket);
++    let sensor = begin(&socket, &store, &bell);
++    let mut fprintd = Command::new("/usr/lib/fprintd")
++        .arg("--no-timeout")
++        .env("FP_VIRTUAL_DEVICE_STORAGE", &socket)
++        .env("FP_VIRTUAL_DEVICE_HOT_SECONDS", "-1")
++        .env("STATE_DIRECTORY", &store)
++        .stderr(Stdio::inherit())
++        .spawn()
++        .unwrap();
++    let bus = zbus::blocking::Connection::system().unwrap();
++    let names = zbus::blocking::fdo::DBusProxy::new(&bus).unwrap();
++    until(5000, "fprintd", || names.name_has_owner("net.reactivated.Fprint".try_into().unwrap()).unwrap());
++
++    // A finger is added: put down twice, once to see that it is not known yet.
++    let asker = Asker::new(&bus);
++    asker.call("Claim", Some(""));
++    sensor.put(Some(KNOWN));
++    asker.call("EnrollStart", Some("right-index-finger"));
++    asker.hears(4000, "enroll-completed");
++    asker.call("EnrollStop", None);
++    asker.call("Release", None);
++    sensor.put(None);
++    thread::sleep(Duration::from_millis(1100));
++
++    for turn in 0..3 {
++        sensor.put(Some(KNOWN));
++        let began = Instant::now();
++        asker.call("Claim", Some(""));
++        asker.call("VerifyStart", Some("any"));
++        asker.hears(600, "verify-match");
++        println!("{turn}: a finger that lay there, from Claim to verify-match: {:?}", began.elapsed());
++        asker.call("VerifyStop", None);
++        asker.call("Release", None);
++        sensor.put(None);
++        thread::sleep(Duration::from_millis(1100));
++    }
++
++    // The password was faster. What the sensor sees after that is for nobody, also not for the next one who asks.
++    asker.call("Claim", Some(""));
++    asker.call("VerifyStart", Some("any"));
++    until(200, "armed", || sensor.armed());
++    asker.call("VerifyStop", None);
++    until(200, "the sensor rests", || !sensor.armed());
++    sensor.put(Some(KNOWN));
++    thread::sleep(Duration::from_millis(600));
++    sensor.put(None);
++    asker.said.lock().unwrap().clear();
++    asker.call("VerifyStart", Some("any"));
++    thread::sleep(Duration::from_millis(500));
++    assert_eq!(asker.heard(), 0, "nobody touched the sensor");
++
++    // Bad reads in between.
++    sensor.put(Some(UNKNOWN));
++    asker.hears(600, "verify-retry-scan");
++    sensor.put(Some(KNOWN));
++    asker.hears(700, "verify-match");
++    asker.call("VerifyStop", None);
++    sensor.put(None);
++    thread::sleep(Duration::from_millis(1100));
++
++    // Asleep while the lock screen waits for a finger, twice in a row.
++    for turn in 0..2 {
++        asker.call("VerifyStart", Some("any"));
++        until(200, "armed", || sensor.armed());
++        sleep_now(true);
++        until(500, "the sensor rests", || !sensor.armed());
++        asker.hears(500, "verify-unknown-error"); // the lock screen knows that this is the sleep
++        asker.call("VerifyStop", None);
++        thread::sleep(Duration::from_millis(200));
++        sensor.put(Some(KNOWN)); // the lid opens, and the finger is there
++        let began = Instant::now();
++        sleep_now(false);
++        asker.call("VerifyStart", Some("any"));
++        asker.hears(700, "verify-match");
++        println!("{turn}: from waking to verify-match: {:?}", began.elapsed());
++        asker.call("VerifyStop", None);
++        sensor.put(None);
++        thread::sleep(Duration::from_millis(1100));
++    }
++    asker.call("Release", None);
++    fprintd.kill().unwrap();
++    fprintd.wait().unwrap();
++    until(1000, "nobody asks", || !bell.asking());
++}
+diff --git a/t2-services/t2-touchid/integration/fprintd/fprintd-kait2en-t2-touchid.conf b/t2-services/t2-touchid/integration/fprintd/fprintd-kait2en-t2-touchid.conf
+index 8c103da..f27a6c9 100644
+--- a/t2-services/t2-touchid/integration/fprintd/fprintd-kait2en-t2-touchid.conf
++++ b/t2-services/t2-touchid/integration/fprintd/fprintd-kait2en-t2-touchid.conf
+@@ -13,6 +13,14 @@ After=kait2en-t2-touchid.service
+ 
+ [Service]
+ Environment=FP_VIRTUAL_DEVICE_STORAGE=/run/t2-touchid/fprint.sock
++# libfprint guesses how hot a reader gets and turns it off after three minutes of
++# waiting. This one is no reader, and the T2 looks after the real one: without this a
++# screen that is locked for longer than that no longer takes a finger.
++Environment=FP_VIRTUAL_DEVICE_HOT_SECONDS=-1
++# It used to end after 30 seconds without a question and to start anew with the
++# next one, 0.1 to 0.4 s in which no finger counts.
++ExecStart=
++ExecStart=/usr/lib/fprintd --no-timeout
+ ReadWritePaths=/run/t2-touchid
+ # Declared here as well so the directory exists whenever fprintd runs, even if
+ # the bridge happens to be stopped.
+diff --git a/t2-services/t2-touchid/integration/systemd/kait2en-t2-touchid.service b/t2-services/t2-touchid/integration/systemd/kait2en-t2-touchid.service
+index c662c29..99abd6c 100644
+--- a/t2-services/t2-touchid/integration/systemd/kait2en-t2-touchid.service
++++ b/t2-services/t2-touchid/integration/systemd/kait2en-t2-touchid.service
+@@ -4,6 +4,8 @@
+ Description=KaiT2en Touch ID bridge for fprintd
+ After=NetworkManager.service network-online.target
+ Wants=NetworkManager.service network-online.target
++# Ready before somebody asks for the first finger; it does not end by itself (see its drop-in).
++Wants=fprintd.service
+ 
+ [Service]
+ Type=simple
+@@ -11,6 +13,8 @@ EnvironmentFile=/etc/kait2en/t2-touchid.conf
+ ExecStart=@BINDIR@/t2-touchid --socket ${T2_TOUCHID_SOCKET} --uid ${T2_TOUCHID_UID} --flags ${T2_TOUCHID_FLAGS} --bind-user ${T2_TOUCHID_BIND_USER}
+ Restart=on-failure
+ RestartSec=5
++# After a resume everything starts at once, and somebody waits in front of this.
++Nice=-10
+ 
+ RuntimeDirectory=t2-touchid
+ RuntimeDirectoryMode=0700
+diff --git a/t2-services/t2-touchid/protocols/t2-biometrickit/src/lib.rs b/t2-services/t2-touchid/protocols/t2-biometrickit/src/lib.rs
+index 0221e51..dc6e474 100644
+--- a/t2-services/t2-touchid/protocols/t2-biometrickit/src/lib.rs
++++ b/t2-services/t2-touchid/protocols/t2-biometrickit/src/lib.rs
+@@ -12,12 +12,16 @@ pub mod proto;
+ pub mod wire;
+ 
+ use std::net::{Ipv6Addr, SocketAddrV6, TcpStream};
++use std::os::fd::{AsRawFd, BorrowedFd};
+ use std::time::Duration;
+ 
+ use anyhow::{Context, Result, bail, ensure};
+ use plist::Value;
+ use t2_bridgexpc::{discovery, remote};
+ 
++#[doc(hidden)]
++pub use plist;
++
+ pub const SERVICE: &str = "com.apple.eos.BiometricKit";
+ 
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+@@ -38,12 +42,30 @@ pub enum Event {
+     Other { kind: u32, bytes: usize },
+ }
+ 
++/// Where BiometricKit answered. bridgeOS keeps running while the Mac sleeps,
++/// so after a resume it is most likely still there.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Link {
++    pub interface: String,
++    pub host: Ipv6Addr,
++    pub port: u16,
++}
++
+ pub struct Session {
+     stream: TcpStream,
++    link: Link,
++    patience: Duration,
+     identities: Vec<Identity>,
+     records: Vec<u8>,
+ }
+ 
++/// Commands reply promptly; a long block only happens on a link that died
++/// under us (a suspend), so keep it short enough that the caller notices well
++/// within fprintd's own wait rather than after 30s.
++const PATIENCE: Duration = Duration::from_secs(8);
++/// An event that has begun to arrive is there in full within this time.
++const REST_OF_EVENT: Duration = Duration::from_secs(3);
++
+ impl Session {
+     /// Find the link, activate BiometricKit and bring the sensor up to the
+     /// point where it can scan. Without the calibration load the sensor stays
+@@ -58,6 +80,24 @@ impl Session {
+         Ok(session)
+     }
+ 
++    /// Like `open`, where BiometricKit answered the last time: without looking
++    /// for the host and without asking for the port.
++    pub fn open_at(link: &Link) -> Result<Self> {
++        let mut session = Self::connect(&link.interface, link.host, link.port)?;
++        session.start()?;
++        Ok(session)
++    }
++
++    pub fn link(&self) -> &Link {
++        &self.link
++    }
++
++    /// From now on wait for a reply only this long: before a sleep there is no
++    /// time, and after it there is nobody who replies.
++    pub fn hurry(&mut self, patience: Duration) {
++        self.patience = patience;
++    }
++
+     pub fn connect(interface: &str, host: Ipv6Addr, port: u16) -> Result<Self> {
+         let scope = unsafe {
+             let name = std::ffi::CString::new(interface)?;
+@@ -67,9 +107,11 @@ impl Session {
+         let address = SocketAddrV6::new(host, port, 0, scope);
+         let stream = TcpStream::connect_timeout(&address.into(), Duration::from_secs(3))?;
+         stream.set_nodelay(true)?;
++        stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+         let mut stream = stream;
+         wire::handshake(&mut stream, "t2-touchid")?;
+-        Ok(Self { stream, identities: Vec::new(), records: Vec::new() })
++        let link = Link { interface: interface.to_owned(), host, port };
++        Ok(Self { stream, link, patience: PATIENCE, identities: Vec::new(), records: Vec::new() })
+     }
+ 
+     fn start(&mut self) -> Result<()> {
+@@ -285,6 +327,17 @@ impl Session {
+         Ok(Some(self.decode_event(&body)))
+     }
+ 
++    /// The next sensor event, or None as soon as `bell` can be read.
++    pub fn next_event_or(&mut self, bell: BorrowedFd<'_>, timeout: Duration) -> Result<Option<Event>> {
++        let wait_for = |fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
++        let mut on = [wait_for(self.stream.as_raw_fd()), wait_for(bell.as_raw_fd())];
++        let limit = timeout.as_millis().min(i32::MAX as u128) as i32;
++        if unsafe { libc::poll(on.as_mut_ptr(), 2, limit) } <= 0 || on[0].revents == 0 {
++            return Ok(None);
++        }
++        self.next_event(REST_OF_EVENT)
++    }
++
+     fn command(&mut self, command: u16, value: u16, data: &[u8], capacity: u32) -> Result<Value> {
+         self.request(proto::command_payload(command, value, data, capacity))
+     }
+@@ -295,10 +348,7 @@ impl Session {
+     fn request(&mut self, payload: Value) -> Result<Value> {
+         let id = uuid::Uuid::new_v4().to_string().to_uppercase();
+         wire::send_plist(&mut self.stream, &envelope(&id, false, payload))?;
+-        // Commands reply promptly; a long block here only happens on a link
+-        // that died under us (a suspend), so keep it short enough that the
+-        // caller notices well within fprintd's own wait rather than after 30s.
+-        self.stream.set_read_timeout(Some(Duration::from_secs(8)))?;
++        self.stream.set_read_timeout(Some(self.patience))?;
+         loop {
+             let incoming = wire::receive_plist(&mut self.stream)?;
+             let (is_reply, received, body) = split_envelope(&incoming)?;

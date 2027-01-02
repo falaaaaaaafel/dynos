@@ -4,10 +4,12 @@
 #              devices around announce; several devices, older ones, and somebody who takes a minute to accept.
 #              And quick: the address of awdl0 at once, connections tried every quarter of a second, the Bluetooth request at its own pace
 #              and new every 5 s, a receiver that closed and opened again, known names at once; a sender that gave up is told to the agent.
+#              Files go from and to the disk, not through the memory; an upload nobody accepted is not read; web links arrive as a page;
+#              stopping a transfer stops it; the channel after a boot is that of the time zone, or the one learnt before.
 # The driver for it is in packages/wifi-awdl. Same files as the package of KaiT2en, in whose place it comes. To go when KaiT2en has both.
 _commit=fbe569a5b8b92467114ed172363be9ef3d7bc50e
 pkgname=t2-drop
-pkgver=0.1.0.r12.1f9287d.dynos2
+pkgver=0.1.0.r12.1f9287d.dynos3
 pkgrel=1
 pkgdesc='AirDrop to Apple devices over AWDL, the system service of T2 AirShare'
 arch=(x86_64)
@@ -39,7 +41,8 @@ build() {
 
 check() {
     cd kait/apps/t2-drop
-    cargo test --frozen --release -- --include-ignored     # also the one with somebody who takes 75 seconds to accept
+    cargo test --frozen --release -- --include-ignored --skip a_long_video     # also the one with somebody who takes 75 seconds to accept
+    cargo test --frozen --release a_long_video -- --ignored                    # 1 GB within 100 MB of memory, which is measured alone
 }
 
 package() {

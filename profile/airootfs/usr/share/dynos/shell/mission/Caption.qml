@@ -16,6 +16,7 @@ Rectangle {
         anchors.centerIn: parent
         width: Math.min(implicitWidth, caption.most)
         elide: Text.ElideMiddle
+        textFormat: Text.PlainText
         color: caption.look.text
         font { family: caption.look.font; pixelSize: 13; weight: Font.Medium }
     }

@@ -128,7 +128,7 @@ MorphPane {
     function hold(tool, sign) { if (bench.chosen && bench.kind === tool) { set("sign", sign); return } bench.tool = tool; space.marking = true; set("sign", sign); open = false; space.rest() }
     Component {
         id: stamps
-        Column { Repeater { model: pop.space.prism.stamps; Pick { required property var modelData; Accessible.name: modelData.title; chosen: pop.of === "stamp" && pop.style.sign === modelData.id; onPicked: pop.hold("stamp", modelData.id); Text { anchors.verticalCenter: parent.verticalCenter; width: parent.width; elide: Text.ElideRight; text: modelData.words || modelData.title; color: modelData.colour; font { family: pop.look.font; pixelSize: 13; weight: Font.Bold; letterSpacing: 0.4 } } } } }
+        Column { Repeater { model: pop.space.prism.stamps; Pick { required property var modelData; Accessible.name: modelData.title; chosen: pop.of === "stamp" && pop.style.sign === modelData.id; onPicked: pop.hold("stamp", modelData.id); Text { anchors.verticalCenter: parent.verticalCenter; width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: modelData.words || modelData.title; color: modelData.colour; font { family: pop.look.font; pixelSize: 13; weight: Font.Bold; letterSpacing: 0.4 } } } } }
     }
     Component {
         id: ticks

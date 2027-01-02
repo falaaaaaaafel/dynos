@@ -45,7 +45,7 @@ Item {
         active: page.stage.space.reeling && page.at === page.folio.current && page.at >= 0 && page.folio.leafFacts(page.leaf).moving === true
         sourceComponent: Reel { folio: page.folio; leaf: page.leaf; Component.onCompleted: page.stage.space.reel = this; Component.onDestruction: if (page.stage.space.reel === this) page.stage.space.reel = null }
     }
-    Text { visible: sheet.trouble !== ""; anchors.centerIn: parent; width: parent.width - 40; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: sheet.trouble; color: page.look.quiet; font { family: page.look.font; pixelSize: 13 } }
+    Text { visible: sheet.trouble !== ""; anchors.centerIn: parent; width: parent.width - 40; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: sheet.trouble; color: page.look.quiet; font { family: page.look.font; pixelSize: 13 } }
 
     function colourAt(x, y) { return sheet.colourAt(x * k, y * k) }
 

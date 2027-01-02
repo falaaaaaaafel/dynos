@@ -56,7 +56,7 @@ Item {
             Rectangle { anchors { fill: parent; bottomMargin: 2 } radius: 8; color: row.now ? drawer.look.accent : over.hovered || list.carried === row.index || list.activeFocus && list.marked === row.index ? drawer.look.hover : "transparent" }
             Rectangle { visible: list.goal === row.index && list.carried >= 0 && list.carried !== row.index; width: parent.width; height: 2; radius: 1; y: list.goal > list.carried ? parent.height - 2 : -1; color: drawer.look.accent }
             Glyph { id: mark; x: 8; y: 9; name: row.modelData.remote ? "globe" : row.modelData.sound ? "music" : "film"; size: 14; line: 2; color: row.now ? "#ffffff" : drawer.look.quiet }
-            Text { anchors { left: mark.right; leftMargin: 8; right: time.left; rightMargin: 6 } y: 8; text: row.modelData.title; elide: Text.ElideRight; color: row.now ? "#ffffff" : drawer.look.text; font { family: drawer.look.font; pixelSize: 13 } }
+            Text { anchors { left: mark.right; leftMargin: 8; right: time.left; rightMargin: 6 } y: 8; textFormat: Text.PlainText; text: row.modelData.title; elide: Text.ElideRight; color: row.now ? "#ffffff" : drawer.look.text; font { family: drawer.look.font; pixelSize: 13 } }
             Text { id: time; anchors { right: parent.right; rightMargin: 8 } y: 10; visible: !gone.visible; text: row.modelData.length > 0 ? photon.clock(row.modelData.length) : ""; color: row.now ? "#ffffff" : drawer.look.quiet; font { family: drawer.look.font; pixelSize: 11; features: ({ tnum: 1 }) } }
             Glyph { id: gone; anchors { right: parent.right; rightMargin: 9 } y: 9; visible: over.hovered && list.carried < 0; name: "x"; size: 14; line: 2.4; color: row.now ? "#ffffff" : drawer.look.quiet; TapHandler { onTapped: drawer.theatre.drop(row.index) } }
             HoverHandler { id: over }
@@ -101,7 +101,7 @@ Item {
                 Image { anchors.fill: parent; asynchronous: true; fillMode: Image.PreserveAspectCrop; source: still.visible ? photon.still(drawer.player.path, part.modelData.time + 1, 88) : "" }
                 Corners { anchors.fill: parent; radius: 5; page: part.now ? drawer.look.accent : there.hovered ? Qt.tint(drawer.theatre.frame.look.dark ? "#29292c" : "#f2f2f5", drawer.look.hover) : drawer.theatre.frame.look.dark ? "#29292c" : "#f2f2f5" }
             }
-            Text { anchors { left: still.right; leftMargin: 9; right: parent.right; rightMargin: 8 } y: 10; text: part.modelData.title; elide: Text.ElideRight; color: part.now ? "#ffffff" : drawer.look.text; font { family: drawer.look.font; pixelSize: 13 } }
+            Text { anchors { left: still.right; leftMargin: 9; right: parent.right; rightMargin: 8 } y: 10; textFormat: Text.PlainText; text: part.modelData.title; elide: Text.ElideRight; color: part.now ? "#ffffff" : drawer.look.text; font { family: drawer.look.font; pixelSize: 13 } }
             Text { anchors { left: still.right; leftMargin: 9 } y: 28; text: photon.clock(part.modelData.time); color: part.now ? "#ffffff" : drawer.look.quiet; font { family: drawer.look.font; pixelSize: 11; features: ({ tnum: 1 }) } }
             HoverHandler { id: there }
             TapHandler { onTapped: drawer.player.go(part.modelData.time) }

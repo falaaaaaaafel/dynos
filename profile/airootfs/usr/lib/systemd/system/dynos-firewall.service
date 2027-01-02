@@ -1,0 +1,28 @@
+[Unit]
+Description=Firewall: only what was asked for comes in from the network
+Documentation=file:///usr/share/dynos/firewall.nft
+Wants=network-pre.target
+Before=network-pre.target
+# dynos-firewall off
+ConditionPathExists=!/var/lib/dynos/firewall-off
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/nft -f /usr/share/dynos/firewall.nft
+ExecReload=/usr/bin/nft -f /usr/share/dynos/firewall.nft
+ExecStop=/usr/bin/nft destroy table inet dynos
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

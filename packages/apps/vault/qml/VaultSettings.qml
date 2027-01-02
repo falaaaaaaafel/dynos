@@ -22,7 +22,7 @@ SettingsWindow {
         width: parent ? parent.width : 0
         spacing: 8
     }
-    component Words: Text { color: window.look.text; width: parent ? parent.width : 0; wrapMode: Text.Wrap; font { family: window.look.font; pixelSize: 13 } }
+    component Words: Text { textFormat: Text.PlainText; color: window.look.text; width: parent ? parent.width : 0; wrapMode: Text.Wrap; font { family: window.look.font; pixelSize: 13 } }
     component Choice: Column {            // a question with one of several answers, in a menu
         id: choice
         property string label

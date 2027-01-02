@@ -51,8 +51,8 @@ Scope {
             width: 340
             padding: 24
             spacing: 6
-            Text { width: 292; text: scope.asked.title; color: scope.desk.look.text; wrapMode: Text.Wrap; font { family: scope.desk.look.font; pixelSize: 16; weight: Font.DemiBold } }
-            Text { width: 292; text: scope.asked.text; color: scope.desk.look.text; wrapMode: Text.Wrap; font { family: scope.desk.look.font; pixelSize: 13 } }
+            Text { width: 292; textFormat: Text.PlainText; text: scope.asked.title; color: scope.desk.look.text; wrapMode: Text.Wrap; font { family: scope.desk.look.font; pixelSize: 16; weight: Font.DemiBold } }
+            Text { width: 292; textFormat: Text.PlainText; text: scope.asked.text; color: scope.desk.look.text; wrapMode: Text.Wrap; font { family: scope.desk.look.font; pixelSize: 13 } }
             Item { width: 1; height: 4; visible: scope.ends }
             TickBox { id: again; width: 292; visible: scope.ends; look: scope.desk.look; text: "Reopen windows when logging back in"; onToggled: value => on = value }
         }
@@ -115,7 +115,7 @@ Scope {
                 rowSpacing: 6
                 Repeater {
                     model: [].concat(...Object.entries(scope.facts))
-                    Text { required property string modelData; required property int index; width: index % 2 ? 200 : 90; horizontalAlignment: index % 2 ? Text.AlignLeft : Text.AlignRight; text: modelData; elide: Text.ElideRight; color: index % 2 ? scope.desk.look.quiet : scope.desk.look.text; font { family: scope.desk.look.font; pixelSize: 13; weight: index % 2 ? Font.Normal : Font.Medium } }
+                    Text { required property string modelData; required property int index; width: index % 2 ? 200 : 90; horizontalAlignment: index % 2 ? Text.AlignLeft : Text.AlignRight; textFormat: Text.PlainText; text: modelData; elide: Text.ElideRight; color: index % 2 ? scope.desk.look.quiet : scope.desk.look.text; font { family: scope.desk.look.font; pixelSize: 13; weight: index % 2 ? Font.Normal : Font.Medium } }
                 }
             }
         }

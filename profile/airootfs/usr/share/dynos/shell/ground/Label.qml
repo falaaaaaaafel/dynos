@@ -36,6 +36,7 @@ Item {
             maximumLineCount: label.note ? 1 : 2
             elide: Text.ElideRight
             lineHeight: 0.95
+            textFormat: Text.PlainText
             text: label.text
             color: both.ink
             font { family: label.ground.look.font; pixelSize: 12; weight: Font.Medium }
@@ -46,6 +47,7 @@ Item {
             y: name.contentHeight
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
+            textFormat: Text.PlainText
             text: label.note
             color: both.ink
             font { family: label.ground.look.font; pixelSize: 11 }

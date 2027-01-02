@@ -8,6 +8,17 @@ ExecStart=/usr/local/lib/dynos/charging
 Restart=on-failure
 RestartSec=30
 Nice=10
+# It writes the level into /sys and how it goes into /run, and hears from the kernel when the charger comes.
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
 
 [Install]
 WantedBy=multi-user.target

@@ -17,6 +17,8 @@ namespace Dynos {
     class CFingers {
       public:
         static constexpr double SETTLE  = 0.05; // s in which a fourth finger may still land: until then nothing is pressed
+        static constexpr double QUICK   = 1500; // px/s: fingers that set out like this may be three of four that swipe, whose last one is late,
+        static constexpr double LATE    = 0.10; // s and so it is given this long. The way until then is made up for, as always
         static constexpr double GRACE   = 0.35; // s in which the fingers may come back
         static constexpr double WATCHED = 0.06; // s of the movement that say how fast they were
         static constexpr double RESTED  = 0.05; // s without a movement before they left: they had stopped
@@ -61,7 +63,7 @@ namespace Dynos {
             while (m_path.size() > 1 && now - m_path.front().time > WATCHED)
                 m_path.pop_front();
             m_way = {m_way.x + x, m_way.y + y, now};
-            if (!m_dropped && (m_down || now - m_begun >= SETTLE))
+            if (!m_dropped && (m_down || settled(now)))
                 go();
             return true;
         }
@@ -74,7 +76,7 @@ namespace Dynos {
             m_ours = m_dropped = false;
             if (!m_down)
                 return true;
-            if (const auto SPEED = speed(now); std::hypot(SPEED.x, SPEED.y) >= THROWN && m_hand.window()) {
+            if (const auto SPEED = speed(now); !another && std::hypot(SPEED.x, SPEED.y) >= THROWN && m_hand.window()) {
                 m_hand.thrown(SPEED.x, SPEED.y);
                 drop();
             } else
@@ -107,6 +109,11 @@ namespace Dynos {
         struct SStep {
             double x = 0, y = 0, time = 0;
         };
+
+        bool settled(double now) const {
+            const double TIME = now - m_begun;
+            return TIME >= LATE || (TIME >= SETTLE && std::hypot(m_way.x, m_way.y) < QUICK * TIME);
+        }
 
         // Presses where the pointer is, and then makes up for the way since the fingers landed.
         void go() {

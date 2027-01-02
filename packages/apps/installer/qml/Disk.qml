@@ -42,7 +42,7 @@ Item {
                 Column {
                     anchors { left: parent.left; right: parent.right; margins: 10; verticalCenter: parent.verticalCenter }
                     spacing: 1
-                    Text { width: parent.width; elide: Text.ElideRight; text: part.modelData.name; color: part.ours ? "#ffffff" : disk.look.text; font { family: disk.look.font; pixelSize: 13; weight: Font.DemiBold } }
+                    Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: part.modelData.name; color: part.ours ? "#ffffff" : disk.look.text; font { family: disk.look.font; pixelSize: 13; weight: Font.DemiBold } }
                     Text { width: parent.width; elide: Text.ElideRight; text: disk.size(part.modelData.size); color: part.ours ? "#ffffff" : disk.look.quiet; font { family: disk.look.font; pixelSize: 12 } }
                 }
             }

@@ -109,7 +109,7 @@ Item {
                     width: list.width
                     height: 22
                     Glyph { x: 6; anchors.verticalCenter: parent.verticalCenter; size: 14; name: line.folder ? "folder" : "file"; color: preview.look.quiet }
-                    Text { anchors { left: parent.left; leftMargin: 28; right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } elide: Text.ElideMiddle; text: line.modelData; color: preview.look.text; font { family: preview.look.font; pixelSize: 12 } }
+                    Text { anchors { left: parent.left; leftMargin: 28; right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } elide: Text.ElideMiddle; textFormat: Text.PlainText; text: line.modelData; color: preview.look.text; font { family: preview.look.font; pixelSize: 12 } }
                 }
             }
             Scroller { anchors.fill: list; view: list }

@@ -144,6 +144,7 @@ Item {
                             width: parent.width - x - key.implicitWidth - 16
                             elide: Text.ElideRight
                             anchors.verticalCenter: parent.verticalCenter
+                            textFormat: Text.PlainText
                             text: row.now.label || ""
                             color: row.ink
                             font { family: sheet.look.font; pixelSize: row.modelData.heading ? 11 : 13; weight: row.modelData.heading ? Font.DemiBold : Font.Normal }
@@ -151,6 +152,7 @@ Item {
                         Text {
                             id: key
                             anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter }
+                            textFormat: Text.PlainText
                             text: row.modelData.key || ""
                             color: row.lit ? "#ffffff" : sheet.look.quiet
                             font { family: sheet.look.font; pixelSize: 13 }

@@ -1,0 +1,14 @@
+# The bar knocks here for its devices (src/parts.rs). One bar at a time.
+[Unit]
+Description=Devices of the Touch Bar
+
+[Socket]
+ListenSequentialPacket=/run/dynos-touchbar
+SocketMode=0666
+Accept=yes
+MaxConnections=1
+# After sleep it starts anew until the panel is there.
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=sockets.target

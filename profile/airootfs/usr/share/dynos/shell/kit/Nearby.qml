@@ -17,11 +17,11 @@ Item {
     readonly property int row: 118
     readonly property int rows: Math.max(1, Math.min(2, Math.ceil(people.length / 4)))
     implicitWidth: 4 * cell + 2 * 24
-    implicitHeight: 82 + Math.max(rows * row, 78 + 17 + 4 + 2 * 17) // the hint for both kinds of phone has two lines above the button
+    implicitHeight: 82 + Math.max(rows * row, 78 + 17 + 4 + 3 * 17) // the hint for both kinds of phone has three lines above the button
     width: implicitWidth
     height: implicitHeight
 
-    component Words: Text { color: view.look.text; font { family: view.look.font; pixelSize: 13 } }
+    component Words: Text { textFormat: Text.PlainText; color: view.look.text; font { family: view.look.font; pixelSize: 13 } }
     Words { id: title; x: 24; y: 22; width: 4 * view.cell; text: "Share"; font { pixelSize: 16; weight: Font.DemiBold } }
     Words { id: what; anchors { left: title.left; top: title.bottom; topMargin: 4 } width: 4 * view.cell; text: view.things; elide: Text.ElideMiddle; color: view.look.quiet }
 
@@ -60,7 +60,7 @@ Item {
             width: parent.width
             spacing: 4
             Words { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: view.wrong || "Looking for devices nearby…" }
-            Words { visible: view.alone && !view.wrong; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: view.look.quiet; text: "On an iPhone, set AirDrop to Everyone for 10 Minutes. On Android, open Quick Share on the same Wi-Fi." }
+            Words { visible: view.alone && !view.wrong; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: view.look.quiet; text: "On an iPhone: Settings > General > AirDrop > Everyone for 10 Minutes, and keep its screen on. On Android: open Quick Share on the same Wi-Fi." }
         }
     }
 

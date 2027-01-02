@@ -22,6 +22,7 @@ Item {
         width: Math.min(implicitWidth, Math.max(60, most))
         x: Math.max(0, Math.min(rail.width - width, rail.middle - width / 2))
         anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
         text: rail.room.heading
         elide: Text.ElideMiddle
         color: rail.room.look.text
@@ -40,6 +41,7 @@ Item {
         color: rail.room.look.hover
         Text {
             anchors { left: parent.left; leftMargin: 12; right: which.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+            textFormat: Text.PlainText
             text: rail.room.title
             elide: Text.ElideMiddle
             color: rail.room.look.text
@@ -109,6 +111,7 @@ Item {
                 width: parent.width - 2 * (over.hovered || news.visible ? 24 : 12)
                 anchors.centerIn: parent
                 horizontalAlignment: Text.AlignHCenter
+                textFormat: Text.PlainText
                 text: body.modelData ? body.modelData.title : ""
                 elide: Text.ElideMiddle
                 color: body.current ? rail.room.look.text : rail.room.look.quiet

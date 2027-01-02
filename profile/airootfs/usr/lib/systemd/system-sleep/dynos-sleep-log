@@ -1,0 +1,19 @@
+#!/bin/sh
+# How long the computer slept and what that cost the battery, as one line in the journal: journalctl -t dynos-sleep
+kept=${DYNOS_RUN:-/run}/dynos-sleep battery=$(echo "${DYNOS_POWER:-/sys/class/power_supply}"/BAT*)
+have() { cat "$battery/charge_now" 2> /dev/null || cat "$battery/energy_now" 2> /dev/null; }
+full() { cat "$battery/charge_full" 2> /dev/null || cat "$battery/energy_full" 2> /dev/null; }
+case $1 in
+    pre) echo "$(date +%s) $(have)" > "$kept" ;;
+    post)
+        [ -e "$kept" ] || exit 0
+        read -r since had < "$kept"; rm -f "$kept"
+        now=$(have) full=$(full); [ -n "$had" ] && [ -n "$now" ] && [ "${full:-0}" -gt 0 ] || exit 0
+        awk -v t=$(($(date +%s) - since)) -v had="$had" -v now="$now" -v full="$full" -v how="$(cat "$battery/status")" 'BEGIN {
+            lost = (had - now) / full * 100
+            printf "slept %.1f min, battery %.2f %% -> %.2f %% (%s)", t / 60, had / full * 100, now / full * 100, how
+            if (t >= 600) printf ", %.2f %% an hour", lost / t * 3600
+            print "" }' | ${DYNOS_LOG:-systemd-cat -t dynos-sleep}
+        ;;
+esac
+exit 0

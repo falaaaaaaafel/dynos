@@ -168,6 +168,7 @@ FocusScope {
                 anchors { right: parent.right; top: parent.top }
                 width: Math.min(implicitWidth, parent.width)
                 elide: Text.ElideLeft
+                textFormat: Text.PlainText
                 text: visible ? sigma.history[0].sum : ""
                 color: sigma.look.quiet
                 font { family: sigma.look.font; pixelSize: 14 }
@@ -179,6 +180,7 @@ FocusScope {
                 readonly property real fits: Math.min(1, (display.width - anchors.rightMargin) / Math.max(1, measure.advanceWidth))
                 anchors { right: parent.right; rightMargin: sigma.converts ? sigma.units : 0 }
                 y: (sigma.converts ? 0 : 22) + land.value
+                textFormat: Text.PlainText
                 text: part
                 color: sigma.look.text
                 font { family: sigma.look.font; pixelSize: Math.max(17, Math.floor(most * fits)); weight: Font.Light }

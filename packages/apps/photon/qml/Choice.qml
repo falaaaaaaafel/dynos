@@ -19,7 +19,7 @@ Item {
     Accessible.name: label
     function show() { const p = box.mapToItem(null, 0, box.height + 4); opened(p.x, p.y) }
     Keys.onSpacePressed: show()
-    Text { width: choice.lead - 8; visible: choice.label !== ""; anchors.verticalCenter: parent.verticalCenter; text: choice.label; elide: Text.ElideRight; color: choice.look.text; font { family: choice.look.font; pixelSize: 12 } }
+    Text { width: choice.lead - 8; visible: choice.label !== ""; anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: choice.label; elide: Text.ElideRight; color: choice.look.text; font { family: choice.look.font; pixelSize: 12 } }
     Rectangle {
         id: box
         anchors { left: parent.left; leftMargin: choice.label ? choice.lead : 0; right: parent.right; verticalCenter: parent.verticalCenter }
@@ -27,7 +27,7 @@ Item {
         radius: Corner.free(height)
         color: over.hovered ? Qt.tint(choice.look.hover, choice.look.hover) : choice.look.hover
         border { width: choice.activeFocus ? 2 : 0; color: choice.look.accent }
-        Text { anchors { left: parent.left; leftMargin: 10; right: arrows.left; rightMargin: 4; verticalCenter: parent.verticalCenter } text: choice.shown; elide: Text.ElideRight; color: choice.look.text; font { family: choice.look.font; pixelSize: 12 } }
+        Text { anchors { left: parent.left; leftMargin: 10; right: arrows.left; rightMargin: 4; verticalCenter: parent.verticalCenter } textFormat: Text.PlainText; text: choice.shown; elide: Text.ElideRight; color: choice.look.text; font { family: choice.look.font; pixelSize: 12 } }
         Glyph { id: arrows; anchors { right: parent.right; rightMargin: 7; verticalCenter: parent.verticalCenter } name: "chevrons-up-down"; size: 13; color: choice.look.quiet }
         HoverHandler { id: over }
         TapHandler { onTapped: choice.show() }

@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
 """dynos-airdrop against a stand-in for the service of t2-drop: what is asked, what is kept, and what is refused. The radio and
-an iPhone are not in it. Needs Linux with D-Bus and python-gobject: dbus-run-session -- python3 tests/airdrop_test.py"""
+an iPhone are not in it. Needs Linux with D-Bus and python-gobject: python3 tests/airdrop_test.py"""
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 
-import gi
+# On a bus of its own: on the one of the desktop its questions would come up on the screen.
+if not os.environ.get("DYNOS_AIRDROP_BUS"):
+    os.execvpe("dbus-run-session", ["dbus-run-session", "--", sys.executable, *sys.argv], dict(os.environ, DYNOS_AIRDROP_BUS="1"))
+
+import gi  # noqa: E402
 
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
 
-PROGRAM = pathlib.Path(__file__).resolve().parents[1] / "profile/airootfs/usr/local/bin/dynos-airdrop"
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+PROGRAM = ROOT / "profile/airootfs/usr/local/bin/dynos-airdrop"
 SERVICE = """<node><interface name="org.t2drop.Receiver1">
  <method name="RegisterAgent"><arg type="o" direction="in"/><arg type="s" direction="in"/></method><method name="UnregisterAgent"/></interface>
 <interface name="org.t2drop.Sender1"><method name="Browse"/><method name="StopBrowse"/><method name="Receivers"><arg type="a(ss)" direction="out"/></method>
@@ -40,6 +46,8 @@ class Bus:
         kind = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
         self.service, self.notes = (Gio.DBusConnection.new_for_address_sync(address, kind) for _ in range(2))
         self.agent, self.log, self.shown, self.sent, self.refuse, self.away, self.closed = None, [], [], [], "", False, []
+        self.kind, self.slow, self.left = "Failed", False, []
+        self.service.signal_subscribe("org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged", None, None, Gio.DBusSignalFlags.NONE, lambda *all_: all_[5].unpack()[2] or self.left.append(all_[5].unpack()[0]))
         for face in Gio.DBusNodeInfo.new_for_xml(SERVICE).interfaces:
             self.service.register_object("/org/t2drop", face, self.called, None, None)
         self.notes.register_object("/org/freedesktop/Notifications", Gio.DBusNodeInfo.new_for_xml(NOTES).interfaces[0], self.note, None, None)
@@ -57,7 +65,10 @@ class Bus:
             files = call.get_message().get_unix_fd_list()
             self.sent = [(name, os.read(files.get(place), 1 << 20)) for name, place in zip(names, places)]
             if self.refuse:
-                return call.return_dbus_error("org.t2drop.Error.Failed", self.refuse)
+                return call.return_dbus_error("org.t2drop.Error." + self.kind, self.refuse)
+            if self.slow:                 # the person over there still decides
+                self.sender = sender
+                return None
             bus.emit_signal(None, "/org/t2drop", "org.t2drop.Sender1", "SendProgress", GLib.Variant("(sbtt)", (key, True, 5, 10)))
         call.return_value(None)
 
@@ -101,8 +112,8 @@ def memory(text):
     return file
 
 
-def deliver(bus, names, texts):
-    return bus.tell(bus.service, "Deliver", "(ssasah)", ("k", "Anna", names, list(range(len(names)))), [memory(text) for text in texts])
+def deliver(bus, names, texts, key="k"):
+    return bus.tell(bus.service, "Deliver", "(ssasah)", (key, "Anna", names, list(range(len(names)))), [memory(text) for text in texts])
 
 
 with tempfile.TemporaryDirectory() as home:
@@ -164,7 +175,18 @@ with tempfile.TemporaryDirectory() as home:
         check("one of the same name stands beside it", wait(lambda: answer) and (down / "holiday 2.jpg").read_bytes() == b"two" and (down / "holiday.jpg").read_bytes() == b"one", sorted(p.name for p in down.iterdir()))
         answer = deliver(bus, ["Trip/1.txt", "Trip/deep/2.txt"], [b"1", b"2"])
         check("a folder comes with what is in it", wait(lambda: answer) and (down / "Trip/deep/2.txt").read_bytes() == b"2", answer)
-        answer = deliver(bus, ["Trip/3.txt"], [b"3"])
+        told = len(bus.shown)
+        answer = deliver(bus, ["Trip/4.txt", "note.txt"], [b"4", b"n"])
+        check("and the rest of it, when it comes in parts", wait(lambda: answer) and (down / "Trip/4.txt").read_bytes() == b"4" and (down / "note.txt").exists() and not (down / "Trip 2").exists(), sorted(p.name for p in down.iterdir()))
+        answer = deliver(bus, ["Trip/5.txt"], [b"5"])
+        check("which is told once", wait(lambda: answer) and (down / "Trip/5.txt").exists() and not wait(lambda: len(bus.shown) > told + 1, 1), bus.shown[told:])
+        answer = deliver(bus, ["Trip/6.txt", "Trip/1.txt"], [b"6", b"again"])
+        check("a part that fails takes nothing along that was there", wait(lambda: answer) and isinstance(answer[0], str) and not (down / "Trip/6.txt").exists() and (down / "Trip/1.txt").read_bytes() == b"1", answer)
+        full = os.memfd_create("huge")
+        os.ftruncate(full, shutil.disk_usage(down).free)       # holds nothing, but says that it does
+        answer = bus.tell(bus.service, "Deliver", "(ssasah)", ("big", "Anna", ["huge.bin"], [0]), [full])
+        check("what would fill the disk is not begun", wait(lambda: answer) and "No space" in str(answer[0]) and not (down / "huge.bin").exists(), answer)
+        answer = deliver(bus, ["Trip/3.txt"], [b"3"], "other")
         check("a second one of that name does not mix with it", wait(lambda: answer) and (down / "Trip 2/3.txt").exists() and not (down / "Trip/3.txt").exists(), answer)
         for name in ("/etc/x", "../x", "a/../../x", "", "a//b"):
             before = sorted(str(p) for p in home.rglob("*"))
@@ -200,6 +222,26 @@ with tempfile.TemporaryDirectory() as home:
         wait(lambda: go.poll() is not None)
         said = go.stdout.read()
         check("an interruption in words", "interrupted" in said and "browsing" not in said, said)
+        # What is off on this computer, in the words of the service: the panel offers to turn AirDrop on when it reads the first ones
+        patch, panel = ((ROOT / file).read_text() for file in ("packages/t2-drop/dynos.patch", "profile/airootfs/usr/share/dynos/shell/panels/AirDrop.qml"))
+        for bus.kind, start in (("AirDropOff", "AirDrop is off"), ("WifiOff", "Wi-Fi is off")):
+            bus.refuse = next(line.split('"')[1] for line in patch.splitlines() if f'Error::{bus.kind}("' in line or line.startswith(f'+            Error::{bus.kind}("'))
+            go = subprocess.Popen([sys.executable, str(PROGRAM), "send", "a1", str(one)], env=env, stdout=subprocess.PIPE, text=True)
+            wait(lambda: go.poll() is not None)
+            lines = [json.loads(line) for line in go.stdout.read().splitlines()]
+            check(f"said in words: {start}", len(lines) == 1 and lines[0]["error"].endswith(bus.refuse) and bus.refuse.startswith(start), lines)
+        check("the panel knows when AirDrop is off, and leaves the name of the error out", 'startsWith("AirDrop is off")' in panel and "noApple = plain(said.error)" in panel)
+        bus.kind, bus.refuse = "Failed", ""
+
+        # The panel stops a transfer: the program leaves the bus, by which the service knows, and says nothing more
+        bus.slow = True
+        go = subprocess.Popen([sys.executable, str(PROGRAM), "send", "a1", str(one)], env=env, stdout=subprocess.PIPE, text=True)
+        wait(lambda: hasattr(bus, "sender"))
+        check("nobody left yet", bus.sender not in bus.left and go.poll() is None, bus.left)
+        go.terminate()
+        check("stopping it leaves the bus, without a word", wait(lambda: bus.sender in bus.left, 3) and wait(lambda: go.poll() is not None) and go.stdout.read() == "", bus.left)
+        bus.slow = False
+
         look = subprocess.Popen([sys.executable, str(PROGRAM), "browse"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         wait(lambda: "Receivers" in bus.log)
         bus.service.emit_signal(None, "/org/t2drop", "org.t2drop.Sender1", "ReceiversChanged", GLib.Variant("(a(ss))", ([],)))

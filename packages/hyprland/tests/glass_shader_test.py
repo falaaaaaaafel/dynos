@@ -96,18 +96,17 @@ def kernel(s, share):
 
 class Pane:
     """A pane over `desk` (a QImage). fresh(part) draws a part of it anew, on(picture) puts it on a picture of the screen."""
-    def __init__(self, box, dark, radius=13, power=3.022, contrast=7, clear=1.0, shine=1.0, scale=2, blur=BLUR, bend=0.5, share=None, card=False): # card: the softer one below cards, all of it from the small picture but for its rim
+    def __init__(self, box, dark, radius=13, power=3.022, contrast=7, clear=1.0, shine=1.0, scale=2, blur=BLUR, bend=0.5, share=None):
         self.box, self.scale, self.args = box, scale, (box, radius, power, dark, contrast, clear, shine, scale, bend); self.sigma = 8 * blur * scale
         self.share = share or (2 if self.sigma ** 2 >= 4 * UNASKED else 1); self.fine = self.sigma <= 1.6
         while not share and self.sigma / self.share > (1.6 if self.share < 8 else 2) and self.share < 16: self.share *= 2
         self.x, self.y = math.floor(box[0]), math.floor(box[1]); self.w, self.h = math.ceil(box[0] + box[2]) - self.x, math.ceil(box[1] + box[3]) - self.y
-        self.wide = wide_of(radius, power); reach, at = pane(max(1, round(min(box[2], box[3]) / 2 / scale)), self.wide); steep = next((reach * (i / 31) ** 2 for i, (s, _) in enumerate(at) if s < 0.30), None); self.card = card
-        if card: steep = 3
+        self.wide = wide_of(radius, power); reach, at = pane(max(1, round(min(box[2], box[3]) / 2 / scale)), self.wide); steep = next((reach * (i / 31) ** 2 for i, (s, _) in enumerate(at) if s < 0.30), None)
         self.from_ = (self.x // 2 - 1, self.y // 2 - 1); self.level = []; self.rim = Picture(self.w, self.h, RGBA8); self.small = Picture(math.ceil(self.w / 2) + 3, math.ceil(self.h / 2) + 3, RGB10_A2)
         if steep is not None and not self.fine:
             side, deep = math.ceil(steep * scale) + 1, math.ceil(steep * scale + 0.3 * radius * scale) + 1; corner = max(deep, math.ceil(radius * scale) + 1)
             if min(self.w, self.h) >= 2 * corner + 8:
-                self.level = [(side, corner), (corner, side), (deep, deep)] + [(side + math.ceil(radius * scale * (1 - (1 - (1 - i / 8) ** power) ** (1 / power))), side + math.ceil(radius * scale * i / 8)) for i in range(1, 8) if card]
+                self.level = [(side, corner), (corner, side), (deep, deep)]
     def fresh(self, desk, part=None):
         W, H, s = desk.width(), desk.height(), self.share; t = texture(desk); room = math.ceil(2 * self.sigma + 8 * self.scale)
         x0, y0, x1, y1 = max(0, math.floor(self.box[0] - room)), max(0, math.floor(self.box[1] - room)), min(W, math.ceil(self.box[0] + self.box[2] + room)), min(H, math.ceil(self.box[1] + self.box[3] + room))
@@ -127,15 +126,24 @@ class Pane:
         pr = use("glasslevel.frag"); give(pr, glassFrom=(*map(float, self.from_), 0.0, 0.0)); body(pr, *self.args); p = squares(part, 2, 1); self.small.draw(cut((p[0] - self.from_[0], p[1] - self.from_[1], p[2], p[3]), self.small.w, self.small.h))
         pr = use("glassrim.frag"); give(pr, glassFrom=(float(self.x), float(self.y), float(self.fine), 0.0)); body(pr, *self.args); self.rim.draw(cut((part[0] - self.x, part[1] - self.y, part[2], part[3]), self.w, self.h))
         return self
-    def on(self, desk, level=True, noise=0.0, below=None): # `below`: only below what lies on the pane in this picture (Dynos::paintCards)
+    def on(self, desk, level=True, noise=0.0):
         out = Picture(desk.width(), desk.height(), RGBA8); t = texture(desk); pr = program("glasspaint.frag"); pr.bind(); give(pr, tex=0, alpha=1.0, noise=0.0, brightness=1.0, glassFrom=(0.0, 0.0, 1 / desk.width(), 1 / desk.height()), glassOver=1, glassOverAt=(0.0, 0.0, 0.0, 0.0), glassLimit=(0.0, 0.0, 1.0, 1.0))
         gl.glDisable(0x0BE2); look(0, t.textureId()); out.draw(); gl.glEnable(0x0BE2)
-        if below: cards = texture(below); look(1, cards.textureId()); give(pr, glassOverAt=(0.0, 0.0, 1 / desk.width(), 1 / desk.height()))
-        gl.glBlendFunc(1, 0x0303); look(0, self.rim.fb.texture()); give(pr, noise=noise, glassFrom=(float(self.x), float(self.y), 1 / self.w, 1 / self.h)); self.card or out.draw((self.x, self.y, self.w, self.h))
-        if not below: gl.glDisable(0x0BE2)
+        gl.glBlendFunc(1, 0x0303); look(0, self.rim.fb.texture()); give(pr, noise=noise, glassFrom=(float(self.x), float(self.y), 1 / self.w, 1 / self.h)); out.draw((self.x, self.y, self.w, self.h))
+        gl.glDisable(0x0BE2)
         look(0, self.small.fb.texture()); give(pr, glassFrom=(self.from_[0] * 2.0, self.from_[1] * 2.0, 1 / (2 * self.small.w), 1 / (2 * self.small.h)))
         for dx, dy in self.level if level else []: out.draw((self.x + dx, self.y + dy, self.w - 2 * dx, self.h - 2 * dy))
         return out.fb.toImage(False).convertToFormat(QImage.Format_RGBA8888)
+
+FROST, SOFT = 0.86, 8 # of Panes.cpp
+def frosted(desk, over, dark, strength=1.0, at=(0, 0)): # Dynos::paintCards: a plate on the glass, only below what lies on it and lets light through. The colours are those of lay() in Panes.cpp. `at`: how far before the glass its squares begin
+    W, H = desk.width(), desk.height(); t = texture(desk); soft = Picture(math.ceil(W / SOFT) + 1, math.ceil(H / SOFT) + 1, RGB10_A2); pr = program("glassgather.frag"); pr.bind(); gl.glDisable(0x0BE2)
+    give(pr, tex=0, glassLimit=(0.0, 0.0, float(W), float(H)), glassShare=SOFT, contrast=1.0, brightness=1.0, glassFrom=(*map(float, at), 0.0, 0.0)); look(0, t.textureId()); soft.draw()
+    out = Picture(desk.width(), desk.height(), RGBA8); t, cards, v = texture(desk), texture(over), 0.28 if dark else 0.955; pr = program("glasspaint.frag"); pr.bind()
+    give(pr, tex=0, alpha=1.0, noise=0.0, brightness=1.0, glassFrom=(0.0, 0.0, 1 / desk.width(), 1 / desk.height()), glassOver=1, glassOverAt=(0.0, 0.0, 0.0, 0.0), glassLimit=(0.0, 0.0, 1.0, 1.0), acrylicTint=(0.0, 0.0, 0.0, 0.0))
+    gl.glDisable(0x0BE2); look(0, t.textureId()); out.draw(); gl.glEnable(0x0BE2); gl.glBlendFunc(1, 0x0303); look(1, cards.textureId())
+    look(0, soft.fb.texture()); give(pr, alpha=strength, glassStep=tuple(map(float, at)), glassFrom=(0.0, 0.0, 1 / (SOFT * soft.w), 1 / (SOFT * soft.h)), glassOverAt=(0.0, 0.0, 1 / desk.width(), 1 / desk.height()), acrylicTint=(v, v, v, FROST)); out.draw(); gl.glDisable(0x0BE2); give(pr, acrylicTint=(0.0, 0.0, 0.0, 0.0))
+    return out.fb.toImage(False).convertToFormat(QImage.Format_RGBA8888)
 
 # ---- where each pixel looks ---------------------------------------------------------------
 # The law of the bend on its own, out of the same files: for each pixel its depth and how far from it the light comes, in logical pixels.
@@ -304,13 +312,19 @@ def test():
                 other = desk.copy(); p = QPainter(other); p.fillRect(*at, QColor(255, 0, 90)); p.end(); one = made().fresh(desk); before = one.on(other); a, b, c, d = max(x0, at[0] - reach), max(y0, at[1] - reach), min(x0 + box[2], at[0] + at[2] + reach), min(y0 + box[3], at[1] + at[3] + reach)
                 one.fresh(other, (a, b, c - a, d - b)); most = far(one.on(other), made().fresh(other).on(other))
                 ok(f"and {what} {name} with a blur of {blur}", most <= 1 and ("beside" in what or far(before, one.on(other)) > 3), f"at most {most} of 255, {far(before, one.on(other))} without that, {reach} pixels drawn around it")
-    # A card that lies on clear glass: the glass below it is soft, and beside it, pixel for pixel, as clear as it was. In light and in dark glass.
+    # A card that lies on clear glass: the glass below it is frosted, and beside it, pixel for pixel, as clear as it was. In light and in dark glass.
     card, rest = (532, 70, 240, 120), [(u, v) for v in range(24, 276, 2) for u in range(524, 976, 3) if not (528 <= u < 776 and 66 <= v < 194)]
+    light = lambda picture, at: [sum(picture.pixelColor(u, v).getRgb()[:3]) / 3 for u, v in at]; spread = lambda l: max(l) - min(l)
     for dark in (False, True):
         over = QImage(W, H, QImage.Format_RGBA8888_Premultiplied); over.fill(Qt.transparent); p = QPainter(over); p.fillRect(*card, QColor(255, 255, 255, 22) if dark else QColor(0, 0, 0, 16)); p.end()
-        clear, softer, soft = (Pane((520, 20, 460, 260), dark, radius=45.83, blur=b, bend=1.0, card=c).fresh(desk) for b, c in ((0.0, False), (1.0, False), (1.0, True))); shown = clear.on(desk); out = soft.on(shown, below=over); inside = [(u, v) for v in range(74, 186, 2) for u in range(534, 768, 3)]
-        name = "dark" if dark else "light"; ok(f"{name} glass is as it was beside a card", far(out, shown, rest) == 0, f"{far(out, shown, rest)} of 255 off")
-        ok(f"and soft below it", far(out, softer.on(desk), inside) <= 6 and far(out, shown, inside) >= 20, f"{far(out, softer.on(desk), inside)} of 255 off the soft one, {far(out, shown, inside)} off the clear one")
+        shown = Pane((520, 20, 460, 260), dark, radius=45.83, blur=0.0, bend=1.0).fresh(desk).on(desk); out = frosted(shown, over, dark); inside = [(u, v) for v in range(74, 186, 2) for u in range(534, 768, 3)]
+        name, had, has = "dark" if dark else "light", spread(light(shown, inside)), spread(light(out, inside)); ok(f"{name} glass is as it was beside a card", far(out, shown, rest) == 0, f"{far(out, shown, rest)} of 255 off")
+        ok(f"and frosted below it: a little of what is behind shows", had >= 20 and has <= 0.2 * had, f"lights differ by {has:.0f} of 255, in the clear glass by {had:.0f}")
+        edge = lambda picture: max(abs(a - b) for v in range(76, 184, 6) for a, b in [(light(picture, [(u, v)])[0], light(picture, [(u + 2, v)])[0]) for u in range(536, 766)]); hard, soft = edge(shown), edge(out)
+        ok("and softly: no edge of it is left", hard >= 20 and soft <= 6, f"from a pixel to the second one beside it the light changes by up to {soft:.1f} of 255, in the clear glass by {hard:.0f}")
+        # The squares lie still on the screen: a pane that begins at another pixel shows the same in its cards, but for the grain, which is its own.
+        moved = [frosted(shown.copy(m, n, W - m, H - n), over.copy(m, n, W - m, H - n), dark, at=(m, n)) for m, n in ((3, 5), (7, 1))]
+        most = max(abs(light(out, [(u, v)])[0] - light(p, [(u - m, v - n)])[0]) for p, (m, n) in zip(moved, ((3, 5), (7, 1))) for u, v in inside[::7]); ok("which stays where it is when the window moves", most <= 4.5, f"at most {most:.1f} of 255, and the grain alone makes 3.6")
 
 if __name__ == "__main__":
     test(); print("Some tests failed." if failed else "All passed."); sys.stdout.flush(); os._exit(failed > 0)

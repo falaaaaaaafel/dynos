@@ -1,18 +1,26 @@
 // Disks that somebody plugs in. As on a Mac each of them is ready at once: UDisks2 mounts it, and what there is goes into
 // $XDG_RUNTIME_DIR/dynos-drives.json, which the desktop reads (shell/desktop/Drives.qml). One that is pulled out while it is
 // still in use gets a word about it. A disk that was ejected stays so until it is plugged in again.
+// While the screen is locked nothing is mounted: a disk can be made to attack what reads it, and whoever plugs it in then is not
+// known. It waits for the unlocking; one that is gone by then is forgotten. What was mounted before stays.
 //   drives              for the whole session
 //   drives eject PATH   everything on the device of this file system, PATH: its object of UDisks2
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/un.h>
 #include <systemd/sd-bus.h>
+#include <unistd.h>
 
 #define UDISKS "org.freedesktop.UDisks2"
 #define BLOCK UDISKS ".Block"
 #define FILES UDISKS ".Filesystem"
 #define DRIVE UDISKS ".Drive"
+#define LOGIN "org.freedesktop.login1"
+#define AGAIN 1000000ull                               // µs: how often the compositor is asked while a disk waits
 
 struct disk {
     struct disk *next;
@@ -22,9 +30,10 @@ struct disk {
     int          files, hidden, own, asks;             // a file system; not for people; of the computer itself; wants to be mounted
     int          ejects, stops, disc;                  // of a drive
     int          left;                                 // it was unmounted on purpose
+    int          waits;                                // it came while the screen was locked
 };
 static struct disk *disks;
-static int          stale = 1;
+static int          stale = 1, waiting;
 
 static void keep(char **at, const char *value) {
     free(*at);
@@ -213,11 +222,46 @@ static int mounted(sd_bus_message *m, void *data, sd_bus_error *error) {
     return 0;
 }
 
+// What the compositor says: 1 locked, 0 not. Each lock screen locks through it, and not each of them tells logind. One that is there
+// and does not answer may be locked; where none listens there is nothing to lock.
+static int covered(void) {
+    const char        *dir = getenv("XDG_RUNTIME_DIR"), *which = getenv("HYPRLAND_INSTANCE_SIGNATURE");
+    struct sockaddr_un to  = {.sun_family = AF_UNIX};
+    char               said[16] = "";
+    size_t             many     = 0;
+    if (!dir || !which || snprintf(to.sun_path, sizeof to.sun_path, "%s/hypr/%s/.socket.sock", dir, which) >= (int)sizeof to.sun_path)
+        return 0;
+    const int            FD   = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    const struct timeval HALF = {.tv_usec = 500000};
+    if (FD < 0)
+        return 1;
+    setsockopt(FD, SOL_SOCKET, SO_RCVTIMEO, &HALF, sizeof HALF);
+    setsockopt(FD, SOL_SOCKET, SO_SNDTIMEO, &HALF, sizeof HALF);
+    if (connect(FD, (struct sockaddr *)&to, sizeof to) < 0) {
+        const int NOBODY = errno == ENOENT || errno == ECONNREFUSED;
+        close(FD);
+        return !NOBODY;
+    }
+    if (send(FD, "locked", 6, MSG_NOSIGNAL) == 6)
+        for (ssize_t got; many < sizeof said - 1 && (got = recv(FD, said + many, sizeof said - 1 - many, 0)) > 0;)
+            many += (size_t)got;
+    close(FD);
+    return !many || begins(said, "true");
+}
+static int locked(sd_bus *bus) {
+    int hint = 0;                                      // without logind the compositor decides
+    sd_bus_get_property_trivial(bus, LOGIN, "/org/freedesktop/login1/session/auto", LOGIN ".Session", "LockedHint", NULL, 'b', &hint);
+    return hint || covered();
+}
+
 static void look(sd_bus *bus) {
-    struct disk *now = NULL;
-    stale            = 0;
+    struct disk *now  = NULL;
+    int          shut = -1;                            // asked only when there is something to mount
+    stale = waiting   = 0;
     if (ask(bus, &now) < 0) {
         drop(now);
+        for (struct disk *was = disks; was; was = was->next)
+            waiting |= was->waits;
         tell();                                        // the desktop watches this file, so there has to be one
         return;
     }
@@ -225,7 +269,13 @@ static void look(sd_bus *bus) {
         struct disk *was = find(disks, d->path);
         d->left          = was && was->left && !d->mount;
         // Only when it comes: whoever unmounts one does not want it back.
-        if (!was && !d->mount && d->asks && for_people(d))
+        if ((was && !was->waits) || d->mount || !d->asks || !for_people(d))
+            continue;
+        if (shut < 0)
+            shut = locked(bus);
+        if (shut)
+            d->waits = waiting = 1;
+        else
             sd_bus_call_method_async(bus, NULL, UDISKS, d->path, FILES, "Mount", mounted, NULL, "a{sv}", 0);
     }
     for (struct disk *was = disks; was; was = was->next)
@@ -247,6 +297,11 @@ static int changed(sd_bus_message *m, void *data, sd_bus_error *error) {
     } else if (sd_bus_message_read(m, "o", &word) >= 0 && begins(word, "/org/freedesktop/UDisks2/jobs"))
         return 0;                                      // UDisks2 has one of these for all that it does
     stale = 1;
+    return 0;
+}
+
+static int unlocked(sd_bus_message *m, void *data, sd_bus_error *error) { // or anything else about a session: look if it is that
+    stale |= waiting;
     return 0;
 }
 
@@ -279,14 +334,16 @@ int main(int count, char **words) {
     }
     if (r >= 0)
         r = sd_bus_match_signal(bus, NULL, UDISKS, NULL, NULL, NULL, changed, NULL);
+    if (r >= 0)
+        r = sd_bus_add_match(bus, NULL, "type='signal',sender='" LOGIN "',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',path_namespace='/org/freedesktop/login1/session',arg0='" LOGIN ".Session'", unlocked, NULL);
     while (r >= 0) {
         r = sd_bus_process(bus, NULL);
         if (r)
             continue;
         if (stale)
             look(bus);
-        else
-            r = sd_bus_wait(bus, UINT64_MAX);
+        else if ((r = sd_bus_wait(bus, waiting ? AGAIN : UINT64_MAX)) == 0 && waiting)
+            stale = !locked(bus);
     }
     fprintf(stderr, "drives: %s\n", strerror(-r));
     sd_bus_unref(bus);

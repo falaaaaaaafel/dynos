@@ -47,6 +47,7 @@ Item {
     }
     Text {
         anchors { left: parent.left; leftMargin: row.heading ? 7 : 36 + row.depth * 14; right: tail.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+        textFormat: Text.PlainText
         text: row.text
         elide: Text.ElideRight
         color: row.heading ? row.look.quiet : row.ink
@@ -55,7 +56,7 @@ Item {
     Row {
         id: tail
         anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-        Text { visible: text !== ""; text: row.count; color: row.faint; font { family: row.look.font; pixelSize: 11 } }
+        Text { visible: text !== ""; textFormat: Text.PlainText; text: row.count; color: row.faint; font { family: row.look.font; pixelSize: 11 } }
     }
     HoverHandler { id: over }
     TapHandler { id: touch; enabled: !row.heading; acceptedButtons: Qt.LeftButton | Qt.RightButton; onTapped: (p, button) => { row.clickedWith = touch.point.modifiers; row.clicked(button) } }

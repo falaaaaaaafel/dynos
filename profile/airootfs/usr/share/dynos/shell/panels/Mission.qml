@@ -82,20 +82,27 @@ PanelWindow {
             opens = !view.shown
             way = 0
             past = []
-            pinched = 0
+            pinched = false
             if (name !== "pinch" && !view.there) { take("all"); view.begin() } // the pictures are on their way before it is known which
         }
         else if (phase === "update") {
+            if (pinched) return
             if (!way) {
                 if (Math.abs(amount) < 0.02) return
-                if (name === "pinch" && amount < 0 && !view.shown) return void (pinched = amount)
+                // Fingers together open Horizon as soon as that is clear, not when they leave; apart they close it. Once for each time.
+                if (name === "pinch" && !view.shown && (amount < 0 || desk.horizon.open)) {
+                    if (Math.abs(amount) < 0.06) return
+                    pinched = true
+                    if (amount < 0) desk.horizon.show(); else desk.horizon.close()
+                    return
+                }
                 if (!view.shown) take(name === "pinch" ? "desktop" : amount > 0 ? "all" : "app")
                 way = view.mode === "app" ? -1 : 1
             }
             view.hold(from + way * amount)
             const now = Date.now()
             past = past.concat([{ t: now, a: view.held }]).filter(p => now - p.t <= 60)
-        } else if (!way) { if (pinched < -0.15) desk.act.apps(); else if (!view.shown) view.close() }
+        } else if (!way) { if (!view.shown) view.close() }
         else {
             // Where they would coast to in 0.25 s decides, as between desktops (dynos/Spaces.hpp): a quarter of the way is enough, so
             // a short flick is too. Fingers that had stopped have no speed.
@@ -107,7 +114,7 @@ PanelWindow {
     property real from: 0
     property int way: 0
     property bool opens: true             // it was closed when the fingers came
-    property real pinched: 0              // fingers together, with nothing open: all apps
+    property bool pinched: false          // these fingers have opened or closed Horizon
     property var past: []
 
     MissionView {

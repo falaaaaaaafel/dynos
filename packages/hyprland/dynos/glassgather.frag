@@ -8,14 +8,14 @@
 
 uniform sampler2D tex;
 uniform int glassShare; // how many pixels wide such a square is: 1, 2, 4, 8, 16
-uniform vec4 glassFrom; // z > 0: squares of two pixels, and hardly any blur
+uniform vec4 glassFrom; // how far before the picture the first square begins; z > 0: squares of two pixels, and hardly any blur
 uniform float contrast;
 uniform float brightness;
 
 layout(location = 0) out vec4 fragColor;
 
 void main() {
-    vec2 px = 1.0 / vec2(textureSize(tex, 0)), from = floor(gl_FragCoord.xy) * float(glassShare) + min(0.5 * float(glassShare), 1.0);
+    vec2 px = 1.0 / vec2(textureSize(tex, 0)), from = floor(gl_FragCoord.xy) * float(glassShare) + min(0.5 * float(glassShare), 1.0) - glassFrom.xy;
     int  n = max(glassShare / 2, 1);
     vec3 sum = vec3(0.0);
     for (int y = 0; y < n; ++y)

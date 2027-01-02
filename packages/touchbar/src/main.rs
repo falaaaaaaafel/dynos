@@ -13,6 +13,7 @@ mod lay;
 mod link;
 mod motion;
 mod paint;
+mod parts;
 mod scene;
 mod sheet;
 mod stage;
@@ -29,12 +30,13 @@ use std::{
 use serde_json::{Value, json};
 
 use bus::Bus;
-use device::{Clicks, Digitizer, Events, Keys, Touch};
+use device::{Clicks, Digitizer, Events, Touch};
 use hypr::Hypr;
 use lay::{HEIGHT, width};
 use link::{Door, Line};
 use motion::Spring;
 use paint::{Frame, Signs};
+use parts::Hands;
 use scene::{Act, Files, Kind, Level, LevelPage, Page, Scene, Timer, World, compose};
 use stage::{Deed, Stage};
 use wish::{Lamp, Wish};
@@ -75,7 +77,7 @@ enum Awake {
 
 /// The panel with its lamp and keys, or a folder that takes their place in the tests.
 enum Out {
-    Mac { panel: device::Panel, lamp: device::Lamp, keys: Keys, clicks: Clicks },
+    Mac { panel: device::Panel, lamp: device::Lamp, keys: Hands, clicks: Clicks },
     Folder { place: std::path::PathBuf, log: std::fs::File },
 }
 
@@ -878,10 +880,11 @@ fn open() -> device::Result<(Out, Digitizer, Option<Events>)> {
         let log = std::fs::File::create(place.join("log"))?;
         return Ok((Out::Folder { log, place: place.clone() }, device::pretend_digitizer(&place.join("touch"))?, Some(device::pretend(&place.join("keys"))?)));
     }
-    let panel = device::Panel::open()?;
+    let parts = parts::take()?;
+    let panel = device::Panel::new(parts.card)?;
     lay::is_wide(panel.width);
-    let out = Out::Mac { panel, lamp: device::Lamp::open()?, keys: Keys::open()?, clicks: Clicks::open() };
-    Ok((out, device::digitizer()?, device::modifiers().inspect_err(|e| eprintln!("dynos-touchbar: fn: {e}")).ok()))
+    let out = Out::Mac { panel, lamp: device::Lamp::new(parts.lamp), keys: parts.keys, clicks: Clicks::new(parts.clicks) };
+    Ok((out, device::digitizer(parts.touch)?, parts.modifiers))
 }
 
 fn run() -> device::Result<()> {
@@ -992,6 +995,13 @@ fn main() {
     {
         let mut signs = Signs::new().expect("the font Inter");
         return sheet::write(file, &mut signs).expect("a file for the pictures");
+    }
+    if words == ["--parts"] {
+        if let Err(error) = parts::serve() {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
     }
     if let Err(error) = run() {
         eprintln!("dynos-touchbar: {error}");

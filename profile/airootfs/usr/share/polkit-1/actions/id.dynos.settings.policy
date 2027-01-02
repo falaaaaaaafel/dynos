@@ -26,6 +26,18 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/local/lib/dynos/settings</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">charging</annotate>
   </action>
+  <!-- Asked each time: a program that this person runs could otherwise open a port in the minutes after another question. -->
+  <action id="id.dynos.settings.firewall">
+    <description>Change what the firewall lets in</description>
+    <message>Permission is needed to change what the firewall lets in from the network.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/lib/dynos/settings</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">firewall</annotate>
+  </action>
   <action id="id.dynos.settings.touch-id">
     <description>Change what Touch ID opens</description>
     <message>Constants wants to change which fingers count and where they take the place of the password.</message>

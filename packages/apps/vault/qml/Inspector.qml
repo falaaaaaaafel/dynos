@@ -21,7 +21,7 @@ Item {
     Connections { target: panel.space; function onChangedFiles() { soon.restart() } }
     Timer { id: soon; interval: 60; running: true; onTriggered: if (panel.path) panel.details.open(panel.path, panel.look.dark); else panel.details.close() }
 
-    component Words: Text { width: parent.width; elide: Text.ElideRight; color: panel.look.quiet; font { family: panel.look.font; pixelSize: 13 } }
+    component Words: Text { textFormat: Text.PlainText; width: parent.width; elide: Text.ElideRight; color: panel.look.quiet; font { family: panel.look.font; pixelSize: 13 } }
 
     Rectangle { anchors.fill: parent; color: panel.look.dark ? "#1e1e20" : "#ffffff" }
     Rectangle { width: 1; height: parent.height; color: panel.look.line }

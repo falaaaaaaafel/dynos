@@ -62,7 +62,7 @@ FocusScope {
         function onOver(good, why) { view.good = good; view.why = why; if (good) secret.text = again.text = ""; view.go(5) }
     }
 
-    component Words: Text { color: view.look.text; wrapMode: Text.Wrap; font { family: view.look.font; pixelSize: 13 } }
+    component Words: Text { textFormat: Text.PlainText; color: view.look.text; wrapMode: Text.Wrap; font { family: view.look.font; pixelSize: 13 } }
     component Page: Item {
         id: sheet
         property int at: 0

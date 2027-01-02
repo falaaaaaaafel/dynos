@@ -6,6 +6,7 @@
 //
 // It writes "shown" when a picture is there, and "failed PATH" when it cannot be read (then the one before stays).
 // The picture is painted by wallpaper-paint, which ends at once and takes all the memory it needed along.
+// With DYNOS_LOCK_PICTURES, a folder, the same picture is kept there for the lock screen: SCREEN.jpg, and SCREEN.conf, which hyprlock reads.
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -93,6 +94,31 @@ static void released(void *data, struct wl_buffer *buffer) {
 }
 static const struct wl_buffer_listener buffer_does = {released};
 
+// The lock screen shows what lies on the desktop now. Nobody waits for that: a grandchild does it, so there is nothing to clean up either.
+static void keep(int memory, int width, int height) {
+    const char *folder = getenv("DYNOS_LOCK_PICTURES");
+    if (!folder || *folder != '/' || strchr(wanted, '/')) return;
+    const pid_t child = fork();
+    if (child == 0) {
+        if (fork() == 0) {
+            char a[16], b[16], picture[4096], conf[4096], next[4096];
+            snprintf(a, sizeof a, "%d", width); snprintf(b, sizeof b, "%d", height);
+            if (snprintf(picture, sizeof picture, "%s/%s.jpg", folder, wanted) >= (int)sizeof picture) _exit(1);
+            snprintf(conf, sizeof conf, "%s/%s.conf", folder, wanted);
+            snprintf(next, sizeof next, "%s/.%s.%d", folder, wanted, getpid());
+            FILE *f = fopen(next, "w");
+            if (!f) _exit(1);
+            fprintf(f, "background {\n    monitor = %s\n    path = %s\n    color = rgb(12151C)\n}\n", wanted, picture);
+            if (fclose(f) || rename(next, conf)) { unlink(next); _exit(1); }
+            nice(10);
+            dup2(memory, 0);
+            execl(getenv("DYNOS_PAINT") ?: PAINT, "wallpaper-paint", a, b, picture, NULL);
+        }
+        _exit(0);
+    }
+    while (child > 0 && waitpid(child, NULL, 0) < 0 && errno == EINTR) {}
+}
+
 static struct wl_buffer *paint(const Wish *w, int width, int height, double scale) {
     const int size = width * height * 4, memory = memfd_create("wallpaper", MFD_CLOEXEC | MFD_ALLOW_SEALING);
     if (memory < 0) return NULL;
@@ -113,6 +139,7 @@ static struct wl_buffer *paint(const Wish *w, int width, int height, double scal
         struct wl_shm_pool *pool = wl_shm_create_pool(shm, memory, size);
         buffer = wl_shm_pool_create_buffer(pool, 0, width, height, width * 4, WL_SHM_FORMAT_XRGB8888);
         wl_shm_pool_destroy(pool);
+        keep(memory, width, height);
     }
     close(memory);
     return buffer;

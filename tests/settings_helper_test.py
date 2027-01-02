@@ -2,7 +2,7 @@
 """The two small programs behind Touch ID and Keyboard Light in Constants: usr/local/lib/dynos/settings (as root, through
 pkexec) and usr/local/lib/dynos/keylight. Everything happens in a folder of this test: no file of the computer, no service and no
 lamp is touched."""
-import contextlib, importlib.machinery, importlib.util, io, os, re, stat, subprocess, sys, tempfile, xml.etree.ElementTree as xml
+import contextlib, importlib.machinery, importlib.util, io, os, re, shutil, stat, subprocess, sys, tempfile, xml.etree.ElementTree as xml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 AIROOTFS = os.path.join(HERE, "../profile/airootfs")
@@ -75,6 +75,36 @@ write("/etc/kait2en/kbd-backlight.toml", "")
 ask("keyboard-light", "off-after", "10")
 check("an empty file gets both words", read("/etc/kait2en/kbd-backlight.toml") == "enabled = true\nidle_timeout_ms = 10000\n", read("/etc/kait2en/kbd-backlight.toml"))
 
+# ---- what the firewall lets in ----
+OPEN = "/var/lib/dynos/firewall.nft"
+for words in (["firewall"], ["firewall", "open"], ["firewall", "open", "0"], ["firewall", "open", "65536"], ["firewall", "open", "70-60"], ["firewall", "open", "22 }"],
+              ["firewall", "open", "22\n"], ["firewall", "open", "\u0665"], ["firewall", "open", "1-2-3"], ["firewall", "open", "22", "23"], ["firewall", "maybe"]):
+    check("no opening: " + repr(words[1:]), ask(*words) == 2 and not ran and not os.path.exists(root + OPEN))
+check("a port is opened", ask("firewall", "open", "5173") == 0 and read(OPEN) == "add element inet dynos open { 5173 }\n" and ran == ["systemctl try-reload-or-restart dynos-firewall.service"], ran)
+check("... and some more", ask("firewall", "open", "1714-1764") == 0 and ask("firewall", "open", "5173") == 0 and read(OPEN) == "add element inet dynos open { 1714-1764, 5173 }\n", read(OPEN))
+check("one that is open in part", "already" in str(ask("firewall", "open", "1700-1720")) and not ran and "1700" not in read(OPEN))
+check("a port is closed", ask("firewall", "close", "1714-1764") == 0 and read(OPEN) == "add element inet dynos open { 5173 }\n")
+check("... only one that was opened", "not opened" in str(ask("firewall", "close", "80")))
+check("none is left", ask("firewall", "close", "5173") == 0 and read(OPEN) == "")
+with open(os.path.join(AIROOTFS, "usr/lib/systemd/system/dynos-firewall.service")) as f:
+    unit = f.read()
+
+
+def starts():
+    """Whether the next start of the computer turns the firewall on: systemd's own answer to the condition of the unit."""
+    said = re.search(r"^(ConditionPathExists=!)(/.*)$", unit, re.M)
+    return subprocess.run(["systemd-analyze", "condition", said[1] + root + said[2]], capture_output=True).returncode == 0
+
+
+analyze = shutil.which("systemd-analyze")
+wanted = os.path.join(AIROOTFS, "usr/lib/systemd/system/multi-user.target.wants/dynos-firewall.service")
+check("the firewall starts with the computer", os.path.islink(wanted) and os.path.exists(wanted) and (not analyze or starts()))
+check("off", ask("firewall", "off") == 0 and os.path.exists(root + "/var/lib/dynos/firewall-off") and ran == ["systemctl stop dynos-firewall.service"])
+check("... also after a restart", not analyze or not starts())
+check("... and on again", ask("firewall", "on") == 0 and not os.path.exists(root + "/var/lib/dynos/firewall-off") and ran == ["systemctl start dynos-firewall.service"])
+check("... also after a restart, with what was opened", not analyze or starts() and "firewall*.nft" in open(os.path.join(AIROOTFS, "usr/share/dynos/firewall.nft")).read())
+check("the service knows the same files", f"ConditionPathExists=!{settings.NO_FIREWALL}\n" in unit and settings.OPENINGS.startswith("/var/lib/dynos/firewall"))
+
 # ---- where a finger is as good as the password ----
 SUDO = "#%PAM-1.0\nauth\t\tinclude\t\tsystem-auth\naccount\t\tinclude\t\tsystem-auth\n"
 WITH = SUDO.replace("auth\t\tinclude", settings.ASK + "\nauth\t\tinclude", 1)
@@ -140,7 +170,7 @@ for action in policy.iter("action"):
     notes = {n.get("key").rsplit(".", 1)[1]: n.text for n in action.iter("annotate")}
     check(action.get("id") + ": belongs to one word of this program", notes["path"] == "/usr/local/lib/dynos/settings" and action.get("id").endswith("." + notes["argv1"]), notes)
     rights[notes["argv1"]] = action.find("defaults/allow_active").text
-check("the light is free, the fingers are for administrators", rights == {"keyboard-light": "yes", "charging": "yes", "touch-id": "auth_admin_keep"}, rights)
+check("the light is free, the fingers are for administrators", rights == {"keyboard-light": "yes", "charging": "yes", "firewall": "auth_admin", "touch-id": "auth_admin_keep"}, rights)
 check("the program is one that root may run", os.access(HELPER, os.X_OK) and open(HELPER).readline() == "#!/usr/bin/python3 -I\n")
 
 # ==== keylight: the lamp and the sensor are files, UPower and the session are small stand-ins ====

@@ -18,6 +18,7 @@
 #include "../Compositor.hpp"
 #include "../animation/AnimationManager.hpp"
 #include "../config/shared/actions/ConfigActions.hpp"
+#include "../config/supplementary/executor/Executor.hpp"
 #include "../desktop/state/FocusState.hpp"
 #include "../desktop/state/ViewState.hpp"
 #include "../desktop/state/WindowState.hpp"
@@ -32,6 +33,7 @@
 #include "../ipc/s1/S1.hpp"
 #include "../ipc/s2/S2.hpp"
 #include "../managers/SeatManager.hpp"
+#include "../managers/SessionLockManager.hpp"
 #include "../managers/eventLoop/EventLoopManager.hpp"
 #include "../managers/eventLoop/EventLoopTimer.hpp"
 #include "../managers/fullscreen/FullscreenController.hpp"
@@ -527,7 +529,7 @@ static std::string onCommand(const std::string& request) {
         std::string shade;
         SGlassLook  look;
         if (what.empty() || !(in >> shade) || (shade != "light" && shade != "dark"))
-            return "glass <panel|window|default> light|dark [clearness 0..1.1] [contrast 1..15] [shine 0..2] [bend 0..1] [blur 0..1] [blur below cards 0..1]";
+            return "glass <panel|window|default> light|dark [clearness 0..1.1] [contrast 1..15] [shine 0..2] [bend 0..1] [blur 0..1] [frost below cards 0..1]";
         look.dark = shade == "dark";
         for (const auto& [value, low, high] : {std::tuple{&look.clear, 0.F, 1.1F}, std::tuple{&look.contrast, 1.F, 15.F}, std::tuple{&look.shine, 0.F, 2.F}, std::tuple{&look.bend, 0.F, 1.F}, std::tuple{&look.blur, 0.F, 1.F}, std::tuple{&look.cards, 0.F, 1.F}}) {
             if (float number = 0; in >> number)
@@ -654,6 +656,14 @@ static void startQuick() {
     LISTEN(events.workspace.active.listen([](PHLWORKSPACE) { quick(); }));
 }
 
+// logind knows whether the session is locked only when somebody says so. AirDrop (t2-drop) and the disks (drives.c) ask it, and
+// do nothing for a stranger in front of a locked Mac. A compositor in a window of another one speaks for nobody.
+static void tellLocked(bool locked) {
+    if (g_pCompositor->m_aqBackend->hasSession())
+        Config::Supplementary::executor()->spawn(
+            std::format("busctl call org.freedesktop.login1 /org/freedesktop/login1/session/auto org.freedesktop.login1.Session SetLockedHint b {}", locked));
+}
+
 void Dynos::start() {
     g_state = makeUnique<SState>();
     readKeys();
@@ -685,6 +695,8 @@ void Dynos::start() {
             g_state->callWaits->updateTimeout(std::chrono::milliseconds(CCall::WAIT));
     }));
     g_state->listeners.push_back(events.input.mouse.button.listen([](const IPointer::SButtonEvent&, Event::SCallbackInfo&) { g_state->keys.used(); }));
+    g_state->listeners.push_back(g_pSessionLockManager->m_events.lock.listen([] { tellLocked(true); }));
+    g_state->listeners.push_back(g_pSessionLockManager->m_events.unlock.listen([] { tellLocked(false); }));
     // Whatever gives a minimized window the focus means to see it.
     g_state->listeners.push_back(events.window.active.listen([](PHLWINDOW window, Desktop::eFocusReason) {
         if (minimized(window))

@@ -1,0 +1,9 @@
+// Whoever sits in front of the Mac may switch the Touch Bar between the keys of the firmware and the display; their desktop does it
+// when it starts and ends. t2-touchbar allows it to a group, which can also read the keyboard: nobody is in that one on dynOS.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" && subject.local && subject.active &&
+        /^kait2en-touchbar-session@[0-9]+\.service$/.test(action.lookup("unit")) &&
+        (action.lookup("verb") == "start" || action.lookup("verb") == "stop"))
+        return polkit.Result.YES;
+    return polkit.Result.NOT_HANDLED;
+});

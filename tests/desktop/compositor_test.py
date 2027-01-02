@@ -51,20 +51,20 @@ plain = run()
 ok("everything loads", plain and not problems, problems)
 ok("the look is that of dynOS", last(plain, "decoration.rounding") == "32" and last(plain, "general.border_size") == "0", last(plain, "decoration.rounding"))
 ok("three fingers drag, a short press with Command is a click", last(plain, "input.touchpad.drag_3fg") == "1" and int(last(plain, "binds.drag_threshold")) > 0)
-ok("four fingers swipe, none with three", {"4 horizontal", "4 up", "4 down", "4 pinch", "4 horizontal SUPER", "4 vertical SUPER", "2 pinch SUPER"} == set(gestures(plain)), gestures(plain))
+ok("four fingers swipe, none with three", {"4 horizontal", "4 up", "4 down", "4 pinch", "5 pinch", "4 horizontal SUPER", "4 vertical SUPER", "2 pinch SUPER"} == set(gestures(plain)), gestures(plain))
 binds = {s[1]: s[2] for s in plain if s[0] == "bind"}
 ok("Command moves a window, Option too resizes it", binds.get("SUPER + mouse:272") == "dsp.window.drag()" and binds.get("SUPER + ALT + mouse:272") == "dsp.window.resize()", binds)
 ok("a click with Option or Command is told, and goes on to whoever it was for", {(s[1], *s[2:]) for s in plain if s[0] == "bind" and "dynos-click" in s[2]} == {("ALT + mouse:272", "dsp.event(dynos-click option)", "goes on"),
     ("SUPER + mouse:272", "dsp.event(dynos-click command)", "goes on"), ("SUPER + ALT + mouse:272", "dsp.event(dynos-click option command)", "goes on")}, [s for s in plain if "mouse:272" in str(s)])
 said = events(plain)
-ok("up is Mission Control and never the windows of the app", "dsp.event(dynos-gesture vertical update 0.2500)" in said and "dsp.event(dynos-gesture vertical update 0.0000)" in said, said)
-ok("down is the windows of the app", "dsp.event(dynos-gesture vertical update -0.6250)" in said, said)
+ok("up is Mission Control and never the windows of the app", "dsp.event(dynos-gesture vertical update 0.3333)" in said and "dsp.event(dynos-gesture vertical update 0.0000)" in said, said)
+ok("down is the windows of the app", "dsp.event(dynos-gesture vertical update -0.8333)" in said, said)
 ok("with Command a window goes along, both ways", {"dsp.window.move(workspace=r+1)", "dsp.window.move(workspace=r-1)"} <= set(said), said)
 
 chosen = run('{"windowRounding": 20, "touchpadNaturalScroll": false, "gestureUp": "spotlight", "gesturePinch": "off", "gestureSwipe": "off"}')
 key = "touchpad.natural_scroll"
 ok("what is chosen in Settings counts", last(chosen, "input." + key) == "false", [s for s in chosen if key in str(s)])
-ok("gestures are what was chosen", "4 horizontal" not in gestures(chosen) and "4 pinch" not in gestures(chosen) and gestures(chosen).get("4 up") == "function", gestures(chosen))
+ok("gestures are what was chosen", "4 horizontal" not in gestures(chosen) and "4 pinch" not in gestures(chosen) and "5 pinch" in gestures(chosen) and gestures(chosen).get("4 up") == "function", gestures(chosen))
 swipes = run('{"touchpadThreeFingerDrag": 0}')
 ok("without the drag three fingers swipe", last(swipes, "input.touchpad.drag_3fg") == "0" and "3 horizontal" in gestures(swipes) and "4 up" not in gestures(swipes), gestures(swipes))
 for what in ("off", "control-centre", "dashboard", "notifications", "scratchpad", "fullscreen", "float", "dynos"):

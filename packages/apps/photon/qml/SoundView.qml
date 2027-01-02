@@ -25,8 +25,8 @@ Item {
     Column {
         anchors { left: cover.right; leftMargin: 20; right: parent.right; rightMargin: 28; verticalCenter: cover.verticalCenter }
         spacing: 4
-        Text { width: parent.width; text: view.player.title; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; color: view.look.text; font { family: view.look.font; pixelSize: 20; weight: Font.DemiBold } }
-        Text { visible: text !== ""; width: parent.width; text: view.player.artist; elide: Text.ElideRight; color: view.look.quiet; font { family: view.look.font; pixelSize: 14 } }
+        Text { width: parent.width; textFormat: Text.PlainText; text: view.player.title; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; color: view.look.text; font { family: view.look.font; pixelSize: 20; weight: Font.DemiBold } }
+        Text { visible: text !== ""; width: parent.width; textFormat: Text.PlainText; text: view.player.artist; elide: Text.ElideRight; color: view.look.quiet; font { family: view.look.font; pixelSize: 14 } }
         Text { visible: view.theatre.loudness.ready; topPadding: 4; text: view.theatre.loudness.integrated.toFixed(1).replace("-", "−") + " LUFS, peak " + view.theatre.loudness.truePeak.toFixed(1).replace("-", "−") + " dBTP"; color: view.look.quiet; font { family: view.look.font; pixelSize: 11; features: ({ tnum: 1 }) } }
     }
     Scrubber {

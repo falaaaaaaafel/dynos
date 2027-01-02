@@ -88,6 +88,7 @@ Sheet {
             Text {
                 id: end
                 anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                textFormat: Text.PlainText
                 text: row.modelData.key || row.modelData.way
                 color: row.lit ? "#ffffff" : palette.look.quiet
                 font { family: palette.look.font; pixelSize: 12 }

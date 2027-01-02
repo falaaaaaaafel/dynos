@@ -50,13 +50,13 @@ Sheet {
                     width: list.width
                     height: 46
                     Glyph { id: box; x: 8; anchors.verticalCenter: parent.verticalCenter; name: "folder"; size: 20; color: sheet.look.accent }
-                    Text { id: name; anchors { left: box.right; leftMargin: 10; right: many.left; rightMargin: 8 } y: 6; elide: Text.ElideRight; text: line.modelData.folder; color: sheet.look.text; font { family: sheet.look.font; pixelSize: 13; weight: Font.Medium } }
-                    Text { anchors { left: name.left; right: parent.right; rightMargin: 8; top: name.bottom; topMargin: 2 } elide: Text.ElideRight; text: line.modelData.files.join(", ") + (line.modelData.more ? " and " + line.modelData.more + " more" : ""); color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 11 } }
+                    Text { id: name; anchors { left: box.right; leftMargin: 10; right: many.left; rightMargin: 8 } y: 6; elide: Text.ElideRight; textFormat: Text.PlainText; text: line.modelData.folder; color: sheet.look.text; font { family: sheet.look.font; pixelSize: 13; weight: Font.Medium } }
+                    Text { anchors { left: name.left; right: parent.right; rightMargin: 8; top: name.bottom; topMargin: 2 } elide: Text.ElideRight; textFormat: Text.PlainText; text: line.modelData.files.join(", ") + (line.modelData.more ? " and " + line.modelData.more + " more" : ""); color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 11 } }
                     Text { id: many; anchors { right: parent.right; rightMargin: 8; baseline: name.baseline } text: line.modelData.count + (line.modelData.count === 1 ? " file, " : " files, ") + line.modelData.sizeText; color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 12; features: ({ tnum: 1 }) } }
                 }
             }
             Scroller { anchors.fill: list; view: list }
-            Text { anchors.centerIn: parent; width: parent.width - 24; visible: sheet.count === 0; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: sheet.plan.wrong || (sheet.age === "0" ? "Nothing to tidy. What came in the last minute has to wait." : "Nothing here is that old."); color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 13 } }
+            Text { anchors.centerIn: parent; width: parent.width - 24; visible: sheet.count === 0; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: sheet.plan.wrong || (sheet.age === "0" ? "Nothing to tidy. What came in the last minute has to wait." : "Nothing here is that old."); color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 13 } }
         }
     }
 }

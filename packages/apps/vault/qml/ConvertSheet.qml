@@ -64,8 +64,8 @@ Sheet {
                 }
             }
         }
-        Text { width: parent.width; visible: text !== ""; text: [sheet.target.missing ? "" : sheet.target.note || "", sheet.told].filter(t => t).join(" "); wrapMode: Text.Wrap; color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 12 } }
-        Text { width: parent.width; visible: !!sheet.target.missing; text: sheet.target.missing || ""; wrapMode: Text.Wrap; color: sheet.look.red; font { family: sheet.look.font; pixelSize: 12 } }
+        Text { width: parent.width; visible: text !== ""; textFormat: Text.PlainText; text: [sheet.target.missing ? "" : sheet.target.note || "", sheet.told].filter(t => t).join(" "); wrapMode: Text.Wrap; color: sheet.look.quiet; font { family: sheet.look.font; pixelSize: 12 } }
+        Text { width: parent.width; visible: !!sheet.target.missing; textFormat: Text.PlainText; text: sheet.target.missing || ""; wrapMode: Text.Wrap; color: sheet.look.red; font { family: sheet.look.font; pixelSize: 12 } }
         Item {
             width: parent.width
             height: 22

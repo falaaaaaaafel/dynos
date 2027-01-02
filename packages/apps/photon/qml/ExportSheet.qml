@@ -89,6 +89,6 @@ V.Sheet {
             Dial { visible: sheet.given.pictures === "frames"; width: parent.width; look: sheet.look; label: "One every"; from: 1; to: 60; first: 10; step: 1; value: sheet.given.every; shown: Math.round(value) + " s"; onMoved: v => sheet.set("every", Math.round(v)) }
         }
         V.Check { x: 78; visible: sheet.marked && !(sheet.kind === "pictures" && sheet.given.pictures === "frame"); width: parent.width - 78; look: sheet.look; text: "Only from " + photon.clock(sheet.player.a) + " to " + photon.clock(sheet.player.b); on: sheet.given.part; onToggled: on => sheet.set("part", on) }
-        Text { readonly property string words: sheet.trouble || sheet.plan.trouble || sheet.plan.how || ""; visible: words !== ""; width: parent.width; wrapMode: Text.Wrap; text: words; color: sheet.trouble || sheet.plan.trouble ? sheet.look.red : sheet.look.quiet; font { family: sheet.look.font; pixelSize: 12 } }
+        Text { readonly property string words: sheet.trouble || sheet.plan.trouble || sheet.plan.how || ""; visible: words !== ""; width: parent.width; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: words; color: sheet.trouble || sheet.plan.trouble ? sheet.look.red : sheet.look.quiet; font { family: sheet.look.font; pixelSize: 12 } }
     }
 }

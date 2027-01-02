@@ -303,6 +303,7 @@ Item {
             id: words
             x: 11
             anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText
             text: label.name
             color: dock.look.text
             font { family: dock.look.font; pixelSize: 13 }
@@ -311,6 +312,7 @@ Item {
             id: state
             x: words.x + words.width + 7
             anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText
             text: label.told || (dock.aim ? "" : Marks.wordsOf(label.one))
             color: dock.look.quiet
             font: words.font

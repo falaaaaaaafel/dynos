@@ -43,7 +43,23 @@ int main() {
     hand.other();
     OK("and not twice", log.empty());
 
+    hand.begin(3, time);
+    x = 0;
+    MOVES(10, 16); // 2000 px/s, for 0.08 s
+    OK("three that set out quickly may be four: nothing is pressed yet", log.empty() && x == 0);
+    hand.end(time, true);
+    OK("the fourth lands late: nothing was pressed", log.empty() && !hand.down());
+    hand.begin(3, time);
+    MOVES(13, 16);
+    OK("no fourth one comes: they drag, and no way is lost", log == "press " && x == 13 * 16);
     window = true;
+    log.clear();
+    vx = 0;
+    hand.end(time, true);
+    OK("a finger more is no throw", vx == 0 && log.empty());
+    hand.drop();
+    log.clear();
+
     hand.begin(3, time);
     MOVES(20, 12); // 1500 px/s
     hand.end(time += 0.008);

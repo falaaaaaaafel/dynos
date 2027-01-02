@@ -122,9 +122,10 @@ for step in got["results"]:
     size[step["label"]] = (step["surface"]["w"], step["surface"]["h"])
     print("{:14}{:7.1f} x {:5.1f}".format(step["label"], *size[step["label"]]))
     faults += [f"{step['label']}: {fault}" for fault in got["faults"][step["label"]]]
+TALLER = {"calendar-clock": 30}  # the Hijri month below the name of the month
 if not PHOTOS:  # nothing of DynoShell's own looks different
     for step in run(False, [s for s in STEPS if s[0] in ("rest", "volume", "volume-gone", "music", "music-gone", "no-app", *POPUPS)])["results"]:
-        if size.get(step["label"]) != (step["surface"]["w"], step["surface"]["h"]):
+        if size.get(step["label"]) != (step["surface"]["w"], step["surface"]["h"] + TALLER.get(step["label"], 0)):
             faults.append(f"{step['label']}: {size.get(step['label'])}, but {step['surface']['w']} x {step['surface']['h']} in DynoShell itself")
 if abs(size.get("bar-again", (0,))[0] + 28 - size.get("office", (0,))[0]) > 1:    # the popup has 14 px at each side
     faults.append(f"bar-again: {size.get('bar-again')}: the menus did not come back after a popup")

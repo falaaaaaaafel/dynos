@@ -52,6 +52,7 @@ Item {
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 10 + small.tall + 6 }
         width: Math.min(implicitWidth, small.width - 8)
         elide: Text.ElideMiddle
+        textFormat: Text.PlainText
         text: (small.paged ? small.label : small.name) + (small.changed && !small.paged ? " •" : "")
         color: small.now ? small.look.text : small.look.quiet
         font { family: small.look.font; pixelSize: 11; weight: small.now ? Font.DemiBold : Font.Normal }

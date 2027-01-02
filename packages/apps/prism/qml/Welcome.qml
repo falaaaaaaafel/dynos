@@ -53,7 +53,7 @@ Item {
                 Rectangle { visible: picture.status === Image.Ready; anchors.centerIn: parent; width: parent.paintedWidth; height: parent.paintedHeight; color: "transparent"; border { width: 1; color: welcome.look.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.13) } }
                 Glyph { visible: picture.status === Image.Error; anchors.centerIn: parent; name: "file-x"; size: 40; line: 1.2; color: welcome.look.quiet }
             }
-            Text { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12 } horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WrapAtWordBoundaryOrAnywhere; maximumLineCount: 2; elide: Text.ElideRight; text: one.modelData.name; color: welcome.look.text; font { family: welcome.look.font; pixelSize: 12 } }
+            Text { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12 } horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WrapAtWordBoundaryOrAnywhere; maximumLineCount: 2; elide: Text.ElideRight; textFormat: Text.PlainText; text: one.modelData.name; color: welcome.look.text; font { family: welcome.look.font; pixelSize: 12 } }
             HoverHandler { id: over }
             TapHandler { onTapped: welcome.space.open([one.modelData.path]) }
         }

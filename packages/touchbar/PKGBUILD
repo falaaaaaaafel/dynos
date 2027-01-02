@@ -1,12 +1,13 @@
 # The Touch Bar of dynOS. t2-touchbar has the service, the panel and the rules; this is the program that draws and listens.
 pkgname=dynos-touchbar
 pkgver=0.1.0
-pkgrel=2
+pkgrel=5
 pkgdesc='The Touch Bar of dynOS: follows the app in front, sliders under the finger'
 arch=(x86_64)
 url='https://github.com/falaaaaaaafel/dynos'
 license=(GPL-3.0-or-later)
-depends=(t2-touchbar dbus fontconfig inter-font noto-fonts-emoji wireplumber wtype)
+install=touchbar.install
+depends=(t2-touchbar polkit dbus fontconfig inter-font noto-fonts-emoji wireplumber wtype)
 makedepends=(cargo pkgconf)
 options=(!debug !lto)   # Cargo.toml has its own
 
@@ -15,5 +16,10 @@ build() { _cargo build --release; }
 check() { for w in 2008 2170; do DYNOS_BAR_WIDTH=$w _cargo test; done; }   # with a key for Esc, and with Esc on the bar
 package() {
     install -Dm755 "$srcdir/target/release/dynos-touchbar" -t "$pkgdir/usr/bin"
-    install -Dm644 "$startdir/dynos.conf" -t "$pkgdir/usr/lib/systemd/user/kait2en-touchbar.service.d"
+    local user="$pkgdir/usr/lib/systemd/user" system="$pkgdir/usr/lib/systemd/system"
+    install -Dm644 "$startdir/dynos.conf" -t "$user/kait2en-touchbar.service.d"
+    install -Dm644 "$startdir/panel.conf" "$user/kait2en-touchbar-panel.service.d/dynos.conf"
+    install -Dm644 "$startdir"/dynos-touchbar-parts{.socket,@.service} -t "$system"
+    install -d "$system/sockets.target.wants"; ln -s ../dynos-touchbar-parts.socket "$system/sockets.target.wants/"
+    install -Dm644 "$startdir/50-dynos-touchbar.rules" -t "$pkgdir/usr/share/polkit-1/rules.d"
 }

@@ -173,6 +173,6 @@ Item {
                 return photon.still(p ? p.source : scrubber.player.path, p ? p.from + (t - p.start) * p.speed : t, 172)
             }
         }
-        Text { id: words; anchors { bottom: parent.bottom; bottomMargin: 3; horizontalCenter: parent.horizontalCenter } width: Math.min(implicitWidth, 220); elide: Text.ElideRight; text: photon.clock(glance.time, scrubber.length < 60 ? 1 : 0) + (glance.chapter ? "  " + glance.chapter.title : ""); color: scrubber.look.text; font { family: scrubber.look.font; pixelSize: 11; features: ({ tnum: 1 }) } }
+        Text { id: words; anchors { bottom: parent.bottom; bottomMargin: 3; horizontalCenter: parent.horizontalCenter } width: Math.min(implicitWidth, 220); elide: Text.ElideRight; textFormat: Text.PlainText; text: photon.clock(glance.time, scrubber.length < 60 ? 1 : 0) + (glance.chapter ? "  " + glance.chapter.title : ""); color: scrubber.look.text; font { family: scrubber.look.font; pixelSize: 11; features: ({ tnum: 1 }) } }
     }
 }

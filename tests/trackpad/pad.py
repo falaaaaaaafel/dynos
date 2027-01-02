@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A trackpad that is not there, with the measures of that of a MacBook: fingers for tests, all the way of real ones, through
 the kernel, libinput and the compositor. Whoever runs it moves the desktop in front of them. It needs /dev/uinput.
-pad.py MOVE...   MOVE: up|down|left|right[:fingers[:millimetres[:seconds[:stagger ms[:wander mm]]]]]   or   wait:seconds"""
+pad.py MOVE...   MOVE: up|down|left|right[:fingers[:millimetres[:seconds[:stagger ms[:wander mm]]]]]
+          or   close|open[:fingers[:seconds]]   or   wait:seconds"""
 import ctypes, fcntl, os, random, struct, sys, time
 # value, least, most, fuzz, flat, units in a millimetre: 133 x 81 mm
 ACROSS, DOWN, SIZE = (0, -6243, 6749, 0, 0, 98), (0, -7685, 170, 0, 0, 97), (0, 0, 65535, 0, 0, 0)
@@ -43,6 +44,25 @@ class Pad:
             self.out(*events)
             if t > end + stagger / 1000 + 0.02: break
             time.sleep(max(0, 0.008 - (time.time() - begin - t)))
+    # Five (or four) fingertips of a hand around its middle, the thumb below: `close` is how much of their distance is left at the end.
+    # `thumb`: how much of the way the thumb goes too. `lands`, `leaves`: ms in which the fingers do, the thumb last.
+    def pinch(self, close=0.5, n=5, seconds=0.25, lands=(), leaves=(), thumb=1.0, drift=(0, 0), rest=0.0):
+        tips = [(-34, -6), (-14, -24), (10, -26), (33, -12), (4, 30)][5 - n:]
+        down, begin = set(), time.time(); land = [x / 1000 for x in lands] + [0] * n; go = max(land[:n]) * 0.5 + rest; end = go + seconds; lift = [x / 1000 for x in leaves] + [0] * n
+        while True:
+            t = time.time() - begin; events = []; u = max(0, min(1, (t - go) / seconds)); s = 1.6 * u - 0.6 * u * u
+            for i, (x, y) in enumerate(tips):
+                on = land[i] <= t < end + lift[i]
+                if on and i not in down: events += [(3, 0x2f, i), (3, 0x39, self.next)]; self.next += 1; down.add(i)
+                elif not on and i in down: events += [(3, 0x2f, i), (3, 0x39, -1)]; down.discard(i); continue
+                elif not on: continue
+                k = 1 - (1 - close) * s * (thumb if i == n - 1 else 1)
+                px = (self.x[1] + self.x[2]) / 2 + (x * k + drift[0] * s + random.gauss(0, 0.03)) * self.rx; py = (self.y[1] + self.y[2]) / 2 + (y * k + drift[1] * s + random.gauss(0, 0.03)) * self.ry
+                events += [(3, 0x2f, i), (3, 0x35, px), (3, 0x36, py)] + [(3, c, v) for c, v in ((0x30, 900), (0x31, 800), (0x32, 1300), (0x33, 1200)) if c in self.range]
+                if i == min(down): events += [(3, 0, px), (3, 1, py)]
+            c = len(down); self.out(*events, (1, 0x14a, c > 0), *((1, k, c == m) for m, k in ((1, 0x145), (2, 0x14d), (3, 0x14e), (4, 0x14f), (5, 0x148))))
+            if t > end + max(lift[:n]) + 0.02: break
+            time.sleep(max(0, 0.008 - (time.time() - begin - t)))
     def close(self): fcntl.ioctl(self.f, ioc(0, "U", 2, 0)); os.close(self.f)
 if __name__ == "__main__":
     p = Pad()
@@ -50,6 +70,8 @@ if __name__ == "__main__":
         for word in sys.argv[1:]:
             what, *rest = word.split(":")
             if what == "wait": time.sleep(float(rest[0])); continue
-            print(f"{time.time():.3f} {word}", flush=True); n, far, sec, stag, wan = (list(map(float, rest)) + [4, 45, 0.3, 8, 1][len(rest):])
+            print(f"{time.time():.3f} {word}", flush=True)
+            if what in ("close", "open"): p.pinch({"close": 0.5, "open": 1.5}[what], int((rest + [5])[0]), float((rest + [5, 0.25])[1] if len(rest) > 1 else 0.25)); continue
+            n, far, sec, stag, wan = (list(map(float, rest)) + [4, 45, 0.3, 8, 1][len(rest):])
             p.swipe(what, int(n), far, sec, stag, wan)
     finally: p.close()

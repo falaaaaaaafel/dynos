@@ -16,7 +16,7 @@ Item {
     readonly property var folio: space.folio
     readonly property string side: folio && !space.pdf && (space.side === "contents" || space.side === "marks") ? "pages" : space.side
 
-    component Quiet: Text { width: parent ? parent.width - 16 : 0; x: 8; topPadding: 10; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: bar.look.quiet; font { family: bar.look.font; pixelSize: 12 } }
+    component Quiet: Text { textFormat: Text.PlainText; width: parent ? parent.width - 16 : 0; x: 8; topPadding: 10; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: bar.look.quiet; font { family: bar.look.font; pixelSize: 12 } }
 
     Carry { id: carry; space: bar.space }
 
@@ -134,6 +134,7 @@ Item {
         id: card
         property string where: ""
         property string body: ""
+        property bool marked: false       // our own <b> is in it, and the rest escaped
         property string foot: ""
         property color tint: "transparent"
         property bool chosen: false
@@ -154,9 +155,9 @@ Item {
             y: 6
             width: parent.width - x - 8
             spacing: 1
-            Text { width: parent.width; elide: Text.ElideRight; text: card.where; color: bar.look.quiet; font { family: bar.look.font; pixelSize: 11 } }
-            Text { width: parent.width; visible: text !== ""; wrapMode: Text.Wrap; maximumLineCount: card.most; elide: Text.ElideRight; textFormat: card.body.indexOf("<b>") >= 0 ? Text.StyledText : Text.PlainText; text: card.body; color: bar.look.text; font { family: bar.look.font; pixelSize: 12 } }
-            Text { width: parent.width; visible: text !== ""; elide: Text.ElideRight; text: card.foot; color: bar.look.quiet; font { family: bar.look.font; pixelSize: 10 } }
+            Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: card.where; color: bar.look.quiet; font { family: bar.look.font; pixelSize: 11 } }
+            Text { width: parent.width; visible: text !== ""; wrapMode: Text.Wrap; maximumLineCount: card.most; elide: Text.ElideRight; textFormat: card.marked ? Text.StyledText : Text.PlainText; text: card.body; color: bar.look.text; font { family: bar.look.font; pixelSize: 12 } }
+            Text { width: parent.width; visible: text !== ""; elide: Text.ElideRight; textFormat: Text.PlainText; text: card.foot; color: bar.look.quiet; font { family: bar.look.font; pixelSize: 10 } }
         }
         HoverHandler { id: air }
         TapHandler { onTapped: card.opened() }
@@ -257,6 +258,7 @@ Item {
                     width: hits.width
                     where: bar.space.pdf ? "Page " + label : label
                     readonly property var plain: t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                    marked: true
                     body: plain(before) + "<b>" + plain(text) + "</b>" + plain(after)
                     chosen: found.finder.current === index
                     onOpened: { bar.space.setTable(false); if (found.finder.current === index) bar.space.hit(); else found.finder.current = index }

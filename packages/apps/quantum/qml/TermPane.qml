@@ -201,7 +201,7 @@ Item {
             id: last
             anchors.centerIn: parent
             spacing: 8
-            Text { anchors.verticalCenter: parent.verticalCenter; text: pane.session ? pane.session.failure || "Ended with " + pane.session.status : ""; color: pane.room.look.text; font { family: pane.room.look.font; pixelSize: 13 } }
+            Text { anchors.verticalCenter: parent.verticalCenter; textFormat: Text.PlainText; text: pane.session ? pane.session.failure || "Ended with " + pane.session.status : ""; color: pane.room.look.text; font { family: pane.room.look.font; pixelSize: 13 } }
             GlassButton { flat: true; look: pane.room.look; text: "Again"; onClicked: { const s = pane.session; pane.session = host.open(pane.command, s.here()); s.leave(); pane.take() } }
             GlassButton { flat: true; look: pane.room.look; text: "Close"; onClicked: pane.tab.close(pane) }
         }

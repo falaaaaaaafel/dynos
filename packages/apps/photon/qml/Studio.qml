@@ -114,6 +114,7 @@ FocusScope {
                         Text { x: 16; y: 60; width: parent.width - 28; elide: Text.ElideRight; text: area.modelData[2]; color: studio.look.text; font { family: studio.look.font; pixelSize: 13; weight: Font.Medium } }
                         Text {
                             x: 16; y: 79; width: parent.width - 28; elide: Text.ElideRight; color: studio.look.quiet; font { family: studio.look.font; pixelSize: 11 }
+                            textFormat: Text.PlainText
                             text: {
                                 const s = studio.shot, r = s.region, w = studio.app.desktop.windows.find(w => w.address === s.address)
                                 return area.modelData[0] === "screen" ? (screens.count > 1 ? "Choose below" : "Everything you see") : area.modelData[0] === "region" ? (area.on && r ? r.width + " × " + r.height : "Draw a frame") : area.on && w ? w.title : area.enabled ? "Click on one" : "Not possible here"
@@ -160,7 +161,7 @@ FocusScope {
             color: Qt.rgba(0, 0, 0, 0.55)
             Text { anchors.centerIn: parent; text: studio.recorder.count; color: "#ffffff"; font { family: studio.look.font; pixelSize: 72; weight: Font.Light; features: ({ tnum: 1 }) } }
         }
-        Text { visible: text !== ""; anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: pane.height + (studio.kind === "sound" ? 76 : 26) } width: Math.min(implicitWidth, parent.width - 60); horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; text: studio.recorder.trouble || studio.note; color: studio.kind === "film" ? "#ffffff" : studio.look.red; font { family: studio.look.font; pixelSize: 13 } }
+        Text { visible: text !== ""; anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: pane.height + (studio.kind === "sound" ? 76 : 26) } width: Math.min(implicitWidth, parent.width - 60); horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: studio.recorder.trouble || studio.note; color: studio.kind === "film" ? "#ffffff" : studio.look.red; font { family: studio.look.font; pixelSize: 13 } }
     }
 
     BarFade { frame: studio.frame; glass: studio.small; film: studio.kind === "film" }

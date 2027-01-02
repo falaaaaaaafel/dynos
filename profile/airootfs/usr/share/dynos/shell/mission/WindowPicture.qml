@@ -100,6 +100,7 @@ Item {
             anchors.centerIn: parent
             width: Math.min(implicitWidth, parent.width - 2 * (2 * Corner.SIDE + Corner.LIGHTS))
             elide: Text.ElideRight
+            textFormat: Text.PlainText
             text: shown.title
             color: shown.active ? shown.look.text : shown.look.quiet
             font { family: shown.look.font; pixelSize: 15; weight: Font.DemiBold }
