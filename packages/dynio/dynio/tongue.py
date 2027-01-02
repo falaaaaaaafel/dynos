@@ -1,7 +1,7 @@
 """The language of a question that was written, and Dynio's own sentences in Indonesian.
 
-The tools answer in English, which the voice speaks. For the eyes of somebody who wrote in Indonesian those sentences are written
-here a second time. A sentence that is not here stays in English: it is never half of both.
+The tools answer in English. For somebody who asked in Indonesian those sentences are written here a second time, to read and to hear.
+A sentence that is not here stays in English: it is never half of both.
 """
 import re
 
@@ -9,10 +9,11 @@ ID = set("""apa apakah siapa kapan kenapa mengapa bagaimana gimana berapa mana y
 sudah udah akan lagi dong nih ya sih deh tolong coba buka bukakan tutup nyalakan matikan hidupkan aktifkan atur ubah naikkan turunkan kecilkan besarkan cari carikan pasang ingatkan bangunkan geser kunci putar lagu musik cuaca
 hujan suhu baterai batre layar suara jendela tanggal bulan tahun sekarang sedang masih sisa kalau kalo terus lalu adalah dengan pada sama aja saja juga kali dibagi ditambah dikurangi persen makasih terima kasih selamat pagi siang sore malam
 halo hai kabar telepon kirim kirimkan pesan pesankan bayar arti artinya bahasa kata jadwal sholat salat maghrib subuh dzuhur ashar isya lebaran puasa setengah menit detik minggu bikin buatkan jelaskan ceritakan jangan ada
-pengaturan nyala gelap terang mati hidup setiap tiap berkas folder kembali batal batalkan cukup berhenti dikit sedikit keras pelan terlalu kurang akar hitung peramban catat catatan""".split())
+pengaturan nyala gelap terang mati hidup setiap tiap berkas folder kembali batal batalkan cukup berhenti dikit sedikit keras pelan terlalu kurang akar hitung peramban catat catatan
+daftar semua lihat cek terakhir terbaru riwayat jumlah baris proyek jalankan jalanin rapikan gunakan pakai pake pindah tarik proses layanan sistem versi paket lokasi jadi jadikan dalam huruf angka kode dekode kompilasi karakter papan klip""".split())
 EN = set("""what who when where why how which the a an and or this that is are was were do does did can could would will i you my me your it its in on at to of for from with turn open close set make show tell play stop pause next
 time date today tomorrow yesterday weather rain please much many long left remind reminder search find song up down off not no yes thanks thank hello hey good morning evening night
-have has should there any about again then cancel take lock help write call send""".split())
+have has should there any about again then cancel take lock help write call send list all run last latest recent files code number version explain convert""".split())
 
 
 def language(text, before="en"):
@@ -23,6 +24,36 @@ def language(text, before="en"):
     if indonesian != english:
         return "id" if indonesian > english else "en"
     return before if indonesian or len(words) < 3 and text.isascii() else ""
+
+
+# Words of wishes that are in neither list above, because they tell no language or are rare in a question.
+HEARD = {"id": ID | set("mode setel volume timer kecerahan bluetooth tangkapan senyap bisukan".split()),
+         "en": EN | set("mode volume timer screen window brightness brighter darker louder quieter dark light sound mute battery screenshot settings bluetooth minutes reading night".split())}
+
+
+def _slips(a, b):
+    """How many letters were added, lost, changed or swapped between two words."""
+    before, row = None, list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        last, row, above = row, [i], before
+        for j, y in enumerate(b, 1):
+            row.append(min(last[j] + 1, row[-1] + 1, last[j - 1] + (x != y)))
+            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                row[j] = min(row[j], above[j - 2] + 1)
+        before = last
+    return row[-1]
+
+
+def near(text, language):
+    """The sentence again with one word that is not known exchanged for one that sounds alike, the nearest first: "mod" was "mode"."""
+    found = []
+    for m in re.finditer(r"[^\W\d_]{3,}", text):
+        word = m[0].lower()
+        if not any(word in known or re.sub("nya$", "", word) in known for known in HEARD.values()):
+            for known in HEARD.get(language, ()):
+                if known[0] == word[0] and abs(len(known) - len(word)) < 3 and (slips := _slips(word, known)) <= (1 if len(word) < 6 else 2):
+                    found.append((slips, known, text[:m.start()] + known + text[m.end():]))
+    return [sentence for _, _, sentence in sorted(found)]
 
 
 WORDS = {"Monday": "Senin", "Tuesday": "Selasa", "Wednesday": "Rabu", "Thursday": "Kamis", "Friday": "Jumat", "Saturday": "Sabtu", "Sunday": "Minggu", "January": "Januari", "February": "Februari",
@@ -52,8 +83,9 @@ def _n(text):
 
 # One sentence each: a pattern, and what makes the Indonesian one of it.
 SAY = [(re.compile(p), f) for p, f in (
-    (r"Here is (.+)\.", lambda m: f"Ini {m[1]}."),
+    (r"Here is (?!the (?:code|script|command|text)\b)(.+)\.", lambda m: f"Ini {m[1]}."),
     (r"Opening (.+)\.", lambda m: f"Membuka {m[1]}."),
+    (r"Claude has it, in the terminal\. It asks you there before it changes anything\.", lambda m: "Sudah di tangan Claude, di terminal. Di sana ia bertanya dulu sebelum mengubah apa pun."),
     (r"The window is closing\.", lambda m: "Jendelanya ditutup."), (r"There is no window in front\.", lambda m: "Tidak ada jendela di depan."),
     (r"(.+) is closing\.", lambda m: f"Menutup {m[1]}."),
     (r"It is open in your browser\.", lambda m: "Sudah terbuka di peramban."),
@@ -105,6 +137,13 @@ SAY = [(re.compile(p), f) for p, f in (
     (r"Click on the color\.", lambda m: "Klik warnanya."), (r"Recording the screen\.", lambda m: "Layar sedang direkam."), (r"The recording has ended\.", lambda m: "Rekaman selesai."), (r"Here you are\.", lambda m: "Silakan."),
     (r"The teleprompter\.", lambda m: "Teleprompter."), (r"Here are your notes\.", lambda m: "Ini catatan Anda."), (r"Desktop (\d)\.", lambda m: f"Desktop {m[1]}."), (r"Here it is\.", lambda m: "Ini dia."),
     (r"I have typed it\.", lambda m: "Sudah saya ketik."),
+    (r"Here is the (code|script|command)(?:, (\d+) lines(?: of ([^.]+))?)?\.", lambda m: f"Ini {dict(code='kodenya', script='skripnya', command='perintahnya')[m[1]]}" + (f", {m[2]} baris" + (f" {m[3]}" if m[3] else "") if m[2] else "") + "."),
+    (r"Here is the text\.", lambda m: "Ini teksnya."), (r"It is in the clipboard\.", lambda m: "Sudah ada di papan klip."), (r"I could not put it into the clipboard\.", lambda m: "Saya tidak bisa menaruhnya di papan klip."),
+    (r"It is not complete: I cannot write more at once\.", lambda m: "Belum lengkap: saya tidak bisa menulis lebih banyak sekaligus."), (r"It still has a mistake: (.+)\.", lambda m: f"Masih ada kesalahan: {m[1]}."),
+    (r"Claude can do more: say \"ask Claude\"\.", lambda m: "Claude bisa lebih: bilang \"minta Claude\"."),
+    (r"It deletes something: read it before you run it\.", lambda m: "Ada yang dihapus olehnya: baca dulu sebelum dijalankan."), (r"I read only the first ([\d,]+) of ([\d,]+) (lines|characters)\.", lambda m: f"Saya hanya membaca {m[1].replace(',', '.')} dari {m[2].replace(',', '.')} {dict(lines='baris', characters='huruf')[m[3]]} pertama."),
+    (r"Tell me in one sentence what you need\.", lambda m: "Sebutkan dalam satu kalimat apa yang Anda butuhkan."), (r"I found nothing to work with\. Select it or copy it first, and ask me again\.", lambda m: "Saya tidak menemukan bahannya. Pilih atau salin dulu, lalu tanya lagi."),
+    (r"That is too long for me to give back whole\. I can take about ([\d,]+) characters at once\. Give me one part of it\.", lambda m: f"Itu terlalu panjang untuk saya kembalikan utuh. Saya bisa menerima sekitar {m[1].replace(',', '.')} huruf sekaligus. Beri saya satu bagian saja."),
     (r"You are welcome\.", lambda m: "Sama-sama."), (r"Hello\. What can I do for you\?", lambda m: "Halo. Ada yang bisa saya bantu?"), (r"Good (morning|afternoon|evening)\. What can I do for you\?", lambda m: {"morning": "Selamat pagi.", "afternoon": "Selamat siang.", "evening": "Selamat malam."}[m[1]] + " Ada yang bisa saya bantu?"),
     (r"I am well, thank you\. What can I do for you\?", lambda m: "Baik, terima kasih. Ada yang bisa saya bantu?"),
     (r"Which one do you mean\? Tell me the name of the app or the file\.", lambda m: "Yang mana maksudnya? Sebutkan nama aplikasi atau berkasnya."),
@@ -127,8 +166,22 @@ def _comma(text):
     return re.sub(r"\d[\d,]*(?:\.\d+)?", lambda m: m[0].replace(",", "\0").replace(".", ",").replace("\0", "."), text)
 
 
+TOLD = {}
+
+
+def both(english, indonesian):
+    """A sentence that was made in both languages at once (dev.py). Only the last ones are kept, until they are said."""
+    TOLD.pop(english, None)
+    TOLD[english] = indonesian
+    while len(TOLD) > 8:
+        TOLD.pop(next(iter(TOLD)))
+    return english
+
+
 def indonesian(text):
     """The sentences in Indonesian, or as they are when one of them is not known here."""
+    if text in TOLD:
+        return TOLD[text]
     out = []
     for part in re.split(r"(?<=[.?!)])\s+(?=[A-Z\d])", text.strip()) if not any(p.fullmatch(text.strip()) for p, _ in SAY) else [text.strip()]:
         found = next(((m, make) for m, make in ((p.fullmatch(part), make) for p, make in SAY) if m), None)

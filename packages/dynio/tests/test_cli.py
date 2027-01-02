@@ -13,8 +13,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 async def dynio(*args, typed=""):
     p = await asyncio.create_subprocess_exec(sys.executable, "-B", "-c", "from dynio.cli import main; main()", *args, env={**os.environ, "PYTHONPATH": ROOT},
-                                             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-    out, err = await asyncio.wait_for(p.communicate(typed.encode()), 10)
+                                             stdin=asyncio.subprocess.DEVNULL if typed is None else asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    out, err = await asyncio.wait_for(p.communicate(None if typed is None else typed.encode()), 10)
     return p.returncode, out.decode(), err.decode()
 
 

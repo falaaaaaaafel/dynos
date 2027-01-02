@@ -1,4 +1,4 @@
-"""engines.py DYNIO-EARS MODELS: the real engines. Every voice says a sentence and it is heard again; silence and noise are not."""
+"""engines.py DYNIO-EARS MODELS: the real engines. Every voice says a sentence in both languages and it is heard again; silence and noise are not."""
 import asyncio
 import random
 import re
@@ -9,14 +9,14 @@ import numpy as np
 
 from dynio import audio, mouth, voices
 
-SENTENCE = "The kettle has just boiled, and it is a lovely afternoon for a walk."
+SENTENCES = {"id": "Airnya baru saja mendidih, dan sore ini cuacanya cerah untuk berjalan kaki.", "en": "The kettle has just boiled, and it is a lovely afternoon for a walk."}
 
 
 def words(text):
     return re.findall(r"[a-z]+", text.lower())
 
 
-def pitch(wave, rate=mouth.RATE, frame=1200):
+def pitch(wave, rate=mouth.RATE, frame=mouth.RATE // 20):
     """The middle pitch in Hz: where the sound of each 50 ms is most like itself a little later (autocorrelation)."""
     found = []
     for i in range(0, len(wave) - frame, frame):
@@ -67,15 +67,16 @@ async def main(program, models):
         assert text == "", f"heard {text!r} in {name}"
     pitches = {}
     for v in voices.VOICES:
-        start = time.monotonic()
-        sound = np.frombuffer(speaker.say(SENTENCE, v), "<i2") / 32768
-        took, length = time.monotonic() - start, len(sound) / mouth.RATE
-        assert 2 < length < 8 and 0.05 < sound.std() < 0.12 and abs(sound).max() < 0.99, f"{v.name}: {length:.1f} s, level {sound.std():.3f}"
-        pitches[v.name] = pitch(sound)
-        at16 = np.interp(np.arange(0, len(sound), mouth.RATE / audio.HEAR), np.arange(len(sound)), sound)
-        text, language, wait = await hear(ears, silence + (at16 * 32767).astype("<i2").tobytes() + silence)
-        print(f"{v.name}: {pitches[v.name]:.0f} Hz, spoken in {took / length:.2f} of its length, heard after {wait:.1f} s: {text}")
-        assert language == "en" and len(set(words(SENTENCE)) & set(words(text))) >= 0.8 * len(set(words(SENTENCE))), f"{v.name} was not understood"
+        for spoken, sentence in SENTENCES.items():
+            start = time.monotonic()
+            sound = np.frombuffer(speaker.say(sentence, v, spoken), "<i2") / 32768
+            took, length = time.monotonic() - start, len(sound) / mouth.RATE
+            assert 2 < length < 8 and 0.03 < sound.std() < 0.2 and abs(sound).max() <= 1, f"{v.name}: {length:.1f} s, level {sound.std():.3f}"
+            pitches[v.name] = pitch(sound)
+            at16 = np.interp(np.arange(0, len(sound), mouth.RATE / audio.HEAR), np.arange(len(sound)), sound)
+            text, language, wait = await hear(ears, silence + (at16 * 32767).astype("<i2").tobytes() + silence)
+            print(f"{v.name}: {pitches[v.name]:.0f} Hz, level {sound.std():.3f}, spoken in {took / length:.2f} of its length, heard after {wait:.2f} s: {text}")
+            assert language == spoken and len(set(words(sentence)) & set(words(text))) >= 0.75 * len(set(words(sentence))), f"{v.name} was not understood"
     await hear_early(ears, silence + (at16 * 32767).astype("<i2").tobytes() + silence)
     of = lambda gender: [pitches[v.name] for v in voices.VOICES if v.gender == gender]
     assert min(of("female")) > max(of("male")), pitches

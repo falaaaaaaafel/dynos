@@ -27,7 +27,7 @@ import urllib.parse
 from collections import namedtuple
 from datetime import datetime, timedelta
 
-from . import desk, facts, here, state
+from . import desk, dev, facts, hand, here, state
 
 FREE, EFFECT, LOOKUP, ASK = "free", "effect", "lookup", "ask"
 Tool = namedtuple("Tool", "about params level doing")
@@ -74,6 +74,11 @@ TOOLS = {
     "talk": Tool("", {"about": TEXT}, FREE, ""),
     "voice": Tool("", {"name": TEXT}, FREE, "Changing voice"),
     "desk": Tool("", {"action": TEXT, "app?": TEXT, "text?": TEXT}, FREE, ""),
+    "project": Tool("", {"what": choice(*dev.PROJECT), "about?": TEXT, "more?": TEXT, "where?": TEXT}, FREE, "Looking at the project"),
+    "project_run": Tool("", {"command": TEXT, "folder": TEXT}, ASK, "Running {command}"),
+    "machine": Tool("", {"what": choice(*dev.MACHINE), "about?": TEXT, "more?": TEXT}, FREE, "Looking at the computer"),
+    "convert": Tool("", {"how": choice(*dev.CONVERT), "source?": TEXT, "text?": TEXT, "more?": TEXT}, FREE, ""),
+    "claude": Tool("", {"task*": TEXT, "folder*": TEXT}, ASK, "Opening Claude"),
     "nothing": Tool("", {}, FREE, ""),
 }
 # What people call an app by what it is: (the app of dynOS, its category in .desktop files, words).
@@ -93,7 +98,7 @@ KINDS = [
 ]
 App = namedtuple("App", "name others file window kinds")
 PRIVATE, OUTSIDE = "private", "outside"
-BRINGS = {"read": PRIVATE, "find_files": PRIVATE, "files": PRIVATE, "run_command": PRIVATE, "look_up": OUTSIDE, "weather": OUTSIDE}
+BRINGS = {"read": PRIVATE, "find_files": PRIVATE, "files": PRIVATE, "run_command": PRIVATE, "project": PRIVATE, "project_run": PRIVATE, "look_up": OUTSIDE, "weather": OUTSIDE}       # `machine` and `convert` say it themselves (dev.py)
 FACTS, SOURCES = {"calculate", "weather", "look_up"}, ("European Central Bank", "Open-Meteo", "Wikipedia")
 ASK_ACTIONS = {"sleep": "Put the computer to sleep", "restart": "Restart the computer. Unsaved work may be lost", "shut down": "Shut the computer down. Unsaved work may be lost"}
 # The pages of DynoShell's settings, and what people call them.
@@ -162,6 +167,8 @@ def checked(name, args):
             raise ValueError("I do not run commands that delete for good. `gio trash FILE` moves a file to the trash.")
         if not all(c.isprintable() or c in "\n\t" for c in clean["command"]):
             raise ValueError("That command has invisible characters in it.")      # what is shown must be what runs
+    if name == "project_run":
+        dev.checked(clean["command"], clean["folder"])
     return clean
 
 
@@ -188,8 +195,10 @@ def question(name, args, seen=frozenset()):
         "look_up": lambda: ("Search Wikipedia for this?", args["topic"]),
         "type_text": lambda: ("Type this into the window in front?", args["text"]),
         "run_command": lambda: ("Empty the trash? This cannot be undone." if "--empty" in args["command"] else "Run this command?", args["command"]),
+        "project_run": lambda: dev.question(args["command"], args["folder"]),
         "remember": lambda: ("Remember this?", args["fact"]),
         "forget": lambda: ("Delete everything I remember about you?", ""),
+        "claude": lambda: hand.question(args["task"], args["folder"]),
     }[name]()
 
 
@@ -224,7 +233,9 @@ async def run(*command, text=None, timeout=15, limit=20_000):
                 os.killpg(p.pid, signal.SIGKILL)     # a shell would leave behind what it started
     out = out[:limit].decode("utf-8", "replace").strip()
     if p.returncode:
-        raise OSError(out.splitlines()[-1] if out else f"{command[0]} did not work.")
+        wrong = OSError(out.splitlines()[-1] if out else f"{command[0]} did not work.")
+        wrong.code, wrong.output = p.returncode, out     # failed tests are an answer too (dev.py)
+        raise wrong
     return out
 
 
@@ -235,11 +246,14 @@ class Tools:
         self.confirm, self.reminders, self.settings, self.doing, self.run = confirm, reminders, settings, doing, run
         self.seen, self.sources = set(), set()       # sources: whose data the answer uses; the daemon empties it for each question
         self._apps = (0, [])
+        self.wish = ""                               # what the user wanted before this, for "give it to Claude"
         self.last = None                             # (tool, arguments, answer) of what was done last: "and tomorrow?" refers to it
+        self.dev = dev.Dev(self)
         self.here = here.Here(lambda *command, **more: self.run(*command, **more), self.shell_setting)
 
     def new_conversation(self):
         self.seen.clear()
+        self.wish = ""
 
     async def call(self, name, args):
         """The answer in a sentence. Raises No, ValueError or OSError."""
@@ -247,6 +261,12 @@ class Tools:
         app = name == "run_command" and re.sub(r"^(?:open|start|launch) ", "", args["command"])
         if app and self.is_app(app):                 # a model that writes "open terminal" means the app
             name, args = "open_app", {"name": app}
+        if name == "claude":                         # what is shown is what goes out
+            args = {"task": hand.clean(args.get("task") or self.wish), "folder": hand.folder(args.get("folder"), None if args.get("folder") else await self.dev.chosen())}
+            if not args["task"]:
+                raise ValueError("What shall I ask Claude? Say it in one sentence.")
+            if not hand.program():
+                raise ValueError("Claude Code is not installed on this computer.")
         ask = question(name, args, self.seen)
         if ask and await self.confirm(*ask) is not True:
             raise No("The user said no.")
@@ -332,6 +352,10 @@ class Tools:
     async def open_page(self, address):
         await self._start("The page", "xdg-open", page(address))
         return "It is open in your browser."
+
+    async def claude(self, task, folder):
+        await self._start("The terminal", "dynos-quantum", "--working-directory", folder, "--title", "Claude", "-e", hand.program(), "--", task)
+        return "Claude has it, in the terminal. It asks you there before it changes anything."
 
     async def find_files(self, name):
         found = await asyncio.get_running_loop().run_in_executor(None, find_files, name)
@@ -550,6 +574,20 @@ class Tools:
 
     def talk(self, about):
         return TALK[about]
+
+    # ---- For programmers (dev.py)
+
+    def project(self, **args):
+        return self.dev.project(**args)
+
+    def project_run(self, command, folder):
+        return self.dev.project_run(command, folder)
+
+    def machine(self, **args):
+        return self.dev.machine(**args)
+
+    def convert(self, **args):
+        return self.dev.convert(**args)
 
     # ---- Reminders, memory and voice: kept by the daemon
 

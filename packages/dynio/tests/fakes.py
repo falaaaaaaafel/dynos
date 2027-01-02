@@ -19,6 +19,9 @@ class Ears:
         self.lines, self.process, self.told = list(lines), None, []
         self.on_speech = self.on_text = self.on_fault = lambda *a: None
 
+    def expect(self, names, language):
+        self.expected = names, language
+
     async def start(self):
         self.process = self
         self.returncode = None
@@ -39,7 +42,7 @@ class Ears:
 
 class Mouth:
     def __init__(self):
-        self.said, self.started = [], 0
+        self.said, self.languages, self.started = [], [], 0
 
     async def start(self):
         self.started += 1
@@ -47,8 +50,9 @@ class Mouth:
     async def stop(self):
         pass
 
-    def say(self, text, voice):
+    def say(self, text, voice, language="en"):
         self.said.append((voice, text))
+        self.languages.append(language)
         found = asyncio.get_running_loop().create_future()
         found.set_result(b"\0\0" * 240)
         return found

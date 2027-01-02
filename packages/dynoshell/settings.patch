@@ -1337,11 +1337,11 @@ index 0000000..f9fc151
 +    ] },
 +    { title: "Dynio", rows: [
 +        { name: "Whisper", by: "MIT", url: "https://github.com/openai/whisper" },
-+        { name: "Kokoro", by: "Apache 2.0", url: "https://huggingface.co/hexgrad/Kokoro-82M" },
++        { name: "Supertonic 3", by: "OpenRAIL-M", url: "https://huggingface.co/Supertone/supertonic-3" },
 +        { name: "Silero VAD", by: "MIT", url: "https://github.com/snakers4/silero-vad" },
 +        { name: "Nemotron 3.5 Bolt", by: "OpenMDW 1.1", url: "https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E2B-2GB" },
 +        { name: "Qwen3.5", by: "Apache 2.0", url: "https://huggingface.co/Qwen" },
-+        { name: "eSpeak NG", by: "GPL 3.0", url: "https://github.com/espeak-ng/espeak-ng" }
++        { name: "TinyASR", by: "Apache 2.0", url: "https://github.com/dkaraush/tinyasr" }
 +    ] },
 +    { title: "Facts from the internet", rows: [
 +        { name: "Weather by Open-Meteo", by: "CC BY 4.0", url: "https://open-meteo.com" },

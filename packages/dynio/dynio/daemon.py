@@ -6,6 +6,7 @@ end of the service) cancels that task, and each step cleans up after itself.
 import asyncio
 import json
 import os
+import re
 import signal
 import socket
 import sys
@@ -13,14 +14,14 @@ import time
 import traceback
 from datetime import datetime
 
-from . import VERSION, asks, audio, brain, commands, facts, socket_path, speech, state, tongue, tools, voices
+from . import VERSION, asks, audio, brain, commands, facts, hand, skills, socket_path, speech, state, tongue, tools, voices
 
 MODELS = "/usr/share/dynio"
-PROMPT = "Dynio, dynOS, Vault, Quantum, Sigma, Wi-Fi, Bluetooth."      # spelling hints for the speech model
+NAMES = "Dynio, dynOS, Wi-Fi, Bluetooth"       # spelling hints for the speech model; the names of the apps come with them
 IDLE = 300                           # seconds until the voice, the language model and the conversation are dropped, and then the service itself
 SPARE = 60                           # seconds until a language model that was made ready and not asked is dropped
-NOTHING, PAUSE, SPOKEN = 7.0, 0.8, 0.22      # seconds: give up, end of a sentence, least speech that counts
-GUESS = 0.3                          # seconds of silence after which it is written down as if that had been all
+NOTHING, PAUSE, SPOKEN = 7.0, 0.7, 0.22      # seconds: give up, end of a sentence, least speech that counts
+GUESS = 0.25                         # seconds of silence after which it is written down as if that had been all
 # Nothing is missing behind one of these: the sentence is over as soon as it is understood.
 COMPLETE = {"open_app", "close_app", "setting", "control", "now", "islamic", "weather", "time_in", "dates", "reminders", "talk", "nothing", "voice"}
 TAP = 0.3                            # seconds: a key that was down for less was tapped, not held
@@ -32,16 +33,16 @@ class Speaker:
     """Says an answer while the rest of it is still being written."""
 
     def __init__(self, daemon):
-        self.daemon, self.sentences, self.queue, self.new = daemon, speech.Sentences(), asyncio.Queue(), True
+        self.daemon, self.sentences, self.queue, self.new = daemon, speech.Sentences(daemon.aloud), asyncio.Queue(), True
         self.task = asyncio.ensure_future(self._run())
 
-    def add(self, text):
+    def add(self, text, whole=False):
         self.new = False
-        self._send(self.sentences.add(text))
+        self._send(self.sentences.add(text, whole))
 
     def _send(self, ready):
         for sentence in ready:
-            self.queue.put_nowait(self.daemon.mouth.say(sentence, self.daemon.settings["voice"]))
+            self.queue.put_nowait(self.daemon.mouth.say(sentence, self.daemon.settings["voice"], speech.spoken(sentence, self.daemon.aloud)))
 
     async def finish(self):
         """Waits until all of it has been said."""
@@ -66,7 +67,7 @@ class Daemon:
     def __init__(self, models=MODELS, ears=None, mouth=None, server=None, play=audio.play, listen=audio.listen, run=tools.run):
         self.settings = state.Settings()
         self.reminders = state.Reminders(self._reminders_changed)
-        self.ears = ears or audio.Ears(models, PROMPT)
+        self.ears = ears or audio.Ears(models, NAMES)
         self.mouth = mouth or audio.Mouth(models)
         self.server = server or brain.Server()
         self.play, self.microphone, self.run = play, listen, run
@@ -82,7 +83,13 @@ class Daemon:
         self.asking, self.asked = {}, 0      # questions that wait for a yes
         self.dictating = False               # what is said goes to the one who asked, as text, and is not answered
         self.alarm, self.warming, self.tongue = asyncio.Event(), None, "en"      # tongue: the language of the last question
+        self.waits = None                    # (skill, request): it was asked what exactly is wanted, and the next sentence says it
         self.chimes = audio.chime(587.33, 880.0), audio.chime(880.0, 587.33)       # D5 and A5, a perfect fifth
+
+    @property
+    def aloud(self):
+        """The language of the voice: it knows two."""
+        return "id" if self.tongue == "id" else "en"
 
     # ---- Messages
 
@@ -151,6 +158,13 @@ class Daemon:
             text = str(m["text"]).strip()[:4000]
             if text:
                 self.begin(self.answer(text, "", bool(m.get("speak", True))))
+        elif do == "skill":                      # from a terminal: what it works with comes along, or is what was selected or copied
+            skill = skills.find(str(m["name"]), skills.every())
+            if not skill:
+                raise ValueError(f"There is no skill called {m['name']}.")
+            self.begin(self.answer(str(m.get("text", "")).strip()[:4000], "", bool(m.get("speak", False)), skill=skill, given=str(m.get("data", "")), copy=m.get("copy") is True))
+        elif do == "skills":
+            self._reply(writer, "skills", skills=[{"name": s.name, "about": s.about[:300], "gives": s.gives, "input": s.input, "own": s.own, "cut": s.cut} for s in skills.every().values()])
         elif do == "confirm":
             waiting = self.asking.get(m["id"])
             if waiting and not waiting.done():
@@ -263,6 +277,12 @@ class Daemon:
             return
         self.warming = asyncio.ensure_future(self._warm())
 
+    async def learn(self):
+        """A pattern is made ready when it is first used, and all of them take a tenth of a second: better while the user still speaks.
+        Not at once, because the microphone comes first."""
+        await asyncio.sleep(0.5)
+        await asyncio.get_running_loop().run_in_executor(None, lambda: (commands.plan("a sentence that fits nothing"), skills.every()))
+
     async def _warm(self):
         try:
             await self.server.start(*self.model())
@@ -287,6 +307,7 @@ class Daemon:
     async def rest(self):
         """Gives all the memory back."""
         self.talk.clear()
+        self.waits = None
         if self.warming:
             self.warming.cancel()
             self.warming = None
@@ -355,7 +376,7 @@ class Daemon:
             quiet = 0.0 if chance > 0.5 else quiet + FRAME
             spoken, fresh = (spoken + FRAME, fresh + FRAME) if chance > 0.5 else (spoken, fresh)
             guessed = guessed and chance <= 0.5
-            if fresh >= 1.2 and quiet < 0.2:
+            if fresh >= 0.3 and quiet < 0.2:
                 fresh = 0.0
                 self.ears.tell("p")
             elif quiet >= GUESS and not guessed and spoken >= SPOKEN:       # it may be all: then the text is there when the pause is over
@@ -366,6 +387,7 @@ class Daemon:
                 enough.set()
 
         def on_text(text, language, final):
+            text = text if self.dictating else self.mend(text, language)
             if final and not written.done():
                 written.set_result((text, language))
             elif text and not final:
@@ -382,10 +404,11 @@ class Daemon:
             self.tell("level", source="mic", level=round(audio.loudness(pcm), 3))
             self.ears.tell("a", pcm)
 
-        self.ears.on_speech, self.ears.on_text, self.ears.on_fault = on_speech, on_text, on_fault
+        self.ears.on_speech, self.ears.on_text, self.ears.on_fault, self.ears.better = on_speech, on_text, on_fault, self.better
         self.show("listening")
         microphone = asyncio.ensure_future(self._microphone(on_frame, on_fault))
         try:
+            self.ears.expect(", ".join([NAMES, *sorted({a.name for a in self.tools.apps()})])[:1500], self.tongue)
             await self.ears.start()
             self.ears.tell("r")
             await asyncio.wait_for(enough.wait(), 60)
@@ -406,7 +429,22 @@ class Daemon:
             self.ears.on_fault = lambda text: None
             if written.done() and not written.cancelled():
                 written.exception()
-            await self.ears.stop()               # half a gigabyte back; it loads again while the user speaks
+            await self.ears.stop()               # its memory back; it loads again while the user speaks
+
+    def better(self, first, second):
+        """Of a short sentence written down in two languages the one that is a wish, or else the one whose words are of its language."""
+        for said in (first, second):
+            if commands.plan(said[0], self.tools.is_app, last=self.tools.last)[0]:
+                return said
+        fits = lambda said: tongue.language(said[0], "") == said[1]
+        return second if fits(second) and not fits(first) else first
+
+    def mend(self, text, language):
+        """A short sentence that is no wish, but would be one if a word that is none were the one it sounds like: "Nyalakan mod gelap"."""
+        wish = lambda said: commands.plan(said, self.tools.is_app, last=self.tools.last)
+        if not 1 < len(text.split()) < 9 or wish(text)[0]:
+            return text
+        return next((other for other in tongue.near(text, language) if wish(other)[0] and not wish(other)[1]), text)
 
     def complete(self, text):
         """Whether this is a wish that is understood, and to which nothing can be added."""
@@ -431,30 +469,40 @@ class Daemon:
         except OSError as e:
             on_fault(str(e))
 
-    async def answer(self, said, language, speak, by_voice=False):
+    def own(self, text):
+        """A sentence of Dynio's own, in the language of the question if it is known in it."""
+        return tongue.indonesian(text) if self.tongue == "id" else text
+
+    async def answer(self, said, language, speak, by_voice=False, skill=None, given=None, copy=True):
+        """skill: the one that was called by its name. given: what it is to work with, "" when it has to be looked for; only a terminal
+        gives something. copy: whether the result goes into the clipboard."""
         self.by_voice = by_voice
-        self.tell("heard", text=said, language=language, final=True)
+        self.tell("heard", text=said or skill.name, language=language, final=True)
         self.show("thinking")
         last, self.tools.last = self.tools.last, None        # what is done next refers to this, or to nothing
-        steps, rest = commands.plan(said, self.tools.is_app, last=last)
+        steps, rest, bare = [], said, not said
+        if not skill:
+            steps, rest, skill, bare = self.plan(said, last)
         if steps and steps[0][0] == "nothing":
             return
+        if not (steps and steps[0][0] == "claude"):
+            self.tools.wish = max(said, rest, key=len)           # rest is longer when it was asked what is wanted: both sentences
         self.tongue = language if language in brain.LANGUAGES and language else tongue.language(said, self.tongue) if not language else ""
         if speak:
             await self.mouth.start()
         self.speaker = Speaker(self) if speak else None
-        whole = []
+        whole, made = [], {}
         self.tools.sources.clear()
 
-        def on_text(text, aloud=None):
-            """aloud: the same in English, for the voice, which knows no other language."""
+        def on_text(text, known=False):
+            """known: a sentence of Dynio's own, which is never in a language that the voice cannot speak."""
             whole.append(text)
             self.tell("answer", text=text, done=False)
-            if self.speaker and (aloud or self.by_voice or self.tongue == "en"):
-                self.speaker.add(aloud or text)
+            if self.speaker and (known or self.by_voice or self.tongue):
+                self.speaker.add(text, known)
 
         def said_so(text):
-            on_text((" " if whole else "") + (tongue.indonesian(text) if self.tongue == "id" else text), (" " if whole else "") + text)
+            on_text((" " if whole else "") + self.own(text), True)
         done = []
         try:
             try:
@@ -464,20 +512,27 @@ class Daemon:
                     said_so(result)
                 if done and rest:
                     self.talk.note(said[:len(said) - len(rest)].strip(" ,"), "".join(whole).strip())
-                    on_text(" ", " ")
-                if rest:
+                    on_text(" ", True)
+                if skill:
+                    made = await self.use(skill, rest, bare, given, copy, on_text, said_so)
+                    if "result" in made and skill.gives != "speech":
+                        note = self.own(made["note"])
+                        whole.append(f"\n\n{note}\n\n{made['result']}")
+                        if self.speaker:
+                            self.speaker.add(note, True)
+                elif rest:
                     await self.think(rest, on_text)
             except tools.No:
                 said_so("All right, I have left it.")
             except (OSError, ValueError) as e:
-                self.tell("error", text=tongue.indonesian(str(e)) if self.tongue == "id" else str(e))
+                self.tell("error", text=self.own(str(e)))
                 if self.speaker:
-                    self.speaker.add(str(e))
+                    self.speaker.add(self.own(str(e)), True)
             text = "".join(whole).strip()
-            self.tell("answer", text=text, done=True, sources=sorted(self.tools.sources))
-            if done and not rest and text:
-                self.talk.note(said, text)
-            self.settings.log(said, text)
+            self.tell("answer", text=text, done=True, sources=sorted(self.tools.sources), **made)
+            if (done and not rest or skill and given is None) and text:       # what a terminal asked for is no part of the conversation
+                self.talk.note(said, text[:1500])
+            self.settings.log(said or skill.name, text)
             if self.speaker:
                 await self.speaker.finish()
         finally:
@@ -487,11 +542,105 @@ class Daemon:
                 await asyncio.gather(self.speaker.task, return_exceptions=True)
                 self.speaker = None
 
+    def plan(self, said, last):
+        """(what can be done at once, what is left, the skill for that, whether nothing was said but what calls it)."""
+        found = skills.every()
+        waits, self.waits = self.waits, None
+        named = skills.named(said, found)
+        if named:
+            return [], named[1], named[0], not named[1]
+        steps, rest = commands.plan(said, self.tools.is_app, last=last)
+        chosen = skills.choose(rest, found) if rest else None
+        if chosen:
+            return steps, rest, chosen.skill, chosen.bare
+        if waits and rest and not steps:
+            return [], f"{waits[1]}: {rest}", waits[0], False
+        return steps, rest, None, False
+
+    async def use(self, skill, said, bare, given, copy, on_text, said_so):
+        """Lets the language model work with a skill. What the answer needs besides its text: the result alone, a note about it, and
+        whether it is good."""
+        material, whole, left = given or "", True, ""
+        if not material:
+            material, whole = await self.gather(skill, said, bare)
+        if bare and not material:
+            if given is not None:
+                raise ValueError("Tell me in one sentence what you need.")
+            self.waits = skill, said or skill.name
+            said_so("Tell me in one sentence what you need.")
+            return {}
+        if material:
+            material, left = skills.fit(skill, said, material, whole)
+            self.tools.wish = f"{self.tools.wish or skill.name}\n\n{material}"      # "fix this code" alone would tell Claude nothing
+        try:
+            name, path = self.model()
+        except brain.NoModel:
+            if given is not None:
+                raise ValueError(f"For that I need my language model. Fetch it with: dynio download {brain.advise(self.settings['model'])}") from None
+            await self.offer(on_text)
+            return {}
+        self.tools.seen |= ({tools.PRIVATE} if material and given is None else set()) | ({tools.OUTSIDE} if skill.own else set())
+        await self.server.start(name, path)
+        self.thought = time.monotonic()
+        speech_, streamed = skill.gives == "speech", lambda text: self.tell("answer", text=text, done=False)
+        made = await skills.work(self.server, skill, said, material, self.aloud if self.by_voice else self.tongue, self.run, on_text if speech_ else streamed,
+                                 lambda text: self.tell("doing", text=text))
+        notes = [made.note] if made.note else [] if speech_ else ["Here is the text."]
+        if copy and not speech_:
+            try:
+                await self.copy(made.result)
+                notes.append("It is in the clipboard.")
+            except OSError:
+                notes.append("I could not put it into the clipboard.")
+        notes += [left] if left else []
+        notes += [f"The skill {skill.name} is too long for me: I used only its beginning."] if skill.cut else []
+        notes += ['Claude can do more: say "ask Claude".'] if skill.gives == "code" and not made.good and hand.program() else []
+        if speech_ and notes and given is None:
+            said_so(" ".join(notes))
+        return {"result": made.result, "note": " ".join(notes), "good": made.good, "skill": skill.name}
+
+    async def gather(self, skill, said, bare):
+        """(what the request is about, whether that is all of it): what is selected, copied, on the screen or in the file that it names.
+        ValueError when it speaks of something that is nowhere: the model would make it up."""
+        path = re.search(r"(?<!\S)(?:~|/home)/[^\s\"']+\.\w+", said) if "file" in skill.input else None
+        if path:
+            self.tools.seen.add(tools.PRIVATE)
+            self.tell("doing", text=f"Reading {os.path.basename(path[0])}")
+            text = await asyncio.get_running_loop().run_in_executor(None, tools.read_file, path[0])
+            return text, os.path.getsize(tools.home(path[0])) <= 12_000          # as much as read_file() takes
+        places = skills.sources(skill, said)
+        for place in places:
+            try:
+                text = await self._read(place)
+            except (OSError, ValueError):        # nothing is selected, or it is a picture
+                continue
+            if text.strip() and ("last error" not in skill.input or place == "screen" or skills.FAILED.search(text)):
+                return text, True
+        if places and skills.must(skill) and (bare or skills.POINTS.search(said)):
+            raise ValueError("I found nothing to work with. Select it or copy it first, and ask me again.")
+        return "", True
+
+    async def _read(self, place):
+        if place in ("selection", "clipboard"):  # by itself and not with the tool, which gives only the beginning
+            self.tell("doing", text=f"Reading the {place}")
+            return await self.run("wl-paste", *(["--primary"] if place == "selection" else []), "--no-newline", "--type", "text", limit=200_000)
+        if place == "last error":
+            self.tell("doing", text="Looking for the last error")
+            return await self.run("journalctl", "--user", "--boot", "--priority=err", "--lines=15", "--no-pager", "--output=cat")
+        return await self.tools.call("read", {"source": place})
+
+    async def copy(self, text):
+        """Into the clipboard, without a line end: that could run a command as soon as it is pasted. In a scope of its own, because
+        what was copied is gone with the program that holds it, and Dynio goes after five minutes. That program keeps its output open,
+        so it must not be the pipe that run() waits for."""
+        await self.run("systemd-run", "--user", "--quiet", "--collect", "--scope", "--slice=app.slice", "--", "sh", "-c", "exec wl-copy --type text/plain >/dev/null 2>&1",
+                       text=text.rstrip("\n"))
+
     def _doing(self, tool, text):
         self.tell("doing", text=text)
         speaker = getattr(self, "speaker", None)
         if self.by_voice and speaker and speaker.new and tools.TOOLS[tool].level == tools.LOOKUP:
-            speaker.add("Let me check. ")        # the answer takes some seconds; this is not a part of it
+            speaker.add("Saya lihat dulu. " if self.aloud == "id" else "Let me check. ")        # the answer takes some seconds; this is not a part of it
 
     async def prepare(self, said, language):
         """(an answer or "", what was found, for the model). What is on the screen or was copied is read when the question is about it. "Who was Marie Curie?" is answered by the article with that name. For any
@@ -520,7 +669,7 @@ class Daemon:
         return "", []
 
     async def think(self, said, on_text):
-        language = "en" if self.by_voice else self.tongue            # the voice is British, whoever is listening
+        language = self.aloud if self.by_voice else self.tongue      # what the voice can speak
         looking = asyncio.ensure_future(self.prepare(said, language))
         try:
             await self._think(said, on_text, language, looking)
@@ -535,14 +684,7 @@ class Daemon:
             answer, _ = await looking
             if answer:
                 return on_text(answer)
-            wanted = brain.advise(self.settings["model"])
-            if not await self.ask_download(wanted):
-                raise tools.No from None
-            if not self.download:
-                self.download = asyncio.ensure_future(self._guard(self.get_model(wanted, asked=True)))
-                self.download.add_done_callback(lambda _: setattr(self, "download", None))
-            on_text("I am fetching it now. I will tell you when it is ready.")
-            return
+            return await self.offer(on_text)
         starting = asyncio.ensure_future(self.server.start(name, path))
         starting.add_done_callback(lambda task: task.cancelled() or task.exception())       # with an answer at hand it goes on loading
         answer, known = await looking
@@ -560,10 +702,21 @@ class Daemon:
             about += " The user asked you to remember: " + "; ".join(self.settings.notes()) + "."
         await self.talk.ask(said, about, on_text, language, known)
 
+    async def offer(self, on_text):
+        """There is no language model yet: asks whether to fetch one."""
+        wanted = brain.advise(self.settings["model"])
+        if not await self.ask_download(wanted):
+            raise tools.No
+        if not self.download:
+            self.download = asyncio.ensure_future(self._guard(self.get_model(wanted, asked=True)))
+            self.download.add_done_callback(lambda _: setattr(self, "download", None))
+        on_text("I am fetching it now. I will tell you when it is ready.")
+
     async def say(self, text, voice=None):
         await self.mouth.start()
-        for part in speech.Sentences().add(text + "\n"):
-            pcm = await self.mouth.say(part, voice or self.settings["voice"])
+        language = tongue.language(text, self.aloud) or "en"
+        for part in speech.Sentences(language).add(text + "\n"):
+            pcm = await self.mouth.say(part, voice or self.settings["voice"], speech.spoken(part, language))
             self.show("speaking")
             await self.play(pcm, lambda level: self.tell("level", source="voice", level=round(level, 3)))
 
@@ -595,7 +748,8 @@ class Daemon:
 
     async def _hear_yes(self, answer, title, detail, by_ear):
         if by_ear:
-            await self.say(title + (" You can read it on the screen." if len(detail) > 60 else f" {detail}." if detail else "") + " Yes or no?")
+            read, choose = (" Anda bisa membacanya di layar.", " Ya atau tidak?") if self.aloud == "id" else (" You can read it on the screen.", " Yes or no?")
+            await self.say(title + (read if len(detail) > 60 else f" {detail}." if detail else "") + choose)
         else:
             await self.alarm_answer.wait()
         while not answer.done():
@@ -607,7 +761,7 @@ class Daemon:
                 answer.set_result(clear)
                 return
             if text:
-                await self.say("Please say yes or no.")
+                await self.say("Jawab dengan ya atau tidak." if self.aloud == "id" else "Please say yes or no.")
             else:
                 await self.alarm_answer.wait()   # until the user calls again or clicks
 
@@ -699,7 +853,7 @@ class Daemon:
         with open(awake, "w", encoding="utf-8") as f:
             f.write(f"{os.getpid()}\n")
         end = asyncio.Event()
-        tasks = [asyncio.ensure_future(self.watch_reminders())]
+        tasks = [asyncio.ensure_future(self.watch_reminders()), asyncio.ensure_future(self.learn())]
         if given:
             tasks.append(asyncio.ensure_future(self.unneeded()))
             tasks[-1].add_done_callback(lambda _: end.set())

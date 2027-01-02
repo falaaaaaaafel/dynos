@@ -3,6 +3,7 @@ import asyncio
 import os
 import re
 import unittest
+from unittest import mock
 
 from fakes import HOME, Computer
 from dynio import desk, state, tools
@@ -19,6 +20,8 @@ RULES = [
     ("reminders", {"action": "list"}, 0, 0, 0), ("calculate", {"expression": "1+1"}, 0, 0, 0), ("time_in", {"place": "London"}, 0, 0, 0),
     ("dates", {"start": "today"}, 0, 0, 0), ("memories", {}, 0, 0, 0), ("now", {"what": "time"}, 0, 0, 0), ("voice", {"name": "Bohrin"}, 0, 0, 0), ("nothing", {}, 0, 0, 0),
     ("desk", {"action": "left"}, 0, 0, 0), ("talk", {"about": "hello"}, 0, 0, 0), ("files", {"name": "x"}, 0, 0, 0), ("islamic", {"what": "date"}, 0, 0, 0),
+    ("project", {"what": "branch"}, 0, 0, 0), ("project_run", {"command": "cargo test", "folder": "/tmp/app"}, 1, 1, 1), ("project_run", {"command": "git push", "folder": "/tmp/app"}, 1, 1, 1),
+    ("machine", {"what": "ports"}, 0, 0, 0), ("convert", {"how": "uuid"}, 0, 0, 0), ("claude", {"task": "fix it", "folder": "~"}, 1, 1, 1),
 ]
 
 
@@ -64,7 +67,7 @@ class Rules(unittest.TestCase):
                     asked.append((title, detail))
                     return answer
                 box = tools.Tools(confirm, None, {}, run=computer.run)
-                with self.subTest(name, args=args, answer=answer), self.assertRaises(tools.No):
+                with self.subTest(name, args=args, answer=answer), mock.patch("dynio.hand.program", return_value="claude"), self.assertRaises(tools.No):
                     asyncio.run(box.call(name, args))
                 self.assertEqual((computer.ran, len(asked)), ([], 1))
 
@@ -96,7 +99,7 @@ class Rules(unittest.TestCase):
 
     def test_the_model_does_not_see_the_spoken_only_tools(self):
         names = {s["function"]["name"] for s in tools.schemas()}
-        self.assertFalse(names & {"forget", "memories", "voice", "nothing", "files", "talk", "desk"})
+        self.assertFalse(names & {"forget", "memories", "voice", "nothing", "files", "talk", "desk", "project", "project_run", "machine", "convert", "claude"})
         for s in tools.schemas():                    # nor the parameters that only the parser fills in
             hidden = {p.rstrip("?*") for p in tools.TOOLS[s["function"]["name"]].params if p.endswith("*")}
             self.assertFalse(hidden & set(s["function"]["parameters"]["properties"]))

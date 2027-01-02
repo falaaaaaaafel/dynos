@@ -228,7 +228,7 @@ class Turns(unittest.TestCase):
     async def test_rest_after_a_cancelled_call_stops_every_engine(self):
         async with Service() as s, _model():
             ears = s.daemon.ears = audio.Ears("", "")
-            ears.command = ("sleep", "30")       # a real child that says nothing
+            ears.command, ears.expect = ("sleep", "30"), lambda *a: None      # a real child that says nothing
             s.daemon.hold = True
             turn = asyncio.ensure_future(s.daemon.hear())
             while not ears.process:
@@ -429,24 +429,51 @@ class Quick(unittest.TestCase):
                 self.assertEqual((await s.until("answer", done=True))[-1]["text"], "Fine.")
 
     @test
-    async def test_indonesian_is_written_and_english_spoken(self):
+    async def test_indonesian_is_written_and_spoken(self):
         async with Service(playerctl="Playing\tBengawan Solo\tGesang") as s:
             s.send(do="ask", text="Lagu apa yang lagi diputar?")
             got = await s.until("state", state="idle")
             self.assertEqual([e["text"] for e in got if e["event"] == "answer" and e["done"]], ["Ini Bengawan Solo, oleh Gesang."])
-            self.assertEqual(s.mouth.said[-1][1], "This is Bengawan Solo by Gesang.")
+            self.assertEqual((s.mouth.said[-1][1], s.mouth.languages[-1]), ("Ini Bengawan Solo, oleh Gesang.", "id"))
 
     @test
-    async def test_the_model_is_told_the_language_and_is_not_read_aloud_in_another(self):
+    async def test_the_model_is_told_the_language_and_is_read_aloud_in_it(self):
         async with Service(brain=["Kucing mendengkur saat merasa nyaman.", "Cats purr."]) as s, _model():
             s.send(do="ask", text="kenapa kucing suka mendengkur?")
             await s.until("state", state="idle")
             self.assertIn("Answer in Indonesian", s.server.seen[-1][-1]["content"])
-            self.assertEqual(s.mouth.said, [])
+            self.assertEqual([t for _, t in s.mouth.said], ["Kucing mendengkur,", "saat merasa nyaman."])      # the voice does not wait for the end
             s.send(do="ask", text="why do cats purr when they sleep?")
             await s.until("state", state="idle")
             self.assertIn("Answer in British English", s.server.seen[-1][-1]["content"])
-            self.assertEqual([t for _, t in s.mouth.said], ["Cats purr."])
+            self.assertEqual([t for _, t in s.mouth.said][2:], ["Cats purr."])
+            self.assertEqual(s.mouth.languages, ["id", "id", "en"])
+
+    @test
+    async def test_another_language_is_written_and_not_read_aloud(self):
+        async with Service(brain=["Le ciel est bleu."]) as s, _model():
+            s.send(do="ask", text="Pourquoi le ciel semble-t-il bleu aujourd'hui ?")
+            got = await s.until("state", state="idle")
+            self.assertEqual([e["text"] for e in got if e["event"] == "answer" and e["done"]], ["Le ciel est bleu."])
+            self.assertEqual(s.mouth.said, [])
+
+    @test
+    async def test_a_word_misheard_in_a_wish(self):
+        async with Service() as s:
+            for text, language, want in (("Nyalakan mod gelap.", "id", "Nyalakan mode gelap."), ("Berapa person baterai?", "id", "Berapa persen baterai?"), ("Cuaca besuk bagaimana?", "id", "Cuaca besok bagaimana?"),
+                                         ("Settle timer lima menit.", "id", "setel timer lima menit."), ("Nyalakan mode gelap.", "id", "Nyalakan mode gelap."), ("Saya suka mod rambut itu.", "id", "Saya suka mod rambut itu."),
+                                         ("Who was Marie Curie?", "en", "Who was Marie Curie?"), ("Turn on dark mod.", "en", "Turn on dark mode."), ("Quel temps", "fr", "Quel temps"), ("", "", "")):
+                with self.subTest(text):
+                    self.assertEqual(s.daemon.mend(text, language), want)
+
+    @test
+    async def test_a_short_wish_in_either_language(self):
+        """Of what was written down twice the one that is a wish is taken, then the one in which the words are of its language."""
+        async with Service() as s:
+            for first, second, want in ((("Folio empat puluh.", "id"), ("Volume 40.", "en"), 1), (("Kecilkan suara.", "id"), ("Catch ill can swara.", "en"), 0),
+                                        (("Wot is da bes.", "id"), ("What is the best?", "en"), 1), (("Xyz.", "id"), ("Abc.", "en"), 0)):
+                with self.subTest(first):
+                    self.assertEqual(s.daemon.better(first, second), (first, second)[want])
 
     @test
     async def test_commands_first_and_the_rest_for_the_model(self):

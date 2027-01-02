@@ -12,7 +12,7 @@ import re
 import struct
 import sys
 
-HEAR, SPEAK = 16000, 24000           # samples a second
+HEAR, SPEAK = 16000, 44100           # samples a second
 FRAME = 512                          # 32 ms of the microphone
 PICTURE = 1 / 30                     # how often the level is reported while speaking
 QUIET, LOUD = -55.0, -12.0           # dB below full scale: a silent room and a raised voice
@@ -87,16 +87,24 @@ class Child:
 class Ears(Child):
     """dynio-ears: speech or silence for each frame, and the words. on_speech and on_text are called with them."""
 
-    def __init__(self, models, prompt, program="/usr/lib/dynio/dynio-ears"):
-        super().__init__(program, os.path.join(models, "whisper.bin"), os.path.join(models, "vad.bin"), prompt)
+    def __init__(self, models, names, program="/usr/lib/dynio/dynio-ears"):
+        super().__init__(program, models, names, "")
         self.on_speech = self.on_text = self.on_fault = lambda *a: None
+        self.better = lambda first, second: first    # which of two (text, language) makes sense, when it could be either
+
+    def expect(self, names, language):
+        """Before it starts: words that may come up, and the language of the last time."""
+        self.command = (*self.command[:2], names, language)
 
     def heard(self, message):
         if "speech" in message:
             self.on_speech(message["speech"])
         elif "text" in message:
+            said = message["text"].strip(), message["language"]
+            if message.get("or"):
+                said = self.better(said, (message["or"].strip(), message["or_language"])) if said[0] else (message["or"].strip(), message["or_language"])
             # Whisper sometimes says the same thing over and over: once is enough.
-            self.on_text(re.sub(r"(.{6,}?)\1{2,}", r"\1", message["text"]).strip(), message["language"], message["final"])
+            self.on_text(re.sub(r"(.{6,}?)\1{2,}", r"\1", said[0]), said[1], message["final"])
         elif "error" in message:
             self.on_fault(message["error"])
 
@@ -118,13 +126,13 @@ class Mouth(Child):
         super().__init__(sys.executable, "-m", "dynio.mouth", models)
         self.waiting, self.busy = [], False
 
-    def say(self, text, voice):
+    def say(self, text, voice, language="en"):
         """A future with the sound."""
         found = asyncio.get_running_loop().create_future()
         if not self.process:                         # it fell over: be silent, not stuck
             found.set_result(b"")
             return found
-        self.waiting.append((found, json.dumps({"say": text, "voice": voice}).encode() + b"\n"))
+        self.waiting.append((found, json.dumps({"say": text, "voice": voice, "language": language}).encode() + b"\n"))
         self._next()
         return found
 
@@ -169,7 +177,7 @@ async def listen(on_frame):
 
 
 async def play(pcm, on_level=lambda level: None):
-    """Plays 24 kHz sound and returns when it has been heard. on_level gets its loudness 30 times a second."""
+    """Plays 44.1 kHz sound and returns when it has been heard. on_level gets its loudness 30 times a second."""
     if not pcm:
         return
     process = await asyncio.create_subprocess_exec("pw-cat", "--playback", "--raw", "--rate", str(SPEAK), "--channels", "1", "--format", "s16",

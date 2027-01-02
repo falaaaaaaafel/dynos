@@ -1,13 +1,17 @@
-Dynio is part of dynOS (MIT). The package dynio-models contains the work of others:
+Dynio is part of dynOS (MIT). The packages dynio and dynio-models contain the work of others:
 
-Kokoro-82M v1.0 (voice model and base voices), by hexgrad. Apache License 2.0.
-  https://huggingface.co/hexgrad/Kokoro-82M, ONNX files from https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX
-  Changed: the calculations are widened from half to single precision (widen.py), and Dynio mixes the base voices.
-Phoneme table in dynio/speech.py, after misaki by hexgrad. Apache License 2.0. https://github.com/hexgrad/misaki
+TinyASR (speech recognition for Indonesian and English), by dkaraush. Apache License 2.0. https://github.com/dkaraush/tinyasr
+  The program is part of dynio-ears. Its models are from https://huggingface.co/TelegramMessenger/TinyASR, and were trained mostly on
+  YODAS v3 (ESPnet, CC BY 3.0), https://huggingface.co/datasets/espnet/yodas3
+Supertonic 3 (voice model and voice styles), Copyright (c) 2026 Supertone Inc. OpenRAIL-M License, in LICENSE.supertonic.
+  https://huggingface.co/Supertone/supertonic-3
+  The licence restricts what the model may be used for (Attachment A). Whoever passes the model on passes these use restrictions on too.
+  The way it is run in dynio/mouth.py follows the sample code, Copyright (c) 2025 Supertone Inc. MIT License.
 Whisper small (speech recognition), Copyright (c) 2022 OpenAI. MIT License.
   Converted and quantised by the ggml authors, Copyright (c) 2023-2026. MIT License. https://huggingface.co/ggerganov/whisper.cpp
 Silero VAD 6.2 (voice detection), Copyright (c) 2020-present Silero Team. MIT License.
   Converted by the ggml authors. https://huggingface.co/ggml-org/whisper-vad
+  The one that TinyASR uses is from its models.
 
 The Apache License 2.0 is in /usr/share/licenses/spdx/Apache-2.0.txt. The MIT License:
 

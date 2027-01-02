@@ -225,6 +225,8 @@ class Server:
         self.socket = os.path.join(runtime or os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "dynio-brain.sock")
         self.cache = cache or state.folder("XDG_CACHE_HOME", "~/.cache")
         self.starting = asyncio.Lock()       # it may be made ready while the question is still being asked, and then be asked
+        self.kept, self.strayed = "", False  # the file with what it made of the instructions; whether something else has been read since
+        self.short = False                   # whether the last answer was cut off because it had no more room
 
     async def start(self, name, path):
         async with self.starting:
@@ -280,6 +282,7 @@ class Server:
         _, body = await self.post("/apply-template", {"messages": head() + [{"role": "user", "content": "\x01"}], "tools": tools.schemas(), "chat_template_kwargs": {"enable_thinking": False}})
         text = json.loads(body)["prompt"].partition("\x01")[0]
         name = "prompt-" + hashlib.sha256((text + path).encode()).hexdigest()[:16] + ".bin"
+        self.kept, self.strayed = name, False
         if os.path.exists(os.path.join(self.cache, name)) and (await self.post("/slots/0?action=restore", {"filename": name}))[0] == 200:
             return
         for old in os.listdir(self.cache):
@@ -287,6 +290,16 @@ class Server:
                 os.remove(os.path.join(self.cache, old))
         await self.post("/completion", {"prompt": text, "n_predict": 0, "cache_prompt": True, "id_slot": 0})
         await self.post("/slots/0?action=save", {"filename": name})
+
+    async def _return(self):
+        """The server has one place for what it has read. After a text or a skill the long instructions are no longer there, and to
+        read them again takes up to half a minute: the file brings them back at once. Only now, because the next may be a skill again."""
+        self.strayed = False
+        if self.kept:
+            try:
+                await self.post("/slots/0?action=restore", {"filename": self.kept})
+            except OSError:
+                pass                         # then it reads them again
 
     async def post(self, where, data, on_line=None):
         """(status, body) of one request. on_line gets the lines as they come."""
@@ -316,6 +329,9 @@ class Server:
         """One answer of the model: (text, [(id, tool, arguments)]). on_text gets the text as it is written. `most`: tokens.
         Without `hands` it can only write: it is given no tools."""
         text, calls = [], {}
+        if hands and self.strayed:
+            await self._return()
+        self.strayed, self.short = not hands, False
 
         def line(raw):
             if not raw.startswith("data: {"):
@@ -325,6 +341,7 @@ class Server:
                 raise OSError("My language model could not answer that.")
             for c in data.get("choices", []):
                 delta = c.get("delta", {})
+                self.short = self.short or c.get("finish_reason") == "length"
                 if delta.get("content"):
                     text.append(delta["content"])
                     on_text(delta["content"])

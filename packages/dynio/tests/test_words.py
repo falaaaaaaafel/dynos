@@ -13,15 +13,9 @@ class Voices(unittest.TestCase):
     def test_eight_unique_and_mostly_female(self):
         self.assertEqual(len(voices.VOICES), 8)
         self.assertEqual(sum(v.gender == "female" for v in voices.VOICES), 5)
-        for part in (lambda v: v.name, lambda v: v.about, lambda v: tuple(sorted(v.mix.items()))):
+        for part in (lambda v: v.name, lambda v: v.about, lambda v: v.style):
             self.assertEqual(len({part(v) for v in voices.VOICES}), 8)
-
-    def test_all_british_and_none_a_single_source(self):
-        for v in voices.VOICES:
-            self.assertAlmostEqual(sum(v.mix.values()), 1)
-            self.assertGreaterEqual(sum(share for base, share in v.mix.items() if base[0] == "b"), 0.6, v.name)
-            self.assertGreaterEqual(len(v.mix), 2, v.name)
-            self.assertEqual({base[1] for base in v.mix}, {v.gender[0]}, v.name)
+        self.assertTrue(all(v.style[0] == v.gender[0].upper() and 0.9 < v.speed < 1.3 for v in voices.VOICES))
 
     def test_find(self):
         self.assertEqual(voices.find(" meitna ").name, "Meitna")
@@ -46,11 +40,18 @@ class Speech(unittest.TestCase):
         self.assertEqual(s.add("It is five. And"), ["It is five."])
 
     def test_the_first_words_do_not_wait_for_a_long_sentence(self):
-        text = "The sky is blue because sunlight scatters in the air, and blue scatters most, by far. Red goes on, straight ahead, for a long way."
-        want = ["The sky is blue because sunlight scatters in the air,", "and blue scatters most, by far.", "Red goes on, straight ahead, for a long way."]
-        for size in (1, 7, 200):
-            self.assertEqual(self.sentences(text, size), want, size)
-        self.assertEqual(self.sentences("Yes, of course, I will. Now, the rest of this answer, it is long.", 3), ["Yes, of course, I will.", "Now, the rest of this answer, it is long."])
+        for text, want in (("The sky is blue because sunlight scatters in the air, and blue scatters most, by far. Red goes on, straight ahead, and for a long way.",
+                            ["The sky is blue,", "because sunlight scatters,", "in the air, and blue scatters most,", "by far.", "Red goes on, straight ahead, and for a long way."]),
+                           ("Langit berwarna biru karena hamburan Rayleigh menyebarkan cahaya matahari ke seluruh atmosfer. Saat senja, warnanya merah karena jalannya lebih panjang.",
+                            ["Langit berwarna biru,", "karena hamburan Rayleigh menyebarkan cahaya matahari,", "ke seluruh atmosfer.", "Saat senja, warnanya merah karena jalannya lebih panjang."]),
+                           ("Yes, of course, I will. Now, the rest of this answer, it is long.", ["Yes, of course, I will.", "Now, the rest of this answer,", "it is long."]),
+                           ("See [the long page and more](https://a.org/b) for it.", ["See the long page and more for it."])):
+            for size in (1, 2, 7, 200):
+                with self.subTest(text, size=size):
+                    self.assertEqual(self.sentences(text, size), want)
+
+    def test_what_is_there_as_a_whole_is_not_cut(self):
+        self.assertEqual(speech.Sentences().add("Opening Firefox and Files. ", True), ["Opening Firefox and Files."])
 
     def test_code_is_not_read_out(self):
         self.assertEqual(self.sentences("Try this:\n```\nrm -rf x. y.\n```\nThat is all.", 5), ["Try this:", "That is all."])
@@ -68,10 +69,23 @@ class Speech(unittest.TestCase):
         self.assertEqual(" ".join(parts), long.strip())
         self.assertTrue(all(p.endswith(",") for p in parts))
 
-    def test_british_letters(self):
-        self.assertEqual(speech.kokoro_letters("ɡˈə^ʊ hˈə^ʊm"), "ɡˈQ hˈQm")
-        self.assertEqual(speech.kokoro_letters("a^ɪɐm sˈɒɹi\n"), "I æm sˈɒɹi")
-        self.assertEqual(speech.phonemes("Yes, no.", {"Yes": "jˈɛs\n", "no": "nˈə^ʊ\n"}.get), "jˈɛs, nˈQ.")
+    def test_indonesian_words(self):
+        for text, want in (("Sekarang pukul 07.05.", "Sekarang pukul tujuh lewat lima."), ("Baterai 80%, 21 °C", "Baterai delapan puluh persen, dua puluh satu derajat Celsius"),
+                           ("Rp 1.250.000", "satu juta dua ratus lima puluh ribu rupiah"), ("3,14", "tiga koma satu empat"), ("versi 1.0.3", "versi satu titik nol titik tiga"),
+                           ("17 * 23 = 391", "tujuh belas kali dua puluh tiga sama dengan tiga ratus sembilan puluh satu"), ("angin 9 km/jam", "angin sembilan kilometer per jam"),
+                           ("halaman 3–5", "halaman tiga sampai lima"), ("085", "nol delapan lima"), ("MP4 dan B2B", "MP4 dan B2B")):
+            self.assertEqual(speech.plain(text, "id"), want)
+
+    def test_numbers_in_indonesian(self):
+        for n, want in ((0, "nol"), (11, "sebelas"), (14, "empat belas"), (20, "dua puluh"), (100, "seratus"), (115, "seratus lima belas"), (1000, "seribu"), (1999, "seribu sembilan ratus sembilan puluh sembilan"),
+                        (11000, "sebelas ribu"), (1_000_000, "satu juta"), (2_000_000_001, "dua miliar satu"), (999 * 10 ** 12, "sembilan ratus sembilan puluh sembilan triliun")):
+            self.assertEqual(speech.terbilang(n), want)
+
+    def test_english_inside_an_indonesian_answer(self):
+        self.assertEqual(speech.spoken("Saya sudah membuka jendela itu untuk Anda.", "id"), "id")
+        self.assertEqual(speech.spoken("I could not find the file that you asked for.", "id"), "en")
+        self.assertEqual(speech.spoken("Firefox", "id"), "id")
+        self.assertEqual(speech.spoken("Saya sudah membuka jendela itu untuk Anda.", "en"), "en")
 
 
 class Sound(unittest.TestCase):

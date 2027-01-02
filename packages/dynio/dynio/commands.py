@@ -6,7 +6,7 @@ the sentence needs more than this. It only takes a sentence that fits a pattern 
 import re
 from datetime import datetime, timedelta
 
-from . import asks, desk, facts, times
+from . import asks, desk, dev, facts, hand, times
 
 ONES = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
                                    "seventeen eighteen nineteen".split())}
@@ -65,7 +65,7 @@ REPEATS = [("weekdays", rf"{EVERY} (?:weekday|work(?:ing)? ?day|hari kerja)\b"),
            ("weekly", rf"{EVERY} (?:week|minggu)\b|\bweekly\b"), ("monthly", rf"{EVERY} (?:month|bulan)\b|\bmonthly\b"), ("yearly", rf"{EVERY} (?:year|tahun)\b|\byearly\b"),
            ("daily", rf"{EVERY} (?:day|hari)\b|\bdaily\b|{EVERY} (?=(?:morning|afternoon|evening|night|pagi|siang|sore|malam)\b)")]
 # What only tells, and changes nothing.
-TELLS = {"now", "islamic", "weather", "time_in", "dates", "calculate"}
+TELLS = {"machine", "now", "islamic", "weather", "time_in", "dates", "calculate"}
 # Nothing may be taken from behind these: what follows belongs to them.
 WHOLE = {"nothing", "calculate", "remember", "remind", "desk", "talk", "files", "open_page"}
 
@@ -150,6 +150,8 @@ def parse(text, is_app=lambda name: False, now=None, last=None):
     """(tool, arguments) for a simple command, else None. is_app says whether an app of this name is installed."""
     now = now or datetime.now()
     said = re.sub(r"\s+", " ", text).strip().rstrip(".!?")
+    if handed := hand.wanted(said):
+        return "claude", handed
     s = simple(text)
     s = re.sub("^" + POLITE, "", s)
     s = re.sub(AFTER + "$", "", s)
@@ -256,6 +258,10 @@ def parse(text, is_app=lambda name: False, now=None, last=None):
     found = desk.parse(n, re.sub("(?i)^" + POLITE, "", said), is_app)
     if found:
         return "desk", found
+
+    found = dev.parse(n, re.sub("(?i)^" + POLITE, "", text.strip()), now)
+    if found:
+        return found
 
     found = _question(n, now) or asks.parse(n, re.sub("(?i)^" + POLITE, "", said), now, is_app) or _sum(n)
     if found:
