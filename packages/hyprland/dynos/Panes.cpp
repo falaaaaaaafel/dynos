@@ -982,10 +982,9 @@ static void lay(CRenderContext& ctx, SPanePlan& plan, float alpha, const CRegion
     const float PLATE = pane.nth < CARDS ? 0.F : pane.key.look.dark ? 0.28F : 0.955F;
     const bool  SOFTLY = glass && softened(glass->key) && glass->pictures[0] && glass->pictures[0]->isAllocated();
     shader->setUniformFloat4(SHADER_ACRYLIC_TINT, PLATE, PLATE, pane.key.look.dark ? PLATE + 0.01F : PLATE, PLATE <= 0 ? 0.F : SOFTLY ? FROST : 1.F);
-    if (over.surface) {
-        gl.setActiveTexture(GL_TEXTURE1);
-        over.surface->bind();
-    }
+    // The first time a picture of an app is used nobody has said yet how it is read, and it would count as one card all over: the glass flashed.
+    if (over.surface)
+        look(1, over.surface);
     if (PLATE > 0) {
         gl.blend(true);
         const auto SIZE = SOFTLY ? glass->pictures[0]->m_size * SOFT : Vector2D{1, 1}, IN = SOFTLY ? glass->whole.pos() - softFrom(*glass) : Vector2D{};

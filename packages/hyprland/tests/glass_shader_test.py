@@ -85,7 +85,7 @@ class Picture:
         gl.glBindTexture(0x0DE1, self.fb.texture()); [gl.glTexParameteri(0x0DE1, n, v) for n, v in ((0x2800, 0x2601), (0x2801, 0x2601), (0x2802, 0x812F), (0x2803, 0x812F))]
     def draw(self, box=None): # box: x, y, w, h
         self.fb.bind(); gl.glViewport(0, 0, self.w, self.h); gl.glEnable(0x0C11); gl.glScissor(*(int(v) for v in box or (0, 0, self.w, self.h))); gl.glDrawArrays(5, 0, 4); gl.glDisable(0x0C11)
-def look(unit, texture): gl.glActiveTexture(0x84C0 + unit); gl.glBindTexture(0x0DE1, texture)
+def look(unit, texture): gl.glActiveTexture(0x84C0 + unit); gl.glBindTexture(0x0DE1, texture); gl.glTexParameteri(0x0DE1, 0x2801, 0x2601); gl.glTexParameteri(0x0DE1, 0x2800, 0x2601) # as look() in Panes.cpp
 
 BLUR = 0.25 # of SGlassLook
 UNASKED = 1 / 12 + 1 / 3
@@ -136,12 +136,18 @@ class Pane:
         return out.fb.toImage(False).convertToFormat(QImage.Format_RGBA8888)
 
 FROST, SOFT = 0.86, 8 # of Panes.cpp
-def frosted(desk, over, dark, strength=1.0, at=(0, 0)): # Dynos::paintCards: a plate on the glass, only below what lies on it and lets light through. The colours are those of lay() in Panes.cpp. `at`: how far before the glass its squares begin
+def untold(picture): # a texture as an app hands it over: nobody has said yet how it is read
+    import ctypes
+    g, name = ctypes.CDLL("libGLESv2.so.2"), ctypes.c_uint(); g.glGenTextures(1, ctypes.byref(name)); g.glBindTexture(0x0DE1, name)
+    g.glTexImage2D(0x0DE1, 0, 0x1908, picture.width(), picture.height(), 0, 0x1908, 0x1401, bytes(picture.constBits())); return name.value
+def frosted(desk, over, dark, strength=1.0, at=(0, 0), new=None): # Dynos::paintCards: a plate on the glass, only below what lies on it and lets light through. The colours are those of lay() in Panes.cpp. `at`: how far before the glass its squares begin
     W, H = desk.width(), desk.height(); t = texture(desk); soft = Picture(math.ceil(W / SOFT) + 1, math.ceil(H / SOFT) + 1, RGB10_A2); pr = program("glassgather.frag"); pr.bind(); gl.glDisable(0x0BE2)
     give(pr, tex=0, glassLimit=(0.0, 0.0, float(W), float(H)), glassShare=SOFT, contrast=1.0, brightness=1.0, glassFrom=(*map(float, at), 0.0, 0.0)); look(0, t.textureId()); soft.draw()
     out = Picture(desk.width(), desk.height(), RGBA8); t, cards, v = texture(desk), texture(over), 0.28 if dark else 0.955; pr = program("glasspaint.frag"); pr.bind()
     give(pr, tex=0, alpha=1.0, noise=0.0, brightness=1.0, glassFrom=(0.0, 0.0, 1 / desk.width(), 1 / desk.height()), glassOver=1, glassOverAt=(0.0, 0.0, 0.0, 0.0), glassLimit=(0.0, 0.0, 1.0, 1.0), acrylicTint=(0.0, 0.0, 0.0, 0.0))
-    gl.glDisable(0x0BE2); look(0, t.textureId()); out.draw(); gl.glEnable(0x0BE2); gl.glBlendFunc(1, 0x0303); look(1, cards.textureId())
+    gl.glDisable(0x0BE2); look(0, t.textureId()); out.draw(); gl.glEnable(0x0BE2); gl.glBlendFunc(1, 0x0303)
+    if new == "bound": gl.glActiveTexture(0x84C1); gl.glBindTexture(0x0DE1, untold(over))
+    else: look(1, untold(over) if new else cards.textureId())
     look(0, soft.fb.texture()); give(pr, alpha=strength, glassStep=tuple(map(float, at)), glassFrom=(0.0, 0.0, 1 / (SOFT * soft.w), 1 / (SOFT * soft.h)), glassOverAt=(0.0, 0.0, 1 / desk.width(), 1 / desk.height()), acrylicTint=(v, v, v, FROST)); out.draw(); gl.glDisable(0x0BE2); give(pr, acrylicTint=(0.0, 0.0, 0.0, 0.0))
     return out.fb.toImage(False).convertToFormat(QImage.Format_RGBA8888)
 
@@ -322,9 +328,16 @@ def test():
         ok(f"and frosted below it: a little of what is behind shows", had >= 20 and has <= 0.2 * had, f"lights differ by {has:.0f} of 255, in the clear glass by {had:.0f}")
         edge = lambda picture: max(abs(a - b) for v in range(76, 184, 6) for a, b in [(light(picture, [(u, v)])[0], light(picture, [(u + 2, v)])[0]) for u in range(536, 766)]); hard, soft = edge(shown), edge(out)
         ok("and softly: no edge of it is left", hard >= 20 and soft <= 6, f"from a pixel to the second one beside it the light changes by up to {soft:.1f} of 255, in the clear glass by {hard:.0f}")
+        first, bare = frosted(shown, over, dark, new="looked at"), frosted(shown, over, dark, new="bound")
+        ok("the first picture of an app shows its cards and no others", far(first, out, rest + inside) == 0, f"{far(first, out, rest + inside)} of 255 off; only bound and not told how to be read, the glass flashes by {far(bare, out, rest)}")
         # The squares lie still on the screen: a pane that begins at another pixel shows the same in its cards, but for the grain, which is its own.
         moved = [frosted(shown.copy(m, n, W - m, H - n), over.copy(m, n, W - m, H - n), dark, at=(m, n)) for m, n in ((3, 5), (7, 1))]
         most = max(abs(light(out, [(u, v)])[0] - light(p, [(u - m, v - n)])[0]) for p, (m, n) in zip(moved, ((3, 5), (7, 1))) for u, v in inside[::7]); ok("which stays where it is when the window moves", most <= 4.5, f"at most {most:.1f} of 255, and the grain alone makes 3.6")
 
+def told(): # so Panes.cpp binds what it reads in look() and nowhere else
+    source = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../dynos/Panes.cpp")).read(); body = source.split("static void look(", 1)[1].split("\n}", 1)[0]
+    ok("every picture that the glass reads is told how to be read", body.count("->bind()") == 1 and "MIN_FILTER" in body and not re.search(r"(?:surface|[Tt]exture(?:\(\))?)->bind\(\)", source.replace(body, "")))
+
 if __name__ == "__main__":
+    told()
     test(); print("Some tests failed." if failed else "All passed."); sys.stdout.flush(); os._exit(failed > 0)

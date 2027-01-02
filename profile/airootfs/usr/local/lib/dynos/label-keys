@@ -2,7 +2,8 @@
 """The keys of a Mac in the texts of apps that bring their own: Chromium and everything built on it, Firefox and
 Thunderbird. The compositor turns Command into the Control that apps listen to (keys.conf), so "Ctrl" on the screen would name the
 wrong key. The fonts draw every other name (sign-keys); here is what only the files know: which text Mozilla wrote for a Mac. Apps
-made with Electron get keys.js for their pages, which may have fonts of their own.
+made with Electron get keys.js for their pages, which may have fonts of their own, and keep their window buttons to themselves:
+every window of dynOS has its three lights already (bars.js).
 Runs after every update of such an app; a second time changes nothing. A person who is not root changes their own apps.
 usage: label-keys [ROOT]"""
 import hashlib
@@ -237,21 +238,30 @@ app.on("web-contents-created", (_, contents) => {
   contents.on("frame-created", (_, { frame }) => frame?.on("dom-ready", () => run(frame)));
 });
 """
+TOLD = re.compile(r"""(?:require\(|import )("\./[^"]+")""")  # what our file runs after itself
 
 
-def electron(package):
-    """package.json with our file before the app's own, and that file. None if the app has it."""
+def loader():
+    page = f"(() => {{ if (document[Symbol.for('dynos')]) return; document[Symbol.for('dynos')] = true; {(SHARED / 'keys.js').read_text(encoding='utf-8')}\ndynosKeys(document, {json.dumps(TAKEN)}) }})()"
+    return LOADER % json.dumps(page) + (SHARED / "bars.js").read_text(encoding="utf-8")
+
+
+def electron(package, had):
+    """package.json with our file before the app's own, and that file. None if the app has it. `had`: what one of our files in it says."""
     about = json.loads(package)
     main = about.get("main") or "index.js"
-    if HOOK in main:
-        return None
-    page = f"(() => {{ if (document[Symbol.for('dynos')]) return; document[Symbol.for('dynos')] = true; {(SHARED / 'keys.js').read_text(encoding='utf-8')}\ndynosKeys(document, {json.dumps(TAKEN)}) }})()"
+    before = {"package.json": None}
+    if HOOK in main:  # from an earlier dynOS, perhaps
+        before = {name: had(name) for name in ({main.removeprefix("./"), HOOK + ".cjs"})}
+        main = json.loads(TOLD.findall(before[main.removeprefix("./")])[-1])
     module = main.endswith(".mjs") or about.get("type") == "module" and not main.endswith(".cjs")
     path = "./" + main.removeprefix("./")
     if module:  # `import` runs before what stands around it, so both are imports: ours is the first
-        files = {HOOK + ".mjs": f'import "./{HOOK}.cjs";\nimport {json.dumps(path)};\n', HOOK + ".cjs": LOADER % json.dumps(page)}
+        files = {HOOK + ".mjs": f'import "./{HOOK}.cjs";\nimport {json.dumps(path)};\n', HOOK + ".cjs": loader()}
     else:
-        files = {HOOK + ".cjs": LOADER % json.dumps(page) + f"module.exports = require({json.dumps(path)});\n"}
+        files = {HOOK + ".cjs": loader() + f"module.exports = require({json.dumps(path)});\n"}
+    if files == before:
+        return None
     about["main"] = HOOK + (".mjs" if module else ".cjs")
     return {"package.json": json.dumps(about, indent=2, ensure_ascii=False), **files}
 
@@ -269,7 +279,7 @@ def asar(file):
         package = listed["files"].get("package.json")
         if not package or package.get("unpacked"):
             raise ValueError("no package.json in it")
-        ours = electron(content(package))
+        ours = electron(content(package), lambda name: content(listed["files"][name]).decode())
         if ours is None:
             return
         end = os.path.getsize(file) - 8 - size
@@ -291,12 +301,14 @@ def opened(file):
     first = file.with_name("code.mjs")
     if first.exists():
         text = first.read_text(encoding="utf-8")
-        if HOOK in text:
+        ours, place = {HOOK + ".cjs": loader()}, file.with_name(HOOK + ".cjs")
+        if HOOK not in text:
+            shebang, rest = text.split("\n", 1) if text.startswith("#!") else ("", text)
+            ours["code.mjs"] = f'{shebang}\nimport "./{HOOK}.cjs";\n{rest}'
+        elif place.exists() and place.read_text(encoding="utf-8") == ours[place.name]:
             return
-        shebang, rest = text.split("\n", 1) if text.startswith("#!") else ("", text)
-        ours = {HOOK + ".cjs": electron(file.read_bytes())[HOOK + ".cjs"], "code.mjs": f'{shebang}\nimport "./{HOOK}.cjs";\n{rest}'}
     else:
-        ours = electron(file.read_bytes())
+        ours = electron(file.read_bytes(), lambda name: file.with_name(name).read_text(encoding="utf-8"))
     for name in sorted(ours or (), key=lambda name: name in ("package.json", "code.mjs")):  # what names our file comes last
         write(file.with_name(name), [ours[name].encode()], file)
     if ours:
