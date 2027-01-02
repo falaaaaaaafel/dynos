@@ -92,6 +92,7 @@ Four words say how far each thing is:
 | FileVault | The owner decided against it | left out |
 | Firewall | On from the start: a program that listens is not reached from the network, `dynos-firewall open PORT` lets one in, `dynos-firewall off` and `on` turn it off and on; all three stay as chosen after a restart. LocalSend, Quick Share, the iPhone's screen, printers, hotspot and containers have their openings (`usr/share/dynos/firewall.nft`) | `tests/firewall_test.py`; not yet on the Mac |
 | Accessories ask before they connect | What is plugged into USB while the screen is locked waits for the unlocking; what was there before stays, also after sleep. Constants > Bluetooth & Devices turns it off (`usr/local/lib/dynos/usb-lock`) | `tests/usb_lock_test.py`; not yet on the Mac |
+| Private Wi-Fi address | Another one for each network, the same each time (`usr/share/dynos/iwd/main.conf`). While it looks for a network the real one can still be seen | `tests/wifi_address_test.py`; on the Mac it connects, and has the same address after sleep |
 | Updates only from Apple | Our packages are signed on the owner's computer (`tools/signing-key.sh`, `tools/sign-updates.sh`), and an installed dynOS changes over by itself. The drivers of KaiT2en come without a signature | `tests/signing_test.py`; there is no key yet |
 | Sleep, battery, sound, camera, Wi-Fi, Bluetooth | T2 drivers | Mac only |
 | Printing without drivers | being built | written, on its branch |
